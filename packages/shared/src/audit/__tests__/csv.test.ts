@@ -25,9 +25,17 @@ describe('a table for a spreadsheet', () => {
     }
   })
 
+  test('a text that such a spreadsheet would take for a day stays a text: a control 5.1, a release 1.2.0', () => {
+    const cells = ['5.1', '8.10', '1.2.0', '10.12.3', '31.12.2026', '1.2.3.4', 'v1.2.0', '2026.1', 'A.5.1']
+    expect(text([cells])).toBe('\uFEFF5.1,8.10,1.2.0,10.12.3,31.12.2026,1.2.3.4,v1.2.0,2026.1,A.5.1\r\n')
+    expect(text([cells], 'semicolon')).toBe("\uFEFF'5.1;'8.10;'1.2.0;'10.12.3;31.12.2026;1.2.3.4;v1.2.0;2026.1;A.5.1\r\n")
+    // one point is in a number in Switzerland
+    expect(text([cells], 'semicolon_point')).toBe("\uFEFF5.1;8.10;'1.2.0;'10.12.3;31.12.2026;1.2.3.4;v1.2.0;2026.1;A.5.1\r\n")
+  })
+
   test('a number is written as the spreadsheet of that region reads it', () => {
     expect([csvNumber(4.5), csvNumber(4.5, 'comma'), csvNumber(4.5, 'semicolon'), csvNumber(4.5, 'semicolon_point')]).toEqual(['4.5', '4.5', '4,5', '4.5'])
-    expect([csvNumber(1200, 'semicolon'), csvNumber(0, 'semicolon'), csvNumber(-0.25, 'semicolon')]).toEqual(['1200', '0', '-0,25'])
+    expect([csvNumber(1200, 'semicolon'), csvNumber(0, 'semicolon'), csvNumber(-0.25, 'semicolon'), csvNumber('4.50', 'semicolon')]).toEqual(['1200', '0', '-0,25', '4,50'])
     // 4,5 beside semicolons keeps its quotes, and is a number all the same
     expect(text([['x', csvNumber(4.5, 'semicolon')]], 'semicolon')).toBe('\uFEFFx;"4,5"\r\n')
   })

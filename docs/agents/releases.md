@@ -91,7 +91,7 @@ Connections and models are asked when a release is **activated**, so it can be i
 
 **Who may not use a system yet** stops nobody from activating a release: the access is given to [agents and workflows](identities.md), and an administrator does that when the release is active. Until then each of their calls is refused, and a case goes the way that its workflow has for a failure. So `missingAccess` names them, on the page of the release, in the answers of the API and in the command line. In an area with `forTests` it is empty.
 
-**A ready connection without a working account** stops nobody either: no account is connected yet, it is over, or it lacks a right that this release needs. The answer names it in `missingAccounts` with the page where an administrator gives the right, and so do the command and the page of the release ([ready connections](ready-connections.md#what-is-missing-before-the-first-run)). The steps that need it fail until then, and the operators have an entry.
+**A ready connection without a working account** stops nobody either: no account is connected yet, it is over, or it lacks a right that this release needs. The settings of a connection can also leave out an action that the release takes, or lead to another system. The answer names it in `missingAccounts` with the page where an administrator gives the right, and so do the command and the page of the release ([ready connections](ready-connections.md#what-is-missing-before-the-first-run)). The steps that need it fail until then, and the operators have an entry.
 
 **What its emails want to say, and whom it asks outside,** stops nobody either. `missingAsks` names the [kinds of values and the domains](outside-answers.md#allow-it) that the area does not allow yet, and says when the part `flows` is off. Until an administrator allows them, an email says only that something waits, and people of the area are asked.
 
@@ -106,6 +106,19 @@ What a release does that another one does not is found out in such a process too
 To run a package, the Runtime also has to read its files: when it arrives, when it becomes active, for each look at its tests, and after a start of the program. It reads the same file once for all areas, as long as one of them uses it. A package of more than 512 KB is read in a process of its own too, with the same limits, so the largest one takes the Runtime itself 0.1 seconds, and everybody else goes on with their work. When such a process ends before it is done, the Runtime reads the package itself: then nobody else gets an answer for 0.25 seconds for each million characters. Who has signed the release is asked each time, before anything is read.
 
 Measured with 1,874 files, 13 MB and 735 tests: the release arrives in 16 seconds, and in a second area in 0.02. It becomes active in 0.04. The longest wait of somebody else was 0.09 seconds.
+
+## When an agent is gone
+
+A new version may give an agent another name or leave it out, and somebody may retire a package. Settings of the area can still name that agent. None of them fails then, so the operators read it on the page [Problems](console.md#problems), one entry for each setting, as soon as the release changes:
+
+| Code | What does not hold any more |
+| --- | --- |
+| `budget.agent_gone` | A [budget](budgets.md) for this agent or this package stops nobody. **The agent that has taken over the work runs without this limit** |
+| `alert.agent_gone` | An [alert](alerts.md) about this agent or this package never comes |
+| `quality.agent_gone` | Nobody [judges](quality.md) the work of this agent |
+| `channel.agent_gone` | The agent answers nobody in this [chat program](channels.md) |
+
+The entry goes away by itself when the setting names an agent that is there, or when a release has the agent again. A package of which there has never been an active release is no problem: somebody may write the settings before the first release comes. For a workflow that is gone, see [schedules](schedules.md) and [addresses for events](event-addresses.md).
 
 ## Its tests
 

@@ -236,6 +236,7 @@ test('the organisation keeps its recordings: a Viewer downloads one, an Editor d
   const download = await started
   expect(download.suggestedFilename()).toBe('kickoff.mp3')
   expect(readFileSync(await download.path()).equals(MEETING)).toBe(true)
+  const link = (await theirs.locator('[data-knowledge-recording-download]').getAttribute('href'))!
 
   await file.locator('[data-knowledge-recording-delete]').click()
   await expect(file).toContainText(words('deleteAsk'))
@@ -245,8 +246,9 @@ test('the organisation keeps its recordings: a Viewer downloads one, an Editor d
   await expectStatus(editor, 'kickoff.mp3', 'ready')
   await expect(file.locator('[data-knowledge-recording-delete]')).toHaveCount(0)
   await expect((await hits(editor, 'parcel delivered')).first()).toContainText('Speaker 2')
-  // the page of the Viewer is older: its link says that the recording is gone
-  expect((await viewer.request.get((await theirs.locator('[data-knowledge-recording-download]').getAttribute('href'))!)).status()).toBe(404)
+  // an address from before says that the recording is gone, and the open page of the Viewer takes its link away
+  expect((await viewer.request.get(link)).status()).toBe(404)
+  await expect(theirs.locator('[data-knowledge-recording-download]')).toHaveCount(0)
 })
 
 test("a transcript that Teams wrote is read at once, with recordings off, and its hit names the time", async ({ page, browser, specsTeam }) => {

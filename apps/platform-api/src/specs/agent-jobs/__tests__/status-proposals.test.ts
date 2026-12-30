@@ -7,6 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { analyzeRequirements, type AnalyzeJobFinding, type RequirementsAnalysis } from '@nexgile/spec-model'
+import { findingWords } from '@nexgile/spec-editor/finding-words'
 import type { WorkItemRow } from '../../work-items/records.ts'
 import { DETERMINISTIC_FINDINGS_MAX, deterministicReport, rewritesToSuggestions } from '../kinds/analyze.ts'
 import { checkItemOf, proposalEvidence } from '../kinds/check.ts'
@@ -147,8 +148,11 @@ describe('fitReport (C4)', () => {
 
   test("a report JSON.stringify puts under the cap but jsonb prints over it is cut too (1,000 findings of 160 requirements: 249 KB, stored 263 KB)", () => {
     const reqs = Array.from({ length: 160 }, (_, i) => `### Requirement ${i + 1}: Thing ${i + 1}\n\n**User Story:** As a user, I want thing ${i + 1}, so that it works.\n\n#### Acceptance Criteria\n\n${Array.from({ length: 6 }, (_, k) => `${k + 1}. The system should maybe handle item ${i}-${k} quickly and appropriately etc.`).join('\n')}\n`).join('\n')
-    const report = deterministicReport(analyzeRequirements(`# Requirements Document\n\n## Introduction\n\nMany things.\n\n## Requirements\n\n${reqs}`))
-    expect(Buffer.byteLength(JSON.stringify(report), 'utf8')).toBeLessThan(REPORT_MAX_BYTES)
+    const report = deterministicReport(analyzeRequirements(`# Requirements Document\n\n## Introduction\n\nMany things.\n\n## Requirements\n\n${reqs}`), '') as { deterministic: { findings: Array<{ message: string }> } }
+    // to just under the cap, however long the sentences of the checks are
+    const size = () => Buffer.byteLength(JSON.stringify(report), 'utf8')
+    report.deterministic.findings[0]!.message += 'x'.repeat(REPORT_MAX_BYTES - 100 - size())
+    expect(size()).toBeLessThan(REPORT_MAX_BYTES)
     expect(reportBytes(report)).toBeGreaterThan(262_144)
     const out = fitReport(report) as { deterministic: { findings: unknown[] }; counts: { deterministic: number }; truncated: number }
     expect(reportBytes(out)).toBeLessThanOrEqual(REPORT_MAX_BYTES)
@@ -166,13 +170,18 @@ describe('fitReport (C4)', () => {
 describe('deterministicReport (A1)', () => {
   test("the numbers and findings of analyzeRequirements, as the panel shows them", () => {
     const analysis = analyzeRequirements(DRAFT_MD)
-    const report = deterministicReport(analysis) as { kind: string; deterministic: { findings: unknown[]; criterionCount: number; earsCount: number; counts: unknown }; counts: { deterministic: number } }
+    const report = deterministicReport(analysis, DRAFT_MD) as { kind: string; deterministic: { findings: Array<{ criterionId?: string; requirementId?: string; line?: number; words?: string }>; criterionCount: number; earsCount: number; counts: unknown }; counts: { deterministic: number } }
     expect(report.kind).toBe('analyze_requirements')
     expect(report.deterministic.findings).toHaveLength(analysis.findings.length)
     expect(report.deterministic.criterionCount).toBe(analysis.criterionCount)
     expect(report.deterministic.earsCount).toBe(analysis.earsCount)
     expect(report.deterministic.counts).toEqual(analysis.counts)
     expect(report.counts.deterministic).toBe(analysis.findings.length)
+    // each finding about a place of the document keeps the key of its words, so the page can say when they are others
+    const words = findingWords(DRAFT_MD)
+    const placed = report.deterministic.findings.filter((f) => f.criterionId || f.requirementId || f.line !== undefined)
+    expect(placed.length).toBeGreaterThan(0)
+    for (const f of placed) expect(f.words).toBe(words.keyOf(f)!)
   })
 
   test('at most 1,000 findings, each field cut to its limit; the count stays whole', () => {
@@ -180,7 +189,7 @@ describe('deterministicReport (A1)', () => {
       ...analyzeRequirements(DRAFT_MD),
       findings: Array.from({ length: 1500 }, (_, i) => ({ id: `F${i}${'9'.repeat(60)}`, category: 'ambiguity' as const, severity: 'warning' as const, message: 'm'.repeat(3000), suggestion: 's'.repeat(5000) })),
     }
-    const report = deterministicReport(many) as { deterministic: { findings: Array<{ id: string; message: string; suggestion: string }> }; counts: { deterministic: number } }
+    const report = deterministicReport(many, '') as { deterministic: { findings: Array<{ id: string; message: string; suggestion: string }> }; counts: { deterministic: number } }
     expect(report.deterministic.findings).toHaveLength(DETERMINISTIC_FINDINGS_MAX)
     expect(report.counts.deterministic).toBe(1500)
     const first = report.deterministic.findings[0]!

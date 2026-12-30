@@ -50,7 +50,7 @@ function reasonOf({ claims, share }: AskedAnswer): string {
   if (without.length === 0) return share.claims === 1 ? 'A source says its one sentence.' : `A source says each of its ${share.claims} sentences.`
   return [
     `${share.held} of ${share.claims} ${share.claims === 1 ? 'sentence' : 'sentences'} ${share.claims === 1 || share.held === 1 ? 'rests' : 'rest'} on a source.`,
-    ...without.map(({ text, missing, says }) => `No source says ${quoted(text)}${missing.length > 0 ? `: ${missing.map((one) => `"${one}"`).join(', ')} ${missing.length === 1 ? 'stands' : 'stand'} nowhere` : says === '' ? '' : `: ${says.replace(/[.\s]+$/u, '')}`}.`),
+    ...without.map(({ text, missing, says }) => `No source says ${quoted(text)}${missing.length > 0 ? `: ${missing.map((one) => `"${one}"`).join(', ')} ${missing.length === 1 ? 'stands' : 'stand'} nowhere` : says === '' ? '' : `: ${says.replace(/(?<![.\s])[.\s]+$/u, '')}`}.`),
   ].join(' ')
 }
 

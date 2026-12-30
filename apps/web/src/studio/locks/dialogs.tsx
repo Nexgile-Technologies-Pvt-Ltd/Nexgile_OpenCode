@@ -45,7 +45,7 @@ function PartChoice({ parts, taken, chosen, isMissing, disabled, onChoose }: { p
   if (kept && !shown.includes(kept)) shown.unshift(kept)
   const more = found.length - Math.min(found.length, MOST_SHOWN)
   return (
-    <fieldset className="flex min-w-0 flex-col gap-2" disabled={disabled} aria-describedby={isMissing ? `${id}-missing` : undefined}>
+    <fieldset className="flex min-w-0 flex-col gap-2" disabled={disabled} aria-describedby={isMissing ? `${id}-missing` : undefined} aria-invalid={isMissing || undefined}>
       <legend className={`${LABEL} mb-1.5`}>{t('studio.locks.new.part')}</legend>
       <TextField id={`${id}-find`} type="search" label={t('studio.locks.new.find')} dir="auto" autoComplete="off" maxLength={400} value={words} onChange={(event) => setWords(event.target.value)} data-lock-find="" />
       <p role="status" className="text-label-sm text-secondary empty:sr-only" data-lock-found={found.length}>{found.length === 0 ? t('studio.locks.new.foundNone') : more > 0 ? t('studio.locks.new.more', { shown: formatNumber(MOST_SHOWN), number: formatNumber(found.length) }) : ''}</p>
@@ -95,7 +95,7 @@ export function LockDialog({ client, params, parts, taken, onClose, onDone }: Di
   const send = async () => {
     if (busy) return
     setIsAsked(true)
-    // the field that is not right gets the focus, and says why. The list of files is told by its alert
+    // the field that is not right gets the focus, and says why. In the list of files it is the first one there (`first-wrong.ts`)
     if (parts && path === '') return
     if (why === '') return reason.current?.focus()
     if (until.current?.validity.badInput || fault) return until.current?.focus()

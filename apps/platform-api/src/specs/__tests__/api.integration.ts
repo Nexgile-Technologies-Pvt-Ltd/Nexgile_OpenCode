@@ -150,6 +150,8 @@ interface Scene {
   linkId: string | null
   /** WI-3: the first item's Context link to the requirements document, when asked for work items. */
   contextLinkId: string | null
+  /** #1865: the line of the history about what a coding agent changed on the second item. */
+  programLine: string | null
   /** TRC-1: a source of the requirements document, the owner's, when asked for one. */
   sourceId: string | null
   /** An API contract of the spec (DSI-1). */
@@ -269,6 +271,7 @@ async function scene(
         thirdKey: null as string | null,
         linkId: null as string | null,
         contextLinkId: null as string | null,
+        programLine: null as string | null,
         versionId: version?.versionId ?? null,
         // SPC-11: a view shared by the owner and a phase
         viewId: opts.views ? (await createView(tx, wctx(), owner, project.id, { name: 'Team board', kind: 'board', query: {}, shared: true })).id : null,
@@ -394,7 +397,7 @@ async function readyAttachment(projectId: string, targetType: 'document' | 'work
 async function workItemScene(
   s: { projectId: string; key: string; specId: string; requirementsId: string },
   cancelThird: boolean,
-): Promise<{ itemKey: string; otherKey: string; thirdKey: string; linkId: string; contextLinkId: string }> {
+): Promise<{ itemKey: string; otherKey: string; thirdKey: string; linkId: string; contextLinkId: string; programLine: string }> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
   const wctx = { audit: w.deps.auditSink, now: () => w.clock.now }
   return w.t.db.withOrg(
@@ -408,7 +411,14 @@ async function workItemScene(
       // WI-3: the first item's Context holds the spec's requirements document
       const context = await addContext(tx, wctx, { audit: w.deps.auditSink }, owner, first.id, { kind: 'document', targetId: s.requirementsId }, { knowledgeEnabled: true })
       if (cancelThird) await cancelWorkItem(tx, wctx, owner, third.id)
-      return { itemKey: `${s.key}-${first.number}`, otherKey: `${s.key}-${second.number}`, thirdKey: `${s.key}-${third.number}`, linkId: link.id, contextLinkId: context.link.id }
+      // written as its rows are, so that the item keeps its first version
+      await tx.named('test.program_change')`
+        insert into work_item_events (id, org_id, project_id, item_id, actor_user_id, source, source_ref, field, old, new, at)
+        values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${second.id}, ${owner.userId}, 'mcp', 'Claude Code', 'priority', '"low"'::jsonb, '"none"'::jsonb, ${new Date(w.clock.now)})`
+      const [line] = await tx.named('test.program_line')<{ id: string }>`
+        insert into spec_activity (org_id, project_id, actor_user_id, source, verb, object_type, object_id, data)
+        values (${A}, ${s.projectId}, ${owner.userId}, 'mcp', 'specs.work_item.updated', 'work_item', ${second.id}, '{}'::jsonb) returning id::text as id`
+      return { itemKey: `${s.key}-${first.number}`, otherKey: `${s.key}-${second.number}`, thirdKey: `${s.key}-${third.number}`, linkId: link.id, contextLinkId: context.link.id, programLine: line!.id }
     },
     { userId: P.owner.userId },
   )
@@ -760,6 +770,12 @@ const MATRIX: Record<string, RouteCase> = {
     ok: 201,
     fresh: {},
     call: (s, who) => withNewerBuiltins(() => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/builtin`, { source: 'builtin/test-phase-plan' })),
+  },
+  'specs.skills.updateBuiltins': {
+    action: 'spec.create',
+    ok: 200,
+    fresh: {},
+    call: (s, who) => withNewerBuiltins(() => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/skills/builtin/update`, { update: [], add: ['builtin/test-phase-plan'] })),
   },
   'specs.skills.updateBuiltin': {
     action: 'document.edit',
@@ -1180,6 +1196,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.workItems.removeLink': { action: 'workItem.write', ok: 204, fresh: { workItems: true }, call: (s, who) => api(who, 'DELETE', `${org()}/work-items/${s.itemKey}/links/${s.linkId}`) },
   // WRK-3: a person ticks a line of Done when (the rest of its cases: src/testing/__tests__/line-tests.integration.ts); the scene's item has no such line
   'specs.workItems.tick': { action: 'workItem.write', ok: 409, call: (s, who) => api(who, 'PUT', `${org()}/work-items/${s.itemKey}/ticks`, { line: { criterion: null, text: 'No such line' }, ticked: true }) },
+  // nothing changed for this item: it is answered as it is (work-items/__tests__/begun-with.integration.ts has the rest)
+  'specs.workItems.stillFits': { action: 'workItem.write', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/still-fits`, { key: 'no-such-words' }) },
   // WI-3: the Context (the rest of its cases: src/specs/work-items/__tests__/context.integration.ts)
   'specs.workItems.context': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/context`) },
   'specs.workItems.addContext': {
@@ -1222,6 +1240,14 @@ const MATRIX: Record<string, RouteCase> = {
   // CWK-7: the words that stand for the models of the organisation
   'specs.modelWords.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/model-words`) },
   'specs.workItems.export': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items/export.csv?columns=key,title`) },
+  // #1865: what a program changed without a press
+  'specs.programWork.get': { action: 'workItem.write', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/program-work/${s.programLine}`) },
+  'specs.programWork.takeBack': {
+    action: 'workItem.write',
+    ok: 200,
+    fresh: { workItems: true },
+    call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/program-work/${s.programLine}/take-back`, { until: new Date(w.clock.now).toISOString() }),
+  },
   'specs.workItems.bulk': {
     action: 'workItem.write',
     ok: 200,
@@ -2543,7 +2569,7 @@ describe('activity and audit', () => {
     expect(first.body.items.map((e: { verb: string }) => e.verb)).toEqual(['specs.spec.updated', 'specs.spec.updated'])
     expect(Number(first.body.items[0].id)).toBeGreaterThan(Number(first.body.items[1].id))
     expect(first.body.items[0]).toMatchObject({ objectType: 'spec', objectId: s.specId, source: 'person', actorUserId: P.owner.userId, chainDepth: 0, data: { project_id: s.projectId, fields: ['title'] } })
-    const all: Array<{ id: string; verb: string }> = []
+    const all: Array<{ id: string; verb: string; about?: { name: string } }> = []
     let cursor: string | null = null
     do {
       const page: Answer = await api(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/activity?limit=2${cursor ? `&cursor=${cursor}` : ''}`)
@@ -2560,8 +2586,9 @@ describe('activity and audit', () => {
       'specs.project.created',
     ])
     expect(all.map((e) => Number(e.id))).toEqual(all.map((e) => Number(e.id)).sort((a, b) => b - a))
-    // Ids and counts only: never a title, name or document text.
-    expect(JSON.stringify(all)).not.toMatch(/Title \d|Login flow|Specs demo|Sign in with email/)
+    // An entry keeps ids and counts only: never a title, name or document text. The name of the thing is read for whoever asks, as it is now (activity-about.ts).
+    expect(all.filter((e) => e.verb.startsWith('specs.spec.')).map((e) => e.about)).toEqual(Array(4).fill({ name: 'Title 2' }))
+    expect(JSON.stringify(all.map(({ about: _, ...kept }) => kept))).not.toMatch(/Title \d|Login flow|Specs demo|Sign in with email/)
     expect((await api(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/activity?cursor=bm9wZQ`)).status).toBe(400)
   })
 

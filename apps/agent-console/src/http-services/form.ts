@@ -14,6 +14,8 @@ export type Form = Omit<Forms['forms'][number], 'kind'> & Pick<Forms, 'entra'> &
   kind: Kind | 'index'
   /** What has to be given as the secret, where the settings alone do not say it: of a ready system, its description does. */
   secretsOf?(way: string): SecretPart[]
+  /** The places of the fields that only this way to sign in cannot do without, such as the ID of the company for a program. */
+  needsFor?(way: string): string[]
   /** What the settings of this kind write in another place than the form, such as the name of the account, which stands beside the way to sign in. */
   asWritten?(settings: Settings): Settings
   asTyped?(settings: Settings): Settings
@@ -286,6 +288,7 @@ export function problemsOf(form: Form, draft: Draft): Map<string, Problem> {
     }
   }
   look(fieldsOfPlace(form), '')
+  for (const here of form.needsFor?.(draft.way) ?? []) if ((draft.values[here] ?? '').trim() === '') problems.set(here, { kind: 'missing' })
   look(fieldsOfWay(form, draft.way), placeOfWay(form, draft.way))
   const tenant = draft.values[`${ENTRA}.tenant`]?.trim()
   if (draft.way === ENTRA && tenant && !/^[\w.-]+$/.test(tenant)) problems.set(`${ENTRA}.tenant`, { kind: 'noTenant' })

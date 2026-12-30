@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Member } from '@nexgile/platform-client'
 import { folded } from '../../shell/find-words'
-import { loadOrgPeople, matchPeople, personLabel } from '../org-people'
+import { loadOrgPeople, matchPeople, nobodyToChoose, personLabel } from '../org-people'
 import { member, ORG_ID } from './fixtures'
 
 function client(total: number, calls: unknown[] = [], repeatCursor = false) {
@@ -57,6 +57,19 @@ describe('matchPeople', () => {
   const mia = member({ displayName: 'Mia Member', email: 'member@acme.test' })
   const nameless = member({ displayName: null, email: 'ghost@acme.test' })
   const people = [mia, eddie, elodie, nameless]
+
+  test('why nobody can be chosen: one person alone, or everybody is left out; not while more people exist than were read', () => {
+    const all = (list: Member[], truncated = false) => ({ people: list, truncated })
+    const gone = member({ displayName: 'Mia Gone', accountDeleted: true })
+    const ids = (...list: Member[]) => new Set(list.map((p) => p.userId))
+    expect(nobodyToChoose(all([mia]), ids(mia))).toBe('alone')
+    expect(nobodyToChoose(all([mia, gone]), ids(mia))).toBe('alone')
+    expect(nobodyToChoose(all([mia]), new Set())).toBeNull()
+    expect(nobodyToChoose(all([]), new Set())).toBe('alone')
+    expect(nobodyToChoose(all([mia, eddie]), ids(mia))).toBeNull()
+    expect(nobodyToChoose(all([mia, eddie]), ids(mia, eddie))).toBe('all')
+    expect(nobodyToChoose(all([mia, eddie], true), ids(mia, eddie))).toBeNull()
+  })
 
   test('somebody whose account is deleted is not offered, and is not said to be on the list already', () => {
     const gone = member({ displayName: 'Mia Gone', email: 'gone@acme.test', accountDeleted: true })

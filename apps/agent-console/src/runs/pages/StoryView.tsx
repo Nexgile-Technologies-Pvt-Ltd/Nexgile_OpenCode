@@ -4,7 +4,7 @@ import { withLateTexts } from '../../i18n/index.ts'
 import { byName, GivenFiles, nameOfFile } from '../../inbox/pages/GivenFiles.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
-import type { StoryGroup, StoryItem, StoryLine } from '../story.ts'
+import { keyOf, type StoryGroup, type StoryItem, type StoryLine } from '../story.ts'
 import type { Times } from '../times.ts'
 import type { ValueState } from '../types.ts'
 import type { Fact } from '../words.ts'
@@ -15,7 +15,7 @@ import { LongList } from './LongList.tsx'
 import { Dot } from './StateMark.tsx'
 
 /** Few runs have a program that an agent has written. */
-const AGAIN = { path: 'runs/program-again', load: async () => (await withLateTexts(import('./ProgramAgain.tsx'), 'inbox.data', 'made')).ProgramAgain }
+const AGAIN = { path: 'runs/program-again', load: async () => (await withLateTexts(import('./ProgramAgain.tsx'), 'inbox.data', 'made', 'runs.code')).ProgramAgain }
 
 /** Groups with so many entries stand open. */
 const SMALL = 6
@@ -49,11 +49,10 @@ export function StoryView({ items, ...shown }: Shown & { items: readonly StoryIt
   )
 }
 
-const keyOf = (item: StoryItem): string => (item.kind === 'group' ? `group ${item.key}` : `line ${item.number}`)
-
-function Item({ item, ...shown }: Shown & { item: StoryItem }) {
+/** `isInside`: of a group. On a phone the time then stands above it: a column for it at each depth would leave no room for the words. */
+function Item({ item, isInside = false, ...shown }: Shown & { item: StoryItem; isInside?: boolean }) {
   return (
-    <li className="grid list-none grid-cols-[auto_minmax(0,1fr)] gap-x-3 py-1.5 break-inside-avoid">
+    <li className={`grid list-none gap-x-3 py-1.5 break-inside-avoid ${isInside || item.kind === 'group' ? 'grid-cols-1 sm:grid-cols-[auto_minmax(0,1fr)]' : 'grid-cols-[auto_minmax(0,1fr)]'}`}>
       <time dateTime={item.at} className="text-label whitespace-nowrap text-secondary tabular-nums">
         {shown.times.time(item.at)}
       </time>
@@ -148,7 +147,7 @@ function Group({ group, ...shown }: Shown & { group: StoryGroup }) {
   const open = shown.isWhole || (isOpen ?? group.items.length <= SMALL)
   const inside = (
     <LongList items={group.items} keyOf={keyOf} isWhole={shown.isWhole} className="mt-1 border-l border-subtle pl-3">
-      {(item) => <Item item={item} {...shown} />}
+      {(item) => <Item item={item} isInside {...shown} />}
     </LongList>
   )
   const heading = (
@@ -168,7 +167,7 @@ function Group({ group, ...shown }: Shown & { group: StoryGroup }) {
   return (
     <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} className="group min-w-0">
       <summary className="flex cursor-pointer gap-2 rounded-md hover:bg-fill-hover">
-        <span aria-hidden className="w-3 shrink-0 text-secondary transition-transform group-open:rotate-90">
+        <span aria-hidden className="w-3 shrink-0 self-start text-center text-secondary transition-transform group-open:rotate-90">
           ›
         </span>
         {heading}

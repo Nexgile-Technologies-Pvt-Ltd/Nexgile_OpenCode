@@ -251,15 +251,24 @@ describe('input validation', () => {
     }
   })
 
-  test('half of an emoji in a body, as a text cut to a length has it, becomes the replacement character', async () => {
+  test('half of an emoji in a body, as a text cut to a length has it, goes; in the middle of a text it becomes the replacement character', async () => {
     const seen: unknown[] = []
     const cut = defineRoute({ id: 'things.cut', method: 'PUT', path: '/api/v1/cut', body: z.strictObject({ name: z.string(), tags: z.array(z.strictObject({ t: z.string() })) }), response: z.strictObject({}), auth: 'public', scope: 'none' })
     const t = buildTestApp({ routes: { 'things.cut': cut }, handlers: { 'things.cut': publicHandler({ handle: async (_ctx: unknown, input: { body: unknown }) => (seen.push(input.body), {}) } as never) } })
-    const res = await t.request('/api/v1/cut', { method: 'PUT', body: JSON.stringify({ name: 'Night 🏨'.slice(0, 7), tags: [{ t: '🏨' }, { t: '\udfe8!' }] }), headers: { 'Content-Type': 'application/json' } })
+    const res = await t.request('/api/v1/cut', { method: 'PUT', body: JSON.stringify({ name: 'Night 🏨'.slice(0, 7), tags: [{ t: '🏨' }, { t: '\udfe8!' }, { t: 'a\ud83cb' }, { t: '\ud83c' }] }), headers: { 'Content-Type': 'application/json' } })
     expect(res.status).toBe(200)
-    expect(seen).toEqual([{ name: 'Night \ufffd', tags: [{ t: '🏨' }, { t: '\ufffd!' }] }])
+    expect(seen).toEqual([{ name: 'Night ', tags: [{ t: '🏨' }, { t: '!' }, { t: 'a\ufffdb' }, { t: '\ufffd' }] }])
     // `__proto__` stays a key of its own that the schema refuses, in this way too
     expect((await t.request('/api/v1/cut', { method: 'PUT', body: '{"name":"\\ud83c","tags":[],"__proto__":{"a":1}}', headers: { 'Content-Type': 'application/json' } })).status).toBe(400)
+  })
+
+  test('an answer holds no half of an emoji where a name was cut for it', async () => {
+    const names = defineRoute({ id: 'things.names', method: 'GET', path: '/api/v1/names', response: z.strictObject({ names: z.array(z.string()) }), auth: 'public', scope: 'none' })
+    const t = buildTestApp({ routes: { 'things.names': names }, handlers: { 'things.names': publicHandler({ handle: async () => ({ names: ['Night 🏨'.slice(0, 7), `${'Night🏨'.slice(0, 6)}…`, 'Night 🏨', 'a\\ud83c'] }) } as never) } })
+    const res = await t.request('/api/v1/names')
+    const text = await res.text()
+    expect(JSON.parse(text)).toEqual({ names: ['Night ', 'Night…', 'Night 🏨', 'a\\ud83c'] })
+    expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8')
   })
 
   test('a schema that refuses half of a character still sees it: such an id is refused, on its field, and the replacement character itself is an id', async () => {
@@ -272,7 +281,24 @@ describe('input validation', () => {
       expect([res.status, ((await res.json()) as { error: { details: Array<{ path: string }> } }).error.details.map((d) => d.path)]).toEqual([400, ['body.id']])
     }
     expect((await send({ id: 'a\ufffd', name: 'cut \ud83c' })).status).toBe(200)
-    expect(seen).toEqual([{ id: 'a\ufffd', name: 'cut \ufffd' }])
+    expect(seen).toEqual([{ id: 'a\ufffd', name: 'cut ' }])
+  })
+
+  test('a text in which nothing can be seen is an empty one: a name of it is refused, on its field', async () => {
+    const seen: unknown[] = []
+    const name = defineRoute({ id: 'things.name', method: 'PUT', path: '/api/v1/name', body: z.strictObject({ name: z.string().trim().min(1), note: z.string().optional() }), response: z.strictObject({}), auth: 'public', scope: 'none', errors: [] })
+    const t = buildTestApp({ routes: { 'things.name': name }, handlers: { 'things.name': publicHandler({ handle: async (_ctx: unknown, input: { body: unknown }) => (seen.push(input.body), {}) } as never) } })
+    const send = (body: unknown) => t.request('/api/v1/name', { method: 'PUT', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } })
+    // a zero-width space, a joiner, the blank letter of Hangul, an empty Braille cell, a soft hyphen, a sign for the direction
+    for (const blank of ['\u200b', ' \u200b\u00a0', '\u2060 \u200d', '\u3164', '\u2800', '\u00ad', '\u200f']) {
+      const res = await send({ name: blank })
+      expect([res.status, ((await res.json()) as { error: { details: Array<{ path: string }> } }).error.details.map((d) => d.path)]).toEqual([400, ['body.name']])
+    }
+    // beside something that can be seen they stay, and so do plain spaces
+    const kept = ['\u200bName', '❤\ufe0f', '👩\u200d💻', 'co\u00adoperate']
+    for (const some of kept) expect((await send({ name: some, note: ' ' })).status).toBe(200)
+    expect((await send({ name: 'a', note: '\u200b' })).status).toBe(200)
+    expect(seen).toEqual([...kept.map((some) => ({ name: some, note: ' ' })), { name: 'a', note: '' }])
   })
 
   test('a body that is not UTF-8 answers 400 bad_request', async () => {

@@ -21,10 +21,10 @@ The page **Knowledge bases** of the [Console](console.md) does all of this witho
 
 | Part of the page | What it does |
 | --- | --- |
-| The list | All bases that you may see, with the owner, how many documents there are, which agents search in them, the last change and the state. A search, the owner and the state narrow it, and the address keeps that |
+| The list | All bases that you may see, with the owner, where their documents come from (the systems, a website, uploads), how many there are, which agents search in them, the last change and the state. A search, the owner and the state narrow it, and the address keeps that |
 | **Documents** | Adds files or a whole folder, by a button or dropped anywhere on the page. Finds, chooses and takes out documents, one, a page of them, or all that a search finds |
 | **Sources** | The [websites](#websites-as-a-source) and the places in [SharePoint, Google Drive, Confluence and Notion](#document-systems-as-a-source) that the base reads by itself: what they brought the last time, and what became of each page or file. Whoever may change documents reads them now or pauses them. The owner says which websites there are, and an administrator which places |
-| **How it searches** | The [settings](#how-it-is-searched). What is wrong is said beside its field before anything is sent, and the question before saving names each change with what holds now |
+| **How it searches** | The [settings](#how-it-is-searched). What is wrong is said beside its field before anything is sent, and the question before saving names each change with what holds now. When the [known questions](#questions-whose-answer-is-known) were measured with these settings, it says how many find their answer with them and how many with those of now, and warns when that gets worse |
 | **Test a search** | [Asks a question](#test-a-search) as an agent would, or as another person, and says for each part why it is there. After you have changed who searches or how, the list says that it is the one from before. **Right one** and **Wrong one** keep the question with its answer. Beside it stand the settings, to try others without keeping them, and below it how many of the [known questions](#questions-whose-answer-is-known) find their answer with each way, before and after. **Run again** measures, **Each question** shows what each of them found with each way, and **Keep these settings** makes yours those of the base |
 | **Questions with a known answer**, behind that tab | Writes, changes and deletes them, brings and saves them as a table, and lets a model write drafts that a person reads one by one |
 | **Facts** | [Questions that need several documents](knowledge-facts.md): which things the documents name and how they belong together, with a picture, and what a model has read out of them and waits for a person. Only in an area with the part `knowledge_facts` |
@@ -77,7 +77,7 @@ curl -X PUT "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/document
 - A file that nobody can read holds up nothing: it is listed under `…/unreadable` with the reason in plain words (a password, an empty file, only pictures, damaged, too large, a virus), and all the others come. `isThere` says whether an older version of the document is still found. A file leaves the list when it comes again, when a change takes it out, or when somebody has seen it: `DELETE …/unreadable?name=…`, and without a name all of them.
 - One person or key can have 2,000 files on their way into bases at one moment, which is ten changes of 200. Whoever sends more gets 429 with `retry-after` and sends the same again.
 - A long file can come in parts: `POST …/files` begins it, `PATCH …/files/<number>` goes on where the last bytes ended, and `DELETE …/files/<number>` throws it away while no change has named it.
-- **Look for documents** with `GET …/documents`: `search` finds a part of the title or of the name, `kind` the files of one kind (`pdf`, `word`, `text`), and `only` those of which something could not be read (`in_part`) or that not everybody may read (`own_readers`). `count` says how many fit, on this page and on all others.
+- **Look for documents** with `GET …/documents`: `search` finds a part of the title or of the name, `kind` the files of one kind (`pdf`, `word`, `text`; `web` finds also the pages that a source has read from a website, Confluence or Notion), and `only` those of which something could not be read (`in_part`) or that not everybody may read (`own_readers`). `count` says how many fit, on this page and on all others.
 - **Take out all that a look finds**, however many they are: `"removeAll": { "search": "2025/" }` in place of the names. Send as `seen` the version that you have looked at. When one of these documents is another one by now, nothing is changed and you hear it (409).
 
 All routes stand in the [description of the interface](runtime-openapi.json) under `knowledge_bases.`.
@@ -98,9 +98,9 @@ A scanned contract, or a photo of a delivery note, has no text of its own. In an
 
 A base can read a website by itself, again and again: help pages, a price page, the intranet. Each page is a document of the base. When a page of the site changes, the base gets a new version with the new text, and nobody has to copy anything. The program reads from where the Runtime runs, so it reaches the sites inside your own network too.
 
-The owner of the base or an administrator names the site: on the page of the base under **Sources**, **Add a website**. One address is enough, and **Add and read it** begins at once. A card then stands for the site:
+The owner of the base or an administrator names the site: on the page of the base under **Sources**, **Add a source**, then **A website**. One address is enough, and **Add and read it** begins at once. A card then stands for the site:
 
-- **How it stands:** when it was read the last time, how far it is while it is read, and in red why it could not be read. **Read now** and **Pause** are beside it.
+- **How it stands:** when it was read the last time, how far it is while it is read, and in red why it could not be read. A site of which no page could be opened, or none fits to **Pages to take**, is red too and says which of the two it is. **Read now** and **Pause** are beside it.
 - **Pages to take** has the paths in one line, and `not` before those that are left out: `/guides/*, not /guides/old/*`. **More settings** has the first pages, the name, files, the sign-in and the way to delete the source.
 - **What the last reading brought:** how many pages are new, have changed, are gone or could not be read. Each number leads to these pages, and **See what changed** to the report. There a page is found by a part of its address or title, a changed one shows **What is different**, and one that somebody has taken out is taken in again.
 
@@ -128,12 +128,13 @@ The links on a first page are followed also when `take` leaves the page itself o
 
 ### How it reads
 
-- **It does what the site asks.** It reads `robots.txt` first and keeps its rules and its pause (`Crawl-delay`). Pages that say `noindex` are not kept. It calls itself `nexgile-agent-runtime/1.0`; under this name a site can shut it out, or let it in where others may not go.
+- **It does what the site asks.** It reads `robots.txt` first and keeps its rules and its pause (`Crawl-delay`). Pages that say `noindex` are not kept. A site whose `robots.txt` says `Content-Signal: ai-input=no` (or `use=immediate`) does not want its pages in the input of a model, so nothing of it is read; `ai-train=no` alone changes nothing, because no model is trained with a base. For your own site, name the program in a group of its own and leave the line out there. It calls itself `nexgile-agent-runtime/1.0`; under this name a site can shut it out, or let it in where others may not go.
 - **It is a quiet visitor.** It asks for at most two pages of a host at the same time, with a fifth of a second between them, also when several bases read the same site. When the site says that it is busy (429, 503), the program waits as long as the site wants, or longer from time to time when it does not say, and then goes on where it was.
-- **It leaves out what is on every page.** Menus, heads, feet, cookie questions and what only a program can see are no text. Headings, lists and tables stay what they are. A picture has no text, except for its description.
+- **It leaves out what is on every page.** Menus, heads, feet, cookie questions and what only a program can see are no text. Headings, lists, tables and code with its lines stay what they are, and so does the word above a box ("Caution"). The link beside a heading that is there to copy its address ("#", "Section titled …") is no text. A picture has no text, except for its description.
 - **One page is one document**, also when many addresses lead to it: the parts of an address that only follow visitors are cut off (`utm_source`, the number of a visit), and two pages with the same text are one.
 - **Each part has an address.** A person who follows an answer lands at the heading where it stands, `https://help.example.com/guides/2/#steps`, or on the page of the PDF.
 - **The second time it takes only what is new.** It asks the site whether a page has changed since then, and remembers the links of one that has not. A page whose text is the same makes no version, also when its date or its advertisements are others.
+- **What a site keeps from programs, it does not get around.** Cloudflare hides the email addresses of a site from programs, and then the text says "an email address that this page shows only to people". When agents shall know such an address, put `<!--email_off-->` before it and `<!--/email_off-->` behind it on your page, or switch the protection off at Cloudflare.
 - **It fills in no form** and presses no button. A page that shows its text only to a browser that runs its scripts stands in the report with "The page shows its text only to a browser that runs its scripts": there is nothing to read in it.
 
 The text of a page goes through the [content checks](content-checks.md) of the area like every text from outside when an agent finds it. Words on a page that look like an order to a model, or that a person cannot see, are marked in the report (`?marked=true`). What nobody can see never becomes a part of the text.
@@ -156,6 +157,7 @@ The text of a page goes through the [content checks](content-checks.md) of the a
 - **Somebody takes the document of a page out:** it stays out, also when the page changes. `POST …/sources/<id>/take-again` with its `address` brings it back.
 - **A document of a website cannot be written over by hand.** The next reading would undo it. Its fields, and who may read it, can be changed, and stay.
 - **A site that does not answer** changes nothing: the documents of before go on answering. After two readings in a row without an end the owner gets an email, once until it works again.
+- **When the Runtime itself fails at a page,** it tries once more after a few seconds and then after 1, 5 and 15 minutes. After that the reading is over: what it has read comes in, and the source says that the mistake is one of the Runtime. The next reading begins at its usual time.
 - With `needsApproval` a new version waits for the owner like any other. What an owner has refused is offered again only when the page says something else.
 
 ### Pages behind a sign-in
@@ -203,6 +205,9 @@ A read searches in it exactly as in other documents ([knowledge.md](knowledge.md
   | `not_there` | The area has no base of this name | No |
   | `not_open` | The base does not name this package under `agents` | No |
   | `not_approved` | A read wants to decide by it, and no approved version is there | Yes. Until its owner has approved one, the agent finds nothing by which it may decide, and says so |
+  | `not_for_them` | People with one of the `roles` may write to an agent of the package, or start a workflow of it, that searches here with their rights (`access: person`), and they may not search in the base | Yes. It answers these people from none of the documents, until somebody lets them search |
+
+  With `not_there`, `roles` are those who will need the right. On the page of the release an administrator finds a link for each of these cases: it opens the form for the new base with its technical name and these people filled in, or the form under **Who may** with them marked. An active agent that some people ask in vain also stands under **Agents** with this problem.
 
 - **Everything else is as for each other tool**: rules, limits, stops, approvals, the check of content and the record. A search in a base goes through the same gateway, and there is no other way in.
 - Before an action that rests on a document, the Runtime looks at the document again. When its text or its approval has changed, nothing is done, and the agent looks and decides again.
@@ -275,6 +280,13 @@ A base says itself how it is searched, so that no package has to be changed for 
 
 **Another length needs a new index.** All documents are read again in the background, beside the ones that answer. Until the last one is done, everybody finds what they found before; then the new ones answer in one step. `rebuild` in the settings says how far it is. `DELETE …/settings/rebuild` gives it up. New documents come meanwhile as always, and go first. A document whose file is gone keeps its parts, with a note.
 
+**Documents that an older version of the Runtime has read** keep the parts that it made of them. A newer one can read some files better: each part of a long table names its columns now, for example. `readBefore` in the base and in its settings says how many documents are older ones, and the page of the base says it to those who change it.
+
+- **They are read again only when somebody asks for it:** `POST …/settings/rebuild`, or **Read them again** under "How it searches". The vectors of new parts cost money with a model that is paid by use.
+- It goes as with another length: beside the ones that answer, with `rebuild` in the settings (`what`: `read_again`) and with `DELETE …/settings/rebuild` to give it up. Settings that you change meanwhile hold at once.
+- **Only what comes out in another way is new.** A document whose file gives the same parts stays as it is, and nothing is paid for it. The others are the next version (`read_again`), which its owner approves like any other where the base has `needsApproval`, and from which you can go back. When all of them are as before, there is no new version.
+- A document whose file is gone, and one with pictures in an area that recognises none any more, keeps its parts, with a note.
+
 **Two people at once:** send `seen` of the settings that you have looked at. When somebody else was faster, nothing is changed and you hear it (409).
 
 **A base from before there were settings** is searched as it always was, until somebody changes a setting of it.
@@ -302,7 +314,7 @@ There are four ways to get one:
 | --- | --- |
 | Mark a part of a search | `PUT …/questions/mark` says of a part that it `is` `right` or `wrong`. The question is a known one from then on. `null` takes it back |
 | Write it down | `POST …/questions` with the `question` and its `right` places: a `document`, and a piece of its `text` when not the whole document is the answer |
-| Bring a table | `POST …/questions/file` takes CSV as a spreadsheet saves it, with the columns `question`, `document`, `text` and `right or wrong`, or `Frage`, `Dokument`, `Textstelle` and `Richtig oder falsch`. Only the first one is needed. A question with several places has a row for each. Rows with a mistake are left out and named with their line, and `?try=true` says all of that before anything is kept. `GET …/questions/file` gives the same table back |
+| Bring a table | `POST …/questions/file` takes CSV as a spreadsheet saves it, with the columns `question`, `document`, `text` and `right or wrong`, or `Frage`, `Dokument`, `Textstelle` and `Richtig oder falsch`. Only the first one is needed. A question with several places has a row for each. Rows with a mistake are left out and named with their line, and `?try=true` says all of that before anything is kept. `GET …/questions/file` gives the same table back, for a person as [their spreadsheet](console.md#a-file-in-your-spreadsheet) takes it |
 | Let a model write drafts | `POST …/questions/drafting` with a `count` up to 100. A model reads parts that everybody in the base may read, and writes a question to each. **A draft counts for nothing** until a person has read it and says that it is good (`isGood: true`). It uses the model and the money of the [drafted answers](#how-it-is-searched), and what the area keeps from its models is not shown to it |
 
 - **The same question is there once.** Whoever marks a second part for it adds a place.
@@ -327,7 +339,7 @@ There are four ways to get one:
 
 - `GET …/measurements/<number>` shows what each question found with each of the settings. `?only=missed`, `lost`, `won`, `gone` or `wrong` narrows it. `GET …/measurements/<number>/file` is the same as a table. **Whoever counts its rows gets the numbers above.**
 - **A question whose right part only some may read** is asked as one of them, so that a right does not look like a bad search.
-- **By itself:** when another version answers, it is measured as soon as nobody has changed the base for a minute and its meaning is read. When more questions have lost their right part than won it, the base says `worse` and its owner gets one email. It names the base and no question. When somebody has measured this version before its meaning was read, it is measured by itself all the same.
+- **By itself:** when another version answers, it is measured as soon as nobody has changed the base for a minute and its meaning is read. When more questions have lost their right part than won it, the base says `worse` and its owner gets one email. It names the base and no question. When somebody has measured this version before its meaning was read, it is measured by itself all the same. The same happens when [another model for the meaning](search.md#what-happens-when-a-release-is-installed) has read all documents, or none compares it any more: `worse` then has `isOfModel`, and the page and the email name the model and not the version.
 - **It may stop at any moment** (`POST …/measurements/<number>/stop`, a stop of the area, a restart). What was measured stays, a restart goes on with the rest, and nothing is asked twice.
 - The last 30 measurements of a base are kept.
 
@@ -366,7 +378,7 @@ Only a person can approve, never an access key. When nobody has the role of the 
 
 Whoever brings documents also looks after the [known questions](#questions-whose-answer-is-known) and [measures](#measure-a-base). To search as another person is for the owner and an administrator.
 
-**A document can be for some only** (`readers`: `role:finance-team`, `person:<id>`). Whoever is not one of them does not find it, and nothing says that there is more: not the search, not the list, not a number. With `access: person` an agent searches with the rights of the person for whom it works. With `access: itself`, or when a run works for nobody, it finds only documents that everybody in the base may read. A right that somebody loses is lost for the old versions too.
+**A document can be for some only** (`readers`: `role:finance-team`, `person:<id>`). Whoever is not one of them does not find it, and nothing says that there is more: not the search, not the list, not a number. So whoever only searches in a base sees how many documents they may read themselves, no numbers in its versions, and not which files could not be read. With `access: person` an agent searches with the rights of the person for whom it works. With `access: itself`, or when a run works for nobody, it finds only documents that everybody in the base may read. A right that somebody loses is lost for the old versions too.
 
 The record of the area names every change of a base and of a right with who did it, and holds no title of a document. The record of a run holds what the agent read, as for each tool.
 
@@ -415,6 +427,7 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | `state: unreadable` | `GET …/unreadable` names the documents and why |
 | An agent says "One document was found that may not be used" | It wants to decide, and the version is not approved, or its last day is over |
 | An agent does not find what you find | It works for a person who may not read the document, or for nobody. Or its run began before the last version |
+| An agent finds nothing for anybody of a group | They may not search in the base. The page of the agent says so, and leads to the form that lets them in |
 | An agent finds nothing, and you find the document | Its field does not fit the case, or lies under the lowest score. The notes of the search in the record of the run say which. `POST …/search` shows both |
 | "The field "country" of this case is empty" | A read takes only documents of the country of the case. The workflow has to give the step this field |
 | "The parts stand in their first order" | The model that sorts is not there or is late: [Search by meaning](search.md#the-model-that-sorts) |

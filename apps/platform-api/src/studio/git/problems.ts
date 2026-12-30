@@ -1,4 +1,5 @@
 /** Why a project and its folder are not in step (STU-11): from what the host answered, or from what saving a version refused. */
+import { wholeText } from '@nexgile/db'
 import type { StudioFileProblem, StudioGitProblemCode, StudioSaveConflict } from '@nexgile/platform-client'
 import { STUDIO_GIT_LIMITS as L } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
@@ -18,7 +19,7 @@ export class OutOfStep extends Error {
   }
 }
 
-const said = (message: string): string => message.replace(/\p{Cc}+/gu, ' ').trim().slice(0, 300).toWellFormed()
+const said = (message: string): string => wholeText(message.replace(/\p{Cc}+/gu, ' ').trim().slice(0, 300))
 /** The words with which hosts refuse a push to a branch that takes changes from pull requests only. */
 const PROTECTED = /protected|not allowed to push|pull request|merge request|TF402455|policies|rule violations/i
 

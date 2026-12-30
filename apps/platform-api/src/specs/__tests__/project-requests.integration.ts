@@ -523,7 +523,8 @@ describe('the lists of a project', () => {
     const secret = { ...(await aProject('Settings Secret', {}, { takes: false })) }
     const secretYes = await aProject('Settings Secret yes', {}, { takes: true })
     const targets = async (q: string) => ProjectRequestTargets.parse((await api(P.ann, 'GET', `${base(asking.id)}/targets?q=${encodeURIComponent(q)}`)).body)
-    expect(await targets('settings ')).toEqual({ items: [{ id: open.id, name: open.name }, { id: secretYes.id, name: secretYes.name }], more: false })
+    // the key only of a project that the person who asks may see: it tells two of one name apart, and of a private one it says nothing
+    expect(await targets('settings ')).toEqual({ items: [{ id: open.id, name: open.name, key: open.key }, { id: secretYes.id, name: secretYes.name }], more: false })
     expect((await targets('  secret YES ')).items.map((i) => i.id)).toEqual([secretYes.id])
     expect((await targets('%')).items).toEqual([])
     // the same answer for a project that takes none, is archived, is the project itself, of another organisation, or does not exist

@@ -93,7 +93,7 @@ export function anchorName(anchor: string, title: string | null, t: Translate): 
   return placeName({ id: anchor, kind, text: kind === 'heading' ? (title ?? id.slice(1)) : '', ...(nth > 1 ? { repeated: true } : {}) }, t)
 }
 
-/** The documents a request opens again of a spec: "Requirements, Design", or their files on the screens of before. */
+/** The documents a request opens again of a spec: "Requirements, Design". */
 export const phaseFiles = (phases: readonly SpecPhase[], documentName: DocumentName = documentFileName): string => phases.map(documentName).join(', ')
 
 /** The amount as its currency writes it. */
@@ -111,11 +111,20 @@ export const FILTER_KEYS: Readonly<Record<StateFilter, string>> = {
   done: 'specs.changes.state.done',
 }
 
-export function stateFilterOf(search: string): StateFilter {
-  const state = new URLSearchParams(search).get('state')
-  return STATE_FILTERS.find((s) => s === state) ?? 'all'
+/** What the list shows: the requests of a state, and of these the ones with the words that are looked for. */
+export interface RequestFilters {
+  state: StateFilter
+  /** Words of what a request says, or its key; empty for all. */
+  q: string
 }
-export const stateFilterSearch = (state: StateFilter): string => (state === 'all' ? '' : `?state=${state}`)
+export function requestFiltersOf(search: string): RequestFilters {
+  const p = new URLSearchParams(search)
+  return { state: STATE_FILTERS.find((s) => s === p.get('state')) ?? 'all', q: (p.get('q') ?? '').trim().slice(0, CHANGE_REQUEST_LIMITS.queryChars) }
+}
+export function requestFiltersSearch({ state, q }: RequestFilters): string {
+  const p = new URLSearchParams({ ...(state === 'all' ? {} : { state }), ...(q ? { q } : {}) }).toString()
+  return p ? `?${p}` : ''
+}
 export const countOf = (counts: ChangeRequestList['counts'], state: StateFilter): number => (state === 'all' ? CHANGE_REQUEST_STATES.reduce((n, s) => n + counts[s], 0) : counts[state])
 
 // ---- what a new request is about ----

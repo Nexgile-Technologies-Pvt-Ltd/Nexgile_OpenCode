@@ -3,6 +3,7 @@ import { text } from 'node:stream/consumers'
 import { devices, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, TOO_LARGE_FOR_NGINX, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 import { settled } from './support/settled.ts'
 
@@ -11,7 +12,6 @@ const newRole = () => `lead-${Math.random().toString(36).slice(2, 10)}`
 const place = (bench: Bench, path = '') => `${bench.address}/areas/finance/inbox${path && `/${path}`}`
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const euro = (value: string) => ({ value, currency: 'EUR' })
 
 async function open(bench: Bench, context: BrowserContext, role: string, path = '', name = 'Mia', more: string[] = ['approver']): Promise<{ page: Page; id: string }> {
@@ -92,6 +92,25 @@ test('the list: filters in the address, new entries wait behind a button, and on
   expect(Math.abs((await entries.nth(2).boundingBox())!.y - before!.y)).toBeLessThan(80)
   await more.click()
   await expect(entries).toHaveText([/INV-0/, /INV-2/, /INV-3/])
+})
+
+test('the page after a full one begins behind the last entry that somebody has seen, also when others have answered some meanwhile', async ({ context, bench }) => {
+  const role = newRole()
+  const asked = await Promise.all(Array.from({ length: 53 }, (_, at) => bench.tell('ask', { role, caseKey: `INV-${at + 1}.`, hours: 30 + at })))
+  const { page } = await open(bench, context, role)
+  const entries = main(page).getByRole('listitem').filter({ hasText: 'INV-' })
+  await expect(entries).toHaveCount(50)
+  const { id: ben } = await bench.tell('person', { name: 'Ben', roles: { finance: ['approver', role] } })
+  await bench.tell('decide', { approval: asked[0]!.id, person: ben, answer: 'yes' })
+  await expect(entries.first()).toContainText('Not open any more')
+  await expect(main(page).getByRole('button', { name: 'Show 1 new entry' })).toBeVisible()
+  await main(page).getByRole('button', { name: 'Later ones' }).click()
+  await expect(entries).toHaveText([/INV-51\./, /INV-52\./, /INV-53\./])
+  // the last page: nothing leads on, and one way back
+  await expect(main(page).getByRole('button', { name: 'Later ones' })).toHaveCount(0)
+  await main(page).getByRole('button', { name: 'To the first' }).click()
+  await expect(entries).toHaveCount(50)
+  await expect(entries.first()).toContainText('INV-2.')
 })
 
 test('decided by somebody else, over, or not needed any more: the page says so by itself, and no button is left', async ({ context, bench }) => {
@@ -574,7 +593,7 @@ test('ask back, the answer of who started it, the stand-in, and a second person:
   await settled(asked)
   await main(asked).getByRole('textbox').fill('No, never.')
   await asked.getByRole('button', { name: 'Send the answer' }).click()
-  await expect(asked.getByText('Your answer to')).toBeVisible()
+  await expect(main(asked).getByText('Your answer to')).toBeVisible()
   // who started it reads the approval, and cannot decide it
   await asked.goto(place(bench, id))
   await expect(asked.getByText('You started this, you made the key that started it, or it happens in your name. Another person has to decide.')).toBeVisible()
@@ -602,7 +621,7 @@ test('ask back, the answer of who started it, the stand-in, and a second person:
   await expect(stands.getByText('You stand in for')).toBeVisible()
   await settled(stands)
   await yes(stands).click()
-  await expect(stands.getByText('You said yes to')).toBeVisible()
+  await expect(main(stands).getByText('You said yes to')).toBeVisible()
   expect((await stateOf(page, bench, id)).state).toBe('given')
   await Promise.all([starts.close(), second.close()])
 })
@@ -783,9 +802,9 @@ test('a file that a person gave with an answer: whoever sees the answer or appro
   const content = '<script>document.title = "it ran"</script>'
   await settled(page)
   await page.getByLabel('The letter').setInputFiles({ name, mimeType: 'text/html', buffer: Buffer.from(content) })
-  await expect(page.getByText(/Notice.* \(42 B\) is here\./)).toBeVisible()
+  await expect(main(page).getByText(/Notice.* \(42 B\) is here\./)).toBeVisible()
   await page.getByRole('button', { name: 'Send the answer' }).click()
-  await expect(page.getByText('Your answer to “Which address is right?” is in.')).toBeVisible()
+  await expect(main(page).getByText('Your answer to “Which address is right?” is in.')).toBeVisible()
 
   const saves = async (on: Page, box: Locator) => {
     const link = box.getByRole('link', { name: /Notice/ })
@@ -829,7 +848,8 @@ test('a file that a person gave with an answer: whoever sees the answer or appro
   await bench.signInAs(third, 'Otto', { finance: ['auditor'] })
   const reads = await third.newPage()
   await reads.goto(`${bench.address}/areas/finance/runs/${run}`)
-  await saves(reads, main(reads).getByRole('definition').filter({ hasText: `letter: ${file}` }))
+  // the sentence names the file, and not its number
+  await saves(reads, main(reads).getByRole('definition').filter({ hasText: 'letter: <b>Notice gpj.html' }))
   await fits(reads)
   await reads.goto(`${bench.address}/areas/finance/runs/${run}/events`)
   const event = main(reads).locator('details').filter({ hasText: 'question.answered' })
@@ -846,9 +866,9 @@ test('a file that is lost: its page says so in a tab of its own, and what somebo
   const { page } = await open(bench, context, role, id)
   await settled(page)
   await page.getByLabel('The letter').setInputFiles({ name: 'letter.pdf', mimeType: 'application/pdf', buffer: Buffer.from('the letter') })
-  await expect(page.getByText('letter.pdf (10 B) is here.')).toBeVisible()
+  await expect(main(page).getByText('letter.pdf (10 B) is here.')).toBeVisible()
   await page.getByRole('button', { name: 'Send the answer' }).click()
-  await expect(page.getByText('Your answer to “Which address is right?” is in.')).toBeVisible()
+  await expect(main(page).getByText('Your answer to “Which address is right?” is in.')).toBeVisible()
   await page.goto(place(bench, id))
   const answer = page.getByRole('figure', { name: 'Written by Mia' })
   await expect(answer).toHaveText(/letter\.pdf.*file-/s)
@@ -860,6 +880,22 @@ test('a file that is lost: its page says so in a tab of its own, and what somebo
   const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'letter.pdf' }).click()])
   await expect(tab.locator('body')).toContainText('This file is not there any more as it was given.')
   await expect(page.getByLabel('It says')).toHaveValue('Half of a')
+})
+
+test('an answer that a program has to read: the field says the line and the place, and keeps what was typed', async ({ context, bench }) => {
+  const role = newRole()
+  const { id } = await bench.tell('question', { role, form: { type: 'object', properties: { query: { type: 'string', title: 'The right query', format: 'sql', database: 'postgres' } }, required: ['query'] } })
+  const { page } = await open(bench, context, role, id)
+  await settled(page)
+  const field = page.getByLabel('The right query')
+  await field.fill('select top 5 name\nfrom customers')
+  await page.getByRole('button', { name: 'Send the answer' }).click()
+  await expect(field).toHaveAccessibleDescription(/A program has to read this, and it cannot\. Line 1, place 12: .*Write LIMIT 10 at the end in place of TOP 10\./)
+  await expect(field).toHaveValue('select top 5 name\nfrom customers')
+  await expectAccessible(page)
+  await field.fill('select name from customers limit 5')
+  await page.getByRole('button', { name: 'Send the answer' }).click()
+  await expect(field).toHaveCount(0)
 })
 
 test('a question for the account of a person has a button that leads to the page where they agree, and back', async ({ context, bench }) => {

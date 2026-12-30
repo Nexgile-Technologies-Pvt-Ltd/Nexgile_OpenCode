@@ -55,6 +55,18 @@ describe('robots.txt (RFC 9309)', () => {
     expect(robotsOf('user-agent: *\ndisallow:').pauseMs).toBeNull()
   })
 
+  test('what may become of its pages: a site that wants none of them in a model is not read, and what it does not say is not forbidden', () => {
+    const isNot = (signal: string) => robotsOf(`User-agent: *\nContent-Signal: ${signal}\nAllow: /`).isNotForModels
+    for (const one of ['ai-input=no', 'search=yes, ai-input=no, ai-train=no', 'search=yes,AI-Input = No', 'search=yes,ai-train=no,use=immediate']) expect([one, isNot(one)]).toEqual([one, true])
+    // the second one is what a large provider writes for its customers by itself
+    for (const one of ['search=yes,ai-train=no', 'search=yes,ai-train=no,use=reference', 'ai-input=yes, ai-train=no', 'ai-input=nothing', 'no-ai-input=no', '']) expect([one, isNot(one)]).toEqual([one, false])
+    // a site can say something else to us than to all the others
+    const forUs = 'User-agent: *\ncontent-signal: ai-input=no\n\nUser-agent: nexgile-agent-runtime\nAllow: /'
+    expect([robotsOf(forUs).isNotForModels, robotsOf(forUs, 'other').isNotForModels]).toEqual([false, true])
+    // the words above it that explain it are comments
+    expect(robotsOf('# ai-input: Content-Signal: ai-input=no\nUser-agent: *\nAllow: /').isNotForModels).toBe(false)
+  })
+
   test('what is no robots.txt closes nothing, and what comes before the first name counts for nothing', () => {
     expect(may('<!doctype html><html><title>Not found</title><p>User-agent: nobody</p></html>', '/guides')).toBe(true)
     expect(may('Disallow: /\nUser-agent: *\nDisallow: /a', '/guides')).toBe(true)

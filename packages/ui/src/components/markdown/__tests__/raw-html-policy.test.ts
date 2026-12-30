@@ -214,10 +214,17 @@ describe.skipIf(launchProblem !== null)('the XSS corpus in a browser', () => {
 // ---------------------------------------------------------------------------
 
 describe('what Markdown keeps', () => {
+  // parse5 8 no longer puts the blank lines of a table's source in front of the table: the only change to the snapshot since then
   test('KaTeX renders exactly as before the policy (snapshot taken before the change)', () => {
     const snapshot = JSON.parse(readFileSync(resolve(import.meta.dir, 'fixtures', 'katex-snapshot.json'), 'utf8')) as Record<string, string>
     expect(Object.keys(snapshot).sort()).toEqual(Object.keys(KATEX_FIXTURES).sort())
     for (const [name, markdown] of Object.entries(KATEX_FIXTURES)) expect(renderMarkdown(markdown), name).toBe(snapshot[name]!)
+  })
+
+  // GHSA-wp8c-jm64-5g84: one such line in an answer or a document stopped the whole page that showed it
+  test('halves of characters inside HTML are shown as they are', () => {
+    expect(renderMarkdown('<div>one \udc00\udc00 two</div>')).toContain('<div>one \udc00\udc00 two</div>')
+    expect(renderMarkdown('<div title="\udc00\udc00\ud800">two</div>')).toContain('two</div>')
   })
 
   test('heading ids with headingIdPrefix stay; a raw id on a heading stays only with that prefix; none without a prefix', () => {

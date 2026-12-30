@@ -12,10 +12,10 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { JobTrouble } from '../agent/JobTrouble'
+import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { SpecsSubNav } from '../components/SpecsSubNav'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgeFilePath, oldSpecsPath, oldSpecsPlanPath } from '../paths'
 import { usd } from '../recovery/model'
@@ -111,6 +111,9 @@ export function PlanSummary({ projectId, plan, busy, onStart, onStop, onDelete }
   const { estimate, allowed } = plan
   const all = filesOf(plan)
   const done = doneOf(plan)
+  const isUnpriced = useWithoutPrice(projectId)
+  // the agent read files, and nobody says what that cost
+  const isUnknown = plan.spentUsd === 0 && plan.runs > 0 && (isUnpriced || done > 0)
   return (
     <section className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4`} aria-label={t('specs.oldSpecs.now.label')}>
       <div className="flex min-w-0 flex-col gap-1.5" role="status">
@@ -128,10 +131,10 @@ export function PlanSummary({ projectId, plan, busy, onStart, onStop, onDelete }
         {plan.tooMany > 0 && <p className="text-label-sm">{t('specs.oldSpecs.now.tooMany', n(plan.tooMany))}</p>}
         {estimate && (
           <p className="max-w-3xl text-label-sm" data-old-specs-estimate={`${estimate.files} ${estimate.runs}`}>
-            {leftWords(estimate, (count) => formatNumber(count, { locale })).map((w) => t(w.key, w.values)).join(' ')} {t('specs.oldSpecs.now.cost', { ...n(estimate.runs), low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })} {costWords(plan).map((key) => t(key)).join(' ')}
+            {leftWords(estimate, (count) => formatNumber(count, { locale })).map((w) => t(w.key, w.values)).join(' ')} {isUnpriced ? <WithoutPrice of="cost" /> : <>{t('specs.oldSpecs.now.cost', { ...n(estimate.runs), low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })} {costWords(plan).map((key) => t(key)).join(' ')}</>}
           </p>
         )}
-        {plan.budgetUsd !== null && <p className="text-label-sm text-foreground/70" data-old-specs-spent={plan.spentUsd}>{t('specs.oldSpecs.now.spent', { spent: usd(plan.spentUsd), budget: usd(plan.budgetUsd), ...n(plan.runs) })}</p>}
+        {plan.budgetUsd !== null && <p className="text-label-sm text-foreground/70" data-old-specs-spent={isUnknown ? 'unknown' : plan.spentUsd}>{isUnknown ? t('specs.oldSpecs.now.spentUnknown', n(plan.runs)) : t('specs.oldSpecs.now.spent', { spent: usd(plan.spentUsd), budget: usd(plan.budgetUsd), ...n(plan.runs) })}</p>}
         <p className="text-label-sm text-foreground/70">
           {plan.createdBy?.name ? t('specs.oldSpecs.now.madeBy', { name: plan.createdBy.name, date: formatDate(plan.createdAt, { locale }) }) : t('specs.oldSpecs.now.madeOn', { date: formatDate(plan.createdAt, { locale }) })}
         </p>
@@ -242,12 +245,11 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
 
   // what the lists show comes from the runs: another number of them, or another state, and they are read again
   const version = plan && JSON.stringify([plan.runs, plan.counts, plan.onlyOld, plan.withoutPoint, plan.files.reduce((sum, f) => sum + f.differs, 0)])
-  const isNew = useNewScreens()
   const state = query.state ?? 'open'
-  const differences = useDifferences(client, params, { kind: query.kind, state, words: query.words, document: query.document }, { version: `${version} ${JSON.stringify(plan?.rules)} ${seq}`, isOn: isNew && plan !== null })
+  const differences = useDifferences(client, params, { kind: query.kind, state, words: query.words, document: query.document }, { version: `${version} ${JSON.stringify(plan?.rules)} ${seq}`, isOn: plan !== null })
 
   // what one file says otherwise is a list of its own, with the open point of each
-  const ofKinds = isNew && query.show === 'differs' && query.file === null
+  const ofKinds = query.show === 'differs' && query.file === null
   // the list of a kind stands under its bars: whoever comes for it, or presses a bar, sees it
   const list = useRef<HTMLDivElement>(null)
   const isListed = ofKinds && differences.numbers !== null
@@ -281,7 +283,7 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
       {refused && <SpecsProblemNotice problem={refused} />}
       <p role="status" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-old-specs-said="">{said ?? ''}</p>
       <PlanSummary projectId={params.projectId} plan={plan} busy={busy} onStart={() => setDialog('start')} onStop={onStop} onDelete={() => setDialog('delete')} />
-      {isNew && plan.state !== 'draft' && differences.numbers && (
+      {plan.state !== 'draft' && differences.numbers && (
         <KindBars kinds={differences.numbers.kinds} same={differences.numbers.same} kind={ofKinds ? query.kind : null} hrefOf={differencesHref} />
       )}
       <div ref={list} className="min-w-0 scroll-mt-4">

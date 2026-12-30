@@ -410,6 +410,14 @@ describe('whose deputy, and with which role', () => {
     await approve(stays, spec)
     expect((await w.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/members/${gone.userId}`)).status).toBeLessThan(300)
     expect(await given(spec)).toEqual(['Stays for Gone (approver_removed)'])
+    // who stays hears of both: that nobody stands in for them any more, and that they stand in for nobody
+    const both = (await told(stays, 'specs.deputy.changed')).filter((p) => p.kind === 'left').map((p) => [p.you, p.personName, p.deputyName, p.actorName, p.until])
+    expect(both.sort()).toEqual([['deputy', 'Gone Example', 'Stays Example', null, dayOf(20)], ['person', 'Stays Example', 'Gone Example', null, dayOf(20)]])
+    expect((await told(gone, 'specs.deputy.changed')).filter((p) => p.kind === 'left')).toEqual([])
+    const ended = await w.t.admin`select actor_id::text as actor, target_id as person, details->>'deputy_user_id' as deputy from audit_events where action = 'member.deputy_ended' and org_id = ${A} and target_id in (${gone.userId}, ${stays.userId})`
+    expect([...ended].map((r) => ({ ...r })).sort((x, y) => (x.person < y.person ? -1 : 1))).toEqual(
+      [{ actor: P.owner.userId, person: gone.userId, deputy: stays.userId }, { actor: P.owner.userId, person: stays.userId, deputy: gone.userId }].sort((x, y) => (x.person < y.person ? -1 : 1)),
+    )
     expect(await scalar<number>(w.t.admin`select count(*)::int as n from person_deputies where org_id = ${A}`)).toBe(0)
   })
 })

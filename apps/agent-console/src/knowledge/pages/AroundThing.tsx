@@ -1,6 +1,5 @@
 /** What the documents say about one thing (KBS-9): its picture, and each fact with its words, its document and who has approved it. And how somebody finds a thing. */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ApiError } from '../../api/client.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -33,19 +32,40 @@ export function AroundThing({ area, base, view, thing, way, onPress }: AroundPro
   const { client } = useConsole()
   const params = { area, base: base.id }
   const known = useAnswer('knowledge_facts.around', { params: { ...params, thing } })
-  const act = useAct<Around>(known)
   const [out, setOut] = useState<Fact | null>(null)
   const id = useId()
   const { data, error } = known
+  // so it is with a thing whose last fact somebody has just taken out, too, and for an address that somebody has written by hand
+  const isGone = error !== null && ['not_found', 'bad_request'].includes(error.code)
+  const act = useAct<Pick<Around, 'facts'>>({ ...known, data: isGone ? { facts: [] } : data, at: known.heardAt })
   const missing = useMemo(() => (data ? data.counts.map((one) => ({ ...one, rest: one.count - data.facts.filter(({ link, from }) => link === one.link && (from.id !== data.thing.id) === one.isBack).length })).filter(({ rest }) => rest > 0) : []), [data])
-  // also for an address that somebody has written by hand
-  if (error instanceof ApiError && ['not_found', 'bad_request'].includes(error.code)) return <Notice>{t('bases.facts.thing.gone')}</Notice>
-  if (!data) return error ? <ErrorNotice error={error} /> : <Waiting />
+  if (!data && !isGone) return error ? <ErrorNotice error={error} /> : <Waiting />
   const number = (value: number): string => new Intl.NumberFormat(language).format(value)
   const decide = (fact: Fact, was: 'approved' | 'refused', is: 'approved' | 'refused'): void =>
     void act.run(() => client('knowledge_facts.decide', { params, body: { facts: [fact.id], was, is } }), {
       isDone: ({ facts }) => facts.some((one) => one.id === fact.id) === (is === 'approved'), said: t(is === 'approved' ? 'bases.facts.undone' : 'bases.facts.takenOut'), onDone: () => setOut(is === 'approved' ? null : fact),
     })
+  const takenOut = out && (
+    <Notice kind="good">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-0 wrap-anywhere">
+          {t('bases.facts.takenOut')}: <Sentence map={view} fact={out} />
+        </p>
+        <Button disabled={act.isBusy} onClick={() => decide(out, 'refused', 'approved')}>
+          {t('bases.facts.undo')}
+        </Button>
+      </div>
+    </Notice>
+  )
+  if (!data) {
+    return (
+      <div className="space-y-3">
+        {act.trouble}
+        {takenOut}
+        <Notice>{t('bases.facts.thing.gone')}</Notice>
+      </div>
+    )
+  }
   return (
     <div className="min-w-0 space-y-3">
       <FactsPicture map={view} centre={data.thing} around={data.facts} way={way} more={missing.reduce((sum, { rest }) => sum + rest, 0)} onPress={onPress} />
@@ -58,18 +78,7 @@ export function AroundThing({ area, base, view, thing, way, onPress }: AroundPro
           <NotAsked sources={data.notAsked} />
           {data.facts.length === 0 && <p className="text-label text-secondary">{t('bases.facts.about.none')}</p>}
           {act.trouble}
-          {out && (
-            <Notice kind="good">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="min-w-0 wrap-anywhere">
-                  {t('bases.facts.takenOut')}: <Sentence map={view} fact={out} />
-                </p>
-                <Button disabled={act.isBusy} onClick={() => decide(out, 'refused', 'approved')}>
-                  {t('bases.facts.undo')}
-                </Button>
-              </div>
-            </Notice>
-          )}
+          {takenOut}
           <ul className="divide-y divide-subtle rounded-lg border bg-paper empty:hidden">
             {data.facts.map((fact) => (
               <li key={fact.id} data-fact={fact.id} className="flex flex-col items-start gap-x-4 gap-y-2 px-4 py-3 text-label sm:flex-row sm:justify-between">

@@ -35,7 +35,7 @@ import { compactDocument, loadDocument, storeUpdates } from '../../collab/persis
 import { writeDocumentVersion } from '../../collab/versions.ts'
 import { commentsEnv, startComments } from '../../comments.ts'
 import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
-import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
+import { decideSuggestions, startSuggestions, suggestionsEnv } from '../../suggestions.ts'
 import { DEFAULT_VERSION_RETENTION, prunableVersions, pruneVersions, registerVersionJobs, VERSIONS_PRUNE_JOB, type VersionFacts } from '../prune.ts'
 
 setDefaultTimeout(30_000)
@@ -335,6 +335,8 @@ describe('naming and renaming', () => {
     const audit = (await w.t.admin`select action, details from audit_events where org_id = ${A} and target_id = ${auto!.id} order by occurred_at, id`) as Array<{ action: string; details: Record<string, unknown> }>
     expect(audit.map((a) => a.action)).toEqual(['specs.version.named', 'specs.version.renamed', 'specs.version.unnamed'])
     expect(audit[0]!.details).toEqual({ project_id: projectId, document_id: doc.id, kind: 'auto', revision: auto!.revision, name_chars: 'Before cleanup'.length })
+    // a hundred emojis are a hundred characters, also where the length is written down
+    expect((await w.call(P.editor, 'PATCH', versionPath(auto!.id), { name: '🎉'.repeat(100) })).body).toMatchObject({ name: '🎉'.repeat(100) })
     // a commenter and a viewer may not; another organisation's id is not found
     expect((await w.call(P.cat, 'PATCH', versionPath(auto!.id), { name: 'No' })).status).toBe(403)
     expect((await w.call(P.viewer, 'PATCH', versionPath(auto!.id), { name: 'No' })).status).toBe(403)
@@ -885,6 +887,80 @@ describe('restore (M2)', () => {
     await until(async () => ((await w.t.admin`select orphaned_at from spec_comment_threads where id = ${thread.body.id}`) as Array<{ orphaned_at: Date | null }>)[0]?.orphaned_at !== null, 'the thread orphaned', 10_000)
   })
 
+  describe('"Accept all" (#1865)', () => {
+    /** Two suggestions of the Owner's: `First` becomes `Better`, and `sentence` becomes `line`. */
+    const suggestTwo = async (doc: Doc) => {
+      for (const [exact, text] of [['First', 'Better'], ['sentence', 'line']] as const) {
+        const res = await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/suggestions`, { kind: 'replace', anchor: { quote: { exact } }, text })
+        expect(res.status).toBe(201)
+      }
+    }
+    const decideAll = (doc: Doc, decision: 'accept' | 'reject') => w.call(P.owner, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/suggestions/decide`, { decision })
+    const idsOf = async (doc: Doc) => new Set((await history(P.viewer, doc)).map((v) => v.id))
+    const newOnes = async (doc: Doc, seen: ReadonlySet<string>) => (await history(P.viewer, doc)).filter((v) => !seen.has(v.id))
+
+    test('keeps what was typed a moment before as a version of its own: whoever goes back later loses the accepted text alone', async () => {
+      const doc = await newDoc('First sentence.')
+      const ana = await connect(P.ana, doc)
+      const seen = await idsOf(doc)
+      await suggestTwo(doc)
+      type(ana, doc, kept(' Typed by Ana just now.'))
+      await copyHolds(doc, 'Typed by Ana')
+      const res = await decideAll(doc, 'accept')
+      expect(res.status).toBe(200)
+      expect(res.body.decided).toHaveLength(2)
+      expect((await copyOf(doc.id)).markdown).toContain('Better line. Typed by Ana just now.')
+      const [before, ...others] = await newOnes(doc, seen)
+      expect(others).toEqual([])
+      expect(before).toMatchObject({ kind: 'auto', name: null })
+      expect(before!.authors.map((a) => a.id)).toContain(P.ana.userId)
+      expect((await versionRow(before!.id)).markdown).toContain('First sentence. Typed by Ana just now.')
+      // what was accepted is in the next one, with who accepted it
+      let after: DocumentVersionSummary | undefined
+      await until(async () => (after = (await newOnes(doc, seen)).find((v) => v.id !== before!.id)) !== undefined, 'the automatic version of what was accepted')
+      expect(after!.authors.map((a) => a.id)).toEqual([P.owner.userId])
+      // two days later
+      expect((await restore(P.admin, before!.id, (await copyOf(doc.id)).revision)).status).toBe(200)
+      await until(() => textOf(ana, doc).includes('First sentence. Typed by Ana just now.'), 'the text from before, for Ana too')
+      // What happened names each of them, not the last one who typed
+      const changes = (await w.t.admin`select actor_user_id::text as who, source from spec_activity where document_id = ${doc.id} and verb = 'specs.document.changed' order by id`) as Array<{ who: string; source: string }>
+      expect(changes).toEqual([P.ana, P.owner, P.admin].map((p) => ({ who: p.userId, source: 'person' })))
+    })
+
+    test('adds no version when the newest one holds the text, and none when everything is rejected', async () => {
+      const doc = await newDoc('First sentence.')
+      const count = await versionCount(doc)
+      await suggestTwo(doc)
+      expect((await decideAll(doc, 'reject')).body.decided).toHaveLength(2)
+      expect(await versionCount(doc)).toBe(count)
+      await suggestTwo(doc)
+      expect((await decideAll(doc, 'accept')).body.decided).toHaveLength(2)
+      const kinds = await newOnes(doc, new Set())
+      expect(kinds.filter((v) => v.sources.length === 0)).toHaveLength(1)
+      expect((await versionRow(kinds.at(-1)!.id)).markdown).toContain('First sentence.')
+    })
+
+    test('is not refused when that version cannot be written', async () => {
+      const doc = await newDoc('First sentence.')
+      const ana = await connect(P.ana, doc)
+      const seen = await idsOf(doc)
+      await suggestTwo(doc)
+      type(ana, doc, kept(' Typed before it.'))
+      await copyHolds(doc, 'Typed before it')
+      const full = () => {
+        throw new Error('no room for another version')
+      }
+      const env = { ...suggestionsEnv(w.deps), versions: { maxDocumentBytes: 524_288, onVersionWritten: full } }
+      const out = await decideSuggestions(env, { userId: P.owner.userId, source: 'person' }, A, doc.id, { decision: 'accept' })
+      expect(out.decided).toHaveLength(2)
+      expect((await copyOf(doc.id)).markdown).toContain('Better line. Typed before it.')
+      await until(async () => (await newOnes(doc, seen)).length > 0, 'the automatic version')
+      const [only, ...others] = await newOnes(doc, seen)
+      expect(others).toEqual([])
+      expect((await versionRow(only!.id)).markdown).toContain('Better line. Typed before it.')
+    })
+  })
+
   test('a 512 KB document restores in under 1 s at the 95th percentile, versions included', async () => {
     const paras: string[] = []
     for (let i = 0; paras.join('\n\n').length < 505_000; i++) paras.push(`Line ${i} of a long design: the service keeps this sentence exactly as written here.`)
@@ -966,6 +1042,34 @@ describe('restore a spec to a point in time (M2)', () => {
     expect((await w.call(P.cat, 'GET', previewPath)).status).toBe(200)
     expect((await w.call(P.cat, 'POST', `/api/v1/orgs/${A}/specs/${made.spec.id}/restore-to`, { at, revisions })).status).toBe(403)
     expect((await w.call(P.outsider, 'GET', previewPath)).status).toBe(404)
+  })
+})
+
+describe('a point in time is about when a text was written, not when its version was saved (#1865)', () => {
+  test('a text of just before the time comes back, although its version was saved after it; what was written after the time does not', async () => {
+    const doc = await newDoc('Kept text.')
+    const ana = await connect(P.ana, doc)
+    type(ana, doc, kept(' Typed in time.'))
+    await copyHolds(doc, 'Typed in time')
+    const at = (((await w.t.admin`select text_changed_at + interval '2 milliseconds' as at from spec_documents where id = ${doc.id}`) as Array<{ at: Date }>)[0]!).at.toISOString()
+    let saved: DocumentVersionSummary | undefined
+    await until(async () => (saved = (await history(P.viewer, doc)).find((v) => v.authors.some((a) => a.id === P.ana.userId))) !== undefined, 'the version of what was typed')
+    expect(saved!.createdAt > at).toBe(true)
+    type(ana, doc, kept(' Typed too late.'))
+    await copyHolds(doc, 'Typed too late')
+    await until(async () => (await history(P.viewer, doc)).filter((v) => v.authors.some((a) => a.id === P.ana.userId)).length === 2, 'the second version')
+
+    const previewed = async (time: string) => SpecRestorePreview.parse((await w.call(P.owner, 'GET', `/api/v1/orgs/${A}/specs/${doc.specId}/restore-to?at=${time}`)).body)
+    const preview = await previewed(at)
+    expect(preview.documents.find((d) => d.documentId === doc.id)).toMatchObject({ action: 'restore', version: { id: saved!.id } })
+    const res = await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/specs/${doc.specId}/restore-to`, { at, revisions: Object.fromEntries(preview.documents.map((d) => [d.documentId, d.revision])) })
+    expect(res.status).toBe(200)
+    await until(() => textOf(ana, doc).includes('Kept text. Typed in time.') && !textOf(ana, doc).includes('too late'), 'the text of that time')
+
+    // a version of before migration 0561 counts by when it was saved
+    await w.t.admin`update spec_document_versions set text_at = null where id = ${saved!.id}`
+    expect((await previewed(at)).documents.find((d) => d.documentId === doc.id)!.version?.id).not.toBe(saved!.id)
+    expect((await previewed(new Date(Date.parse(saved!.createdAt) + 1).toISOString())).documents.find((d) => d.documentId === doc.id)!.version?.id).toBe(saved!.id)
   })
 })
 

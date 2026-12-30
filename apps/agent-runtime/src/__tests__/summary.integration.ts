@@ -154,7 +154,7 @@ describe('the summary', () => {
     const { body: file } = await tom.ask('GET', `/conversations/${first.conversation}/export`)
     expect(file.summary).toMatchObject({ number: 2, by: 'person', text: '- We speak only about the lamp (message 1)' })
     expect(Object.keys(file)).not.toContain('deleted')
-    expect((await tom.ask('GET', `/conversations/${first.conversation}/export?format=markdown&language=de`)).body).toContain('## Was der Agent von den Nachrichten bis Nummer 4 erfährt\n\n- We speak only about the lamp (message 1)')
+    expect((await tom.ask('GET', `/conversations/${first.conversation}/export?format=markdown&language=de`)).body).toContain('## Was der Agent von den Nachrichten bis Nummer 4 erfährt\n\n> - We speak only about the lamp (message 1)')
   })
 
   test('is read by others only where the settings name their role, without what the area hides, and each look stands in the record', async () => {
@@ -196,7 +196,10 @@ describe('after the days of the area', () => {
     await daysAgo(40, first)
     const last = await talk(mia, first, some(9, 14))
     const { deleteOldMessages } = program.runtime.conversations
-    expect(await deleteOldMessages.call(program.runtime.conversations, 'finance')).toEqual({ messages: 8, summaries: 0 })
+    // the answer is there a moment before its run is over, and nothing of a conversation goes while somebody works on it
+    let gone = { messages: 0, summaries: 0 }
+    await until('nobody works on it', async () => (gone = await deleteOldMessages.call(program.runtime.conversations, 'finance')).messages > 0)
+    expect(gone).toEqual({ messages: 8, summaries: 0 })
     expect(await allTables('MARKER-old')).toEqual([])
     expect(await areaEvents('conversation.messages_deleted')).toMatchObject([{ actorKind: 'system', details: { conversation: first.conversation, person: mia.who.id, messages: 8, first: 1, last: 8 } }])
     const { body: page } = await mia.ask('GET', `/conversations/${first.conversation}/messages`)

@@ -24,9 +24,10 @@ import { Archive, CalendarClock, ChartLine, ChevronRight, ClipboardCheck, Clock,
 import type { SpecArchivedProjectItem, SpecProjectListItem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { formatList } from '../../format'
+import { formatList, formatNumber } from '../../format'
 import { formatDate, formatShortDateTime } from '../../settings/format'
 import { apart, nameProps } from '../../shell/display'
+import { holdsWords } from '../../shell/find-words'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE } from '../../pages/page-headings'
@@ -35,8 +36,9 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { KeyBadge, RoleBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SwitchedOffBadge } from '../components/SwitchedOff'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { sortProjects, useArchivedProjects, useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
+import { FoundCount, LineSearch, SEARCH_CHARS, useHasSearch } from '../components/ListSearch'
+import { useChoicesInAddress } from '../hooks/useInAddress'
 import type { ListSnapshot } from '../list-store'
 import { clearHomeNotice, peekHomeNotice } from '../home-notice'
 import { compareSystemsPath, connectAgentPath, myWorkPath, newProjectPath, orgControlsPath, orgQualityPath, orgResultsPath, orgTopicsPath, projectPath, skillsLibraryPath, standardsPath } from '../paths'
@@ -75,10 +77,11 @@ function ArchivedRow({ item, restoring, busy, problem, onRestore }: { item: Spec
             <KeyBadge projectKey={item.key} />
           </div>
           <p className="text-label-sm text-muted-foreground">{contentWords(item, t, i18n.language || 'en')}</p>
+          {item.staysStored && <p className="text-label-sm text-muted-foreground">{t('specs.project.archived.staysStored')}</p>}
         </div>
         <time className="inline-flex max-w-full items-center gap-2 self-start rounded-lg bg-info-tint px-2.5 py-1.5 text-label-sm font-medium text-info sm:self-center" dateTime={item.purgeAfter} data-purge-after={item.purgeAfter}>
           <CalendarClock aria-hidden="true" className="size-4 shrink-0" />
-          {t('specs.project.archived.deletesOn', { date })}
+          {t(item.staysStored ? 'specs.project.archived.restoreUntil' : 'specs.project.archived.deletesOn', { date })}
         </time>
         <SecondaryButton
           className="min-h-10 shrink-0 gap-2 rounded-lg border-accent/30 text-accent enabled:hover:bg-accent-tint"
@@ -112,7 +115,7 @@ export function ArchivedProjects({ snapshot, restoringId, problem, onRestore }: 
             <h2 id="specs-archived-heading" className="text-label-lg font-semibold">{t('specs.project.archived.title')}</h2>
             {snapshot.complete && !snapshot.truncated && snapshot.error === null && <span className="rounded-full bg-sunken px-2 py-0.5 text-caption text-secondary">{snapshot.items.length}</span>}
           </div>
-          <p className="text-label-sm text-muted-foreground">{t('specs.project.archived.description')}</p>
+          <p className="text-label-sm text-muted-foreground">{t(snapshot.items.every((item) => item.staysStored) ? 'specs.project.archived.descriptionSigned' : 'specs.project.archived.description')}</p>
         </div>
       </div>
       <ul className="divide-y divide-border border-t border-border" data-archived-list="">
@@ -149,10 +152,10 @@ export interface SpecsHomeViewProps {
   shared?: ReactNode
   /** SCP-7: the organisation's lists of controls are turned on. */
   controlsOn?: boolean
+  /** False where no AI is used: the library of skills and the page for coding agents are for agents only. */
+  aiOn?: boolean
   /** RPO-16: whether systems can be compared here. */
   compareOn?: boolean
-  /** SHL-5: a page of the new screens. */
-  resultsOn?: boolean
 }
 
 const PROJECT_COLUMNS = 'md:grid-cols-[minmax(0,1fr)_minmax(6rem,12%)_minmax(7rem,14%)_minmax(10rem,18%)_1rem] md:gap-x-4 md:px-5'
@@ -199,11 +202,35 @@ function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; o
   )
 }
 
+/** So many projects stand on the home, those with the latest activity first; the others come with one press, or with the search. Under them are the pages of the organisation. */
+export const PROJECTS_SHOWN = 10
+const WHOLE_LIST: { q: string; show: '' | 'all' } = { q: '', show: '' }
+
+/** The projects that hold every word in their name, key or description; without words the first ones of a long list. */
+export function projectsOnHome(projects: readonly SpecProjectListItem[], { q, show }: typeof WHOLE_LIST): readonly SpecProjectListItem[] {
+  if (q.trim()) return projects.filter(project => holdsWords(q, project.name, project.key, project.description ?? ''))
+  // one or two more are no reason for a button
+  return show === 'all' || projects.length <= PROJECTS_SHOWN + 2 ? projects : projects.slice(0, PROJECTS_SHOWN)
+}
+
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, search, programmes, shared, controlsOn = false, compareOn = false, resultsOn = false }: SpecsHomeViewProps) {
+export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, search, programmes, shared, controlsOn = false, compareOn = false, aiOn = true }: SpecsHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const projects = sortProjects(snapshot.items)
+  const [look, setLook] = useChoicesInAddress(WHOLE_LIST, { show: ['', 'all'] })
+  const looks = look.q.trim() !== ''
+  const shown = projectsOnHome(projects, look)
+  const hasSearch = useHasSearch(projects.length, look.q)
+  const list = useRef<HTMLUListElement>(null)
+  const showsRest = useRef(false)
+
+  // "Show all" is gone after the press: the focus goes on to the first project that came
+  useEffect(() => {
+    if (!showsRest.current) return
+    showsRest.current = false
+    list.current?.children[PROJECTS_SHOWN]?.querySelector('a')?.focus()
+  }, [look.show])
   const problem = snapshot.error ? specsProblem(snapshot.error) : null
   const newButton = (
     <PrimaryButton className={HEADER_ACTION} onClick={() => navigateShell(newProjectPath(orgSlug))} data-new-project="">
@@ -252,24 +279,44 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
       {snapshot.status === 'ready' && projects.length > 0 && (
         <section aria-labelledby="specs-projects-heading" className={`min-w-0 overflow-hidden ${SPECS_PANEL}`}>
           <div className={`grid items-center border-b border-border bg-sunken/60 px-4 py-3 text-label-sm font-medium text-muted-foreground ${PROJECT_COLUMNS}`}>
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h2 id="specs-projects-heading" className="text-label-lg font-semibold text-foreground">{t('specs.project.home.listLabel')}</h2>
               {snapshot.complete && !snapshot.truncated && snapshot.error === null && <span className="rounded-full bg-accent-tint px-2 py-0.5 text-caption text-accent">{projects.length}</span>}
+              {hasSearch && (
+                <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ms-2 sm:w-auto">
+                  <LineSearch id="specs-projects-find" label={t('specs.menu.switcher.find')} placeholder={t('specs.menu.switcher.find')} value={look.q} maxLength={SEARCH_CHARS} autoComplete="off" onChange={event => setLook(now => ({ ...now, q: event.target.value }))} data-projects-find="" />
+                  <FoundCount found={looks ? shown.length : null} />
+                </div>
+              )}
             </div>
             <span aria-hidden="true" className="hidden md:block">{t('specs.project.home.columnSpecs')}</span>
             <span aria-hidden="true" className="hidden md:block">{t('specs.project.home.columnRole')}</span>
             <span aria-hidden="true" className="hidden md:block">{t('specs.project.home.columnActivity')}</span>
           </div>
-          <ul className="divide-y divide-border" data-projects-list="" data-ready={snapshot.complete ? '' : undefined}>
-            {projects.map(project => <ProjectRow key={project.id} project={project} orgSlug={orgSlug} now={now} />)}
+          {shown.length === 0 && <p className="px-4 py-4 text-label-sm text-muted-foreground sm:px-5" data-projects-none="">{t('specs.search.inList.none')}</p>}
+          <ul ref={list} className="divide-y divide-border" data-projects-list="" data-ready={snapshot.complete ? '' : undefined}>
+            {shown.map(project => <ProjectRow key={project.id} project={project} orgSlug={orgSlug} now={now} />)}
           </ul>
+          {!looks && shown.length < projects.length && (
+            <div className="border-t border-border px-4 py-3 sm:px-5">
+              <SecondaryButton
+                onClick={() => {
+                  showsRest.current = true
+                  setLook(now => ({ ...now, show: 'all' }))
+                }}
+                data-projects-all=""
+              >
+                {snapshot.complete && !snapshot.truncated ? t('specs.project.home.showAll', { count: projects.length, n: formatNumber(projects.length) }) : t('specs.suggestions.panel.showAll')}
+              </SecondaryButton>
+            </div>
+          )}
         </section>
       )}
       <nav aria-label={t('specs.project.home.title')} className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none xl:grid-rows-2">
         <PageLink href={myWorkPath(orgSlug)} icon={ListTodo} color="accent" label={t('specs.views.myWork.title')} description={t('specs.project.home.pages.myWork')} data-my-work-link="" />
-        {resultsOn && <PageLink href={orgResultsPath(orgSlug)} icon={ChartLine} color="info" label={t('specs.results.title')} description={t('specs.project.home.pages.results')} data-org-results-link="" />}
-        <PageLink href={connectAgentPath(orgSlug)} icon={Plug} color="neutral" label={t('specs.connectAgent.title')} description={t('specs.project.home.pages.connect')} data-connect-agent-link="" />
-        <PageLink href={skillsLibraryPath(orgSlug)} icon={Library} color="success" label={t('specs.skillsLibrary.title')} description={t('specs.project.home.pages.skills')} data-skills-library-link="" />
+        <PageLink href={orgResultsPath(orgSlug)} icon={ChartLine} color="info" label={t('specs.results.title')} description={t('specs.project.home.pages.results')} data-org-results-link="" />
+        {aiOn && <PageLink href={connectAgentPath(orgSlug)} icon={Plug} color="neutral" label={t('specs.connectAgent.title')} description={t('specs.project.home.pages.connect')} data-connect-agent-link="" />}
+        {aiOn && <PageLink href={skillsLibraryPath(orgSlug)} icon={Library} color="success" label={t('specs.skillsLibrary.title')} description={t('specs.project.home.pages.skills')} data-skills-library-link="" />}
         <PageLink href={standardsPath(orgSlug)} icon={Scale} color="info" label={t('specs.standards.title')} description={t('specs.project.home.pages.standards')} data-standards-link="" />
         <PageLink href={orgQualityPath(orgSlug)} icon={Gauge} color="success" label={t('specs.quality.entries.title')} description={t('specs.project.home.pages.quality')} data-quality-questions-link="" />
         <PageLink href={orgTopicsPath(orgSlug)} icon={ListChecks} color="accent" label={t('specs.topics.own.title')} description={t('specs.project.home.pages.topics')} data-org-topics-link="" />
@@ -293,7 +340,7 @@ function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: stri
   const { snapshot, store } = useSpecsProjects(orgId, client)
   const controlsOn = useFlag('specs.controls', orgId)
   const compareOn = useFlag('specs.compare_systems', orgId)
-  const resultsOn = useNewScreens()
+  const aiOn = useFlag('cloud.ai', orgId)
   const archived = useArchivedProjects(orgId, client)
   const [notice, setNotice] = useState<string | null>(() => peekHomeNotice(orgId))
   const [restoringId, setRestoringId] = useState<string | null>(null)
@@ -362,8 +409,8 @@ function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: stri
       search={<SpecsSearchBar embedded {...(client ? { client } : {})} />}
       programmes={<ProgrammesBlock orgId={orgId} orgSlug={orgSlug} mayCreate={mayCreate} {...(client ? { client } : {})} />}
       controlsOn={controlsOn}
+      aiOn={aiOn}
       compareOn={compareOn}
-      resultsOn={resultsOn}
       shared={<SharedWithMe orgId={orgId} orgSlug={orgSlug} {...(client ? { client } : {})} />}
     />
   )

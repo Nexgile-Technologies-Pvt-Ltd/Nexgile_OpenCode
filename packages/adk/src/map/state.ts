@@ -6,7 +6,7 @@
  * by a person, and is never written over.
  */
 import {
-  changeContent, contentText, EMPTY_MAP, entryDigest, keyOf, newEntry, removeEntry,
+  changeContent, contentText, EMPTY_MAP, entryDigest, keyOf, newEntry, removeEntry, withKnown,
   type Actor, type BusinessMap, type EntryContent, type MapEntry, type OpenPoint,
 } from '@nexgile/agent-ontology/entry'
 import type { EntryKind } from '@nexgile/agent-ontology'
@@ -35,6 +35,8 @@ export interface Said {
   valid?: Validity
   /** For a database: the connection through which people may ask questions about its tables. */
   ask?: string
+  /** By which clock a day begins in them. */
+  time_zone?: string
 }
 
 export interface MapOnDisk {
@@ -142,7 +144,7 @@ async function byHand(entry: MapEntry | undefined, kind: EntryKind, { state, app
   const mine: MapEntry = { ...(changed?.ok ? changed.entry : newEntry(kind, content as EntryContent, BY_HAND, at)), writtenBy: BY_HAND }
   // the person wrote what the source says now. When and how it was read is no difference
   const says = ({ source: _, ...rest }: EntryContent): string => contentText(rest as EntryContent)
-  const proposals = mine.proposals?.filter((one) => says(one.content) !== says(mine.content))
+  const proposals = mine.proposals?.filter((one) => says(withKnown(one.content, mine.content)) !== says(mine.content))
   const { proposals: _proposals, approved: _approved, outdated, ...rest } = mine
   const next = { ...rest, ...(proposals?.length ? { proposals } : {}) }
   const approval = approved as MapEntry['approved']

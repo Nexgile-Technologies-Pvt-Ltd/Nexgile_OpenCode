@@ -3,7 +3,7 @@
  * completes it when the lock passes; SIGTERM stops claiming and lets the running job finish; failing jobs are retried
  * and end dead with their log lines and metrics; the retention sweep (fake clock).
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { createJobQueue, PostgresRateLimitStore, type JobQueue } from '@nexgile/db'
 import { registerPlatformJobs } from '../src/jobs/platform-jobs.ts'
 import { JobRegistry, type JobContext, type JobPlaces } from '../src/jobs/registry.ts'
@@ -25,6 +25,12 @@ afterAll(async () => {
   await t?.drop()
 })
 
+// a worker that a red test leaves would take the jobs of the next one
+afterEach(async () => {
+  for (const p of processes) p.kill('SIGKILL')
+  await Promise.all(processes.splice(0).map((p) => p.exited))
+})
+
 const worker = (env: Record<string, string> = {}) => {
   const p = spawnOnDb(t.url, { PLATFORM_ROLE: 'worker', PLATFORM_JOBS_POLL_MS: '100', ...env })
   processes.push(p)
@@ -43,15 +49,18 @@ describe('worker processes', () => {
     await a.waitForListening()
     expect(await within(5000, async () => (await job(id)).status === 'running')).not.toBeNull()
     const holder = (await job(id)).locked_by
+    // the second one is there before the first dies: on a busy machine its start alone takes longer than the lock
+    const b = worker({ PLATFORM_JOBS_LOCK_SECONDS: '2' })
+    await b.waitForListening()
     // let the heartbeat run once, so the lock is fresh when the worker dies
     await Bun.sleep(800)
+    expect((await job(id)).locked_by).toBe(holder)
     a.kill('SIGKILL')
     const killedAt = performance.now()
     await a.exited
     expect((await job(id)).status).toBe('running')
     expect((await job(id)).locked_by).toBe(holder)
 
-    const b = worker({ PLATFORM_JOBS_LOCK_SECONDS: '2' })
     const done = await b.waitFor((e) => e.event === 'test_job_done', 10_000)
     const tookMs = performance.now() - killedAt
     console.log(`[worker] the second worker completed the job ${Math.round(tookMs)} ms after the first was killed`)
@@ -85,6 +94,7 @@ describe('worker processes', () => {
     expect(events.indexOf('shutdown_done')).toBeGreaterThan(events.indexOf('worker_stopped'))
     // the late job runs on the next worker
     const next = worker()
+    await next.waitForListening()
     await next.waitFor((e) => e.event === 'test_job_done' && e.job_id === late, 10_000)
     next.kill('SIGTERM')
     expect(await next.exited).toBe(0)

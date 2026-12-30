@@ -4,7 +4,7 @@ import { checkSignature, keyOfSecret, MOST_AGE_MS, signatureOf, type SignedEvent
 
 const bytes = (text: string) => new TextEncoder().encode(text)
 /** The example that the libraries of Standard Webhooks test themselves with. */
-const SECRET = 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw'
+const SECRET = 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw' // gitleaks:allow: a test value, not a secret (OPS-05)
 const EVENT = { id: 'msg_p5jXN8AQM9LWM0D4loKWxJek', timestamp: '1614265330', body: bytes('{"test": 2432232314}') }
 const SIGNATURE = 'v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE='
 const NOW = new Date(1_614_265_330_000)

@@ -260,6 +260,13 @@ describe('the start of the agent', () => {
     expect(fields([b])).toContain('1 fork: About $0.10 to $0.40.')
     expect(fields([])).toContain(en('specs.forks.start.nothing'))
   })
+  test('a model without a price: the forks with what is read, and no amount', () => {
+    const chosen = new Set(forks.map((f) => f.compared!.id))
+    const text = textOf(render(<StartFields data={{ forks }} isUnpriced chosen={chosen} busy={false} onChange={nothing} />))
+    for (const words of ['3 features or folders, 5 files.', '2 forks together: cost not known', "What this costs is not known: nobody entered a price for the agent's model."]) expect(text).toContain(words)
+    expect(text).not.toContain('$')
+    expect(textOf(render(<StartFields data={{ forks }} isUnpriced chosen={new Set()} busy={false} onChange={nothing} />))).not.toContain('nobody entered a price')
+  })
 })
 
 describe('refusals', () => {

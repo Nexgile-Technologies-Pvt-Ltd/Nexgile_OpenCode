@@ -15,6 +15,7 @@ import type { PlatformClient, StandardException, StandardRule, Standards, Standa
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { nameProps } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -23,6 +24,7 @@ import type { PeopleLoad } from '../components/PersonPicker'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SpecsScreen, SpecsSectionHeading } from '../components/SpecsScreen'
 import { loadOrgPeople } from '../org-people'
+import { ORG_PAGE_REFRESH_MS } from '../org-pages'
 import { orgKnowledgePath } from '../paths'
 import { DecideExceptionDialog, WithdrawExceptionDialog } from './exception-dialogs'
 import { designHref, FILE_PROBLEM_KEYS, ownerWords, standardsProblem, type StandardsProblem } from './model'
@@ -212,7 +214,6 @@ export default function StandardsPage({ client = platform }: { client?: Client }
   const [overview, setOverview] = useState<{ value: StandardsOverview | null; error: unknown }>({ value: null, error: null })
   const [people, setPeople] = useState<PeopleLoad>({ status: 'loading' })
   const [dialog, setDialog] = useState<Dialog>(null)
-  const [refused, setRefused] = useState<StandardsProblem | null>(null)
   const [said, setSaid] = useState('')
   const reads = useRef(0)
 
@@ -243,6 +244,8 @@ export default function StandardsPage({ client = platform }: { client?: Client }
       reads.current += 1
     }
   }, [load])
+
+  usePeriodicRefresh(() => void load(), ORG_PAGE_REFRESH_MS)
 
   // a file marked a moment ago is read within a minute: look again until it is
   const reading = state.status === 'ready' && state.value.files.some((f) => f.status === 'reading')
@@ -301,20 +304,13 @@ export default function StandardsPage({ client = platform }: { client?: Client }
           />
           {state.value.mayManage && (
             <StandardsSettingsForm
-              key={state.value.version}
               client={client}
               orgId={orgId}
               standards={state.value}
               spentTodayUsd={overview.value?.spentTodayUsd ?? null}
-              refused={refused}
-              onSaved={(value) => {
-                setRefused(null)
-                saved(value, t('specs.standards.saved'))
-              }}
-              onChanged={(why) => {
-                setRefused(why)
-                void load()
-              }}
+              isUnpriced={overview.value?.withoutPrice === true}
+              onSaved={(value) => saved(value, t('specs.standards.saved'))}
+              onChanged={() => void load()}
             />
           )}
           {dialog?.kind === 'add' && <AddStandardsDialog client={client} orgId={orgId} orgSlug={org.slug} marked={state.value.files.map((f) => f.fileId)} onAdded={(value) => saved(value, t('specs.standards.file.added'))} onClose={() => setDialog(null)} />}

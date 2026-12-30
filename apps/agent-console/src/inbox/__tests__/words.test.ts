@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import type { AnswerProblemCode, InboxRefusal } from '@nexgile/agent-runtime/people'
 import { LANGUAGES, LOCALES, textsOf } from '../../i18n/all.ts'
 import { NO_NAMES } from '../../runs/types.ts'
-import { askerOf, deedOf, limitWords, problemText, roleName } from '../words.ts'
+import { askerOf, limitWords, problemText, refusedText, roleName } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')
@@ -19,10 +19,12 @@ test('every reason of the Runtime for a no has a sentence of its own in each lan
   }
 })
 
-test('the button says what happens, and hidden signs in it are seen', () => {
-  expect(plain(deedOf(en, { title: 'Book the refund', amount: { value: '800.00', currency: 'EUR' } }))).toBe('Book the refund: EUR 800.00')
-  expect(plain(deedOf(de, { title: 'Book the refund', amount: { value: '800.00', currency: 'EUR' } }))).toBe('Book the refund: 800,00 EUR')
-  expect(deedOf(en, { title: 'Send \u202eit', amount: null })).toBe('Send [U+202E]it')
+test('of a text that was not taken, the words of the area stand in place of ours, and of a stop who made it', () => {
+  const texts = textsOf('en')
+  expect(refusedText(texts, { code: 'content_refused', message: 'This was not kept.', say: 'Please call us: 0800\u202E 123.' })).toBe('Please call us: 0800[U+202E] 123.')
+  expect(refusedText(texts, { code: 'content_refused', message: 'This was not kept.' })).toBe(problemText(texts, 'content_refused'))
+  expect(refusedText(texts, { code: 'stopped', message: 'Ada has stopped it.' })).toBe(`${problemText(texts, 'stopped')} Ada has stopped it.`)
+  expect(refusedText(texts, null)).toBe(problemText(texts, 'answer_refused'))
 })
 
 test('a limit says what is left before and after, and that it is not enough', () => {
@@ -47,4 +49,10 @@ test('who asks for a person: the action, a rule, a check of the Runtime, or that
 
 test('a role of the Runtime has its name, and one of a package is read as words', () => {
   expect([roleName(en, 'approver'), roleName(de, 'role:auditor'), roleName(en, 'finance-lead'), roleName(en, 'constructor')]).toEqual(['“Approver”', '„Prüfung“', '“finance lead”', '“constructor”'])
+})
+
+test('one person who is asked in place of a role is no number (#2104)', () => {
+  const role = 'person:01a2c148-6956-7626-8272-efe6521528eb'
+  expect(en.t('inbox.decide.standIn', { role: roleName(en, role) })).toBe('You stand in for the person who was asked.')
+  expect(de.t('inbox.decide.standIn', { role: roleName(de, role) })).toBe('Sie vertreten die gefragte Person.')
 })

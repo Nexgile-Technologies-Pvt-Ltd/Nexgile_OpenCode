@@ -31,6 +31,8 @@ const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 const WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 
 const cents = (usd: number): number => Math.round(usd * 100) / 100
+/** What was spent keeps what is below a cent: "$0.0042 of $25 today", as the answer itself says it, and not $0.00. */
+const spent = (usd: number): number => Math.round(usd * 10_000) / 10_000
 
 async function answerOf(tx: OrgTx, deps: Pick<AppDeps, 'config' | 'now'>, stored: StoredAgentLimits): Promise<{ agentLimits: AgentLimits }> {
   const now = deps.now()
@@ -41,9 +43,9 @@ async function answerOf(tx: OrgTx, deps: Pick<AppDeps, 'config' | 'now'>, stored
       defaults: standardAgentLimits(deps.config),
       ...agentLimitBounds(deps.config),
       today: {
-        specsDayUsd: cents(await agentSpendToday(tx, tx.orgId, now)),
-        recoveryDayUsd: cents(recovery.spentUsd + recovery.reservedUsd),
-        runsDayUsd: cents(await runSpendToday(tx, now)),
+        specsDayUsd: spent(await agentSpendToday(tx, tx.orgId, now)),
+        recoveryDayUsd: spent(recovery.spentUsd + recovery.reservedUsd),
+        runsDayUsd: spent(await runSpendToday(tx, now)),
         runsAtOnce: await activeRuns(tx),
         jobsAtOnce: await activeRunningJobs(tx),
         runsHeld: await heldCount(tx),

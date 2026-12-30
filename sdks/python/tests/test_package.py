@@ -630,6 +630,20 @@ def test_people_roles_and_attempts() -> None:
 # --- Files --------------------------------------------------------------------------------------------------------------------------------
 
 
+def test_a_field_of_an_action_that_is_the_person_for_whom_the_run_works() -> None:
+    fields = data.object({"askedBy": data.from_person("email", title="For", max=100), "name": data.from_person("name", optional=True)})
+    assert fields.value == {
+        "type": "object",
+        "properties": {
+            "askedBy": {"type": "string", "title": "For", "from_person": "email", "maxLength": 100},
+            "name": {"type": "string", "from_person": "name"},
+        },
+        "required": ["askedBy"],
+    }
+    mia = testing.person("mia.member", name="Mia Member", email="mia.member@example.test")
+    assert mia.value == {"account": "mia.member", "name": "Mia Member", "email": "mia.member@example.test"}
+
+
 def test_a_text_beside_the_code_in_a_folder_with_an_umlaut(tmp_path: Path) -> None:
     folder = tmp_path / "Prüfung für Köln 指示"
     folder.mkdir()
@@ -819,6 +833,31 @@ def test_what_the_systems_answered_in_a_real_case_stands_in_the_test() -> None:
     assert "gave: null" in written and "function: shop.count" in written and "after: 2h" in written
     with pytest.raises(WrongPackage, match='"gave" and "refused"'):
         testing.recorded(order, None, refused=("not_found", "There is no such order."))
+
+
+def test_an_event_for_which_the_workflow_waits_stands_in_the_test() -> None:
+    made = a_workflow(
+        lambda w: {
+            "weight": w.wait_for_event(
+                "news", "parcel-came", key=w.input.id, deadline="7h", output={"weight": data.integer()}
+            ).output.weight
+        }
+    )
+    built = packed(
+        testing.package_test(
+            "comes",
+            made,
+            input={"id": "1"},
+            events=[testing.event("news", {"weight": 3}, after=timedelta(hours=2)), testing.event("other")],
+            expect=testing.expect(state="done"),
+        ),
+        testing.package_test("nobody", made, input={"id": "1"}, expect=testing.expect(state="failed")),
+    )
+    assert testing.event("news", {"weight": 3}, after=timedelta(hours=2)).value == {"step": "news", "brings": {"weight": 3}, "after": "2h"}
+    assert testing.event("other").value == {"step": "other"}
+    written = text(built, "tests/comes.yaml")
+    assert "step: news" in written and "weight: 3" in written and "after: 2h" in written and "step: other" in written
+    assert "events" not in text(built, "tests/nobody.yaml")
 
 
 def test_what_cannot_be_a_judge_is_said() -> None:

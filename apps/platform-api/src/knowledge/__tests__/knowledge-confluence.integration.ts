@@ -29,7 +29,7 @@ import type { ConfluenceKind, ConfluenceSettings } from '../connectors/confluenc
 import { namedFile } from '../connectors/connection-reader.ts'
 import { ConnectorError } from '../connectors/connector.ts'
 import { connectorsFor } from '../connectors/registry.ts'
-import { chooseNodes, chosenPages, storeNodes } from '../connectors/source-nodes.ts'
+import { chooseNodes, chosenPages, nodesInDatabase, storeNodes } from '../connectors/source-nodes.ts'
 import { processExtractor } from '../extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../ingest.ts'
 import { useLabelsSwitch } from '../labels/switch.ts'
@@ -707,6 +707,35 @@ describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kin
     expect((await app.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/knowledge-connections/${source.connectionId}?copies=keep`)).status).toBe(204)
     expect(await nodes()).toBe(0)
     await expect(connectorsFor(deps).get(kind)!.open({ orgId: A, sourceId: source.id }, { db: w.t.db, signal: new AbortController().signal })).rejects.toMatchObject({ code: 'unauthorized' })
+  })
+
+  test('two that note the pages of a space at the same time end well, also when its connection is removed meanwhile, and nothing of the space comes back', async () => {
+    const source = await sourceOf(kind, newSpace(kind))
+    const listing = Bun.randomUUIDv7()
+    const pages = Array.from({ length: 1000 }, (_, i) => ({ id: String(700_000 + i), kind: 'page' as const, parentId: null, name: `Page ${i}`, version: '1', labelled: i % 2 === 0 }))
+    const ids = pages.map((p) => p.id)
+    // each has an order of its own
+    const work = async () => {
+      const nodes = nodesInDatabase(w.t.db, { orgId: A, sourceId: source.id }, null)
+      await Promise.all([
+        nodes.store(listing, pages),
+        nodes.store(listing, pages.toReversed()),
+        nodes.label(listing, ids),
+        nodes.mark(listing, ids.toReversed().map((id) => ({ id, label: 'x' })), true),
+        nodes.choose(listing, { of: 'all' }),
+      ])
+    }
+    for (let i = 0; i < 4; i++) await work()
+    const kept = async () => ((await w.t.admin`select count(*)::int as n from knowledge_source_nodes where source_id = ${source.id}`) as Array<{ n: number }>)[0]!.n
+    expect(await kept()).toBe(1000)
+
+    const writing = (async () => {
+      for (;;) await work()
+    })().catch((err: unknown) => err)
+    await Bun.sleep(100)
+    expect((await app.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/knowledge-connections/${source.connectionId}?copies=keep`)).status).toBe(204)
+    expect(await writing).toMatchObject({ name: 'ConnectorError', code: 'unauthorized' })
+    expect(await kept()).toBe(0)
   })
 
   test('settings that are none, a connection of the other product and another organisation open nothing', async () => {

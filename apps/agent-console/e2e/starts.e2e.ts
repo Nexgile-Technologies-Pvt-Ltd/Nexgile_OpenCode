@@ -1,6 +1,7 @@
 /** What starts runs, with the next time of a schedule and the runs that wait in a line (RTM-7). */
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 const TRIGGERS = `- { id: desk, kind: manual, title: Taken back at the desk, limit: { at_once: 5, per_hour: 1 } }
   - { id: from-app, kind: event, proof: access_key }
@@ -82,7 +83,7 @@ test('a schedule that something holds says since when, on a phone and in German 
   await page.goto(`${bench.address}/areas/legal/starts`)
   await expect(page.getByRole('heading', { name: 'Auslöser' })).toBeVisible()
   await expect(page.getByRole('main').getByRole('listitem')).toContainText('Fällig seit 24. Dezember 2026 um 02:30. Ein Stopp hält ihn auf')
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
   await expectAccessible(page)
   await context.close()
 })

@@ -1,5 +1,5 @@
 /** The pages on which a person of a chat program shows who they are (CHN-1). The bot of the area gives them the link. */
-import { escape, languageOf, smallPage } from './pages.ts'
+import { escape, languageFor, smallPage } from './pages.ts'
 
 /** `begin`: whose accounts are about to be linked, and the button. `claimed`: the number for the bot. */
 export type ChannelPage = 'begin' | 'claimed' | 'ended' | 'no_role'
@@ -49,7 +49,7 @@ export interface ChannelPageOptions {
 }
 
 export function channelPage(kind: ChannelPage, options: ChannelPageOptions): Response {
-  const language = languageOf(options.request.headers.get('accept-language'))
+  const language = languageFor(options.request)
   const texts = TEXTS[language]
   const [title, text] = texts[kind]
   const { there, here, code } = options

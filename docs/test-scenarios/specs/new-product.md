@@ -40,7 +40,7 @@ What they said in the talk:
 | 9 | Nobody decided what happens with old baskets. Rosa wants it to stay visible that this is open. |
 | 10 | Mara has three minutes, on her phone. She wants one page that says what is planned, what it brings and what is still open. She only reads. |
 | 11 | Mara agrees. Rosa wants it on record that the text is agreed, and by whom. |
-| 12 | She wants to know how it will be built, in words that she understands, before anybody builds it. |
+| 12 | She wants to know how it will be built, in words that she understands, before anybody builds it. One part says too little: she says so before she agrees, and wants it written anew, not a second version beside the first. |
 | 13 | She wants to see the pieces of work, and what must be true before each is finished. |
 | 14 | She wants the first piece built, by the agent, today. She wants to see how far it is. |
 | 15 | The first try fails. She wants to know why, and to try once more. |
@@ -78,3 +78,11 @@ A step in which she was stuck, went the wrong way twice, or needed a guide is a 
 - At first there is no AI key, and no repository.
 - One run fails, and one file cannot be read.
 - The requirement and its approval once with the keyboard only, and once on a phone.
+
+## How it went
+
+Walked once by hand and nine times by somebody who saw neither the product nor the plan nor the walks before, on 28 and 29 December
+2026. What one of them met was repaired before the next one began. The wrong turns, in order: 6, 6, 5, 4, 5, 6, 4, 11, **1**. By hand the
+first requirement was agreed after 12 minutes and the first pull request was there after 29; the walkers read faster than a person
+(3 min 19 s and 11 min 15 s in the last walk). The agents' containers were real, what the model says was written by a script.
+[The record of every walk](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1954) stands in the issue.

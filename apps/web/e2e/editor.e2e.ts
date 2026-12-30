@@ -7,6 +7,7 @@
  *   view at the top cover the line beneath them (#1161); a long line ends where the overview begins (#1190);
  * - a change saved with Ctrl+S is in the runner's file, every character of it, and Source Control's diff of it has
  *   the file's path in its title from the first slash to the last letter (#1162);
+ * - words typed right after a save stay, and only somebody else's change of the file is reported;
  * - who may only view the workspace reads the file, cannot type into it, and is not offered to replace in files;
  * - a part of the app whose code does not arrive says so in its own place, and the rest of the window goes on (#1185);
  * - Source Control says that a change must be staged before a commit, and a picture chosen in Quick Open opens in its
@@ -16,6 +17,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
+import { holds } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
@@ -104,6 +106,25 @@ test.describe('the editor in the web app', () => {
       const { content } = await page.evaluate(file => (globalThis as unknown as { electronAPI: { workbenchReadTextFile(path: string): Promise<{ content: string }> } }).electronAPI.workbenchReadTextFile(file), path)
       return content.slice(-200)
     }, { timeout: 15_000, message: 'the runner\'s file has the change' }).toContain('// R\u00fcckgabe \u{1f4b3} "why"')
+
+    // Who types on right after a save keeps every letter, and is not told that their own save changed the file
+    const path = (await editor.getByTestId('workbench-code-editor').getAttribute('data-path'))!
+    const notice = editor.getByText(en('workbench.changedOnDisk'))
+    const lastLine = async () => (await editor.locator('.view-line').allInnerTexts()).join('\n').replaceAll('\u00a0', ' ')
+    for (const word of ['first', 'second', 'third']) {
+      await page.keyboard.type(` ${word}`)
+      await page.keyboard.press('Control+s')
+      await page.keyboard.type(' and on', { delay: 40 })
+    }
+    const typed = '"why" first and on second and on third and on'
+    await holds(async () => [(await lastLine()).includes(typed), await notice.count()], [true, 0], 2_000, 'the typed words, and no notice')
+    // The agent writes the file: that change is said, and the words stay until the person decides
+    await page.evaluate(file => (globalThis as unknown as { electronAPI: { workbenchWriteTextFile(path: string, content: string): Promise<unknown> } }).electronAPI.workbenchWriteTextFile(file, 'export const agent = 1\n'), path)
+    await expect(notice).toBeVisible()
+    expect(await lastLine()).toContain(typed)
+    await editor.getByRole('button', { name: en('workbench.keepMine') }).click()
+    await expect(notice).toHaveCount(0)
+    await expect(editor.getByTestId('tab-dirty')).toHaveCount(0)
 
     // The diff of the change: the path's first slash is drawn before its folders, not after the file's name
     await page.getByRole('button', { name: en('sourceControl.title'), exact: true }).click()

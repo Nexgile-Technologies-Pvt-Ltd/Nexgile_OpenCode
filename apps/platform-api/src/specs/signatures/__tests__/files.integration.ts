@@ -16,6 +16,7 @@ import { approvedPhases } from '../../publishing/store.ts'
 import { ContentFolder } from '../../publishing/content.ts'
 import { listRepository } from '../../repo-sync/import.ts'
 import { withSignatures } from '../print.ts'
+import { localMoment } from '../record.ts'
 import { errorOf, signaturesWorld, TEXT, type SignaturesWorld, type Spec } from './world.ts'
 
 setDefaultTimeout(60_000)
@@ -90,7 +91,8 @@ describe('a text that somebody signed', () => {
     expect(kimIn(signed.text)).toContain(KIM)
     expect(signed.text).not.toContain('withdrawn')
     await x.w.t.admin`update spec_phase_approvals set withdrawn_at = ${new Date(x.w.clock.now)}, withdraw_reason = 'withdrawn', withdrawn_by = user_id where spec_id = ${spec.id}`
-    expect((await file(path)).text).toContain(new Date(x.w.clock.now).toISOString().slice(0, 10))
+    // the day on the clock of the signature: from 18:30 on, in UTC, it is the next one there
+    expect((await file(path)).text).toContain(localMoment(new Date(x.w.clock.now), 'Asia/Kolkata')!.slice(0, 10))
     // the document's own download says who stands behind the text now: nobody
     expect((await file(`/documents/${spec.docs.requirements!}/markdown?download=1`)).text).toBe(TEXT)
   })

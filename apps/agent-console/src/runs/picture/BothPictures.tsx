@@ -104,7 +104,7 @@ function Drawn({ sides, comparison, compared, open, rounds, onStep, times, arran
   }))), [steps, compared, t])
   const opened = SIDES.map((side) => keyIn(open, side))
   return (
-    <div className="flex h-[calc(100dvh-13rem)] max-h-[60rem] min-h-[26rem] min-w-0 flex-col overflow-hidden rounded-lg border lg:sticky lg:top-4" data-both-pictures="">
+    <div className="flex h-[calc(100dvh-13rem)] max-h-[60rem] min-h-[26rem] min-w-0 flex-col overflow-hidden rounded-lg border lg:sticky lg:top-4 print:static print:h-auto print:max-h-none print:min-h-0 print:overflow-visible" data-both-pictures="">
       <PictureTools texts={texts} found={found} onFound={(all) => setFound(new Set(all))} onStep={(key) => { choose(key); go(key) }} zoom={zoom} onZoom={setZoom} size={arrangement} room={room}>
         {(unused > 0 || isWhole) && <Button aria-pressed={isWhole} title={t('picture.compare.whole.more', { count: unused })} onClick={() => setWhole(!isWhole)}>{t('picture.compare.whole')}</Button>}
       </PictureTools>
@@ -123,7 +123,7 @@ function Drawn({ sides, comparison, compared, open, rounds, onStep, times, arran
       >
         {SIDES.map((side) => (
           <StartBox key={side} box={arrangement.starts[side]}>
-            <span dir="auto" className="block truncate text-[0.8125rem] font-semibold">{visible(sides[side].name)}</span>
+            <span dir="auto" title={visible(sides[side].name)} className="block truncate text-[0.8125rem] font-semibold">{visible(sides[side].name)}</span>
             <span className="block truncate text-[0.75rem] text-secondary">{visible(sides[side].release)}, {times.time(sides[side].run.createdAt)}</span>
           </StartBox>
         ))}

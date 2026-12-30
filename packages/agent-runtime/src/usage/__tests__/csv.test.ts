@@ -1,12 +1,12 @@
 /** The file of a report (OBS-3, #2049), without a database: what a spreadsheet and a finance program make of it. */
 import { describe, expect, test } from 'bun:test'
 import { USAGE_BY, type UsageLine } from '../../store/index.ts'
-import { type CsvLanguage, usageColumns, usageCsv, type UsageTitles } from '../csv.ts'
+import { type CsvLanguage, type CsvSeparator, usageColumns, usageCsv, type UsageTitles } from '../csv.ts'
 
 const TITLES: UsageTitles = { agent: (_, id) => (id === 'reader' ? 'Reads "letters"; and mails' : null), workflow: () => null, package: (name) => (name === 'credit-check' ? 'Credit check' : null), centre: (id) => (id === '4711' ? 'Service' : null) }
 const NUMBERS = { runs: 2, calls: 3, callsWithoutPrice: 1, tokensIn: 1_200_000, tokensCached: 7, tokensOut: 3, tools: 4, costUsd: '1234.000000000000000001' }
 const line = (more: object): UsageLine => ({ payer: null, package: null, workflow: null, release: null, agent: null, connection: null, model: null, day: null, centres: [], before: null, ...NUMBERS, ...more }) as unknown as UsageLine
-const file = (by: (typeof USAGE_BY)[number], lines: UsageLine[], language: CsvLanguage | null = null): string => [...usageCsv({ month: '2026-12', by, lines }, TITLES, language)].join('')
+const file = (by: (typeof USAGE_BY)[number], lines: UsageLine[], language: CsvLanguage | null = null, separator?: CsvSeparator): string => [...usageCsv({ month: '2026-12', by, lines }, TITLES, language, separator)].join('')
 const person = (name: string | null, more: object = {}) => line({ payer: { kind: 'person', id: 'p1', name, email: null, ...more }, centres: ['4711'] })
 
 /** Reads the file again as RFC 4180 says. */
@@ -48,6 +48,25 @@ describe('the file of a report', () => {
     expect(cost(null)).toEqual(['2026-12', '2026-12-28', '2', '3', '1', '1200000', '7', '3', '4', '1234.000000000000000001'])
     expect(cost('en')!.at(-1)).toBe('1234.000000000000000001')
     expect(cost('de')!.at(-1)).toBe('1234,000000000000000001')
+  })
+
+  test('goes by the region of the computer, whatever the language: English in Berlin, Paris and Zurich, German in Zurich', () => {
+    const cost = (language: CsvLanguage, separator: CsvSeparator) => read(file('day', [line({ day: '2026-12-28' })], language, separator).slice(1), separator === 'comma' ? ',' : ';').map((cells) => [cells[1], cells.at(-1)])
+    expect(cost('en', 'semicolon')).toEqual([['Day', 'Cost in USD'], ['2026-12-28', '1234,000000000000000001']])
+    expect(cost('en', 'semicolon_point')).toEqual([['Day', 'Cost in USD'], ['2026-12-28', '1234.000000000000000001']])
+    expect(cost('de', 'semicolon_point')).toEqual([['Tag', 'Kosten in USD'], ['2026-12-28', '1234.000000000000000001']])
+    expect(cost('de', 'comma')).toEqual([['Tag', 'Kosten in USD'], ['2026-12-28', '1234.000000000000000001']])
+  })
+
+  test('has no release that a spreadsheet takes for a day: 1.2.0 is the first of February 2000 where people write 1.2.2000', () => {
+    const release = (version: string, separator: CsvSeparator) => read(file('release', [line({ package: 'refund', release: { id: 'r1', version } })], 'en', separator).slice(1), separator === 'comma' ? ',' : ';')[1]![2]
+    expect((['comma', 'semicolon', 'semicolon_point'] as const).map((separator) => release('1.2.0', separator))).toEqual(['1.2.0', "'1.2.0", "'1.2.0"])
+    expect(['5.1', '10.12', '1.2.', '1.2.34'].map((text) => release(text, 'semicolon'))).toEqual(["'5.1", "'10.12", "'1.2.", "'1.2.34"])
+    // a day with its whole year is one, and nobody takes the others for a day
+    expect(['31.12.2026', '1.2.0-rc.1', '1.2.3.4', '100.1', '0193-r1'].map((text) => release(text, 'semicolon'))).toEqual(['31.12.2026', '1.2.0-rc.1', '1.2.3.4', '100.1', '0193-r1'])
+    expect(release('5.1', 'semicolon_point')).toBe('5.1')
+    // a program gets it as it is
+    expect(file('release', [line({ package: 'refund', release: { id: 'r1', version: '1.2.0' } })])).toContain(',1.2.0,')
   })
 
   test('says of a package what it has used for others, and what in others, beside its cost', () => {

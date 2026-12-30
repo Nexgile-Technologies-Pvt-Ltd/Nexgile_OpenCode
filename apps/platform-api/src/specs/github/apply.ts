@@ -16,6 +16,8 @@
  *    what the pull request says. The link of a task that the description leaves out (`leftOut`) is taken away here,
  *    and the task is Ready again when the run had moved it: the merge would otherwise finish work that the agent says
  *    it did not do (#1835). The run does not link it again.
+ *    A pull request that takes another one back (`Revert "NEX-12 …"`) is linked to the items of that one as such (`takesBack`), also to
+ *    those that only the link of the other names: its merge finishes nothing, and a Done that the merge had set ends with it.
  * 3. Each active link of the pull request in those projects gets the pull request's `ref`; a pull request the host no
  *    longer returns keeps its state and gets `staleSince`.
  * 4. The status rules (`status-rules.ts`) run for the items whose link is new or whose state changed, with the
@@ -28,15 +30,19 @@
 import type { OrgTx } from '@nexgile/db'
 import type { PullRequestHost, WorkItemStatus } from '@nexgile/platform-client'
 import { queueVerdictsAbout } from '../../feedback/verdict-queue.ts'
+import type { SpecsNotifier } from '../../notifications/producers.ts'
+import { tellTogether } from '../../notifications/together.ts'
 import { readOnlyRow } from '../authz.ts'
 import { isExportBranch } from '../repo-sync/store.ts'
+import { notifyTakenBack } from '../work-items/notify.ts'
+import { keyOf, type WorkItemRow } from '../work-items/records.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import type { FollowedRequest } from '../repo-sync/followed-request.ts'
 import { pullRequestName } from '../repo-sync/host-pages.ts'
 import { applyStatusFromPullRequest, linkMentioned, unlinkLeftOut, type PullRequestSource, type WorkItemsContext } from '../work-items/service.ts'
-import { leftOut, MENTIONS_PER_PR, mentionedKeys, type Mention } from './mentions.ts'
+import { leftOut, MENTIONS_PER_PR, mentionedKeys, requestsTakenBack, type Mention } from './mentions.ts'
 import { pullRequestRef, type PullRequestRefData } from './queries.ts'
-import { nextStatusFromPullRequests, prSyncSettingsOf, type PrSyncSettings, type PullRequestState } from './status-rules.ts'
+import { countingStates, nextStatusFromPullRequests, prSyncSettingsOf, type LinkedRequestState, type PrSyncSettings } from './status-rules.ts'
 
 /** A repository as the sync reads it (PLT-05's `repositories` row). */
 export interface SyncRepository {
@@ -134,12 +140,22 @@ async function linksOf(tx: OrgTx, repo: SyncRepository, number: number, projectI
     order by created_at, id`
 }
 
+type ItemForRules = Pick<WorkItemRow, 'status' | 'blockedSource' | 'projectId' | 'projectKey' | 'number' | 'assigneeId' | 'createdBy' | 'blockedReason'>
+
+export interface MentionedItem {
+  id: string
+  projectId: string
+  key: string
+  /** The pull request takes the item's change out of the code. */
+  takesBack: boolean
+}
+
 /**
  * The items of `mentions` that exist in `projects` (by key), in mention order, at most `MENTIONS_PER_PR`. An item the
  * description names only in passing ("GOV-16 stays a separate task") counts when no other item is named: otherwise the
  * merge of this pull request would make work Done that nobody has started.
  */
-export async function mentionedItems(tx: OrgTx, mentions: readonly Mention[], projects: readonly Pick<ConnectedProject, 'projectId' | 'key'>[]): Promise<{ items: { id: string; projectId: string; key: string }[]; overLimit: string[]; claimed: string[]; inPassing: string[] }> {
+export async function mentionedItems(tx: OrgTx, mentions: readonly Mention[], projects: readonly Pick<ConnectedProject, 'projectId' | 'key'>[]): Promise<{ items: MentionedItem[]; overLimit: string[]; claimed: string[]; inPassing: string[] }> {
   const byKey = new Map(projects.map((p) => [p.key, p.projectId]))
   const wanted = mentions.filter((m) => byKey.has(m.projectKey))
   if (wanted.length === 0) return { items: [], overLimit: [], claimed: [], inPassing: [] }
@@ -151,12 +167,12 @@ export async function mentionedItems(tx: OrgTx, mentions: readonly Mention[], pr
   const found = new Map(rows.map((r) => [`${r.projectId}:${r.number}`, r]))
   const rowOf = (m: Mention) => found.get(`${byKey.get(m.projectKey)}:${m.number}`)
   const claimsOne = wanted.some((m) => !m.inPassing && rowOf(m))
-  const items: { id: string; projectId: string; key: string }[] = []
+  const items: MentionedItem[] = []
   const overLimit: string[] = []
   for (const m of wanted) {
     const row = rowOf(m)
     if (!row || (m.inPassing && claimsOne)) continue
-    if (items.length < MENTIONS_PER_PR) items.push({ id: row.id, projectId: row.projectId, key: m.key })
+    if (items.length < MENTIONS_PER_PR) items.push({ id: row.id, projectId: row.projectId, key: m.key, takesBack: !!m.takesBack })
     else overLimit.push(m.key)
   }
   // every item the pull request says it does, and every one it only names: `leftOut` reads both, past the limit too
@@ -164,9 +180,29 @@ export async function mentionedItems(tx: OrgTx, mentions: readonly Mention[], pr
   return { items, overLimit, claimed: named(false), inPassing: named(true) }
 }
 
+/**
+ * The named items, and those whose linked pull request this one takes back by its number: the item of a pull request that was linked by hand or by an agent is
+ * named in no title. What takes back a pull request that took the item's change back does the work again.
+ */
+async function withTakenBack(tx: OrgTx, repo: SyncRepository, pr: FollowedRequest, named: readonly MentionedItem[], projects: readonly ConnectedProject[]): Promise<MentionedItem[]> {
+  const out = new Map(named.map((item) => [item.id, item]))
+  for (const number of requestsTakenBack(pr, repo.fullName)) {
+    if (number === pr.number) continue
+    for (const link of await linksOf(tx, repo, number, projects.map((p) => p.projectId))) {
+      const known = out.get(link.itemId)
+      // the item that this pull request says it does itself: `NEX-20 Revert "NEX-12 …"` with the number of NEX-20's own pull request
+      if (link.unlinkedAt !== null || (known && !known.takesBack && !link.ref.takesBack)) continue
+      const [row] = known ? [known] : await tx.named('specs.pr_sync.taken_back_item')<{ key: string }>`
+        select p.key || '-' || w.number as key from work_items w join spec_projects p on p.org_id = w.org_id and p.id = w.project_id where w.org_id = ${tx.orgId} and w.id = ${link.itemId}`
+      if (row && (known || out.size < MENTIONS_PER_PR)) out.set(link.itemId, { id: link.itemId, projectId: link.projectId, key: row.key, takesBack: !link.ref.takesBack })
+    }
+  }
+  return [...out.values()]
+}
+
 /** The PR's `ref` fields that matter for a change (everything but the read time). */
 function sameRef(a: Partial<PullRequestRefData>, b: Partial<PullRequestRefData>): boolean {
-  const keys: (keyof PullRequestRefData)[] = ['repo', 'url', 'title', 'state', 'checks', 'review', 'headRef', 'author', 'updatedAt', 'mergedAt', 'staleSince']
+  const keys: (keyof PullRequestRefData)[] = ['repo', 'url', 'title', 'state', 'checks', 'review', 'headRef', 'author', 'updatedAt', 'mergedAt', 'staleSince', 'takesBack']
   return keys.every((k) => (a[k] ?? null) === (b[k] ?? null))
 }
 
@@ -189,12 +225,18 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
 
   // 2. links from mentions
   const fresh = new Set<string>()
+  /** By item: whether this pull request takes its change back (true) or does its work (false), of those that it names. */
+  const takesBack = new Map<string, boolean>()
   const exported = !!pr && (await isExportBranch(tx, repo.id, pr.headRef))
   const named = new Set<string>()
   if (pr && ref) {
-    const { items, overLimit, claimed, inPassing } = await mentionedItems(tx, mentionedKeys(exported ? { ...pr, body: null } : pr), projects)
+    const { items: mentioned, overLimit, claimed, inPassing } = await mentionedItems(tx, mentionedKeys(exported ? { ...pr, body: null } : pr), projects)
     out.overLimit = overLimit
-    for (const item of items) named.add(item.id)
+    const items = exported ? mentioned : await withTakenBack(tx, repo, pr, mentioned, projects)
+    for (const item of items) {
+      named.add(item.id)
+      takesBack.set(item.id, item.takesBack)
+    }
     // what a cloud run linked for its story and the description leaves out (before the mentions: such a link is never
     // made again by one)
     const byRun = links.filter((l) => l.unlinkedAt === null && l.origin === 'thread')
@@ -209,11 +251,12 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
     for (const item of items) {
       // linked already with any origin, or a link a person removed: never added again by a mention
       if (links.some((l) => l.itemId === item.id)) continue
-      const link = await linkMentioned(tx, c, item.id, { ...ref }, source)
+      const own = { ...ref, ...(item.takesBack ? { takesBack: true as const } : {}) }
+      const link = await linkMentioned(tx, c, item.id, own, source)
       if (!link) continue
       fresh.add(link.id)
       out.linked.push(item.key)
-      links.push({ id: link.id, itemId: item.id, projectId: item.projectId, ref: { ...ref }, origin: 'mention', unlinkedAt: null })
+      links.push({ id: link.id, itemId: item.id, projectId: item.projectId, ref: own, origin: 'mention', unlinkedAt: null })
     }
   }
 
@@ -222,11 +265,15 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
   const changedItems = new Set<string>()
   /** Items whose link was known as open or a draft, or was never read, and whose pull request is neither open nor a draft now. */
   const endedItems = new Set<string>()
+  /** Items whose change this pull request takes back, and it was merged since the last read. */
+  const takenBackItems = new Set<string>()
   /** By project: the items that a merge made live, or whose merge is another one now (FDB-1: feedback about them may be answered, or be back again). */
   const mergedItems = new Map<string, string[]>()
   for (const link of active) {
     const before = link.ref
-    const next: Partial<PullRequestRefData> & { repo: string; number: number } = ref ? { ...ref } : { ...before, repo: repo.fullName, staleSince: before.staleSince ?? at }
+    const next: Partial<PullRequestRefData> & { repo: string; number: number } = ref
+      ? { ...ref, ...((takesBack.get(link.itemId) ?? before.takesBack) ? { takesBack: true as const } : {}) }
+      : { ...before, repo: repo.fullName, staleSince: before.staleSince ?? at }
     if (!fresh.has(link.id) && sameRef(before, next)) continue
     await tx.named('specs.pr_sync.link_ref')`
       update work_item_links set ref = ${JSON.stringify(next)}::text::jsonb where id = ${link.id} and org_id = ${tx.orgId}`
@@ -235,18 +282,26 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
     if ((fresh.has(link.id) ? null : (before.mergedAt ?? null)) !== (next.mergedAt ?? null)) mergedItems.set(link.projectId, [...(mergedItems.get(link.projectId) ?? []), link.itemId])
     // the description of an export linked the item, before such descriptions stopped counting: its merge finishes nothing
     if (exported && link.origin === 'mention' && !named.has(link.itemId)) continue
-    if (fresh.has(link.id) || (before.state ?? null) !== (next.state ?? null)) changedItems.add(link.itemId)
+    if (next.takesBack) {
+      // only its merge says something about the item: whoever opened the item again does not find it Done because somebody opens or closes this one
+      if (next.state !== 'merged' || (!fresh.has(link.id) && before.state === 'merged')) continue
+      takenBackItems.add(link.itemId)
+    }
+    if (fresh.has(link.id) || (before.state ?? null) !== (next.state ?? null) || (before.takesBack && !next.takesBack)) changedItems.add(link.itemId)
     if (!fresh.has(link.id) && (!before.state || isOpen(before.state)) && !isOpen(next.state)) endedItems.add(link.itemId)
   }
 
   // 4. the status rules
   if (pr) {
+    // a pull request that takes back one of many items tells each person once
+    const together = c.notifier ? tellTogether(c.notifier, ['itemKey']) : null
     for (const itemId of opts.rules ? changedItems : endedItems) {
       const link = active.find((l) => l.itemId === itemId)!
       const project = projects.find((p) => p.projectId === link.projectId)!
-      const move = await moveItem(tx, c, itemId, project.settings, source)
+      const move = await moveItem(tx, c, itemId, project.settings, source, takenBackItems.has(itemId), together?.notifier)
       if (move) out.moved.push(move)
     }
+    await together?.send(tx)
   }
   for (const [projectId, workItemIds] of mergedItems) await queueVerdictsAbout(tx, projectId, { workItemIds }, opts.at.getTime())
   const linkedProjects = new Set(active.map((l) => l.projectId))
@@ -254,21 +309,26 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
   return out
 }
 
-/** The item's status by the rules over all its active pull request links; written with the pull request as its source. */
-async function moveItem(tx: OrgTx, c: WorkItemsContext, itemId: string, settings: PrSyncSettings, source: PullRequestSource): Promise<StatusMove | null> {
-  if (!settings.moveItems) return null
-  const rows = await tx.named('specs.pr_sync.item_for_rules')<{ status: WorkItemStatus; blockedSource: string | null; key: string }>`
-    select w.status, w.blocked_source as "blockedSource", p.key || '-' || w.number as key
+/**
+ * The item's status by the rules over all its active pull request links; written with the pull request as its source. Where the pull request took
+ * the item's change back, whoever has the item is told, also when it keeps its status.
+ */
+async function moveItem(tx: OrgTx, c: WorkItemsContext, itemId: string, settings: PrSyncSettings, source: PullRequestSource, isTakenBack: boolean, notifier: SpecsNotifier | undefined): Promise<StatusMove | null> {
+  if (!settings.moveItems && !isTakenBack) return null
+  const rows = await tx.named('specs.pr_sync.item_for_rules')<ItemForRules>`
+    select w.status, w.blocked_source as "blockedSource", w.project_id as "projectId", p.key as "projectKey", w.number, w.assignee_user_id as "assigneeId",
+      w.created_by as "createdBy", w.blocked_reason as "blockedReason"
     from work_items w join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
     where w.id = ${itemId} and w.org_id = ${tx.orgId}
     for update of w`
   const item = rows[0]
   if (!item) return null
-  const prs = await tx.named('specs.pr_sync.item_pr_states')<{ state: PullRequestState | null }>`
-    select ref->>'state' as state from work_item_links
+  const prs = await tx.named('specs.pr_sync.item_pr_states')<LinkedRequestState>`
+    select ref->>'state' as state, ref->>'mergedAt' as "mergedAt", ref->>'takesBack' = 'true' as "takesBack" from work_item_links
     where org_id = ${tx.orgId} and item_id = ${itemId} and kind = 'pull_request' and unlinked_at is null`
-  const to = nextStatusFromPullRequests(item, prs, settings)
-  if (!to) return null
-  const after = await applyStatusFromPullRequest(tx, c, itemId, to, source)
-  return after ? { itemId, key: item.key, from: item.status, to } : null
+  const to = nextStatusFromPullRequests(item, prs, settings, isTakenBack)
+  const after = to && (await applyStatusFromPullRequest(tx, c, itemId, to, source))
+  // whoever opened the item again knows it already, and what was merged once more after it is in the code
+  if (isTakenBack && (after || item.status === 'done' || item.status === 'in_review') && !countingStates(prs).includes('merged')) await notifyTakenBack(tx, notifier, item, source.name, !after && item.status === 'done')
+  return after ? { itemId, key: keyOf(item), from: item.status, to: after.status } : null
 }

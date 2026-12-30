@@ -14,7 +14,8 @@ import { handedInOf, testOf } from './as-test'
 import { Refused } from './parts'
 import { namesOf } from './steps'
 import { TakeFiles, useTakenFiles } from './TakeFiles'
-import { TryStore, type SeenTry } from './try-store'
+import type { SeenTry } from './seen'
+import { TryStore } from './try-store'
 import { wholeTry } from './whole-try'
 import { tryProblem } from './words'
 
@@ -79,7 +80,7 @@ export function MakeTest({ client, params, read, version, seen, input, files, ti
       <p className="text-label-sm">{t('studio.try.test.personal')}</p>
       {from && whole && <Notice tone="info"><span data-from-middle={whole.isComplete ? 'whole' : 'gone'}>{t(whole.isComplete ? 'studio.try.test.fromMiddle' : 'studio.try.test.beforeGone', { step: namesOf(model, seen.try.start)({ key: from.step, id: from.step }).title })}</span></Notice>}
       {all.steps.some((step) => step.state === 'pinned' || step.tools.some(({ pinned }) => pinned)) && <Notice tone="info"><span data-from-pins="">{t('studio.try.test.pinned')}</span></Notice>}
-      {made.hasInnerAnswers && <Notice tone="info">{t('studio.try.test.innerAnswers')}</Notice>}
+      {made.hasInnerSteps && <Notice tone="info">{t('studio.try.test.innerAnswers')}</Notice>}
       {whole && <TakeFiles files={handedIn} taken={taken} disabled={busy} />}
       {!whole ? <Reading text={t('studio.try.test.reading')} />
       : made.text.ok ? (

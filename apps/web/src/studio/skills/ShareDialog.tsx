@@ -16,6 +16,7 @@ import { FIELD, LABEL, useStep } from '../release/parts'
 import { useUnits } from '../units/Belongs'
 import { inUnit } from '../units/UnitFilter'
 import { Refused } from './parts'
+import { type Sharing, sharingChange } from './sharing'
 import { skillProblem } from './skill-words'
 
 type Project = StudioSkill['shares'][number]
@@ -77,12 +78,14 @@ function Projects({ client, unit, chosen, onChange, disabled }: { client: Studio
 export function ShareDialog({ client, of, onClose, onShared }: { client: StudioClient; of: StudioSkill; onClose(): void; onShared(): void }) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
-  const { skill, shares } = of
+  const { skill } = of
+  /** As it was when the person began. The page behind the dialog may show a newer one by now. */
+  const [opened] = useState(of)
   const people = useOrgPeople(client, orgId)
   const [owner, setOwner] = useState<OwnerDraft>(() => draftOf(of))
   const [isMissing, setMissing] = useState(false)
   const [audience, setAudience] = useState(skill.audience)
-  const [projects, setProjects] = useState<Project[]>(shares)
+  const [projects, setProjects] = useState<Project[]>(of.shares)
   const [proposed, setProposed] = useState<StudioTextRead | null>(skill.proposed ?? null)
   const id = useId()
   const { busy, error, run } = useStep(undefined, skillProblem)
@@ -90,14 +93,17 @@ export function ShareDialog({ client, of, onClose, onShared }: { client: StudioC
     const said = ownerInput(owner)
     setMissing(said === undefined)
     if (said === undefined) return
-    const was = ownerInput(draftOf(of))
-    const body: StudioSkillChange = {
-      ...(JSON.stringify(said) !== JSON.stringify(was) && { owner: said === null ? null : said.kind === 'person' ? { personId: said.id } : { role: said.name } }),
-      audience, ...(audience === 'projects' && { projects: projects.map((one) => one.id) }),
-      ...(audience === 'everybody' && proposed !== (skill.proposed ?? null) && { proposed }),
-    }
+    const params = { orgId, textId: skill.id }
+    const isSameOwner = JSON.stringify(said) === JSON.stringify(ownerInput(draftOf(opened)))
+    const sharing = ({ skill: { audience, proposed }, shares }: StudioSkill): Sharing => ({ audience, projects: shares.map((one) => one.id), proposed: proposed ?? null })
     void run('share', async () => {
-      await client.call('studio.skills.change', { params: { orgId, textId: skill.id }, body })
+      const wanted: Sharing = { audience, projects: projects.map((one) => one.id), proposed }
+      const now = audience === 'projects' ? sharing(await client.call('studio.skills.get', { params, query: {} })).projects : []
+      const body: StudioSkillChange = {
+        ...(!isSameOwner && { owner: said === null ? null : said.kind === 'person' ? { personId: said.id } : { role: said.name } }),
+        ...sharingChange(sharing(opened), wanted, now),
+      }
+      if (Object.keys(body).length > 0) await client.call('studio.skills.change', { params, body })
       onShared()
     })
   }

@@ -251,7 +251,7 @@ actions:
       en: "What was refused or taken back is there too, and \"state\" says so. Training and the like, which is work, is left out."
       de: "Auch was abgelehnt oder zurückgenommen wurde, ist dabei, und „state“ sagt es. Schulungen und anderes, was Arbeit ist, fehlen."
     words:
-      en: [vacation of an employee, is somebody away, sick days, who is on leave]
+      en: [vacation of an employee, is somebody away, sick days, who is on leave, who is on holiday, who is ill]
       de: [Urlaub einer Person, ist jemand abwesend, Krankheitstage, wer ist im Urlaub]
     docs: *absences
     changes: false

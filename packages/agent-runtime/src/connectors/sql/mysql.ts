@@ -202,8 +202,11 @@ class MysqlSession implements Session {
 
   /** What this query would read, by the way that the server would take through its tables. Refuses it when that is too much. */
   private async statedBytes({ text, values }: Made, { mostBytes, tables }: Allowed): Promise<number> {
-    const { fields, rows } = await this.prepared({ text: `explain ${text}`, values })
+    // without the format a newer MySQL (9.7) answers with one text, a tree
+    const { fields, rows } = await this.prepared({ text: `explain format=traditional ${text}`, values })
     const at = (name: string) => fields.findIndex((field) => field.name === name)
+    // else every question would seem to read nothing
+    if ([at('id'), at('table'), at('type'), at('rows')].includes(-1)) throw new Error(`${this.title} says in a way that is not known here how it would read`)
     const [id, table, type, count, filtered] = ['id', 'table', 'type', 'rows', 'filtered'].map(at) as [number, number, number, number, number]
     const number = (cell: Cell | undefined): number | null => (cell === null || cell === undefined ? null : Number(cell))
     const steps = rows.map((row) => ({ id: number(row[id]), table: row[table] === null ? null : String(row[table]), type: row[type] === null ? null : String(row[type]), rows: number(row[count]), filtered: number(row[filtered]) }))
@@ -490,6 +493,9 @@ const READ_ONLY_SERVER = 1290
 const TOO_SLOW = new Set([3024, 1969, 1317, 1028])
 const ABOUT_THE_TEXT = new Set([1052, 1055, 1056, 1060, 1064, 1066, 1103, 1111, 1115, 1140, 1149, 1221, 1222, 1235, 1240, 1241, 1242, 1247, 1248, 1250, 1253, 1267, 1270, 1271, 1273, 1305, 1318, 1356, 1460, 1525, 1582, 1583, 1584, 1630, 3065, 3098, 3580, 3593, 3594, 4078])
 
+/** Behind a pooler such as ProxySQL, the first statement hears what is wrong with the way from there to the server. 9001 and 9002: there is none. */
+const OF_THE_POOLER = new Set([1040, 1044, 1045, 1129, 1130, 1203, 1226, 1698, 9001, 9002])
+
 const numberOf = (error: unknown): number => (error as { errno?: number } | null)?.errno ?? 0
 const codeOf = (error: unknown): string => (error as { code?: string } | null)?.code ?? ''
 /** The connection is gone, or the server ended it. */
@@ -526,6 +532,7 @@ function failureOf(error: unknown): Error {
   const number = numberOf(error)
   const message = (error as { message?: string } | null)?.message ?? ''
   if (TOO_SLOW.has(number)) return tooSlow()
+  if (OF_THE_POOLER.has(number)) return connectFailure(error)
   if (NO_RIGHT.has(number)) return refused('no_access', 'The account of the connection may not read this table or one of its columns.')
   switch (number) {
     case 1146: case 1049: return refused('no_table', `The database has no such table: ${message}.`)

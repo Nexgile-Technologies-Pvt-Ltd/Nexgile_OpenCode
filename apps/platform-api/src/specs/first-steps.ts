@@ -8,6 +8,8 @@
  * - The last step leads to an item that Cowork can build: not to one that is blocked, that is divided into others or that says nothing
  *   yet, unless the project has no other.
  * - Nothing is kept: a step is done because the project says so now, whoever did it and however.
+ * - Somebody who got their role when the project had finished work already, or who has none of their own on it, is told so (`cameLater`): the menu does not offer them to build
+ *   the first change of a project that runs for a year. Help opens the steps for them as for everybody.
  * - Somebody who may not write in the whole project gets no steps, and no names of its specs and people from here.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -35,10 +37,14 @@ interface StepsRow {
   toBuild: string | null
   /** Documents whose facts are behind their text. */
   behind: number
+  cameLater: boolean
 }
 
 /** A line of a plan that becomes a work item. The starter text shows one in a comment, which begins otherwise. */
 const TASK_LINE = '(^|\\n)[ \\t]*[-*] \\[[ xX]\\] '
+
+/** Finished items that are looked at for one that was finished before somebody came. */
+const FINISHED_READ = 50
 
 const NO_STEPS: ProjectFirstSteps = { steps: [], files: 0, next: { requirement: null, design: null, workItems: null, build: null }, connectors: [] }
 
@@ -46,7 +52,7 @@ const NO_STEPS: ProjectFirstSteps = { steps: [], files: 0, next: { requirement: 
  * An item counts while it is not canceled and its spec is there, as the number of the home counts it (SHL-2). An item that Cowork
  * finished, or that has a pull request, is built; one that a run works on now is nothing to begin.
  */
-export async function readFirstSteps(tx: OrgTx, projectId: string): Promise<StepsRow> {
+export async function readFirstSteps(tx: OrgTx, projectId: string, userId: string): Promise<StepsRow> {
   const [row] = await tx.named('specs.home.first_steps')<StepsRow>`
     with written as materialized (
       select s.id, s.slug, left(s.title, 200) as title, s.updated_at,
@@ -59,11 +65,13 @@ export async function readFirstSteps(tx: OrgTx, projectId: string): Promise<Step
       where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null
       group by s.id
     ), items as materialized (
-      select w.id, w.spec_id, w.number, w.status,
+      select w.id, w.spec_id, w.number, w.status, w.created_at,
         w.purpose !~ '[^[:space:]]' and jsonb_array_length(w.acceptance) = 0 and cardinality(w.requirement_ids) = 0 as empty,
         exists (select 1 from work_items c where c.org_id = w.org_id and c.parent_id = w.id and c.status <> 'canceled') as divided,
         exists (select 1 from work_item_runs r where r.org_id = w.org_id and r.work_item_id = w.id and (r.status = 'finished' or r.pr_url is not null))
-          or exists (select 1 from work_item_links l where l.org_id = w.org_id and l.item_id = w.id and l.kind = 'pull_request' and l.unlinked_at is null) as built,
+          or exists (select 1 from work_item_links l where l.org_id = w.org_id and l.item_id = w.id and l.kind = 'pull_request' and l.unlinked_at is null)
+          -- where no agent builds, a person says that it is done
+          or (w.status = 'done' and exists (select 1 from org_ai_policies p where p.org_id = w.org_id and not p.uses_ai)) as built,
         exists (select 1 from work_item_runs r where r.org_id = w.org_id and r.work_item_id = w.id and r.status in ('queued', 'starting', 'running', 'needs_you')) as running
       from work_items w
       where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.status <> 'canceled' and (w.spec_id is null or w.spec_id in (select id from written))
@@ -86,7 +94,11 @@ export async function readFirstSteps(tx: OrgTx, projectId: string): Promise<Step
         order by design desc, updated_at desc, id limit 1) as "toSplit",
       (select p.key || '-' || i.number from items i join spec_projects p on p.id = ${projectId}
         where not i.built and not i.running and i.status not in ('done', 'in_review') order by i.status = 'blocked', i.divided or i.empty, i.empty, i.divided, i.spec_id is null, i.number limit 1) as "toBuild",
-      (select coalesce(sum(behind), 0)::int from written) as behind`
+      (select coalesce(sum(behind), 0)::int from written) as behind,
+      -- of the oldest finished items one was finished before this person came
+      exists (select 1 from (select id, created_at from items where status = 'done' order by number limit ${FINISHED_READ}) f
+        where coalesce((select min(e.at) from work_item_events e where e.org_id = ${tx.orgId} and e.item_id = f.id and e.field = 'status' and e.new #>> '{}' = 'done'), f.created_at)
+          < coalesce((select pm.created_at from spec_project_members pm where pm.org_id = ${tx.orgId} and pm.project_id = ${projectId} and pm.user_id = ${userId}::uuid), 'infinity')) as "cameLater"`
   return row!
 }
 
@@ -117,7 +129,7 @@ export function firstStepsHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_HO
               const { role, allowed, guest } = await allowedSpecsActions(tx, actor, project)
               if (!role) throw new ApiError('not_found')
               if (!allowed.includes('spec.create') || guest) return null
-              const row = await readFirstSteps(tx, project.id)
+              const row = await readFirstSteps(tx, project.id, actor.userId)
               return { row, connectors: row.code || allowed.includes('repositories.manage') ? [] : await connectorsOf(tx, project) }
             },
             { userId: actor.userId, name: 'specs.projects.firstSteps.read' },
@@ -135,6 +147,7 @@ export function firstStepsHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_HO
           files: row.files,
           next: { requirement: row.toWrite, design: row.toDesign, workItems: row.toSplit, build: row.toBuild },
           connectors,
+          ...(row.cameLater ? { cameLater: true as const } : {}),
         }
       },
     },

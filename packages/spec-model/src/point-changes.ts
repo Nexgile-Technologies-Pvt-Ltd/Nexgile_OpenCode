@@ -8,6 +8,7 @@
  */
 import { escapeUntrustedData, untrustedAttr } from './agent-jobs.ts';
 import { sourceAnchorsOf, type SourceAnchor } from './source-anchors.ts';
+import { ownLineBlocks } from './text-ends.ts';
 
 /** The tag of the fenced block an answer is in. */
 export const POINT_CHANGES_LANGUAGE = 'point-changes';
@@ -191,7 +192,7 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /** The JSON object with `field` in the last fenced block that holds one: its own fence may be longer, as a text can have fences of three. */
 export function answerWith(reply: string, field: string, language: string): Record<string, unknown> | null {
-  const blocks = [...reply.matchAll(/^[ \t]*(`{3,}|~{3,})[ \t]*([\w-]*)[^\n]*\n([\s\S]*?)\n[ \t]*\1[ \t]*$/gm)].filter((m) => m[2] === '' || m[2] === 'json' || m[2] === language).map((m) => m[3]!);
+  const blocks = ownLineBlocks(reply).filter((b) => b.language === '' || b.language === 'json' || b.language === language).map((b) => b.body);
   for (const block of [...blocks.reverse(), reply]) {
     try {
       const v: unknown = JSON.parse(block.trim());
@@ -210,7 +211,7 @@ export function answeredPlaces(raw: Record<string, unknown>, listed: ReadonlyArr
     const e = (entry ?? {}) as Record<string, unknown>;
     const at = Number(e.place) - 1;
     const place = Number.isInteger(at) ? listed[at] : undefined;
-    const text = str(e.text).replace(/\r\n?/g, '\n').replace(/^\n+|\s+$/g, '');
+    const text = str(e.text).replace(/\r\n?/g, '\n').replace(/^\n+/, '').trimEnd();
     if (!place || places.has(at) || !text.trim() || [...text].length > L.textChars || oneLine(text) === oneLine(place.text)) continue;
     places.set(at, text);
   }

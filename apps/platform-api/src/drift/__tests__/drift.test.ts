@@ -115,6 +115,9 @@ describe('the words of a check that compared nothing', () => {
     expect(reasonOutput('hourly_limit', url, 20)).toMatchObject({ title: 'Hourly limit for drift checks reached' })
     expect(reasonOutput('hourly_limit', url, 20).summary).toContain('started 20 drift checks in the last hour')
     expect(reasonOutput('turned_off', url).title).toBe('Drift checks are turned off for now')
+    // QAL-1: what somebody can do about it stands before the code of the error
+    expect(reasonOutput('could_not_run:agent_not_ready', url).summary).toStartWith('The agent has no AI connection to work with. An Owner or Admin of the organisation can set one up in Nexgile under Settings, AI; then use Re-run.\nReason: `agent_not_ready`.')
+    expect(reasonOutput('could_not_run:something_new', url).summary).toStartWith('Reason: `something_new`. This is not a verdict')
     expect(reasonOutput('responsible_missing', url).title).toBe('Set who drift checks are attributed to in the project settings')
     const failed = reasonOutput('could_not_run:runner_lost', url)
     expect(failed.title).toBe('The drift check could not run')

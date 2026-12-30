@@ -34,14 +34,14 @@
  * PUT /api/v1/orgs/:orgId/spec-projects/:projectId/area-steps   specs.projects.areaStep   specs.document.edit (session)
  * dismisses an area's step for the project, or takes that back; 404 when the area is gone or has another answer now.
  *
- * `stages` (SHL-2, while `specs.new_screens` is on) are the five numbers of the home: how much is written, agreed, done,
+ * `stages` (SHL-2) are the five numbers of the home: how much is written, agreed, done,
  * tested and said ({@link ProjectStages}), counted over what the person may see.
  *
  * GET /api/v1/orgs/:orgId/spec-projects/:projectId/stages/:stage   specs.projects.stage   specs.project.view (session)
  * is the list behind the numbers of the requirements, the designs and the tests; the work items and the feedback have lists of
  * their own. It reads the same rows as the number, so a number and its list never differ.
  *
- * `waits` (SHL-3, while `specs.new_screens` is on) is everything that waits for the person as one list, the heaviest first: its
+ * `waits` (SHL-3) is everything that waits for the person as one list, the heaviest first: its
  * first five entries and how many there are ({@link ProjectWaits}). The server puts them in order, so that every client and the
  * agent have the same one.
  *
@@ -52,7 +52,7 @@
  * PUT /api/v1/orgs/:orgId/spec-projects/:projectId/waits/:kind/:id/put-off   specs.projects.putOff   specs.project.view (session)
  * is "Not today"; 404 for what does not wait for the person.
  *
- * `agentsAtWork` (SHL-4, while `specs.new_screens` is on) is what agents do in the project now: `specs-agents-at-work.ts`, with its
+ * `agentsAtWork` (SHL-4) is what agents do in the project now: `specs-agents-at-work.ts`, with its
  * route `specs.projects.agentsAtWork`.
  *
  * GET /api/v1/orgs/:orgId/spec-projects/:projectId/opened   specs.projects.opened   specs.project.view (session)
@@ -68,19 +68,19 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { Id, NAME_CURSOR_CHARS, Timestamp } from './common.ts'
 import { AgentsAtWork, AgentsAtWorkQuery } from './specs-agents-at-work.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
-import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
+import { WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES } from './specs-work-items.ts'
 import { FINDING_KINDS } from './specs-comments.ts'
-import type { PageAlertKind } from './specs-page-alerts.ts'
 import { OLD_SYSTEM_STEPS } from './specs-old-system.ts'
 import { OPEN_POINT_KINDS } from './specs-open-point-kinds.ts'
 import { DIFFERENCE_PLACE_KINDS } from './specs-differences.ts'
 import { RuleCertaintyCounts } from './specs-feature-rules.ts'
 import { LearningSeen, SKILL_PROPOSAL_KINDS } from './specs-skill-proposals.ts'
 import { SourceCounts } from './specs-sources.ts'
+import { PROJECT_STAGE_LISTS, UNTAKEN_ITEM_STATUSES, type PageAlertKind, type ProjectStageList } from './names-in-addresses.ts'
 import { TimeZone } from './workspaces.ts'
 
 export const PROJECT_HOME_LIMITS = {
@@ -107,6 +107,10 @@ export const PROJECT_HOME_LIMITS = {
   chatQuestionDays: 35,
   /** SHL-4: the documents, and the work items, that one question about the last opened ones may name. */
   opened: 10,
+  /** QAL: with fewer things opened than this the answer says where to begin: so many documents of each kind, and so many names. */
+  beginsBelow: 3,
+  begin: 2,
+  beginPeople: 3,
 } as const
 
 /**
@@ -347,9 +351,6 @@ export const ProjectStages = z.strictObject({
 export type ProjectStages = z.infer<typeof ProjectStages>
 export type ProjectStage = keyof ProjectStages
 
-/** The numbers with a list of their own here. */
-export const PROJECT_STAGE_LISTS = ['requirements', 'designs', 'tests'] as const
-export type ProjectStageList = (typeof PROJECT_STAGE_LISTS)[number]
 /** Which rows: every one, those that are done, those that are not, or those with something open (flags, no longer matches). */
 export const PROJECT_STAGE_SHOWS = ['all', 'done', 'open', 'waiting'] as const
 export type ProjectStageShow = (typeof PROJECT_STAGE_SHOWS)[number]
@@ -401,6 +402,7 @@ export const PROJECT_WAIT_KINDS = [
   'refused_feedback',
   'difference',
   'wrong_code',
+  'reworded_item',
   'chat_question',
   'page_alert',
   'old_system',
@@ -413,7 +415,7 @@ export const PROJECT_WAIT_KINDS = [
 export type ProjectWaitKind = (typeof PROJECT_WAIT_KINDS)[number]
 
 /** The alerts beside a page that are lines of their own on the home, in the same order (`PAGE_ALERT_KINDS`). */
-export const HOME_PAGE_ALERTS = ['value_elsewhere', 'untested', 'source_changed', 'summary_behind', 'design_behind', 'ready'] as const satisfies readonly PageAlertKind[]
+export const HOME_PAGE_ALERTS = ['value_elsewhere', 'untested', 'source_changed', 'summary_behind', 'design_behind', 'work_behind', 'ready'] as const satisfies readonly PageAlertKind[]
 export type HomePageAlert = (typeof HOME_PAGE_ALERTS)[number]
 
 /**
@@ -511,14 +513,20 @@ export const ProjectWait = z.discriminatedUnion('kind', [
   /**
    * A bug about code of which a person decided that it is wrong, and which nobody has begun: it is the reader's (`isMine`), or nobody's,
    * and they hand it out. `title` is the bug's, `person` decided. `place`: a work item, or a bug under Tests that is on no card yet.
+   * `priority`: the work item's, when it has one.
    */
-  z.strictObject({ ...WaitFields, kind: z.literal('wrong_code'), key: z.string().max(40), place: z.enum(['item', 'bug']), isMine: z.boolean() }),
+  z.strictObject({ ...WaitFields, kind: z.literal('wrong_code'), key: z.string().max(40), place: z.enum(['item', 'bug']), isMine: z.boolean(), priority: z.enum(WORK_ITEM_PRIORITIES).optional() }),
+  /**
+   * QAL-1: a work item that the person builds, and whose requirements say something else than when the work on it began, once the new text is
+   * agreed. `title` is the item's; `criteria`: as many of them as a list names, of `count`.
+   */
+  z.strictObject({ ...WaitFields, kind: z.literal('reworded_item'), key: z.string().max(40), criteria: z.array(z.string().max(64)).min(1).max(WORK_ITEM_LIMITS.rewordedNamed), count: z.number().int().min(1) }),
   /** `title` is the chat's: the start of its first question. */
   z.strictObject({ ...WaitFields, kind: z.literal('chat_question'), chatId: Id, waiting: z.number().int().min(1) }),
   /** `count`: how many criteria, sources or finished specs it is about. */
   z.strictObject({ ...WaitFields, kind: z.literal('page_alert'), alert: z.enum(HOME_PAGE_ALERTS), document: WaitDocument, count: z.number().int().min(1) }),
-  /** OLD-1: an old system that does not go on without a person. `title` is its name, `step` the one that is next. */
-  z.strictObject({ ...WaitFields, kind: z.literal('old_system'), systemId: Id, step: z.enum(OLD_SYSTEM_STEPS) }),
+  /** OLD-1: an old system that does not go on without a person. `title` is its name, `step` the one that is next; `differences`: so many between the old handbook and the code are to be decided there. */
+  z.strictObject({ ...WaitFields, kind: z.literal('old_system'), systemId: Id, step: z.enum(OLD_SYSTEM_STEPS), differences: z.number().int().min(1).optional() }),
   z.strictObject({ ...WaitFields, kind: z.literal('suggestion'), document: WaitDocument, suggestionId: Id, pending: z.number().int().min(1) }),
   /** REG-1.2: `title` and `number` are those of the point when there is one alone. */
   z.strictObject({ ...WaitFields, kind: z.literal('proposed_point'), waiting: z.number().int().min(1), number: PointNumber.nullable() }),
@@ -603,11 +611,11 @@ export const ProjectHome = z.strictObject({
   rules: z.strictObject({ features: z.number().int().min(0), counts: RuleCertaintyCounts }).nullable(),
   /** TRC-7: how many of the project's requirements have a source; null while there is none, or it is switched off. */
   sources: SourceCounts.nullable(),
-  /** SHL-2: the five numbers; only while `specs.new_screens` is on, so that a page loaded before them reads the answer. */
+  /** SHL-2: the five numbers. Optional: a server that is older than the page does not send them. */
   stages: ProjectStages.optional(),
-  /** SHL-3: what waits for the person, as one list; only while `specs.new_screens` is on, as `stages`. */
+  /** SHL-3: what waits for the person, as one list. */
   waits: ProjectWaits.optional(),
-  /** SHL-4: what agents do in the project now, its first entries; only while `specs.new_screens` is on, and not for who has a part of it. */
+  /** SHL-4: what agents do in the project now, its first entries; not for who has a part of it. */
   agentsAtWork: AgentsAtWork.optional(),
 })
 export type ProjectHome = z.infer<typeof ProjectHome>
@@ -661,6 +669,8 @@ export const ProjectFirstSteps = z.strictObject({
   }),
   /** Who may connect code; empty when the person may do it. */
   connectors: z.array(z.string().max(200)).max(FIRST_STEPS_CONNECTORS),
+  /** QAL: the project had finished work before the person got a role on it, so its first change is not theirs to build. */
+  cameLater: z.literal(true).optional(),
 })
 export type ProjectFirstSteps = z.infer<typeof ProjectFirstSteps>
 
@@ -703,7 +713,26 @@ export type ProjectOpenedWorkItem = z.infer<typeof ProjectOpenedWorkItem>
 export const ProjectOpenedFile = z.strictObject({ fileId: Id, name: z.string().max(300) })
 export type ProjectOpenedFile = z.infer<typeof ProjectOpenedFile>
 
-export const ProjectOpened = z.strictObject({ documents: z.array(ProjectOpenedDocument), workItems: z.array(ProjectOpenedWorkItem), files: z.array(ProjectOpenedFile) })
+/** QAL: what somebody who has opened next to nothing in the project reads first, which work nobody has, and whom they can ask. */
+export const ProjectBegin = z.strictObject({
+  /** The documents that say what the project is about. */
+  about: z.array(z.strictObject({ documentId: Id, kind: z.enum(['product', 'steering']), name: z.string().max(64), title: z.string().max(200) })).max(PROJECT_HOME_LIMITS.begin),
+  /** The specs that changed last, by their requirements or bug report. */
+  changed: z.array(z.strictObject({ documentId: Id, specSlug: z.string().max(200), kind: z.enum(['requirements', 'bugfix']), title: z.string().max(200), at: Timestamp })).max(PROJECT_HOME_LIMITS.begin),
+  /** Work items in Backlog or Ready that nobody has; 0 for somebody who may not take one. */
+  free: z.int().min(0),
+  /** Whoever runs the project, without the person; empty for a guest. */
+  people: z.array(z.string().max(200)).max(PROJECT_HOME_LIMITS.beginPeople),
+})
+export type ProjectBegin = z.infer<typeof ProjectBegin>
+
+export const ProjectOpened = z.strictObject({
+  documents: z.array(ProjectOpenedDocument),
+  workItems: z.array(ProjectOpenedWorkItem),
+  files: z.array(ProjectOpenedFile),
+  /** Only while the question names fewer than `beginsBelow` things, and the project has something to begin with. */
+  begin: ProjectBegin.optional(),
+})
 export type ProjectOpened = z.infer<typeof ProjectOpened>
 
 export const SPECS_HOME_ROUTES = {
@@ -726,7 +755,7 @@ export const SPECS_HOME_ROUTES = {
     query: z.strictObject({
       show: z.enum(PROJECT_STAGE_SHOWS).default('all'),
       limit: z.coerce.number().int().min(1).max(PROJECT_HOME_LIMITS.stageRows).default(50),
-      cursor: z.string().max(1000).optional(),
+      cursor: z.string().max(NAME_CURSOR_CHARS).optional(),
     }),
     response: ProjectStageRows,
     auth: 'session',

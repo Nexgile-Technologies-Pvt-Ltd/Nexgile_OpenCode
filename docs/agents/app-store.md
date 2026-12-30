@@ -30,7 +30,8 @@ There are two kinds:
 | Law | Check a contract against your rules | Quotes what a contract says about five points and holds each against your rules. A lawyer reads only what does not fit | |
 | Law | Somebody asks for their data | Finds out what a person wants, checks the address they write from, and lists what has to be done until when | |
 
-Five of them are also the [templates](templates.md), which show how agents can work together.
+Five of them are also the [templates](templates.md), which show how agents can work together. The help desk stands behind the [switches](new-parts.md) `studio.gaps.cht` and
+`studio.gaps.kbs`, because it begins with a conversation and a knowledge base.
 
 ### For one industry
 
@@ -158,12 +159,36 @@ people, into a unit above or into the whole organisation, needs `manage` on the 
 | Approved versions that are kept of each | 30. When another one is approved, the oldest one goes |
 | All versions together | 500 MB |
 
+## Tried with a real model
+
+The tests of a ready project run with answers that are written down, so they show what its rules, limits and steps do. On 2026-12-29 the tests of the 24 projects for one industry in which an agent works also ran with two models of
+DeepSeek:
+
+| Model | Cases that passed | All 24 projects once |
+| --- | --- | --- |
+| deepseek-flash, each case three times in a row | 271 of 275 | 0.08 US dollars |
+| deepseek-v4-pro, once | 274 of 275 | 0.31 US dollars |
+
+In these runs each project passed at least 9 of 10 cases with both. What did not pass, here or in later repeats, was made clearer in the instruction of the agent or in the test. One of these cases did something that its test does
+not allow: it opened a work order for a broken bench although nobody had said where the bench is. The six projects concerned then passed every case six times in a row or more with deepseek-flash. A model still answers differently from time to
+time: of a hundred cases, expect one or two that need a second look.
+
+Before you use a project, run its tests with **your** model, on the page **Tests** of the project or with [`nexgile-agents test`](tests.md), and read what the agents wrote. Developers of Nexgile run all of them at once:
+
+```sh
+TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/package-tests/__tests__/ready-real-models.ts models.yaml --runs=3
+```
+
 ## For developers
 
 - The ready projects are in `packages/agent-spec/ready` and `packages/agent-spec/templates`. Those for one industry are listed in `src/app-store/industries.ts`, what to change in
   `src/app-store/what-to-change.ts`, and the words for the search (`findProjects`) in `src/app-store/search-words.ts`. After a change, run `bun run docs` in
   `packages/agent-spec`. `@nexgile/agent-spec/app-store` has the list (`READY`), the files (`filesOfReady`), what a page says about a package
   (`summaryOf`) and the search for what is private (`privatePlaces`).
+- A ready project holds no test that needs a mistake of a model, such as an answer with a wrong amount that the next step has to find: with a good model
+  it never passes, and whoever takes the project over could not release it. Such tests are ours alone, with the mistake written down, in
+  `apps/agent-runtime/src/package-tests/__tests__/ready-wrong`; `ready-says` beside it has the answers for all others. Both play in
+  `ready.integration.ts`. After each change of an instruction, play the project with a real model too ([above](#tried-with-a-real-model)).
 - The routes are in `packages/platform-client/src/schemas/studio-store.ts`, and the service in `apps/platform-api/src/studio/store`.
 - Three tables: `studio_store_entries`, `studio_store_versions` and `studio_project_origins` ([database](../cloud/database.md)).
 - Who puts in, approves, refuses, takes out, brings back, deletes and uses is in the [audit log](../cloud/audit-log.md), without a text of the project.

@@ -174,6 +174,14 @@ test('the place of a mistake that the Runtime finds is that of the file, also wh
   expect(at('network.proxy')).toBeNull()
 })
 
+test('what the Runtime says names the places as they are in this file', () => {
+  const { file } = settingsOf('models:\n  roles:\n    main: { model: m, next: [] }\n')
+  const says = (message: string) => file.findingFor('models.areas.development.main.next', message)?.message
+  expect(says('is off in this area. Write "features: [models]" in "areas.development" to switch it on')).toBe('is off in this area. Write "features: [models]" at the top of this file to switch it on')
+  expect(says('is the same as "models.areas.development.main"')).toBe('is the same as "models.roles.main"')
+  expect(says('belongs into "areas.development.connections"')).toBe('belongs into "connections"')
+})
+
 test('mistakes of the form are found without the Runtime, and no text of the file is repeated', () => {
   const findings = (text: string) => settingsOf(text).file.findings.map(({ line, column, place: where, message }) => `${line}:${column} ${where}: ${message}`)
   expect(findings('model: x\nmodels: { role: {} }\n')).toEqual([

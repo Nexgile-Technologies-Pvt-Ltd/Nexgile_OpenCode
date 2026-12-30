@@ -32,9 +32,11 @@ interface HowLongProps {
   area: AreaOfMe
   me: { id: string }
   known: Shown<Space>
+  /** Reads again what depends on it: this card, and the list beside it. */
+  refresh(): void
 }
 
-export function HowLong({ area, me, known }: HowLongProps) {
+export function HowLong({ area, me, known, refresh }: HowLongProps) {
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
@@ -48,7 +50,7 @@ export function HowLong({ area, me, known }: HowLongProps) {
       <KnownPart known={known} isSecond>
         {time && (
           <>
-            {mayChange ? <Choice area={area} me={me} now={time.days ?? false} refresh={() => void known.refresh()} /> : <p className="text-label font-medium">{daysText(texts, time.days ?? false)}</p>}
+            {mayChange ? <Choice area={area} me={me} now={time.days ?? false} refresh={refresh} /> : <p className="text-label font-medium">{daysText(texts, time.days ?? false)}</p>}
             {time.next && <p className="mt-2 text-label font-medium">{t('areaFiles.days.next', { at: dateIn(language, Date.parse(time.next.from), known.data?.timeZone), days: daysText(texts, time.next.days) })}</p>}
             <p className="mt-2 text-label text-secondary">
               {t('areaFiles.days.then')} {t('areaFiles.days.package')} {time.recordDays !== null && t('areaFiles.days.recordEnds', { count: time.recordDays })}
@@ -60,7 +62,7 @@ export function HowLong({ area, me, known }: HowLongProps) {
   )
 }
 
-function Choice({ area, me, now, refresh }: Pick<HowLongProps, 'area' | 'me'> & { now: Days; refresh(): void }) {
+function Choice({ area, me, now, refresh }: Pick<HowLongProps, 'area' | 'me' | 'refresh'> & { now: Days }) {
   const texts = useTexts()
   const { t } = texts
   const { form, isLocked, error } = useSettingDraft<Days>({ area: area.id, me: me.id, name: 'fileDays', read: daysOf, isSame: (a, b) => a === b, refresh })

@@ -12,6 +12,7 @@ import { harmDesk } from '../content-checks/harm/desk.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
+import { orLater } from '../engine/outage.ts'
 import { CannotRun, type ChatTurn, inputOfTurn } from '../interpreter/index.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
@@ -22,7 +23,7 @@ import { sizeOfPrivate } from '../record/private-part.ts'
 import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
   addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, countTurns, emptyConversation, endConversation, findBegun, findTurnTool, foldTurn, forgetHiddenValues, getConversation, getTurn,
-  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
+  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, keepsAllAfterRestore, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
   renameConversation, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, type TalkEventRow, type TalkWords, type TurnRow,
 } from '../store/index.ts'
 import { checkedStart } from '../triggers/checked-start.ts'
@@ -426,7 +427,8 @@ export class Conversations {
         if (excerpt !== undefined) excerpts.set(row.id, excerpt)
         if (excerpts.size === limit) break
       }
-      if (!isMore && excerpts.size < limit) next = undefined
+      // nothing stands behind the last one of all
+      if (!isMore && next?.id === rows.at(-1)?.id) next = undefined
     }
     const views = excerpts.size === 0 ? [] : await this.mine(areaId, personId, { ids: [...excerpts.keys()], limit: excerpts.size })
     return { found: views.map((view) => ({ ...view, excerpt: excerpts.get(view.id) ?? null })), next: next ?? null }
@@ -690,13 +692,15 @@ export class Conversations {
     const row = await this.empty(areaId, id, { kind: 'person', id: personId }, reason, async (held, tx) => isOf(held, personId) && !(mustStay = await isCaseHeld(tx, held.caseId)))
     if (mustStay) return HELD
     if (!row) return false
-    await this.finish(areaId, row, reason)
+    // nobody sees it any more from here on. What is left of it goes with the next `deleteOld`, when the database is away now
+    await orLater(() => this.finish(areaId, row, reason))
     return true
   }
 
   /** Deletes the messages whose time is over, by the days of the area, and what a summary says of them. A conversation of which nothing is left goes with the next `deleteOld`. */
   async deleteOldMessages(areaId: string): Promise<{ messages: number; summaries: number }> {
     const { store, clock, keys, engine, settingsOf } = this.options
+    if (await store.inArea(areaId, keepsAllAfterRestore, 'conversations.after_restore')) return { messages: 0, summaries: 0 }
     const { recordDays, messageDays, summaryDays } = settingsOf(areaId)
     const options = { store, clock, keys, texts: this.texts }
     const ago = (days: number): Date => new Date(clock.now().getTime() - days * DAY_MS)

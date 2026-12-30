@@ -13,7 +13,7 @@ import { activate, ordersIn } from '../src/__tests__/orders.ts'
 import { ROUTE_FIXTURES } from '../src/__tests__/route-fixtures.ts'
 import { createInstallation, type TestInstallation, withFeatures } from '../src/__tests__/test-program.ts'
 import { AREA_FEATURES } from '../src/features.ts'
-import type { Program } from '../src/program.ts'
+import { partsOf, type Program } from '../src/program.ts'
 import { ROUTES } from '../src/routes/index.ts'
 
 let t: TestInstallation
@@ -26,8 +26,9 @@ let neighbourKey: TestCaller
 
 beforeAll(async () => {
   // the neighbour may read what others say in the conversations of their own area
-  t = await createInstallation((text) => withFeatures(...AREA_FEATURES)(text).replace(/^( {4})timeZone: /gm, '$1conversations: { textsFor: [auditor] }\n$1timeZone: '))
-  program = await t.start({ channels: madeUpChannels() })
+  t = await createInstallation((text) => withFeatures(...AREA_FEATURES)(text).replace(/^( {4})timeZone: /gm, '$1conversations: { textsFor: [auditor] }\n$1connectionHosts: [127.0.0.1]\n$1timeZone: '))
+  // without the part that looks at the sources of the area once a minute: what it writes in the middle of a test would look like the work of a request
+  program = await t.start({ channels: madeUpChannels(), parts: (base) => partsOf(base).filter(({ name }) => name !== 'watch') })
   mighty = await addPerson(program, 'mighty', { finance: [...ROLES] })
   neighbour = await addPerson(program, 'neighbour', { sales: [...ROLES] })
   neighbourKey = await addKey(program, 'sales', 'operator')
@@ -43,7 +44,11 @@ const changing = ROUTES.filter(({ method, id }) => method !== 'GET' && id !== 'c
  */
 async function standing(): Promise<string> {
   const names = (await t.owner`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('installation', 'sign_ins', 'tool_looks', 'studio_days', 'unsent_events', 'receivers', 'alert_rounds') order by 1`) as Array<{ name: string }>
-  const sums = await Promise.all(names.map(async ({ name }) => ((await t.owner.unsafe(`select md5(coalesce(string_agg(t::text, '|' order by t::text), '')) as sum from "${name}" t`)) as [{ sum: string }])[0].sum))
+  const sums = await Promise.all(names.map(async ({ name }) => {
+    // whoever reads a page was seen: that is written down once a minute, as in `sign_ins`
+    const row = name === 'people' ? `(to_jsonb(t) - 'last_seen_at')::text` : 't::text'
+    return ((await t.owner.unsafe(`select md5(coalesce(string_agg(${row}, '|' order by ${row}), '')) as sum from "${name}" t`)) as [{ sum: string }])[0].sum
+  }))
   return names.map(({ name }, at) => `${name} ${sums[at]}`).join('\n')
 }
 
@@ -114,6 +119,9 @@ test('W1 no answer lets another site read it or show it in a frame', async () =>
   }
 }, 120_000)
 
+/** A number that nothing has, in the form of this one: a route may refuse another form before it looks for the thing. */
+const missingLike = (thing: string): string => (/^\d+$/.test(thing) ? '987654321' : /^[0-9a-f]{12}$/.test(thing) ? 'ba9876543210' : /^[0-9a-f]{64}$/.test(thing) ? 'b'.repeat(64) : crypto.randomUUID())
+
 test('R4 the numbers of things of another area, on every route: they are not there, and nobody learns that they are somewhere else', async () => {
   // a person and a release in Studio belong to no area
   const own = new Set(['people.give_role', 'people.take_role', 'people.change_role', 'studio.install'])
@@ -138,9 +146,9 @@ test('R4 the numbers of things of another area, on every route: they are not the
     const [place = '', query = ''] = path.replace('/areas/finance', '/areas/sales').split(/(?=\?)/)
     const parts = place.split('/')
     // the thing itself, and not the number of an entry in it
-    const at = names.findLast((name) => !/^\d+$/.test(parts[name]!))!
+    const at = names.findLast((name) => !/^\d+$/.test(parts[name]!)) ?? names.at(-1)!
     const thing = parts[at]!
-    const [foreign, missing] = await Promise.all([thing, /^[0-9a-f]{12}$/.test(thing) ? 'ba9876543210' : crypto.randomUUID()].map(async (name) => {
+    const [foreign, missing] = await Promise.all([thing, missingLike(thing)].map(async (name) => {
       const answer = await call(program, neighbour, method, `${parts.with(at, name).join('/')}${query}`, body)
       return { status: answer.status, said: JSON.stringify(answer.body).replaceAll(name, '#').replace(/"requestId":"[^"]*"/, '') }
     }))

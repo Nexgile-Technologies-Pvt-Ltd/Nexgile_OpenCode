@@ -6,9 +6,7 @@
 import type { Page } from '@playwright/test'
 import { buildBigProject } from './support/big-project.ts'
 import { hasTool, pressTool, tool } from './support/own-bar.ts'
-import { expect, HAS_NEW_SCREENS, openShown, personalTeam, specsPaths, test } from './support/specs-fixtures.ts'
-
-test.skip(!HAS_NEW_SCREENS, 'the pages of the new screens')
+import { expect, openShown, personalTeam, specsPaths, test } from './support/specs-fixtures.ts'
 
 const dialog = (page: Page) => page.getByRole('dialog')
 

@@ -65,8 +65,8 @@ export class StoredOthers implements OthersOfRun {
     look(pkg, workflow)
     const known = needs.filter((need) => need !== null)
     if (known.length === 0) return null
-    const questions = known.flatMap((need) => need.questions ?? [])
-    return { connections: once(known.flatMap((need) => need.connections)), limits: once(known.flatMap((need) => need.limits)), ...(questions.length > 0 && { questions: once(questions) }) }
+    const [questions, named] = [known.flatMap((need) => need.questions ?? []), known.flatMap((need) => need.named ?? [])]
+    return { connections: once(known.flatMap((need) => need.connections)), limits: once(known.flatMap((need) => need.limits)), ...(questions.length > 0 && { questions: once(questions) }), ...(named.length > 0 && { named: once(named) }) }
   }
 }
 

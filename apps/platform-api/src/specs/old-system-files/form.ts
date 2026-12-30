@@ -96,6 +96,7 @@ const Difference = z.strictObject({
       text: z.string().nullable(),
       code: z.array(Code.omit({ test: true })),
       changed: z.boolean().describe('The rule has other words by now, which are in `rules[].text`: these are the ones that were compared.'),
+      other: z.boolean().describe('The code does something else by now than the rule says, or nobody can say that it does not: `rules[].codeToday` of `rule` says why.'),
     })
     .describe('What the documents and the code said when they were compared.'),
   handbook: z.array(Handbook).describe('What the old handbook says. Empty: nothing, or it is left out.'),

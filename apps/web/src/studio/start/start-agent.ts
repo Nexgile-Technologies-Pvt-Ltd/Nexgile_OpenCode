@@ -10,6 +10,7 @@ import { documentTypeOf } from '../assistant/attached'
 import type { StudioClient } from '../home-store'
 import { makeOnce } from '../once'
 import { nameOf, textOf } from '../project/name'
+import { startOf } from '../../short-text'
 
 export interface StartAgent {
   text: string
@@ -54,7 +55,7 @@ export class AgentStarter {
     const params = { orgId: this.orgId, projectId: this.projectId }
     for (const file of wanted.files) {
       if (this.read.has(file)) continue
-      this.read.set(file, await this.client.call('studio.assistant.addDocument', { params, query: { name: file.name.trim().slice(0, 200).toWellFormed() } }, {
+      this.read.set(file, await this.client.call('studio.assistant.addDocument', { params, query: { name: startOf(file.name.trim(), 200).toWellFormed() } }, {
         rawBody: { contentType: documentTypeOf(file)!, bytes: new Uint8Array(await file.arrayBuffer()) },
       }))
     }

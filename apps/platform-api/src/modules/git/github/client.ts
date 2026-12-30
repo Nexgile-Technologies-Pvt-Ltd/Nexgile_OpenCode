@@ -20,6 +20,10 @@ export const GITHUB_TIMEOUT_MS = 10_000
 /** Most pages one paginated read follows (100 items each). */
 export const GITHUB_MAX_PAGES = 100
 
+/** "Clients should assume that any request may result in a redirection"; the request is repeated as it is. */
+const REDIRECTS = new Set([301, 302, 307, 308])
+const GITHUB_MAX_REDIRECTS = 3
+
 export class GitHubError extends Error {
   constructor(
     readonly endpoint: string,
@@ -169,14 +173,20 @@ export class GitHubClient {
     else if (req.auth.kind === 'token') headers.authorization = `token ${req.auth.token}`
     if (req.json !== undefined) headers['content-type'] = 'application/json'
     let res: Response
+    let at = url
     try {
-      res = await this.fetchImpl(url, {
-        method: req.method ?? 'GET',
-        headers,
-        body: req.json !== undefined ? JSON.stringify(req.json) : undefined,
-        redirect: 'manual',
-        signal: AbortSignal.timeout(this.timeoutMs),
-      })
+      const signal = AbortSignal.timeout(this.timeoutMs)
+      const init = { method: req.method ?? 'GET', headers, body: req.json !== undefined ? JSON.stringify(req.json) : undefined, redirect: 'manual' as const, signal }
+      res = await this.fetchImpl(at, init)
+      // a repository that was renamed or moved, before anybody told us: GitHub leads to it, and wants the same request there
+      for (let hops = 0; req.base !== 'web' && hops < GITHUB_MAX_REDIRECTS && REDIRECTS.has(res.status); hops++) {
+        const to = res.headers.get('location')
+        const next = to ? new URL(to, at) : null
+        if (!next || next.origin !== url.origin) break
+        await res.body?.cancel().catch(() => {})
+        at = next
+        res = await this.fetchImpl(at, init)
+      }
     } catch (err) {
       this.options.metrics?.githubApiRequests.inc({ endpoint: req.endpoint, status: 'error' })
       const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')

@@ -1,6 +1,7 @@
 /** The chat programs in which people talk with the agents of an area: who is who there, what came in and what goes out (CHN-1). */
 import { wantWaitingCards } from './channel-cards.ts'
 import type { Encrypted } from './encrypted.ts'
+import { getPersonInArea, type PersonInArea } from './inbox.ts'
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 
 /** `not_tried`: nothing was asked of the chat program yet. `login`: it refuses the login of the bot. `away`: it does not answer. */
@@ -115,6 +116,12 @@ export async function getChannelPerson(tx: AreaTx, id: string, { hold = false }:
   return one(await PERSON(tx, id))
 }
 
+/** Whose account it is that somebody in a chat program has linked. Null: nobody has linked them, or they have never written. */
+export async function personOfChannel(tx: AreaTx, kind: string, outsideId: string): Promise<PersonInArea | null> {
+  const [found] = await sqlOf(tx)<{ person: string | null }>`select person_id as person from channel_people where area_id = ${tx.area} and kind = ${kind} and outside_id = ${outsideId}`
+  return found?.person ? getPersonInArea(tx, found.person) : null
+}
+
 export async function keepPrivatePlace(tx: AreaTx, id: string, place: string | null): Promise<void> {
   await sqlOf(tx)`update channel_people set private_place = ${place} where area_id = ${tx.area} and id = ${id}`
 }
@@ -150,6 +157,15 @@ export async function listLinksOfGone(tx: AreaTx): Promise<Array<{ id: string; k
   return all(await sqlOf(tx)<{ id: string; kind: string; personId: string }>`
     select c.id, c.kind, c.person_id as "personId" from channel_people c where c.area_id = ${tx.area} and c.person_id is not null
       and not exists (select 1 from people p join area_roles r on r.person_id = p.id and r.area_id = c.area_id where p.id = c.person_id and p.deactivated_at is null)
+    order by c.id limit 500`)
+}
+
+/** Those who lose roles of their groups next, because they have not signed in since before `seenBefore`. What they do in a chat program is no sign-in: only there the groups are asked. */
+export async function listLinksBeforeEnd(tx: AreaTx, seenBefore: Date): Promise<Array<{ id: string; kind: string; seenAt: Date }>> {
+  return all(await sqlOf(tx)<{ id: string; kind: string; seenAt: Date }>`
+    select c.id, c.kind, coalesce(p.last_seen_at, p.created_at) as "seenAt" from channel_people c join people p on p.id = c.person_id
+    where c.area_id = ${tx.area} and p.deactivated_at is null and coalesce(p.last_seen_at, p.created_at) < ${seenBefore}
+      and exists (select 1 from area_roles r where r.area_id = c.area_id and r.person_id = p.id and r.source = 'group')
     order by c.id limit 500`)
 }
 
@@ -396,6 +412,11 @@ export async function putChannelTalk(tx: AreaTx, talk: { kind: string; place: st
   await sqlOf(tx)`
     insert into channel_talks (area_id, kind, place, channel_person_id, agent, conversation, last_at) values (${tx.area}, ${talk.kind}, ${talk.place}, ${talk.channelPersonId}, ${talk.agent}, ${talk.conversation}, ${talk.at})
     on conflict (area_id, kind, place, channel_person_id) do update set agent = excluded.agent, conversation = excluded.conversation, last_at = excluded.last_at`
+}
+
+/** The next question of this person in this place begins a new conversation, and with several agents they choose again. */
+export async function dropChannelTalk(tx: AreaTx, at: { kind: string; place: string; channelPersonId: string }): Promise<void> {
+  await sqlOf(tx)`delete from channel_talks where area_id = ${tx.area} and kind = ${at.kind} and place = ${at.place} and channel_person_id = ${at.channelPersonId}`
 }
 
 // ── what goes out ────────────────────────────────────────────────────────────

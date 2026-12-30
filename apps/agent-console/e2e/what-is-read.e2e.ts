@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 import { settled } from './support/settled.ts'
 
@@ -64,7 +65,7 @@ test('in German and in Tokyo: an amount, a moment, two accounts, what nobody see
   await expect(valueOf(page, 'Lines › 1 › text').getByRole('img')).toHaveCount(0)
   await expect(valueOf(page, 'Note')).toHaveText('ein leerer Text')
   await expect(valueOf(page, 'Tags')).toHaveText('eine leere Liste')
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
   await expectAccessible(page)
   await context.close()
 })

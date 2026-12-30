@@ -24,6 +24,7 @@ import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import { JobTrouble } from '../agent/JobTrouble'
 import { OrConnectAi } from '../agent/missing-ai'
+import { MostCost, useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
@@ -64,6 +65,8 @@ export interface RunWithAgentDialogProps {
   client: SpecsClient
   /** The run's owner or a project admin: every Untested execution is theirs to record. */
   mayManage: boolean
+  /** What the agent may cost at most; undefined with an older server. */
+  mostUsd?: TestAgentRunAnswer['mostUsd']
   onClose(): void
   onStarted(answer: TestAgentRunAnswer): void
 }
@@ -72,9 +75,10 @@ type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; 
 
 const keyNumber = (key: string) => Number(key.replace(/^TC-/, ''))
 
-export function RunWithAgentDialog({ orgId, projectId, orgSlug, runId, client, mayManage, onClose, onStarted }: RunWithAgentDialogProps) {
+export function RunWithAgentDialog({ orgId, projectId, orgSlug, runId, client, mayManage, mostUsd, onClose, onStarted }: RunWithAgentDialogProps) {
   const { t } = useTranslation()
   const id = useId()
+  const isUnpriced = useWithoutPrice(projectId)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [values, setValues] = useState<AgentRunValues>({ executionIds: [], environmentUrl: '', browserEnvironment: '', notes: '', testSystem: false })
   // RUL-8: the environments of the project's file, so a production one cannot be chosen; the platform reads the file again before the agent opens a page
@@ -351,6 +355,11 @@ export function RunWithAgentDialog({ orgId, projectId, orgSlug, runId, client, m
         </div>
       )}
 
+      {ticked.size > 0 && (mostUsd || isUnpriced) && (
+        <p className="text-label-sm text-foreground/70" data-agent-most="">
+          {isUnpriced || !mostUsd ? <WithoutPrice of="cost" /> : <MostCost usd={Math.min(mostUsd.run, ticked.size * mostUsd.perCase)} perCase={ticked.size > 1 ? mostUsd.perCase : undefined} />}
+        </p>
+      )}
       {formFaults.map((f) => (
         <p key={f.field} role="alert" className="text-label-sm text-destructive" data-agent-fault={f.field}>{t(f.key, f.values)}</p>
       ))}
@@ -374,10 +383,13 @@ export interface AgentRunPanelProps {
 /** The agent's progress in the run's header: what it runs now, how far it is, what it cost, how it ended; and Stop. */
 export function AgentRunPanel({ answer, projectId, orgSlug, keyOf, stopping, problem, onStop }: AgentRunPanelProps) {
   const { t } = useTranslation()
+  const isUnpriced = useWithoutPrice(projectId ?? null)
   const a = answer.agentRun
   if (!a) return null
   const live = agentRunLive(a)
   const sentence = agentRunSentence(a, keyOf, t('specs.tests.assignee.former'))
+  // cases had their turn, and nobody says what that cost
+  const isUnknown = a.costUsd === 0 && (a.done > 0 || (live && isUnpriced))
   return (
     <div className={`flex flex-col gap-2 rounded-md border p-2 ${live ? 'border-accent/50 bg-accent/[0.06]' : 'border-border'}`} role="region" aria-label={t('specs.tests.agent.panelLabel')} data-agent-run={a.status} data-agent-run-error={a.errorCode ?? ''}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -391,8 +403,8 @@ export function AgentRunPanel({ answer, projectId, orgSlug, keyOf, stopping, pro
           </SecondaryButton>
         )}
       </div>
-      <p className="text-label-sm text-foreground/70" data-agent-run-cost={usd(a.costUsd)}>
-        {t(live ? 'specs.tests.agent.cost' : 'specs.tests.agent.costEnded', { cost: usd(a.costUsd), max: usd(a.maxCostUsd) })}
+      <p className="text-label-sm text-foreground/70" data-agent-run-cost={isUnknown ? 'unknown' : usd(a.costUsd)}>
+        {isUnknown ? t(live ? 'specs.tests.agent.costUnknown' : 'specs.tests.agent.costEndedUnknown') : t(live ? 'specs.tests.agent.cost' : 'specs.tests.agent.costEnded', { cost: usd(a.costUsd), max: usd(a.maxCostUsd) })}
         {a.startedBy?.name ? ` ${t('specs.tests.agent.startedBy', { name: a.startedBy.name })}` : ''}
       </p>
       {projectId && a.status === 'failed' && <JobTrouble projectId={projectId} errorCode={a.errorCode} at={a.createdAt} />}

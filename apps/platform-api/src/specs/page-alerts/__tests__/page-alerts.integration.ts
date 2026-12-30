@@ -1,7 +1,7 @@
 /**
  * PGE-6 on PostgreSQL, through the real routes: what is open on a page, said beside it.
  *
- * - Each of the eight kinds of a spec's pages is there with its cause and gone without it, on 50 pages; the heaviest first, five at most.
+ * - Each of the nine kinds of a spec's pages is there with its cause and gone without it, on 54 pages; the heaviest first, five at most.
  *   The ninth, of the rules of a feature, is in value-elsewhere.integration.ts.
  * - "Not now": for the person, for 14 days, or for everybody when an editor says that it is no problem; again when something new comes.
  * - Who sees what: roles, a part of the project, a guest, another organisation. An alert never holds a word of a page that somebody may
@@ -23,6 +23,7 @@ import { aComment, aDifference, aSuggestion, type WaitsFor } from '../../home-wa
 import { writeQueued } from '../../feature-designs/store.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { forgetNameInAlerts } from '../privacy.ts'
 import { alertsReader, findAlerts } from '../read.ts'
 import { agreed, aChangedSource, aTestCase, cause, DESIGN, leftAlone, pageOfKind, PLAN, REQUIREMENTS, SPEC_PAGE_KINDS, written, type AlertPage, type SpecPageKind } from './world.ts'
 
@@ -57,8 +58,6 @@ beforeAll(async () => {
     await w.t.admin`update users set display_name = ${name} where id = ${P[who].userId}`
   }
   await w.t.admin`update users set display_name = 'Olivia Owner' where id = ${P.owner.userId}`
-  // where the pages have their cards, and a one-page summary its bar
-  await flag('specs.new_screens', true)
   P.guest = await w.signIn(uniqueEmail('gail', 'partner.test'))
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1000, maxSpecsPerProject: 1000, maxDocumentsPerProject: 5000 }, now: () => w.clock.now }
 }, 120_000)
@@ -116,16 +115,17 @@ const failsWith = async (call: ReturnType<OrgsWorld['call']>) => {
 
 // ── the kinds ───────────────────────────────────────────────────────────────
 
-describe('the eight kinds', () => {
-  test('on 50 pages each is there with its cause and gone without it: no alert is wrong, and none is on another page', async () => {
+describe('the nine kinds of a spec', () => {
+  test('on 54 pages each is there with its cause and gone without it: no alert is wrong, and none is on another page', async () => {
     const p = await newProject()
     const pages: Array<{ page: AlertPage; kinds: SpecPageKind[]; settle: Array<() => Promise<void>> }> = []
-    for (let i = 0; i < 50; i++) {
+    const together: readonly SpecPageKind[] = SPEC_PAGE_KINDS.filter((kind) => kind !== 'ready' && kind !== 'design_behind')
+    for (let i = 0; i < 54; i++) {
       const page = await newPage(p, `Page ${i}`)
-      // one kind for each of the first 32, two that can be together for the others
-      const first = SPEC_PAGE_KINDS[i % 8]!
-      const second = SPEC_PAGE_KINDS[(i + 1 + (i % 3)) % 6]!
-      const kinds = i < 32 || first === 'ready' || first === 'design_behind' || second === first ? [first] : [first, second]
+      // one kind for each of the first 36, two that can be together for the others
+      const first = SPEC_PAGE_KINDS[i % SPEC_PAGE_KINDS.length]!
+      const second = together[(i + 1 + (i % 3)) % together.length]!
+      const kinds = i < 36 || !together.includes(first) || second === first ? [first] : [first, second]
       const settle: Array<() => Promise<void>> = []
       for (const kind of kinds) settle.push(await cause(w.t.admin, forMia(page), page, kind))
       pages.push({ page, kinds, settle })
@@ -187,6 +187,30 @@ describe('the eight kinds', () => {
     // the same words again: it says what it said when the design was written
     expect((await write(behind.requirements, REQUIREMENTS)).status).toBe('changed')
     expect(await alertsOf(behind.design)).toEqual(NOTHING)
+  })
+
+  test('a design from before the moment of a text was kept, or that came with its text: it is behind the requirements that are written after it', async () => {
+    const p = await newProject()
+    const page = await newPage(p, 'From last month')
+    const write = (documentId: string, markdown: string) => inA((tx) => materializeInTx(tx, { audit: w.deps.auditSink } as never, { documentId, markdown, actorUserId: P.mia.userId, maxBytes: 1_000_000 }), P.mia)
+    const kept = async (documentId: string, days: number) => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_by, created_at)
+        select ${id}, org_id, id, project_id, 'auto', markdown, markdown_sha256, ${P.mia.userId}, now() - ${days} * interval '1 day' from spec_documents where id = ${documentId}`
+      return id
+    }
+    await w.t.admin`update spec_documents set text_changed_at = null, created_at = now() - interval '40 days' where id = any(${`{${page.requirements},${page.design}}`}::uuid[])`
+    expect(await alertsOf(page.design)).toEqual(NOTHING)
+    await kept(page.requirements, 39)
+    // what the design was written from, and what the requirements said later, before anything changed today
+    const from = await kept(page.requirements, 31)
+    await kept(page.design, 30)
+    await kept(page.design, 2)
+    expect((await write(page.requirements, REQUIREMENTS.replace('90 days', '60 days'))).status).toBe('changed')
+    expect(one(await alertsOf(page.design), 'design_behind')).toMatchObject({ because: 'requirements', source: { documentId: page.requirements, versionId: from } })
+    // somebody writes the design again: it is of today
+    expect((await write(page.design, `${DESIGN}\nAfter 60 days nobody pays.\n`)).status).toBe('changed')
+    expect(await alertsOf(page.design)).toEqual(NOTHING)
   })
 
   test('the heaviest first, five at most and the number of all; one that is settled gives its place to the next', async () => {
@@ -293,8 +317,8 @@ describe('the eight kinds', () => {
     // while nobody knows whether a page has a difference, none is called ready
     await w.t.admin`revoke select on drift_differences from nexgile_app`
     try {
-      // nor whether a source that changed waits still, or somebody answered a difference about it (QAL-2)
-      expect(await onHome()).toEqual([[], ['difference', 'page_alert']])
+      // nor whether a source that changed waits still, or somebody answered a difference about it, or decided that the code is wrong (QAL-2)
+      expect(await onHome()).toEqual([[], ['difference', 'wrong_code', 'page_alert']])
     } finally {
       await w.t.admin`grant select on drift_differences to nexgile_app`
     }
@@ -499,6 +523,30 @@ describe('telling the person who looks after the page', () => {
     expect((await alertsOf(page.requirements, P.viewer)).total).toBe(1)
   })
 
+  test('when the account of whom they told is deleted, the card says so without the name', async () => {
+    const [kept, many] = [await newPage(await newProject()), await newPage(await newProject())]
+    const kim = await w.signIn(uniqueEmail('kim'))
+    await w.t.admin`update users set display_name = 'Kim Example' where id = ${kim.userId}`
+    await w.t.admin`insert into memberships (org_id, user_id, role) values (${A}, ${kim.userId}, 'editor')`
+    for (const page of [kept, many]) {
+      await cause(w.t.admin, forMia(page), page, 'difference')
+      expect((await w.call(P.viewer, 'POST', path(page.requirements, '/difference/tell'))).status).toBe(200)
+    }
+    await w.t.admin`update spec_alert_answers set told_name = 'Kim Example' where document_id = ${kept.requirements} and answer = 'told'`
+    await w.t.admin`update spec_alert_answers set told_name = 'Mia Member, Kim Example' where document_id = ${many.requirements} and answer = 'told'`
+    const names = async () => Promise.all([kept, many].map(async (page) => one(await alertsOf(page.requirements, P.viewer), 'difference').told?.name))
+    // somebody else is called the same: the card does not say whom of the two it means
+    const twin = await w.signIn(uniqueEmail('twin'))
+    await w.t.admin`update users set display_name = 'Kim Example' where id = ${twin.userId}`
+    await w.t.admin`insert into memberships (org_id, user_id, role) values (${A}, ${twin.userId}, 'viewer')`
+    expect(await forgetNameInAlerts(w.t.db, kim.userId)).toBe(0)
+    expect(await names()).toEqual(['Kim Example', 'Mia Member, Kim Example'])
+    await w.t.admin`update users set display_name = 'Tom Twin' where id = ${twin.userId}`
+    expect(await forgetNameInAlerts(w.t.db, kim.userId)).toBe(2)
+    expect(await names()).toEqual([null, 'Mia Member'])
+    expect(await forgetNameInAlerts(w.t.db, kim.userId)).toBe(0)
+  })
+
   test('without somebody who looks after it the Owners and Admins of the project; nobody is told of what is gone', async () => {
     const p = await newProject()
     const page = await newPage(p)
@@ -519,14 +567,14 @@ describe('telling the person who looks after the page', () => {
     const other = await newPage(p, 'Other')
     for (const kind of ['design_behind', 'ready'] as const) await cause(w.t.admin, forMia(other), other, kind)
     const summary = await newPage(p, 'On one page')
-    await cause(w.t.admin, forMia(summary), summary, 'summary_behind')
+    for (const kind of ['summary_behind', 'work_behind'] as const) await cause(w.t.admin, forMia(summary), summary, kind)
     const may = async (who: Person) => {
       const lists = await Promise.all([page.requirements, other.requirements, other.design, summary.requirements].map((d) => alertsOf(d, who)))
       return Object.fromEntries(lists.flatMap((l) => l.items.map((a) => [a.kind, a.mayAct])))
     }
     const everything = Object.fromEntries(SPEC_PAGE_KINDS.map((kind) => [kind, true]))
     for (const who of [P.owner, P.mia]) expect(await may(who)).toEqual(everything)
-    expect(await may(P.commenter)).toEqual({ ...everything, difference: false, contradiction: false, untested: false, ready: false })
+    expect(await may(P.commenter)).toEqual({ ...everything, difference: false, contradiction: false, untested: false, work_behind: false, ready: false })
     expect(await may(P.viewer)).toEqual(Object.fromEntries(SPEC_PAGE_KINDS.map((kind) => [kind, false])))
   })
 })

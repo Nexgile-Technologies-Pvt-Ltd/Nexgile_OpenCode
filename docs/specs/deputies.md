@@ -30,6 +30,9 @@ each time. Every setting, change and end is in the audit log.
 - **Ending it early.** The person, whoever may set it, and the deputy themselves can press **End now**. A deputy cannot
   change the days or the projects.
 
+- **One of the two leaves the organisation.** It ends at that moment, and the other one is told. If the deputy left, the days that
+  are left are on the list of what is [passed on](handover.md), so that an owner or admin can name somebody else for them.
+
 **After the last day the right is gone without anybody doing anything.** Nothing has to run for it: whether somebody
 stands in for somebody is looked up at the moment they press Approve.
 

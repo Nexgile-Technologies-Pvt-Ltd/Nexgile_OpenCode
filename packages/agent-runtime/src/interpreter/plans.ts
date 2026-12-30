@@ -352,7 +352,7 @@ class PlannedWork {
       const event: RunEvent = { type: 'job.asked', v: 1, step: key, plan: work.name.key, version: this.plan.version, job, part: parts[index]!.part, tools: tools.map((tool) => this.refOf(tool)) }
       await record.append({ scope, eventKey: `job.asked:${key}`, actor: this.lead, event })
       return { leftMs: left }
-    })
+    }, undefined, key)
     return begun === null ? 'overdue' : begun.value
   }
 

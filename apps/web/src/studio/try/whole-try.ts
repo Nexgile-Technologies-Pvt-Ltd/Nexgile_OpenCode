@@ -4,7 +4,7 @@
  */
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { stepsOf } from './standing'
-import type { SeenTry } from './try-store'
+import type { SeenTry } from './seen'
 
 export interface WholeTry {
   seen: SeenTry

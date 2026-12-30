@@ -4,6 +4,7 @@
  */
 import { AMONG, type GivenQuestion, type MeasuredQuestion, type MeasurementView, type QuestionView } from '@nexgile/agent-runtime/knowledge-bases'
 import type { OtherSettings } from '@nexgile/agent-runtime/store'
+import type { CsvSeparator } from '@nexgile/agent-runtime/usage'
 import { writeRows } from '@nexgile/agent-spec/file-templates'
 import { readPastFile } from '@nexgile/agent-spec/make-tests'
 
@@ -72,11 +73,11 @@ export function readQuestionTable(bytes: Uint8Array): QuestionTable | string {
 }
 
 /** Each question with its places. What this person may not read has no text. */
-export function questionTable(questions: readonly QuestionView[], language: TableLanguage): Uint8Array {
+export function questionTable(questions: readonly QuestionView[], language: TableLanguage, separator?: CsvSeparator): Uint8Array {
   const rows = questions.flatMap(({ question, marks }) =>
     marks.length === 0 ? [{ question, document: '', text: '', is: '' }] : marks.map(({ name, passage, isRight }) => ({ question, document: name, text: passage ?? '', is: (isRight ? RIGHT : WRONG)[language] })),
   )
-  return csv(rows, (['question', 'document', 'text', 'is'] as const).map((field) => ({ field, heading: capital(COLUMNS[field][language][0]) })), language)
+  return csv(rows, (['question', 'document', 'text', 'is'] as const).map((field) => ({ field, heading: capital(COLUMNS[field][language][0]) })), language, separator)
 }
 
 const HEADS = {
@@ -92,7 +93,7 @@ const SAID = {
 export const settingsText = (tries: OtherSettings): string => Object.entries(tries).map(([name, value]) => `${name}=${typeof value === 'object' ? JSON.stringify(value) : value}`).join(', ')
 
 /** A row for each question in each of the settings. Whoever counts them gets the numbers of the page. */
-export function measuredTable({ ways }: Pick<MeasurementView, 'ways'>, questions: readonly MeasuredQuestion[], language: TableLanguage): Uint8Array {
+export function measuredTable({ ways }: Pick<MeasurementView, 'ways'>, questions: readonly MeasuredQuestion[], language: TableLanguage, separator?: CsvSeparator): Uint8Array {
   const said = SAID[language]
   const heads = HEADS[language]
   const yes = (is: boolean): string => (is ? said.yes : said.no)
@@ -111,12 +112,12 @@ export function measuredTable({ ways }: Pick<MeasurementView, 'ways'>, questions
   return csv(rows, [
     ...Object.entries(others).map(([field, heading]) => ({ field, heading })),
     ...Array.from({ length: AMONG }, (_, at) => ({ field: `found${at + 1}`, heading: `${head} ${at + 1}` })),
-  ], language)
+  ], language, separator)
 }
 
 const capital = (word: string): string => word[0]!.toUpperCase() + word.slice(1)
-function csv(rows: Array<Record<string, string>>, fields: ReadonlyArray<{ field: string; heading: string }>, language: TableLanguage): Uint8Array {
-  const written = writeRows('csv', { name: '', rows, fields: fields.map((one) => ({ ...one, type: { kind: 'text' } })) }, { language, timeZone: 'UTC' })
+function csv(rows: Array<Record<string, string>>, fields: ReadonlyArray<{ field: string; heading: string }>, language: TableLanguage, separator?: CsvSeparator): Uint8Array {
+  const written = writeRows('csv', { name: '', rows, fields: fields.map((one) => ({ ...one, type: { kind: 'text' } })) }, { language, timeZone: 'UTC', ...(separator && { between: separator === 'comma' ? ',' : ';' }) })
   if (!written.ok) throw new Error(written.message)
   return written.bytes
 }

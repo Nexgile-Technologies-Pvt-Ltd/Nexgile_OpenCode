@@ -4,7 +4,7 @@
  */
 import { ALERT_ID, ALERT_KINDS, type AlertRule, alertSchema, NOT_SENT, reasonOf } from '@nexgile/agent-runtime/alerts'
 import type { Json } from '@nexgile/agent-runtime/contracts'
-import { type AlertTimeRow, countRoles, getPersonInArea, listConnections, listLastAlerts, listToldAlerts, listTroubles, type PersonInArea, type ToldAlertRow } from '@nexgile/agent-runtime/store'
+import { type AlertTimeRow, countRoles, getPersonInArea, listConnections, listLastAlerts, listToldAlerts, listTroubles, pageOf, type PersonInArea, type ToldAlertRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { addressProblems } from '../alert-problems.ts'
 import { hasFeature } from '../features.ts'
@@ -13,6 +13,7 @@ import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, reason, Search, Time } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { rolesOf } from '../runs/may-see.ts'
+import { thereNow, whyGone } from '../names-gone.ts'
 import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import type { Runtime } from '../runtime.ts'
 import type { AlertAnswer, WrongSecret } from '../saved-alerts.ts'
@@ -176,7 +177,7 @@ export const alertRoutes = [
         change: z.int().nullable(),
         locked: z.boolean(),
         twoPeople: z.boolean(),
-        /** The budget or the connection that it names is not there any more, so it never comes. */
+        /** The budget, the connection, the agent or the package that it names is not there any more, so it never comes. */
         isGone: z.boolean(),
         /** One of its ways did not work the last time. The page Problems says why. */
         isFailing: z.boolean(),
@@ -207,7 +208,8 @@ export const alertRoutes = [
       ])
       const titles = titlesIn(packages)
       const budgets = areaSettings.of(area, 'budgets')
-      const isGone = ({ when }: AlertRule): boolean => (when.kind === 'budget' && when.budget !== undefined && !Object.hasOwn(budgets, when.budget)) || (when.kind === 'connection_away' && when.connection !== undefined && !connections.has(when.connection))
+      const there = Object.values(rules).some(({ when }) => 'package' in when && when.package !== undefined) ? await thereNow(runtime.releases, store, area) : null
+      const isGone = ({ when }: AlertRule): boolean => ('package' in when && when.package !== undefined && whyGone({ package: when.package, agent: when.agent }, there!) !== null) || (when.kind === 'budget' && when.budget !== undefined && !Object.hasOwn(budgets, when.budget)) || (when.kind === 'connection_away' && when.connection !== undefined && !connections.has(when.connection))
       const short = ({ id, since, openedAt, overAt, about, takenBy }: AlertTimeRow) => ({ id, since, openedAt: openedAt!, overAt, about, isTaken: takenBy !== null })
       const fresh = settingsDesk.one(area, 'alerts.new')
       return {
@@ -326,11 +328,11 @@ export const alertRoutes = [
     }),
     answer: z.object({ timeZone: z.string(), entries: z.array(Told), next: z.string().nullable() }),
     async handle(context) {
-      const { runtime, area, query: { after, days, ...query } } = context
+      const { runtime, area, query: { after, days, limit, ...query } } = context
       const since = days === undefined ? {} : { since: new Date(runtime.clock.now().getTime() - days * 24 * 60 * 60_000) }
-      const [rows, packages] = await Promise.all([runtime.store.inArea(area, (tx) => listToldAlerts(tx, { ...query, ...since, before: after, ...heldTo(context) }), 'alerts.told'), packagesForTitles(runtime, area)])
+      const [found, packages] = await Promise.all([runtime.store.inArea(area, (tx) => listToldAlerts(tx, { ...query, limit: limit + 1, ...since, before: after, ...heldTo(context) }), 'alerts.told'), packagesForTitles(runtime, area)])
       const titles = titlesIn(packages)
-      const last = rows.length === query.limit ? rows.at(-1) : undefined
+      const { page: rows, last } = pageOf(found, limit)
       return { timeZone: zoneOf(runtime, area), entries: rows.map((row) => shownTold(row, titles)), next: last ? cursorOf(last.openedAt!, last.id) : null }
     },
   }),

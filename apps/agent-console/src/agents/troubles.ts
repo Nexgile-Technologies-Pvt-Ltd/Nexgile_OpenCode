@@ -8,10 +8,13 @@ export type Trouble = Answer<'troubles.list'>['troubles'][number]
 /** Each has a text `problems.about.<code>`. One that is not here yet is shown too, with its code. */
 export const TROUBLES = [
   'agent.silent',
+  'alert.agent_gone',
   'alert.not_sent',
   'area.recovering',
+  'budget.agent_gone',
   'budget.near',
   'budget.used_up',
+  'channel.agent_gone',
   'channel.button_changed',
   'channel.file_not_read',
   'channel.login',
@@ -57,6 +60,7 @@ export const TROUBLES = [
   'outside.not_asked',
   'outside.not_delivered',
   'pages.nobody',
+  'quality.agent_gone',
   'quality.fell',
   'quality.low',
   'record.not_kept',

@@ -254,3 +254,10 @@ export const answersThere = (run: Pick<SkillTry, 'questions'>): { there: number;
   const all = run.questions.flatMap((q) => [q.now, q.changed])
   return { there: all.filter((a) => a.state === 'done' || a.state === 'failed').length, of: all.length }
 }
+
+/** The sentence over the answers of a try that ended. Answers that cost nothing came from a model that nobody entered a price for. */
+export function triedKey(run: Pick<SkillTry, 'questions' | 'startedBy' | 'costUsd'>) {
+  const isUnknown = run.costUsd === 0 && run.questions.some((q) => q.now.state === 'done' || q.changed.state === 'done')
+  if (isUnknown) return run.startedBy ? 'specs.automations.learned.try.doneByUnpriced' : 'specs.automations.learned.try.doneUnpriced'
+  return run.startedBy ? 'specs.automations.learned.try.doneBy' : 'specs.automations.learned.try.done'
+}

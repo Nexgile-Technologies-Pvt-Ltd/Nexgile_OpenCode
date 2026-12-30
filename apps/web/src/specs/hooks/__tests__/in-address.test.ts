@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { readChoices, writeChoices } from '../useInAddress'
+import { readChoices, withWords, wordsOf, writeChoices } from '../useInAddress'
 
 interface Shown {
   type: 'all' | 'feature' | 'bugfix'
@@ -34,5 +34,15 @@ describe('choices in the address', () => {
     expect(read('?type=')).toEqual(none)
     expect(read(`?text=${'x'.repeat(5000)}`).text).toHaveLength(200)
     expect(write({ type: 'all', text: 'x'.repeat(5000) })).toHaveLength('?text='.length + 200)
+  })
+})
+
+describe('the words of a search in the address', () => {
+  test('beside what else it says, and gone with the last of them', () => {
+    expect(withWords('late refunds ', '?release=r-1')).toBe('?release=r-1&q=late%20refunds')
+    expect([wordsOf('?release=r-1&q=late%20refunds'), wordsOf('?q=late+refunds')]).toEqual(['late refunds', 'late refunds'])
+    expect(withWords('', '?release=r-1&q=late+refunds')).toBe('?release=r-1')
+    expect(withWords('  ', '')).toBe('')
+    expect([wordsOf(''), wordsOf('?release=r-1'), wordsOf(withWords('50 % & "more"?#', ''))]).toEqual(['', '', '50 % & "more"?#'])
   })
 })

@@ -31,7 +31,8 @@ export function Proof({ area, run, isPrint }: { area: string; run: string; isPri
     // a page for paper is checked once, when it opens
   }, [isPrint])
   return (
-    <section aria-labelledby="proof" className="mt-8 max-w-3xl">
+    // On paper a heading with nothing below it says nothing
+    <section aria-labelledby="proof" className={`mt-8 max-w-3xl ${checked.kind === 'none' ? 'print:hidden' : ''}`}>
       <h2 id="proof" className="mb-2 text-label-lg font-semibold">
         {t('runs.proof.title')}
       </h2>

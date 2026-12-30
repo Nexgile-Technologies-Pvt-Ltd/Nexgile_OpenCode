@@ -163,6 +163,8 @@ export const ProjectAutomationRuns = Page(
   /** All runs of the list, not only of this page, and what they cost together. */
   total: Count,
   costUsd: Usd,
+  /** How many of them ended without saying what they cost. Absent from an older server. */
+  costUnknown: Count.optional(),
 })
 export type ProjectAutomationRuns = z.infer<typeof ProjectAutomationRuns>
 

@@ -1326,6 +1326,80 @@ describe('"go on by yourself up to $…"', () => {
     expect((await get(s)).system!.auto).toMatchObject({ spentUsd: 49.51, error: 'budget' })
   })
 
+  test('QAL-1: another run that a person plans by hand waits for a person who starts it, and never costs more than they said', async () => {
+    const { s, sortId, runId, planId, now } = await ready({ budgetUsd: 50 })
+    await sortAll(sortId)
+    await sortIs(sortId, { state: 'done', spentUsd: 1 }, 'done')
+    await settle()
+    // the first one is the system's own: it began by itself
+    expect((await runOf(runId))!.state).toBe('running')
+    await runEnds(s, runId, { spentUsd: 2, documents: ['one'] })
+    await created(runId, await feature(s, 'one', [rule('ONE', 1)]), 'one')
+
+    // somebody has the same files read again, before the comparison began
+    const url = `${org()}/spec-projects/${s.projectId}/recovery-runs`
+    const another = async (body: object) => {
+      const res = await app.call(P.admin, 'POST', url, { repositoryIds: [s.repositories.alpha], withCovered: true, ...body })
+      expect([res.status, res.body?.error ?? null]).toEqual([201, null])
+      return res.body.id as string
+    }
+    const looked = async () => (await settle(), await sweepOldSystems(deps))
+    const second = await another({ budgetUsd: 1.5 })
+    await looked()
+    expect((await runOf(second))!.state).toBe('planning')
+    await plannedRun(s, 'alpha', ['src/a', 'src/b'])
+    await runIs(second, {})
+    await looked()
+    expect(await runOf(second)).toMatchObject({ state: 'planned', budgetUsd: 1.5, areaMaxUsd: null, startedBy: null })
+    expect(await now()).toMatchObject({ next: { step: 'write', action: 'start', id: second, startsItself: false }, auto: { error: null } })
+    // nothing after it begins either: the comparison would read rules that are written again
+    expect((await planOf(planId))!.state).toBe('draft')
+
+    expect((await app.call(P.editor, 'POST', `${url}/${second}/start`)).status).toBe(200)
+    await runIs(second, { state: 'paused', pause: 'budget', spentUsd: 1.6 })
+    await looked()
+    expect(await runOf(second)).toMatchObject({ state: 'paused', pause: 'budget', budgetUsd: 1.5, startedBy: P.editor.userId })
+    expect(await now()).toMatchObject({ next: { step: 'write', action: 'continue', id: second, startsItself: false }, auto: { error: null } })
+
+    // it is over: the steps go on with what all of it left
+    await runEnds(s, second, { spentUsd: 1.6 })
+    await looked()
+    expect(await planOf(planId)).toMatchObject({ state: 'running', budgetUsd: 45.4 })
+    await compared(planId, 1)
+
+    // one that is discarded leaves nothing behind, and without an amount one waits all the same
+    const third = await another({})
+    await plannedRun(s, 'alpha', ['src/a'])
+    await runIs(third, {})
+    await looked()
+    expect(await runOf(third)).toMatchObject({ state: 'planned', budgetUsd: null, startedBy: null })
+  })
+
+  test('QAL-1: a run whose files could not be put into areas is no earlier one: the next that is planned for it starts by itself', async () => {
+    const { s, sortId, runId, now } = await ready({ budgetUsd: 50 })
+    await inOrg(async (tx) => writeRun(tx, { ...(await readRun(tx, runId))!, state: 'failed', error: 'internal', endedAt: new Date(w.clock.now) }, new Date(w.clock.now)))
+    await sortAll(sortId)
+    await sortIs(sortId, { state: 'done', spentUsd: 1 }, 'done')
+    await settle()
+    expect(await now()).toMatchObject({ next: { step: 'write', action: 'plan', startsItself: false } })
+    expect((await app.call(P.editor, 'POST', `${org()}/spec-projects/${s.projectId}/recovery-runs`, { repositoryIds: [s.repositories.alpha] })).status).toBe(201)
+    const again = await plannedRun(s, 'alpha', ['src/a'])
+    await runIs(again.id, {})
+    await settle()
+    expect(await runOf(again.id)).toMatchObject({ state: 'running', budgetUsd: 44 })
+
+    // one that somebody discarded is: they plan the next one to look at it
+    await inOrg(async (tx) => {
+      const at = new Date(w.clock.now)
+      await endRun(w.t.db, tx, sctx, by(P.editor), (await readRun(tx, again.id))!, 'stopped', at)
+    })
+    expect((await app.call(P.editor, 'POST', `${org()}/spec-projects/${s.projectId}/recovery-runs`, { repositoryIds: [s.repositories.alpha] })).status).toBe(201)
+    const last = await plannedRun(s, 'alpha', ['src/a'])
+    await runIs(last.id, {})
+    await settle()
+    expect((await runOf(last.id))!.state).toBe('planned')
+  })
+
   test('who allowed it may not any more: nothing starts, and the page says why', async () => {
     const { s, id, sortId, now } = await ready({ budgetUsd: 50 })
     await inOrg((tx) => putMember(tx, sctx, by(P.owner), s.projectId, P.admin.userId, 'editor'))

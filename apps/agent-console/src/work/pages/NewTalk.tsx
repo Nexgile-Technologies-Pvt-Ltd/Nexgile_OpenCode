@@ -1,7 +1,7 @@
 /** The page before a conversation: with whom, what happens with the data, and questions to begin with. The first message makes the conversation. */
 import { useState } from 'react'
 import type { Answer } from '../../api/client.ts'
-import { Composer } from '../../chat/pages/Composer.tsx'
+import { Composer, draftOfNew } from '../../chat/pages/Composer.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { workPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
@@ -56,7 +56,7 @@ export function NewTalk({ area, look, agent, files, example, hasOthers, onBegan 
           isFirst
           newest={null}
           at={null}
-          draft={`new ${agent.package} ${agent.agent}`}
+          draft={draftOfNew(agent)}
           send={(message, key) => client('conversations.begin', { params: { area: area.id }, body: { package: agent.package, agent: agent.agent, ...message } }, { idempotencyKey: key })}
           onTaken={(taken) => taken && onBegan(taken.conversation)}
           onFailed={() => {}}

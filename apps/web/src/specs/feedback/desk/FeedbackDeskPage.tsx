@@ -1,25 +1,26 @@
 /**
- * Feedback on the new screens (FDB-2): `/o/:orgSlug/specs/:projectKey/feedback`, and with a theme or a message open
+ * Feedback (FDB-2): `/o/:orgSlug/specs/:projectKey/feedback`, and with a theme or a message open
  * `…/feedback/themes/THM-3` and `…/feedback/FB-12`. At the left stand the themes that grow and what nobody sorted yet, at the right the
  * theme, which begins with the question "What should happen?", or the message.
  *
  * - Without a theme in the address the first one of the list is open beside it. On a narrow page there is only the list, and a theme takes its place.
  *   So does that first one, once somebody wrote in it: a window made smaller, or the agent beside it, takes no words away.
  * - A message moves to another theme with its menu, several at once, or by dragging it onto a theme.
- * - Everything the pages of before had is behind the three dots at the top (all feedback with its filters, all themes, business
+ * - Everything else is behind the three dots at the top (all feedback with its filters, all themes, business
  *   cases, new feedback, Suggest themes) or in the theme's own menu and its part "More".
  *
  * With filters in the address (`?theme=…`, `?days=30`), or `?view=list`, the page is the list of all feedback (`FeedbackInboxPage`).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DndContext, DragOverlay, pointerWithin, useSensor, useSensors, type Announcements } from '@dnd-kit/core'
-import { ArrowLeft, Inbox, Layers3, MessageSquarePlus, MessageSquareText, Plug, Scale, Sparkles, Tag } from 'lucide-react'
+import { DndContext, DragOverlay, type Announcements, type CollisionDetection } from '@dnd-kit/core'
+import { ArrowLeft, Inbox, Layers3, MessageSquarePlus, Plug, Scale, Sparkles, Tag } from 'lucide-react'
 import type { FeedbackSummary, SpecProjectDetail, Theme } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
 import { usePagedList } from '../../../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
+import { useFlag } from '../../../shell/flags'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { typingIn, usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
@@ -28,11 +29,12 @@ import { useSession } from '../../../shell/session'
 import { useNow } from '../../../shell/use-now'
 import { useAppliedFeedback } from '../../agent/chat/applied'
 import { canCancel } from '../../agent/model'
-import { BoardPointerSensor } from '../../components/board-pointer'
+import { useBoardSensors } from '../../components/board-pointer'
 import { PlaceEmpty } from '../../help/PlaceEmpty'
 import { PageBar, type PageBarGroup } from '../../components/PageBar'
 import { ShellLink } from '../../components/parts'
 import { ProjectFrame } from '../../components/ProjectFrame'
+import { roomIn } from '../../components/text-scale'
 import { useSearchAndAgent } from '../../components/useSearchAndAgent'
 import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
@@ -61,13 +63,23 @@ function useHasRoom(place: RefObject<HTMLElement>): boolean | null {
   useBeforePaint(() => {
     const element = place.current
     if (!element) return
-    setWidth(element.clientWidth)
+    setWidth(roomIn(element))
     if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(([entry]) => entry && setWidth(entry.contentRect.width))
+    const observer = new ResizeObserver(() => setWidth(roomIn(element)))
     observer.observe(element)
     return () => observer.disconnect()
   }, [place])
   return width === null ? null : width >= BESIDE_FROM
+}
+
+/**
+ * The theme that is seen under the pointer. dnd-kit's own measure takes the themes for a part of the page that scrolls, but the list keeps its
+ * place beside what somebody reads: a page that scrolled during the drag put every theme somewhere else.
+ */
+const seenUnderPointer: CollisionDetection = ({ droppableContainers, pointerCoordinates }) => {
+  if (!pointerCoordinates) return []
+  const seen = new Set(document.elementsFromPoint(pointerCoordinates.x, pointerCoordinates.y))
+  return droppableContainers.filter(({ node }) => node.current !== null && seen.has(node.current)).map((droppableContainer) => ({ id: droppableContainer.id, data: { droppableContainer, value: 0 } }))
 }
 
 /** A press that ends a drag on the same row is no press on its link. */
@@ -83,6 +95,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const [search, agent] = useSearchAndAgent(org, project)
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const canTriage = mayTriage(project)
   const canSend = !project.switchedOff
   const userId = useSession().session?.user.id ?? null
@@ -106,14 +119,18 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   const [hasAny, setHasAny] = useState<boolean | null>(null)
 
   const [news, newsList] = usePagedList<FeedbackSummary>(`${org.orgId}:${project.id}`, (cursor) => client.call('specs.feedback.list', { params, query: { status: 'new', theme: 'none', limit: NEW_ITEMS_PAGE, ...(cursor ? { cursor } : {}) } }))
+  /** The newest reading: one that was asked for earlier and answers later knows less. */
+  const themesRound = useRef(0)
   const readThemes = useCallback(async () => {
+    const mine = ++themesRound.current
     try {
       const answer = await client.call('specs.themes.list', { params, query: {} })
+      if (mine !== themesRound.current) return
       setThemes(answer.items)
       setThemesProblem(null)
       setNow(serverNow())
     } catch (error) {
-      setThemesProblem(feedbackProblem(error))
+      if (mine === themesRound.current) setThemesProblem(feedbackProblem(error))
     }
   }, [client, params, setNow])
   useEffect(() => void readThemes(), [readThemes])
@@ -196,7 +213,10 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   const showsList = hasRoom !== false || shown === null
   const showsPane = shown !== null && hasRoom !== null
 
-  const sensors = useSensors(useSensor(BoardPointerSensor, { activationConstraint: { distance: 5 } }))
+  const sensors = useBoardSensors()
+  // the list beside a theme stays in its place: at its edges it scrolls by itself, and the theme keeps the lines that somebody reads
+  const list = useRef<HTMLDivElement>(null)
+  const autoScroll = useMemo(() => ({ canScroll: (element: Element) => !hasRoom || element === list.current }), [hasRoom])
   const release = useRef<(() => void) | null>(null)
   const nameOf = (items: readonly Movable[] | null | undefined) => (items?.length === 1 ? items[0]!.key : t('specs.feedback.desk.move.several', { count: items?.length ?? 0 }))
   const endDrag = () => {
@@ -252,7 +272,8 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
     <ProjectFrame orgSlug={org.slug} project={project} current="feedback" word={open ? undefined : 'feedback-theme'} title={open ? (title ?? open.key) : t('specs.project.tabs.feedback')} bar={bar}>
       <DndContext
         sensors={sensors}
-        collisionDetection={pointerWithin}
+        collisionDetection={seenUnderPointer}
+        autoScroll={autoScroll}
         onDragStart={({ active }) => {
           const item = active.data.current?.item as Movable | undefined
           if (!item) return
@@ -340,7 +361,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
             <div className={`grid min-w-0 items-start gap-6 ${hasRoom ? 'grid-cols-[minmax(17rem,22.5rem)_minmax(0,1fr)]' : 'grid-cols-1'}`}>
               {showsList && (
                 // on a wide page the list stays where it is while somebody reads the theme beside it
-                <div className={hasRoom ? 'sticky top-4 h-[calc(100dvh-8rem)] min-w-0 overflow-y-auto overscroll-contain border-e border-border pe-4 pb-2' : 'min-w-0'}>
+                <div ref={list} className={hasRoom ? 'sticky top-4 h-[calc(100dvh-8rem)] min-w-0 overflow-y-auto overscroll-contain border-e border-border pe-4 pb-2' : 'min-w-0'}>
                   <DeskList
                     place={place}
                     themes={themes}
@@ -351,7 +372,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
                     now={now}
                     chosen={chosen}
                     saving={moves.saving}
-                    sorts={sorts}
+                    sorts={usesAi ? sorts : null}
                     sortsWaiting={waiting}
                     onChoose={choose}
                     onMove={setMoving}

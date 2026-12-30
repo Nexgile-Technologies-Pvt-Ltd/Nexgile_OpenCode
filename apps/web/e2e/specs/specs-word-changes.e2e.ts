@@ -1,6 +1,6 @@
 /**
  * OLD-6 (#1951) in the web app on the local stack (a fresh organisation per test, SPC-16's `specsTeam`; the demo system `policy-demo` on
- * the fake GitHub, new screens on): **Change the words and run again**, from the page of an old system.
+ * the fake GitHub): **Change the words and run again**, from the page of an old system.
  *
  * - **One word, trial, all, go back**: what is wrong in the form, what it finds, no agent without an AI connection, ten rules, the rest, one
  *   that a person decides by keyboard, a confirmed one as a suggestion, names and test cases, the list of terms; exactly the rules that use
@@ -448,7 +448,8 @@ test.describe('With runner containers', () => {
     await field(editor, 'to').fill('Vertrag')
     await editor.locator('[data-words-language]').selectOption('de')
     await expect(editor.locator('[data-words-look="12"]')).toBeVisible()
-    await expect(editor.locator('[data-words-cost]')).toContainText('$')
+    // nobody entered a price for this model, so no amount is made up
+    await expect(editor.locator('[data-words-cost] [data-without-price="cost"]')).toBeVisible()
     await press(editor, 'try').click()
     await expect(state(editor, 'trial')).toBeVisible()
     await expect(now(editor)).toHaveText(w('now.trying_other', { number: 10 }))

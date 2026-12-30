@@ -8,6 +8,8 @@ export type WhyGivenUp =
   | 'refused'
   /** What somebody has chosen there is not there any more. */
   | 'place_gone'
+  /** The program itself has failed at the same place again and again. */
+  | 'program'
 /** How the reading has ended. `rest`: later there is more of it. */
 export type Ended =
   | { kind: 'read' }
@@ -36,29 +38,35 @@ export class Rest extends Error {
   }
 }
 export class GivenUp extends Error {
-  constructor(readonly why: Exclude<WhyGivenUp, 'busy'>, readonly aboutWhy: string | null) {
+  constructor(readonly why: Exclude<WhyGivenUp, 'busy' | 'program'>, readonly aboutWhy: string | null) {
     super('This reading cannot go on.')
   }
 }
 export class Taken extends Error {}
 
-export async function endingOf({ store, clock }: { store: Store; clock: Pick<Clock, 'now'> }, { areaId, reading, held, signal }: Work, run: () => Promise<void>): Promise<Ended> {
+export async function endingOf(parts: EndingParts, work: Work, run: () => Promise<void>): Promise<Ended> {
   try {
     await run()
     return { kind: 'read' }
   } catch (err) {
-    signal.throwIfAborted()
+    work.signal.throwIfAborted()
     if (err instanceof Taken) return { kind: 'taken' }
     if (err instanceof GivenUp) return { kind: 'given_up', why: err.why, aboutWhy: err.aboutWhy }
-    if (!(err instanceof Rest)) throw err
-    // what came before this rest ends the row of them, and only the database knows that when another program had it
-    const rests = await store.inArea(areaId, (tx) => restsOf(tx, held), 'sources.rests')
-    if (rests === null) return { kind: 'taken' }
-    if (rests >= RESTS_MS.length) return { kind: 'given_up', why: err.why, aboutWhy: err.aboutWhy }
-    const until = new Date(clock.now().getTime() + Math.min(Math.max(err.ms ?? 0, RESTS_MS[rests]!), LONGEST_REST_MS))
-    await store.inArea(areaId, (tx) => restReading(tx, held, until, err.again), 'sources.rest')
-    return { kind: 'rest', until }
+    if (err instanceof Rest) return restOrEnd(parts, work, err)
+    throw err
   }
+}
+
+type EndingParts = { store: Store; clock: Pick<Clock, 'now'> }
+/** Later once more, with a longer pause each time. After the last one the reading is over. */
+export async function restOrEnd({ store, clock }: EndingParts, { areaId, held }: Pick<Work, 'areaId' | 'held'>, { why, aboutWhy, ms, again }: { why: WhyGivenUp; aboutWhy: string | null; ms: number | null; again: readonly string[] }): Promise<Ended> {
+  // what came before this rest ends the row of them, and only the database knows that when another program had it
+  const rests = await store.inArea(areaId, (tx) => restsOf(tx, held), 'sources.rests')
+  if (rests === null) return { kind: 'taken' }
+  if (rests >= RESTS_MS.length) return { kind: 'given_up', why, aboutWhy }
+  const until = new Date(clock.now().getTime() + Math.min(Math.max(ms ?? 0, RESTS_MS[rests]!), LONGEST_REST_MS))
+  await store.inArea(areaId, (tx) => restReading(tx, held, until, again), 'sources.rest')
+  return { kind: 'rest', until }
 }
 
 /** So many of them at the same time. The first one that fails ends the others, and says why. */

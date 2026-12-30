@@ -15,7 +15,7 @@ import { documentColumns, type RawDocument, toDocument, words } from './knowledg
 import { saveableJson } from './saveable.ts'
 import { ownIndexesAreBehind } from './outside-indexes.ts'
 import { isSeenBy } from './source-readers.ts'
-import { cutName, deleteDocuments, takeShelf } from './search.ts'
+import { cutName, deleteDocuments, partsAreOfNow, READING, takeShelf } from './search.ts'
 
 /** One condition of a base on the fields of its documents. Only those for which all conditions are true are found in it. */
 export interface BaseCondition {
@@ -86,8 +86,9 @@ export interface BaseRow {
   madeBy: MadeBy
   madeAt: Date
   changedAt: Date
-  /** What its owner has heard last. */
+  /** What its owner has heard last, in the emails with this number. */
   told: BaseNeed | null
+  messageId: string | null
   /** Of its newest version, and for what is read from now on. Null: from before there were any, and it is searched as it was then. */
   settings: SearchSettings | null
 }
@@ -110,7 +111,7 @@ const toBase = ({ editors, searchers, agents, madeAs, maker, settings, ...row }:
 })
 const baseColumns = (tx: AreaTx) => partOf(tx)`
   b.id, b.title, b.about, b.owner, to_jsonb(b.editors)::text as editors, to_jsonb(b.searchers)::text as searchers, to_jsonb(b.agents)::text as agents, b.needs_approval as "needsApproval", b.for_tests as "forTests",
-  b.keep_days as "keepDays", b.shelf_id::text as shelf, b.starts_after as "startsAfter", b.latest, b.in_use as "inUse", b.made_as as "madeAs", b.made_by as maker, b.made_at as "madeAt", b.changed_at as "changedAt", b.told, b.settings::text as settings`
+  b.keep_days as "keepDays", b.shelf_id::text as shelf, b.starts_after as "startsAfter", b.latest, b.in_use as "inUse", b.made_as as "madeAs", b.made_by as maker, b.made_at as "madeAt", b.changed_at as "changedAt", b.told, b.message_id as "messageId", b.settings::text as settings`
 const ids = (tx: AreaTx, list: readonly string[]) => partOf(tx)`array(select jsonb_array_elements_text(${JSON.stringify(list)}::text::jsonb)::uuid)`
 
 export type BaseSettings = Pick<BaseRow, 'title' | 'about' | 'owner' | 'editors' | 'searchers' | 'agents' | 'needsApproval' | 'forTests' | 'keepDays'>
@@ -131,9 +132,22 @@ export async function addBase(tx: AreaTx, base: BaseSettings & { id: string; mad
   return made.length > 0
 }
 
-/** `holds`: it stays as it is until the transaction ends. */
-export async function getBase(tx: AreaTx, id: string, { holds = false }: { holds?: boolean } = {}): Promise<BaseRow | null> {
-  const row = one(await sqlOf(tx)<RawBase>`select ${baseColumns(tx)} from knowledge_bases b where b.area_id = ${tx.area} and b.id = ${id} ${holds ? partOf(tx)`for update` : partOf(tx)``}`)
+/**
+ * The base and its documents stay until the transaction ends: whoever erases one, takes one out or deletes the base holds the base (`getBase` with
+ * `holds`), and waits. Whoever writes something about a document asks for this first, before any row of their own. False: the base is gone.
+ */
+export async function keepBase(tx: AreaTx, id: string): Promise<boolean> {
+  return (await sqlOf(tx)`select 1 from knowledge_bases where area_id = ${tx.area} and id = ${id} for key share`).length > 0
+}
+
+export interface HowHeld {
+  /** It stays as it is until the transaction ends. */
+  holds?: boolean
+  /** It and its documents stay until the transaction ends, as with `keepBase`. */
+  keeps?: boolean
+}
+export async function getBase(tx: AreaTx, id: string, { holds = false, keeps = false }: HowHeld = {}): Promise<BaseRow | null> {
+  const row = one(await sqlOf(tx)<RawBase>`select ${baseColumns(tx)} from knowledge_bases b where b.area_id = ${tx.area} and b.id = ${id} ${holds ? partOf(tx)`for update` : keeps ? partOf(tx)`for key share of b` : partOf(tx)``}`)
   return row && toBase(row)
 }
 
@@ -146,17 +160,26 @@ export interface BaseNow extends BaseRow {
   waiting: number
   /** Documents that nobody could read. */
   unreadable: number
+  /** Where its documents come from: the kinds of its sources, such as `website` and `sharepoint`, and `uploads` when people or programs have brought some of them. */
+  from: string[]
 }
 
 export async function listBases(tx: AreaTx, ids: readonly string[] | null = null): Promise<BaseNow[]> {
-  const rows = await sqlOf(tx)<RawBase & Omit<BaseNow, keyof BaseRow>>`
+  const rows = await sqlOf(tx)<RawBase & Omit<BaseNow, keyof BaseRow | 'from'> & { kinds: string; hasUploads: boolean }>`
     select ${baseColumns(tx)}, coalesce(v.documents, 0) as documents, coalesce(v.parts, 0) as parts,
       (select count(*)::int from knowledge_changes c where c.area_id = b.area_id and c.base_id = b.id and c.ended_at is null) as "openChanges",
       (select count(*)::int from knowledge_items i where i.area_id = b.area_id and i.base_id = b.id and i.state = 'waiting') as waiting,
-      (select count(distinct i.name)::int from knowledge_items i where i.area_id = b.area_id and i.base_id = b.id and i.state = 'unreadable') as unreadable
-    from knowledge_bases b left join knowledge_versions v on v.area_id = b.area_id and v.base_id = b.id and v.number = b.in_use
+      (select count(distinct i.name)::int from knowledge_items i where i.area_id = b.area_id and i.base_id = b.id and i.state = 'unreadable') as unreadable,
+      coalesce(s.kinds, '[]')::text as kinds,
+      -- to look through all documents takes long, so only a base with sources is asked, in which somebody else has brought something once. A source that is deleted can have left its documents here
+      case when coalesce(v.documents, 0) = 0 then false when s.kinds is null then true
+        else exists (select 1 from knowledge_changes c where c.area_id = b.area_id and c.base_id = b.id and c.put > 0 and not coalesce(s.ids ? substr(c.made_by, 8), false))
+          and exists (select 1 from search_documents d where d.area_id = b.area_id and d.shelf_id = b.shelf_id and d.editions @> b.in_use and not coalesce(s.ids ? (d.about->>'source'), false)) end as "hasUploads"
+    from knowledge_bases b left join lateral (select jsonb_agg(distinct s.kind) as kinds, jsonb_agg(s.id::text) as ids from knowledge_sources s where s.area_id = b.area_id and s.base_id = b.id) s on true left join knowledge_versions v on v.area_id = b.area_id and v.base_id = b.id and v.number = b.in_use
     where b.area_id = ${tx.area} and (${ids === null} or b.id in (select jsonb_array_elements_text(${JSON.stringify(ids ?? [])}::text::jsonb))) order by lower(b.title), b.id`
-  return all(rows).map((row) => ({ ...toBase(row), documents: row.documents, parts: row.parts, openChanges: row.openChanges, waiting: row.waiting, unreadable: row.unreadable }))
+  return all(rows).map(({ documents, parts, openChanges, waiting, unreadable, kinds, hasUploads, ...row }) => ({
+    ...toBase(row), documents, parts, openChanges, waiting, unreadable, from: [...(JSON.parse(kinds) as string[]).filter((kind) => kind !== 'website'), ...(kinds.includes('"website"') ? ['website'] : []), ...(hasUploads ? ['uploads'] : [])],
+  }))
 }
 
 /** Whether a base names one of these roles. */
@@ -203,8 +226,8 @@ const letFilesGo = async (tx: AreaTx, which: ReturnType<ReturnType<typeof partOf
 
 export interface VersionRow {
   number: number
-  /** `change`: documents came, changed or went. `back`: the content of `backTo` once more. `refused`: what answers, after the owner has refused what waited. `settings`: the same documents, searched in another way. */
-  what: 'change' | 'back' | 'refused' | 'settings'
+  /** `change`: documents came, changed or went. `back`: the content of `backTo` once more. `refused`: what answers, after the owner has refused what waited. `settings`: the same documents, searched in another way. `read_again`: what an older reading of the program had made of some of them is made again. */
+  what: 'change' | 'back' | 'refused' | 'settings' | 'read_again'
   backTo: number | null
   added: number
   changed: number
@@ -622,6 +645,8 @@ interface ItemOnShelf {
   document: string | null
   before: string | null
   isSame: boolean
+  /** The one that stands there was read with an older reading. */
+  isBehind: boolean
 }
 
 /** Ends the next change of which every document is read, in one step: its documents are in the next version. Null: there is none. The base has to be held. */
@@ -637,11 +662,12 @@ export async function finishChange(tx: AreaTx, base: BaseRow, at: Date): Promise
   // each document is looked up by itself: right after thousands came, PostgreSQL believes that the shelf is empty, and would go through all of it for each one
   const items = all(await sql<ItemOnShelf>`
     select i.name, i.state, i.says_readers as "saysReaders", to_jsonb(i.readers)::text as readers, i.file_id as file, n.id::text as document, o.id::text as before,
-      coalesce(o.digest = n.digest and o.title = n.title and o.said is not distinct from n.said and o.cut = n.cut, false) as "isSame"
+      coalesce(o.digest = n.digest and o.title = n.title and o.said is not distinct from n.said and o.cut = n.cut, false) as "isSame",
+      coalesce(o.reading < n.reading and n.reading = ${READING}, false) as "isBehind"
     from knowledge_items i
-    left join lateral (select d.id, d.digest, d.title, d.cut, ${aboutIt} as said from search_documents d where d.area_id = i.area_id and d.id = i.document_id limit 1) n on i.state = 'read'
+    left join lateral (select d.id, d.digest, d.title, d.cut, d.reading, ${aboutIt} as said from search_documents d where d.area_id = i.area_id and d.id = i.document_id limit 1) n on i.state = 'read'
     left join lateral (
-      select d.id, d.digest, d.title, d.cut, ${aboutIt} as said from search_documents d
+      select d.id, d.digest, d.title, d.cut, d.reading, ${aboutIt} as said from search_documents d
       where d.area_id = i.area_id and d.shelf_id = ${base.shelf}::uuid and d.name = i.name and d.editions @> ${base.latest}::int limit 1) o on true
     where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.change = ${change.number}`)
   const read = items.flatMap(({ document, ...item }) => (item.state === 'read' && document !== null ? [{ ...item, document }] : []))
@@ -662,6 +688,7 @@ export async function finishChange(tx: AreaTx, base: BaseRow, at: Date): Promise
 
   // the same text under the same name is nothing new
   const same = read.filter(({ isSame }) => isSame)
+  await partsAreOfNow(tx, same.flatMap(({ before, isBehind }) => (before !== null && isBehind ? [before] : [])))
   await deleteDocuments(tx, same.map(({ document }) => document))
   const fresh = read.filter(({ isSame }) => !isSame)
   const old = [...fresh, ...items.filter(({ state }) => state === 'remove')].flatMap(({ before }) => (before === null ? [] : [before]))

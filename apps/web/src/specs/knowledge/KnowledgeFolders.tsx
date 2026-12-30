@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_FOLDER_MAX_DEPTH, KNOWLEDGE_FOLDER_NAME_MAX_CHARS, type KnowledgeFolder } from '@nexgile/platform-client'
 import { ChevronDown, ChevronRight, Files, Folder, FolderOpen, FolderOutput, FolderPlus, Pencil, Trash2 } from 'lucide-react'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { textScale } from '../components/text-scale'
 import { ancestorsOf, DRAG_FILE, DRAG_FOLDER, folderMoveRefusal, folderMoveTargets, folderNameKey, folderPath, FOLDER_REFUSAL_KEYS, folderTreeKey, mayAddFolderUnder, orderFolders, visibleFolderRows } from './folders-model'
 
 /** What a request of the panel answered: done, or refused with words to show. */
@@ -269,7 +270,7 @@ function positionFolderForm(panel: HTMLElement, trigger: HTMLButtonElement) {
   const bounds = row.getBoundingClientRect()
   const container = trigger.closest('[data-knowledge-folders]')?.getBoundingClientRect() ?? bounds
   const gap = 6
-  const width = Math.min(row === trigger ? container.width - 32 : bounds.width, 304, window.innerWidth - 16)
+  const width = Math.min(row === trigger ? container.width - 32 : bounds.width, 304 * textScale(), window.innerWidth - 16)
   const alignedLeft = row === trigger ? bounds.right - width : bounds.left
   const left = Math.max(8, container.left + 8, Math.min(alignedLeft, window.innerWidth - width - 8))
   panel.style.width = `${width}px`

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { DocumentPart, OpenFlags, SpecFolder, SpecTree, TreeDocument, TreeFeature, TreeSpec, TreeSpecDocument } from '@nexgile/platform-client'
 import {
   anchorOfHash, eachNode, filterNodes, foundIn, halfAt, isMovable, isOpenIn, isTreeFiltered, NO_TREE_FILTER, openAt, partHash, treeItems, treeKey, treeNodes, treeRows,
-  type ItemNode, type TreeFilter, type TreeHalf, type TreeNode, type TreeOpen, type TreeRow,
+  type ItemNode, type TreeFilter, type TreeHalf, type TreeOpen, type TreeRow,
 } from '../spec-tree'
 
 const place = { orgSlug: 'acme', projectKey: 'SHOP' }
@@ -315,4 +315,39 @@ test('a large tree is drawn from its nodes in less than a tenth of a second', ()
   const times = Array.from({ length: 5 }, () => took(() => treeRows(filterNodes(treeNodes(place, big, bigItems, 'requirements', 'Features'), { text: 'requirement 8', only: 'all' }), everything))).toSorted((a, b) => a - b)
   expect(times[2]!).toBeLessThan(100)
   expect(items.length).toBe(tree.specs.length + tree.documents.length)
+})
+
+describe('two documents of one title', () => {
+  const twins: SpecTree = {
+    ...tree,
+    documents: [...tree.documents, document('system-2', 'system_design', 'The System')],
+    features: [...tree.features, feature('sign-in-2', 'Sign in', null), feature('basket-merge', 'Basket merge', null), feature('rules-2', 'Rules', null)],
+  }
+  const titles = (half: TreeHalf) => [...eachNode(nodesOf(half, twins))].flatMap(({ node }) => (node.kind === 'part' || node.kind === 'folder' ? [] : [node.title]))
+
+  test('each says its short name too, also when one is a feature and the other is none', () => {
+    expect(titles('requirements').filter((title) => title.includes('('))).toEqual(['The system (system)', 'Rules (rules)', 'The System (system-2)', 'Sign in (sign-in)', 'Sign in (sign-in-2)', 'Rules (rules-2)'])
+    expect(titles('designs').filter((title) => title.startsWith('The'))).toEqual(['The system (system)', 'The System (system-2)'])
+  })
+
+  test('a row shows of the short name only what the title does not say', () => {
+    const shown = [...eachNode(nodesOf('requirements', twins))].flatMap(({ node }) => (node.inShort ? [`${node.inShort.title}|${node.inShort.end}`] : []))
+    expect(shown).toEqual(['The system| (system)', 'Rules|', 'The System| (system-2)', 'Sign in|', 'Sign in| (…-2)', 'Rules| (…-2)'])
+    expect([...eachNode(nodes)].some(({ node }) => node.inShort !== undefined)).toBe(false)
+  })
+
+  test('among the designs a feature of the same title does not stand: a design alone there keeps its title', () => {
+    const alone: SpecTree = { ...tree, features: [feature('system-f', 'The system', null)] }
+    const shown = (half: TreeHalf) => [...eachNode(nodesOf(half, alone))].flatMap(({ node }) => (node.title.startsWith('The system') ? [node.title] : []))
+    expect([shown('requirements'), shown('designs')]).toEqual([['The system (system)', 'The system (system-f)'], ['The system']])
+  })
+
+  test('a feature has the title of the spec that it came from: that is no twin', () => {
+    expect(titles('requirements').filter((title) => title === 'Basket merge')).toHaveLength(2)
+  })
+
+  test('the search finds one by its short name', () => {
+    expect(foundIn(filterNodes(nodesOf('requirements', twins), { text: 'sign-in-2', only: 'all' }))).toBe(1)
+    expect(foundIn(filterNodes(nodesOf('requirements', twins), { text: 'sign in', only: 'all' }))).toBeGreaterThan(1)
+  })
 })

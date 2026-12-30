@@ -24,6 +24,8 @@ export interface OrderInput<K extends StudioLinkOrderKind = StudioLinkOrderKind>
   tell(progress: OrderProgress): Promise<void>
   /** After `stopped`: tells how it ended and what it has cost, which nobody knows before. Said once, and no mistake when Studio does not hear it. */
   tellLast(progress: OrderProgress): Promise<void>
+  /** Says whether it only waits now, for a person, a time or an event. Then it takes no place of the orders that work. */
+  waits(isWaiting: boolean): void
   /** Aborted when nobody waits for it any more: the work ends. */
   stopped: AbortSignal
   /** Aborted when this program begins to end. Work that another program can go on with, without losing anything, is left now. */

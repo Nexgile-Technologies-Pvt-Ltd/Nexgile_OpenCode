@@ -1,7 +1,7 @@
 /**
  * Prepares the local stacks for the scenarios of Studio (docs/test-scenarios/studio/README.md):
  *
- *   bun infra/studio-scenarios/prepare.ts          turns Studio on for acme-dev, starts a Runtime with an area for tests, and connects the two
+ *   bun infra/studio-scenarios/prepare.ts          turns Studio with its new parts on for acme-dev, starts a Runtime with an area for tests, and connects the two
  *   bun infra/studio-scenarios/prepare.ts stop     stops that Runtime
  *
  * `cloud:dev` and `agents:dev` have to run. The Runtime here is a second one, beside that of agents:dev: it has a database of its own in the same
@@ -15,6 +15,7 @@ import { agentsPorts, CONNECTION_SECRETS, RELEASE_KEY_FILE, RUNTIME_KEY_FILE, RU
 import { clusterUrl, connectOnly, ensureDatabases } from '../../scripts/agents-dev/cluster.ts'
 import { endTree, processMark, stillOurs, type Started } from '../../scripts/agents-dev/processes.ts'
 import { generateKeys } from '@nexgile/agent-spec/release'
+import { STUDIO_GAPS_GROUPS } from '@nexgile/platform-client'
 import { API, owner, viewer } from './people.ts'
 import { must } from './scenario.ts'
 import { ORG, ROOT, studio } from './studio.ts'
@@ -25,7 +26,7 @@ const DATA = join(ROOT, 'infra/.data')
 const FOLDER = join(DATA, 'scenarios')
 const STATE = join(FOLDER, 'runtime.json')
 export const RUNTIME_NAME = 'Scenarios'
-const PORT = Number(process.env.NEXGILE_SCENARIOS_RUNTIME_PORT ?? 4160)
+const PORT = Number(process.env.NEXGILE_SCENARIOS_RUNTIME_PORT ?? 4180)
 const ports = agentsPorts(process.env, existsSync(join(ROOT, 'infra/.env.local')) ? readFileSync(join(ROOT, 'infra/.env.local'), 'utf8') : null)
 /** The names of the databases: the Runtime's, and the one beside which it makes those for the tests of a draft. */
 const DATABASE = 'scenario_runtime'
@@ -117,6 +118,8 @@ mkdirSync(FOLDER, { recursive: true })
 await stop()
 
 await setFlag('studio.enabled', '--allow-org', ORG)
+// the new parts too, so that the scenarios of before are played beside them
+for (const key of [...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}`), 'studio.given_projects']) await setFlag(key, '--allow-org', ORG)
 for (let i = 0; (await (await viewer()).ask(`${await studio()}/projects`)).status !== 200; i++) {
   must(i < 60, `Studio is not on for ${ORG} after a minute`)
   await Bun.sleep(1_000)

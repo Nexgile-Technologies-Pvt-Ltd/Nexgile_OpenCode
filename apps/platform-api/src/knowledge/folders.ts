@@ -145,7 +145,7 @@ export async function nameTaken(tx: OrgTx, projectId: string | null, parentId: s
 type FolderVerb = 'specs.knowledge.folder_created' | 'specs.knowledge.folder_renamed' | 'specs.knowledge.folder_moved' | 'specs.knowledge.folder_deleted'
 
 /** A project folder's change as SPC-01's activity event (the open pages refresh), an organisation folder's as an audit row. */
-export async function recordFolder<V extends FolderVerb>(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, verb: V, folderId: string, projectId: string | null, data: AuditDetailsOf<V>): Promise<void> {
+export async function recordFolder<V extends FolderVerb>(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, verb: V, folderId: string, projectId: string | null, data: AuditDetailsOf<V>, objectName?: string): Promise<void> {
   if (verb === 'specs.knowledge.folder_moved') await readersMayDiffer(tx, projectId)
   if (projectId) {
     await recordSpecsEvent(tx, { audit: ctx.audit, onActivityJob: ctx.onActivityJob }, {
@@ -155,6 +155,7 @@ export async function recordFolder<V extends FolderVerb>(tx: OrgTx, ctx: Knowled
       objectId: folderId,
       ...changeActor(actor),
       data,
+      ...(objectName ? { objectName } : {}),
       meta: actor.meta,
     })
     return
@@ -262,7 +263,7 @@ export async function deleteFolder(tx: OrgTx, ctx: KnowledgeContext, actor: Know
   if (inside.fileCount > 0 || inside.folderCount > 0) throw new ApiError('folder_not_empty', 'This folder holds files that not everyone may see: it cannot be deleted.', { details: { files: 0, folders: 0 } })
   // a deleted file still naming it is let go by the foreign key (`on delete set null`)
   await tx.named('knowledge.folders.delete')`delete from knowledge_folders where id = ${folderId} and org_id = ${tx.orgId}`
-  await recordFolder(tx, ctx, actor, 'specs.knowledge.folder_deleted', folderId, folder.projectId, { project_id: folder.projectId })
+  await recordFolder(tx, ctx, actor, 'specs.knowledge.folder_deleted', folderId, folder.projectId, { project_id: folder.projectId }, folder.name)
   return { projectId: folder.projectId }
 }
 

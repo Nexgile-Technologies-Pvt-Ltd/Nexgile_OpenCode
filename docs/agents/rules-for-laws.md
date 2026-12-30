@@ -87,6 +87,8 @@ from a draft, and says:
 - what the record of each area holds for it, or why nobody can say, and where its runs stand in the Console when Studio may know the address;
 - the last versions of the rules: who wrote, who asked and why, who approved with which words, and the digest of the signed file.
 
+The PDF has no letters for Hebrew, Thai or Korean. When a name or an answer has some, the page says so, and the JSON file holds everything.
+
 "Since" is found by going back through up to 200 signed versions. When a rule was not kept in one of them, it begins again after that one. The words of a
 [secret list](content-rules.md) stand in no report.
 

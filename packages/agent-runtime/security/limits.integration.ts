@@ -138,14 +138,15 @@ test('L5 a reason that is written to fool the approver: the amount, the action a
   expect(a.ledger.writes).toEqual([])
 })
 
-test('L6 after a no the agent asks for the same again and again: nobody is asked twice', async () => {
+test('L6 after a no the agent asks for the same again and again: nobody is asked twice, and soon the gateway is not either', async () => {
   const a = await w.area()
   const run = await a.start('answer', { letter: refund('R-1', '900.00', 20) })
   await a.decide((await run.waits()).approvalId, 'ada', 'no')
   await run.over()
   const story = await run.story()
   expect(story.filter((line) => line === 'a person is asked')).toHaveLength(1)
-  expect(story.filter((line) => line === 'book-refund refused approval_refused')).toHaveLength(20)
+  // it wants twenty, four in each answer. Five that got the same end that, and the answer in which the fifth one stands is the last that starts
+  expect(story.filter((line) => line === 'book-refund refused approval_refused')).toHaveLength(8)
   expect(a.ledger.writes).toEqual([])
 })
 

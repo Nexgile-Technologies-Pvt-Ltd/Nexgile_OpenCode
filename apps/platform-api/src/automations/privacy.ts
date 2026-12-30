@@ -16,7 +16,8 @@ import type { Db } from '@nexgile/db'
 import { registerDeletionStep } from '../privacy/deletion-job.ts'
 import { registerExportPart, type ExportPartContext } from '../privacy/export-job.ts'
 import type { StoredNote } from './note-rules.ts'
-import { AUTOMATION_TRIGGERS_SQL } from './store.ts'
+import { pauseAutomation, type AutomationsEnv } from './service.ts'
+import { AUTOMATION_COLUMNS, AUTOMATION_TRIGGERS_SQL, type AutomationRow } from './store.ts'
 
 export const AUTOMATIONS_DELETION_STEP = 'automations.run_as'
 export const AUTOMATIONS_EXPORT_PART = 'automations'
@@ -27,9 +28,9 @@ const iso = (v: Date | string | null | undefined): string | null => (v ? new Dat
 
 /**
  * Pauses (`run_as_left`) the automations `userId` runs and withdraws the requests asking them to press Take over, in
- * every organisation. Idempotent. Returns how many automations it paused and how many requests it withdrew.
+ * every organisation, and tells who made them and the projects' Admins and Owners. Idempotent. Returns how many automations it paused and how many requests it withdrew.
  */
-export async function automationsPersonLeft(db: Db, userId: string): Promise<{ paused: number; requestsWithdrawn: number }> {
+export async function automationsPersonLeft(db: Db, env: AutomationsEnv, userId: string): Promise<{ paused: number; requestsWithdrawn: number }> {
   const orgs = await db.system(
     'privacy.deletion',
     (tx) => tx.named('automations.person_orgs')<{ org_id: string }>`
@@ -46,11 +47,13 @@ export async function automationsPersonLeft(db: Db, userId: string): Promise<{ p
           update automations set pending_run_as_user_id = null
           where org_id = ${org_id} and pending_run_as_user_id = ${userId}
           returning id`
-        const stopped = await tx.named('automations.person_pause')<{ id: string }>`
-          update automations set paused_reason = 'run_as_left', next_run_at = null
+        const theirs = await tx.named('automations.person_pause')<AutomationRow>`
+          select ${AUTOMATION_COLUMNS(tx)} from automations
           where org_id = ${org_id} and run_as_user_id = ${userId} and paused_reason is distinct from 'run_as_left'
-          returning id`
-        return { paused: stopped.length, withdrawn: withdrawn.length }
+          order by created_at, id for update`
+        // whoever made it, and the project's Admins and Owners, are told: until somebody takes it over it does nothing
+        for (const row of theirs) await pauseAutomation(tx, env, row, 'run_as_left')
+        return { paused: theirs.length, withdrawn: withdrawn.length }
       },
       { name: 'automations.person_left' },
     )
@@ -63,13 +66,13 @@ export async function automationsPersonLeft(db: Db, userId: string): Promise<{ p
 let deletionRegistered = false
 
 /** Adds `automations.run_as` to the deletion job's steps for people; once per process (main.ts, the worker role). */
-export function registerAutomationDeletionStep(): void {
+export function registerAutomationDeletionStep(env: () => AutomationsEnv): void {
   if (deletionRegistered) return
   registerDeletionStep(
     AUTOMATIONS_DELETION_STEP,
     async (ctx) => {
       if (ctx.request.subjectType !== 'user') return
-      const out = await automationsPersonLeft(ctx.deps.db, ctx.request.subjectId)
+      const out = await automationsPersonLeft(ctx.deps.db, env(), ctx.request.subjectId)
       return { automations_paused: out.paused, requests_withdrawn: out.requestsWithdrawn }
     },
     { subjects: ['user'] },

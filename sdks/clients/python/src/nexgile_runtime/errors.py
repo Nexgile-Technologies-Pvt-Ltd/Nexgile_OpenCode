@@ -24,6 +24,7 @@ class Refused(NexgileError):
         self.retry_after = retry_after
         self.request_id: str | None = error.get("requestId")
         self.details = error
+        self._may_be_done = False
         places = "".join(f"\n  {one.get('field')}: {one.get('message')}" for one in self.fields)
         super().__init__(f"{status} {self.reason or self.code}: {self.message}{places}")
 

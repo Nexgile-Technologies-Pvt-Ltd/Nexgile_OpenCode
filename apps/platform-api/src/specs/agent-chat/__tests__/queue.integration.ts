@@ -275,6 +275,8 @@ describe('Queue', () => {
     expect(queued.messageId).toBe(first.answer.id)
     expect(queued.question).toMatchObject({ role: 'person', status: 'queued', delivery: 'queue' })
     expect(queued.question.queuedAt).toBeString()
+    // so that a page on another device sees that it does not have them all
+    expect([first.messageCount, queued.messageCount]).toEqual([2, 3])
     // the chat shows it after the answer, which still streams; nothing else went to the runner
     const before = await chatMessages(chatId)
     expect(before.map((m) => [m.role, m.status])).toEqual([

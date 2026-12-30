@@ -81,8 +81,8 @@ export function specsDocumentPath(ctx: PathContext, data: DocumentPlace): string
   return data.docName ? `${project}/${OWN_DOC_PAGES[data.documentKind] ?? 'product'}/${enc(data.docName)}` : project
 }
 
-/** Whether a document's link can open one comment thread: that of a document with a page of its own, or a knowledge note (KB-3). */
-const threadLinkable = (data: DocumentPlace) => data.specSlug !== null || data.docName !== undefined || (data.documentKind === 'knowledge' && Boolean(data.documentId))
+/** Whether a document's link can open one comment thread or suggestion: that of a document with a page of its own, or a knowledge note (KB-3). */
+const hasItsOwnPage = (data: DocumentPlace) => data.specSlug !== null || data.docName !== undefined || (data.documentKind === 'knowledge' && Boolean(data.documentId))
 
 /** The subject of a thread type: with the thread's title, or without it (no title, or `minimal` detail). */
 function threadSubject(type: ThreadType, data: NotificationPayload<ThreadType>, ctx: RenderContext): Msg {
@@ -605,13 +605,13 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   },
   'specs.suggestion.decided': (data, ctx) => {
     const params = { count: data.count, deciderName: data.deciderName ?? String(ctx.t(`${P}.specs.suggestion.someone`)) }
-    const subject: Msg = { key: `${P}.specs.suggestion.decided.${data.decision}`, params }
+    const subject: Msg = data.hasReason ? { key: `${P}.specs.suggestion.decided.withReason`, params: { deciderName: params.deciderName } } : { key: `${P}.specs.suggestion.decided.${data.decision}`, params }
     return {
       subject,
       heading: subject,
-      paragraphs: [...whichDocument(data, ctx), { key: `${P}.specs.suggestion.decided.body`, params: { count: data.count } }],
+      paragraphs: [...whichDocument(data, ctx), data.hasReason ? { key: `${P}.specs.suggestion.decided.bodyReason` } : { key: `${P}.specs.suggestion.decided.body`, params: { count: data.count } }],
       about: documentPlace(data, ctx),
-      action: { label: { key: `${P}.specs.suggestion.action` }, href: specsDocumentPath(ctx, data) },
+      action: { label: { key: `${P}.specs.suggestion.action` }, href: hasItsOwnPage(data) ? `${specsDocumentPath(ctx, data)}?suggestion=${enc(data.suggestionId)}` : specsDocumentPath(ctx, data) },
       reason: reason(ctx),
     }
   },
@@ -694,8 +694,10 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail(noLongerYours(data), data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
+  'specs.work_item.reworded': (data, ctx) => workItemEmail('reworded', data, ctx),
   'specs.work_item.start_asked': workItemStartAskedEmail,
   'specs.work_item.raised': workItemRaisedEmail,
+  'specs.work_item.taken_back': workItemTakenBackEmail,
   'specs.test_case.assigned': (data, ctx) => testCaseEmail('assigned', data, ctx),
   'specs.test_case.mentioned': (data, ctx) => testCaseEmail('mentioned', data, ctx),
   'specs.test_run.assigned': (data, ctx) => testRunEmail(data, ctx),
@@ -767,6 +769,11 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.note.named': (data, ctx) => studioNoteEmail(data, ctx),
   'studio.answer.not_right': (data, ctx) => studioAnswerEmail(data, ctx),
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx, data.kind === 'declined' ? data.connectionName : undefined),
+  'automations.run_waits': (data, ctx) => automationRunEmail(`run_waits.${data.kind}`, `${P}.automations.run_waits.action`, automationRunPath(ctx, data), data, ctx, { count: data.count, date: longDate(data.date) }),
+  'automations.needs_look': (data, ctx) =>
+    data.reason === 'failed'
+      ? automationRunEmail('needs_look.failed', `${P}.automations.needs_look.failed.action`, automationRunPath(ctx, data), data, ctx)
+      : automationRunEmail(`needs_look.${data.reason}`, `${P}.automations.action`, automationPath(ctx, data), data, ctx, { date: data.date ? longDate(data.date) : '' }),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
     const subject: Msg = { key: `${P}.automations.paused.subject`, params: { projectKey: data.projectKey } }
@@ -788,6 +795,19 @@ export function automationPath(ctx: RenderContext, data: { projectKey: string; a
 /** A run of an automation, `/o/<slug>/specs/<KEY>/automations/runs/<id>`: what a webhook links to for an event without a record. */
 export function automationRunPath(ctx: PathContext, data: { projectKey: string; runId: string }): string {
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/automations/runs/${enc(data.runId)}`
+}
+
+/** QAL-1: what an automation that nobody watches needs: its name (left out when the organisation keeps emails minimal) and the link. */
+function automationRunEmail(base: string, action: string, href: string, data: { projectKey: string; automationName: string }, ctx: RenderContext, params: Record<string, string | number> = {}): EmailBody {
+  const subject: Msg = { key: `${P}.automations.${base}.subject`, params: { projectKey: data.projectKey } }
+  const full = ctx.detail === 'full'
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.automations.${base}.${full ? 'body' : 'bodyMinimal'}`, params: { projectKey: data.projectKey, ...(full ? { automationName: data.automationName } : {}), ...params } }],
+    action: { label: { key: action }, href },
+    reason: reason(ctx),
+  }
 }
 
 /**
@@ -829,19 +849,19 @@ const noLongerYours = (data: { to?: 'somebody' | 'nobody' | undefined }): NoLong
 const nowOf = (toName: string | null | undefined, ctx: RenderContext) => (toName === undefined ? {} : { name: toName ?? String(ctx.t(`${P}.specs.deputy.somebody`)) })
 
 /** `more` in the payload: several items at once, which the project's list has together. */
-function workItemsEmail(kind: 'assigned' | NoLongerYours | 'blocked', data: NotificationPayload<'specs.work_item.assigned'> & { toName?: string | null | undefined }, ctx: RenderContext, blockedReason: string | null): EmailBody {
+function workItemsEmail(kind: 'assigned' | NoLongerYours | 'blocked' | 'reworded', data: NotificationPayload<'specs.work_item.assigned'> & { toName?: string | null | undefined }, ctx: RenderContext, blockedReason: string | null): EmailBody {
   const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.work_item.someone`)), itemKey: data.itemKey, projectKey: data.projectKey, count: data.more ?? 0, ...nowOf(data.toName, ctx) }
   const subject: Msg = { key: `${P}.specs.work_item.many.${kind}.subject`, params }
   return {
     subject,
     heading: subject,
     paragraphs: blockedReason ? [{ key: `${P}.specs.work_item.many.blocked.bodyWithReason`, params: { ...params, reason: blockedReason } }] : [{ key: `${P}.specs.work_item.many.${kind}.body`, params }],
-    action: { label: { key: `${P}.specs.work_item.many.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/items${kind === 'assigned' ? '?view=mine&assignee=me' : ''}` },
+    action: { label: { key: `${P}.specs.work_item.many.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/items${kind === 'assigned' || kind === 'reworded' ? '?view=mine&assignee=me' : ''}` },
     reason: reason(ctx),
   }
 }
 
-function workItemEmail(kind: 'assigned' | NoLongerYours | 'blocked', data: NotificationPayload<'specs.work_item.assigned'> & { toName?: string | null | undefined }, ctx: RenderContext, blockedReason: string | null = null): EmailBody {
+function workItemEmail(kind: 'assigned' | NoLongerYours | 'blocked' | 'reworded', data: NotificationPayload<'specs.work_item.assigned'> & { toName?: string | null | undefined }, ctx: RenderContext, blockedReason: string | null = null): EmailBody {
   if (data.more) return workItemsEmail(kind, data, ctx, blockedReason)
   const someone = String(ctx.t(`${P}.specs.work_item.someone`))
   const params = { actorName: data.actorName ?? someone, itemKey: data.itemKey, ...nowOf(data.toName, ctx) }
@@ -1202,6 +1222,23 @@ function toldEmail(data: NotificationPayload<'feedback.live'>, ctx: RenderContex
 }
 
 /** FDB-2: feedback made the item urgent. The reason only in an email that may hold the words of a project. */
+/** A "Revert" was merged: the item's change is out of the code again. The name of the pull request only where an email may hold the names of a project. */
+function workItemTakenBackEmail(data: NotificationPayload<'specs.work_item.taken_back'>, ctx: RenderContext): EmailBody {
+  const params = { itemKey: data.itemKey, projectKey: data.projectKey, pullRequest: data.pullRequest, count: data.more ?? 0 }
+  const which = data.more ? 'taken_back.many' : 'taken_back'
+  const subject: Msg = { key: `${P}.specs.work_item.${which}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [
+      { key: ctx.detail === 'full' ? `${P}.specs.work_item.${which}.body` : `${P}.specs.work_item.${which}.bodyWithoutName`, params },
+      { key: `${P}.specs.work_item.${which}.${data.isStillDone ? 'stillDone' : 'openAgain'}`, params },
+    ],
+    action: { label: { key: data.more ? `${P}.specs.work_item.many.action` : `${P}.specs.work_item.action` }, href: data.more ? `${orgPath(ctx)}/specs/${enc(data.projectKey)}/items` : workItemPath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
 function workItemRaisedEmail(data: NotificationPayload<'specs.work_item.raised'>, ctx: RenderContext): EmailBody {
   const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.work_item.someone`)), itemKey: data.itemKey, themeKey: data.themeKey }
   const subject: Msg = { key: `${P}.specs.work_item.raised.subject`, params }
@@ -1872,7 +1909,7 @@ function commentEmail(kind: 'mentioned' | 'replied' | 'resolved', data: Notifica
     heading: subject,
     paragraphs: [body],
     about: documentPlace(data, ctx),
-    action: { label: { key: `${P}.specs.comment.action` }, href: threadLinkable(data) ? `${specsDocumentPath(ctx, data)}?thread=${enc(data.threadId)}` : specsDocumentPath(ctx, data) },
+    action: { label: { key: `${P}.specs.comment.action` }, href: hasItsOwnPage(data) ? `${specsDocumentPath(ctx, data)}?thread=${enc(data.threadId)}` : specsDocumentPath(ctx, data) },
     reason: reason(ctx),
   }
 }

@@ -75,6 +75,8 @@ rules or in place of "Nothing waits for you".
   answer is a suggestion as before.
 - **An answer is about words.** It names the rule's words that the person saw; when somebody changed them meanwhile,
   nothing is stored and the person reads the new ones first. Spaces and capital letters do not count.
+- **The code beside a rule is that of now.** When a push changes the lines, or somebody changes the words, while the rule is on the screen, the page shows it
+  within a few seconds, here and while a sample is graded, and a press in that moment does nothing.
 - **An answer can be changed.** The newest one counts, the earlier ones stay in the history. A correction that still
   waits is withdrawn with it; one that was accepted is not undone.
 - **A correction is a suggestion like any other** ([suggestions.md](suggestions.md)): the document's rights and limits

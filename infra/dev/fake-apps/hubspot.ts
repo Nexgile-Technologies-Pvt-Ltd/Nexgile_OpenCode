@@ -350,6 +350,15 @@ export function createHubspot(around: Around): AppService {
   // ── The search ───────────────────────────────────────────────────────────────────────
 
   const wordsIn = (words: string) => plainText(words).split(/[^\p{L}\p{N}]+/u).filter(one => one !== '')
+  /** A property that a search can filter and sort by. */
+  function propertyOf(kind: Kind, name: string): Property {
+    const time = (one: string): Property => ({ name: one, label: '', type: 'datetime', fieldType: 'date' })
+    const property = [...propertiesOf(kind), time('createdate'), time(changedName(kind)), text('hs_object_id', '')].find(one => one.name === name)
+    if (!property) throw invalid(`There was a problem with the request. Property ${name.slice(0, 60)} does not exist`, 'PROPERTY_DOESNT_EXIST', name)
+    return property
+  }
+  const rawOf = (item: Item, name: string): string | undefined =>
+    name === 'createdate' ? item.createdAt : name === changedName(item.kind) ? item.updatedAt : name === 'hs_object_id' ? item.id : item.values.get(name)
   function holds(item: Item, filter: unknown): boolean {
     if (!isRecord(filter) || typeof filter.propertyName !== 'string') throw invalid('A filter needs a propertyName and an operator', 'INVALID_FILTER')
     const { propertyName: name, operator, value, values } = filter
@@ -358,9 +367,8 @@ export function createHubspot(around: Around): AppService {
       if (!kind || operator !== 'EQ') throw invalid(`${name} cannot be searched like this`, 'INVALID_FILTER')
       return item.links.has(keyOf(kind, String(value)))
     }
-    const property = [...propertiesOf(item.kind), { name: 'createdate', label: '', type: 'datetime', fieldType: 'date' }, { name: changedName(item.kind), label: '', type: 'datetime', fieldType: 'date' }, text('hs_object_id', '')].find(one => one.name === name)
-    if (!property) throw invalid(`There was a problem with the request. Property ${name.slice(0, 60)} does not exist`, 'PROPERTY_DOESNT_EXIST', name)
-    const raw = name === 'createdate' ? item.createdAt : name === changedName(item.kind) ? item.updatedAt : name === 'hs_object_id' ? item.id : item.values.get(name)
+    const property = propertyOf(item.kind, name)
+    const raw = rawOf(item, name)
     if (operator === 'HAS_PROPERTY') return raw !== undefined
     if (operator === 'NOT_HAS_PROPERTY') return raw === undefined
     const worth = (one: unknown): string | number => {
@@ -404,9 +412,9 @@ export function createHubspot(around: Around): AppService {
       return words.every(word => hay.has(word)) && (filterGroups.length === 0 || (filterGroups as Array<{ filters: unknown[] }>).some(({ filters }) => filters.map(one => holds(item, one)).every(Boolean)))
     })
     const [sort] = sorts as Array<{ propertyName?: unknown; direction?: unknown }>
-    const by = sort?.propertyName === changedName(kind) ? 'updatedAt' : 'createdAt'
-    if (sort && ![changedName(kind), 'createdate'].includes(String(sort.propertyName))) throw invalid('Only the two times can sort here', 'INVALID_SORT')
-    found.sort((a, b) => (a[by].localeCompare(b[by]) || Number(a.id) - Number(b.id)) * (sort?.direction === 'DESCENDING' ? -1 : 1))
+    // any property can sort, and without a rule the oldest comes first
+    const by = propertyOf(kind, sort ? String(sort.propertyName) : 'createdate').name
+    found.sort((a, b) => ((rawOf(a, by) ?? '').localeCompare(rawOf(b, by) ?? '', 'en', { numeric: true }) || Number(a.id) - Number(b.id)) * (sort?.direction === 'DESCENDING' ? -1 : 1))
     const from = Number(after)
     const size = call.pageSize ?? limit
     return { status: 200, body: { total: found.length, results: found.slice(from, from + size).map(one => shown(one, properties as string[])), ...(from + size < found.length && { paging: { next: { after: String(from + size), link: '' } } }) } }

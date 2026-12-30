@@ -215,14 +215,19 @@ export async function countGrades(tx: OrgTx, sampleIds: readonly string[]): Prom
   return out
 }
 
-/** How many of these drawn rules have other words in their documents by now, or are gone from them. */
+/**
+ * How many of these drawn rules have other words in their documents by now, or are gone from them. Each one looks up its rule, and that
+ * one its document (`offset 0`), whatever the database guesses: right after many rules were written it read all documents again for each.
+ */
 export async function countReworded(tx: OrgTx, ids: readonly string[]): Promise<number> {
   if (ids.length === 0) return 0
   const [row] = await tx.named('specs.rule_samples.reworded')<{ rules: number }>`
     select count(*)::int as rules from rule_sample_rules r
     where r.org_id = ${tx.orgId} and r.id = any(${uuidArray(ids)}::uuid[]) and not exists (
-      select 1 from feature_rules f join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.retired_at is null
-      where f.org_id = r.org_id and f.id = r.rule_id and f.gone_at is null and f.text_key = r.text_key)`
+      select 1 from feature_rules f
+      where f.org_id = r.org_id and f.id = r.rule_id and f.gone_at is null and f.text_key = r.text_key and exists (
+        select 1 from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.retired_at is null offset 0)
+      offset 0)`
   return row!.rules
 }
 

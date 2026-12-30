@@ -35,6 +35,24 @@ describe('applyServer', () => {
     expect(storage.markdown).toContain('Accepted.')
   })
 
+  test('each new text of the document is of whoever wrote it: the one who typed, the person whom the change is for, the program', async () => {
+    const { room, storage, join } = world(FAST)
+    const a = join(conn('a'))
+    const append = (source: Parameters<typeof room.applyServer>[0], text: string) => room.applyServer(source, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${md(doc)}\n${text}\n`, kind, 'ignored'))
+    room.receive(a, syncMsg(2, appendLine(a.doc, 'Typed by A.')))
+    await append({ kind: 'suggestions', actorUserId: 'b' }, 'Accepted by B.')
+    await append({ kind: 'restore', actorUserId: 'c' }, 'Restored by C.')
+    await append({ kind: 'mcp', actorUserId: 'b' }, 'Written by a program of B.')
+    await append({ kind: 'system' }, 'Written by nobody.')
+    room.receive(a, syncMsg(2, appendLine(a.doc, 'Typed by A again.')))
+    await room.flush()
+    await room.materialize()
+    expect(storage.materialized.map(({ actorUserId, program }) => [actorUserId, program])).toEqual([['a', undefined], ['b', undefined], ['c', undefined], ['b', 'mcp'], [null, undefined], ['a', undefined]])
+    // what A typed is not in the text that counts as B's change
+    expect(storage.materialized[0]!.markdown).toContain('Typed by A.')
+    expect(storage.materialized[0]!.markdown).not.toContain('Accepted by B.')
+  })
+
   test('somebody who types all the time stops no change, and loses no letter', async () => {
     const { room, storage, join } = world(FAST)
     const a = join(conn('a'))

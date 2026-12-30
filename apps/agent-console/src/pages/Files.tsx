@@ -13,6 +13,7 @@ import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../state/
 import { Button, ButtonLink } from '../ui/Button.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { Page } from '../ui/Page.tsx'
+import { separatorFor } from '../ui/spreadsheet.ts'
 import { type AreaOfMe, type ConsolePageProps, maySee } from './index.ts'
 
 const ON_A_PAGE = 50
@@ -26,14 +27,14 @@ export function Files({ area, me }: ConsolePageProps) {
   const seesList = maySee({ needs: 'files.list' }, area.roles)
   const space = useAnswer('files.space', { params: { area: area.id }, query: seesList ? queryOf(looked) : {} })
   const count = space.data?.found?.files ?? space.data?.files ?? 0
-  const howLong = <HowLong area={area} me={me} known={space} />
+  const howLong = (refresh: () => void) => <HowLong area={area} me={me} known={space} refresh={refresh} />
   return (
     <Page
       title={t('areaFiles.title')}
       actions={
         seesList ? (
           count > 0 ? (
-            <ButtonLink href={address.base + addressOf('files.list', { area: area.id }, { ...queryOf(looked), format: 'csv', language })} download>
+            <ButtonLink href={address.base + addressOf('files.list', { area: area.id }, { ...queryOf(looked), format: 'csv', language, separator: separatorFor(language) })} download>
               <Icon name="download" />
               {t('areaFiles.csv')}
             </ButtonLink>
@@ -53,15 +54,15 @@ export function Files({ area, me }: ConsolePageProps) {
       ) : (
         <div className="max-w-2xl space-y-4">
           <p className="text-label text-secondary">{t('areaFiles.listFor')}</p>
-          {howLong}
+          {howLong(() => void space.refresh())}
         </div>
       )}
     </Page>
   )
 }
 
-/** What changes a file changes the holds too, and the other way around. */
-function FilesAndHolds({ area, looked, space, beside }: { area: AreaOfMe; looked: Looked; space: Shown<Space>; beside: ReactNode }) {
+/** What changes a file changes the holds too, and the other way around. Another time changes until when each file stays. */
+function FilesAndHolds({ area, looked, space, beside }: { area: AreaOfMe; looked: Looked; space: Shown<Space>; beside(refresh: () => void): ReactNode }) {
   const { address } = useConsole()
   const before = address.query().get('before') ?? ''
   const files = useAnswer('files.list', { params: { area: area.id }, query: { ...queryOf(looked), limit: ON_A_PAGE, ...(before !== '' && { before }) } })
@@ -69,7 +70,7 @@ function FilesAndHolds({ area, looked, space, beside }: { area: AreaOfMe; looked
   const refresh = (): void => void Promise.all([files.refresh(), space.refresh(), holds.refresh()])
   return (
     <>
-      <FileList area={area} looked={looked} before={before} known={files} space={space} refresh={refresh} beside={beside} />
+      <FileList area={area} looked={looked} before={before} known={files} space={space} refresh={refresh} beside={beside(refresh)} />
       <Holds area={area} known={holds} refresh={refresh} />
     </>
   )

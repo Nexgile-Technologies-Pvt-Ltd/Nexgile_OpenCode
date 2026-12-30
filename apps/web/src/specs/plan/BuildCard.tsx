@@ -20,6 +20,7 @@ import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-part
 import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
 import { codeOf } from '../../shell/errors'
+import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -29,17 +30,18 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { isWithoutPrice, mayChooseModel } from '../model-words/model-words'
 import { ModelWordSelect } from '../model-words/ModelWordSelect'
 import { useModelWords } from '../model-words/use-model-words'
+import { ArchivedRepositories } from '../items/ArchivedRepositories'
 import { createProblem, workspacesFor } from '../items/cloud-run-model'
 import { workItemProblem } from '../items/errors'
 import { mustConnectFirst, RunNeedsModel, useRunModel } from '../items/run-model'
 import { RunHasNoLimit } from '../items/RunLimitField'
-import { confirmIn, workspaceMaker } from '../new-workspace'
+import { confirmIn, tabStorage, workspaceMaker } from '../new-workspace'
 import { personLabel, type Pickable } from '../org-people'
 import { connectAgentPath, projectSettingsPath, workItemPath } from '../paths'
 import { loadPeopleOfProject } from '../project-people'
 import { andMore, NAMED_IN_SENTENCE, someOf } from '../some-of'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { buildersOf, desktopItemHref, firstCloudChoice, holders, keepBuild, knowsBest, leftOf, limitChoices, nobodyBuilds, planWithWorkspace, setByTicket, storyRunsBody, usualWorkspace, waitsOutside, type Builder, type CloudChoice } from './build-model'
+import { buildersOf, buildingPeople, desktopItemHref, firstCloudChoice, holders, keepBuild, knowsBest, leftOf, limitChoices, nobodyBuilds, planWithWorkspace, setByTicket, storyRunsBody, usualWorkspace, waitsOutside, type Builder, type CloudChoice } from './build-model'
 
 export interface BuildPlace {
   client: SpecsClient
@@ -77,6 +79,14 @@ export function buildProblem(error: unknown): SpecsProblem & { planChanged?: boo
 export type OptionsLoad = { status: 'loading' } | { status: 'ready'; value: StoryRunOptions } | { status: 'error'; problem: SpecsProblem }
 
 /* ---- the parts, each without a request of its own (unit tests render them with `react-dom/server`) ---- */
+
+/** Whose tasks they take: the people who are told by name, and how many are no members any more, whom nothing tells. */
+export function TakesFrom({ others }: { others: ReturnType<typeof holders> }) {
+  const { t } = useTranslation()
+  const names = others.flatMap(one => one.name ?? [])
+  const gone = others.length - names.length
+  return <>{[names.length > 0 && t('specs.plan.build.takeOver', { names: formatList(names), count: names.length }), gone > 0 && t('specs.plan.build.takeOverGone', { count: gone })].filter(Boolean).join(' ')}</>
+}
 
 /**
  * What the tracker keeps to itself (docs/specs/work-items.md, "Hand stories to an agent"): where a ticket sets the status of a
@@ -152,7 +162,7 @@ export function CloudFields({ place, load, choice, stories, alone = [], modelWor
   if (!choice || !repository) {
     return (
       <p data-build-no-repository="">
-        {t('specs.cloudRun.dialog.noRepositories')} <ShellLink href={projectSettingsPath(place.orgSlug, place.projectKey, 'repositories')}>{t('specs.cloudRun.dialog.repositorySettings')}</ShellLink>
+        {options.archivedRepositories ? <ArchivedRepositories names={options.archivedRepositories} /> : t('specs.cloudRun.dialog.noRepositories')} <ShellLink href={projectSettingsPath(place.orgSlug, place.projectKey, 'repositories')}>{t('specs.cloudRun.dialog.repositorySettings')}</ShellLink>
       </p>
     )
   }
@@ -169,6 +179,7 @@ export function CloudFields({ place, load, choice, stories, alone = [], modelWor
             </div>
           )
         : <p className="build-code" data-build-repository=""><GitPullRequest aria-hidden="true" size={17} strokeWidth={1.7} /><span className="font-mono" {...nameProps(repository.fullName, 200)} /></p>}
+      {options.archivedRepositories && <p><ArchivedRepositories names={options.archivedRepositories} /></p>}
       {isWithoutPrice(options, choice.model ?? null) ? <RunHasNoLimit /> : <fieldset className="build-limit" disabled={busy}>
         <legend>{t('specs.plan.build.limit')}</legend>
         <div>
@@ -301,7 +312,9 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
   const { t } = useTranslation()
   const { client, orgId, orgSlug, projectKey, project, me } = place
   const alone = useOptionalCurrentOrg()?.personal === true
-  const [builder, setBuilder] = useState<Builder>('cloud')
+  const usesAi = useFlag('cloud.ai', orgId)
+  const [chosenBuilder, setBuilder] = useState<Builder>('cloud')
+  const builder = usesAi ? chosenBuilder : 'colleague'
   const modelWords = useModelWords(client, orgId, project.id)
   const runModel = useRunModel(orgId, builder === 'cloud')
   const [load, setLoad] = useState<OptionsLoad>({ status: 'loading' })
@@ -337,8 +350,8 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
     }
   }, [client, orgId, specId])
   useEffect(() => {
-    void readOptions()
-  }, [readOptions])
+    if (usesAi) void readOptions()
+  }, [readOptions, usesAi])
 
   // who can be given the tasks is asked for when somebody wants to give them
   const wantsPeople = builder === 'colleague' && colleagues.status === 'loading'
@@ -350,7 +363,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
     let here = true
     void loadPeopleOfProject(client, orgId, { id: projectId, guest }).then(({ assignees }) => {
       if (!here) return
-      const people = assignees.filter(p => p.userId !== me && !p.onPart).map(p => ({ userId: p.userId, displayName: p.displayName, email: null }))
+      const people = buildingPeople(assignees, me, usesAi).map(p => ({ userId: p.userId, displayName: p.displayName, email: null }))
       const best = knowsBest(latest.current, new Set(people.map(p => p.userId)))
       setColleagues({ status: 'ready', people })
       setSuggested(best)
@@ -359,11 +372,10 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
     return () => {
       here = false
     }
-  }, [wantsPeople, client, orgId, projectId, guest, me])
+  }, [wantsPeople, client, orgId, projectId, guest, me, usesAi])
 
   const items = chosen.flatMap(leftOf)
   const others = holders(chosen, me)
-  const names = formatList(others.map(one => one.name ?? t('specs.workItems.formerMember')))
   const mustTakeOver = others.length > 0 && (builder === 'cloud' || builder === 'computer')
   const count = chosen.length
 
@@ -399,7 +411,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
     try {
       const workspaceId = await newWorkspace({ id: cloud.repositoryId, fullName: repository })
       if (!live.current) return
-      keepBuild(window.sessionStorage, { specId, body: storyRunsBody(chosen, { ...cloud, workspaceId }, takeOver), idempotencyKey: createIdempotencyKey() }, serverNow())
+      keepBuild(tabStorage(), { specId, body: storyRunsBody(chosen, { ...cloud, workspaceId }, takeOver), idempotencyKey: createIdempotencyKey() }, serverNow())
       navigateShell(confirmIn(orgSlug, workspaceId, planWithWorkspace(orgSlug, projectKey, plan.spec.slug, workspaceId)))
     } catch (error) {
       if (!live.current) return
@@ -469,7 +481,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
       setProblem({ key: 'specs.plan.build.errors.person' })
       return
     }
-    if (await give(person.userId)) onDone(t('specs.plan.build.done.colleague', { count: items.length, name: personLabel(person, t('specs.members.unnamed')) }))
+    if (await give(person.userId)) onDone(person.userId === me ? t('specs.plan.build.done.me', { count: items.length }) : t('specs.plan.build.done.colleague', { count: items.length, name: personLabel(person, t('specs.members.unnamed')) }))
   }
 
   const change = <T,>(set: (value: T) => void) => (value: T) => {
@@ -480,7 +492,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
   return (
     <section className="plan-card plan-side build" aria-labelledby={BUILD_CARD_TITLE} data-build={builder}>
       <h2 id={BUILD_CARD_TITLE} tabIndex={-1}>{count === 0 ? t('specs.plan.build.choose') : t('specs.plan.build.who', { count })}</h2>
-      <BuilderChoice alone={alone} value={builder} onChange={change(setBuilder)} disabled={busy} labelledBy={BUILD_CARD_TITLE} />
+      {usesAi && <BuilderChoice alone={alone} value={builder} onChange={change(setBuilder)} disabled={busy} labelledBy={BUILD_CARD_TITLE} />}
       {builder === 'cloud' && <CloudFields place={place} load={load} choice={choice} stories={chosen} alone={nobodyBuilds(plan, waitsOutside(chosen))} modelWords={modelWords} busy={busy} onChange={next => change(setChoice)(choice && { ...choice, ...next })} onRetry={() => void readOptions()} />}
       {builder === 'cloud' && load.status === 'ready' && load.value.repositories.length > 0 && choice && <RunNeedsModel model={runModel} workspaceId={choice.workspaceId} />}
       {builder === 'computer' && <p>{t('specs.plan.build.computerAbout')}</p>}
@@ -489,14 +501,14 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
       {mustTakeOver && (
         <label className="build-take">
           <input type="checkbox" checked={takeOver} disabled={busy} onChange={event => change(setTakeOver)(event.target.checked)} data-build-take-over="" />
-          <span>{t('specs.plan.build.takeOver', { names, count: others.length })}</span>
+          <span><TakesFrom others={others} /></span>
         </label>
       )}
       <TicketNotes stories={chosen} takeOver={mustTakeOver} />
       {builder === 'colleague' && person && others.some(one => one.id !== person.userId) && <p data-build-moves="">{t('specs.plan.build.moves', { names: formatList(others.filter(one => one.id !== person.userId).map(one => one.name ?? t('specs.workItems.formerMember'))) })}</p>}
       <SpecsProblemNotice problem={problem} />
       <PrimaryButton onClick={() => void submit()} disabled={busy || count === 0 || !ready} aria-busy={busy} data-build-go="">
-        {busy ? t('specs.cloudRun.dialog.starting') : builder === 'colleague' && person ? t('specs.plan.build.go.colleague', { name: personLabel(person, t('specs.members.unnamed')) }) : t(LOOKS[builder].go)}
+        {busy ? t('specs.cloudRun.dialog.starting') : builder === 'colleague' && person ? person.userId === me ? t('specs.plan.build.go.me') : t('specs.plan.build.go.colleague', { name: personLabel(person, t('specs.members.unnamed')) }) : t(LOOKS[builder].go)}
       </PrimaryButton>
       {(builder === 'cloud' || builder === 'computer') && <p className="build-merge">{t('specs.plan.build.merge')}</p>}
     </section>

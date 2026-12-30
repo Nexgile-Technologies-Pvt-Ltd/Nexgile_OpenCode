@@ -6,9 +6,9 @@
 import { columnLetter } from '@nexgile/sheet-cells'
 import { csvRows } from './csv.ts'
 import { decodeText } from './encoding.ts'
-import { partSize } from './office-package.ts'
+import { partSizes, xmlSize } from './office-package.ts'
 import { readWorkbook } from './xlsx-sheets.ts'
-import { allLines, oneLine, openWorkbook, type Area } from './xlsx-workbook.ts'
+import { allLines, oneLine, opensWith, openWorkbook, type Area, type WorkbookParts } from './xlsx-workbook.ts'
 
 /** `one_column`: no separator splits the text into columns. `old_excel`: a workbook of Excel 2003 or older. `locked`: it has a password. */
 export type TableFileFaultKind = 'unreadable' | 'empty' | 'one_column' | 'old_excel' | 'locked' | 'too_large'
@@ -40,8 +40,43 @@ export interface TableFileLimits {
   cells: number
   /** Rows of a CSV file that hold something. */
   csvRows: number
-  /** The markup of one sheet, or of the workbook's strings, unpacked. */
+  /** The markup of one sheet, or of the workbook's strings, unpacked. All of it together may be twice as much. */
   partBytes: number
+}
+
+/**
+ * Places of a table that are kept, the empty ones between and beside its values too: a hundred thousand rows with two hundred
+ * columns. A file of 200 KB can have a value in the last column of a million rows, and nothing else.
+ */
+export const MOST_PLACES = 20_000_000
+/** Sheets of a workbook. */
+const MOST_SHEETS = 5_000
+
+/** Refuses a workbook whose sheets and texts unpack to too much; one part can stand for many sheets. */
+export function checkSize(bytes: Uint8Array, { sheets, stringsPath }: { sheets: ReadonlyArray<{ path: string }>; stringsPath: string | null }, partBytes: number): void {
+  if (sheets.length > MOST_SHEETS) throw new TableFileFault('too_large')
+  const sizes = partSizes(bytes)
+  let total = 0
+  for (const path of [...sheets.map((s) => s.path), ...(stringsPath ? [stringsPath] : [])]) {
+    const size = sizes.get(path.toLowerCase()) ?? 0
+    total += size
+    if (size > partBytes || total > 2 * partBytes) throw new TableFileFault('too_large')
+  }
+}
+
+/** The same for what is unpacked to know the sheets: their names, the formats, notes and tables. */
+export function checkMarkup(bytes: Uint8Array, partBytes: number): void {
+  if (xmlSize(bytes, opensWith) > partBytes) throw new TableFileFault('too_large')
+}
+
+/** A workbook that is small enough to be read; throws `TableFileFault` for one that is not. */
+export function openWorkbookWithin(bytes: Uint8Array, partBytes: number): WorkbookParts {
+  checkMarkup(bytes, partBytes)
+  const parts = openWorkbook(bytes)
+  // a Word file is a package of the same form
+  if (parts.sheets.length === 0) throw new TableFileFault('unreadable')
+  checkSize(bytes, parts, partBytes)
+  return parts
 }
 
 const isZip = (bytes: Uint8Array) => bytes[0] === 0x50 && bytes[1] === 0x4b
@@ -71,7 +106,7 @@ function csvSheet(bytes: Uint8Array, limits: TableFileLimits, words: (text: stri
   const all = csvRows(text)
   if (!all) throw new TableFileFault('one_column')
   const sheet: RawSheet = { name: null, hidden: false, rows: [], merged: [], isStopped: false }
-  let number = 0
+  let [number, width] = [0, 0]
   for (const fields of all) {
     number++
     if (fields.every((f) => f.trim() === '')) continue
@@ -79,6 +114,8 @@ function csvSheet(bytes: Uint8Array, limits: TableFileLimits, words: (text: stri
       sheet.isStopped = true
       break
     }
+    width = Math.max(width, fields.length)
+    if (width * (sheet.rows.length + 1) > MOST_PLACES) throw new TableFileFault('too_large')
     sheet.rows.push({ number, cells: fields.map(words) })
   }
   return sheet
@@ -87,12 +124,7 @@ function csvSheet(bytes: Uint8Array, limits: TableFileLimits, words: (text: stri
 function excelSheets(bytes: Uint8Array, limits: TableFileLimits, lines: boolean): RawSheet[] {
   let book: ReturnType<typeof readWorkbook>
   try {
-    const parts = openWorkbook(bytes)
-    // a Word file is a package of the same form
-    if (parts.sheets.length === 0) throw new TableFileFault('unreadable')
-    for (const path of [...parts.sheets.map((s) => s.path), ...(parts.stringsPath ? [parts.stringsPath] : [])]) {
-      if ((partSize(bytes, path) ?? 0) > limits.partBytes) throw new TableFileFault('too_large')
-    }
+    openWorkbookWithin(bytes, limits.partBytes)
     book = readWorkbook(bytes, limits.cells, { lines })
   } catch (err) {
     if (err instanceof TableFileFault) throw err
@@ -100,6 +132,13 @@ function excelSheets(bytes: Uint8Array, limits: TableFileLimits, lines: boolean)
   }
   const filled = book.sheets.filter((s) => s.rows.length > 0 || s.stopped)
   if (filled.length === 0) throw new TableFileFault('empty')
+  let places = 0
+  for (const { rows } of filled) {
+    let width = 0
+    for (const { cells } of rows) width = Math.max(width, (cells.at(-1)?.column ?? -1) + 1)
+    places += width * rows.length
+  }
+  if (places > MOST_PLACES) throw new TableFileFault('too_large')
   return filled.map((sheet) => ({
     name: sheet.name,
     hidden: sheet.hidden,
@@ -159,6 +198,8 @@ export function sheetTable(sheet: RawSheet, limits: { columnChars: number; cells
   const at: number[] = []
   const columns: string[] = []
   const seen = new Set<string>()
+  /** The number that a name with others like it gets next. */
+  const nexts = new Map<string, number>()
   for (let column = 0; column < width; column++) {
     const title = (heading[column] ?? '').toWellFormed().replace(/\s+/g, ' ').trim()
     // a column without a heading is known by its letters, as a spreadsheet names it; one without anything is none
@@ -166,7 +207,11 @@ export function sheetTable(sheet: RawSheet, limits: { columnChars: number; cells
     const name = Array.from(title || columnLetter(column)).slice(0, limits.columnChars - 6).join('')
     // ALM writes a test's description and its steps' under one name
     let own = name
-    for (let n = 2; seen.has(foldTitle(own)); n++) own = `${name} (${n})`
+    if (seen.has(foldTitle(own))) {
+      let n = nexts.get(foldTitle(name)) ?? 2
+      while (seen.has(foldTitle((own = `${name} (${n})`)))) n++
+      nexts.set(foldTitle(name), n + 1)
+    }
     seen.add(foldTitle(own))
     at.push(column)
     columns.push(own)

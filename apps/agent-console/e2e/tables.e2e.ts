@@ -76,6 +76,8 @@ test('the normal way: two years beside each other under the sentence, their line
   await expect(how).toContainText('The values, in the order of their signs: cancelled')
   await expect(how).toContainText('It uses what your company has agreed on for: Turnover.')
   await expect(how).toContainText('for the rows that you may see')
+  await expect(how).toContainText('Worked out as sum(net_amount), of the rows with state != "cancelled".')
+  await expect(how).toContainText(/The tables were read on \d+ \w+ \d{4}/)
   await looksRight(page)
 
   // a second question gets its own answer, and the first one keeps its own
@@ -172,6 +174,8 @@ test('each role sees its own rows, and one without the table sees none', async (
   await expect(austria.page.locator('[data-table-answer]')).toBeVisible()
   // one line is no chart
   await expect(cards(austria.page).getByRole('row')).toHaveText([/^Region/, /^AT/])
+  // nobody takes these numbers for those of the company
+  await expect(cards(austria.page)).toContainText('Only the rows of Orders count that you may see.')
   await austria.close()
   // those who only see complaints
   const care = await seen(['care'], 'You cannot see this table.')
@@ -216,6 +220,14 @@ for (const width of [390, 320]) {
     await looksRight(page)
     await last.getByRole('slider').tap({ position: { x: 100, y: 80 } })
     await expect(last.locator('[data-figure-value]')).toBeVisible()
+    // from the first month to the last one the box with the value stays on the chart
+    await last.getByRole('slider').press('Home')
+    for (let month = 0; month < 24; month++) {
+      const [box, chart] = [(await last.locator('[data-figure-value]').boundingBox())!, (await last.getByRole('slider').boundingBox())!]
+      expect({ month, isOver: box.x < chart.x - 0.5 || box.x + box.width > chart.x + chart.width + 0.5 }).toEqual({ month, isOver: false })
+      await fits(page)
+      await page.keyboard.press('ArrowRight')
+    }
     for (const button of await last.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     for (const [words, what] of [['Turnover by country', '[data-bar]'], ['Who are our customers?', 'table']] as const) {
       const before = await cards(page).count()

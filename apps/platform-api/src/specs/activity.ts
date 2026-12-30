@@ -6,9 +6,12 @@
  *    activity row's `data`), so a change, its activity row and its audit row commit or roll back together;
  * 3. sends `NOTIFY spec_activity, '<project_id>:<id>'` (delivered when the change commits), which wakes the open
  *    event streams of the project (SPC-02 step 11, `collab/events.ts`).
- * What is not part of the project's feed, such as a knowledge file's new name, has an audit row only: `tellKnowledgeChanged`
- * wakes the streams for it, so another person's open Knowledge page follows at once.
- * Event data are ids, codes and counts (the catalogue's schema for the verb); never a name, title or document text.
+ * What a module writes to the audit log itself, such as a knowledge file's new name, comes into the project's feed through the
+ * audit sink (`audit/project-feed.ts` lists which). `tellKnowledgeChanged` wakes the streams for a change of the files that has
+ * no row, so another person's open Knowledge page follows at once.
+ * Event data are ids, codes and counts (the catalogue's schema for the verb); never a name, title or document text. Only the
+ * name of what was deleted for good stands in the row (`objectName`); everything else is named when the feed is read
+ * (`activity-about.ts`), in the transaction of the reader.
  * The project's feed (`specs.activity.list`, newest first) reads the rows back.
  *
  * `onSpecsActivity(name, verbs, handle)` is the one way to react to specs activity (SPC-10, SPC-12, SPC-14 and SAG-04
@@ -20,19 +23,22 @@
  * idempotent: a job can run again after a crash.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import type { PullRequestHost, SPECS_ROUTES } from '@nexgile/platform-client'
+import type { PullRequestHost, SpecActivityArea, SpecActivityQuery, SPECS_ROUTES } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../audit/catalogue.ts'
+import { PROJECT_FEED_CHANNEL } from '../audit/project-feed.ts'
 import type { AuditActorType, AuditSink } from '../audit/sink.ts'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
+import { type ActivityAbout, keptNames, namesOfActivity } from './activity-about.ts'
+import { isInArea } from './activity-areas.ts'
 import { VERBS_FOR_GUESTS } from './activity-for-guests.ts'
 import type { SpecsActor } from './authz.ts'
 import { projectResource, READS } from './http.ts'
 
 /** The notification of a new activity row: `<project_id>:<id>` (SPC-02's event stream listens). */
-export const SPECS_ACTIVITY_CHANNEL = 'spec_activity'
+export const SPECS_ACTIVITY_CHANNEL = PROJECT_FEED_CHANNEL
 /** What stands in place of the row's id when a knowledge file of the project changed and no activity row says so. */
 export const KNOWLEDGE_CHANGED = 'knowledge'
 /** The same for its feedback: a message that was sorted, a theme that was made or changed. */
@@ -67,6 +73,11 @@ export interface SpecsEvent<V extends SpecsVerb = SpecsVerb> {
   sourceRef?: string
   chainDepth?: number
   data: AuditDetailsOf<V>
+  /**
+   * The name of what was deleted for good, so that the feed can say which it was. Only of things of the project's plan, its words and its settings,
+   * which every member may open: never of a file, a document or somebody's own view.
+   */
+  objectName?: string
   /** The audit row's actor when it is not `auditActorOf`'s: the token of a change made with an API token (SRC-1). */
   auditActor?: { type: AuditActorType; id: string | null }
   meta?: SpecsRequestMeta
@@ -95,12 +106,17 @@ export interface ShownActivity extends ActivityEntry {
   guestDomain: string | null
   specId: string | null
   documentId: string | null
+  /** The automation that did it, while it is there. */
+  automationName: string | null
+  /** What it is about, by its name (`activity-about.ts`); null where the reader may not open it, or it has none. */
+  about: ActivityAbout | null
 }
 
-/** What the feed is narrowed to: one person's own acts, what an agent or an automation did, and from when until when. */
+/** What the feed is narrowed to: one person's own acts, what an agent or an automation did, what it is about, and from when until when. */
 export interface ActivityFilter {
   userId?: string | undefined
-  source?: 'agent' | 'automation' | undefined
+  source?: SpecActivityQuery['source']
+  area?: SpecActivityArea | undefined
   since?: string | undefined
   until?: string | undefined
 }
@@ -172,9 +188,9 @@ export async function recordSpecsEvent<V extends SpecsVerb>(tx: OrgTx, ctx: Spec
   const data = event.data as Record<string, unknown>
   const documentId = event.documentId ?? (event.objectType === 'spec_document' ? event.objectId : null)
   const rows = await tx.named('specs.activity.insert')<{ id: string; at: Date }>`
-    insert into spec_activity (org_id, project_id, actor_user_id, source, source_ref, chain_depth, verb, object_type, object_id, spec_id, document_id, event_type, data)
+    insert into spec_activity (org_id, project_id, actor_user_id, source, source_ref, chain_depth, verb, object_type, object_id, spec_id, document_id, event_type, object_name, data)
     values (${tx.orgId}, ${event.projectId}, ${actorUserId}::uuid, ${event.source}, ${sourceRef}, ${chainDepth}, ${event.verb}, ${event.objectType}, ${event.objectId},
-            ${event.specId ?? null}::uuid, ${documentId}::uuid, ${event.eventType ?? null}, ${data}::jsonb)
+            ${event.specId ?? null}::uuid, ${documentId}::uuid, ${event.eventType ?? null}, ${event.objectName?.slice(0, 200) || null}, ${data}::jsonb)
     returning id::text as id, at`
   const row = rows[0]
   if (!row) throw new Error('specs activity: the insert returned no row')
@@ -190,6 +206,7 @@ export async function recordSpecsEvent<V extends SpecsVerb>(tx: OrgTx, ctx: Spec
       requestId: event.meta?.requestId ?? null,
       ip: event.meta?.ip ?? null,
       userAgent: event.meta?.userAgent ?? null,
+      feed: null,
     },
     tx,
   )
@@ -237,7 +254,7 @@ const CONTEXT_VERBS = ['specs.work_item.context_linked', 'specs.work_item.contex
  */
 export async function listActivity(tx: OrgTx, projectId: string, page: { limit: number; cursor?: string } & ActivityFilter): Promise<{ items: ShownActivity[]; nextCursor: string | null }> {
   const before = decodeActivityCursor(page.cursor)
-  const rows = await tx.named('specs.activity.list')<ShownActivity>`
+  const rows = await tx.named('specs.activity.list')<Omit<ShownActivity, 'about'> & { objectName: string | null }>`
     select a.id::text as id, a.verb, a.object_type as "objectType", a.object_id as "objectId", a.source, a.source_ref as "sourceRef",
            a.chain_depth as "chainDepth", a.actor_user_id as "actorUserId", a.spec_id as "specId", a.document_id as "documentId",
            case when a.verb = any(${`{${CONTEXT_VERBS.join(',')}}`}::text[]) and not (select public.area_open()) then a.data - 'targetId' else a.data end as data,
@@ -245,11 +262,17 @@ export async function listActivity(tx: OrgTx, projectId: string, page: { limit: 
            case when a.object_type = 'user' then (select nullif(left(o.display_name, 200), '') from users o where o.id::text = a.object_id) end as "personName",
            (select g.email_domain from org_guests g
              where g.org_id = a.org_id and g.user_id = a.actor_user_id and g.created_at <= a.at and (g.ended_at is null or g.ended_at >= a.at)
-             order by g.created_at desc limit 1) as "guestDomain"
+             order by g.created_at desc limit 1) as "guestDomain",
+           case when a.source = 'automation' and a.source_ref ~ '^automation:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+             (select left(m.name, 200) from automations m
+               where m.org_id = a.org_id and m.project_id = a.project_id
+                 and m.id in (substr(a.source_ref, 12)::uuid, (select r.automation_id from automation_runs r where r.org_id = a.org_id and r.id = substr(a.source_ref, 12)::uuid))) end as "automationName",
+           a.object_name as "objectName"
     from spec_activity a left join users u on u.id = a.actor_user_id
     where a.org_id = ${tx.orgId} and a.project_id = ${projectId} and (${before}::bigint is null or a.id < ${before}::bigint)
       and (${page.userId ?? null}::uuid is null or (a.actor_user_id = ${page.userId ?? null}::uuid and a.source not in ('agent', 'automation')))
       and (${page.source ?? null}::text is null or a.source = ${page.source ?? null}::text)
+      and ${page.area ? isInArea(tx, page.area) : tx.fragment`true`}
       and (${page.since ?? null}::timestamptz is null or a.at >= ${page.since ?? null}::timestamptz)
       and (${page.until ?? null}::timestamptz is null or a.at < ${page.until ?? null}::timestamptz)
       and ((select public.no_guest()) or a.verb = any(${`{${VERBS_FOR_GUESTS.join(',')}}`}::text[])
@@ -257,7 +280,14 @@ export async function listActivity(tx: OrgTx, projectId: string, page: { limit: 
     order by a.id desc
     limit ${page.limit + 1}`
   const more = rows.length > page.limit
-  const items = rows.slice(0, page.limit)
+  const shown = rows.slice(0, page.limit)
+  const names = await namesOfActivity(tx, projectId, shown)
+  // what was deleted for good has the name that it had then, also in the lines of before
+  const kept = await keptNames(tx, projectId, shown.filter((e) => !e.objectName && !names.has(e.id)))
+  const items = shown.map(({ objectName, ...entry }) => {
+    const name = objectName ?? kept.get(entry.objectId)
+    return { ...entry, about: names.get(entry.id) ?? (name ? { name, isGone: true as const } : null) }
+  })
   const last = items[items.length - 1]
   return { items, nextCursor: more && last ? encodeActivityCursor(last.id) : null }
 }
@@ -286,6 +316,8 @@ export function activityHandlers(): Pick<Handlers<typeof SPECS_ROUTES>, 'specs.a
             ...(e.guestDomain ? { guest: { domain: e.guestDomain } } : {}),
             ...(e.specId ? { specId: e.specId } : {}),
             ...(e.documentId ? { documentId: e.documentId } : {}),
+            ...(e.automationName ? { automationName: e.automationName } : {}),
+            ...(e.about ? { about: e.about } : {}),
             data: e.data,
             at: e.at.toISOString(),
           })),

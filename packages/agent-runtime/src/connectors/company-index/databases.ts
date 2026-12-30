@@ -23,8 +23,13 @@ interface Opening {
 }
 type Session = Awaited<ReturnType<typeof connect>>
 
-/** Vectors are asked for with a filter. Without this, an index gives what is nearest first and then takes out what does not fit, until next to nothing is left. */
-const WITH_FILTERS = "select set_config('hnsw.iterative_scan', 'strict_order', false), set_config('ivfflat.iterative_scan', 'relaxed_order', false), set_config('application_name', 'nexgile-runtime', false)"
+/**
+ * Vectors are asked for with a filter. Without this, an index gives what is nearest first and then takes out what does not fit, until next to
+ * nothing is left. It is said in each transaction: behind a pooler the next one has another connection. A pgvector before 0.8.0 does not have
+ * it, and refuses the name as soon as a connection has used a vector.
+ */
+const WITH_FILTERS = [['hnsw', 'ef_search', 'strict_order'], ['ivfflat', 'probes', 'relaxed_order']]
+  .map(([index, always, order]) => `select set_config('${index}.iterative_scan', '${order}', true) where current_setting('${index}.${always}', true) is null or current_setting('${index}.iterative_scan', true) is not null`).join('; ')
 
 abstract class Pool<S> {
   private free: Array<{ session: S; since: number }> = []
@@ -115,9 +120,7 @@ class PostgresPool extends Pool<Session> {
   protected async make(signal: AbortSignal): Promise<Session> {
     const { settings } = this.opening
     const secret = secretOf(asDatabase(settings), await this.password())
-    const session = await connect({ host: settings.host!, port: settings.port, database: settings.database!, user: settings.user!, tls: settings.tls, ca: settings.ca }, secret, signal)
-    await session.client.query(WITH_FILTERS)
-    return session
+    return connect({ host: settings.host!, port: settings.port, database: settings.database!, user: settings.user!, tls: settings.tls, ca: settings.ca }, secret, signal, 'nexgile-runtime')
   }
   protected end({ destroy }: Session): void {
     destroy()
@@ -241,7 +244,7 @@ export class DatabaseLines {
             if (writes && !around.mayWrite) throw readOnly(title)
             asked.throwIfAborted()
             // the database itself stops what goes on after nobody waits for it, and lets nothing be changed that was not said to change something
-            await client.query(`begin${writes ? '' : ' read only'}; set local statement_timeout = ${Math.max(1, Math.round(around.timeoutMs))}`)
+            await client.query(`begin${writes ? '' : ' read only'}; set local statement_timeout = ${Math.max(1, Math.round(around.timeoutMs))}; ${WITH_FILTERS}`)
             try {
               const { rows } = await client.query<Record<string, unknown>>({ text, values: [...values], types: pg.types })
               await client.query('commit')

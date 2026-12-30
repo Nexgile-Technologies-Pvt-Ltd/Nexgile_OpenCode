@@ -1,7 +1,7 @@
 /** EDT-5: plain text of a PDF, a mail or a text file, with its lines as the text has them (`../pasted-lines.ts`). */
 import { describe, expect, test } from 'bun:test'
 import { readableLines } from '../pasted-lines'
-import { straightAddress, straightAddresses } from '../../../straight-address'
+import { straightAddress, straightAddresses } from '@nexgile/ui/straight-address'
 
 describe('sentences that a page broke in two', () => {
   test('a line that goes on in the next one is one sentence, also in an item of a list; an empty line stays one', () => {

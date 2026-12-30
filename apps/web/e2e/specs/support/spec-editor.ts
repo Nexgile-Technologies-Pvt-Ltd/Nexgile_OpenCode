@@ -235,7 +235,9 @@ export async function selectText(page: Page, text: string): Promise<void> {
   await expect(async () => {
     const found = await page.evaluate((text) => {
       const root = document.querySelector('[data-spec-editor-content]')!
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+      // not what stands under the name: who made the page and when is no text of the document, and its date has numbers ("Dec 30, 2026")
+      const ofTheDocument = (node: Node) => (node.parentElement?.closest('[data-under-title]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: ofTheDocument })
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const at = node.textContent?.indexOf(text) ?? -1
         if (at < 0) continue

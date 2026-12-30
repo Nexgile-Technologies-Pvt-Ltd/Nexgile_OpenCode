@@ -7,6 +7,7 @@ import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -38,11 +39,12 @@ function BudgetDialog({ client, params, change, onClose, onStale, onChange }: { 
   const fault = budgetFault(typed, spent)
   const shown = !touched || fault === null ? null : fault === 'wrong' ? t('specs.recovery.budget.wrong', { min: usd(WORD_CHANGE_LIMITS.budgetMinUsd), max: usd(WORD_CHANGE_LIMITS.budgetMaxUsd) }) : t('specs.oldSpecs.start.belowSpent', { spent: usd(spent) })
   const cost = costWords(change.estimate)
+  const isUnpriced = useWithoutPrice(params.projectId)
   return (
     <SettingsDialog
       name="words-make"
       title={t('specs.wordChanges.make.title')}
-      description={<p>{t('specs.wordChanges.make.waiting', { count: change.rules.waiting, number: formatNumber(change.rules.waiting) })} {t(cost.key, cost.values)}</p>}
+      description={<p>{t('specs.wordChanges.make.waiting', { count: change.rules.waiting, number: formatNumber(change.rules.waiting) })}{!isUnpriced && <> {t(cost.key, cost.values)}</>}</p>}
       busy={busy}
       onClose={onClose}
       onSubmit={() => {
@@ -60,6 +62,7 @@ function BudgetDialog({ client, params, change, onClose, onStale, onChange }: { 
       <Field id={id} label={t('specs.recovery.budget.label')} hint={t(spent > 0 ? 'specs.wordChanges.make.hintSpent' : 'specs.wordChanges.make.hint', { spent: usd(spent) })} fault={shown}>
         <input id={id} inputMode="decimal" autoComplete="off" className={SPECS_FIELD} value={typed} disabled={busy} onChange={(event) => setTyped(event.target.value)} aria-invalid={shown ? true : undefined} aria-describedby={describedBy(id, true, shown !== null)} data-words-budget="" />
       </Field>
+      {isUnpriced && <p className="text-label-sm"><WithoutPrice of="amount" /></p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

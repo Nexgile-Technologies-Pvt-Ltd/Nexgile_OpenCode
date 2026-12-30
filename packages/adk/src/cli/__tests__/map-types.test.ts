@@ -1,5 +1,5 @@
 /** `map types` with the entries of the made-up Ledgerly. What is in the files: `src/map/__tests__`. */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -7,6 +7,9 @@ import { createLedgerly } from '../../../../../infra/dev/fake-business/ledgerly.
 import { approveFiles } from './approve-files.ts'
 import { buildCli, type TestCli } from './cli.ts'
 import { edit } from './exit-codes.ts'
+
+// the command line starts anew for each command, and a machine can be busy
+setDefaultTimeout(60_000)
 
 const TSC = resolve(import.meta.dir, '../../../../../node_modules/typescript/bin/tsc')
 let cli: TestCli

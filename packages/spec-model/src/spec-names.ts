@@ -22,9 +22,9 @@ export function slugifySpecName(name: string): string {
   return besideDeviceNames(
     plainLetters(name)
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
+      .replace(/^-+|(?<!-)-+$/g, '')
       .slice(0, MAX_SPEC_NAME_LENGTH)
-      .replace(/-+$/g, ''),
+      .replace(/(?<!-)-+$/g, ''),
   );
 }
 
@@ -41,7 +41,7 @@ const STAND_IN = /^(?:spec|feature|requirement|program|document)(?:-[0-9]+)?$/;
 export function fileTitle(title: string): string {
   if (!OTHER_SCRIPT.test(title)) return slugifySpecName(title);
   const words = title.normalize('NFC').toLowerCase().replace(/\p{Script=Latin}+/gu, plainLetters).replace(/[^\p{L}\p{N}\p{M}]+/gu, '-').replace(/^-+/, '');
-  return [...words].slice(0, MAX_SPEC_NAME_LENGTH).join('').replace(/-+$/, '');
+  return [...words].slice(0, MAX_SPEC_NAME_LENGTH).join('').replace(/(?<!-)-+$/, '');
 }
 
 /** The name in a saved file of something with a name of its own: that name, or its title where the name lost the letters of it. */
@@ -61,7 +61,7 @@ export function nextFreeSpecName(base: string, isTaken: (name: string) => boolea
   if (!isTaken(slug)) return slug;
   for (let i = 2; ; i++) {
     const suffix = `-${i}`;
-    const candidate = `${slug.slice(0, MAX_SPEC_NAME_LENGTH - suffix.length).replace(/-+$/g, '')}${suffix}`;
+    const candidate = `${slug.slice(0, MAX_SPEC_NAME_LENGTH - suffix.length).replace(/(?<!-)-+$/g, '')}${suffix}`;
     if (!isTaken(candidate)) return candidate;
   }
 }

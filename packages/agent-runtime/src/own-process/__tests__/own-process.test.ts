@@ -1,9 +1,12 @@
 /** Processes that share the memory of one container. What else ends one is tested with the readers of documents and of packages. */
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ownProcess } from '../index.ts'
+import { NotNow } from '../../contracts/index.ts'
+import { NO_ROOM_ON_DISK } from '../disk.ts'
+import { NoRoomOnDisk, ownProcess } from '../index.ts'
 import { roomInContainer } from '../memory.ts'
 
 const folder = mkdtempSync(join(tmpdir(), 'own-process-'))
@@ -234,4 +237,69 @@ console.log(bytes.length, Bun.SHA256.hash(bytes, 'hex'))
     setTimeout(() => stop.abort(new Error('stopped')), 300)
     await expect(ownProcess({ child: deaf, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB }).run(streamed(50), { signal: stop.signal })).rejects.toThrow('stopped')
   }, 20_000)
+})
+
+/** An update of the machine, or Ctrl+C in a terminal, says "stop" to every process of the Runtime at the same moment, not to the Runtime alone. */
+describe.skipIf(process.platform === 'win32')('one that somebody else tells to stop', () => {
+  /** Tells itself what it is told, so many times, each time in a process of its own, and answers after that. */
+  function told(signal: NodeJS.Signals, times: number): { child: string; begun: () => number } {
+    const begun = join(folder, `begun-${++count}`)
+    writeFileSync(begun, '')
+    const child = join(folder, `child-${count}.ts`)
+    writeFileSync(child, `import { appendFileSync, readFileSync } from 'node:fs'
+appendFileSync(${JSON.stringify(begun)}, 'x')
+const text = await Bun.stdin.text()
+if (readFileSync(${JSON.stringify(begun)}, 'utf8').length <= ${times}) {
+  process.kill(process.pid, ${JSON.stringify(signal)})
+  await Bun.sleep(60_000)
+}
+console.log(text)
+`)
+    return { child, begun: () => readFileSync(begun, 'utf8').length }
+  }
+  const page = new TextEncoder().encode('a page')
+
+  test('says nothing about the bytes, so the work is done once more', async () => {
+    for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
+      const { child, begun } = told(signal, 1)
+      const { run } = ownProcess({ child, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB })
+      expect(await run(page)).toEqual({ ok: true, said: 'a page\n' })
+      expect(begun()).toBe(2)
+    }
+  }, 20_000)
+
+  test('when the Runtime is told it too, the work ends with it, and nobody hears that the bytes are broken', async () => {
+    const { child, begun } = told('SIGTERM', 9)
+    const stop = new AbortController()
+    const { run } = ownProcess({ child, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB })
+    const reading = run(page, { signal: stop.signal })
+    while (begun() === 0) await Bun.sleep(5)
+    stop.abort(new Error('The program stops'))
+    await expect(reading).rejects.toThrow('The program stops')
+    expect(begun()).toBeLessThan(3)
+    // told again and again: that is a failure, and still nothing about the bytes
+    await expect(run(page)).rejects.toThrow('was told to stop')
+  }, 20_000)
+})
+
+describe('one that starts programs of the system itself, on a disk without room', () => {
+  const child = join(folder, 'full.ts')
+  writeFileSync(child, `process.exit(${NO_ROOM_ON_DISK})\n`)
+  const one = ownProcess({ child, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB })
+
+  test('says that it is not the time for it, and nothing about the bytes', async () => {
+    const error = await one.run(work(0), { startsOthers: true }).catch((err: unknown) => err)
+    expect([error instanceof NoRoomOnDisk, NotNow.is(error)]).toEqual([true, true])
+    // its place is free again
+    expect(await one.run(work(0))).toEqual({ ok: false, why: 'broken' })
+  })
+
+  test('does not even begin when there is no room for its folder', async () => {
+    const make = spyOn(fs, 'mkdtemp').mockRejectedValueOnce(Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }))
+    try {
+      await expect(one.run(work(0), { startsOthers: true })).rejects.toBeInstanceOf(NoRoomOnDisk)
+    } finally {
+      make.mockRestore()
+    }
+  })
 })

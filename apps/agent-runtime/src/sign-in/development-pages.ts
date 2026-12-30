@@ -1,7 +1,7 @@
 /** The page on which somebody picks who they are, when the Runtime runs in development and has no sign-in service (`src/routes/development.ts`). */
 import { createHash } from 'node:crypto'
 import type { DevelopmentSettings } from '../settings.ts'
-import { escape, languageOf, STYLE } from './pages.ts'
+import { escape, languageFor, STYLE } from './pages.ts'
 
 const OWN_STYLE = `${STYLE}ul{list-style:none;padding:0}li{margin:.5rem 0}button{font:inherit;width:100%;text-align:start;padding:.625rem .875rem;border:1px solid GrayText;border-radius:.5rem;background:ButtonFace;color:ButtonText;cursor:pointer}small{color:GrayText}code{font-size:.9375rem}`
 const POLICY = `default-src 'none'; style-src 'sha256-${createHash('sha256').update(OWN_STYLE).digest('base64')}'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`
@@ -31,7 +31,7 @@ interface Page {
 }
 
 function page({ request, requestId }: Page, status: number, make: (texts: (typeof TEXTS)['en' | 'de']) => { title: string; body: string }): Response {
-  const language = languageOf(request.headers.get('accept-language'))
+  const language = languageFor(request)
   const texts = TEXTS[language]
   const { title, body } = make(texts)
   const html = `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title><style>${OWN_STYLE}</style></head><body><main><h1>${escape(title)}</h1>${body}<p><small>${escape(texts.number)}: ${escape(requestId)}</small></p></main></body></html>`

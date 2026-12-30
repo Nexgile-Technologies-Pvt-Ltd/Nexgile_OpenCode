@@ -39,8 +39,9 @@ const WAITS: { [K in ProjectWaitKind]: Extract<ProjectWait, { kind: K }> } = {
   contract_clause: { ...every('contract_clause'), kind: 'contract_clause', action: 'read', title: 'The shop hands over its data.', dueOn: '2026-12-31', demandId: ID(9), listId: ID(8), listName: 'Contract with Acme', number: '2.4', delivery: 'not_started' },
   open_point: { ...every('open_point'), kind: 'open_point', action: 'decide', title: 'Is it kept for 30 or for 90 days?', dueOn: '2026-12-31', number: 12, pointKind: 'contradiction', standsInFor: null },
   refused_feedback: { ...every('refused_feedback'), kind: 'refused_feedback', action: 'decide', title: 'Storefront', person: null, senderId: ID(9), from: 'https://shop.example' },
-  wrong_code: { ...every('wrong_code'), kind: 'wrong_code', weight: 'differs', action: 'assign', title: 'The reminder goes out after 45 days', key: 'NEX-31', place: 'item', isMine: false },
+  wrong_code: { ...every('wrong_code'), kind: 'wrong_code', weight: 'differs', action: 'assign', title: 'The reminder goes out after 45 days', key: 'NEX-31', place: 'item', isMine: false, priority: 'high' },
   difference: { ...every('difference'), kind: 'difference', weight: 'differs', action: 'decide', title: 'How long is a basket kept?', person: null, byAgent: true, number: 41, sides: [{ kind: 'requirement', value: '90 days' }, { kind: 'code', value: '60 days' }], document: inSpec('requirements', 'Requirements'), anchor: '1.1', threadId: ID(9), pullRequest: 214 },
+  reworded_item: { ...every('reworded_item'), kind: 'reworded_item', weight: 'differs', action: 'read', title: 'Keep the basket', person: null, dueOn: '2026-12-31', key: 'NEX-32', criteria: ['1.1', '1.2'], count: 2 },
   chat_question: { ...every('chat_question'), kind: 'chat_question', weight: 'unfinished', action: 'answer', title: 'A basket on every device', person: null, byAgent: true, chatId: ID(9), waiting: 3 },
   meeting: { ...every('meeting'), kind: 'meeting', weight: 'proposed', action: 'review', title: 'Weekly, 12 December', person: null, byAgent: true, fileId: ID(9), waiting: 4 },
   page_alert: { ...every('page_alert'), kind: 'page_alert', weight: 'unfinished', action: 'draft_tests', person: null, alert: 'untested', document: inSpec('requirements', 'Requirements'), count: 4 },
@@ -68,14 +69,15 @@ describe('the words of a line', () => {
     contract_clause: ['Contract', '2.4 The shop hands over its data.', 'Due Dec 31, 2026 · Not started · Contract with Acme', 'Read'],
     open_point: ['Open point', 'Is it kept for 30 or for 90 days?', 'Contradiction · Eddie Editor asked 3 hours ago · Due Dec 31, 2026', 'Decide'],
     refused_feedback: ['Cannot send', 'Storefront', 'Somebody wanted to send feedback from shop.example 3 hours ago and could not', 'Decide'],
-    wrong_code: ['Code is wrong', 'NEX-31 The reminder goes out after 45 days', 'Nobody has it yet · Eddie Editor decided that the code is wrong, 3 hours ago', 'Assign'],
+    wrong_code: ['Code is wrong', 'NEX-31 The reminder goes out after 45 days', 'High priority · Nobody has it yet · Eddie Editor decided that the code is wrong, 3 hours ago', 'Assign'],
     difference: ['Code differs', 'How long is a basket kept?', 'The requirement says 90 days, the code says 60 days · Found in pull request 214 3 hours ago', 'Decide'],
+    reworded_item: ['Words changed', 'NEX-32 Keep the basket', '1.1, 1.2 say something else than when the work began · 3 hours ago · Due Dec 31, 2026', 'Read'],
     chat_question: ['The agent asks', 'A basket on every device', 'The agent goes on when you have answered 3 questions · 3 hours ago', 'Answer'],
     meeting: ['Meeting', 'Weekly, 12 December', '4 decisions are on no page yet · The agent read it 3 hours ago', 'Review'],
     page_alert: ['No test', 'Saved baskets › Requirements', '4 criteria have no test · 3 hours ago', 'Draft the tests'],
     old_system: ['Old system', 'The old till', 'The next step is Compare', 'Go on'],
     suggestion: ['Suggestion', 'Saved baskets › Design', 'The agent proposed 1 change 3 hours ago', 'Review'],
-    proposed_point: ['Open point', '3 open points', 'The agent added them, the first 3 hours ago. Accept or dismiss each.', 'Review'],
+    proposed_point: ['Open point', '3 open points', 'The agent added them, the first 3 hours ago. Open each to answer or dismiss it.', 'Review'],
     status_proposal: ['Status', 'NEX-3 Keep the basket', '3 hours ago', 'Review'],
     skill_proposal: ['Improve', 'The agent proposes a better skill: Write requirements', 'People asked for the case that it fails. Seen in 8 of 11 shared chats. · 3 hours ago', 'Read'],
   }
@@ -136,6 +138,16 @@ describe('the words of a line', () => {
     expect(said({ ...WAITS.skill_proposal, seen: [] })).toBe('People asked for the case that it fails. · 3 hours ago')
   })
 
+  test('of many criteria that changed three are named, and one alone is one', () => {
+    const many = (count: number) => said({ ...WAITS.reworded_item, criteria: Array.from({ length: Math.min(count, 20) }, (_, i) => `1.${i + 1}`), count, dueOn: null })
+    expect([many(1), many(3), many(4), many(60)]).toEqual([
+      '1.1 says something else than when the work began · 3 hours ago',
+      '1.1, 1.2, 1.3 say something else than when the work began · 3 hours ago',
+      '1.1, 1.2, 1.3, … say something else than when the work began · 3 hours ago',
+      '1.1, 1.2, 1.3, … say something else than when the work began · 3 hours ago',
+    ])
+  })
+
   test('what is open on a page is said as it is beside the page (PGE-6)', () => {
     const page = (alert: HomePageAlert, count: number) => ({ ...WAITS.page_alert, alert, count })
     const lines = HOME_PAGE_ALERTS.map((alert) => {
@@ -148,6 +160,7 @@ describe('the words of a line', () => {
       ['Source changed', '1 source of it has changed · 3 hours ago', 'source_changed'],
       ['Source changed', '1 source changed · 3 hours ago', 'summary_behind'],
       ['Out of date', 'The design is out of date · 3 hours ago', 'design_behind'],
+      ['Words changed', '1 work item was begun with other words · 3 hours ago', 'work_behind'],
       ['Ready', 'Nobody was asked to approve it yet · 3 hours ago', 'ready'],
     ])
     expect(said(page('source_changed', 3))).toBe('3 sources of it have changed · 3 hours ago')
@@ -181,8 +194,9 @@ describe('where a button leads', () => {
     contract_clause: `/o/acme/specs/NEX/demands?list=${ID(8)}&demand=${ID(9)}`,
     open_point: '/o/acme/specs/NEX/open-points/OP-12',
     refused_feedback: `/o/acme/specs/NEX/feedback/connect?sender=${ID(9)}`,
-    wrong_code: '/o/acme/specs/NEX/items/NEX-31',
+    wrong_code: '/o/acme/specs/NEX/items/NEX-31?field=assignee',
     difference: '/o/acme/specs/NEX/differences/41',
+    reworded_item: '/o/acme/specs/NEX/items/NEX-32',
     chat_question: `/o/acme/specs/NEX/ask?chat=${ID(9)}`,
     meeting: `/o/acme/specs/NEX/knowledge/${ID(9)}?panel=meeting`,
     page_alert: '/o/acme/specs/NEX/s/saved-baskets/requirements?alert=untested',
@@ -203,7 +217,7 @@ describe('where a button leads', () => {
 
   test('one point that the agent proposed is opened itself, with its own words on the line', () => {
     const one = { ...WAITS.proposed_point, title: 'Who may empty a basket?', waiting: 1, number: 7 }
-    expect([waitHref(one, PLACE), waitTitle(one, en), said(one)]).toEqual(['/o/acme/specs/NEX/open-points/OP-7', 'Who may empty a basket?', 'The agent added it 3 hours ago. Accept it, or dismiss it.'])
+    expect([waitHref(one, PLACE), waitTitle(one, en), said(one)]).toEqual(['/o/acme/specs/NEX/open-points/OP-7', 'Who may empty a basket?', 'The agent added it 3 hours ago. Open it to answer or dismiss it.'])
   })
 
   test('a difference goes to its question, wherever its passages stand', () => {
@@ -250,6 +264,26 @@ describe('the lines', () => {
     // not among those that are put off, and a page that is gone leads nowhere
     expect(rows(waits, { put: 'back' })).not.toContain('data-wait-walk')
     expect(reviewWalksFrom([], PLACE).size).toBe(0)
+  })
+
+  test('QAL-2: what a line is about leads to the same place as its button, and the keyboard stops there once', () => {
+    for (const wait of Object.values(WAITS)) {
+      const links = [...rows([wait]).matchAll(/<a [^>]*>/g)].map((m) => m[0]).filter((a) => /data-wait-(?:title|go)/.test(a))
+      expect(links.map((a) => /href="([^"]*)"/.exec(a)![1])).toEqual(Array(2).fill(waitHref(wait, PLACE).replaceAll('&', '&amp;')))
+      expect(links.map((a) => a.includes('tabindex="-1"'))).toEqual([true, false])
+    }
+  })
+
+  test('QAL-2: the priority of wrong code is said when it is a high one; an old system says how many differences wait', () => {
+    const wrong = WAITS.wrong_code as Extract<ProjectWait, { kind: 'wrong_code' }>
+    expect([undefined, 'low', 'medium', 'high', 'urgent'].map((priority) => said({ ...wrong, priority } as ProjectWait).split(' · ')[0])).toEqual(['Nobody has it yet', 'Nobody has it yet', 'Nobody has it yet', 'High priority', 'Urgent'])
+    // a bug has its person on a page of its own
+    expect(waitHref({ ...wrong, place: 'bug', key: 'BUG-4' }, PLACE)).toBe('/o/acme/specs/NEX/tests/bugs/4?field=assignee')
+    expect(waitHref({ ...wrong, place: 'bug', key: 'BUG-4', isMine: true, action: 'begin' }, PLACE)).toBe('/o/acme/specs/NEX/tests/bugs/4')
+    // somebody has it: there is nobody to choose
+    expect(waitHref({ ...wrong, isMine: true, action: 'begin' }, PLACE)).toBe('/o/acme/specs/NEX/items/NEX-31')
+    const old = WAITS.old_system as Extract<ProjectWait, { kind: 'old_system' }>
+    expect([said({ ...old, differences: 97 }), said({ ...old, differences: 1 })]).toEqual(['97 differences with the old handbook wait for somebody to say which is right', '1 difference with the old handbook waits for somebody to say which is right'])
   })
 
   test('while one is being put off its button waits, and the others do not', () => {

@@ -24,7 +24,6 @@ import { NothingFound } from '../help/NothingFound'
 import { PlaceEmpty } from '../help/PlaceEmpty'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useChoicesInAddress } from '../hooks/useInAddress'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { contentsPath, projectPath, specPath } from '../paths'
@@ -127,11 +126,10 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
   /** Read in several goes: the line that says so keeps its room when they are done. */
   const isLong = withHeadings && wanted.length > SPEC_CONTENTS_LIMITS.headingDocuments
 
-  const newScreens = useNewScreens()
   const [writing, setWriting] = useState(false)
   const mayCreate = projectAllows(project, 'spec.create') && contents?.enabled === true
   // HLP-3: the first row of a folder's page is the folder itself
-  const isEmptyFolder = newScreens && folder !== null && rows.length <= 1
+  const isEmptyFolder = folder !== null && rows.length <= 1
 
   const has = (value: string) => words.every((w) => plain(value).includes(w))
   /** With words: the headings that hold them; else those of the chosen depth. */
@@ -233,12 +231,12 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
             </div>
             <SpecsProblemNotice problem={downloads.problem} />
             <p role="status" className={(headings.left > 0 || isLong) && headings.error === null ? 'min-h-lh text-label-sm text-muted-foreground print:hidden' : 'sr-only'}>{headings.left > 0 && headings.error === null ? t('specs.contents.index.reading', { count: headings.left }) : ''}</p>
-            <FoundSaid isFiltered={words.length > 0} words={headings.left > 0 ? null : shown.length === 0 && newScreens ? '' : shown.length === 0 ? t('specs.contents.index.noMatch') : t('specs.contents.index.found', { count: shown.length })} />
+            <FoundSaid isFiltered={words.length > 0} words={headings.left > 0 ? null : shown.length === 0 ? '' : t('specs.contents.index.found', { count: shown.length })} />
             {headings.error !== null && <SpecsProblemNotice problem={contentsProblem(headings.error)} onRetry={headings.retry} />}
             <ol className="flex min-w-0 flex-col gap-2 [--index-step:0.5rem] sm:[--index-step:1.5rem] rounded-xl border border-border bg-raised p-4 text-label shadow-lift-1 sm:p-6 print:border-0 print:p-0 print:shadow-none" data-index-rows={shown.length} data-index-reading={headings.left}>
               {(folder ? shown.filter((r) => r.folder?.id !== folder.id) : shown).map(line)}
             </ol>
-            {words.length > 0 && shown.length === 0 && headings.left === 0 && (newScreens ? <NothingFound words={text} onClear={() => look('')} /> : <p className="text-label-sm text-foreground/70">{t('specs.contents.index.noMatch')}</p>)}
+            {words.length > 0 && shown.length === 0 && headings.left === 0 && <NothingFound words={text} onClear={() => look('')} />}
           </>
         )}
       </section>

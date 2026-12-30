@@ -6,6 +6,7 @@ import {
   TEST_EXECUTION_PROMPT_DATA_CHARS,
   TEST_EXECUTION_PROMPT_NOTES_CHARS,
   TEST_EXECUTION_PROMPT_SKILL_CHARS,
+  TEST_EXECUTION_SECRETS_LINE,
   type TestExecutionPromptInput,
 } from '../test-execution-prompt.ts';
 import { SPEC_TEST_EXECUTION_PROMPT_MAX_CHARS } from '../test-execution-runner.ts';
@@ -130,6 +131,10 @@ describe('buildTestExecutionPrompt (TST-4.2)', () => {
     expect(prompt).toContain('You never see a password or a code, and you never type, read out or write one');
     expect(prompt).toContain('When the app refuses an account, try it once more at most');
     expect(prompt).not.toContain('No test accounts were chosen');
+  });
+
+  it('with accounts and without, a secret that stands in the case is named and never quoted', () => {
+    for (const browserEnvironment of [null, 'staging']) expect(buildTestExecutionPrompt(input({ browserEnvironment })).prompt).toContain(TEST_EXECUTION_SECRETS_LINE);
   });
 
   it('with fileBugs, lists file_bug and says when to call it', () => {

@@ -24,10 +24,9 @@ import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { ProjectKeyInput } from '../components/ProjectKeyInput'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
 import { useKeyCheck } from '../hooks/useKeyCheck'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { keyAfterKeyInput, keyAfterNameChange, type KeyField } from '../key-suggest'
-import { getStartedPath, programmePath, projectPath, specsHomePath } from '../paths'
+import { getStartedPath, programmePath, specsHomePath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { checkProject, newProjectBody, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type ProjectFault, type Visibility } from '../project-form'
 import { programmeProblem, PROGRAMMES_FLAG, programmesStore } from '../programmes/model'
@@ -44,7 +43,6 @@ export default function NewProjectPage({ client = platform, kind = 'project' }: 
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
-  const newScreens = useNewScreens()
   const programmesOn = useFlag(PROGRAMMES_FLAG, org.orgId)
   const programme = kind === 'programme'
   const words = WORDS[kind]
@@ -115,7 +113,7 @@ export default function NewProjectPage({ client = platform, kind = 'project' }: 
       if (programme) programmesStore(org.orgId, client).update(items => [...items.filter(p => p.id !== project.id), { ...project, projectsCount: 0 }])
       else projectsStore(org.orgId, client).update(items => [{ ...project, specsCount: 0, featuresCount: 0, lastActivityAt: project.updatedAt }, ...items.filter(p => p.id !== project.id)])
       // HLP-1: whoever makes a project meets the steps to its first change, open and with the focus
-      const path = programme ? programmePath : newScreens ? getStartedPath : projectPath
+      const path = programme ? programmePath : getStartedPath
       // Back leads to where they came from, and not to an empty form that would make a second one
       navigateShell(path(org.slug, project.key), { replace: true })
     } else if (outcome.kind === 'failed') {

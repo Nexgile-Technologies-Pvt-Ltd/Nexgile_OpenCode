@@ -6,8 +6,12 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { isDiskFull } from '@nexgile/file-readers/office-run'
 import type { FileSink } from 'bun'
+import { NO_ROOM_ON_DISK, NoRoomOnDisk } from './disk.ts'
 import { endFirst, roomInContainer, usedByAll } from './memory.ts'
+
+export { NoRoomOnDisk } from './disk.ts'
 
 export interface OwnProcessOptions {
   /** The program. It gets the bytes over its standard input, and answers over its standard output. */
@@ -38,7 +42,10 @@ export interface WorksOnBytes {
 }
 
 export interface OwnProcess {
-  /** Rejects when the signal ends it, and when the pieces cannot be read. */
+  /**
+   * Rejects when the signal ends it, when the pieces cannot be read, and when somebody else tells its process to stop, also at the second time.
+   * With `NoRoomOnDisk` when one that starts others had no room to write.
+   */
   run(bytes: GivenBytes, options?: RunOptions): Promise<OwnProcessAnswer>
 }
 
@@ -61,6 +68,17 @@ const LOOK_MS = 100
 const KEPT_FREE = 128 * 1024 * 1024
 /** A process that has less than this is not the one that fills the container. */
 const LITTLE = 200 * 1024 * 1024
+
+/**
+ * With these a machine, or a person at a terminal, tells a program to stop, and all that it has started with it: an update of the machine, Ctrl+C.
+ * They say nothing about the bytes. One that brings its process down ends it in another way.
+ */
+const TOLD_TO_STOP: ReadonlySet<string | null> = new Set(['SIGTERM', 'SIGINT', 'SIGHUP', 'SIGQUIT'])
+
+function noFolder(error: unknown): null {
+  if (isDiskFull(error)) throw new NoRoomOnDisk()
+  return null
+}
 
 /** The process takes no more: it has ended. */
 class NotTaken extends Error {}
@@ -144,10 +162,10 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
     else open--
   }
 
-  async function start(bytes: GivenBytes, { args = [], signal, startsOthers = false, env = {} }: RunOptions): Promise<OwnProcessAnswer> {
+  async function start(bytes: GivenBytes, { args = [], signal, startsOthers = false, env = {} }: RunOptions): Promise<OwnProcessAnswer | 'told_to_stop'> {
     signal?.throwIfAborted()
     // a machine on which nobody may write has none, and then it starts nothing
-    const folder = startsOthers ? await mkdtemp(join(tmpdir(), 'nexgile-own-')).catch(() => null) : null
+    const folder = startsOthers ? await mkdtemp(join(tmpdir(), 'nexgile-own-')).catch(noFolder) : null
     const process = Bun.spawn([globalThis.process.execPath, child, ...args], {
       // away from the settings of the program for Bun, and without anything that the program knows
       cwd: dirname(child),
@@ -192,6 +210,8 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
       const before = said !== '' && { said }
       if (ended === null && process.signalCode === 'SIGKILL') return { ok: false, why: 'no_room', ...before }
       if (ended === 'too_much' || ended === 'no_room') return { ok: false, why: ended, ...before }
+      if (TOLD_TO_STOP.has(process.signalCode)) return 'told_to_stop'
+      if (startsOthers && code === NO_ROOM_ON_DISK) throw new NoRoomOnDisk()
       return code === 0 ? { ok: true, said } : { ok: false, why: 'broken', ...before }
     } finally {
       atWork.delete(one)
@@ -203,15 +223,23 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
     }
   }
 
+  /** When the Runtime is told to stop as well, its signal ends the second one. */
+  async function answerOf(bytes: GivenBytes, options: RunOptions): Promise<OwnProcessAnswer> {
+    const first = await start(bytes, options)
+    const answer = first === 'told_to_stop' ? await start(bytes, options) : first
+    if (answer === 'told_to_stop') throw new Error('The process that worked on it was told to stop')
+    return answer
+  }
+
   return {
     async run(bytes, options = {}) {
       options.signal?.throwIfAborted()
       await enter(options.signal)
       try {
-        const answer = await start(bytes, options)
+        const answer = await answerOf(bytes, options)
         if (answer.ok || answer.why !== 'no_room') return answer
         // others may have filled the container
-        return await alone(() => start(bytes, options))
+        return await alone(() => answerOf(bytes, options))
       } finally {
         leave()
       }

@@ -98,6 +98,7 @@ internal static class Api
         knowledge_bases.back POST /api/v1/areas/{area}/knowledge-bases/{base}/back
         knowledge_bases.settings GET /api/v1/areas/{area}/knowledge-bases/{base}/settings
         knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/settings
+        knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
         knowledge_bases.questions GET /api/v1/areas/{area}/knowledge-bases/{base}/questions
@@ -389,11 +390,19 @@ public sealed record StartFormNeedsPersonQuestions
 }
 
 /// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormNeedsPersonNamed
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
 public sealed record StartFormNeedsPerson
 {
     [JsonPropertyName("connections")] public IReadOnlyList<StartFormNeedsPersonConnections> Connections { get; init; } = null!;
     [JsonPropertyName("limits")] public IReadOnlyList<StartFormNeedsPersonLimits> Limits { get; init; } = null!;
     [JsonPropertyName("questions")] public IReadOnlyList<StartFormNeedsPersonQuestions>? Questions { get; init; }
+    [JsonPropertyName("named")] public IReadOnlyList<StartFormNeedsPersonNamed>? Named { get; init; }
 }
 
 /// <summary>Of <c>starts.form</c>.</summary>

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { randomFrom } from '../../testing/index.ts'
-import { factsIn, readingsOf } from '../facts.ts'
+import { factsIn, numberOfWord, readingsOf, sumOf } from '../facts.ts'
 
 /** `kind:readings unit`, with the year of a day. */
 const plain = (text: string): string[] => factsIn(text).map(({ kind, readings, unit, year }) => `${kind}:${readings.join('|')}${unit === null ? '' : ` ${unit}`}${year === undefined ? '' : ` ${year}`}`)
@@ -21,6 +21,26 @@ describe('what a program finds in a sentence', () => {
     ['₹1,00,000', ['number:100000 INR']],
     ['500EUR', ['number:500 EUR']],
     ['合計は5000円です', ['number:5000 JPY']],
+    // the unit stands right at the digits
+    ['129.00EUR', ['number:129 EUR']],
+    ['1.299,00EUR', ['number:1299 EUR']],
+    ['EUR129.00', ['number:129 EUR']],
+    ['EUR129', ['number:129 EUR']],
+    ['2.5kg', ['number:2.5 kg']],
+    ['1.500kg', ['number:1500|1.5 kg']],
+    ['1.5–2.5kg', ['number:1.5', 'number:2.5 kg']],
+    ['1,5-fach', ['number:1.5']],
+    ['€2.5bn', ['number:2500000000 EUR']],
+    ['EUR 1.5m', ['number:1500000 EUR']],
+    ['1.5m', ['number:1.5 m']],
+    ['a EUR 5 m cable', ['number:5 m']],
+    ['٣٠ days', ['number:30 day']],
+    ['twenty-one days', ['number:21 day']],
+    ['zweitausendfünfhundert Euro', ['number:2500 EUR']],
+    ['between twenty and thirty days', ['number:20', 'number:30 day']],
+    ['10.0.0.12', ['code:10.0.0.12']],
+    ['v2.10', ['number:2.1']],
+    ['acme.example/a', ['address:acme.example/a']],
     // counts and lengths of time
     ['within 30 days', ['number:30 day']],
     ['a 30-day limit', ['number:30 day']],
@@ -49,7 +69,7 @@ describe('what a program finds in a sentence', () => {
     ['vom 13. bis zum 24. Juli', ['date:07-13', 'date:07-24']],
     ['13.–24.07.2026', ['date:07-13 2026', 'date:07-24 2026']],
     ['July 13–24, 2026', ['date:07-13 2026', 'date:07-24 2026']],
-    ['2026-05-04T09:30:00Z', ['date:05-04 2026', 'time:09:30']],
+    ['2026-05-04T09:30:00Z', ['date:05-04 2026', 'time:09:30:00']],
     // times
     ['at 14:30', ['time:14:30']],
     ['at 2:30 pm', ['time:14:30']],
@@ -117,11 +137,27 @@ describe('what a program finds in a sentence', () => {
       }
   })
 
-  test.each(['9', '1,', 'A-1-', 'a1', 'Ab ', 'a@', 'A.b-', '4 May ', 'www.', '[a 1] ', 'Mr ', 'ü', '1 000 ', '- ', '\n'].map((one) => one.repeat(Math.ceil(60_000 / one.length))))('a long text takes no time: %#', (text) => {
+  test.each(['9', '1,', 'A-1-', 'a1', 'Ab ', 'a@', 'A.b-', '4 May ', 'www.', '[a 1] ', 'Mr ', 'ü', '1 000 ', '- ', '\n', '1.', '1.5kg', 'EUR1', '٣', 'einund', 'hundert', 'two ', 'one hundred and ', 'a.de', 'v1.'].map((one) => one.repeat(Math.ceil(60_000 / one.length))))('a long text takes no time: %#', (text) => {
     const before = performance.now()
     factsIn(text)
     expect(performance.now() - before).toBeLessThan(1_500)
   })
+})
+
+describe('numbers in words', () => {
+  const ones = 'ein zwei drei vier fünf sechs sieben acht neun zehn elf zwölf dreizehn vierzehn fünfzehn sechzehn siebzehn achtzehn neunzehn'.split(' ')
+  const tens = 'zwanzig dreißig vierzig fünfzig sechzig siebzig achtzig neunzig'.split(' ')
+  const german = (value: number): string =>
+    value >= 1000 ? `${german(Math.floor(value / 1000))}tausend${value % 1000 === 0 ? '' : german(value % 1000)}` : value >= 100 ? `${german(Math.floor(value / 100))}hundert${value % 100 === 0 ? '' : german(value % 100)}` : value < 20 ? ones[value - 1]! : `${value % 10 === 0 ? '' : `${ones[(value % 10) - 1]}und`}${tens[Math.floor(value / 10) - 2]}`
+  const [units, decades] = ['one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '), 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ')]
+  const english = (value: number): string =>
+    value >= 1000 ? `${english(Math.floor(value / 1000))} thousand${value % 1000 === 0 ? '' : `${value % 1000 < 100 ? ' and' : ''} ${english(value % 1000)}`}` : value >= 100 ? `${units[Math.floor(value / 100) - 1]} hundred${value % 100 === 0 ? '' : ` and ${english(value % 100)}`}` : value < 20 ? units[value - 1]! : `${decades[Math.floor(value / 10) - 2]}${value % 10 === 0 ? '' : `-${units[(value % 10) - 1]}`}`
+  test('from 2 to 999,999, in German and in English', () => {
+    for (let value = 2; value < 1_000_000; value += value < 1_300 ? 1 : 1_237)
+      for (const [words, unit] of [[german(value), 'Euro'], [english(value), 'euros']] as const) expect([words, plain(`${words} ${unit}`)]).toEqual([words, [`number:${value} EUR`]])
+  })
+  test.each(['Hunderte', 'jahrhundertelang', 'hundertprozentig', 'Tausende', 'Wunderdrei', 'einundzwanzigste', 'undzwanzig'])('%s is none', (word) => expect(numberOfWord(word)).toBeNull())
+  test.each<[string, number | null]>([['twenty five', 25], ['two hundred thousand', 200_000], ['a hundred and five', 105], ['twelve hundred', 1200], ['quatre cent', 400], ['treinta y dos', 32], ['one million two thousand', 1_002_000], ['two three', null], ['twenty and thirty', null], ['two and five', null], ['two thousand three thousand', null], ['thousand million', null], ['five one hundred', null]])('%s', (words, value) => expect(sumOf(words.split(' '))).toBe(value))
 })
 
 describe('the lists of words', () => {
@@ -145,7 +181,7 @@ describe('days and hours, however they are written', () => {
   test.each<[string, string[]]>([
     ['2026-5-4', ['date:05-04 2026']], ['2026-05-04', ['date:05-04 2026']], ['3 to 5 July 2026', ['date:07-03 2026', 'date:07-05 2026']], ['July 3 to 5, 2026', ['date:07-03 2026', 'date:07-05 2026']],
     // the zone of a moment is no hour of its own
-    ['2026-05-04T14:30:00.123+02:00', ['date:05-04 2026', 'time:14:30']], ['2026-05-04 14:30Z', ['date:05-04 2026', 'time:14:30']], ['2026年5月4日', ['date:05-04 2026']],
+    ['2026-05-04T14:30:00.123+02:00', ['date:05-04 2026', 'time:14:30:00']], ['2026-05-04 14:30Z', ['date:05-04 2026', 'time:14:30']], ['2026年5月4日', ['date:05-04 2026']],
     ['+1 202 555 0123', ['code:12025550123']], ['+49 (0431) 12-34', ['code:4904311234']], ['0431 123456', ['code:0431123456']], ['08 12 34 56', ['code:08123456']],
   ])('%s', (text, facts) => expect(all(text)).toEqual(facts))
   test.each<[string, string[]]>([

@@ -26,6 +26,7 @@ import { insertSources, recordSourcesAdded, saidSource, type SuggestedSources } 
 import { checkableRules, wordingKey, type CheckableRule } from '../rule-certainty.ts'
 import { pointAgainstCode, raisesPoints, unlessRefused } from '../rule-checks/code-wrong.ts'
 import { correctRule } from '../rule-checks/correction.ts'
+import { saidBy } from '../rule-checks/reasons.ts'
 import { settleRule } from '../rule-checks/settle.ts'
 import { answerByConfirming, lockChecks, lockRule, type LockedRule } from '../rule-checks/store.ts'
 import { writeConfirmation } from '../rule-confirmations.ts'
@@ -141,7 +142,7 @@ export async function carry(env: ExpertInterviewsEnv, actor: SpecsChangeActor, o
   const [fresh = null] = rule || !env.idsOn({ orgId, userId: actor.userId }) ? [] : await env.db.withOrg(orgId, (tx) => allocateRuleIds(tx, { projectId, title: document.title, documentId: document.id }, ids, 1), { ...run, name: 'specs.expert_interviews.rule_id' })
   const anchor = rule ? rule.anchor : fresh
   const sources: SuggestedSources | undefined = anchor && env.sourcesOn({ orgId, userId: actor.userId }) ? { items: [{ anchor, checked: saidSource(said) }], strict: false } : undefined
-  const note = cutText(redactSecretsInText(`Said by ${interview.expertName ?? 'someone who has left'} on ${said.at.toISOString().slice(0, 10)}: “${said.words}”`), SUGGESTION_LIMITS.noteChars)
+  const note = cutText(redactSecretsInText(saidBy(interview.expertName, said.at, said.words)), SUGGESTION_LIMITS.noteChars)
   const more = { id: target.made.id, note, sources }
   try {
     const place = rule ? null : placeOfNewRule(document.markdown, statement.section, `${fresh ? `${fresh}: ` : ''}${text}`)

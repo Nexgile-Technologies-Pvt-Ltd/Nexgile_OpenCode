@@ -20,6 +20,8 @@ const TONES: Record<SaidNumber['tone'], string> = { good: 'bg-success-tint text-
 export type CardLink = (name: ResultNumberName, words: string) => ReactNode
 
 export interface ResultCardsProps {
+  /** Which of the numbers (`shownNumbers`). */
+  shown?: readonly ResultNumberName[]
   /** Null while they are counted. */
   numbers: Readonly<Record<ResultNumberName, ResultNumber>> | null
   /** What each of the twelve points is called. */
@@ -29,11 +31,11 @@ export interface ResultCardsProps {
   onRetry(): void
 }
 
-export function ResultCards({ numbers, points, linkOf, isCounting, onRetry }: ResultCardsProps) {
+export function ResultCards({ shown = RESULT_NUMBERS, numbers, points, linkOf, isCounting, onRetry }: ResultCardsProps) {
   const { t } = useTranslation()
   return (
     <ul aria-label={t('specs.results.cards')} className="grid min-w-0 grid-cols-1 gap-3.5 @xl:grid-cols-2 @4xl:grid-cols-3" data-results-cards={numbers ? 'ready' : 'loading'}>
-      {RESULT_NUMBERS.map((name) => (
+      {shown.map((name) => (
         <li key={name} className="min-w-0">
           {numbers ? <Card name={name} n={numbers[name]} points={points} linkOf={linkOf} isCounting={isCounting} onRetry={onRetry} /> : <Skeleton />}
         </li>
@@ -49,7 +51,7 @@ function Skeleton() {
   return <div aria-hidden="true" className={`${CARD} min-h-44 gap-3`}>{bar('h-4 w-44')}{bar('h-7 w-24')}{bar('h-5 w-20')}{bar('h-3 w-52')}{bar('h-3 w-64')}</div>
 }
 
-function Card({ name, n, points, linkOf, isCounting, onRetry }: { name: ResultNumberName; n: ResultNumber } & Omit<ResultCardsProps, 'numbers'>) {
+function Card({ name, n, points, linkOf, isCounting, onRetry }: { name: ResultNumberName; n: ResultNumber } & Omit<ResultCardsProps, 'numbers' | 'shown'>) {
   const { t, i18n } = useTranslation()
   const words = { t, locale: i18n.language || 'en' }
   const said = sayResult(name, n, words)

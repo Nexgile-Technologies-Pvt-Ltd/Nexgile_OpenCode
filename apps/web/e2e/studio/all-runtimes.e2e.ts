@@ -207,6 +207,20 @@ test('the whole way with the keyboard, and a number that a Runtime does not tell
   await expect(page.getByRole('heading', { name: 'Berlin', exact: true })).toBeFocused()
 })
 
+test.describe('in a browser of France', () => {
+  test.use({ locale: 'fr-FR' })
+  test('the file has semicolons and 1,5: with commas its whole line would stand in one cell', async ({ page, org }) => {
+    const paris = await connect(page.request, org, 'Paris', [{ id: 'finance' }])
+    await told(paris.numbers({ day: day(1), started: 12, done: 12, costUsd: '1.5' }))
+    await open(page, org)
+    const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-all-runtimes-csv]').click()])
+    const [head, line] = (await readFile(await file.path(), 'utf8')).split('\r\n')
+    expect(head).toContain('Runtime;')
+    expect(head).not.toContain(',')
+    expect(line).toMatch(/^Paris;finance;.*;"?1,5"?;/)
+  })
+})
+
 test('the email on Mondays: off at first, turned on here and in the account, and its link opens the page', async ({ page, org, context }) => {
   await connect(page.request, org, 'Berlin', [{ id: 'finance' }])
   await open(page, org)

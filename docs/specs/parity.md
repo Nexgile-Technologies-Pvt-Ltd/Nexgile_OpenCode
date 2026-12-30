@@ -81,7 +81,9 @@ decide nothing.
 
 **Dropping needs two people.** What one person drops stays open and waits. An owner or admin of the project agrees, or the
 person named for it, who may have any role that reads both projects and gets a notification. The person who asked cannot agree. Refusing needs a
-reason, and opens the entry again. In a personal space there is nobody else, so one person is enough. A drop takes the
+reason, and opens the entry again. In a personal space there is nobody else, so one person is enough. While nobody else can read both
+projects yet, the page says so before you ask and beside what waits: it stays open until somebody can. When you are the only
+owner or admin who can, you choose the person who agrees. A drop takes the
 entry's pairs apart. A dropped feature takes the rules with it that nobody decided on.
 
 A feature cannot be kept while one of its rules was changed or dropped.

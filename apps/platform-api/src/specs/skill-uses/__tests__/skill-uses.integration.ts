@@ -207,7 +207,9 @@ describe('counting', () => {
     const before = w.clock.now
     w.clock.now = monthStart(-1).getTime()
     try {
-      expect(rowOf(await usesOf(p), often)!.uses).toEqual([...Array(10).fill(0), 12_000, 0])
+      // on the first days of a month the next one is so far away that the session is over by then
+      const later = await w.signIn(P.viewer.email)
+      expect(rowOf(await usesOf(p, later), often)!.uses).toEqual([...Array(10).fill(0), 12_000, 0])
     } finally {
       w.clock.now = before
     }

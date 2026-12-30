@@ -1,0 +1,25 @@
+id: one-document-aa882cbefa
+title: "one-document: list [{\"number\":\"something else\",\"title\":\"so…, texts [{\"number\":\"something else\",\"text\":\"som…, number =="
+rule: one-document
+made_from:
+  entry: rule:one-document
+  digest: sha256:dda061634227addfb656318665406b32674f0d0f853ee50d5c9c2dcc9c3fd765
+  test: sha256:42eead3fd34fa7ae5dbfeb5f2318fee2c1294d78fffa8151509d440f1a176abb
+at: 2026-01-15T12:00:00Z
+input:
+  list:
+    - number: something else
+      title: something else
+      about: something else
+      pages: 1
+  texts:
+    - { number: something else, text: something else }
+  number: "=="
+expect:
+  state: done
+  output:
+    - ${output.called} == ''
+    - ${output.about} == ''
+    - ${output.text} == ''
+    - ${output.pages} == 0
+    - ${output.has_text} == false

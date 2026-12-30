@@ -2,10 +2,11 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { allowClipboard, pasted } from './support/clipboard.ts'
+import { fits } from './support/fits.ts'
 import { answerOf, read, talking } from './support/talk.ts'
 
 const main = (page: Page) => page.getByRole('main')
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** On a wide page and on a phone, light and dark. */
 async function looksRight(page: Page): Promise<void> {
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -66,7 +67,7 @@ const sendAnswer = async (page: Page, choice: string) => {
 const marks = (list: Locator) => list.locator('[data-sentence]').allTextContents()
 
 test('in a conversation each sentence says where it stands, and the one that stands nowhere says so', async ({ bench, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await allowClipboard(context)
   const talk = await talking(bench, context, 'How long can a lamp be returned?', { area: 'cited-says' })
   const { page } = talk
   const answer = lastAnswer(page)
@@ -93,7 +94,7 @@ test('in a conversation each sentence says where it stands, and the one that sta
 
   // whoever takes the answer along takes along which sentence has no source
   await answer.getByRole('button', { name: 'Copy this answer' }).click()
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('The money is on your account within two days. (no source says this)')
+  await expect.poll(() => pasted(page)).toContain('The money is on your account within two days. (no source says this)')
 
   // a list and a table, and what a system said
   await talk.write('And when something is broken?')
@@ -124,6 +125,8 @@ test('an answer that waits for a person: nobody reads it before, and then withou
   const waiting = async (): Promise<any> => (await answerOf(talk, 1))
   await expect.poll(async () => JSON.stringify(await waiting()), { timeout: 30_000 }).toContain('"question"')
   await expect(main(page)).not.toContainText('two days')
+  // why it takes so long. What the sentence says, they do not read
+  await expect(lastAnswer(page)).toContainText(/May the answer of "Refunds" go on\? \d of its \d sentences ha(s|ve) no source\./)
   await looksRight(page)
 
   const hers = await browser.newContext()
@@ -140,6 +143,33 @@ test('an answer that waits for a person: nobody reads it before, and then withou
   await expect(lastAnswer(page)).toContainText('Every sentence has a source. A person took sentences without a source out.')
   await expect(main(page)).not.toContainText('two days')
   await hers.close()
+})
+
+test('whoever talks with the agent and may decide too reads each sentence with its sources in the conversation, and decides there', async ({ bench, context }) => {
+  const { page } = await talking(bench, context, 'How long can a lamp be returned?', { area: 'cited-asks', name: 'Berta Both', roles: ['employee', 'approver'] })
+  const list = lastAnswer(page).getByRole('region', { name: 'Does every sentence have a source?' })
+  await expect(list.locator('[data-sentence=none]')).toHaveText('No source says this', { timeout: 30_000 })
+  await expect(list).toContainText('The money is on your account within two days.')
+  await looksRight(page)
+  await expect(list).not.toContainText('[source')
+  // which ones are taken out is asked with the second choice alone
+  const which = lastAnswer(page).getByRole('checkbox', { name: /The money is on your account/ })
+  await expect(which).toHaveCount(0)
+  await lastAnswer(page).getByRole('radio', { name: 'It goes on without sentences that have no source' }).check()
+  await expect(which).toHaveCount(1)
+  await inGerman(page)
+  await expect(lastAnswer(page)).toContainText('Darf die Antwort von „Refunds“ weitergehen?')
+  await expect(lastAnswer(page).getByRole('radio')).toHaveCount(3)
+  await expect(lastAnswer(page)).not.toContainText('What becomes of the answer?')
+  await lastAnswer(page).getByRole('radio', { name: 'Sie geht ohne Sätze weiter, die keine Quelle haben' }).check()
+  const send = lastAnswer(page).getByRole('button', { name: 'Antwort senden' })
+  await read(send)
+  await send.click()
+  // the card keeps what was decided about, and the answer behind it has nothing more of it
+  await expect(lastAnswer(page)).toContainText('Jeder Satz hat eine Quelle. Eine Person hat Sätze ohne Quelle herausgenommen.', { timeout: 30_000 })
+  await expect(lastAnswer(page).getByText('two days')).toHaveCount(1)
+  await expect(list).toHaveCount(0)
+  await expect(lastAnswer(page).getByRole('region', { name: 'Hat jeder Satz eine Quelle?' })).toContainText('two days')
 })
 
 test('an agent that answers once more: only its second answer is seen', async ({ bench, context }) => {

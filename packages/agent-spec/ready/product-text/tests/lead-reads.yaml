@@ -1,0 +1,12 @@
+id: lead-reads
+title: The team does not read it, and the lead of the shop does
+workflow: product-text
+input:
+  textId: t-11
+  product: Bottle Quell
+  for: People who do sports
+  language: English
+  facts: [{ name: Holds, value: "750 ml" }, { name: Material, value: stainless steel }, { name: Weight, value: "290 grams" }, { name: Lid, value: can be opened with one hand }]
+answers:
+  - { step: ask-reader, by: "role:shop-lead", value: { decision: "yes" }, after: 1h }
+expect: { result: ready }

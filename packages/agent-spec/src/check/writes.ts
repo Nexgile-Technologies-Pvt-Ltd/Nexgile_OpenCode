@@ -2,8 +2,9 @@
  * The safety codes: what may change something in a business system, and whether everything is written that has to be decided before it does.
  * docs/agents/checks.md explains each of them.
  */
+import { isOfRunPerson } from '../expr/index.ts'
 import type { PlaceCheck, Place } from '../places/index.ts'
-import { filePath, finishedBefore, listsInside, ownWorkflowOf, promptReadsOf, stepsBefore, toolOf, type Agent, type AskStep, type ComputerStep, type EntryState, type PlanStep, type ProblemPath, type Step, type StepPath, type Workflow } from '../schema/index.ts'
+import { filePath, finishedBefore, listsInside, ownWorkflowOf, personFieldsOf, promptReadsOf, stepsBefore, toolOf, type Agent, type AskStep, type ComputerStep, type EntryState, type PlanStep, type ProblemPath, type Step, type StepPath, type Workflow } from '../schema/index.ts'
 import { listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 import { eachList } from './order.ts'
@@ -305,10 +306,17 @@ export class Writes {
     this.keys.set(place.file, key)
     for (const { reference, type } of references) {
       if (type === null) key.isKnown = false
-      else if (reference.root === 'run') key.inRun ||= reference.field !== 'startedAt'
+      // the same person can want the same thing twice
+      else if (reference.root === 'run') key.inRun ||= reference.field !== 'startedAt' && !isOfRunPerson(reference.field)
+      else if (reference.root === 'input' && this.personFields(place.file).has(reference.path[0]!)) continue
       // A day, an amount, a choice or a yes is the same for many cases. A free text or a whole number can be the number of something.
       else key.inInput ||= type.kind === 'whole' || type.kind === 'unknown' || (type.kind === 'text' && type.oneOf === undefined)
     }
+  }
+
+  private personFields(file: string): ReadonlySet<string> {
+    const action = this.known.action(file.slice('ontology/actions/'.length, -'.yaml'.length))
+    return new Set(action ? personFieldsOf(action.input).map(([name]) => name) : [])
   }
 
   /** Runs after every place was seen. */

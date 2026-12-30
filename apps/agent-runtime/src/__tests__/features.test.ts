@@ -131,7 +131,7 @@ describe('what the API says of them', () => {
     const settings = features === '' ? parseSettings(SOUND, { folder: '/tmp', env: ENV }) : read(`features: ${features}`)
     // the row of the area, its content rules, those of the organisation and those of the packages are all that a route here asks for
     const store = { inArea: async (area: string) => ({ id: area, name: 'Finance', timeZone: 'Europe/Berlin' }) }
-    const runtime = { settings, areaSettings: { of: () => settings.areas[0]!.content }, organizationRules: { held: null }, releases: { activeReleases: async () => [] }, store, version: '1.2.3', log: jsonLog(() => {}) } as unknown as Runtime
+    const runtime = { settings, areaSettings: { look: async () => {}, of: () => settings.areas[0]!.content }, organizationRules: { look: async () => {}, held: null }, releases: { activeReleases: async () => [] }, store, version: '1.2.3', log: jsonLog(() => {}) } as unknown as Runtime
     const answer = requestHandler(runtime, new RouteTable(table), async () => caller)
     return async (path: string, body?: unknown) => {
       const response = await answer(new Request(`https://tools.example.com/agents${path}`, { method: body ? 'POST' : 'GET', headers: { origin: 'https://tools.example.com', 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }))

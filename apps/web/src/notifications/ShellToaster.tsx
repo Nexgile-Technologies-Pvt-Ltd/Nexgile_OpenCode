@@ -3,53 +3,60 @@
  * shows them with the shared app's `Toaster`; both use the same sonner (`@/lib/host-toast`). Light or dark follows
  * the page's `dark` class.
  *
- * A notice comes at the lower right. Where the box in which the person writes to an agent stands there, it comes at the upper right:
- * over the box it hid the words and **Send**, a press on Send opened what the notice is about, and it stayed as long as the pointer was there.
+ * A notice comes at the lower right, above what is pressed or written in at the foot there: the ways of a phone, the bar for chosen rows, the
+ * buttons of a dialog (`free-place.ts`). Where the person writes to an agent it comes at the top, in the middle: over the box it hid the words and
+ * **Send**, and above the box or at the upper right the cards that say what comes next (QAL-1).
  */
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert } from 'lucide-react'
 import { toast, Toaster, useSonner } from '@/lib/host-toast'
 import { watchToastFocus } from '@/lib/toast-focus'
+import { freePlace, NOTICES, type NoticePlace } from './free-place'
 import { connectRequestToasts } from './request-toasts'
 import './toast-place.css'
+
+/** `scrollend`: a press on **Next change** slides the text to it. */
+const LOOK_AT = ['focusin', 'click', 'keyup', 'scrollend'] as const
 
 function isDark(): boolean {
   return typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
 }
 
-/** The chat of Specs, and that of Studio. */
-const BOXES = '[data-chat-form], [data-assistant-form]'
-/** What three notices take of the lower right corner, in pixels. */
-const CORNER = { width: 400, height: 300 }
-/** Below the header, and the tabs of a side panel or the bar of a page under it. */
-const BELOW_TABS = { top: 112 }
-
-function isBoxInCorner(): boolean {
-  return [...document.querySelectorAll(BOXES)].some((box) => {
-    const { right, bottom } = box.getBoundingClientRect()
-    return box.checkVisibility() && right > window.innerWidth - CORNER.width && bottom > window.innerHeight - CORNER.height
-  })
-}
-
-/** Where the notices of now stand. It is looked up as one comes or goes, and as the person goes into a field. */
-function useAboveBox(): boolean {
+/** Where the notices of now stand. It is looked up as one comes or goes, and as the person goes into a field, presses, types or scrolls. */
+function usePlace(): NoticePlace | null {
   const { toasts } = useSonner()
-  const [isAbove, setIsAbove] = useState(false)
+  const [place, setPlace] = useState<NoticePlace | null>(null)
+  const count = toasts.length
   useLayoutEffect(() => {
-    if (toasts.length === 0) return
-    const look = () => setIsAbove(isBoxInCorner())
+    if (count === 0) return
+    let frame = 0
+    const look = () => {
+      const now = freePlace(count)
+      setPlace((was) => (was?.isUpper === now.isUpper && was.edge === now.edge ? was : now))
+    }
+    // what a press opens is there a moment later
+    const lookSoon = ({ target }: Event) => {
+      // whoever is in a notice reads it, and it would be drawn anew in the other place
+      if (target instanceof Element && target.closest(NOTICES)) return
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(look)
+    }
     look()
-    document.addEventListener('focusin', look)
-    return () => document.removeEventListener('focusin', look)
-  }, [toasts])
-  return isAbove
+    for (const event of LOOK_AT) document.addEventListener(event, lookSoon, true)
+    return () => {
+      cancelAnimationFrame(frame)
+      for (const event of LOOK_AT) document.removeEventListener(event, lookSoon, true)
+    }
+  }, [count])
+  return place
 }
 
 export default function ShellToaster() {
   const { t } = useTranslation()
   const [dark, setDark] = useState(isDark)
-  const isAboveBox = useAboveBox()
+  const place = usePlace()
+  const offset = place && (place.isUpper ? { top: place.edge } : { bottom: place.edge })
   useEffect(() => connectRequestToasts(toast), [])
   useEffect(() => watchToastFocus(), [])
   useEffect(() => {
@@ -60,8 +67,8 @@ export default function ShellToaster() {
   return (
     <Toaster
       theme={dark ? 'dark' : 'light'}
-      position={isAboveBox ? 'top-right' : 'bottom-right'}
-      {...(isAboveBox ? { offset: BELOW_TABS, mobileOffset: BELOW_TABS } : {})}
+      position={place?.isUpper ? 'top-center' : 'bottom-right'}
+      {...(offset ? { offset, mobileOffset: offset } : {})}
       closeButton
       icons={{ error: <CircleAlert aria-hidden="true" /> }}
       toastOptions={{ closeButtonAriaLabel: t('common.dismiss') }}

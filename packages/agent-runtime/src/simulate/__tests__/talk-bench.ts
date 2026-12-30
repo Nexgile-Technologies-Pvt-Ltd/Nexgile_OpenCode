@@ -40,6 +40,8 @@ export interface TalkWorld {
   shared?: boolean
 }
 
+/** What the agent of these tests only reads. */
+const READS: ReadonlySet<string> = new Set(['get-invoice', 'find-rules'])
 const NOTHING: Evidence = { steps: {}, agents: [], tools: [], models: new Set() }
 
 class TalkRoom implements Room {
@@ -90,12 +92,13 @@ class TalkRoom implements Room {
     const { does } = this.now!
     this.done.push(...(does.acts ?? []))
     this.changesAlone ||= does.changesAlone ?? false
-    this.talk.push({ by: 'agent', text: does.problem ? '' : says, tools: (does.acts ?? []).map((title) => ({ title, kind: 'action', state: 'done' })), sources: [], problem: does.problem ?? null })
+    this.talk.push({ by: 'agent', text: does.problem ? '' : says, tools: (does.acts ?? []).map((title) => (READS.has(title) ? { title, kind: 'read', state: 'read' } : { title, kind: 'action', state: 'done' })), sources: [], problem: does.problem ?? null })
     this.now = null
   }
 
   said = async (): Promise<SaidInTalk[]> => this.talk
-  look = async (): Promise<Look> => (this.now?.ask ? { kind: 'waiting', asks: [this.now.ask], next: new Date(this.clock.now().getTime() + 3_600_000), waitsFor: 'an answer' } : { kind: 'over' })
+  bring = () => Promise.reject(new Error('No step waits for an event here.'))
+  look = async (): Promise<Look> => (this.now?.ask ? { kind: 'waiting', asks: [this.now.ask], waits: [], next: new Date(this.clock.now().getTime() + 3_600_000), waitsFor: 'an answer' } : { kind: 'over' })
   question = async (): Promise<AskedForm> => ({ title: 'A question', text: '', options: {}, isOutside: false, ...this.now!.does.form! })
 
   async answer(_: OpenAsk, { answer, value }: { answer: 'yes' | 'no' | null; value: JsonObject | null }): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }> {
@@ -114,7 +117,7 @@ class TalkRoom implements Room {
     const last = this.talk.at(-1)
     return {
       state: 'done', end: null, output: last?.text ?? null, shown: { input: {}, output: last?.text ?? null }, problem: null, failedSteps: [], failedAgents: [], unasked: this.changesAlone ? [{ connection: 'ledgerly', change: { kind: 'added', place: 'refunds', record: 'ref-1', before: null, after: {} } }] : [], costUsd: '0',
-      attempts: this.done.map((action, index) => ({ attemptId: `a${index}`, step: 'ask', action, input: {}, state: 'done' as const, changes: [] })),
+      attempts: this.done.filter((name) => !READS.has(name)).map((action, index) => ({ attemptId: `a${index}`, step: 'ask', action, input: {}, state: 'done' as const, changes: [] })),
     }
   }
   kept = async () => ({ asked: [], others: [] })

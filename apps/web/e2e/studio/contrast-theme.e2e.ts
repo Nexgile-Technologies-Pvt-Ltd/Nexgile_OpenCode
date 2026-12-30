@@ -3,11 +3,13 @@
  * backgrounds and shadows, and with them what the app says by a tint or a ring. `packages/ui/src/styles/forced-colors.css` says it another way.
  */
 import type { Page } from '@playwright/test'
+import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { colleagueSaves } from './support/code.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
-import { leaveStudio, openStudio } from './support/studio.ts'
+import { judgesPath, makeJudge } from './support/judges.ts'
+import { leaveStudio, openStudio, setGaps } from './support/studio.ts'
 import { approvers, ROWS, tablesPath } from './support/tables.ts'
 
 test.beforeEach(async ({ page, org, browserName }) => {
@@ -199,4 +201,33 @@ test('with a contrast theme a switch shows its thumb on both sides, and a choice
   expect(before!.area).toBe(1)
   await page.locator('[data-usage-period="previous"]').check()
   await expect.poll(async () => (await areas()).map(({ area }) => area >= least.mark)).toEqual([false, true])
+})
+
+/** The new parts of Studio, each with pages of its own. */
+const PARTS = ['org', 'lib', 'saf', 'qua', 'opn'] as const
+
+test('with a contrast theme no page of Studio loses a mark, what is chosen, a word or where the focus is', async ({ page, org }) => {
+  test.slow()
+  for (const part of PARTS) await setGaps(page.request, org, part, true)
+  try {
+    await makeJudge(page.request, org)
+    const project = await makeProject(page.request, org, 'Refunds', [...example('refund'), approvers(ROWS)])
+    const studio = `/o/${org.slug}/studio`
+    const at = (rest: string) => `${projectPath(org, project)}${rest}`
+    const pages = [
+      studio, `${studio}/store`, `${studio}/store/ready/help-answers`, `${studio}/agents`, `${studio}/skills`, `${studio}/skills/new`, `${studio}/decision-tables`, `${studio}/texts/new`, `${studio}/runtimes`,
+      `${studio}/content-rules`, `${studio}/content-rules?set=eu-ai-act`, `${studio}/programs`, `${studio}/access`, `${studio}/units`,
+      at('?workflow=refund&step=book'), at('?workflow=refund&show=list'), at('/tests'), at('/tests?page=new'), judgesPath(org, project), at('/try'), at('/releases'), at('/documents'), at('/assistant'), at('/members'), at('/git'),
+    ]
+    const lost: string[] = []
+    for (const path of pages) {
+      await page.goto(path)
+      await expect(page.locator('main h1').first()).toBeVisible()
+      await expect(page.locator('main [aria-busy="true"], main .animate-pulse')).toHaveCount(0)
+      lost.push(...(await lostInHighContrast(page, { stops: 12 })).map((one) => `${path}: ${one}`))
+    }
+    expect(lost).toEqual([])
+  } finally {
+    for (const part of PARTS) await setGaps(page.request, org, part, false)
+  }
 })

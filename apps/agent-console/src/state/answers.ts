@@ -9,6 +9,8 @@ export interface Known<T> {
   data: T | undefined
   /** When `data` came, in the time of the browser. */
   at: number | null
+  /** When the Runtime last answered this question, also with a no. */
+  heardAt: number | null
   /** The Runtime said no to the last question. `data` is gone then: perhaps the person may not see it any more. Only a session that is over leaves it. It stays the first one as long as the no is the same. */
   error: ApiError | null
   isLoading: boolean
@@ -21,12 +23,16 @@ interface Entry extends Known<unknown> {
   question: number
   /** Questions that have no answer yet. */
   open: number
+  /** Ends when the last question has its answer, or none comes. */
+  last: Promise<void>
   shown: Known<unknown>
 }
 
 /** Pages that nobody looks at any more are forgotten, the oldest first. */
 const KEPT = 100
-const NOTHING: Known<unknown> = { data: undefined, at: null, error: null, isLoading: true, isLost: false }
+/** What a page asks so soon after something was changed here is what became of that. */
+const AFTER_MS = 1000
+const NOTHING: Known<unknown> = { data: undefined, at: null, heardAt: null, error: null, isLoading: true, isLost: false }
 
 export class Answers {
   private readonly entries = new Map<string, Entry>()
@@ -37,6 +43,8 @@ export class Answers {
     private readonly now: () => number = Date.now,
     /** Nobody asks to sign in again here, so a page hears that its session is over, and keeps its data for the time after the next one. */
     private readonly saysItIsOver = false,
+    /** Answers with what says that the page shows it now (`Voice.hold`). */
+    private readonly comes: () => () => void = () => () => {},
   ) {}
 
   static key(id: RouteId, input: unknown): string {
@@ -69,19 +77,30 @@ export class Answers {
     return (this.entries.get(key)?.open ?? 0) > 0
   }
 
-  /** Asks the Runtime. Of two answers, that to the later question counts. `timeoutMs`: for an answer that takes longer than others. */
-  async ask<Id extends RouteId>(id: Id, input: CallInput<Id> | undefined, timeoutMs?: number): Promise<void> {
+  /**
+   * Asks the Runtime. Of two answers, that to the later question counts, and whoever asked the earlier one waits for it too: otherwise a page would go on with what it
+   * showed before, such as a button that was pressed already. `timeoutMs`: for an answer that takes longer than others.
+   */
+  ask<Id extends RouteId>(id: Id, input: CallInput<Id> | undefined, timeoutMs?: number): Promise<void> {
     const entry = this.entry(Answers.key(id, input))
+    // The page asks what holds after a press, and draws it anew: the keyboard may go to another place then, and what is read out before that is cut off
+    const isThere = timeoutMs === undefined && this.now() - this.changedAt <= AFTER_MS ? this.comes() : null
+    entry.last = this.askOnce(entry, id, input, timeoutMs).finally(() => isThere?.())
+    return entry.last
+  }
+
+  private async askOnce<Id extends RouteId>(entry: Entry, id: Id, input: CallInput<Id> | undefined, timeoutMs?: number): Promise<void> {
     const question = ++entry.question
     entry.open++
     if (!entry.isLoading) this.show(entry, { isLoading: true })
     try {
       const data = await (this.client as (id: RouteId, input: unknown, options: CallOptions) => Promise<Answer<Id>>)(id, input, timeoutMs === undefined ? {} : { timeoutMs })
-      if (question === entry.question) this.show(entry, { data, at: this.now(), error: null, isLoading: false, isLost: false })
+      if (question !== entry.question) return entry.last
+      this.heard(entry, data, null)
     } catch (err) {
-      if (question !== entry.question) return
+      if (question !== entry.question) return entry.last
       // A session that ended says nothing about the data: the page stays behind the question to sign in again
-      if (err instanceof ApiError && err.status !== 401) this.show(entry, { data: undefined, at: null, error: newsIn(entry.error, err), isLoading: false, isLost: false })
+      if (err instanceof ApiError && err.status !== 401) this.heard(entry, undefined, newsIn(entry.error, err))
       else this.show(entry, { isLoading: false, isLost: !(err instanceof ApiError), ...(err instanceof ApiError && this.saysItIsOver && { error: newsIn(entry.error, err) }) })
     } finally {
       entry.open--
@@ -95,14 +114,20 @@ export class Answers {
       if (this.entries.size < KEPT) break
       if (listeners.size === 0) this.entries.delete(old)
     }
-    entry = { ...NOTHING, listeners: new Set(), question: 0, open: 0, shown: NOTHING }
+    entry = { ...NOTHING, listeners: new Set(), question: 0, open: 0, last: Promise.resolve(), shown: NOTHING }
     this.entries.set(key, entry)
     return entry
   }
 
+  /** The Runtime has answered: what was asked for, or no. */
+  private heard(entry: Entry, data: unknown, error: ApiError | null): void {
+    const heardAt = this.now()
+    this.show(entry, { data, at: error ? null : heardAt, heardAt, error, isLoading: false, isLost: false })
+  }
+
   private show(entry: Entry, change: Partial<Known<unknown>>): void {
     Object.assign(entry, change)
-    entry.shown = { data: entry.data, at: entry.at, error: entry.error, isLoading: entry.isLoading, isLost: entry.isLost }
+    entry.shown = { data: entry.data, at: entry.at, heardAt: entry.heardAt, error: entry.error, isLoading: entry.isLoading, isLost: entry.isLost }
     for (const listener of entry.listeners) listener()
   }
 }

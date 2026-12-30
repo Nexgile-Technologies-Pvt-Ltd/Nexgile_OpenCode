@@ -191,16 +191,16 @@ export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentF
   const isComing = state === 'sends' || state === 'broken'
   const part = size === 0 ? 0 : Math.min(1, sent / size)
   return (
-    <li data-file={key} data-state={state} className="flex items-start gap-2">
+    <li data-file={key} data-state={state} className="flex flex-wrap items-start gap-2">
       <Icon name={isRefused ? 'warning' : iconOf(type)} className={`mt-1 ${isRefused ? 'text-destructive' : ''}`} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-36">
         <p className="wrap-anywhere">
           <bdi className="font-semibold">{name}</bdi> <span className="text-label text-secondary">{[sizeOf(language, size), type && !isRefused && kindName(t, type)].filter(Boolean).join(' · ')}</span>
         </p>
         {isRefused && (
           <p className="text-label font-medium break-words text-destructive">
             {problemOfFile(texts, file, limits)}
-            {file.problem === 'other' && file.requestId && <span className="block font-normal break-all text-secondary">{t('shell.error.number', { number: file.requestId })}</span>}
+            {file.problem === 'other' && file.requestId && <span className="block font-normal wrap-anywhere text-secondary">{t('shell.error.number', { number: file.requestId })}</span>}
           </p>
         )}
         {isComing && (
@@ -210,7 +210,7 @@ export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentF
         )}
         {state === 'broken' && (
           <div className="flex flex-wrap items-center gap-2 text-label">
-            <p className="min-w-40 flex-1 break-words">{t('sending.broken')}</p>
+            <p className="min-w-40 flex-1 break-words">{t(file.isNoRoom ? 'sending.noRoom' : 'sending.broken')}</p>
             <Button aria-label={t('sending.again.of', { name })} onClick={onGoOn}>
               {t('sending.again')}
             </Button>
@@ -218,14 +218,17 @@ export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentF
         )}
         {file.hasPassword && !isRefused && <p className="text-label break-words text-secondary">{t(file.type !== null && isArchive({ type: file.type }) ? 'files.password.inside' : 'files.password')}</p>}
       </div>
-      {state === 'ready' ? (
-        <p className={`mt-0.5 shrink-0 rounded-full px-2.5 py-0.5 text-label font-medium ${file.lookedBy === null ? 'bg-sunken' : 'bg-success-tint'}`}>{t(file.lookedBy === null ? 'files.state.here' : 'files.state.clean')}</p>
-      ) : (
-        !isRefused && <p className="mt-0.5 shrink-0 text-label text-secondary tabular-nums">{isComing ? new Intl.NumberFormat(language, { style: 'percent' }).format(Math.floor(part * 100) / 100) : t(state === 'looks' ? 'files.state.looks' : 'files.state.waits')}</p>
-      )}
-      <Button aria-label={t('starts.form.takeOut.of', { title: name })} title={t('starts.form.takeOut')} disabled={isOff} className="shrink-0 border-transparent bg-transparent px-2" onClick={onRemove}>
-        <Icon name="cross" />
-      </Button>
+      {/* on a narrow phone they stand below the name, and not where its letters would have to be */}
+      <div className="ms-auto flex shrink-0 items-start gap-2">
+        {state === 'ready' ? (
+          <p className={`mt-0.5 shrink-0 rounded-full px-2.5 py-0.5 text-label font-medium ${file.lookedBy === null ? 'bg-sunken' : 'bg-success-tint'}`}>{t(file.lookedBy === null ? 'files.state.here' : 'files.state.clean')}</p>
+        ) : (
+          !isRefused && <p className="mt-0.5 shrink-0 text-label text-secondary tabular-nums">{isComing ? new Intl.NumberFormat(language, { style: 'percent' }).format(Math.floor(part * 100) / 100) : t(state === 'looks' ? 'files.state.looks' : 'files.state.waits')}</p>
+        )}
+        <Button aria-label={t('starts.form.takeOut.of', { title: name })} title={t('starts.form.takeOut')} disabled={isOff} className="shrink-0 border-transparent bg-transparent px-2" onClick={onRemove}>
+          <Icon name="cross" />
+        </Button>
+      </div>
     </li>
   )
 }

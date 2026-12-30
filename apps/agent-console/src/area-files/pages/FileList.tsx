@@ -14,12 +14,14 @@ import { Pill } from '../../ui/Pill.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dateIn, momentIn } from '../../ui/time.ts'
-import { visible } from '../../ui/outside.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { addressText, ageIn, isLooking, type ListedFile, type Looked, nameOfFile, type Space, whoText } from '../look.ts'
-import { ChosenFiles } from './ChosenFiles.tsx'
+import { addressText, ageIn, isLooking, type ListedFile, type Looked, nameOfFile, placeText, type Space, whoText } from '../look.ts'
+import { ChosenFiles, type OnChosen } from './ChosenFiles.tsx'
 import { Look } from './Look.tsx'
 import { roomText } from './Room.tsx'
+
+/** The Runtime counts no more cases with the same file (`files.list`). */
+const MOST_COUNTED = 100
 
 interface FileListProps {
   area: AreaOfMe
@@ -43,12 +45,14 @@ export function FileList({ area, looked, before, known, space, refresh, beside }
   const lookKey = addressText(looked)
   /** What is ticked, also on the other pages of the list. Another look begins anew: nobody deletes what they do not see any more. */
   const [ticked, setTicked] = useState<{ of: string; files: ReadonlyMap<string, ListedFile> }>({ of: lookKey, files: new Map() })
-  const chosen = ticked.of === lookKey ? ticked.files : new Map<string, ListedFile>()
+  const ofThisLook = ({ of, files }: typeof ticked): ReadonlyMap<string, ListedFile> => (of === lookKey ? files : new Map<string, ListedFile>())
+  const chosen = ofThisLook(ticked)
+  const onChosen: OnChosen = (next) => setTicked((before) => ({ of: lookKey, files: next(ofThisLook(before)) }))
   // the numbers stay while the next ones are on their way
   const last = useRef<Space | null>(null)
   if (space.data) last.current = space.data
   const found = isLooking(looked) ? space.data?.found : null
-  const nothing = isLooking(looked) ? t('areaFiles.nothing') : before !== '' ? t('areaFiles.noMore') : t('areaFiles.empty')
+  const nothing = before !== '' ? t('areaFiles.noMore') : t(isLooking(looked) ? 'areaFiles.nothing' : 'areaFiles.empty')
   useHeard(() => (data === undefined ? null : data.files.length === 0 ? nothing : t(`shell.list.${before === '' ? 'shows' : 'goesOn'}${data.next === null ? '' : '.more'}`, { count: data.files.length })), { when: lookKey + before })
   return (
     <>
@@ -69,7 +73,7 @@ export function FileList({ area, looked, before, known, space, refresh, beside }
                 )}
               </Notice>
             )}
-            {data && data.files.length > 0 && <Files area={area.id} files={data.files} timeZone={data.timeZone} chosen={chosen} onChosen={(files) => setTicked({ of: lookKey, files })} />}
+            {data && data.files.length > 0 && <Files area={area.id} files={data.files} timeZone={data.timeZone} chosen={chosen} onChosen={onChosen} />}
             {data && (
               <ListPages
                 label={t('areaFiles.pages')}
@@ -84,7 +88,7 @@ export function FileList({ area, looked, before, known, space, refresh, beside }
           area={area}
           chosen={chosen}
           listed={data?.files ?? []}
-          onChosen={(files) => setTicked({ of: lookKey, files })}
+          onChosen={onChosen}
           refresh={refresh}
         />
         <div className="min-w-0 flex-1 basis-80">{beside}</div>
@@ -98,7 +102,7 @@ interface FilesProps {
   files: readonly ListedFile[]
   timeZone: string
   chosen: ReadonlyMap<string, ListedFile>
-  onChosen(files: ReadonlyMap<string, ListedFile>): void
+  onChosen: OnChosen
 }
 
 function Files({ area, files, timeZone, chosen, onChosen }: FilesProps) {
@@ -107,14 +111,15 @@ function Files({ area, files, timeZone, chosen, onChosen }: FilesProps) {
   const now = useNow()
   // one that is being deleted cannot be ticked any more
   const there = files.filter(({ kept }) => kept.why !== 'deleting')
-  const tick = (some: readonly ListedFile[], isOn: boolean): void => {
-    const next = new Map(chosen)
-    for (const file of some) isOn ? next.set(file.id, file) : next.delete(file.id)
-    onChosen(next)
-  }
+  const tick = (some: readonly ListedFile[], isOn: boolean): void =>
+    onChosen((before) => {
+      const next = new Map(before)
+      for (const file of some) isOn ? next.set(file.id, file) : next.delete(file.id)
+      return next
+    })
   return (
     <Table
-      look="box"
+      look="many"
       label={t('areaFiles.title')}
       columns={[
         {
@@ -187,22 +192,24 @@ function NameOf({ area, file }: { area: string; file: ListedFile }) {
         {personal.length > 0 && <Pill tone="bad">{t('areaFiles.personal')}</Pill>}
       </span>
       {kinds !== '' && <span className="block text-secondary">{kinds}</span>}
-      {sameElsewhere > 0 && <span className="block text-secondary">{t('areaFiles.same', { count: sameElsewhere })}</span>}
+      {sameElsewhere > 0 && <span className="block text-secondary">{t(sameElsewhere < MOST_COUNTED ? 'areaFiles.same' : 'areaFiles.sameMany', { count: sameElsewhere })}</span>}
     </>
   )
 }
 
-function CaseOf({ area, file: { case: ofCase, base } }: { area: string; file: ListedFile }) {
-  const { t } = useTexts()
+function CaseOf({ area, file }: { area: string; file: ListedFile }) {
+  const texts = useTexts()
+  const { t } = texts
+  const { case: ofCase, base } = file
+  const key = placeText(texts, file)
   if (base) {
     return (
       <Link to={areaPath(area, 'knowledge-bases', base.id)} className="underline underline-offset-2">
-        <bdi>{base.title === null ? base.id : visible(base.title)}</bdi>
+        <bdi>{key}</bdi>
       </Link>
     )
   }
-  if (ofCase === null) return <span className="text-secondary">{t('areaFiles.case.none')}</span>
-  const key = ofCase.key === null ? t('areaFiles.case.forgotten') : visible(ofCase.key)
+  if (ofCase === null) return <span className="text-secondary">{key}</span>
   return (
     <>
       {ofCase.run ? (

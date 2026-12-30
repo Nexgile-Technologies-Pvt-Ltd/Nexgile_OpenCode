@@ -71,6 +71,7 @@ export type OpenPointEventKind = (typeof OPEN_POINT_EVENTS)[number]
 
 export const OPEN_POINT_LIMITS = {
   titleChars: OPEN_POINT_TITLE_CHARS,
+  queryChars: 200,
   noteChars: 4000,
   decisionChars: 2000,
   /** What an assumption goes on with, how it can be checked, and what changes when it is wrong: each. */
@@ -219,7 +220,7 @@ export const CreateOpenPointBody = z
 export type CreateOpenPointBody = z.input<typeof CreateOpenPointBody>
 
 /** A question as two people would write it alike: its words without the case, the spaces and the mark at its end. An assumption for the same one is there already. */
-export const openQuestionKey = (title: string): string => title.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.?!:;…？！。；：]+$/u, '').trim()
+export const openQuestionKey = (title: string): string => title.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').replace(/(?<![\s.?!:;…？！。；：])[\s.?!:;…？！。；：]+$/u, '').trim()
 
 /** REG-4: keeps the questions of a chat with the agent that nobody answered as assumptions, each with the question as its title. */
 export const KeepQuestionsBody = z.strictObject({ chatId: Id })
@@ -425,6 +426,8 @@ export const OpenPoint = z.strictObject({
   sides: z.array(OpenPointSide).max(L.sidesMax),
   /** In a list: the numbers of other points about the same sentence of a source; absent without any. */
   alike: z.array(z.number().int().min(1)).max(ALIKE_POINTS_MAX).optional(),
+  /** QAL-2, in a list: those of `alike` that somebody has decided; absent without any. */
+  alikeDecided: z.array(z.number().int().min(1)).max(ALIKE_POINTS_MAX).optional(),
   links: z.array(OpenPointLink).max(L.links),
   source: z.enum(SUGGESTION_SOURCES),
   createdBy: Id.nullable(),
@@ -480,6 +483,8 @@ export const ListOpenPointsQuery = z.strictObject({
   /** Points that concern this spec, one of its documents or a place in one. */
   specId: Id.optional(),
   documentId: Id.optional(),
+  /** Points with all of these words in their title, note, rule, assumption, decision or its reason, in any order; or the point with this key or number (`OP-12`, `12`). */
+  q: z.string().trim().max(L.queryChars).optional(),
   /** What the agent proposed in this chat of the reader's own; another chat answers 404. */
   chatId: Id.optional(),
   limit: z.coerce.number().int().min(1).max(L.page).default(L.page),
@@ -491,7 +496,7 @@ export const OpenPointList = z.strictObject({
   /** Open ones: those with the next due date first, then those without one, the newest first; others: the newest first. */
   items: z.array(OpenPoint).max(L.page),
   nextCursor: z.string().min(1).max(200).nullable(),
-  /** How many the project has in each state (of the kind, the owner and the spec or document asked for). */
+  /** How many the project has in each state (of the kind, the owner, the spec or document and the words asked for). */
   counts: z.strictObject({
     proposed: z.number().int().min(0),
     open: z.number().int().min(0),

@@ -37,6 +37,7 @@ import { createRunnerServices, type RunnerServices } from '../../../modules/runn
 import { FakeRunnerProvider } from '../../../modules/runners/providers/fake.ts'
 import { configureTestAgent, testAgentWaitsIdle, type TestAgentEnv } from '../../../testing/agent-run.ts'
 import { testsJobEnv } from '../../../testing/routes.ts'
+import { agentDayCost } from '../../agent-jobs/limits.ts'
 import { connectRepository } from '../../store.ts'
 import { registerLostProgramJobs, SESSION_JOB, SESSION_WATCHDOG_JOB } from '../session.ts'
 import * as world from './lost-world.ts'
@@ -261,6 +262,7 @@ beforeAll(async () => {
   env = {
     db: w.t.db,
     config: { ...w.config.specsTestAgent },
+    orgDailyCostUsd: w.config.specsAgent.orgDailyCostUsd,
     now: () => w.clock.now,
     logger: w.deps.logger,
     flagEnabled: (key, ctx) => w.deps.flags.isEnabled(key, ctx),
@@ -538,6 +540,42 @@ describe('starting a session', () => {
     expect((await auditOf(at.programId)).filter((a) => a.action.endsWith('session_ended')).length).toBe(1)
     good(await start(other), 201)
     good(await call(P.editor, 'stopSession', other, {}))
+  })
+
+  test("what the organisation's agents may cost in a day: a session holds its amount, takes at most what is left, and does not start without room", async () => {
+    const { t, clock } = world.w
+    const today = () => t.db.withOrg(world.A, (tx) => agentDayCost(tx, world.A, clock.now))
+    const dayLimit = (usd: number | null) =>
+      t.db.withOrg(world.A, (tx) => tx.named('test.day_limit')`insert into org_agent_limits (org_id, specs_day_usd, updated_at) values (${world.A}, ${usd}, now()) on conflict (org_id) do update set specs_day_usd = excluded.specs_day_usd, version = org_agent_limits.version + 1`)
+    const most = Math.min(env.config.executionMaxCostUsd * 5, env.config.runMaxCostUsd)
+    const at = await here()
+    expect((await get(main.id, at.programId, P.editor)).mostUsd).toBe(most)
+    expect((await get(main.id, at.programId, P.viewer)).mostUsd).toBeUndefined()
+    const { spentUsd } = await today()
+    try {
+      await dayLimit(spentUsd + env.config.executionMaxCostUsd - 0.01)
+      const refused = await start(at)
+      expect([refused.status, refused.body.error.code, refused.body.error.details.limitKey, refused.body.error.details.raisable]).toEqual([402, 'quota_exceeded', 'specs.agent.daily_cost', true])
+      expect((await get(main.id, at.programId, P.editor)).session).toBeNull()
+
+      await dayLimit(spentUsd + 2.5)
+      play = { end: { kind: 'done', costUsd: 0.4 } }
+      const began = good(await start(at), 201)
+      expect(began.session!.maxCostUsd).toBe(2.5)
+      // in cents: 0.47 + 2.5 is not quite 2.97 for a program
+      expect(await today()).toEqual({ spentUsd: Math.round((spentUsd + 2.5) * 100) / 100, heldUsd: 2.5 })
+      // all of the day is held now: another project's session is told to come back
+      const other = await aProject('Orders')
+      const second = await start({ projectId: other.id, programId: (await aProgram(other.id, { testAddress: ADDRESS })).id })
+      expect([second.status, second.body.error.details.held]).toEqual([402, true])
+      for (const e of await runQueued()) if (e) throw e
+      await settle()
+      expect(requests.at(-1)!.maxCostUsd).toBe(2.5)
+      const after = await today()
+      expect([Math.round((after.spentUsd - spentUsd) * 100) / 100, after.heldUsd]).toEqual([0.4, 0])
+    } finally {
+      await dayLimit(null)
+    }
   })
 
   test('both switches have to be on', async () => {

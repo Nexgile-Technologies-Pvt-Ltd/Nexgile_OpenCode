@@ -127,12 +127,15 @@ export async function withAlike(tx: OrgTx, projectId: string, points: readonly O
   const mine = points.flatMap((p) => readable(p, rows.get(p.id) ?? []).map((side) => (pointOf.set(side.id, p.id), side)))
   const like = await sidesLike(tx, projectId, mine)
   if (like.every((l) => pointOf.get(l.mine) === l.pointId)) return [...points]
-  const known = await tx.named('specs.open_points.alike_numbers')<{ id: string; number: number }>`
-    select id, number from open_points where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set(like.map((l) => l.pointId))])}::uuid[]) and state <> 'dismissed'`
+  const known = await tx.named('specs.open_points.alike_numbers')<{ id: string; number: number; isDecided: boolean }>`
+    select id, number, state = 'decided' as "isDecided" from open_points where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set(like.map((l) => l.pointId))])}::uuid[]) and state <> 'dismissed'`
   const numberOf = new Map(known.map((k) => [k.id, k.number]))
+  const decided = new Set(known.flatMap((k) => (k.isDecided ? [k.number] : [])))
   const of = Map.groupBy(like, (l) => pointOf.get(l.mine)!)
   return points.map((p) => {
     const numbers = [...new Set((of.get(p.id) ?? []).flatMap((l) => (l.pointId === p.id ? [] : [numberOf.get(l.pointId) ?? []].flat())))].toSorted((a, b) => a - b)
-    return numbers.length === 0 ? p : { ...p, alike: numbers.slice(0, ALIKE_POINTS_MAX) }
+    if (numbers.length === 0) return p
+    const alikeDecided = numbers.filter((n) => decided.has(n)).slice(0, ALIKE_POINTS_MAX)
+    return { ...p, alike: numbers.slice(0, ALIKE_POINTS_MAX), ...(alikeDecided.length > 0 ? { alikeDecided } : {}) }
   })
 }

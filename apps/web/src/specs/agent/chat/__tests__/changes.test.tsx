@@ -9,10 +9,10 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { AgentChatChangedDocument, AgentChatChanges, AgentChatMessage, DecideAgentChatChangesResult } from '@nexgile/platform-client'
-import { en, render, textOf } from '../../../__tests__/fixtures'
-import { AgentChangesView, type AgentChangesViewProps, type Confirming } from '../AgentChangesBox'
+import { en, render } from '../../../__tests__/fixtures'
+import type { Confirming } from '../DecideDialog'
 import { AskAgentView, lastAnswerKey } from '../AskAgentPanel'
-import { askedUntil, CHANGES_EVENT_TYPES, changedDocumentHref, chatGone, createChangesStore, decidable, decisionScope, documentLabel, hidesBox, outcomeOf, type ChangesClient, type ChangesState } from '../changes'
+import { askedUntil, CHANGES_EVENT_TYPES, changedDocumentHref, chatGone, createChangesStore, decidable, decisionScope, documentLabel, hidesBox, outcomeOf, type ChangesClient } from '../changes'
 
 const ORG = '01a2273d-97a2-7000-9e62-0000000000a0'
 const CHAT = '01a2273d-97a2-7000-9e62-0000000000a1'
@@ -22,8 +22,6 @@ const PRODUCT = '01a2273d-97a2-7000-9e62-0000000000d3'
 const S1 = '01a2273d-97a2-7000-9e62-0000000000e1'
 const S2 = '01a2273d-97a2-7000-9e62-0000000000e2'
 const S3 = '01a2273d-97a2-7000-9e62-0000000000e3'
-const S4 = '01a2273d-97a2-7000-9e62-0000000000e4'
-const S5 = '01a2273d-97a2-7000-9e62-0000000000e5'
 const AT = '2026-12-19T10:00:00.000Z'
 const place = { orgSlug: 'acme', projectKey: 'AGT' }
 
@@ -273,79 +271,7 @@ describe('the store', () => {
   })
 })
 
-describe('the box as drawn', () => {
-  const state = (over: Partial<ChangesState> = {}): ChangesState => ({ changes: three(), problem: null, deciding: null, outcome: null, ...over })
-  const view = (over: Partial<AgentChangesViewProps> = {}) =>
-    render(createElement(AgentChangesView, { state: state(), chatId: CHAT, place, confirming: null, onAsk: () => {}, onRetry: () => {}, onCloseConfirm: () => {}, onConfirm: async () => {}, ...over }))
-
-  test('the three documents with their counts, links to the document filtered to the chat, and the buttons', () => {
-    const html = view()
-    const text = textOf(html)
-    expect(text).toContain(en('specs.agent.chat.changes.title'))
-    expect(text).toContain("This chat's agent suggested or commented in 3 documents.")
-    // the document first, its spec under it; the link's name is both
-    expect(text).toContain('Requirements Sign-in 2 pending · 1 accepted · 0 rejected · 1 comment')
-    expect(text).toContain('Design Sign-in 3 pending · 0 accepted · 1 rejected · 1 outdated')
-    expect(html).toContain('title="Sign-in › Design" data-agent-changes-link=""')
-    expect(text).toContain('Product overview 🚀 (概要) 1 pending · 0 accepted · 0 rejected')
-    expect(html).toContain(`href="/o/acme/specs/AGT/s/sign-in/design?chat=${CHAT}"`)
-    expect(html).toContain(`href="/o/acme/specs/AGT/product/product.md?chat=${CHAT}"`)
-    expect(html).toContain('data-agent-changes-accept-all=""')
-    expect(html).toContain('data-agent-changes-reject-all=""')
-    expect(html).toContain(`data-agent-changes-accept="${DES}"`)
-    expect(html).toContain('aria-label="Accept the 3 pending suggestions in Sign-in › Design"')
-    expect(html).toContain('aria-label="Reject the pending suggestion in Product overview 🚀 (概要)"')
-    expect(html).toContain('aria-live="polite"')
-  })
-
-  test('an approved document has its chip and no buttons; a role that may not decide gets the sentence and no buttons', () => {
-    const locked = view({ state: state({ changes: { ...three(), documents: [doc({ locked: true })] } }) })
-    expect(textOf(locked)).toContain(en('specs.agent.chat.changes.approved'))
-    expect(locked).not.toContain('data-agent-changes-accept=')
-    expect(locked).not.toContain('data-agent-changes-accept-all')
-    const commenter = view({ state: state({ changes: three(false) }) })
-    expect(textOf(commenter)).toContain(en('specs.agent.chat.changes.cannotDecide'))
-    expect(commenter).not.toMatch(/data-agent-changes-(accept|reject)/)
-  })
-
-  test('a chat or documents gone while a decision ran: the box keeps what the decision said', () => {
-    const gone = view({ state: state({ changes: null, outcome: { decision: 'accept', summary: { key: 'specs.agent.chat.changes.outcome.chatGone', values: {} }, lines: [] } }) })
-    expect(textOf(gone)).toBe(`${en('specs.agent.chat.changes.title')} ${en('specs.agent.chat.changes.outcome.chatGone')}`)
-    expect(gone).not.toMatch(/data-agent-changes-(accept|reject|list)/)
-  })
-
-  test('nothing before the chat changed something; a failed first read says so with Retry', () => {
-    expect(view({ state: state({ changes: null }) })).toBe('')
-    expect(view({ state: state({ changes: { ...three(), documents: [] } }) })).toBe('')
-    const failed = view({ state: state({ changes: null, problem: 'specs.agent.chat.changes.loadFailed' }) })
-    expect(textOf(failed)).toContain(`${en('specs.agent.chat.changes.loadFailed')} ${en('specs.agent.chat.changes.retry')}`)
-  })
-
-  test('while a decision runs the buttons are off and Accept all says so; the outcome names numbers and documents', () => {
-    const busy = view({ state: state({ deciding: { decision: 'accept', documentId: null } }) })
-    expect(busy).toMatch(/<button[^>]*disabled=""[^>]*data-agent-changes-accept-all=""/)
-    expect(textOf(busy)).toContain(en('specs.agent.chat.changes.accepting'))
-    expect(busy).toMatch(/<button[^>]*disabled=""[^>]*data-agent-changes-accept="/)
-    const done = view({
-      state: state({
-        outcome: outcomeOf(
-          decided({
-            documents: [
-              { documentId: REQ, outcome: 'decided', code: null, decided: [S1], skipped: [{ id: S2, reason: 'changed_after_proposal' }] },
-              { documentId: DES, outcome: 'decided', code: null, decided: [S1, S2, S3], skipped: [{ id: S4, reason: 'same_text' }, { id: S5, reason: 'same_text' }] },
-            ],
-          }),
-          three().documents,
-        ),
-      }),
-    })
-    expect(textOf(done)).toContain('Accepted 4 suggestions in 2 documents.')
-    expect(textOf(done)).toContain('1 suggestion in Sign-in › Requirements was changed after the agent proposed it and is still pending.')
-    expect(textOf(done)).toContain('2 suggestions in Sign-in › Design write different words for the same text and are still pending.')
-    const single = view({ state: state({ outcome: outcomeOf(decided({ decision: 'reject', documents: [{ documentId: DES, outcome: 'decided', code: null, decided: [S1], skipped: [] }] }), three().documents) }) })
-    expect(textOf(single)).toContain('Rejected 1 suggestion in 1 document.')
-  })
-
+describe('the question before a decision', () => {
   test('the confirmation names the suggestions and the documents (all, or the one with its name)', () => {
     const all: Confirming = { decision: 'accept', documentId: null, documents: 3, suggestions: 6, title: null, until: '2026-12-29T07:00:00.000Z' }
     const one: Confirming = { decision: 'reject', documentId: DES, documents: 1, suggestions: 3, title: 'Sign-in › Design', until: '2026-12-29T07:00:00.000Z' }

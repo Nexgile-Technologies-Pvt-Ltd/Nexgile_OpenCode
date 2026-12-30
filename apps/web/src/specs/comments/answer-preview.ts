@@ -7,14 +7,7 @@ import { Decoration } from '@tiptap/pm/view'
 import type { CommentOffer } from '@nexgile/platform-client'
 import { shownText } from '../editor/shown-text'
 import type { Translate } from './model'
-
-/** Markdown as it reads in the text: without the marks of bold, italic, code, links and headings. */
-export const plainMarkdown = (text: string): string =>
-  text
-    .replace(/(\*\*|__|`)(.+?)\1/g, '$2')
-    .replace(/(?<![\w*_])([*_])(?=\S)([^*_\n]+?)(?<=\S)\1(?![\w*_])/g, '$2')
-    .replace(/\[([^\]\n]+)\]\([^()\s]+\)/g, '$1')
-    .replace(/^#{1,6}\s+/gm, '')
+import { plainMarkdown } from './plain-markdown'
 
 /** The paragraph, criterion or cell that `position` is in; the position itself where there is none. */
 function endOfBlock(doc: ProseMirrorNode, position: number): number {

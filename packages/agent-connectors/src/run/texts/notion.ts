@@ -15,7 +15,7 @@ const ENTITIES: Readonly<Record<string, string>> = { lt: '<', gt: '>', amp: '&',
 const ENTITY = /^&(lt|gt|amp|quot|apos|nbsp|#\d{1,6});/
 const plainEntities = (text: string): string => text.replace(/&(lt|gt|amp|quot|apos|nbsp|#\d{1,6});/g, (_, name: string) => ENTITIES[name] ?? signOf(name))
 const signOf = (name: string): string => { const code = Number(name.slice(1)); return code > 0 && code < 0x110000 && !(code >= 0xd800 && code < 0xe000) ? String.fromCodePoint(code) : '' }
-const attributesOf = (text: string): Attributes => Object.fromEntries([...text.matchAll(/([a-z][a-z-]*)="([^"]*)"/g)].map(([, name, value]) => [name, plainEntities(value!)]))
+const attributesOf = (text: string): Attributes => Object.fromEntries([...text.matchAll(/(?<![a-z-])([a-z][a-z-]*)="([^"]*)"/g)].map(([, name, value]) => [name, plainEntities(value!)]))
 const TAG = /^<([a-z][a-z0-9_-]*)((?:\s+[a-z][a-z-]*="[^"]*")*)\s*(\/)?>/
 const IN_LINES: ReadonlySet<string> = new Set(['b', 'i', 's', 'u', 'code', 'span', 'mention', 'date', 'br', 'link-preview'])
 const LOOK_OF: Readonly<Record<string, Look>> = { b: { strong: true }, i: { em: true }, s: { struck: true }, u: { underlined: true } }
@@ -34,7 +34,7 @@ export function fileNameIn(address: string): string {
 }
 const letters = (inside: readonly Inline[]): string => plainOf(inside).replace(/\s+/g, ' ').trim()
 
-const LETTERS = '<code>[^]*?</code>|^(?:`{3,}|~{3,})[^\\n]*\\n(?:[^]*?\\n)??(?:`{3,}|~{3,})[ ]*$'
+const LETTERS = '<code>[^]*?</code>|^(?:`{3,}(?!`)|~{3,}(?!~))[^\\n]*\\n(?:[^]*?\\n)??(?:`{3,}|~{3,})[ ]*$'
 /** Where a tag that is open ends, with those of its own kind inside of it. Null: nowhere, so it is no tag. */
 function endOf(text: string, name: string, from: number): { at: number; after: number } | null {
   // "never inside code or mention labels, which are already literal"
@@ -55,6 +55,19 @@ function endOf(text: string, name: string, from: number): { at: number; after: n
   return null
 }
 
+/** Behind which sign each "[" ends, found in one look: a line of brackets that nobody closes would else be looked through again from each of them. */
+function closingsOf(text: string): Map<number, number> {
+  const [open, closings] = [[] as number[], new Map<number, number>()]
+  for (let at = 0; at < text.length; at++) {
+    if (text[at] === '\\') at++
+    // letters are written as they are, brackets too
+    else if (text.startsWith('<code>', at)) at = (endOf(text, 'code', at + 6)?.after ?? at + 1) - 1
+    else if (text[at] === '[') open.push(at)
+    else if (text[at] === ']' && open.length > 0) closings.set(open.pop()!, at)
+  }
+  return closings
+}
+
 // ── From Notion ───────────────────────────────────────────────────────────────
 
 /** Whom a text names, by their numbers. */
@@ -62,11 +75,14 @@ export const whoIn = (markdown: string): string[] => [...new Set([...markdown.ma
 
 class Reader {
   readonly there: NotionThere = new There<string>()
+  /** In how many lists this place lies. */
+  private depth = 0
   constructor(private readonly names: ReadonlyMap<string, string>) {}
 
   inline(text: string, look: Look = {}): Inline[] {
     const made: Inline[] = []
     let plain = ''
+    let closings: Map<number, number> | undefined
     const add = (...pieces: Inline[]) => {
       if (plain !== '') made.push({ kind: 'text', text: plain, ...look })
       plain = ''
@@ -98,7 +114,7 @@ class Reader {
         at += tag.length
         continue
       }
-      const link = sign === '[' ? this.link(rest, look) : null
+      const link = sign === '[' ? this.link(rest, (closings ??= closingsOf(text)).get(at), at, look) : null
       if (link) {
         add(...link.pieces)
         at += link.length
@@ -152,23 +168,16 @@ class Reader {
     }
     return { pieces: pieces(), length: end.after }
   }
-  private link(text: string, look: Look): { pieces: Inline[]; length: number } | null {
+  /** `closing` is counted from where the text `from` which this is the rest began. */
+  private link(text: string, closing: number | undefined, from: number, look: Look): { pieces: Inline[]; length: number } | null {
     const source = /^\[\^[^\]\n]+\](?!\()/.exec(text)
     if (source) return { pieces: [this.there.part(`source ${source[0].slice(2, -1)}`, source[0], true)], length: source[0].length }
-    let depth = 0
-    for (let at = 0; at < text.length; at++) {
-      if (text[at] === '\\') at++
-      // letters are written as they are, brackets too
-      else if (text.startsWith('<code>', at)) at = (endOf(text, 'code', at + 6)?.after ?? at + 1) - 1
-      else if (text[at] === '[') depth++
-      else if (text[at] === ']' && --depth === 0) {
-        const to = /^\((?:<([^>\n]*)>|((?:\\.|[^\s()\\]|\([^\s()]*\))*))\)/.exec(text.slice(at + 1))
-        if (!to) return null
-        const address = plainEntities(to[1] ?? to[2] ?? '').replace(/\\([()])/g, '$1')
-        return { pieces: this.inline(text.slice(1, at), isWebOrMail(address) ? { ...look, link: address } : look), length: at + 1 + to[0].length }
-      }
-    }
-    return null
+    if (closing === undefined) return null
+    const at = closing - from
+    const to = /^\((?:<([^<>\n]*)>|((?:\\.|[^\s()\\]|\([^\s()]*\))*))\)/.exec(text.slice(at + 1))
+    if (!to) return null
+    const address = plainEntities(to[1] ?? to[2] ?? '').replace(/\\([()])/g, '$1')
+    return { pieces: this.inline(text.slice(1, at), isWebOrMail(address) ? { ...look, link: address } : look), length: at + 1 + to[0].length }
   }
 
   blocks(text: string): Block[] {
@@ -200,12 +209,12 @@ class Reader {
         add(this.there.part(`formula ${inside}`, `$$\n${inside}\n$$`, false))
         continue
       }
-      const heading = /^(#{1,6})[ \t]+(.*)$/.exec(line)
+      const heading = /^(#{1,6})[ \t]+(?![ \t])(.*)$/.exec(line)
       if (heading) { add(headingOf(heading[1]!.length, this.inline(heading[2]!.trim()))); at++; continue }
       if (/^(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { add({ kind: 'line' }); at++; continue }
       const image = /^!\[((?:\\.|[^\]\\])*)\]\((.*)\)\s*$/.exec(line)
       if (image) { add(this.file('image', image[2]!, image[1]!, line.trim())); at++; continue }
-      if (line.startsWith('|') && /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[at + 1] ?? '')) {
+      if (line.startsWith('|') && /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$/.test(lines[at + 1] ?? '')) {
         const from = at
         while (at < lines.length && lines[at]!.startsWith('|')) at++
         const [head = [], , ...rows] = lines.slice(from, at).map((row) => cellsOf(row).map((cell) => this.inline(cell)))
@@ -218,7 +227,7 @@ class Reader {
         add({ kind: 'quote', blocks: this.blocks(lines.slice(from, at).map((one) => one.replace(/^> ?/, '')).join('\n')) })
         continue
       }
-      if (ITEM.test(line)) { const { lists, next } = this.lists(lines, at); add(...lists); at = next; continue }
+      if (this.depth < DEEPEST && ITEM.test(line)) { const { lists, next } = this.lists(lines, at); add(...lists); at = next; continue }
       const tag = TAG.exec(line)
       if (tag && !IN_LINES.has(tag[1]!)) {
         const rest = lines.slice(at).join('\n')
@@ -259,7 +268,9 @@ class Reader {
         at++
       }
       const [isNumbered, last] = [/\d/.test(mark), lists.at(-1)]
+      this.depth++
       const item: ListItem = { blocks: this.blocks(inside.join('\n')), done: box === undefined ? null : box !== ' ' }
+      this.depth--
       if (last && last.isNumbered === isNumbered) last.items.push(item)
       else lists.push({ kind: 'list', isNumbered, from: isNumbered ? Number.parseInt(mark, 10) : 1, items: [item] })
       const next = lines.slice(at).findIndex((one) => one.trim() !== '')
@@ -377,6 +388,8 @@ function put(made: Block[], block: Block): void {
   else made.push(block)
 }
 const headingOf = (level: number, inside: Inline[]): Block => ({ kind: 'heading', level: Math.min(6, Math.max(1, level || 1)) as 1, inside })
+/** Lists that lie so deep in each other are words: nobody writes them, and "- - - -" thousands of times would be as many. */
+const DEEPEST = 50
 const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(?:\[([ xX])\][ \t]+)?(.*)$/
 const widthOf = (line: string): number => /^[ \t]*/.exec(line)![0].replaceAll('\t', '  ').length
 /** What begins a block without an empty line before it. */

@@ -87,10 +87,10 @@ export async function enqueueRepositoriesRemoved(git: GitServices, tx: OrgTx, in
   )
 }
 
-/** Enqueues a sync of one installation (in `tx` when given). `key` makes the dedupe key unique per cause. */
-export async function enqueueSync(git: GitServices, orgId: string, installationId: string, trigger: SyncTrigger, key: string, tx?: Tx & { orgId?: string }): Promise<string> {
+/** Enqueues a sync of one installation (in `tx` when given; at `runAt`, else at once). `key` makes the dedupe key unique per cause. */
+export async function enqueueSync(git: GitServices, orgId: string, installationId: string, trigger: SyncTrigger, key: string, tx?: Tx & { orgId?: string }, runAt?: Date): Promise<string> {
   return git.queue.enqueue(
-    { kind: SYNC_JOB, orgId, payload: { installation_id: installationId, trigger }, dedupeKey: `${SYNC_JOB}:${installationId}:${trigger}:${key}` },
+    { kind: SYNC_JOB, orgId, payload: { installation_id: installationId, trigger }, dedupeKey: `${SYNC_JOB}:${installationId}:${trigger}:${key}`, ...(runAt ? { runAt } : {}) },
     tx,
   )
 }

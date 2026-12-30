@@ -101,7 +101,7 @@ const lose = async (names: string[]): Promise<void> => {
 
 test('a whole one: what is open, and nothing is missing', async () => {
   const found = await look(['test', 'old', 'older'])
-  expect(found).toMatchObject({ work: { runs: 2, waiting: 0, onTheirWay: 1, unknown: 1 }, notInEngine: [], objects: { lost: [], lostCount: 0 }, missingKeys: [], record: { runs: 3, events: 1, problems: [] } })
+  expect(found).toMatchObject({ work: { runs: 2, waiting: 0, onTheirWay: 1, unknown: 1 }, notInEngine: [], objects: { lost: [], lostCount: 0, files: [] }, missingKeys: [], record: { runs: 3, events: 1, problems: [] } })
   expect(isWhole(found)).toBe(true)
 })
 
@@ -113,7 +113,8 @@ test('every object that somebody deletes is named, and one with other bytes too'
   await lose(all)
   const found = await look()
   expect(found.objects.lost.toSorted()).toEqual(all)
-  expect(found.objects).toMatchObject({ lostCount: all.length, named: 13 })
+  // the one file in two parts is named once, as people know it. It is of no case yet
+  expect(found.objects).toMatchObject({ lostCount: all.length, named: 13, files: [{ name: 'a.txt', caseKey: null }] })
   // of many, only the first are named
   expect((await look(undefined, { most: 2 })).objects).toMatchObject({ lost: [expect.any(String), expect.any(String)], lostCount: all.length })
   expect(isWhole(found)).toBe(false)

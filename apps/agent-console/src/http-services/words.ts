@@ -9,13 +9,13 @@ export interface Words {
   label: TextKey | null
   hint: TextKey | null
   /** Where the words come with the description of a system, in the language of the person. They stand in the place of `label` and `hint`. */
-  said?: { label: string; hint: string | null }
+  said?: { label: string; example: string | null }
   /** What the label names, such as a site. */
   values?: Readonly<Record<string, string>>
 }
 /** The words themselves. `name`: how the settings call it, for whatever these words do not know. */
 export const labelIn = (t: Texts['t'], { label, said, values }: Words, name: string): string => said?.label ?? (label ? t(label, values) : visible(name))
-export const hintIn = (t: Texts['t'], { hint, said }: Words): string | undefined => (said ? said.hint ?? undefined : hint ? t(hint) : undefined)
+export const hintIn = (t: Texts['t'], { hint, said }: Words): string | undefined => (said ? (said.example === null ? undefined : t('connect.app.example', { example: said.example })) : hint ? t(hint) : undefined)
 export const NO_WORDS: Words = { label: null, hint: null }
 const words = (label: TextKey, hint: TextKey | null = null): Words => ({ label, hint })
 
@@ -194,6 +194,8 @@ export const WAYS_OF_APP: Readonly<Record<SignInWay, Words>> = {
 }
 /** An app of the system that is installed there, whose key the system has made. */
 export const INSTALLED: Words = words('connect.way.app.installed', 'connect.way.app.installed.more')
+/** A program whose key the system has made, and which works as a user who has agreed to that. */
+export const KEY_THERE: Words = words('connect.way.app.keyThere', 'connect.way.app.keyThere.more')
 /** The program is registered there, and gets its number there. */
 const CLIENT = /\.client_id$/
 const PLACES_OF_APP: Readonly<Record<string, Words>> = {

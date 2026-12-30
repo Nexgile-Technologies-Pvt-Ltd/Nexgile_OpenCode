@@ -8,6 +8,7 @@ import { StudioComparison, type StudioFileInput } from '@nexgile/platform-client
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { REFUND } from '../../ontology/__tests__/map-world.ts'
 import { closePackageReading } from '../../reading/index.ts'
+import { changedBy } from '../store.ts'
 import { HEAD, releasesWorld, textOf, type ReleasesWorld } from './releases-world.ts'
 
 setDefaultTimeout(120_000)
@@ -63,6 +64,26 @@ test('a note beside a change is a change: this person approves no release with i
   const release = await r.ask(id)
   const { report } = await r.get(id, release.id)
   expect(await r.refused(r.call(A.admin, 'POST', id, `/releases/${release.id}/approve`, { words: 'Fine.', report: report!.id }))).toMatchObject({ status: 403 })
+})
+
+test('3,000 versions, of which each tenth has only a note: their writers are found at once, also with the plan that PostgreSQL keeps for all projects', async () => {
+  const id = await r.m.project(named())
+  const at = r.m.c.orgA.id
+  await r.m.w.t.admin`
+    insert into studio_versions (org_id, project_id, version, made_by, created_by, file_count, size_bytes, changed_count) select ${at}, ${id}, n, 'person', ${A.editor.userId}, 1, 1, 1 from generate_series(2, 3000) n`
+  await r.m.w.t.admin`
+    insert into studio_files (org_id, project_id, path, from_version, to_version, content, sha256, size_bytes)
+    select ${at}, ${id}, case when n % 10 = 0 then 'notes/n-' || n else 'documents/d-' || n end || '.md', n, n + 10, 'x', ${'c'.repeat(64)}, 1 from generate_series(2, 2980) n`
+  const { found, ms } = await r.m.inA(async (tx) => {
+    // after some requests a connection takes one plan for every project, which knows nothing of how large this one is
+    await tx.named('test.one_plan')`select set_config('plan_cache_mode', 'force_generic_plan', true)`
+    const from = performance.now()
+    return { found: await changedBy(tx, id, 3_000), ms: performance.now() - from }
+  })
+  console.log(`who wrote 3,000 versions: ${Math.round(ms)} ms`)
+  // in the last one nothing changed at all
+  expect(found.map(({ version }) => version)).toEqual(Array.from({ length: 3_000 }, (_, n) => n + 1).filter((n) => n % 10 !== 0 || n === 3_000))
+  expect(ms).toBeLessThan(500)
 })
 
 test('the comparison says what was done with notes, beside the changes and not among them', async () => {

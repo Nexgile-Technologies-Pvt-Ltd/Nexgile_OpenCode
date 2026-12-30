@@ -48,7 +48,7 @@ const work = (s: Scene, who = P.owner, number = 1) => app.call(who, 'POST', path
 const count = async (s: Scene, table: 'work_items' | 'test_cases') => Number(((await w.t.admin.unsafe(`select count(*)::int as n from ${table} where project_id = '${s.projectId}'`)) as unknown as Array<{ n: number }>)[0]!.n)
 
 describe('the bug', () => {
-  test('has all of it: the question, both texts, file, line, commit, who decided and why, the criterion; for the author, with a test', async () => {
+  test('has all of it: the question, both texts, file, line, commit, that a person decided and why, the criterion; for the author, with a test', async () => {
     const s = await withBasket()
     const before = await one(s, 1, P.owner)
     expect(before.plan).toMatchObject({ assignee: { userId: P.editor.userId }, test: 'draft', item: null })
@@ -71,7 +71,11 @@ describe('the bug', () => {
       reason: 'Buyers were promised 90 days.',
     }
     expect(Object.entries(all).filter(([, words]) => !purpose.includes(words) || !brief!.includes(words))).toEqual([])
-    expect(purpose).toContain('decided that the code is wrong')
+    // who decided is the author of the item, and is not named in a text that stays when their account is deleted
+    expect(purpose).toContain('A person decided that the code is wrong.')
+    const [who] = await w.t.admin<{ name: string }[]>`select display_name as name from users where id = ${P.owner.userId}`
+    expect(who!.name).not.toBe('')
+    for (const text of [purpose, ...acceptance, (await testOf(d.test!.id)).description]) expect(text).not.toContain(who!.name)
     expect(purpose).toContain('pull request #214')
     expect(purpose).toContain(`/differences/1)`)
     expect(acceptance).toEqual(['The code does what 2.2 in the requirements of Baskets says: The shop SHALL keep a saved basket for 90 days.', `\`${s.file}\` and the documents come to the same: 90 days.`])
@@ -212,6 +216,25 @@ describe('one answer, one bug', () => {
     expect((await one(s, 1, P.owner)).plan).toMatchObject({ item: { key: first.item!.key } })
     const again = await codeWrong(s)
     expect([again.item!.key, (await itemOf(first.item!.key)).item.status, await count(s, 'work_items'), again.test === null]).toEqual([first.item!.key, 'backlog', 1, false])
+    // nobody had begun it: nobody is told anything
+    expect(await comments(first.item!.key)).toEqual([])
+  })
+
+  test('taken back, and since then a push moved the lines or the words changed: the page names the bug that comes back, it is that one, and it says what is right now', async () => {
+    const s = await withBasket()
+    const key = (await codeWrong(s)).item!.key
+    for (const days of ['80 days', '70 days', '75 days']) {
+      await reopen(s, P.owner)
+      expect((await itemOf(key)).item.status).toBe('canceled')
+      await write(s.requirements, REQUIREMENTS(days))
+      expect((await one(s, 1, P.owner)).plan).toMatchObject({ item: { key } })
+      expect((await codeWrong(s, { right: 1 })).item!.key).toBe(key)
+      const { item } = await itemOf(key)
+      expect([item.title, item.status, await count(s, 'work_items')]).toEqual([`The code says 60 days, not ${days}: How long is a basket kept?`, 'backlog', 1])
+      expect(item.description.purpose).toContain(days)
+      expect(item.description.acceptance.join()).toContain(days)
+    }
+    expect(await comments(key)).toEqual([])
   })
 
   test('taken back after somebody began: the bug stays as it is, with a word about it, and is taken up again', async () => {
@@ -225,6 +248,8 @@ describe('one answer, one bug', () => {
     // the other answer leaves it alone, too
     const same = await codeWrong(s)
     expect([same.item!.key, await count(s, 'work_items')]).toEqual([d.item!.key, 1])
+    // whoever waited for the new answer reads that it is there
+    expect((await comments(d.item!.key)).at(-1)!.body).toMatch(/^\[Difference 1\]\(\S+\) is decided again: a person says that the code is wrong\. What this item says still counts\.$/)
   })
 
   test('decided again after the words changed: the bug that somebody works on says the new ones; their own words stay', async () => {
@@ -235,11 +260,23 @@ describe('one answer, one bug', () => {
     await write(s.requirements, REQUIREMENTS('80 days'))
     await codeWrong(s, { right: 1 })
     expect((await itemOf(d.item!.key)).item).toMatchObject({ title: 'The code says 60 days, not 80 days: How long is a basket kept?', status: 'in_progress' })
+    expect((await comments(d.item!.key)).at(-1)!.body).toEndWith('This item says now what is right.')
+    // what an answer wrote there is nobody's own: the third one is said, too
+    await reopen(s, P.owner)
+    await write(s.requirements, REQUIREMENTS('90 days'))
+    await codeWrong(s, { right: 1 })
+    expect((await itemOf(d.item!.key)).item.title).toBe('The code says 60 days, not 90 days: How long is a basket kept?')
     await reopen(s, P.owner)
     await change(d.item!.key, { title: 'My own title' })
     await write(s.requirements, REQUIREMENTS('70 days'))
     await codeWrong(s, { right: 1 })
     expect((await itemOf(d.item!.key)).item.title).toBe('My own title')
+    // and what is right by the new answer stands beside it
+    const last = (await comments(d.item!.key)).at(-1)!.body
+    expect(last).toContain('is decided again')
+    expect(last).toContain('Somebody wrote into this item, so its words stay.')
+    expect(last).toMatch(/\*\*What is right\*\*[^]*70 days[^]*\*\*In the code\*\*/)
+    expect(await count(s, 'work_items')).toBe(1)
   })
 })
 

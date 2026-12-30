@@ -160,7 +160,7 @@ describe('a refused call', () => {
   test('says what to do in the words of the page', () => {
     expect(words('name_taken')).toBe('This project has an application with this name already.')
     expect(words('limit_reached')).toBe(`A project can have ${FEEDBACK_SENDER_LIMITS.perProject} applications. Remove one that you do not use.`)
-    expect(words('stale')).toContain('Somebody else changed this meanwhile.')
+    expect(words('stale')).toContain('This changed meanwhile.')
     expect(words('not_found')).toBe('This application was removed meanwhile.')
     expect(senderProblem(refused('not_found')).gone).toBe(true)
     // no answer at all: the sentence of every page

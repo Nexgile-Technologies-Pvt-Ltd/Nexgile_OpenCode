@@ -7,7 +7,12 @@
  * document whose sync state with this repository is at its path, else to the system design document exported there
  * (SPC-09), else to the product or steering document of its name (or the system design document `<x>` of an older
  * `design-<x>.md`); a new one whose front matter says `kind: system-design` becomes a system design document (its
- * `scope`, its path as the export path), any other a product or steering document. Each `.nexgile/skills/<name>/SKILL.md`
+ * `scope`, its path as the export path, titled by its first heading), any other a product or steering document. A system
+ * design document may have any path (SPC-09): one of the project is read wherever it is exported to; another `.md` file is
+ * looked at for that front matter in the folders below the steering folder and in what the person names (200 of them at
+ * most), and left out in silence when it has none. A file over 256 KB is `too_large`; a new one whose name or path a
+ * document deleted here in the last 30 days still holds is `name_reserved`, one that another document stands in the way
+ * of `name_taken`: applying them would fail there and stop the import. Each `.nexgile/skills/<name>/SKILL.md`
  * (SSK-1) goes to the skill whose sync state is at its path, else to the skill of that name, else becomes a new skill
  * named after its folder (titled by its first heading); the folder's other files are left alone, a folder name the
  * document name rule refuses is `invalid_name`, a file over 256 KB `too_large`, and a new skill whose name a skill
@@ -78,6 +83,7 @@ import {
   REPO_SYNC_LIMITS,
   SPEC_DOCUMENT_MAX_BYTES,
   PROJECT_DOC_NAME_PATTERN,
+  CreateDesignCategoryBody,
   type CreateSpecImportBody,
   type SpecImport,
   type SpecImportFile,
@@ -91,6 +97,7 @@ import { flowPhases, isPhaseApproved, parseWorkflowState, type SpecWorkflowState
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { FEATURES_ROOT, featureTitleOf } from '@nexgile/spec-model/features'
+import { KNOWLEDGE_EXPORT_ROOT } from '@nexgile/spec-model/knowledge-tree'
 import { designFrontMatterOf, MAX_PROJECT_DOC_BYTES, starterProjectDoc } from '@nexgile/spec-model/project-docs'
 import { rulesWithValues } from '@nexgile/spec-model/rule-values'
 import { MAX_SKILL_BYTES, SKILL_FILE, SKILLS_ROOT, skillTitleOf } from '@nexgile/spec-model/skills'
@@ -107,7 +114,8 @@ import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/ma
 import { writeDocumentVersion } from '../collab/versions.ts'
 import { textOfBytes } from '../contracts/repository.ts'
 import { createContract } from '../contracts/store.ts'
-import { categoryIdByName } from '../design-docs/categories.ts'
+import { categoryIdByName, createCategory } from '../design-docs/categories.ts'
+import { designExportPathProblem } from '../design-docs/export-path.ts'
 import { createProjectDoc, featureWithoutDesign, type CreateProjectDocInput } from '../project-docs.ts'
 import { countImportable, importConfirmations } from '../rule-confirmations.ts'
 import { createSpec, getProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
@@ -119,7 +127,7 @@ import { ASSET_LIMITS, assetAttachmentName, assetIdsIn, assetImageType, assetNam
 import type { GitHostClient, GitTreeEntry, RepoRef } from './git-host.ts'
 import { CONTRACTS_FOLDER, FEATURE_SOURCES_PATH, projectDocumentText, SPEC_FILE_KINDS, WORKFLOW_FILE, type SpecDocumentKind, type SpecType } from './layout.ts'
 import { conflictCount, planFile, resolveConflict, unresolved } from './plan.ts'
-import { CONTENTS_FILE, SIGNATURES_FILE, SOURCES_FILE } from './paths.ts'
+import { CONTENTS_FILE, folderOf, SIGNATURES_FILE, SOURCES_FILE } from './paths.ts'
 import { entriesOfKind, importSources, parseFeatureSources, parseSourcesFile, planSources, SOURCES_FILE_MAX_BYTES, type FeatureSources, type SourcesDocument, type SourcesFileEnv } from './sources-file.ts'
 import {
   connectedRepository,
@@ -127,6 +135,7 @@ import {
   importJson,
   importRunning,
   importsInLastHour,
+  designPathsOf,
   importTargets,
   lastReopens,
   insertImport,
@@ -142,6 +151,7 @@ import {
   type ImportRow,
   type ImportTargetDocument,
   type ImportTargetSpec,
+  type ReservedDocuments,
   type SyncState,
 } from './store.ts'
 
@@ -202,6 +212,11 @@ export interface ListedFile {
   entry: GitTreeEntry
 }
 
+export interface ListedDesign extends ListedFile {
+  /** A document of the project is exported here; without one, the file is a design only when its front matter says so. */
+  known: boolean
+}
+
 export interface Listing {
   /** Spec folders by slug: file name (`api/<name>` for an API contract, DSI-1) → entry. */
   specs: Map<string, Map<string, ListedFile>>
@@ -211,6 +226,8 @@ export interface Listing {
   skills: Map<string, ListedFile>
   /** Features by name (DOC-1.3): each `.nexgile/features/<name>.md`. */
   features: Map<string, ListedFile>
+  /** System design documents with a path of their own (SPC-09), by that path: what no other place of the layout has. */
+  designs: Map<string, ListedDesign>
   /** RUL-1: the features' `sources.json`. */
   featureSources: ListedFile | null
   /** DOC-7: the folders of the specification, `<specs root>/contents.json`. */
@@ -238,13 +255,18 @@ export const refusedFile = (path: string, reason: SpecImportRefusal, extra: Part
 const notAFile = (e: GitTreeEntry) => e.type !== 'blob' || e.mode === '120000'
 const blobShaOf = (e: GitTreeEntry) => (e.type === 'blob' && SHA.test(e.sha) ? e.sha : null)
 
+/** Files of no known place that are read to see whether they are system design documents. */
+const DESIGN_CANDIDATES_MAX = 200
+
 /**
  * The tree's spec and steering files (see the file comment), refused ones apart; `paths` keeps only those files and the
- * files under those folders. Pure. 422 `import_too_large` past 2,000 files, 200 specs or 50 MB.
+ * files under those folders. `own`: the paths that system design documents of the project are exported to. Pure.
+ * 422 `import_too_large` past 2,000 files, 200 specs or 50 MB.
  */
-export function listRepository(entries: readonly GitTreeEntry[], roots: { specsRoot: string; steeringRoot: string }, paths?: readonly string[]): Listing {
+export function listRepository(entries: readonly GitTreeEntry[], roots: { specsRoot: string; steeringRoot: string }, paths?: readonly string[], own: ReadonlySet<string> = new Set()): Listing {
   const wanted = (path: string) => !paths || paths.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`))
-  const out: Listing = { specs: new Map(), steering: new Map(), skills: new Map(), features: new Map(), featureSources: null, contents: null, assets: new Map(), refused: [] }
+  const out: Listing = { specs: new Map(), steering: new Map(), skills: new Map(), features: new Map(), designs: new Map(), featureSources: null, contents: null, assets: new Map(), refused: [] }
+  const candidates: ListedFile[] = []
   const badFolders = new Set<string>()
   let files = 0
   let bytes = 0
@@ -263,6 +285,12 @@ export function listRepository(entries: readonly GitTreeEntry[], roots: { specsR
   }
   for (const entry of [...entries].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
     if (entry.type === 'tree') continue
+    // a system design document of the project with a path of its own (SPC-09), wherever that is
+    if (own.has(entry.path) && folderOf(entry.path) !== roots.steeringRoot) {
+      const f = { path: entry.path, entry, known: true }
+      if (wanted(entry.path) && take(f)) out.designs.set(entry.path, f)
+      continue
+    }
     // a skill (SSK-1): <skills root>/<name>/SKILL.md; the folder's other files (scripts, references) are left alone
     if (entry.path.startsWith(`${SKILLS_ROOT}/`) && !entry.path.startsWith(`${roots.specsRoot}/`)) {
       const rest = entry.path.slice(SKILLS_ROOT.length + 1).split('/')
@@ -344,7 +372,11 @@ export function listRepository(entries: readonly GitTreeEntry[], roots: { specsR
     if (entry.path.startsWith(`${roots.steeringRoot}/`)) {
       if (!wanted(entry.path)) continue
       const rest = entry.path.slice(roots.steeringRoot.length + 1)
-      if (rest.includes('/') || !rest.endsWith('.md')) continue // the steering folder holds other things too
+      if (!rest.endsWith('.md')) continue // the steering folder holds other things too
+      if (rest.includes('/')) {
+        candidates.push({ path: entry.path, entry })
+        continue
+      }
       const name = rest.slice(0, -3)
       if (!PROJECT_DOC_NAME_PATTERN.test(name)) {
         out.refused.push(refusedFile(entry.path, 'invalid_name'))
@@ -352,7 +384,22 @@ export function listRepository(entries: readonly GitTreeEntry[], roots: { specsR
       }
       const f = { path: entry.path, entry }
       if (take(f)) out.steering.set(name, f)
+      continue
     }
+    // anywhere else a person has to name the file, or a folder it is in
+    if (paths && wanted(entry.path)) candidates.push({ path: entry.path, entry })
+  }
+  // what may be a design is no reason to refuse the import: it is read as far as there is room, and left out in silence
+  let looked = 0
+  for (const f of candidates) {
+    const size = f.entry.size ?? 0
+    if (looked >= DESIGN_CANDIDATES_MAX || files >= REPO_SYNC_LIMITS.filesPerTransfer) break
+    if (notAFile(f.entry) || size > MAX_PROJECT_DOC_BYTES || bytes + size > REPO_SYNC_LIMITS.importTextBytes) continue
+    if (designExportPathProblem(f.path, roots) !== null || f.path.startsWith(`${KNOWLEDGE_EXPORT_ROOT}/`)) continue
+    looked += 1
+    files += 1
+    bytes += size
+    out.designs.set(f.path, { ...f, known: false })
   }
   if (files > REPO_SYNC_LIMITS.filesPerTransfer) throw tooLarge('files_per_import', REPO_SYNC_LIMITS.filesPerTransfer, `An import reads at most ${REPO_SYNC_LIMITS.filesPerTransfer} files: choose folders.`)
   if (out.specs.size > REPO_SYNC_LIMITS.specsPerTransfer) throw tooLarge('specs_per_import', REPO_SYNC_LIMITS.specsPerTransfer, `An import reads at most ${REPO_SYNC_LIMITS.specsPerTransfer} specs: choose folders.`)
@@ -388,7 +435,9 @@ function refuseTooLarge(listing: Listing, path: string, blobSha: string | null):
     }
   }
   for (const files of [listing.steering, listing.skills, listing.features]) for (const [name, f] of files) if (f.path === path) files.delete(name)
-  refuse({})
+  const design = listing.designs.get(path)
+  listing.designs.delete(path)
+  if (design?.known !== false) refuse({})
 }
 
 /** Each listed file's text, by path; null for one that is not UTF-8. One that is too large moves to `listing.refused`. */
@@ -397,21 +446,29 @@ async function readTexts(host: GitHostClient, ref: ReturnType<typeof repoRefOf>,
     ...[...listing.specs.values()].flatMap((m) => [...m].map(([name, f]) => ({ ...f, name }))),
     ...[...listing.steering.values(), ...listing.skills.values(), ...listing.features.values(), ...(listing.featureSources ? [listing.featureSources] : [])].map((f) => ({ ...f, name: '' })),
     ...(listing.contents ? [{ ...listing.contents, name: CONTENTS_FILE }] : []),
+    ...[...listing.designs.values()].filter((f) => f.known).map((f) => ({ ...f, name: '' })),
   ]
   const out = new Map<string, string | null>()
   let bytes = 0
-  for (let i = 0; i < all.length; i += READ_CONCURRENCY) {
-    const batch = all.slice(i, i + READ_CONCURRENCY)
-    const blobs = await Promise.all(batch.map((f) => readListed(host, ref, f.entry, maxBytesOf(f.name))))
-    batch.forEach((f, j) => {
-      const b = blobs[j] ?? null
-      if (b === null) return refuseTooLarge(listing, f.path, blobShaOf(f.entry))
-      bytes += b.byteLength
-      out.set(f.path, b.byteLength > maxBytesOf(f.name) ? null : textOf(b, isContractFile(f.name)))
-    })
-    // a tree without sizes (GitHub gives them, GitLab does not) is checked as the bytes come
-    if (bytes > REPO_SYNC_LIMITS.importTextBytes) throw tooLarge('import_text_bytes', REPO_SYNC_LIMITS.importTextBytes, 'An import reads at most 50 MB of text: choose folders.')
+  /** Reads `files`; false once more was read than an import may, with the files that were not read any more. */
+  const read = async (files: ReadonlyArray<ListedFile & { name: string }>): Promise<boolean> => {
+    for (let i = 0; i < files.length; i += READ_CONCURRENCY) {
+      const batch = files.slice(i, i + READ_CONCURRENCY)
+      const blobs = await Promise.all(batch.map((f) => readListed(host, ref, f.entry, maxBytesOf(f.name))))
+      batch.forEach((f, j) => {
+        const b = blobs[j] ?? null
+        if (b === null) return refuseTooLarge(listing, f.path, blobShaOf(f.entry))
+        bytes += b.byteLength
+        out.set(f.path, b.byteLength > maxBytesOf(f.name) ? null : textOf(b, isContractFile(f.name)))
+      })
+      // a tree without sizes (GitHub gives them, GitLab does not) is checked as the bytes come
+      if (bytes > REPO_SYNC_LIMITS.importTextBytes) return false
+    }
+    return true
   }
+  if (!(await read(all))) throw tooLarge('import_text_bytes', REPO_SYNC_LIMITS.importTextBytes, 'An import reads at most 50 MB of text: choose folders.')
+  // last the files that may be no documents at all: one without a text is left out in silence (`buildPlan`)
+  await read([...listing.designs.values()].filter((f) => !f.known).map((f) => ({ ...f, name: '' })))
   return out
 }
 
@@ -540,6 +597,8 @@ export interface PlanTargets {
   states: Map<string, SyncState>
   /** The repository imported from (`spec_project_repositories.id`): its system design documents and those of none. */
   repositoryId?: string
+  /** Names and files that deleted product, steering and system design documents hold until they are purged. */
+  reservedDocuments?: ReservedDocuments
   /** SSK-1: names the project's deleted skills hold until they are purged; a new skill of such a name is refused. */
   reservedSkillNames?: ReadonlySet<string>
   /** DOC-1.3: the same for features. */
@@ -597,14 +656,19 @@ export function approvalsToImport(theirs: SpecWorkflowState, ours: SpecWorkflowS
   return phases
 }
 
+const ofRepository = (d: Pick<ImportTargetDocument, 'repositoryId'>, repositoryId: string | undefined) => d.repositoryId === null || repositoryId === undefined || d.repositoryId === repositoryId
+
+/** The document whose file is at `path`: the one last synced with it, else the system design document exported there. */
+function documentOfPath(path: string, targets: Pick<PlanTargets, 'projectDocs' | 'states' | 'repositoryId'>): ImportTargetDocument | null {
+  const docs = targets.projectDocs
+  return docs.find((d) => targets.states.get(d.id)?.path === path) ?? docs.find((d) => d.kind === 'system_design' && d.exportPath === path && ofRepository(d, targets.repositoryId)) ?? null
+}
+
 /** Where a steering file goes (see the file comment). */
 export function steeringTarget(path: string, name: string, targets: Pick<PlanTargets, 'projectDocs' | 'states' | 'repositoryId'>): ImportTargetDocument | null {
   const docs = targets.projectDocs
-  const synced = docs.find((d) => targets.states.get(d.id)?.path === path)
-  if (synced) return synced
-  const ofRepository = (d: ImportTargetDocument) => d.repositoryId === null || targets.repositoryId === undefined || d.repositoryId === targets.repositoryId
-  const exported = docs.find((d) => d.kind === 'system_design' && d.exportPath === path && ofRepository(d))
-  if (exported) return exported
+  const there = documentOfPath(path, targets)
+  if (there) return there
   const design = name.startsWith('design-') ? docs.find((d) => d.kind === 'system_design' && d.exportPath === null && d.name === name.slice('design-'.length)) : undefined
   return design ?? docs.find((d) => (d.kind === 'product' || d.kind === 'steering') && d.name === name) ?? null
 }
@@ -629,6 +693,30 @@ export function designNameOf(fileName: string): string {
 
 /** The kind of a new steering file: a starter document's kind by name, else steering. */
 export const newSteeringKind = (name: string): 'product' | 'steering' => starterProjectDoc(name)?.kind ?? 'steering'
+
+/** A document's name from its file: `docs/architecture/ledger.md` is `ledger`. */
+const fileNameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '')
+
+/**
+ * Why a product, steering or system design file cannot be imported, before anything is done: over the size of a project's
+ * document, or a new one whose name or place another document has, or a deleted one still holds. Applying it would fail
+ * there and stop the import with all that comes after it.
+ */
+function refusalOfDocument(path: string, kind: SpecDocumentKind, doc: ImportTargetDocument | null, text: string, inSteeringFolder: boolean, targets: PlanTargets): SpecImportRefusal | null {
+  if (new TextEncoder().encode(text).byteLength > MAX_PROJECT_DOC_BYTES) return 'too_large'
+  if (doc) return null
+  const name = fileNameOf(path)
+  const reserved = targets.reservedDocuments
+  const isHere = (of: string) => of.toLowerCase() === path.toLowerCase()
+  // a product or steering document is written to every repository, so a design of any of them stands in its way
+  const isInTheWay = (d: { repositoryId: string | null }) => kind !== 'system_design' || ofRepository(d, targets.repositoryId)
+  if (inSteeringFolder && reserved?.names.has(name)) return 'name_reserved'
+  if (reserved?.designs.some((d) => isHere(d.path) && isInTheWay(d))) return 'name_reserved'
+  if (kind === 'system_design' && !PROJECT_DOC_NAME_PATTERN.test(designNameOf(name))) return 'invalid_name'
+  // `docs/API.md` beside `docs/api.md`: one file on Windows and macOS, so only one of them can be a document's
+  if (targets.projectDocs.some((d) => d.kind === 'system_design' && d.exportPath !== null && isHere(d.exportPath) && isInTheWay(d))) return 'name_taken'
+  return null
+}
 
 /**
  * The text here as the repository would hold it: a skill's front matter names the skill (SSK-1), whatever its stored
@@ -758,12 +846,37 @@ export function buildPlan(listing: Listing, texts: ReadonlyMap<string, string | 
       out.push(refusedFile(f.path, 'invalid_text', { kind, blobSha }))
       continue
     }
+    const refused = refusalOfDocument(f.path, kind, doc, text, true, targets)
+    if (refused) {
+      out.push(refusedFile(f.path, refused, { kind, blobSha }))
+      continue
+    }
     if (!doc) {
       out.push({ ...refusedFile(f.path, 'invalid_text'), status: 'new', reason: null, kind, blobSha })
       continue
     }
     const planned = planDocument(f.path, null, kind, doc, text, blobSha, targets.states)
     out.push(kind === 'system_design' && !systemDesign ? { ...planned, note: 'kind_from_export' } : planned)
+  }
+  // a system design document with a path of its own; a file of no document that does not say it is one is left out
+  for (const [path, f] of listing.designs) {
+    const blobSha = blobShaOf(f.entry)
+    const text = texts.get(path)
+    const doc = documentOfPath(path, targets)
+    const systemDesign = typeof text === 'string' && designFrontMatterOf(text).systemDesign
+    if (!doc && !systemDesign) continue
+    const kind = (doc?.kind ?? 'system_design') as SpecDocumentKind
+    if (text === null || text === undefined) {
+      out.push(refusedFile(path, 'invalid_text', { kind, blobSha }))
+      continue
+    }
+    const refused = refusalOfDocument(path, kind, doc, text, false, targets)
+    if (refused) out.push(refusedFile(path, refused, { kind, blobSha }))
+    else if (!doc) out.push({ ...refusedFile(path, 'invalid_text'), status: 'new', reason: null, kind, blobSha })
+    else {
+      const planned = planDocument(path, null, kind, doc, text, blobSha, targets.states)
+      out.push(kind === 'system_design' && !systemDesign ? { ...planned, note: 'kind_from_export' } : planned)
+    }
   }
   for (const [name, f] of listing.skills) {
     const blobSha = blobShaOf(f.entry)
@@ -833,7 +946,9 @@ export function buildPlan(listing: Listing, texts: ReadonlyMap<string, string | 
       const found = placesOf(file, targets.contents ?? { folders: [], items: [] }, (entry) =>
         'spec' in entry
           ? (targets.contents?.specIds.get(entry.spec) ?? (added.has(`spec:${entry.spec}`) ? 'new' : null))
-          : (documentAt(entry.document, targets) ?? (added.has(`document:${entry.document}`) ? 'new' : null)),
+          : added.has(`document:${entry.document}`)
+            ? 'new'
+            : documentAt(entry.document, targets),
       )
       const places = found.folders + found.entries
       out.push({ ...refusedFile(f.path, 'invalid_contents'), status: places > 0 ? 'fast_forward' : 'unchanged', reason: null, kind: 'contents', blobSha, places })
@@ -873,6 +988,12 @@ async function resolveRef(host: GitHostClient, ref: ReturnType<typeof repoRefOf>
 
 /** The folders an import reads. */
 const importRoots = (repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>) => [repo.specsRoot, repo.steeringRoot, SKILLS_ROOT, FEATURES_ROOT]
+
+/** The files and folders that a person named, without the slashes around them; undefined for all, as when the root itself is named. */
+export function namedPaths(paths: readonly string[] | undefined): string[] | undefined {
+  const named = paths?.map((p) => p.trim().replace(/^(?:\.?\/)+|\/+$/g, ''))
+  return named?.some((p) => p === '' || p === '.') ? undefined : named
+}
 
 /** The listing without the `sources.json` files: nothing is said about them while `specs.requirement_sources` is off. */
 function leaveSourcesOut(listing: Listing): void {
@@ -944,7 +1065,7 @@ async function sourcesTargets(tx: OrgTx, input: PreviewImport, listing: Listing,
 
 export async function previewImport(env: ImportEnv, input: PreviewImport): Promise<SpecImport> {
   const now = new Date(env.now())
-  const repo = await env.db.withOrg(
+  const { repo, own } = await env.db.withOrg(
     input.orgId,
     async (tx) => {
       if (!(await getProject(tx, input.projectId))) throw new ApiError('not_found')
@@ -960,7 +1081,7 @@ export async function previewImport(env: ImportEnv, input: PreviewImport): Promi
         const retryAfter = Math.max(1, Math.ceil(((hour.oldest?.getTime() ?? now.getTime()) + 3_600_000 - now.getTime()) / 1000))
         throw new ApiError('rate_limited', `A project can be imported ${REPO_SYNC_LIMITS.importsPerHour} times an hour.`, { details: { limit: 'imports_per_hour', retryAfterSeconds: retryAfter }, headers: { 'Retry-After': String(retryAfter) } })
       }
-      return repo
+      return { repo, own: await designPathsOf(tx, input.projectId, repo.id) }
     },
     { userId: input.actor.userId, name: 'specs.repo_sync.import.start' },
   )
@@ -973,7 +1094,10 @@ export async function previewImport(env: ImportEnv, input: PreviewImport): Promi
     const ref = repoRefOf(input.orgId, repo)
     const head = await resolveRef(host, ref, refName, repo)
     commitSha = head.commitSha
-    const listing = listRepository(await host.readTree(ref, head.treeSha, importRoots(repo)), repo, input.body.paths)
+    const paths = namedPaths(input.body.paths)
+    // a design may be anywhere: where one of the project's is, and what the person names
+    const tree = await host.readTree(ref, head.treeSha, [...importRoots(repo), ...(paths ?? [])], [...own, ...(paths ?? [])])
+    const listing = listRepository(tree, repo, paths, own)
     const sources = env.sources?.flagEnabled({ orgId: input.orgId, ...(input.actor.userId ? { userId: input.actor.userId } : {}) }) === true
     if (!sources) leaveSourcesOut(listing)
     if (env.foldersOpen === false) listing.contents = null
@@ -1410,13 +1534,37 @@ async function applyWorkflow(c: ApplyContext, f: SpecImportFile): Promise<void> 
   )
 }
 
+/** The project's design category of this name, made when it has none; null when the project has no room for one more. */
+async function categoryCalled(c: ApplyContext, tx: OrgTx, name: string): Promise<string | null> {
+  const there = await categoryIdByName(tx, c.row.projectId, name)
+  if (there) return there
+  const body = CreateDesignCategoryBody.safeParse({ name })
+  if (!body.success) return null
+  const made = await createCategory(tx, c.env.specs, c.actor, c.row.projectId, body.data).catch((err: unknown) => {
+    if (err instanceof ApiError && err.code === 'limit_reached') return null
+    throw err
+  })
+  return made?.id ?? null
+}
+
+/** A name for a design that no design document of the project has or had: `ledger`, `ledger-2` for another file of that name. */
+async function freeDesignName(tx: OrgTx, projectId: string, wanted: string): Promise<string> {
+  const names = await tx.named('specs.repo_sync.import.design_names')<{ name: string }>`
+    select name from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'system_design' and name is not null`
+  const taken = new Set(names.map((r) => r.name))
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? wanted : `${wanted.slice(0, 63 - String(n).length)}-${n}`
+    if (!taken.has(name)) return name
+  }
+}
+
 /**
  * A steering file the project does not have: SPC-08's document (a system design document of this repository, exported
  * to the file's path, when the plan says so: SPC-09), then the repository's text.
  */
 async function applyNewSteering(c: ApplyContext, f: SpecImportFile): Promise<void> {
   const { env, row, actor } = c
-  const name = f.path.slice(c.repo.steeringRoot.length + 1, -3)
+  const name = fileNameOf(f.path)
   const text = c.texts.get(f.path)!
   const doc = await env.db.withOrg(
     row.orgId,
@@ -1424,14 +1572,15 @@ async function applyNewSteering(c: ApplyContext, f: SpecImportFile): Promise<voi
       let input: CreateProjectDocInput
       if (f.kind === 'system_design') {
         const front = designFrontMatterOf(text)
-        // DOC-3: a category document joins the project's category of the same name (in any case), else it is an overview
-        const categoryId = front.scope === 'category' && front.category ? await categoryIdByName(tx, row.projectId, front.category) : null
+        // DOC-3: a category document joins the project's category of the same name (in any case), made when there is none, or it is an overview
+        const categoryId = front.scope === 'category' && front.category ? await categoryCalled(c, tx, front.category) : null
         // MAP-4: the design of a feature joins the feature of the name it says, when that one has none; else it is an overview too
         const featureId = front.feature === undefined ? null : await featureWithoutDesign(tx, row.projectId, front.feature)
         const scope = front.scope === 'category' ? (categoryId ? 'category' : 'overview') : front.scope === 'feature' ? (featureId ? 'feature' : 'overview') : (front.scope ?? 'overview')
-        input = { kind: 'system_design', name: designNameOf(name), title: designNameOf(name), scope, ...(categoryId ? { categoryId } : {}), ...(featureId ? { featureId } : {}), exportPath: f.path, repositoryId: c.repo.id }
+        const free = await freeDesignName(tx, row.projectId, designNameOf(name))
+        input = { kind: 'system_design', name: free, title: featureTitleOf(text, designNameOf(name)), scope, ...(categoryId ? { categoryId } : {}), ...(featureId ? { featureId } : {}), exportPath: f.path, repositoryId: c.repo.id }
       } else {
-        input = { kind: newSteeringKind(name), name, title: starterProjectDoc(name)?.title ?? name }
+        input = { kind: newSteeringKind(name), name, title: featureTitleOf(text, starterProjectDoc(name)?.title ?? name) }
       }
       return createProjectDoc(tx, env.specs, actor, row.projectId, input)
     },

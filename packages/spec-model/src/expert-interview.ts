@@ -16,6 +16,7 @@
 import { escapeUntrustedData, toolsSection, untrustedAttr, type SpecAgentJobTools } from './agent-jobs.ts';
 import { ruleKey, splitRuleRef, type FeatureRuleSection } from './feature-rules.ts';
 import { sameWriting, wordCount, wordsNotIn } from './rule-comparison.ts';
+import { fencedBlocks } from './text-ends.ts';
 
 export const EXPERT_QUESTIONS_LANGUAGE = 'expert-questions';
 export const EXPERT_ANSWERS_LANGUAGE = 'expert-answers';
@@ -272,7 +273,7 @@ const list = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ?
 
 /** The last block tagged `language` or `json` that holds an object with a list `key`. */
 function answered(reply: string, language: string, key: string): Record<string, unknown> | null {
-  const blocks = [...reply.matchAll(/(`{3,}|~{3,})[ \t]*([\w-]*)[^\n]*\n([\s\S]*?)\n?[ \t]*\1/g)].filter((m) => m[2] === '' || m[2] === 'json' || m[2] === language).map((m) => m[3]!);
+  const blocks = fencedBlocks(reply).filter((b) => b.language === '' || b.language === 'json' || b.language === language).map((b) => b.body);
   blocks.unshift(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1));
   for (const block of blocks.reverse()) {
     try {

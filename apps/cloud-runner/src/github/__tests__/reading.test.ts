@@ -63,6 +63,8 @@ describe.skipIf(process.platform === 'win32')('twelve repositories of a Git host
   let env: NodeJS.ProcessEnv
   let connected = new Set<string>()
   let ids: string[] | null = null
+  /** The runner of this test. One of a test before may still put something away, and what it lists is no longer what the socket goes by. */
+  let latest = ''
   const running: RunnerCodeIndex[] = []
 
   function git(cwd: string, ...args: string[]): string {
@@ -115,6 +117,7 @@ describe.skipIf(process.platform === 'win32')('twelve repositories of a Git host
   /** A runner's part: the first five are the workspace's own, the other seven are opened on demand. */
   function runner(name: string, over: Partial<ReadingOptions> = {}, room?: () => { bytes: number; openBytes: number; minFiles?: number }) {
     const root = join(dir, name, 'workspace')
+    latest = name
     mkdirSync(root, { recursive: true })
     const broker = { get: async () => ({ token: 't', expiresAt: Date.now() + 3_600_000, repositories: names, installations: [{ token: 't', repositories: names }], botLogin: 'b', commitIdentity: { name: 'b', email: 'b@x' } }), current: () => null, allows: () => true, refused: () => false }
     const checkouts = new Checkouts({
@@ -128,6 +131,7 @@ describe.skipIf(process.platform === 'win32')('twelve repositories of a Git host
       followDefault: true,
       env: () => env,
       onConnected: (list, repositoryIds) => {
+        if (latest !== name) return
         connected = new Set(list.map(n => n.toLowerCase()))
         ids = repositoryIds
       },

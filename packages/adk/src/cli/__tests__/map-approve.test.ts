@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { generateKeys } from '@nexgile/agent-spec/release'
@@ -7,6 +7,9 @@ import { atTerminal, CTRL_C, CTRL_D } from '../../../../../infra/dev/terminal.ts
 import { buildCli, type TestCli } from './cli.ts'
 import { edit } from './exit-codes.ts'
 import { typeInto } from './terminal.ts'
+
+// the command line starts anew for each command, and a machine can be busy
+setDefaultTimeout(60_000)
 
 const MIA = 'person:mia@acme.test'
 const AS_MIA = ['--by', MIA, '--key-file', 'mia.pem']

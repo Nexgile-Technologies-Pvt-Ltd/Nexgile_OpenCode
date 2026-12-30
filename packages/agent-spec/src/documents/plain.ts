@@ -1,6 +1,9 @@
 /** Files that are text already: how their signs are written, and where the headings of Markdown and the first line of a table are. */
+import { csvRows, SEPARATORS } from '../expr/csv-text.ts'
 import { Blocks, unreadable, type Converted } from './blocks.ts'
+import { fences } from './fences.ts'
 import { plainWords, struck } from './struck.ts'
+import { isHeadOfTable, MOST_HEAD as MOST_NAMES } from './table-parts.ts'
 
 /** The first line of a table stands before each part of it, so a longer one is cut there. */
 export const MOST_HEAD = 1_600
@@ -25,7 +28,7 @@ export function decoded(bytes: Uint8Array, named?: string): { text: string; isGu
 }
 
 /** The line of Markdown between the first row of a table and the others: `|---|:-:|`. */
-const isUnderHead = (line: string): boolean => line.length < 2_000 && line.includes('|') && /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/.test(line.trim())
+const isUnderHead = (line: string): boolean => line.length < 100_000 && line.includes('|') && /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/.test(line.trim())
 
 /** `~~old~~` of Markdown is struck out, and in a piece of code it is only text. */
 const withStruck = (text: string): string => text.replace(/`[^`\n]{0,500}`|~~(?=[^\s~])([^~]*[^\s~])~~(?!~)/g, (all, words?: string) => (words === undefined ? all : struck(words)))
@@ -44,6 +47,8 @@ export function convertText(text: string, form: 'text' | 'markdown' | 'table', n
     const [first = { text: '', line: 1 }, ...rows] = rowsOf(lines)
     const hasRows = rows.length > 0
     const isLong = first.text.length > MOST_HEAD
+    const wide = isLong && hasRows ? wideTable(text, notes) : null
+    if (wide) return wide
     // cut in front of the parts, it stands whole among them
     if (!hasRows || isLong) blocks.add(first)
     for (const row of rows) blocks.add(row)
@@ -52,6 +57,7 @@ export function convertText(text: string, form: 'text' | 'markdown' | 'table', n
   }
   let from = 0
   let paragraph: string[] = []
+  const kindOf = fences()
   let isCode = false
   /** The paragraph is a piece of code, or has one in it. */
   let hasCode = false
@@ -59,12 +65,12 @@ export function convertText(text: string, form: 'text' | 'markdown' | 'table', n
   /** The table that is read, and the line of its first row. */
   let table: { number: number; from: number } | undefined
   const flush = () => {
-    blocks.add({ text: sayStruck(paragraph.join('\n')), line: from + 1 })
+    blocks.add({ text: sayStruck(paragraph.join('\n')), line: from + 1 }, hasCode)
     paragraph = []
     hasCode = isCode
   }
   for (const [i, line] of lines.entries()) {
-    const isFence = form === 'markdown' && /^\s*(?:```|~~~)/.test(line)
+    const isFence = form === 'markdown' && kindOf(line) === 'fence'
     if (isFence) [isCode, hasCode] = [!isCode, true]
     const heading = form === 'markdown' && !isCode ? /^(#{1,6})\s+(\S.*)$/.exec(line) : null
     if (heading || (line.trim() === '' && !isCode)) flush()
@@ -77,17 +83,50 @@ export function convertText(text: string, form: 'text' | 'markdown' | 'table', n
       flush()
       table = { number: blocks.addTable(), from: i }
       blocks.setHead(table.number, line)
-      blocks.add({ text: `${line}\n${lines[i + 1]}`, line: i + 1, table: table.number, isHead: true })
+      // the line below it is only there to show it as a table, and nobody shows one that is longer than a part
+      blocks.add({ text: line.length > MOST_NAMES ? line : `${line}\n${lines[i + 1]}`, line: i + 1, table: table.number, isHead: true })
       continue
     }
     if (heading) blocks.add({ text: sayStruck(withoutEnd(heading[2]!)), level: heading[1]!.length, line: i + 1 })
-    else if (line.trim() !== '') {
+    else if (line.trim() !== '' || isCode) {
       if (paragraph.length === 0) from = i
       paragraph.push(line)
     }
   }
   flush()
   return blocks.result([...notes])
+}
+
+/** One row in ten can have more or fewer cells than there are names. With more of them it is another kind of text. */
+const ODD_PART = 0.1
+
+/** A table with more names of columns than can stand before each part: with its cells, so that each part has some of the columns. Null when it is none. */
+function wideTable(text: string, notes: readonly string[]): Converted | null {
+  const [first = ''] = /^[^\r\n]*/.exec(text.trimStart()) ?? []
+  const separator = SEPARATORS.map((sign) => ({ sign, count: first.split(sign).length })).reduce((best, one) => (one.count > best.count ? one : best)).sign
+  const rows = csvRows(plainWords(text), separator)
+  const names = rows.next()
+  if (names.done) return null
+  const width = names.value.cells.length
+  const rowOf = (cells: readonly string[]): string => `| ${cells.map((cell) => cell.replace(/\s+/g, ' ').trim().replaceAll('|', '\\|')).join(' | ')} |`
+  const head = rowOf(names.value.cells)
+  if (width < 3 || !isHeadOfTable(head)) return null
+  const blocks = new Blocks()
+  const table = blocks.addTable()
+  blocks.setHead(table, head)
+  blocks.add({ text: head, line: names.value.line, table, isHead: true })
+  let [count, odd] = [0, 0]
+  for (let row = rows.next(); !blocks.isFull; row = rows.next()) {
+    if (row.done) {
+      if (row.value !== null) return null
+      break
+    }
+    const { cells, line } = row.value
+    count++
+    if (cells.length !== width) odd++
+    blocks.add({ text: rowOf([...cells, ...Array.from({ length: Math.max(0, width - cells.length) }, () => '')]), line, table })
+  }
+  return odd > count * ODD_PART ? null : blocks.result([...notes])
 }
 
 /** A cell in quotation marks goes on in the next line. Without its end in so many lines or characters, its first mark was only a sign. */

@@ -23,6 +23,7 @@ import type { AutomationsEnv } from '../../automations/service.ts'
 import { countForCreate } from '../../automations/store.ts'
 import { mostMerged, type MergedRequest, type MergeHosts } from '../../feedback/alarms/merges.ts'
 import { ApiError } from '../../http/errors.ts'
+import { defaultHasNoPrice } from '../../modules/ai-settings/model-words.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsEventContext } from '../../specs/activity.ts'
@@ -174,11 +175,11 @@ export async function checksCost(env: { db: Db; hosts: MergeHosts; automations: 
           group by c.repository_id, c.pr_number order by max(c.created_at) desc limit ${RUNS_READ}) x`
       const [linked] = await tx.named('drift.differences.linked_merged')<{ merged: number }>`
         select count(distinct (lower(l.ref->>'repo'), l.ref->>'number'))::int as merged from work_item_links l
-        where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = 'pull_request' and l.unlinked_at is null and l.ref->>'state' = 'merged' and l.ref->>'mergedAt' >= ${since.toISOString()}
+        where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = 'pull_request' and l.unlinked_at is null and l.ref->>'state' = 'merged' and l.ref->>'takesBack' is null and l.ref->>'mergedAt' >= ${since.toISOString()}
           and lower(l.ref->>'repo') = any(${textArray(tx, repositories.map((r) => r.fullName.toLowerCase()))})`
       const entry = await entryThatRuns(tx, env.automations, env.catalogue)
       const open = entry ? await uncheckedRepositories(tx, env.automations, entry, projectId, { withoutLinks: true }) : null
-      return { repositories, runs: runs!, pulls: pulls!, linked: linked!.merged, first: open ? offerOf(open.repositories, 0, open.plan) : null, maxUsd: open?.plan.maxCostUsd ?? null }
+      return { repositories, runs: runs!, pulls: pulls!, linked: linked!.merged, first: open ? offerOf(open.repositories, 0, open.plan) : null, maxUsd: open?.plan.maxCostUsd ?? null, isUnpriced: await defaultHasNoPrice(tx) }
     },
     { ...by, name: 'drift.differences.checks_cost' },
   )
@@ -210,17 +211,19 @@ export async function checksCost(env: { db: Db; hosts: MergeHosts; automations: 
   const mean = (all: readonly number[]) => all.reduce((sum, n) => sum + n, 0) / all.length
 
   const isMeasured = known.runs.paid >= RUNS_ENOUGH
-  // no document links what was changed: nothing says yet what a check would read
-  const each = isMeasured ? known.runs.usd / known.runs.pushes : documents.some((n) => n > 0) ? mean(documents.map((n) => usdFor(n, known.maxUsd))) : null
+  const guess = (counts: readonly number[]): number => mean(counts.map((n) => usdFor(n, known.maxUsd)))
+  // no document links what was changed: nothing says yet what a check would read. Nor does anything say what a model costs that nobody entered a price for
+  const each = known.isUnpriced ? null : isMeasured ? known.runs.usd / known.runs.pushes : documents.some((n) => n > 0) ? guess(documents) : null
   const pushes = hasAnswer ? merged : isMeasured ? known.runs.recent : 0
-  const pull = known.pulls.pulls >= RUNS_ENOUGH ? known.pulls.usd / known.pulls.pulls : documents.length > 0 ? mean(documents.map((n) => usdFor(Math.max(n, 1), known.maxUsd))) : null
+  const pull = known.isUnpriced ? null : known.pulls.pulls >= RUNS_ENOUGH ? known.pulls.usd / known.pulls.pulls : documents.length > 0 ? guess(documents.map((n) => Math.max(n, 1))) : null
   return {
     weeks: WEEKS,
     merged,
     merges: { usd: each !== null && pushes > 0 ? cents(each * pushes) : null, perMonth: pushes },
     pullRequests: { usd: pull !== null && pushes > 0 ? cents(pull * known.linked) : null, perMonth: known.linked },
     basis: each === null || pushes === 0 ? null : isMeasured ? 'runs' : 'estimate',
-    first: known.first && known.first.checked > 0 ? { documents: known.first.checked, usd: known.first.estimatedCostUsd } : null,
+    first: known.first && known.first.checked > 0 && !known.isUnpriced ? { documents: known.first.checked, usd: known.first.estimatedCostUsd } : null,
+    ...(known.isUnpriced ? { withoutPrice: true as const } : {}),
   }
 }
 

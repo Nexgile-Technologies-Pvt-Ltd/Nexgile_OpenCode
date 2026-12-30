@@ -13,8 +13,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BrowserContext, Frame, Locator, Page, Response, Route } from 'playwright-core'
 import {
-  aboutField, answered, type Control, choose, find, hostOf, isAllowed, isOf, isOfPage, isThere, launch, leadsTo, left, lists, NOT_WHOLE, notEncrypted, PAGE_MS, plain, quoted, see, SEE_MS, type Seen, settle, Silent, STEP_MS, Stopped, time,
-  whyElsewhere, within,
+  aboutField, answered, type Control, choose, EMPTY, find, hear, hostOf, isAllowed, isOf, isOfPage, isThere, launch, leadsTo, left, lists, NOT_WHOLE, notEncrypted, PAGE_MS, plain, quoted, see, SEE_MS, type Seen, settle, Silent, STEP_MS, Stopped, time,
+  wantsProof, whyElsewhere, within,
 } from './page.ts'
 import { PAYS } from './words.ts'
 
@@ -34,7 +34,7 @@ export interface Task {
 export interface Picture { step: number; file: string }
 export interface Result {
   /** Why there is no page at all. Null: there is one. */
-  failed: { code: 'not_allowed' | 'not_found' | 'away' | 'no_page' | 'sign_in' | 'broken'; message: string } | null
+  failed: { code: 'not_allowed' | 'not_found' | 'away' | 'no_page' | 'sign_in' | 'broken'; message: string; status?: number } | null
   address: string
   title: string
   text: string
@@ -61,6 +61,12 @@ const filled: string[] = []
 /** Why the last page was not opened, or something was not sent. */
 let why: string | null = null
 let held = 0
+/** Sites whose own pages asked them for something in the way in which others send something. */
+const notSent = new Set<string>()
+
+/** A line of a page that still waits. Many a page sends numbers about its visitors to itself, and nothing is missing on it. */
+const WAITS = /^\s*(?:loading|please wait|one moment|lädt|wird geladen|bitte warten|einen moment|chargement|cargando|caricamento|carregando|laden|ładowanie|laddar|načítání)(?!\p{L})[^\n]{0,20}$/imu
+const partMissing = (host: string): string => `The page wanted to send something to ${quoted(host)}, which is not on the list of the sites that get something. Nothing was sent, so it still waits for a part of what it shows.`
 
 /** Looks at every request of every page, frame and worker before it leaves the browser. */
 async function look(route: Route): Promise<void> {
@@ -86,6 +92,7 @@ async function look(route: Route): Promise<void> {
   if (!isOf(host, forms)) {
     if (!/^(?:GET|HEAD|OPTIONS)$/.test(request.method())) {
       held++
+      if (/^(?:fetch|xhr)$/.test(request.resourceType()) && host === hostOf(request.frame().url())) notSent.add(host)
       return stop(`It sends something to ${quoted(host)}, and this site is not on the list of the sites that get what is filled in.`)
     }
     const said = plain(url)
@@ -100,33 +107,41 @@ async function rest(page: Page): Promise<void> {
   if (!(await settle(page)) && isThere(page)) notes.push(NOT_WHOLE)
 }
 
+/** The newest answer to the question for a whole page. */
+let newest: Response | null = null
 const NOT_GIVEN: Record<number, [Code, string]> = {
-  401: ['sign_in', 'It asks for a sign-in, and the browser never signs in.'], 403: ['sign_in', 'It does not give this page to a visitor.'],
+  401: ['sign_in', 'It asks for a sign-in, and the browser never signs in.'], 403: ['sign_in', 'It does not give this page out (403). Many sites answer a program in this way.'],
   404: ['not_found', 'There is no such page.'], 410: ['not_found', 'This page is gone.'], 407: ['away', 'The way to it is closed.'],
 }
 
 async function open(page: Page, to: string): Promise<void> {
   why = null
   const host = hostOf(to)
-  let answer: Response | null
+  newest = null
   try {
-    answer = await page.goto(to, { waitUntil: 'commit', timeout: within(PAGE_MS) })
+    await page.goto(to, { waitUntil: 'commit', timeout: within(PAGE_MS) })
   } catch (error) {
     throw new NoPage(...whyNoPage(host, error as Error))
   }
   await rest(page)
   if (!isThere(page)) throw new NoPage('not_allowed', refusedNow()?.[1] ?? whyElsewhere(page))
+  // the last one: a page that has got its proof loads itself again
+  const answer = newest as Response | null
   const status = answer?.status() ?? 200
-  if (status >= 400) throw new NoPage(...(NOT_GIVEN[status] ?? ['away', `The site ${quoted(host)} answered with the number ${status}.`]))
+  const proof = answer && wantsProof(answer)
+  if (proof !== null && (status >= 400 || (await answered(see(page), SEE_MS).then(({ text }) => text === '', () => true)))) throw new NoPage('sign_in', proof, 403)
+  if (status >= 400) throw new NoPage(...(NOT_GIVEN[status] ?? (['away', `The site ${quoted(host)} answered with the number ${status}.`] as const)), status)
 }
 
 type Code = NonNullable<Result['failed']>['code']
 class NoPage extends Stopped {
   readonly code: Code
+  readonly status: number | undefined
 
-  constructor(code: Code, message: string) {
+  constructor(code: Code, message: string, status?: number) {
     super(message)
     this.code = code
+    this.status = status
   }
 }
 
@@ -194,7 +209,9 @@ async function work(context: BrowserContext, { do: what, on = '', with: words = 
   await rest(now)
   if (why !== null) throw new Stopped(why)
   if (!isThere(now)) throw new Stopped(refusedNow()?.[1] ?? whyElsewhere(now))
-  if (held > 0 && (what === 'click' || what === 'enter')) notes.push(`After ${quoted(on)} the page wanted to send something to a site that is not on the list of the sites that get it. Nothing was sent.`)
+  if (held === 0 || (what !== 'click' && what !== 'enter')) return
+  notSent.clear()
+  notes.push(`After ${quoted(on)} the page wanted to send something to a site that is not on the list of the sites that get it. Nothing was sent.`)
 }
 
 const pictures: Picture[] = []
@@ -207,6 +224,10 @@ async function picture(page: Page, step: number): Promise<void> {
 async function drive(): Promise<Result> {
   const browser = await launch()
   const context = await browser.newContext({ acceptDownloads: false, serviceWorkers: 'block', viewport: { width: 1280, height: 800 }, ...(language !== null && { locale: language }) })
+  hear(context)
+  context.on('response', (response) => {
+    if (isOfPage(response.request())) newest = response
+  })
   context.on('page', (page) => {
     page.on('crash', () => (isBroken = true))
     page.on('dialog', (dialog) => {
@@ -229,7 +250,10 @@ async function drive(): Promise<Result> {
   // whatever could not be looked at stays here
   await context.route(() => true, (route) => look(route).catch(() => route.abort().catch(() => {})))
   const nothing: Seen = { address, title: '', text: '', controls: [] }
-  const answer = (seen: Seen, more: Partial<Result> = {}): Result => ({ failed: null, ...seen, stopped: null, pictures, refused: [...refused], notes: [...new Set(notes)], ...more })
+  const answer = (seen: Seen, more: Partial<Result> = {}): Result => {
+    const isEmpty = more.failed === undefined && seen.text === '' && seen.controls.length === 0
+    return { failed: null, ...seen, stopped: null, pictures, refused: [...refused], notes: [...new Set([...notes, ...(isEmpty ? [EMPTY] : []), ...(isEmpty || WAITS.test(seen.text) ? [...notSent].map(partMissing) : [])])], ...more }
+  }
   let seen = nothing
   try {
     const first = await context.newPage()
@@ -237,7 +261,7 @@ async function drive(): Promise<Result> {
       await open(first, address)
     } catch (error) {
       if (!(error instanceof NoPage)) throw error
-      return answer(nothing, { failed: { code: error.code, message: error.message } })
+      return answer(nothing, { failed: { code: error.code, message: error.message, ...(error.status !== undefined && { status: error.status }) } })
     }
     try {
       seen = await answered(see(first), SEE_MS)

@@ -75,7 +75,11 @@ const postgres: QuestionSql = {
   hasValue: (name, { kind }) => (kind === 'text' ? `btrim(${name}::text) <> ''` : `${name} is not null`),
   same: (name, sort, text) => `${postgres.text(name, sort)} = ${text()}`,
   sameColumns: (left, right) => `${left} collate "C" = ${right} collate "C"`,
-  sameAddress: (name, sort, text) => `lower(${postgres.text(name, sort)}) = lower(${text()})`,
+  // in a database of the Turkish language the small letter of "I" is "ı". Everywhere else the server leaves the second part out before it begins, and an index is used as ever
+  sameAddress: (name, sort, text) => {
+    const [column, first, second] = [postgres.text(name, sort), text(), text()]
+    return `(lower(${column}) = lower(${first}) or lower('I') <> 'i' and lower(${column} collate "C") = lower(${second} collate "C"))`
+  },
   apart: (text) => text,
   position: (whole, part) => `strpos(${whole}, ${part})`,
   number: (name) => `${name}::numeric`,

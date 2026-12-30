@@ -10,6 +10,9 @@ import { RUN_VIDEO_DAYS, type RunVideoSettings } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, TextField } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
+import { BothChanged } from '../components/SavedMeanwhile'
+import { useLiveForm } from '../edit-version'
+import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** What the form says: the days as they were typed. */
@@ -30,7 +33,8 @@ export function videoChange(values: VideoValues, settings: RunVideoSettings): Pa
 export function RunVideos({ settings, canManage, onSave }: { settings: RunVideoSettings; canManage: boolean; /** The settings as they are then. */ onSave(change: Partial<RunVideoSettings>): Promise<RunVideoSettings> }) {
   const { t } = useTranslation()
   const id = useId()
-  const [values, setValues] = useState(() => valuesOf(settings))
+  // what somebody else saves comes into the fields that this person left as they were
+  const { values, setValues, set: put, theirs } = useLiveForm(settings, valuesOf)
   const [isBusy, setIsBusy] = useState(false)
   const [isSaved, setIsSaved] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -38,9 +42,10 @@ export function RunVideos({ settings, canManage, onSave }: { settings: RunVideoS
   const change = videoChange(values, settings)
   const isChanged = change === null || Object.keys(change).length > 0
   const isBlocked = isBusy || change === null || !isChanged
+  useUnsavedSettings(canManage && isChanged && !isBusy)
   const set = (patch: Partial<VideoValues>) => {
     setIsSaved(false)
-    setValues((v) => ({ ...v, ...patch }))
+    put(patch)
   }
 
   async function save() {
@@ -95,6 +100,7 @@ export function RunVideos({ settings, canManage, onSave }: { settings: RunVideoS
           </label>
           <p id={`${id}-picture-hint`} className="ps-6 text-label-sm text-foreground/70">{t('specs.prs.videos.pictureHint')}</p>
         </div>
+        <BothChanged fields={[theirs.days !== undefined && [t('specs.prs.videos.days'), theirs.days]]} />
         {canManage && <div><PrimaryButton type="submit" disabled={isBlocked} aria-disabled={isBlocked} data-run-videos-save="">{t(isBusy ? 'specs.prs.videos.saving' : 'specs.prs.videos.save')}</PrimaryButton></div>}
         <SpecsProblemNotice problem={problem} />
         <div aria-live="polite">{isSaved && !isChanged && <Notice tone="info">{t('specs.prs.videos.saved')}</Notice>}</div>

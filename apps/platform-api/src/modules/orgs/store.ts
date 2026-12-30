@@ -25,6 +25,7 @@ import { ApiError } from '../../http/errors.ts'
 import { requireUnchanged } from '../../http/unchanged.ts'
 import { refusesSecretFiles } from '../../knowledge/hide-secrets.ts'
 import { keepsRecordings } from '../../knowledge/recordings/store.ts'
+import { tellOpenPages } from '../../notifications/open-pages.ts'
 import { realTestDataAllowed } from '../../testing/test-data/store.ts'
 import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { describePicturesAllowed } from '../../knowledge/pictures/store.ts'
@@ -744,6 +745,9 @@ export class OrgStore {
     await createJobQueue(this.db).enqueue({ kind: ORG_ON_DELETED, payload: { org_id: tx.orgId }, dedupeKey: `${ORG_ON_DELETED}:${tx.orgId}:${now.getTime()}` }, tx)
     await this.record(tx, actor, 'org.deleted', { type: 'organization', id: tx.orgId }, { invitations_revoked: revoked.length })
     await notifyMembershipChanged(tx, null)
+    // the page of whoever deletes it goes on to the one that brings it back
+    const others = await tx.named('orgs.delete_others')<{ id: string }>`select user_id::text as id from memberships where org_id = ${tx.orgId} and user_id <> ${actor.userId}`
+    await tellOpenPages(tx, others.map((m) => m.id))
     return now
   }
 
@@ -924,6 +928,7 @@ export class OrgStore {
     else if (directory) await this.record(tx, { ...directory, userId: '' }, 'member.removed', { type: 'user', id: targetId }, { role: target.role, reason: 'directory' })
     else await this.record(tx, OVER, 'member.removed', { type: 'user', id: targetId }, { role: target.role, reason: 'last_day' })
     await notifyMembershipChanged(tx, targetId)
+    await tellOpenPages(tx, [targetId])
     const removed: MemberRemoved = {
       orgId: tx.orgId,
       userId: targetId,

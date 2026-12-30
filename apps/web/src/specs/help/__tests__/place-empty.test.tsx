@@ -67,6 +67,11 @@ describe('NothingFound', () => {
     expect(said({})).toStartWith('Nothing matches these filters.')
   })
 
+  test('"assigned to me" is explained to whoever opens the link of somebody else, and only then', () => {
+    expect(textOf(render(<NothingFound filters={['Assignee']} isMine onClear={press} />))).toContain(en('specs.help.nothing.mine'))
+    expect(said({ filters: ['Assignee'] })).not.toContain(en('specs.help.nothing.mine'))
+  })
+
   test('what was typed is text, never HTML', () => {
     const html = render(<NothingFound words={'<img src=x onerror=alert(1)>'} onClear={press} />)
     expect(html).not.toContain('<img')

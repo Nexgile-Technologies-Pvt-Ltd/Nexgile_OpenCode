@@ -14,8 +14,8 @@ The project's page **Question sets** (`/o/<organisation>/specs/<KEY>/question-se
 not sent yet, the ones people are answering, and the closed ones. A **set** is what one role is asked: a title, an
 introduction, up to 30 questions, up to 30 people and the last day for an answer.
 
-With the [new screens](screen-pieces.md#the-switch) on, **New questions** is the button in the bar of the page, and **Let the agent propose** and
-**See the answers** are behind its three dots. While answers wait for a decision, a line above the list leads to them.
+**New questions** is the button in the bar of the page, and **Let the agent propose** and **See the answers** are behind its
+three dots. While answers wait for a decision, a line above the list leads to them.
 
 A question is answered with **one of several answers**, **several answers at once**, **a number** with its unit, or **their
 own words**. Whoever chooses from answers can always write something else, and everybody can say that they do not know. An
@@ -107,6 +107,9 @@ answer arrives while you decide, your step is refused and you see the new answer
 Answering needs no role on the project. A copy of a project has none of its questions and answers: they are what people
 said for this project. They go when it is deleted for good. Somebody who deletes their account leaves their
 answers, without their name.
+
+An Owner or Admin of the organisation has the questions and all answers in [the export of its data](../cloud/organisation-settings.md#data).
+Whoever was asked, also from outside, has their own answers in the export of their account.
 
 ## For developers
 

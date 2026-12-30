@@ -7,7 +7,7 @@ import { STUDIO_ASSISTANT_LIMITS as L, StudioFinding } from '@nexgile/platform-c
 import { createPackageReading, READ_AT_ONCE } from '../../reading/index.ts'
 import { createPackageProcesses } from '../../reading/pool.ts'
 import type { Texts } from '../../reading/tasks.ts'
-import { layOver, propose, type Changes } from '../propose.ts'
+import { layOver, propose, type Changes, type ProposeTask } from '../propose.ts'
 
 const folder = join(import.meta.dir, '../../../../../../packages/agent-spec/fixtures/v1')
 const texts = (name: string): Texts =>
@@ -29,6 +29,40 @@ const change = (path: string, from: string | RegExp, to: string): Changes => {
   return [[path, after]]
 }
 const over = (changes: Changes, draft: Changes = [], files = REFUND) => propose({ package: files, draft, changes })
+
+describe('what the organisation has not switched on', () => {
+  const reader = 'agents/letter-reader.yaml'
+  const chat = change(reader, /^tools:/m, 'temperature: "0.2"\nchat: { open_to: [role:sales-person] }\ntools:')
+  const rank: Changes = [['workflows/sort.yaml', 'id: sort\ntitle: Sort\nsteps:\n  - { id: a, title: A, kind: rank, model: main, items: "${input.list}", by: "What is urgent" }\n']]
+  const judge: Changes = [['judges/polite.yaml', 'id: polite\ntitle: Polite\nready: polite\n']]
+  const as = (on: ProposeTask['on'], changes: Changes, files = REFUND, draft: Changes = []) => propose({ package: files, draft, changes, on })
+
+  test('is not taken, and the refusal names it', () => {
+    expect(as([], chat)).toMatchObject({ draft: [], refused: [{ file: reader, message: 'This organisation cannot use these parts of the format yet: "temperature", "chat". Write the file without them, and tell the person what they cannot have yet.' }] })
+    expect(as(['cht'], chat).refused).toMatchObject([{ message: expect.stringContaining('yet: "temperature". Write') }])
+    expect(as([], rank).refused).toMatchObject([{ message: expect.stringContaining('yet: "kind: rank". Write') }])
+    expect(as([], judge).refused).toMatchObject([{ message: expect.stringContaining('yet: a file in judges/. Write') }])
+    const late = change(WORKFLOW, /when: .*$/m, 'when: working_days_between(today(), today()) == 0')
+    expect(as([], late).refused).toMatchObject([{ message: expect.stringContaining('yet: "working_days_between()". Write') }])
+  })
+  test('is taken where it is switched on, and where nobody asks', () => {
+    for (const on of [['cht', 'mdl'] as const, undefined]) expect([on, as(on, chat).refused, as(on, chat).draft.length]).toEqual([on, [], 1])
+    expect([as(['flw'], rank).refused, as(['qua'], judge).refused]).toEqual([[], []])
+  })
+  test('is taken in a project that has the same already, and nothing else is', () => {
+    const files = texts('judges')
+    expect(as([], [['judges/polite-too.yaml', judge[0]![1]!]], files).refused).toEqual([])
+    expect(as([], rank, files).refused).toHaveLength(1)
+  })
+  test('leaves what the draft had before, and does not stop a file from being deleted', () => {
+    const before: Changes = [[reader, fileOf(REFUND, reader).replace('title: ', 'title: The ')]]
+    expect(as([], chat, REFUND, before).draft).toEqual(before)
+    expect(as([], [['judges/polite.yaml', null]], [...REFUND, ['judges/polite.yaml', judge[0]![1]!]]).refused).toEqual([])
+  })
+  test('what a package of before can say is taken as it was', () => {
+    for (const name of ['refund', 'credit', 'complaints']) expect([name, as([], texts(name), []).refused]).toEqual([name, []])
+  })
+})
 
 describe('what a model proposes', () => {
   test('is laid over the newest version, and the whole package is checked', () => {

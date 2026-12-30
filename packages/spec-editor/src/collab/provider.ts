@@ -229,7 +229,9 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
   let doc = opts.doc
   let awareness = new Awareness(doc)
   let persistence: IndexeddbPersistence | null = null
+  /** The offline copy is in the document (or given up). */
   let loaded: Promise<void> = Promise.resolve()
+  let isLoaded = true
   /** False without an offline copy, and once the browser refused to write into it (its disk or its share of it is full). */
   let isCopyKept = false
   let copyTimer: ReturnType<typeof setTimeout> | undefined
@@ -323,7 +325,8 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
   const onAwarenessUpdate = ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
     if (origin === provider) return
     const changed = [...added, ...updated, ...removed]
-    if (socket && socket.readyState === OPEN && changed.length > 0) socket.send(awarenessFrame(encodeAwarenessUpdate(awareness, changed)))
+    // while the copy is read nothing is said on the connection: who is here goes out with the first word
+    if (socket && socket.readyState === OPEN && isLoaded && changed.length > 0) socket.send(awarenessFrame(encodeAwarenessUpdate(awareness, changed)))
   }
 
   const attach = (d: Y.Doc) => {
@@ -341,16 +344,17 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     const p = new OfflineCopy(name, d)
     persistence = p
     isCopyKept = true
-    const read = p.whenSynced.then(async () => {
-      const at = (await p.get(OLDEST_UNSENT)) as number | undefined
+    isLoaded = false
+    const edits = Promise.all([p.get(OLDEST_UNSENT), p.get(UNSENT_FROM)]).then(([at, from]) => {
+      if (persistence !== p) return
       if (typeof at === 'number') {
         oldestUnsentAt = at
         pending = Math.max(pending, 1)
       }
-      const from = await p.get(UNSENT_FROM)
       if (typeof from === 'string') unsentFrom = new Map([...(JSON.parse(from) as [number, number][]), ...unsentFrom])
     })
-    loaded = new Promise((resolve) => {
+    const read = Promise.all([p.whenSynced, edits])
+    loaded = new Promise<void>((resolve) => {
       const goOnWithout = () => {
         clearTimeout(copyTimer)
         if (persistence === p && !destroyed) {
@@ -368,6 +372,8 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
       p.opened.then((db) => {
         for (const end of DATABASE_ENDS) (db as unknown as DatabaseEvents).addEventListener(end, () => loseCopy(p))
       }, goOnWithout)
+    }).then(() => {
+      if (persistence === p || persistence === null) isLoaded = true
     })
   }
 
@@ -509,21 +515,24 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     }
   }
 
+  /** The oldest edit that the server never got is too old to go out by itself: the person decides, and until then nothing connects. */
+  const waitsForPerson = (): boolean => {
+    if (oldestUnsentAt !== null && now() - oldestUnsentAt > offlineMaxDays * DAY_MS) staleHold = true
+    if (staleHold) setStatus('offline-stale')
+    return staleHold
+  }
+
   const connect = async (): Promise<void> => {
     if (destroyed || stopped || sizeHold) return
-    await loaded
-    if (oldestUnsentAt !== null && now() - oldestUnsentAt > offlineMaxDays * DAY_MS && !staleHold) {
-      staleHold = true
-    }
-    if (staleHold) {
-      setStatus('offline-stale')
-      return
-    }
+    if (isLoaded && waitsForPerson()) return
     setStatus('connecting')
     let ticket: CollabTicket
     try {
       ticket = await opts.getTicket()
     } catch (err) {
+      // what the page then says, and the words that it keeps for the person, are of the whole text
+      await loaded
+      if (destroyed || waitsForPerson()) return
       const code = (err as { status?: number; code?: string } | null) ?? {}
       if (code.status === 401 || code.code === 'unauthenticated') setStatus('signed-out')
       else if (code.status === 403 || code.status === 404 || code.code === 'not_found' || code.code === 'forbidden') {
@@ -538,11 +547,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     }
     if (destroyed || stopped) return
     if (typeof ticket.offlineMaxDays === 'number') offlineMaxDays = ticket.offlineMaxDays
-    if (oldestUnsentAt !== null && now() - oldestUnsentAt > offlineMaxDays * DAY_MS && !staleHold) {
-      staleHold = true
-      setStatus('offline-stale')
-      return
-    }
+    if (isLoaded && waitsForPerson()) return
     access = ticket.access
     // the server says why at once when it holds the connection read-only
     readReason = null
@@ -550,23 +555,43 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     const s = createSocket(`${ticket.url}${sep}ticket=${encodeURIComponent(ticket.ticket)}&documentId=${encodeURIComponent(opts.documentId)}`)
     s.binaryType = 'arraybuffer'
     socket = s
-    s.onopen = () => {
-      setStatus('connected')
-      s.send(syncFrame(SYNC_STEP1, Y.encodeStateVector(doc)))
-      if (awareness.getLocalState() !== null) s.send(awarenessFrame(encodeAwarenessUpdate(awareness, [doc.clientID])))
+    // The connection is made while the offline copy is still read, which takes a second for a long document. What it says waits for that
+    // text, in its order: the server hears what is here only when all of it is here, and nothing at all when the person has to decide first
+    let held: (() => void)[] | null = isLoaded ? null : []
+    if (held) {
+      void loaded.then(() => {
+        const waiting = held ?? []
+        held = null
+        if (socket === s && waitsForPerson()) return closeSocket()
+        for (const go of waiting) if (socket === s) go()
+      })
     }
+    const inTurn = (go: () => void) => (held ? void held.push(go) : go())
+    s.onopen = () =>
+      inTurn(() => {
+        if (s.readyState !== OPEN) return
+        setStatus('connected')
+        s.send(syncFrame(SYNC_STEP1, Y.encodeStateVector(doc)))
+        if (awareness.getLocalState() !== null) s.send(awarenessFrame(encodeAwarenessUpdate(awareness, [doc.clientID])))
+      })
     s.onmessage = (ev) => {
       const raw = ev.data
       const bytes = raw instanceof ArrayBuffer ? new Uint8Array(raw) : raw instanceof Uint8Array ? raw : null
       if (!bytes) return
-      try {
-        handleMessage(bytes)
-      } catch {
-        // a frame we cannot read: the server never sends one; ignore it
-      }
+      const isHeld = held !== null
+      inTurn(() => {
+        // The connection went while the text was read: an answer would go nowhere, and the words in it would count as sent. The next
+        // connection says all of it again
+        if (isHeld && s.readyState !== OPEN) return
+        try {
+          handleMessage(bytes)
+        } catch {
+          // a frame we cannot read: the server never sends one; ignore it
+        }
+      })
     }
     s.onerror = () => undefined
-    s.onclose = (ev) => {
+    s.onclose = (ev) => inTurn(() => {
       if (socket !== s) return
       socket = null
       synced = false
@@ -575,7 +600,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
       const others = [...awareness.getStates().keys()].filter((id) => id !== doc.clientID)
       if (others.length > 0) removeAwarenessStates(awareness, others, provider)
       onClose(ev.code)
-    }
+    })
   }
 
   const onClose = (code: number) => {

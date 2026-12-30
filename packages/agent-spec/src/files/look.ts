@@ -34,7 +34,7 @@ export function lookAt(files: PackageFiles, path: string): FileLook | null {
   }
   if (!decoded.ok) return null
   const { text } = decoded.file
-  const content = contentOf(PACKAGE_PARTS[part.part].format, text)
+  const content = contentOf(PACKAGE_PARTS[part.part], text)
   if ('message' in content) return { value: undefined, linesOf: (at) => (at.length === 0 ? whole(text) : undefined) }
   const { yaml, yamlStart, value } = content
   return {

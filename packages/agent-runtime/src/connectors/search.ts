@@ -1,7 +1,7 @@
 /** A search in documents as the package writes it, for every system that has documents. */
 import { fillFromInput } from '@nexgile/agent-spec/expr'
 import { type DocumentCondition, SearchReadCallSchema, type SearchWay } from '@nexgile/agent-spec/schema'
-import type { JsonObject } from '../contracts/index.ts'
+import type { JsonObject, ToolCall } from '../contracts/index.ts'
 import { CallFailure } from './failure.ts'
 
 /** `limit` and `by`: left out, the settings of a knowledge base say it. `where` is for these alone too. */
@@ -12,8 +12,8 @@ export function operationOf(operation: JsonObject): { search: string; by?: Searc
 }
 
 /** What is searched, out of the input of a call. */
-export function questionOf(search: string, input: JsonObject): string {
-  const filled = fillFromInput(search, input)
+export function questionOf(search: string, { input, person }: Pick<ToolCall, 'input' | 'person'>): string {
+  const filled = fillFromInput(search, input, { person })
   if (!filled.ok) throw new CallFailure('refused', 'bad_input', `What is searched cannot be made from this input: ${filled.message}`)
   return typeof filled.value === 'string' ? filled.value : JSON.stringify(filled.value)
 }

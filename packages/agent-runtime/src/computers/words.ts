@@ -2,9 +2,10 @@
  * What an agent hears of its computer (SBX-4): the rules of the work, its tools, and the page as a text. What stands on a page is data, whoever
  * wrote it: the rules say so, the text comes with a mark of its own, and nothing in it gives the agent a tool or a right that it does not have.
  */
+import { titleOfPress, wordsOfField } from '@nexgile/agent-spec/own-questions'
 import type { ComputerStep } from '@nexgile/agent-spec/schema'
 import { markAsData, shorten, type StepPart } from '../agent-step/index.ts'
-import type { ComputerAct, ComputerAsks, ComputerPage, ComputerReason, JsonObject } from '../contracts/index.ts'
+import type { ComputerAct, ComputerAsks, ComputerPage, ComputerReason, JsonObject, QuestionFieldDetails } from '../contracts/index.ts'
 
 export const COMPUTER_TOOLS = ['open-page', 'press', 'fill-in', 'press-enter', 'go-back', 'change-tab', 'look-again', 'attach-file', 'sign-in'] as const
 export type ComputerTool = (typeof COMPUTER_TOOLS)[number]
@@ -95,21 +96,18 @@ const WAS_ASKED: Readonly<Record<ComputerReason, string>> = { send: 'sends somet
 export const reasonWords = (reason: ComputerReason): string => WAS_ASKED[reason]
 
 /** What a person reads above the question. The name of the button is the one of the page, whatever language it has. */
-export const titleOfAsk = (step: string, { on }: Pick<ComputerAsks, 'on'>): string => `${step}: "${on.length > 120 ? `${on.slice(0, 120)}…` : on}"`
+export const titleOfAsk = (step: string, { on }: Pick<ComputerAsks, 'on'>): string => titleOfPress(step, on.length > 120 ? `${on.slice(0, 120)}…` : on)
 
+const HANDS = wordsOfField('code', 'answer')
 /** The question to whoever signs in, or has the code. */
 export const HAND_FORM = {
   type: 'object',
   properties: {
-    answer: { type: 'string', enum: ['done', 'cannot'], title: 'Is it done?' },
-    words: { type: 'string', maxLength: 2_000, title: 'What the agent should know' },
+    answer: { type: 'string', enum: ['done', 'cannot'], title: HANDS.title },
+    words: { type: 'string', maxLength: 2_000, title: wordsOfField('code', 'words').title },
   },
   required: ['answer'],
 } as const satisfies JsonObject
+/** What a person reads for each choice. */
+export const HAND_DETAILS: Record<string, QuestionFieldDetails> = { answer: { options: { ...HANDS.options } } }
 export type HandAnswer = { answer: 'done' | 'cannot'; words?: string | null }
-
-export function handQuestion(what: 'sign_in' | 'code', site: string): string {
-  return what === 'sign_in'
-    ? `The agent has come to a page of ${site} that asks for a sign-in. Open its computer, sign in there with your own hands, and give the computer back. The agent sees neither the name nor the password.`
-    : `The site ${site} asks for a code that only a person gets. Open the computer of the agent, enter the code there, and give the computer back. The code is written down nowhere.`
-}

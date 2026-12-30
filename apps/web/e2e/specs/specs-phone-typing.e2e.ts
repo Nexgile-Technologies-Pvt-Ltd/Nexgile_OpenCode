@@ -29,8 +29,9 @@ async function onPhone(browser: Browser, team: SpecsTeam, work: (page: Page) => 
   }
 }
 
-/** A word as the keyboard writes it: put together letter by letter, then taken. */
+/** A word as the keyboard writes it: put together letter by letter, then taken. Only Chromium lets a test do so; elsewhere it comes at once, as a word that the keyboard offers. */
 async function word(page: Page, text: string): Promise<void> {
+  if (page.context().browser()!.browserType().name() !== 'chromium') return page.keyboard.insertText(text)
   const keyboard = await page.context().newCDPSession(page)
   for (let end = 1; end <= text.length; end++) await keyboard.send('Input.imeSetComposition', { text: text.slice(0, end), selectionStart: end, selectionEnd: end })
   await keyboard.send('Input.insertText', { text })

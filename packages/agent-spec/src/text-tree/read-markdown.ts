@@ -186,4 +186,4 @@ function partsIn(text: string, look: Look): Inline[] {
   }
   return [...all, ...inLines(text.slice(at), look)]
 }
-const inLines = (text: string, look: Look): Inline[] => text.split(/[ \t]*\n[ \t]*/).flatMap((line, index): Inline[] => [...(index > 0 ? [{ kind: 'break' as const }] : []), ...(line === '' ? [] : [{ kind: 'text' as const, ...look, text: line }])])
+const inLines = (text: string, look: Look): Inline[] => text.split(/(?:(?<![ \t])[ \t]+)?\n[ \t]*/).flatMap((line, index): Inline[] => [...(index > 0 ? [{ kind: 'break' as const }] : []), ...(line === '' ? [] : [{ kind: 'text' as const, ...look, text: line }])])

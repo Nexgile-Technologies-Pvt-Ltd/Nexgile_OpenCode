@@ -1,5 +1,5 @@
 /**
- * Epic LIV (#1854): the walk over its six parts in one go, on the new screens (`specs.new_screens`), with a runner and a scripted
+ * Epic LIV (#1854): the walk over its six parts in one go, with a runner and a scripted
  * model that uses the tools the session offers. "Bring the requirements and the design in line with this meeting", with the meeting
  * from Knowledge: the to-do list ticks itself, three helpers read, a sentence goes into the answer while it is written, one helper is
  * stopped, three documents change, and the person decides all of it in one bar. Once with the mouse at 1440 pixels, once with a finger

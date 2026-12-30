@@ -10,7 +10,7 @@
  * goes back and does a step once more, that is a step of its own: `book/back-1`. So is one that was done because of a failure, when a person
  * lets the failed step go again and it fails once more.
  */
-import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprCode, type ExprValues, writeInto } from '@nexgile/agent-spec/expr'
+import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprCode, type ExprValues, type RunPerson, writeInto } from '@nexgile/agent-spec/expr'
 import { type AskStep, type DataSchema, type RememberStep, type Step, VALUE_LIMIT } from '@nexgile/agent-spec/schema'
 import { wordsForHarms } from '../content-checks/harm/held.ts'
 import { withReason } from '../agent-step/content-step.ts'
@@ -27,7 +27,7 @@ import { type AskedWords, askedWords } from '../people/asked-words.ts'
 import { isDown } from '../store/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import { type CheckedWorkflow, hasStop, type Part } from './checked.ts'
-import { holdsSigns, knownValues } from './hidden.ts'
+import { holdsSigns, type Known, knownValues } from './hidden.ts'
 import { letIn } from './let-in.ts'
 import { doStep } from './kinds.ts'
 import { nextSteps, type Standing, stopThatCounts } from './next.ts'
@@ -56,7 +56,7 @@ export type RunOutcome = { result: RunResult['result']; end: { step: string; res
 export class WorkflowRun {
   readonly actor: Actor
   /** What an expression sees of it. One that repeats another run is still the same work: `run.id` and `today()` are those of the first run. */
-  readonly run: { id: string; caseId: string; startedAt: string; timeZone: string }
+  run: { readonly id: string; readonly caseId: string; readonly startedAt: string; readonly timeZone: string; /** Known after `findPerson`, and only when the workflow says something of them. */ readonly person?: RunPerson | null }
   /** How often each step was begun, by its name in the loops around it. */
   private readonly begun = new Map<string, number>()
   /** By the number of an observation: the step that brought it, with its place in the loops around it. */
@@ -94,7 +94,7 @@ export class WorkflowRun {
     const { workflow, deadlineMs } = this.checked
     const deadline = new Date(Date.parse(this.start.begunAt ?? this.start.startedAt) + deadlineMs)
     const frame: Frame = { loops: [], items: [], steps: {}, rests: new Map(), passed: new Map(), because: this.start.rests?.because ?? [], deadline, stretch: newStretch(workflow.steps, readBefore(together(this.start.rests?.because ?? [], this.start.rests?.input ?? []))) }
-    const notBegun = (await this.waitsForWord(deadline)) ?? (await this.findKept()) ?? (this.start.trial?.from ? await this.takeOver(this.start.trial.from, frame) : await this.repeatBefore())
+    const notBegun = (await this.waitsForWord(deadline)) ?? (await this.findPerson()) ?? (await this.findKept()) ?? (this.start.trial?.from ? await this.takeOver(this.start.trial.from, frame) : await this.repeatBefore())
     if (!notBegun) await this.tellPins()
     let end = notBegun ?? (await this.stretch(frame))
     let output: Json = null
@@ -139,7 +139,7 @@ export class WorkflowRun {
 
   /** The text that began it can hurt somebody, and a person says whether it is worked on. Null: it is. */
   private async waitsForWord(deadline: Date): Promise<Failed | Overdue | null> {
-    const word = await letIn(this.ctx, this.start, this.services, deadline)
+    const word = await letIn(this.ctx, this.start, this.checked.workflow.title, this.services, deadline)
     if (word === 'overdue') return OVERDUE
     if ('problem' in word) return this.failing('@not-let-in', word.problem)
     this.allowed = word.allowed
@@ -181,6 +181,39 @@ export class WorkflowRun {
       if (StepFailed.is(error)) return asFailed('@kept', error).failed
       throw error
     }
+  }
+
+  /**
+   * Who the person is for whom the run works, when the workflow says something of them. The run holds on to it, so that all its steps speak of the
+   * same. Somebody of whom nothing is known, and nobody, are both no reason to stop here: the expression that needs them says so.
+   */
+  private async findPerson(): Promise<Failed | null> {
+    if (!this.checked.namesPerson) return null
+    const { areaId, caseId } = this.scope
+    try {
+      const person = await this.durable('@person', async (signal) => {
+        const found = (await this.services.people?.of(this.start)) ?? null
+        if (found === null) return null
+        // the number is ours, and says nothing by itself
+        const { value, ...note } = await this.services.content.check({ areaId, caseId, place: 'from_outside', value: { name: found.name, email: found.email } }, signal)
+        await writeNote(this.start, this.services, this.actor, null, 'from_outside', note)
+        if (note.verdict === 'refuse') throw new StepProblem('content_refused', 'The rules of the area do not let this run use who its person is.')
+        return { id: found.id, ...(value as { name: string | null; email: string | null }) }
+      })
+      this.run = { ...this.run, person }
+      return null
+    } catch (error) {
+      if (StepFailed.is(error)) return asFailed('@person', error).failed
+      throw error
+    }
+  }
+
+  /** What a rule decides about: the true values, also of the person of the run. */
+  async forRule(input: JsonObject): Promise<Known<JsonObject> & { run: NonNullable<ExprValues['run']> }> {
+    const { person, ...run } = this.run
+    const known = await knownValues<JsonObject>(this.services.content, this.scope, person ? { input, person: { ...person } } : { input })
+    const { input: value, person: whole } = known.value
+    return { ...known, value: value as JsonObject, run: { ...run, ...(whole !== undefined && { person: whole as unknown as RunPerson }) } }
   }
 
   get keptPlace(): KeptPlace {
@@ -575,22 +608,27 @@ export class WorkflowRun {
    * A durable step that lets something begin. While a person has stopped it, the run waits here and begins nothing; whoever lets it go on, lets
    * it go on from here (RTM-10). When the time of the run is over, nothing begins, and it gives null. The clock and the stops are asked in here
    * and nowhere else, so a restart finds the same answers.
+   *
+   * `place`: where it waits at a stop. Parts of a step that begin side by side have a place each, because only one can wait at a place.
    */
-  async begin<T extends Json>(work: Work, key: string, act: (signal: AbortSignal, nth: number) => Promise<T>, tries?: Tries): Promise<{ value: T } | null> {
+  async begin<T extends Json>(work: Work, key: string, act: (signal: AbortSignal, nth: number) => Promise<T>, tries?: Tries, place = work.name.key): Promise<{ value: T } | null> {
     const { frame, name } = work
+    let step = place
     for (let waited = 0; ; waited++) {
       const kept = await this.durable(
         waited === 0 ? key : `${key}@after-stop-${waited}`,
-        async (signal, nth): Promise<{ value: T } | { overdue: true } | { stopId: string }> => {
+        async (signal, nth): Promise<{ value: T } | { overdue: true } | { stopId: string; place?: string }> => {
           if (this.isOver(frame)) return { overdue: true }
-          const stop = await this.services.stops.covering(this.stopQuestion(work), { scope: this.scope, step: name.key, again: waited > 0 })
-          return stop ? { stopId: stop.stopId } : { value: await act(signal, nth) }
+          const stop = await this.services.stops.covering(this.stopQuestion(work), { scope: this.scope, step, again: waited > 0 })
+          return stop ? { stopId: stop.stopId, ...(step !== name.key && { place: step }) } : { value: await act(signal, nth) }
         },
         tries,
       )
       if ('value' in kept) return kept
       if ('overdue' in kept) return null
-      await untilContinued(this.ctx, kept.stopId, name.key, frame.deadline)
+      // a run that waits since an older version of the Runtime, which knew only one place, is told there
+      step = kept.place ?? name.key
+      await untilContinued(this.ctx, kept.stopId, step, frame.deadline)
     }
   }
 
@@ -773,15 +811,15 @@ export class WorkflowRun {
   }
 
   /** What this part of the file takes from the run, when the area hides something of it. Null: it hides nothing. */
-  private signsFor(part: Pick<Part, 'steps' | 'item' | 'input' | 'kept'>, { steps, item }: Frame): JsonObject | null {
-    const taken = { ...(part.kept && this.kept && { kept: this.kept }), ...(part.input && { input: this.start.input }), ...(part.item && { item }), steps: Object.fromEntries(part.steps.flatMap(id => (steps[id] ? [[id, steps[id]]] : []))) }
-    return [taken.input, taken.item, taken.kept, ...Object.values(taken.steps)].some(holdsSigns) ? (taken as unknown as JsonObject) : null
+  private signsFor(part: Pick<Part, 'steps' | 'item' | 'input' | 'kept' | 'person'>, { steps, item }: Frame): JsonObject | null {
+    const taken = { ...(part.person && this.run.person && { run: this.run }), ...(part.kept && this.kept && { kept: this.kept }), ...(part.input && { input: this.start.input }), ...(part.item && { item }), steps: Object.fromEntries(part.steps.flatMap(id => (steps[id] ? [[id, steps[id]]] : []))) }
+    return [taken.input, taken.item, taken.kept, taken.run, ...Object.values(taken.steps)].some(holdsSigns) ? (taken as unknown as JsonObject) : null
   }
 
   /** What a step that calculates takes from the run with all these expressions together. `signs`: what is needed to know the hidden values in it, or null. */
   taken(step: Step, frame: Frame, places: ReadonlyArray<ReadonlyArray<string | number>>): { values: ExprValues; signs: JsonObject | null; rests: string[] } {
     const parts = places.map(path => this.checked.partOf('expression', step, ...path)!)
-    const all = { steps: [...new Set(parts.flatMap(({ steps }) => steps))], item: parts.some(({ item }) => item), input: parts.some(({ input }) => input), kept: parts.some(({ kept }) => kept) }
+    const all = { steps: [...new Set(parts.flatMap(({ steps }) => steps))], item: parts.some(({ item }) => item), input: parts.some(({ input }) => input), kept: parts.some(({ kept }) => kept), person: parts.some(({ person }) => person) }
     return { values: this.values(frame), signs: this.signsFor(all, frame), rests: this.restsOf(all, frame) }
   }
 

@@ -18,9 +18,11 @@ import { promisify } from 'node:util'
 import type { Page, Request } from '@playwright/test'
 import type { StudioMapDrafts, StudioProject } from '@nexgile/platform-client'
 import { YARDLY_SERVICES, yardlyWsdl } from '../../../../infra/dev/fake-business/yardly.ts'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
+import { expect, signInAs, signInEnds, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
 import { REPO_ROOT, STAGING_DIR } from '../support/people.ts'
+import { pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { loseAnswers, serverAway, slowAnswer } from './support/lost-answers.ts'
@@ -473,15 +475,17 @@ test.describe('large', () => {
     await giveFile(page, asFile('warm.json', '{}'))
     await expect(refused(page, 'not_openapi')).toBeVisible()
     const file = asFile('things.json', largeFile(1_200))
-    const start = Date.now()
-    await giveFile(page, file)
-    await expect(page.locator('[data-service-operations="1200"]')).toBeVisible()
-    const list = Date.now() - start
-    await expect(page.locator('[data-operation]')).toHaveCount(100)
-    const found = Date.now()
-    await page.locator('[data-find-operation]').fill('thing 299')
-    await expect(page.locator('[data-operation]')).toHaveCount(4)
-    const search = Date.now() - found
+    const { value: { list, search } } = await alone(async () => {
+      const start = Date.now()
+      await giveFile(page, file)
+      await expect(page.locator('[data-service-operations="1200"]')).toBeVisible()
+      const list = Date.now() - start
+      await expect(page.locator('[data-operation]')).toHaveCount(100)
+      const found = Date.now()
+      await page.locator('[data-find-operation]').fill('thing 299')
+      await expect(page.locator('[data-operation]')).toHaveCount(4)
+      return { list, search: Date.now() - found }
+    })
     test.info().annotations.push({ type: 'measured', description: `1,200 operations: list ${list} ms, search ${search} ms` })
     console.log(`1,200 operations: list ${list} ms, search ${search} ms`)
     expect(list).toBeLessThan(2_000)
@@ -504,6 +508,8 @@ test.describe('large', () => {
     const sent = Date.now()
     await draftButton(page).click()
     await expect(report(page).locator('[data-file-count="added"]')).toHaveText('1,500 new entries', { timeout: 60_000 })
+    // at once, and not when all of them are read again
+    await expect(report(page)).toBeFocused({ timeout: 500 })
     console.log(`1,500 entries drafted in ${Date.now() - sent} ms`)
 
     // more than a package can hold: said, and nothing can be sent
@@ -521,15 +527,15 @@ test.describe('large', () => {
     await sendDrafts(page.request, org, project, Array.from({ length: 1_000 }, (_, index) => objectDraft(`thing-${index}`, `Thing number ${index}`)))
     await page.goto(mapPath(org, project))
     await expect(page.locator('[data-map-row]').first()).toBeVisible()
-    const times: number[] = []
-    for (let turn = 0; turn < 8; turn++) {
-      const start = Date.now()
-      await page.locator('[data-open-page="service"]').click()
-      await expect(page.locator('[data-service-from]')).toBeVisible()
-      times.push(Date.now() - start)
-      await page.locator('[data-map-back]').first().click()
-      await expect(page.locator('[data-map-row]').first()).toBeVisible()
-    }
+    const { value: times } = await alone(async () => {
+      const each: number[] = []
+      for (let turn = 0; turn < 8; turn++) {
+        each.push(await pressToShown(page, '[data-open-page="service"]', '[data-service-from]'))
+        await page.locator('[data-map-back]').first().click()
+        await expect(page.locator('[data-map-row]').first()).toBeVisible()
+      }
+      return each
+    })
     console.log(`the page with 1,000 entries: ${times.join(', ')} ms`)
     expect(times.toSorted((a, b) => a - b).at(-1)).toBeLessThan(1_000)
 
@@ -695,9 +701,7 @@ test.describe('when something fails, and with others', () => {
       await giveFile(page, asFile('ledgerly.json', ledgerlyFile()))
       await choose(page, ...THREE)
       await expect(draftButton(page, 10)).toBeVisible()
-      await context.clearCookies()
-      await draftButton(page).click()
-      await page.waitForURL(/sign-in/)
+      await signInEnds(page, draftButton(page))
       await signInAs(page, org.owner.email, servicePath(org, project), { fresh: true })
       await expectService(page)
       await expect(page.locator('[data-service-taken]')).toHaveCount(0)

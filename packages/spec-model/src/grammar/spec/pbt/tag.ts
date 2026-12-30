@@ -495,7 +495,7 @@ export function parsePbtTags(text: string, language: PbtLanguage): PbtTag[] {
 		const match = PBT_TAG_REGEX.exec(line)
 		if (!match) continue
 		const tag: PbtTag = { spec: match[1]!, property: match[2]!, line: index + 1 }
-		if (match[3]) tag.validates = match[3].split(/\s*,\s*/).filter(Boolean)
+		if (match[3]) tag.validates = match[3].split(/(?:(?<!\s)\s+)?,\s*/).filter(Boolean)
 		const declaration = findDeclaration(lines, index + 1, language)
 		if (declaration) {
 			tag.testName = declaration.name

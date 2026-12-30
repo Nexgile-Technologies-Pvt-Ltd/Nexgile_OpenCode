@@ -17,11 +17,14 @@ import { QualityWorld } from './quality-world.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(240_000)
+// two and a half minutes on a machine of its own, and longer beside other work
+setDefaultTimeout(600_000)
 
 const CASES = 50
 const PROGRAMS = 3
 const KILLS = 50
+/** So many are left for the moment when nobody is killed any more and the database goes away: twice as many as are worked on at a time. */
+const AT_THE_END = 8
 
 const world = new QualityWorld()
 const studio = new MadeUpStudio(systemClock)
@@ -57,16 +60,23 @@ afterAll(async () => {
   await Promise.all([world.stop(), server?.stop()])
 })
 
+/** The first step of a case takes far longer than the others, so whoever kills has to look for both. */
+type Kind = 'first' | 'later'
 /** How many steps each program is at now. */
-const atWork = new Map<OwnProcess, number>()
+const atWork = new Map<OwnProcess, Record<Kind, number>>()
 /** By any program that lives. Null: it was killed meanwhile, or none lives. */
 async function ask(who: TestCaller, method: string, path: string, body?: unknown): Promise<{ status: number; body: any } | null> {
   const program = running[Math.floor(Math.random() * running.length)]
   if (!program) return null
-  if (method === 'POST') atWork.set(program, (atWork.get(program) ?? 0) + 1)
+  const kind: Kind = path.endsWith('/case-test') ? 'first' : 'later'
+  const work = atWork.get(program) ?? { first: 0, later: 0 }
+  atWork.set(program, work)
+  if (method === 'POST') work[kind]++
+  const [begunAway, before] = [isAway, outages]
   const answer = await call({ url: program.url } as Program, who, method, `/api/v1/areas/finance${path}`, body).catch(() => null)
-  if (method === 'POST') atWork.set(program, atWork.get(program)! - 1)
-  // a program that stops, or whose database has not answered yet
+  if (method === 'POST') work[kind]--
+  // a program that stops, or whose database has not answered yet. On a slow machine one question lasts longer than all of the time without it
+  if (begunAway || outages > before) metAway++
   return answer && answer.status < 500 ? answer : null
 }
 
@@ -74,6 +84,12 @@ async function ask(who: TestCaller, method: string, path: string, body?: unknown
 const wrong: unknown[] = []
 /** Steps whose answer nobody got, and those of them that were done all the same. */
 const lost = { steps: 0, done: 0 }
+/** Whether the database is away, and how many questions met that. They wait for it, or get no answer. */
+let isAway = false
+let outages = 0
+let metAway = 0
+/** How many of the hands have a case before them. */
+let atCases = 0
 
 /** One case from the run to the second yes. Each step is asked for until there is an answer, as somebody presses the button once more. */
 async function workThrough(run: string, n: number): Promise<void> {
@@ -122,8 +138,9 @@ test(`${CASES} cases go to Studio once each, while ${PROGRAMS} programs are kill
   const killing = Promise.all(Array.from({ length: PROGRAMS }, async () => {
     for (let program = await start(); kills < KILLS; program = await start()) {
       await Bun.sleep(100 + Math.random() * 1_600)
-      // when it is in the middle of a step, if somebody comes soon
-      for (let waited = 0; waited < 800 && !atWork.get(program); waited += 2) await Bun.sleep(2)
+      // when it is in the middle of a step, as long as somebody works on a case. By turns in the first one of a case and in another: on a slow machine no case would come behind its first
+      const kind: Kind = kills % 2 === 0 ? 'later' : 'first'
+      for (const from = Date.now(); Date.now() - from < 5_000 && atCases > 0 && !atWork.get(program)?.[kind]; ) await Bun.sleep(2)
       await Bun.sleep(Math.random() * 150)
       if (kills++ >= KILLS) return
       running.splice(running.indexOf(program), 1)
@@ -137,22 +154,27 @@ test(`${CASES} cases go to Studio once each, while ${PROGRAMS} programs are kill
   const left = runs.map((run, n) => ({ run, n }))
   const working = Promise.all(Array.from({ length: 4 }, async () => {
     for (let one = left.shift(); one; one = left.shift()) {
-      await until('it is time for the next one', () => kills >= ((one!.n - 4) / CASES) * KILLS || isOver, 200_000)
+      await until('it is time for the next one', () => (one!.n < CASES - AT_THE_END && kills >= ((one!.n - 4) / (CASES - AT_THE_END)) * KILLS) || isOver, 540_000)
+      atCases++
       await workThrough(one.run, one.n)
+      atCases--
     }
   }))
   await killing
   isOver = true
   // now the database is away for the three that are left, while the last cases are worked on
-  const lostBefore = lost.steps
+  await until('the last cases are begun', () => left.length <= AT_THE_END / 2)
   await line.fault('not_reachable')
+  isAway = true
+  outages++
   await Bun.sleep(3_000)
   const inBetween = left.length
+  isAway = false
   await line.fault('none')
   await working
   studio.does = 'work'
   await aMinuteLater()
-  await until('Studio has all of them', async () => ((await t.owner`select count(*)::int as n from case_tests where state = 'sent'`) as [{ n: number }])[0].n === CASES, 60_000).catch(async (error: Error) => {
+  await until('Studio has all of them', async () => ((await t.owner`select count(*)::int as n from case_tests where state = 'sent'`) as [{ n: number }])[0].n === CASES, 180_000).catch(async (error: Error) => {
     const stood = await t.owner`select state, problem, tried_at is not null as tried, next_at <= now() as due, count(*)::int as n from case_tests group by 1, 2, 3, 4`
     throw new Error(`${error.message}: ${JSON.stringify([stood, studio.cases.length, wrong.slice(0, 3), running.map(({ child, lines }) => [child.exitCode, lines.filter(({ level }) => level !== 'info').slice(-4)])])}`)
   })
@@ -161,7 +183,7 @@ test(`${CASES} cases go to Studio once each, while ${PROGRAMS} programs are kill
   expect(wrong).toEqual([])
   expect(lost.steps).toBeGreaterThan(5)
   // it was away in the middle of the work, and not after it
-  expect([inBetween > 0, lost.steps > lostBefore]).toEqual([true, true])
+  expect([inBetween > 0, metAway > 0]).toEqual([true, true])
   expect(studio.cases.length).toBeGreaterThan(CASES)
   const rows = (await t.owner`select id::text as id, run_id as run, state from case_tests`) as Array<{ id: string; run: string; state: string }>
   expect(rows.map(({ run }) => run).sort()).toEqual(runs.toSorted())

@@ -158,9 +158,9 @@ describe('planMigrations', () => {
     expect(plan.changed).toEqual([])
   })
 
-  test('SUPERSEDED_SHA256 lists only earlier copies; 0145 repairs the copy of 0140 it lists, 0147 those of 0142 and 0144', () => {
+  test('SUPERSEDED_SHA256 lists only earlier copies; 0145 repairs the copy of 0140 it lists, 0147 those of 0142 and 0144, 0568 those of 0511, 0539, 0543, 0544 and 0565', () => {
     const files = new Map(readMigrationFiles().map((f) => [f.id, f]))
-    expect(Object.keys(SUPERSEDED_SHA256)).toEqual(['140', '142', '144'])
+    expect(Object.keys(SUPERSEDED_SHA256)).toEqual(['140', '142', '144', '511', '539', '543', '544', '565'])
     for (const [id, earlier] of Object.entries(SUPERSEDED_SHA256)) {
       const current = files.get(Number(id))
       expect(current).toBeDefined()
@@ -177,6 +177,22 @@ describe('planMigrations', () => {
     for (const name of ['spec_attachments_wireframe_version', 'spec_suggestions_answers_thread']) {
       expect(indexes.sql).toContain(`drop index concurrently if exists ${name}`)
       expect(indexes.sql).toMatch(new RegExp(`create (unique )?index concurrently ${name}\\b`))
+    }
+    // The first copies of these five built six indexes on tables in use in their transactions; 0568 drops them and builds them again (#1979).
+    const inUse = files.get(568)!
+    expect(inUse.noTransaction).toBe(true)
+    for (const [id, names] of Object.entries({
+      511: ['connected_system_people_look_idx'],
+      539: ['studio_releases_again', 'studio_releases_open'],
+      543: ['studio_tries_examples'],
+      544: ['studio_project_origins_given'],
+      565: ['org_ai_policies_without_ai'],
+    })) {
+      for (const name of names) {
+        expect(files.get(Number(id))!.sql).not.toMatch(new RegExp(`(create|drop) (unique )?index ${name}\\b`))
+        expect(inUse.sql).toContain(`drop index concurrently if exists ${name}`)
+        expect(inUse.sql).toMatch(new RegExp(`create (unique )?index concurrently ${name}\\b`))
+      }
     }
   })
 })

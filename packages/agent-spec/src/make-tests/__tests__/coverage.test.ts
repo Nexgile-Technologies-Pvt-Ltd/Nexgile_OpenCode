@@ -39,6 +39,14 @@ describe('the refund example', () => {
     expect(nothing.workflows[0]!.steps).toHaveLength(nothing.all.steps)
   })
 
+  test('an event that comes in a test shows that its step was reached, and all that stands before it', () => {
+    const flow = (id: string, steps: Step[]) => ({ ...refund, id, title: id, steps, on_failure: undefined }) as unknown as Workflow
+    const [day, inner] = [flow('day', [step('look'), step('pay', { kind: 'workflow', workflow: 'inner' }), step('behind')]), flow('inner', [step('first'), step('paid', { kind: 'wait', event: 'paid' }), step('last')])]
+    const left = (events: PackageTest['events']) => untouched({ ...pkg, workflows: { day, inner } }, [{ workflow: 'day', input: {}, expect: { state: 'waiting' }, events }]).workflows.map((one) => [one.id, one.steps.map(({ id }) => id)])
+    expect(left([{ step: 'paid' }])).toEqual([['day', ['behind']], ['inner', ['last']]])
+    expect(left(undefined)).toEqual([['day', ['pay', 'behind']], ['inner', ['first', 'paid', 'last']]])
+  })
+
   test('what a person answers in a workflow that this one starts shows that both were there', () => {
     const flow = (id: string, steps: Step[]) => ({ ...refund, id, title: id, steps, on_failure: undefined }) as unknown as Workflow
     const start = (id: string, workflow: string, more: object = {}) => step(id, { kind: 'workflow', workflow, ...more })

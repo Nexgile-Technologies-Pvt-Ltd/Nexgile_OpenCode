@@ -2,8 +2,8 @@
 import type { Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
-const isWide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const card = (page: Page): Locator => page.getByRole('region', { name: /^(Checks of your own|Eigene Prüfungen)$/ })
 const picture = async (page: Page, name: string, of: Page | Locator = page): Promise<void> => {
   if (process.env.PICTURES) await of.screenshot({ path: `${process.env.PICTURES}/checks-${name}.png`, ...(of === page && { fullPage: true }) })
@@ -46,7 +46,7 @@ for (const [locale, words] of Object.entries(WORDS)) {
       // a long name, and one in another script
       await expect(rules).toContainText('مراجعة 🧾')
       if (role === 'administrator') await expect(rules).toContainText(words.locked)
-      expect(await isWide(page)).toBeLessThanOrEqual(0)
+      await fits(page)
       await expectAccessible(page)
       await picture(page, `read-${locale}-${width}`, rules)
       await context.close()
@@ -123,7 +123,7 @@ test('to ask less needs a second administrator, on a telephone and with the keyb
   const other = await open(theirs, bench, 'bulwark')
   await expect(other).toContainText('The server moves to another address')
   await expect(other).toContainText('“Who may see prices” is not asked any more')
-  expect(await isWide(theirs)).toBeLessThanOrEqual(0)
+  await fits(theirs)
   await expectAccessible(theirs)
   await picture(theirs, 'agree-390', other)
   await other.getByRole('button', { name: 'Agree' }).click()
@@ -168,8 +168,10 @@ test('two windows, and an answer that is broken: whoever was slower is told, and
   const dialog = await save(page)
   await expect(dialog).toContainText('Somebody else has changed this since.')
   await dialog.getByRole('button', { name: 'Go back' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(one(rules, HTTP)).toBeChecked()
-  await expect(rules.getByRole('alert')).toContainText('Undo your changes to see what holds now.')
+  // an alert when it comes after the dialog has closed. What came behind the dialog is said by the voice of the page and stands here without a role (`ui/open-dialog.ts`)
+  await expect(rules.getByText('Undo your changes to see what holds now.')).toBeVisible()
   await rules.getByRole('button', { name: 'Undo my changes' }).click()
   await expect(one(rules, HTTP)).not.toBeChecked()
   await expect(one(rules, OPA)).toBeChecked()
@@ -187,6 +189,8 @@ test('two windows, and an answer that is broken: whoever was slower is told, and
 })
 
 test.describe('a run with these checks', () => {
+  // together in one worker: what is made ready for them can be made once in a Runtime
+  test.describe.configure({ mode: 'default' })
   test.beforeAll(async ({ bench }) => {
     await bench.tell('bookings', { area: 'frontier', looks: true, sponsor: 'Sina' })
     await bench.tell('settings', { area: 'frontier', by: 'person-1', changes: [{ name: 'checks', value: { 'export-control': { away: 'stop' }, prices: { away: 'stop' } }, reason: 'For a test' }] })
@@ -214,7 +218,7 @@ test.describe('a run with these checks', () => {
     await expectAccessible(page)
     await picture(page, 'approval')
     await page.setViewportSize({ width: 390, height: 800 })
-    expect(await isWide(page)).toBeLessThanOrEqual(0)
+    await fits(page)
     await picture(page, 'approval-390')
   })
 

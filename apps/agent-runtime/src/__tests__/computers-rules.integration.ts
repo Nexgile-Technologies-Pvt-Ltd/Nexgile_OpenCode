@@ -7,6 +7,7 @@ import { ACCOUNT, PORTAL, PRETENDER, PRICES } from '../../../../infra/dev/fake-w
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import type { Heard, Says } from './helpdesk.ts'
+import { installedRelease } from './installed-release.ts'
 import { at, buyer, hasBrowser, listOf, PortalDesk, portalFilesWith, portalIn, runsWith, uses } from './portal-desk.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -36,13 +37,19 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
   let vera: TestCaller
   let anna: TestCaller
   let sam: TestCaller
+  let hanna: TestCaller
   const runs = runsWith(() => program, () => olga)
 
   beforeAll(async () => {
     desk = await PortalDesk.open()
     t = await createInstallation((text) => desk.settings()(text)
       // another area with the same connection, and one for trials
-      .replace('      portal: {', '      other: { kind: web, settings: { sites: [portal.example.test] } }\n$&'))
+      .replace('      portal: {', '      other: { kind: web, settings: { sites: [portal.example.test] } }\n$&')
+      // what this area lets out, and what it lets in
+      .replace(/(name: Finance\n {4}features: .*\n)/, '$1    content: { own: [{ name: Code names, words: [Falkenhorst, Ball valve DN 15], then: note, places: { to_system: refuse } }, { name: A rival, words: [Habichtswald], then: note, places: { from_outside: refuse } }] }\n')
+      // it has everything but the switch
+      .replace(/(name: Sales\n {4}features: \[chat), computers(.*\n)/, '$1$2    connections: { portal: { kind: web, settings: { sites: [portal.example.test], browser: true } } }\n')
+      .replace(/^ {4}finance: (\{ main: .*)$/m, '$&\n    sales: $1'))
     t.env.PORTAL_PASSWORD = ACCOUNT.password
     program = await t.start({ fetch: desk.world.fetch, env: t.env, computers: desk.computers })
     olga = await addPerson(program, 'Olga', { finance: ['operator'] })
@@ -50,6 +57,7 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
     vera = await addPerson(program, 'Vera', { finance: ['viewer'] })
     anna = await addPerson(program, 'Anna', { finance: ['approver'] })
     sam = await addPerson(program, 'Sam', { sales: ['administrator'] })
+    hanna = await addPerson(program, 'Hanna', { finance: ['purchasing-head'] })
   }, 60_000)
   afterAll(async () => {
     await t?.drop()
@@ -97,6 +105,33 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
       for (const text of [await runs.events(run), desk.world.heard, t.lines]) expect(JSON.stringify(text)).not.toContain(ACCOUNT.password)
     }, 120_000)
 
+    test('whoever stands in has the computer once they are asked, and not before. The time that a person needs is none of the agent', async () => {
+      desk.portal.isClosed = true
+      const run = await begin([BY_PERSON])
+      const asked = await runs.question(run, paul)
+      await until('its computer waits', async () => (await runs.computer(run, paul)).question === asked.id)
+      const { activeMs, seen } = await runs.computer(run, paul)
+      // the page of the question says why it waits, in the language of whoever reads it
+      expect(seen.says).toBeNull()
+      expect((await runs.post(run, 'take', { step: 'fetch' }, hanna)).body.error).toMatchObject({ reason: 'not_asked' })
+      expect(await runs.computer(run, hanna)).toBeUndefined()
+      await t.owner.unsafe(`update questions set remind_at = remind_at - interval '241 minutes', due_at = due_at - interval '241 minutes', remind_stand_in_at = remind_stand_in_at - interval '241 minutes', ends_at = ends_at - interval '241 minutes', next_at = next_at - interval '241 minutes' where id = $1`, [asked.id])
+      await until('Hanna is asked', async () => (await runs.computer(run, hanna))?.mayTake === true)
+      expect((await runs.post(run, 'take', { step: 'fetch' }, hanna)).status).toBe(204)
+      const hand = async (act: object) => (await runs.post(run, 'hand', { step: 'fetch', act }, hanna)).body.seen
+      let page = await hand({ do: 'key', name: 'Tab' })
+      for (const [field, value] of [['E-mail', ACCOUNT.name], ['Password', ACCOUNT.password]] as const) {
+        for (let times = 0; times < 8 && page.focus?.name !== field; times++) page = await hand({ do: 'key', name: 'Tab' })
+        page = await hand({ do: 'type', text: value })
+      }
+      await hand({ do: 'key', name: 'Enter' })
+      await Bun.sleep(1_000)
+      expect((await runs.computer(run, hanna)).activeMs).toBe(activeMs)
+      expect((await runs.post(run, 'give-back', { step: 'fetch' }, hanna)).status).toBe(204)
+      expect((await runs.ended(run)).output.prices).toHaveLength(40)
+      expect((await call(program, paul, 'GET', `/api/v1/areas/finance/questions/${asked.id}`)).body).toMatchObject({ state: 'answered', answeredBy: 'Hanna' })
+    }, 120_000)
+
     test('a person who cannot do it says so, with a word for the agent', async () => {
       desk.portal.isClosed = true
       const run = await begin([BY_PERSON], (heard) => (heard.answers.length === 0 ? buyer(heard) : END))
@@ -138,7 +173,7 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
       const orders = desk.portal.orders.length
       const run = await begin([['start: https://portal.example.test/prices', 'start: https://portal.example.test/find'], NO_SIGN_IN], walk(open('/white'), open('/find'), fill('Text', 'valve'), press('Search')))
       const asked = await runs.approval(run, paul)
-      expect(asked).toMatchObject({ title: 'Fetch prices from the portal: "Search"', askedBy: 'content-check' })
+      expect(asked).toMatchObject({ title: 'Fetch prices from the portal: press "Search"', askedBy: 'content-check' })
       expect(await runs.decide(asked.id, paul, 'yes')).toMatchObject({ outcome: 'taken' })
       expect((await runs.ended(run)).state).toBe('done')
       expect(told()[0]).toContain('The page has a text that nobody can see. It was left out.')
@@ -171,6 +206,18 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
       expect(acts[1].picture.covered).toBeGreaterThan(0)
     }, 120_000)
 
+    test('what the rules of the area do not let out is told to no site, and what they do not let in is read by no agent', async () => {
+      const { state, acts, run } = await through([], walk(open('/contact'), fill('Subject', 'About Falkenhorst'), open('/find?text=Falkenhorst'), open('/find?text=Habichtswald'), open('/prices')))
+      expect(state).toBe('done')
+      expect(told().slice(1, 4)).toEqual([expect.stringContaining('do not let out'), expect.stringContaining('do not let out'), expect.stringContaining('do not let in')])
+      expect(desk.web.web.seen.filter(({ path }) => path.includes('Falkenhorst'))).toEqual([])
+      const page = acts.find(({ on }) => on?.includes('Habichtswald'))
+      expect(page).toMatchObject({ page: null, picture: null })
+      expect(told().slice(3).join()).not.toContain('Find an article')
+      expect(told().at(-1)).toContain('Prices, page 1 of 5')
+      expect((await runs.computer(run)).state).toBe('over')
+    }, 120_000)
+
     test('a card number, or an address of a person, is not told to a site', async () => {
       const { state, acts } = await through([], walk(open('/contact'), fill('Your message', 'Take my card 4111 1111 1111 1111'), fill('Subject', 'Write to olga@acme.test'), open('/find?text=olga@acme.test')))
       expect(state).toBe('done')
@@ -181,6 +228,18 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
   })
 
   describe('files', () => {
+    test('a file that the rules of the area do not let out is handed in nowhere', async () => {
+      const uploads = desk.portal.uploads.length
+      const { state } = await through([], walk(
+        // it holds the word, and it may come in
+        open('/files'), press('Price list as CSV'), (heard) => uses('attach-file', { on: 'Your file', file: /file-[\w-]+/.exec(heard.answers.at(-1)!)![0] }),
+      ))
+      expect(told()[1]).toContain('It is kept with the number')
+      expect(told()[2]).toContain('This file holds something that the rules of the area do not let out.')
+      expect(state).toBe('done')
+      expect(desk.portal.uploads).toHaveLength(uploads)
+    }, 120_000)
+
     test('what the site gives is a file of the case, and one that the agent wrote is handed in after a yes', async () => {
       const uploads = desk.portal.uploads.length
       const run = await begin([], walk(
@@ -203,7 +262,8 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
       const { state, output } = await through([[/ {4}# prices.csv belongs to the case at the end\n {4}files: true\n {4}commands: .*\n/, '']], walk(open('/files'), press('Price list as CSV')))
       expect([state, output.files]).toEqual(['done', []])
       expect(told()[1]).toContain('This step keeps no files, so it was thrown away.')
-      expect(desk.world.heard.at(-1)!.tools).not.toContain('attach-file')
+      // it has no folder either, and nothing that belongs to one
+      expect(desk.world.heard.at(-1)!.tools).toEqual(['open-page', 'press', 'fill-in', 'press-enter', 'go-back', 'change-tab', 'look-again', 'sign-in'])
     }, 120_000)
   })
 
@@ -267,6 +327,58 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
       expect((await runs.computer(run)).activeMs).toBeLessThan(16_000)
     }, 120_000)
 
+    test('the time of the run ends its wait for a person who has the computer, and nobody asks again and again', async () => {
+      const run = await begin([['deadline: 2d', 'deadline: 12s']], async (heard) => {
+        if (heard.answers.length === 1) await until('Paul has it', async () => (await runs.computer(run)).state === 'taken')
+        return buyer(heard)
+      })
+      await until('it is on the first page', async () => (await runs.computer(run))?.seen != null)
+      expect((await runs.post(run, 'take', { step: 'fetch' }, paul)).status).toBe(204)
+      const { state, problem } = await runs.ended(run)
+      expect([state, problem.code]).toEqual(['overdue', 'overdue'])
+      await until('its box is closed', async () => desk.computers.count() === 0)
+      expect((await runs.post(run, 'give-back', { step: 'fetch' }, paul)).status).toBeGreaterThanOrEqual(400)
+    }, 60_000)
+
+    test('a page that ends the browser each time is given up after the third time, and the agent goes another way', async () => {
+      const { act } = desk.computers
+      let times = 0
+      desk.computers.act = (id, key, ask) => {
+        const going = act(id, key, ask)
+        if (ask.do === 'open' && ask.address.endsWith('/terms') && ++times > 0) desk.computers.crash()
+        return going
+      }
+      try {
+        const { state } = await through([], walk(open('/terms'), open('/prices')))
+        expect(state).toBe('done')
+        expect(told()[0]).toContain('The browser ended again each time.')
+        expect(told()[1]).toContain('Prices, page 1 of 5')
+        expect(times).toBe(3)
+      } finally {
+        desk.computers.act = act
+      }
+    }, 120_000)
+
+    test('a page that is another one after each yes is given up after the fifth, and nothing was sent', async () => {
+      const { act } = desk.computers
+      let pieces = 1
+      desk.computers.act = async (id, key, ask) => {
+        // the page itself changes what stands in it, before the button is pressed
+        if ('yes' in ask && ask.yes) await act(id, `${key}/page`, { do: 'fill', on: 'Amount', with: String(++pieces), by: 'agent' })
+        return act(id, key, ask)
+      }
+      const orders = desk.portal.orders.length
+      try {
+        const run = await begin([], walk(open('/order?article=NW-1001'), press('Order')))
+        for (let nth = 0; nth < 5; nth++) await runs.decide((await runs.approval(run, paul)).id, paul, 'yes')
+        expect((await runs.ended(run)).state).toBe('done')
+        expect(told()[1]).toContain('People were asked 5 times, and the page was another one each time. Nothing was sent.')
+        expect([pieces, desk.portal.orders.length]).toEqual([6, orders])
+      } finally {
+        desk.computers.act = act
+      }
+    }, 120_000)
+
     test('a canceled run closes its computer, and nobody goes on with it', async () => {
       let isHeld = true
       const run = await begin([], async (heard) => {
@@ -299,6 +411,100 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
       expect((await runs.post(run, 'take', { step: 'fetch' }, paul)).body.error).toMatchObject({ reason: 'over' })
       expect((await runs.post(run, 'take', { step: 'other' }, paul)).status).toBe(404)
     }, 120_000)
+
+    test('hands work only on a computer that the person has taken over, and not while somebody has stopped it', async () => {
+      let isHeld = true
+      const run = await begin([], async (heard) => {
+        while (isHeld && heard.answers.length === 1) await Bun.sleep(20)
+        return buyer(heard)
+      })
+      await until('it is on the second page', async () => (await runs.computer(run))?.seen?.title === 'Prices, page 2 of 5')
+      const hand = () => runs.post(run, 'hand', { step: 'fetch', act: { do: 'key', name: 'Tab' } }, paul)
+      const seen = (await runs.events(run, 'computer.acted')).length
+      expect((await hand()).body.error).toMatchObject({ reason: 'not_taken' })
+      expect((await runs.post(run, 'take', { step: 'fetch' }, paul)).status).toBe(204)
+      const stops = '/api/v1/areas/finance/stops'
+      expect((await call(program, olga, 'POST', stops, { covers: 'run', id: run, form: 'pause', reason: 'I look at it first' })).status).toBeLessThan(300)
+      expect((await hand()).body.error).toMatchObject({ reason: 'stopped' })
+      expect(await runs.events(run, 'computer.acted')).toHaveLength(seen)
+      const { body } = await call(program, olga, 'GET', stops)
+      expect((await call(program, olga, 'DELETE', `${stops}/${body.stops[0].stopId}`, { reason: 'It is right' })).status).toBeLessThan(300)
+      expect((await hand()).body.seen).toMatchObject({ title: 'Prices, page 2 of 5' })
+      expect((await runs.post(run, 'give-back', { step: 'fetch' }, paul)).status).toBe(204)
+      isHeld = false
+      expect((await runs.ended(run)).state).toBe('done')
+    }, 120_000)
+
+    test('a computer that somebody took and left alone goes back by itself after half an hour, and not before', async () => {
+      const left = async (minutes: number) => {
+        let isHeld = true
+        const run = await begin([], async (heard) => {
+          while (isHeld && heard.answers.length === 1) await Bun.sleep(20)
+          return buyer(heard)
+        })
+        await until('it is on the second page', async () => (await runs.computer(run))?.seen?.title === 'Prices, page 2 of 5')
+        expect((await runs.post(run, 'take', { step: 'fetch' }, paul)).status).toBe(204)
+        await t.owner.unsafe(`update computers set taken_at = taken_at - interval '${minutes} minutes' where run_id = $1`, [run])
+        isHeld = false
+        return run
+      }
+      const run = await left(31)
+      expect((await runs.ended(run)).state).toBe('done')
+      expect(await runs.events(run, 'computer.given_back')).toMatchObject([{ person: paul.id, because: 'quiet' }])
+      const other = await left(28)
+      await until('the agent wants to go on, and waits', async () => (await runs.computer(other)).state === 'taken')
+      await Bun.sleep(1_500)
+      expect(await runs.events(other, 'computer.given_back')).toEqual([])
+      expect((await runs.post(other, 'give-back', { step: 'fetch' }, paul)).status).toBe(204)
+      expect((await runs.ended(other)).state).toBe('done')
+    }, 120_000)
+
+    test('the clock of its work stands still until a browser is there', async () => {
+      const { open } = desk.computers
+      let [asked, isFree] = [0, false]
+      // as the service answers when each of its boxes is at work
+      desk.computers.open = async (...call) => (asked++, isFree ? open(...call) : { kind: 'refused', code: 'busy', message: 'All boxes are at work, and none became free in time.' })
+      try {
+        const run = await begin([])
+        await until('it was asked for twice', async () => asked >= 2)
+        expect(await runs.computer(run)).toMatchObject({ state: 'waits', activeMs: 0, acts: 0, times: 0 })
+        isFree = true
+        expect((await runs.ended(run)).state).toBe('done')
+        const { activeMs, times } = await runs.computer(run)
+        expect(times).toBe(1)
+        const { events } = await runs.get(`${run}/events?limit=500`)
+        const at = (type: string): number => Date.parse(events.find(({ event }: { event: { type: string } }) => event.type === type).at)
+        const [began, opened, over] = [at('step.started'), at('computer.opened'), at('computer.ended')]
+        // the pause before it asked again counts for nothing
+        expect(opened - began).toBeGreaterThan(1_000)
+        expect(activeMs).toBeGreaterThan(0)
+        expect(activeMs).toBeLessThanOrEqual(over - opened + 100)
+      } finally {
+        desk.computers.open = open
+      }
+    }, 120_000)
+
+    test('a browser that answers like another version is no mistake of the page: the step fails and names the image', async () => {
+      const { act } = desk.computers
+      desk.computers.act = async () => ({ kind: 'gone', why: 'The program in the box gave an answer that nobody here can read.', isUnclear: true })
+      try {
+        const { state, problem } = await runs.ended(await begin([]))
+        expect([state, problem.code]).toEqual(['failed', 'no_computer'])
+        expect(problem.message).toContain('Its image is probably of another version than the Runtime')
+      } finally {
+        desk.computers.act = act
+      }
+    }, 120_000)
+
+    test('an area without the switch activates no such release, says what is missing, and answers as if there were no computers', async () => {
+      const releaseId = await installedRelease(program, { files: portalFilesWith(), models: { main: 'made-up' } }, 'sales')
+      const refused = await program.runtime.releases.activate({ areaId: 'sales', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+      expect(refused).toMatchObject({ kind: 'refused', reason: 'missing_features', names: ['computers'] })
+      for (const [method, path] of [['GET', ''], ['GET', `/pictures/${'0'.repeat(64)}`], ['POST', '/take'], ['POST', '/give-back'], ['POST', '/hand']] as const) {
+        const { status, body } = await call(program, sam, method, `/api/v1/areas/sales/runs/run-1/computers${path}`, method === 'POST' ? { step: 'fetch', ...(path === '/hand' && { act: { do: 'key', name: 'Tab' } }) } : undefined)
+        expect([path, status, body.error.code]).toEqual([path, 404, 'not_found'])
+      }
+    }, 60_000)
 
     test('a connection without a browser gives none, and the step says why', async () => {
       const { state, problem } = await through([['connection: portal', 'connection: other'], [/^  portal:/m, '  other:'], [/^  portal:\n    - address/m, '  other:\n    - address'], NO_SIGN_IN])

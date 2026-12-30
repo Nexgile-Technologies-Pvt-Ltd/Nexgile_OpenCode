@@ -10,11 +10,10 @@
  */
 import { SUGGESTION_SOURCES, type PendingDocumentsQuery, type PendingSuggestionsDocument, type Suggestion, type SuggestionSource } from '@nexgile/platform-client'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
-import { shownText } from '../editor/shown-text'
 import { documentPath } from '../agent/chat/answer-changes'
 import type { ChatPlace } from '../agent/chat/answer'
 import { driftFilterOf } from '../drift/model'
-import { authorOf, chatFilterOf, driftCheckName, jobFilterOf, recoveryFilterOf, matches, ofAgentChat, ofAgentJob, ofDriftCheck, shortChange, sourceBadge, type FilterOptions, type PanelFilter } from './panel-model'
+import { authorOf, chatFilterOf, driftCheckName, jobFilterOf, matches, ofAgentChat, ofAgentJob, ofDriftCheck, recoveryFilterOf, sourceBadge, type PanelFilter } from './panel-model'
 
 /** The filters the panel and the bar share, per document: the panel's two and the address's three. */
 export interface ReviewFilters extends PanelFilter {
@@ -109,10 +108,6 @@ export function stepIndex(length: number, index: number, delta: 1 | -1): number 
   return index < 0 || next < 0 || next >= length ? null : next
 }
 
-/** After deciding the suggestion at `index`: the one that follows it, else the one before, else none. */
-export function afterDecision(list: readonly Suggestion[], index: number): Suggestion | null {
-  return list[index + 1] ?? list[index - 1] ?? null
-}
 
 /** Who a suggestion is from, for the bar: the person's name, or its source ("Spec agent", "MCP Test client", "Drift check on #12"). */
 export function reviewAuthor(record: Pick<Suggestion, 'source' | 'sourceRef' | 'authorName'>, t: Translate): string {
@@ -126,15 +121,7 @@ export function reviewAuthor(record: Pick<Suggestion, 'source' | 'sourceRef' | '
 /** Texts longer than this are cut when said aloud. */
 export const SPOKEN_CHARS = 120
 
-const onOneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
-/** "Suggestion 2 of 9, by Spec agent, replaces “15 minutes” with “30 minutes”." (or inserts, or deletes) */
-export function describeForReview(record: Pick<Suggestion, 'kind' | 'beforeText' | 'afterText' | 'source' | 'sourceRef' | 'authorName'>, index: number, total: number, t: Translate): string {
-  const values = { index: index + 1, total, name: reviewAuthor(record, t), ...shortChange(shownText(onOneLine(record.beforeText), t), shownText(onOneLine(record.afterText), t), SPOKEN_CHARS) }
-  if (record.kind === 'insert' || (record.beforeText === '' && record.afterText !== '')) return t('specs.suggestions.review.describeInsert', values)
-  if (record.kind === 'delete' || record.afterText === '') return t('specs.suggestions.review.describeDelete', values)
-  return t('specs.suggestions.review.describeReplace', values)
-}
 
 /** The query of Next document: the filters, after the document open now, the next one only. */
 export function pendingDocumentsQuery(filters: ReviewFilters, documentId: string): PendingDocumentsQuery {
@@ -162,15 +149,6 @@ export function documentName(doc: Pick<PendingSuggestionsDocument, 'specName' | 
   return doc.specName ? `${doc.specName} › ${doc.title}` : doc.title
 }
 
-/**
- * The options of the filters: the authors and sources of the pending suggestions, and the one chosen when none of
- * those is pending here any more (it stays chosen, so Next document keeps it).
- */
-export function optionsWithChosen(options: FilterOptions, filters: PanelFilter, chosenName: string | null, t: Translate): FilterOptions {
-  const authors = filters.author !== null && !options.authors.some((a) => a.id === filters.author) ? [...options.authors, { id: filters.author, name: chosenName ?? t('specs.suggestions.review.otherAuthor') }] : options.authors
-  const sources = filters.source !== null && !options.sources.includes(filters.source) ? [...options.sources, filters.source] : options.sources
-  return authors === options.authors && sources === options.sources ? options : { authors, sources }
-}
 
 export type ReviewKey = 'next' | 'previous' | 'accept' | 'reject'
 

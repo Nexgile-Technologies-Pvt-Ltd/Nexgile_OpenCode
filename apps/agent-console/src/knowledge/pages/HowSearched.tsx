@@ -12,10 +12,12 @@ import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Switch } from '../../ui/Switch.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import { Said } from '../../ui/Voice.tsx'
 import { LONGEST_LIST, LONGEST_NAME } from '../fields.ts'
 import { changedIn, type Condition, differentIn, type HowSearched as How, isBare, KINDS, mayBeToday, MOST_CONDITIONS, needsReading, NEW_CONDITION, type SettingName, type Settings, WAYS, type WrittenCondition, type WrittenSettings, writtenOf, type WrongSettings, wantedOf, wrongSettings } from '../searching.ts'
 import { makerName, type OneBase, standsOutside } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
+import { AsMeasured } from './AsMeasured.tsx'
 import { Refused } from './Refused.tsx'
 
 export function HowSearched({ area, base, known: ofBase }: OfBase) {
@@ -24,14 +26,20 @@ export function HowSearched({ area, base, known: ofBase }: OfBase) {
   const known = useAnswer('knowledge_bases.settings', { params: { area: area.id, base: base.id } }, { every: (last) => (last?.rebuild ? 3_000 : 30_000) })
   const { data } = known
   const isBuilding = data?.rebuild != null
-  const wasBuilding = useRef(isBuilding)
   const refresh = useRef(ofBase.refresh)
   refresh.current = ofBase.refresh
+  // the page around this one has the version of the base and its older documents too, and asks for them less often
+  const seen = data ? `${data.version} ${isBuilding} ${data.readBefore === 0}` : null
+  const lastSeen = useRef(seen)
   useEffect(() => {
-    // the new index answers now, and that is another version
-    if (wasBuilding.current && !isBuilding) void refresh.current()
-    wasBuilding.current = isBuilding
-  }, [isBuilding])
+    if (lastSeen.current !== null && lastSeen.current !== seen) void refresh.current()
+    lastSeen.current = seen
+  }, [seen])
+  /** The newest version when some documents were still older ones. Null: there was none while this page was open. */
+  const [before, setBefore] = useState<number | null>(null)
+  if (data?.readBefore && before !== data.version) setBefore(data.version)
+  /** Whoever waits for them learns what came of it: often every file gives what it gave before. */
+  const isRead = before !== null && data?.readBefore === 0 && !isBuilding
   return (
     <section aria-labelledby={id} data-tour-at="how" className="max-w-3xl">
       <h2 id={id} className="mb-1 text-label-lg font-semibold">
@@ -42,6 +50,8 @@ export function HowSearched({ area, base, known: ofBase }: OfBase) {
         {data && (
           <div className="space-y-4">
             {data.rebuild && <Rebuild area={area.id} base={base} rebuild={data.rebuild} known={known} />}
+            <Said className="empty:hidden">{isRead && <Notice kind="good">{t(data.version > before ? 'bases.before.done' : 'bases.before.same')}</Notice>}</Said>
+            {!data.rebuild && !!data.readBefore && <ReadAgain area={area.id} base={base} how={data} count={data.readBefore} known={known} />}
             {data.answering && <Notice>{t('bases.how.answering', { version: data.answering.version })}</Notice>}
             {data.isEarlier && <Notice>{t('bases.how.earlier')}</Notice>}
             {base.may.change ? <Form area={area.id} base={base} how={data} known={known} refresh={async () => void (await Promise.all([known.refresh(), ofBase.refresh()]))} /> : <AsWords how={data} isOutside={standsOutside(base)} />}
@@ -53,16 +63,18 @@ export function HowSearched({ area, base, known: ofBase }: OfBase) {
 }
 
 /** How far the new index is. Until it is done, everybody finds what they found before. */
-function Rebuild({ area, base, rebuild: { settings, by, at, documents, read, waiting }, known }: { area: string; base: OneBase; rebuild: NonNullable<How['rebuild']>; known: Shown<How> }) {
+function Rebuild({ area, base, rebuild: { what, settings, by, at, documents, read, waiting }, known }: { area: string; base: OneBase; rebuild: NonNullable<How['rebuild']>; known: Shown<How> }) {
   const texts = useTexts()
   const { t, language } = texts
   const { client } = useConsole()
   // the last documents wait for their vectors, and a bar that is full would say that it is over
   const part = documents === 0 ? 0 : Math.min(0.99, (read - waiting / 2) / documents)
+  const isOlder = what === 'read_again'
+  const title = t(isOlder ? 'bases.before.reads' : 'bases.rebuild')
   return (
-    <Notice title={t('bases.rebuild')}>
-      <p>{t('bases.rebuild.parts', { length: settings.length, shared: settings.shared })}</p>
-      <div role="progressbar" aria-label={t('bases.rebuild')} aria-valuemin={0} aria-valuemax={documents} aria-valuenow={read} aria-valuetext={t('bases.rebuild.done', { read, count: documents })} className="my-2 h-1.5 overflow-hidden rounded-full bg-fill-selected">
+    <Notice title={title}>
+      <p>{isOlder ? t('bases.before.until') : t('bases.rebuild.parts', { length: settings.length, shared: settings.shared })}</p>
+      <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={documents} aria-valuenow={read} aria-valuetext={t('bases.rebuild.done', { read, count: documents })} className="my-2 h-1.5 overflow-hidden rounded-full bg-fill-selected">
         <div className="h-full bg-accent-solid motion-safe:transition-[width]" style={{ width: `${Math.max(0, Math.round(part * 100))}%` }} />
       </div>
       <p>
@@ -72,7 +84,7 @@ function Rebuild({ area, base, rebuild: { settings, by, at, documents, read, wai
       {base.may.change && (
         <ReasonDialog
           label={t('bases.rebuild.stop')}
-          title={t('bases.rebuild.stop.title')}
+          title={t(isOlder ? 'bases.before.stop.title' : 'bases.rebuild.stop.title')}
           confirm={t('bases.rebuild.stop')}
           confirmLook="danger"
           reasonLabel={null}
@@ -81,13 +93,42 @@ function Rebuild({ area, base, rebuild: { settings, by, at, documents, read, wai
           refresh={() => void known.refresh()}
           at={known.at}
           hasArrived={() => known.data?.rebuild === null}
-          said={() => t('bases.rebuild.stopped')}
+          said={() => t(isOlder ? 'bases.before.stopped' : 'bases.rebuild.stopped')}
           onDone={() => void known.refresh()}
           goesAway
         >
           <p className="text-label">{t('bases.rebuild.stop.more')}</p>
         </ReasonDialog>
       )}
+    </Notice>
+  )
+}
+
+/** Documents with the parts that an older version of the Runtime has made of them. Somebody says when they are read again: with some models it costs money. */
+function ReadAgain({ area, base, how, count, known }: { area: string; base: OneBase; how: How; count: number; known: Shown<How> }) {
+  const { t } = useTexts()
+  const { client } = useConsole()
+  return (
+    <Notice title={t('bases.before', { count })}>
+      <p className="mb-2">{t('bases.before.more')}</p>
+      <ReasonDialog
+        label={t('bases.before.do')}
+        title={t('bases.before.title')}
+        confirm={t('bases.before.do')}
+        reasonLabel={null}
+        send={() => client('knowledge_bases.read_again', { params: { area, base: base.id } })}
+        failed={(failure) => <Refused failure={failure} />}
+        refresh={() => void known.refresh()}
+        at={known.at}
+        hasArrived={() => known.data?.rebuild != null || known.data?.readBefore === 0}
+        said={() => t('bases.before.said')}
+        onDone={() => void known.refresh()}
+        goesAway
+      >
+        <p className="text-label">{t('bases.before.how')}</p>
+        <p className="text-label">{t(base.needsApproval && !base.may.approve ? 'bases.before.waits' : 'bases.before.version')}</p>
+        {how.models.meaning && <p className="text-label">{t('bases.before.cost')}</p>}
+      </ReasonDialog>
     </Notice>
   )
 }
@@ -203,6 +244,7 @@ export function KeepSettings({ area, base, how, known, mine, form, refresh }: { 
                   ))}
                 </ul>
               )}
+              {changed && !isReading && !standsOutside(base) && <AsMeasured area={area} base={base} now={now} wanted={{ ...now, ...changed }} />}
               <p className="text-label">{t(standsOutside(base) && base.latest === 0 ? 'bases.how.keep.outside' : isReading ? 'bases.how.keep.reads' : waits ? 'bases.how.keep.waits' : 'bases.how.keep.more')}</p>
             </ReasonDialog>
             <Button onClick={takeNew}>{t(others.length > 0 ? 'bases.how.takeNew' : 'bases.how.undo')}</Button>

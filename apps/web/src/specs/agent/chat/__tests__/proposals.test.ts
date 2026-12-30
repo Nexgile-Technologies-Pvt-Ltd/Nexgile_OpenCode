@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AgentChatProposal, AgentChatTarget } from '@nexgile/platform-client'
 import { en } from '../../../__tests__/fixtures'
-import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, mayApply, needsConfirm, pressProposal, proposalLine, type ConfirmedProposal, type DocumentProposal, type FeedbackProposal } from '../proposals'
+import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, linkedParts, madeLinks, mayApply, mayTakeBack, needsConfirm, pressProposal, proposalLine, takenBackLine, type ConfirmedProposal, type DocumentProposal, type FeedbackProposal } from '../proposals'
 
 const AT = '2026-12-19T10:00:00.000Z'
 const ID = '01a2273d-97a2-7000-9e62-0000000000e1'
@@ -81,8 +81,7 @@ describe('where a created document opens', () => {
     expect(createdHref(document({ documentType: 'product', applied: created('product', { name: 'pricing' }) }), place)).toBe('/o/acme/specs/AGT/product/pricing')
     expect(createdHref(document({ documentType: 'steering', applied: created('steering', { name: 'tech' }) }), place)).toBe('/o/acme/specs/AGT/product/tech')
     expect(createdHref(document({ applied: created('system_design', { name: 'billing-service' }) }), place)).toBe('/o/acme/specs/AGT/design/billing-service')
-    expect(createdHref(document({ documentType: 'note', applied: created('note', { name: 'Notes.md' }) }), place)).toBe('/o/acme/specs/AGT/knowledge')
-    expect(createdHref(document({ documentType: 'note', applied: created('note', { name: 'Notes.md' }) }), place, { notesHavePages: true })).toBe(`/o/acme/specs/AGT/knowledge/${ID}`)
+    expect(createdHref(document({ documentType: 'note', applied: created('note', { name: 'Notes.md' }) }), place)).toBe(`/o/acme/specs/AGT/knowledge/${ID}`)
     // GRN-1.2: a feature document opens in the Features tab
     expect(createdHref(document({ documentType: 'feature', applied: created('feature', { name: 'shopping-list' }) }), place)).toBe('/o/acme/specs/AGT/features/shopping-list')
     expect(createdHref(document({ documentType: 'feature', applied: created('feature', { name: null }) }), place)).toBeNull()
@@ -141,6 +140,10 @@ describe('TST-2.1: a set of Draft test cases', () => {
     const two = { at: AT, testCases: [{ id: ID, number: 12 }, { id: ID, number: 13 }] }
     expect(appliedLine(cases(), two, en)).toBe('Created Draft test cases TC-12, TC-13.')
     expect(appliedLine(cases(), one, en)).toBe('Created Draft test cases TC-12.')
+    // criteria that were worded anew while the drafts waited
+    expect(appliedLine(cases(), { ...one, reworded: ['2.2'] }, en)).toBe("Created Draft test cases TC-12. Requirement 2.2 says something else than when the agent drafted this, so check that it still fits.")
+    expect(appliedLine(cases(), { ...one, reworded: ['1.1', '2.2'] }, en)).toContain('Requirements 1.1, 2.2 say something else')
+    expect(appliedLine(cases(), { ...one, reworded: Array.from({ length: 12 }, (_, i) => `1.${i + 1}`) }, en)).toContain('Requirements 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10, … say')
     expect(createdHref(cases({ applied: one }), place)).toBe('/o/acme/specs/AGT/tests/cases/12')
     expect(createdHref(cases({ applied: two }), place)).toBe('/o/acme/specs/AGT/tests?status=draft')
     expect(createdHref(cases(), place)).toBeNull()
@@ -341,5 +344,52 @@ describe("FB-3: a change to the project's feedback", () => {
     expect(createdHref({ ...triage(), applied: applied({}) }, place)).toBe('/o/acme/specs/AGT/feedback/themes/THM-1')
     expect(createdHref(triage(), place)).toBeNull()
     expect(createdHref({ ...triage(), applied: applied({}) }, null)).toBeNull()
+  })
+})
+
+describe('Take back', () => {
+  const items = (over: Partial<Extract<AgentChatProposal, { kind: 'work_items' }>> = {}): AgentChatProposal => ({ id: 'p1', kind: 'work_items', summary: 's', specId: null, items: [{ title: 'One' }], applied: null, ...over })
+  const stays = (n: number, prefix = 'AGT') => Array.from({ length: n }, (_, i) => ({ id: ID, name: `${prefix}-${i + 1}` }))
+  const back = (gone: number, kept: ReturnType<typeof stays>) => ({ takenBack: { at: AT, gone, stays: kept } })
+
+  test('for a day, on a card that says so; Draft test cases by those who may create them', () => {
+    const until = Date.parse(AT)
+    const applied = { at: AT, backUntil: AT }
+    expect(mayTakeBack(items({ applied }), until - 1)).toBe(true)
+    expect(mayTakeBack(items({ applied }), until)).toBe(false)
+    expect(mayTakeBack(items({ applied: { at: AT } }), until - 1)).toBe(false)
+    expect(mayTakeBack(items(back(1, [])), until - 1)).toBe(false)
+    const cases: AgentChatProposal = { id: 'p1', kind: 'test_cases', summary: 's', specId: null, specTitle: null, cases: [], applied }
+    expect([null, true, false].map((may) => mayTakeBack(cases, until - 1, may))).toEqual([true, true, false])
+  })
+
+  test('says what stayed: nothing, one, several, more than ten, or everything', () => {
+    const line = (p: AgentChatProposal) => takenBackLine(p, en, 'en')
+    expect(line(items())).toBeNull()
+    expect(line(items(back(3, [])))).toBe('Taken back.')
+    expect(line(items(back(3, stays(1))))).toBe('Taken back. AGT-1 stays: somebody worked on it since.')
+    expect(line(items(back(3, stays(2))))).toBe('Taken back. AGT-1 and AGT-2 stay: somebody worked on them since.')
+    expect(line(items(back(3, stays(12))))).toEndWith('AGT-9, AGT-10, and 2 more stay: somebody worked on them since.')
+    expect(line(items(back(0, stays(2))))).toBe('Nothing was taken back: somebody worked on AGT-1 and AGT-2 since.')
+    // applied again: what was before says nothing any more
+    expect(line(items({ ...back(1, []), applied: { at: AT } }))).toBeNull()
+  })
+
+  test('the names in its sentences open their pages, and only those', () => {
+    const applied = items({ applied: { at: AT, workItems: [{ id: ID, key: 'AGT-1' }, { id: ID, key: 'AGT-12' }], duplicates: [{ key: 'AGT-3', title: 'x' }] } })
+    const links = madeLinks(applied, place)
+    expect([...links.keys()]).toEqual(['AGT-1', 'AGT-12', 'AGT-3'])
+    expect(linkedParts('Created AGT-12, AGT-1, AGT-123.', links)).toEqual([
+      { text: 'Created ' },
+      { text: 'AGT-12', href: '/o/acme/specs/AGT/items/AGT-12' },
+      { text: ', ' },
+      { text: 'AGT-1', href: '/o/acme/specs/AGT/items/AGT-1' },
+      { text: ', ' },
+      { text: 'AGT-123' },
+      { text: '.' },
+    ])
+    expect(linkedParts('Created AGT-1.', new Map())).toEqual([{ text: 'Created AGT-1.' }])
+    const cases: AgentChatProposal = { id: 'p1', kind: 'test_cases', summary: 's', specId: null, specTitle: null, cases: [], applied: null, ...back(1, stays(1, 'TC')) }
+    expect([...madeLinks(cases, place)]).toEqual([['TC-1', '/o/acme/specs/AGT/tests/cases/1']])
   })
 })

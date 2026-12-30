@@ -57,6 +57,8 @@ The page [Apps and Keys](https://admin.docusign.com/authenticate?goTo=apiIntegra
    https://account.docusign.com/oauth/auth?response_type=code&scope=signature%20impersonation&client_id=<integration key>&redirect_uri=https://<address of the Runtime>/connect/callback
    ```
 
+   The page of the connection in the Console shows this address with your own values, to copy for that user.
+
    The Runtime then shows "This took too long", because it has not begun this sign-in itself. That is right here: the user has agreed at Docusign, and nothing else was needed. When your company has claimed its domain at Docusign, an administrator can [agree for everybody](https://developers.docusign.com/platform/auth/consent/obtaining-admin-consent-internal) instead.
 5. Press **Test** on the page of the connection. It says whose account it is, and it finds a wrong host or a wrong number of the account.
 

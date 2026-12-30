@@ -16,9 +16,9 @@ everything-is-missing:
   letter-writer:
     letter: "Your application for a street party has come. These things are missing: your signature, a plan of the street and proof of an insurance. Please send them until 18 December 2026. Your application keeps the day on which it came."
 official-knows-better:
-  paper-reader: { signed: true, has: [plan], income_months: 0, bad: [], language: English }
+  paper-reader: { signed: true, has: [insurance], income_months: 0, bad: [The drawing cannot be read.], language: English }
   letter-writer:
-    letter: "Your application for a street party has come. One thing is missing: proof of an insurance. Please send it until 18 December 2026."
+    letter: "Your application for a street party has come. One thing is missing: a plan of the street. Please send it until 18 December 2026."
 nobody-reads:
   paper-reader: { signed: true, has: [home], income_months: 0, bad: [], language: English }
   letter-writer:

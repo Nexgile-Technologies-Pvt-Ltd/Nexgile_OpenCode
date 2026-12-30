@@ -17,7 +17,7 @@
  * **Test** (`TestParts`) runs the automation once on a record the person picks; Test runs carry a Test badge in the
  * history.
  *
- * On the new screens (SHL-6) the state, Run now and Turn on or off stand in the page's bar and Delete in its menu (`AutomationBar`),
+ * The state (SHL-6), Run now and Turn on or off stand in the page's bar and Delete in its menu (`AutomationBar`),
  * the form comes first, and what goes with it stands beside it: in short, the test, the notes, what was read and the runs.
  *
  * AUTO-2.2: an automation added from a Recommended entry says which, and **Update available** once the entry's version
@@ -28,8 +28,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useTranslation } from 'react-i18next'
 import { AUTOMATION_RUN_STATUSES, createIdempotencyKey, type Automation, type AutomationRun, type AutomationRunStatus, type AutomationsPause, type ReleaseBranch, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
-import { formatRelative } from '../../format'
-import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { codeOf } from '../../shell/errors'
@@ -38,6 +37,8 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { byName } from '../by-name'
+import { useWithoutPrice } from '../agent/without-price'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_SECTION } from '../components/specs-styles'
@@ -45,8 +46,8 @@ import { hostedRepositories } from '../database/model'
 import { allMembers, allRepositories, allSpecs } from '../every-page'
 import { useChoicesRound } from '../hooks/use-choices'
 import { useChoicesInAddress } from '../hooks/useInAddress'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { useUnsaved } from '../hooks/useUnsaved'
 import { useModelWords } from '../model-words/use-model-words'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -78,7 +79,6 @@ import {
   type RunsShown,
   loadKnowledgeFileOptions,
   triggersOf,
-  timeIsPast,
   triggersText,
   updateRecommendedProblem,
   type AutomationDraft,
@@ -91,30 +91,14 @@ import {
 import { LEARNING_ENTRY } from './learning-model'
 import { LearningReadsPanel } from './LearningParts'
 import { AutomationNotesPanel } from './NotesParts'
-import { PauseBanner, RunReason, RunStatusBadge, StateBadge, TestRunBadge } from './parts'
+import { PauseBanner, RunReason, RunStatusBadge, TestRunBadge } from './parts'
 import { isUpdateOffered, RecommendedUpdate, type RecommendedEntryState } from './RecommendedParts'
 import { AutomationTest } from './TestParts'
 
-// ── the header: state, run-as, Take over and the controls ───────────────────
-
-export interface AutomationControlsProps {
-  automation: Automation
-  canManage: boolean
-  /** The signed-in person may press Take over. */
-  canTakeOver: boolean
-  confirmingDelete: boolean
-  busy: boolean
-  now: number
-  onToggle(): void
-  onRunNow(): void
-  onTakeOver(): void
-  onAskDelete(): void
-  onDelete(): void
-  onCancelDelete(): void
-}
+// ── Take over ───────────────────────────────────────────────────────────────
 
 /** While somebody is asked to press Take over: who, and for that person the button. */
-export function TakeOverNotice({ automation: a, canTakeOver, busy, onTakeOver }: Pick<AutomationControlsProps, 'automation' | 'canTakeOver' | 'busy' | 'onTakeOver'>) {
+export function TakeOverNotice({ automation: a, canTakeOver, busy, onTakeOver }: { automation: Automation; canTakeOver: boolean; busy: boolean; onTakeOver(): void }) {
   const { t } = useTranslation()
   const words = pendingWords(a, canTakeOver, t('specs.automations.person.deleted'))
   if (!words) return null
@@ -129,53 +113,6 @@ export function TakeOverNotice({ automation: a, canTakeOver, busy, onTakeOver }:
         )}
       </span>
     </Notice>
-  )
-}
-
-export function AutomationControls(p: AutomationControlsProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language || 'en'
-  const a = p.automation
-  const deleted = t('specs.automations.person.deleted')
-  // a paused automation is still enabled: Turn on ends the pause
-  const on = isTurnedOn(a)
-  return (
-    <section className={SPECS_SECTION} aria-label={t('specs.automations.detail.label')} data-automation-controls="">
-      <div className="flex flex-wrap items-center gap-2">
-        <StateBadge automation={a} />
-        <span className="text-label-sm" data-automation-run-as="">
-          {a.runAs ? t('specs.automations.detail.runAs', { person: a.runAs.name ?? deleted }) : t('specs.automations.runAs.nobody')}
-        </span>
-        {a.nextRunAt && a.state === 'active' && <span className="text-label-sm text-foreground/70" data-automation-next="">{t('specs.automations.list.nextRun', { when: formatRelative(a.nextRunAt, p.now, { locale }) })}</span>}
-        {timeIsPast(a) && <span className="text-label-sm text-foreground/70" data-automation-over="">{t('specs.automations.list.timePast')}</span>}
-      </div>
-      <TakeOverNotice automation={a} canTakeOver={p.canTakeOver} busy={p.busy} onTakeOver={p.onTakeOver} />
-      {p.canManage && (
-        <div className="flex flex-wrap items-center gap-2">
-          <SecondaryButton disabled={p.busy} onClick={p.onToggle} data-automation-toggle={on ? 'off' : 'on'}>
-            {t(on ? 'specs.automations.detail.turnOff' : 'specs.automations.detail.turnOn')}
-          </SecondaryButton>
-          <SecondaryButton disabled={p.busy} onClick={p.onRunNow} data-automation-run-now="">
-            {t('specs.automations.detail.runNow')}
-          </SecondaryButton>
-          {!p.confirmingDelete ? (
-            <DangerButton disabled={p.busy} onClick={p.onAskDelete} data-automation-delete="">
-              {t('specs.automations.detail.delete')}
-            </DangerButton>
-          ) : (
-            <span className="flex flex-wrap items-center gap-2" role="group" aria-label={t('specs.automations.detail.deleteConfirm', { name: a.name })}>
-              <span className="text-label-sm">{t('specs.automations.detail.deleteConfirm', { name: a.name })}</span>
-              <DangerButton disabled={p.busy} onClick={p.onDelete} data-automation-delete-confirm="">
-                {t('specs.automations.detail.deleteYes')}
-              </DangerButton>
-              <SecondaryButton disabled={p.busy} onClick={p.onCancelDelete}>
-                {t('common.cancel')}
-              </SecondaryButton>
-            </span>
-          )}
-        </div>
-      )}
-    </section>
   )
 }
 
@@ -267,7 +204,7 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
     let live = true
     const params = { orgId, projectId }
     allMembers(client, params).then(
-      (items) => live && setMembers(items.filter((m) => m.role !== 'viewer' && !m.accountDeleted).map((m) => ({ userId: m.userId, name: m.displayName })).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))),
+      (items) => live && setMembers(items.filter((m) => m.role !== 'viewer' && !m.accountDeleted).map((m) => ({ userId: m.userId, name: m.displayName }))),
       () => undefined,
     )
     allSpecs(client, params).then(
@@ -289,7 +226,7 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
       )
     } else setReleaseBranches(null)
     client.call('specs.skills.list', { params }).then(
-      (list) => live && setSkills(list.items.filter((sk) => isSkillName(sk.name)).map((sk) => ({ name: sk.name, title: sk.title, source: sk.source, ...(sk.formerNames ? { formerNames: sk.formerNames } : {}) })).sort((a, b) => a.name.localeCompare(b.name))),
+      (list) => live && setSkills(byName(list.items.filter((sk) => isSkillName(sk.name)).map((sk) => ({ name: sk.name, title: sk.title, source: sk.source, ...(sk.formerNames ? { formerNames: sk.formerNames } : {}) })), (sk) => sk.title || sk.name)),
       () => undefined,
     )
     void loadKnowledgeFileOptions(client, orgId, projectId).then((files) => live && setKnowledgeFiles(files))
@@ -309,6 +246,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const me = session?.user.id ?? ''
   const rights = rightsOf(project.myRole)
   const modelWords = useModelWords(client, org.orgId, project.id)
+  const isUnpriced = useWithoutPrice(project.id)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [form, setForm] = useState<AutomationFormState | null>(null)
   const draft = form?.draft ?? null
@@ -322,7 +260,6 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   /** Where what came of the last press is said: beside Save, which a long form puts far below the top of the page, or on top. */
   const [saidBy, setSaidBy] = useState<'page' | 'form'>('page')
   const [confirmingDelete, setConfirmingDelete] = useState(false)
-  const isNewLook = useNewScreens()
   const [runs, setRuns] = useState<RunsShown>({ items: [], nextCursor: null })
   const [{ runs: status }, setShownRuns] = useChoicesInAddress<{ runs: AutomationRunStatus | '' }>(ALL_RUNS, { runs: AUTOMATION_RUN_STATUSES })
   const choices = useProjectChoices(client, org.orgId, project.id, useFlag('specs.release_fixes', org.orgId))
@@ -418,13 +355,19 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
     setForm((f) => formAfterRead(f, draftSource, me, browserTimezone()))
   }, [draftSource, me])
 
+  /** The state that is chosen now: an answer about the one before says nothing any more. */
+  const wantedRuns = useRef(status)
+  wantedRuns.current = status
+  const runsOrder = useAnswerOrder()
   const loadRuns = useCallback(
     async (more: string | null, again = false) => {
       if (!automationId) return
+      const counts = more ? () => true : runsOrder.ask()
       const page = await client.call('specs.automations.runs', { params: { orgId: org.orgId, automationId }, query: { limit: RUNS_PAGE_SIZE, ...(status ? { status } : {}), ...(more ? { cursor: more } : {}) } })
+      if (wantedRuns.current !== status || !counts()) return
       setRuns((r) => (more ? { items: [...r.items, ...page.items.filter((x) => !r.items.some((o) => o.id === x.id))], nextCursor: page.nextCursor } : again ? runsReadAgain(r, page) : { items: page.items, nextCursor: page.nextCursor }))
     },
-    [automationId, client, org.orgId, status],
+    [automationId, client, org.orgId, runsOrder, status],
   )
   useEffect(() => {
     void loadRuns(null).catch(() => undefined)
@@ -646,6 +589,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       skills={choices.skills}
       knowledgeFiles={choices.knowledgeFiles}
       modelWords={modelWords}
+      isUnpriced={isUnpriced}
       toolProblem={toolProblem}
       busy={busy}
       isNew={automation === null}
@@ -698,103 +642,55 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       onMore={() => void act(() => loadRuns(runs.nextCursor))}
     />
   )
-
-  if (isNewLook) {
-    // an update is a decision about the form, with a list of what it changes: it stands above it, and otherwise says beside it where it comes from
-    const isUpdateOnTop = automation !== null && (isUpdateOffered(automation, entry) || updateProblem !== null)
-    return (
-      <ProjectFrame
-        orgSlug={org.slug}
-        project={project}
-        current="automations"
-        title={title}
-        bar={
-          <AutomationBar
-            org={org}
-            project={project}
-            title={title}
-            automation={automation}
-            canManage={rights.canManage}
-            busy={busy}
-            now={now}
-            onToggle={() => automation && toggle(automation)}
-            onRunNow={() => automation && runNow(automation)}
-            onDelete={() => setConfirmingDelete(true)}
-          />
-        }
-      >
-        <div className="@container flex min-w-0 flex-col gap-4" data-automation-page={automation?.id ?? 'new'}>
-          {loaded.status === 'loading' && <SkeletonRows rows={6} label={t('specs.automations.loading')} />}
-          {loaded.status === 'error' && <SpecsProblemNotice problem={specsProblem(loaded.error)} onRetry={() => void load()} />}
-          {loaded.status === 'ready' && (
-            <>
-              <PauseBanner pause={loaded.orgPause} orgSlug={org.slug} />
-              {automation && <TakeOverNotice automation={automation} canTakeOver={mayTakeOver(automation, me)} busy={busy} onTakeOver={() => takeOver(automation)} />}
-              {saidBy === 'page' && said}
-              {isUpdateOnTop && recommended}
-              {automation === null ? editor(saidBy === 'form' && said) : (
-                <div className="grid min-w-0 items-start gap-4 sm:gap-5 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-                  <div className="min-w-0">{editor(saidBy === 'form' && said)}</div>
-                  <div className="flex min-w-0 flex-col gap-4" data-automation-beside="">
-                    <AutomationInShort automation={automation} triggers={summary} count={triggersOf(automation).length} />
-                    {!isUpdateOnTop && recommended}
-                    {test}
-                    {history}
-                    {learned}
-                    {notes}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-        {confirmingDelete && automation && <DeleteAutomationDialog name={automation.name} onDelete={() => remove(automation)} onClose={() => setConfirmingDelete(false)} />}
-      </ProjectFrame>
-    )
-  }
-
+  // an update is a decision about the form, with a list of what it changes: it stands above it, and otherwise says beside it where it comes from
+  const isUpdateOnTop = automation !== null && (isUpdateOffered(automation, entry) || updateProblem !== null)
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="automations" title={title}>
-      <div className="flex flex-col gap-4" data-automation-page={automation?.id ?? 'new'}>
-        <ShellLink href={automationsPath(org.slug, project.key)} className="self-start text-label-sm text-accent hover:text-foreground" data-automations-back="">
-          {t('specs.automations.back')}
-        </ShellLink>
-        {loaded.status === 'loading' && <SkeletonRows rows={4} label={t('specs.automations.loading')} />}
+    <ProjectFrame
+      orgSlug={org.slug}
+      project={project}
+      current="automations"
+      title={title}
+      bar={
+        <AutomationBar
+          org={org}
+          project={project}
+          title={title}
+          automation={automation}
+          canManage={rights.canManage}
+          busy={busy}
+          now={now}
+          onToggle={() => automation && toggle(automation)}
+          onRunNow={() => automation && runNow(automation)}
+          onDelete={() => setConfirmingDelete(true)}
+        />
+      }
+    >
+      <div className="@container flex min-w-0 flex-col gap-4" data-automation-page={automation?.id ?? 'new'}>
+        {loaded.status === 'loading' && <SkeletonRows rows={6} label={t('specs.automations.loading')} />}
         {loaded.status === 'error' && <SpecsProblemNotice problem={specsProblem(loaded.error)} onRetry={() => void load()} />}
         {loaded.status === 'ready' && (
           <>
             <PauseBanner pause={loaded.orgPause} orgSlug={org.slug} />
-            {automation && (
-              <>
-                <p className="text-label-sm" data-automation-summary="" data-automation-triggers={triggersOf(automation).length}>
-                  {summary}
-                </p>
-                <AutomationControls
-                  automation={automation}
-                  canManage={rights.canManage}
-                  canTakeOver={mayTakeOver(automation, me)}
-                  confirmingDelete={confirmingDelete}
-                  busy={busy}
-                  now={now}
-                  onToggle={() => toggle(automation)}
-                  onRunNow={() => runNow(automation)}
-                  onTakeOver={() => takeOver(automation)}
-                  onAskDelete={() => setConfirmingDelete(true)}
-                  onCancelDelete={() => setConfirmingDelete(false)}
-                  onDelete={() => void act(() => remove(automation))}
-                />
-                {test}
-                {recommended}
-              </>
+            {automation && <TakeOverNotice automation={automation} canTakeOver={mayTakeOver(automation, me)} busy={busy} onTakeOver={() => takeOver(automation)} />}
+            {saidBy === 'page' && said}
+            {isUpdateOnTop && recommended}
+            {automation === null ? editor(saidBy === 'form' && said) : (
+              <div className="grid min-w-0 items-start gap-4 sm:gap-5 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+                <div className="min-w-0">{editor(saidBy === 'form' && said)}</div>
+                <div className="flex min-w-0 flex-col gap-4" data-automation-beside="">
+                  <AutomationInShort automation={automation} triggers={summary} count={triggersOf(automation).length} />
+                  {!isUpdateOnTop && recommended}
+                  {test}
+                  {history}
+                  {learned}
+                  {notes}
+                </div>
+              </div>
             )}
-            {said}
-            {editor(null)}
-            {learned}
-            {notes}
-            {history}
           </>
         )}
       </div>
+      {confirmingDelete && automation && <DeleteAutomationDialog name={automation.name} onDelete={() => remove(automation)} onClose={() => setConfirmingDelete(false)} />}
     </ProjectFrame>
   )
 }

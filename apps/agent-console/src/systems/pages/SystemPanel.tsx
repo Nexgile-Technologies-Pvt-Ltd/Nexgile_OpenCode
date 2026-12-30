@@ -20,9 +20,11 @@ export interface SystemPanelProps {
   app: AppSummary
   connections: readonly Connected[]
   known: Pick<Shown<unknown>, 'refresh'>
+  /** Of the area. */
+  timeZone: string | undefined
 }
 
-export function SystemPanel({ heading, area, app, connections, known }: SystemPanelProps) {
+export function SystemPanel({ heading, area, app, connections, known, timeZone }: SystemPanelProps) {
   const { t, language } = useTexts()
   const columns = ['account', 'whose', 'allowed', 'last'] as const
   const isTester = mayTest(area.roles)
@@ -53,30 +55,32 @@ export function SystemPanel({ heading, area, app, connections, known }: SystemPa
             <p className="text-label text-secondary">
               {t('connections.none.ask')}{' '}
               <Link to={systemPath(area.id, app.id, { tab: 'accounts' })} className="underline underline-offset-2">
-                {t('connections.setUp')}
+                {t('connections.setUp.title')}
               </Link>
             </p>
           )}
         </div>
       ) : (
         <>
-          {/* a phone is too narrow for the columns: each connection is a block there, and the roles say that it is a table all the same */}
-          <table role="table" aria-labelledby="system" className="mt-3 w-full border-collapse text-start text-label max-md:block">
-            <thead role="rowgroup" className="max-md:sr-only">
-              <tr role="row" className="text-secondary">
-                {[...columns, ...(isTester ? (['test'] as const) : [])].map((column) => (
-                  <th key={column} role="columnheader" scope="col" className="border-0 px-4 py-1.5 text-start font-normal">
-                    {t(column === 'test' ? 'connections.test' : `connections.column.${column}`)}
-                  </th>
+          {/* where the place is too narrow for the columns, as on a phone, each connection is a block, and the roles say that it is a table all the same */}
+          <div className="@container">
+            <table role="table" aria-labelledby="system" className="mt-3 w-full border-collapse text-start text-label @max-2xl:block">
+              <thead role="rowgroup" className="@max-2xl:sr-only">
+                <tr role="row" className="text-secondary">
+                  {[...columns, ...(isTester ? (['test'] as const) : [])].map((column) => (
+                    <th key={column} role="columnheader" scope="col" className="border-0 px-4 py-1.5 text-start font-normal">
+                      {t(column === 'test' ? 'connections.test' : `connections.column.${column}`)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody role="rowgroup" className="@max-2xl:block">
+                {connections.map((one) => (
+                  <Row key={one.name} area={area.id} app={app} connection={one} isAsking={connections.length <= MOST_ASKED} timeZone={timeZone} test={isTester ? <Tests area={area.id} connection={one} refresh={known.refresh} /> : null} />
                 ))}
-              </tr>
-            </thead>
-            <tbody role="rowgroup" className="max-md:block">
-              {connections.map((one) => (
-                <Row key={one.name} area={area.id} app={app} connection={one} isAsking={connections.length <= MOST_ASKED} test={isTester ? <Tests area={area.id} connection={one} refresh={known.refresh} /> : null} />
-              ))}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
           <p className="border-t border-subtle px-4 py-3 text-label text-secondary">{t('connections.account.several')}</p>
         </>
       )}
@@ -95,37 +99,37 @@ const MOST_ASKED = 20
 const Tests = ({ area, connection, refresh }: { area: string; connection: Connected; refresh(): Promise<void> }) =>
   connection.ready.way === 'person' ? <span className="text-secondary">{'–'}</span> : <TestConnection area={area} connection={connection} refresh={refresh} />
 
-const CELL = 'border-0 px-4 py-3 align-top max-md:flex max-md:flex-wrap max-md:gap-x-2 max-md:p-0 max-md:py-0.5'
+const CELL = 'border-0 px-4 py-3 align-top @max-2xl:flex @max-2xl:flex-wrap @max-2xl:gap-x-2 @max-2xl:p-0 @max-2xl:py-0.5'
 
-function Row({ area, app, connection, isAsking, test }: { area: string; app: AppSummary; connection: Connected; isAsking: boolean; test: ReactNode }) {
+function Row({ area, app, connection, isAsking, timeZone, test }: { area: string; app: AppSummary; connection: Connected; isAsking: boolean; timeZone: string | undefined; test: ReactNode }) {
   const { t, language } = useTexts()
   const now = useNow()
   const { name, ready } = connection
   const used = ready.usedAt === null ? null : Date.parse(ready.usedAt)
   const cell = (column: 'whose' | 'allowed' | 'last', content: ReactNode): ReactNode => (
     <td role="cell" className={CELL}>
-      <span aria-hidden className="text-secondary md:hidden">
+      <span aria-hidden className="text-secondary @2xl:hidden">
         {t(`connections.column.${column}`)}:
       </span>
       {content}
     </td>
   )
   return (
-    <tr role="row" className="border-t border-subtle max-md:block max-md:space-y-1 max-md:px-4 max-md:py-3">
-      <th role="rowheader" scope="row" className="border-0 px-4 py-3 text-start align-top font-normal max-md:block max-md:p-0">
+    <tr role="row" className="border-t border-subtle @max-2xl:block @max-2xl:space-y-1 @max-2xl:px-4 @max-2xl:py-3">
+      <th role="rowheader" scope="row" className="border-0 px-4 py-3 text-start align-top font-normal @max-2xl:block @max-2xl:p-0">
         <Link to={systemPath(area, app.id, { tab: 'accounts' })} className="block font-medium break-words underline-offset-2 hover:underline">
           {name}
         </Link>
-        {ready.look?.account && <span className="block break-words text-secondary">{visible(ready.look.account.name)}</span>}
+        {ready.look?.account && <span className="block wrap-anywhere text-secondary">{visible(ready.look.account.name)}</span>}
         <span className="mt-1 block">
           <StatePill state={stateOf(connection)} />
         </span>
       </th>
       {cell('whose', <Whose connection={connection} />)}
       {cell('allowed', isAsking ? <AllowedWithUses area={area} app={app} connection={connection} /> : <Allowed area={area} app={app} connection={connection} uses={[]} />)}
-      {cell('last', <span>{used === null ? t('connections.last.never') : now - used < DAY_MS ? agoIn(language, now - used) : momentIn(language, used)}</span>)}
+      {cell('last', <span>{used === null ? t('connections.last.never') : now - used < DAY_MS ? agoIn(language, now - used) : momentIn(language, used, timeZone)}</span>)}
       {test !== null && (
-        <td role="cell" className="border-0 px-4 py-3 align-top max-md:block max-md:p-0 max-md:pt-1">
+        <td role="cell" className="border-0 px-4 py-3 align-top @max-2xl:block @max-2xl:p-0 @max-2xl:pt-1">
           {test}
         </td>
       )}

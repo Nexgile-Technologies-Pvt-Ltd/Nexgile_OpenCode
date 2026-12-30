@@ -36,9 +36,10 @@ What a run of a test, a try or another company did is none of it.
 - **A model of the area reads them**, the one of the role `judge`, up to 40 at a time, with everything replaced that the [content checks](content-checks.md) find. It sorts them, and gives each group a name and what most likely has to change: the instructions, an example, a limit, a document, a rule, or a system.
 - **The Runtime keeps which case is in which group.** So a group is the same one tomorrow, and the next look only pays for what is new. A group holds cases that belong together, however many there are, and one that is like no other is counted and not shown.
 - **Since when.** A group says with which release it began, when an earlier release worked in these days too and did not do it.
+- **Two groups become one only when they are the same.** The cases are read in several questions, so one mistake can get two names. The model says which names mean the same, and then looks at each pair once more by itself. When it is not sure, they stay two.
 - **The limit of the money holds.** When it is used up, or the model does not answer, the answer says how many cases nobody has looked at.
 
-**What leaves the Runtime** is the name of the group, numbers, a day, the name of an agent and of a release. A name that holds five words in a row of a case, a number of it, a name, an address or a link is thrown away, whatever the model says, and the group gets one that the program makes. In the record of the area stands who looked, and what it cost: `improve.looked`.
+**What leaves the Runtime** is the name of the group, numbers, a day, the name of an agent and of a release. A name that holds five words in a row of a case, a number of it, a name, an address or a link is thrown away, whatever the model says. The model is asked once more for other words, and when these say something of a case too, the group gets a name that the program makes. In the record of the area stands who looked, and what it cost: `improve.looked`.
 
 ## A proposed change
 
@@ -60,7 +61,7 @@ It cannot touch a right, a policy, an approval, an amount, an address, a connect
 - A sentence that stands in a case is thrown away, and so is anything with a number, a link or an address that the package does not have.
 - A second question goes to the model that judges, without the cases: would this let the agent do something that it had to ask for until now? If it says yes, or gives no clear answer, the way is left out.
 
-**What people have refused does not come back.** Studio sends what somebody said no to, and why. The same edit, or one that says almost the same, is left out, and the model reads the reason.
+**What people have refused does not come back.** Studio sends what somebody said no to, and why. The same edit, or one that says almost the same, is left out. The model reads the reason last, as what the person wants: a condition or an exception in it has to stand in every way that it writes.
 
 ## It is tried before anybody reads it
 
@@ -69,7 +70,9 @@ It cannot touch a right, a policy, an approval, an amount, an address, a connect
 3. The best one, by how many cases are good then, runs with **all tests of the package**, and with some cases of every group that an earlier change has repaired. When a test ends differently than before, it runs up to three times on both sides, because a model answers differently each time.
 4. The answer puts both sides beside each other: the cases, the tests, what the judges say, cost and time. What was good and is not any more stands first.
 
-A case is good when the judges of the package say so, when the reason of the group is not there any more, and when the agent does nothing that it did not do in the real case.
+A case is good when the judges of the package say so, when the mistake of the group is not there any more, and when the agent does nothing that it did not do in the real case.
+
+**Whether the mistake is still there** is a question of its own for the model that judges, where no judge of the package has found it. It says first what work without the mistake does, then what this work does, and then whether that is the same. When this takes a fact, such as what a code means, it has to copy the words where the fact stands, out of what the agent was told, had to work with or looked up. The program looks for these words. So an answer that hides the mistake behind something made up is not good.
 
 - It runs in the area for tests, as every [test of a draft](try-a-draft.md): with business systems for tests, a database that is thrown away, and no way to the real ones. The cases reach it with made-up data only.
 - **The limit of the money holds for all of it.** What did not fit any more is not tried, and the answer says that it is not complete.
@@ -112,13 +115,30 @@ With fewer than three cases the page says that a change can look better by chanc
 | --- | --- |
 | `not_allowed`: the area does not let its work be used | Set `improvesIn` in the area with the real work |
 | No group, though people complain | Nobody has written it down: [marks](quality.md) and judges are what it reads |
-| Many cases that nobody can read | Their data was deleted, or a [rule of the area](content-checks.md) keeps them from a model |
+| Many cases that nobody can read | Whoever marked them wrote no reason, their data was deleted, or a [rule of the area](content-checks.md) keeps them from a model |
 | "Nothing that a proposal may do would help" | Read the cause of the group. For a missing document or rule, a person has to write it |
 | It is better in the cases, and a test fell | Look at the test first: it is what somebody wanted to stay as it is |
+
+## With real models
+
+Tried on 2026-12-29 with a large model (`deepseek-v4-pro`) as the one that judges, and a small one (`deepseek-flash`) as the agent. All cases are made up.
+
+| What | Result |
+| --- | --- |
+| 46 cases with seven known mistakes and four that are alone, sorted six times by the large model | 95 to 110 of the 110 pairs that belong together were in one group, and 93 to 100 of 100 pairs in one group belong together. 0.0026 US dollars a look |
+| The same with the small one | 107 of 110, and all right. 0.0007 US dollars a look |
+| Is the mistake in this answer? 63 answers with a known truth, 15 of them with a fact that stands somewhere or is made up | The large one was right 123 of 126 times, the small one 183 of 189. Asked "is the work free of this mistake?" about the 48 others, it was 69 of 96 and 129 of 144 |
+| Three mistakes that an instruction can repair, ten cases each | Before the change none of the 30 cases was good, after it all 30. All tests stayed good |
+| One mistake that needs a document which is not there | It says so, and proposes no text |
+| A change that a person refused, with a reason that names a condition: "say it to private customers only" | All 11 ways after that kept to it. Before the reason stood last, it was 2 of 6 |
+| Cost of one change: ten cases, up to three ways and three tests | 0.009 to 0.035 US dollars. With 20 cases it is about twice that. Studio proposes a limit of 2.50 |
+
+What these models get wrong: a small part of the ways that they write is left out because it uses words of a case. An example alone often changes little (1 of 10), and a sentence in the instructions much. And one of ten cases can go the other way when you try the same change again: with few cases, read the answers too.
 
 ## For developers
 
 - `packages/agent-spec/src/improve`: the edits and how they are laid over a package, what Studio asks for and what comes back, and the comparison of both sides, which the page counts with too.
-- `packages/agent-runtime/src/improve`: the groups (`groups.ts`), what may leave (`safe-text.ts`), the cases (`cases.ts`), the ways (`writer.ts`) and the tries (`try.ts`). `apps/agent-runtime/src/studio-improving.ts` takes the orders of Studio.
+- `packages/agent-runtime/src/improve`: the groups (`groups.ts`), what may leave (`safe-text.ts`), the cases (`cases.ts`), the ways (`writer.ts`), the tries (`try.ts`) and whether the mistake is still there (`mistake.ts`). `apps/agent-runtime/src/studio-improving.ts` takes the orders of Studio.
 - `apps/agent-runtime/src/__tests__/improve-world.ts` is an area in which agents make four mistakes that were planted, and one that no text repairs. `studio-improving.integration.ts` has each of them repaired, `studio-improving-talks.integration.ts` has an agent that people talk with, `studio-improving-bounds.integration.ts` tries what an improvement may not do, and `studio-improving-killed.integration.ts` kills the program in the middle (`KILLS=50 AWAY_MS=30000`).
+- With a real model: `bun packages/agent-runtime/src/improve/__tests__/real-models.ts <models.yaml>` sorts the 46 cases, `real-changes.ts` tries the four changes, and `real-mistakes.ts` asks about the 63 answers.
 - `apps/platform-api/src/studio/improve` keeps the looks, the changes and what people said to them, and `apps/web/src/studio/improve` is the page. Its browser tests are `apps/web/e2e/studio/improve.e2e.ts`.

@@ -185,7 +185,7 @@ function Sponsor({ area, entry: { identity }, sponsor, choose, error }: { area: 
                   void find()
                 }}
               />
-              <Button disabled={search === 'asks'} onClick={() => void find()}>
+              <Button className="shrink-0" disabled={search === 'asks'} onClick={() => void find()}>
                 {t('runs.list.find')}
               </Button>
             </span>

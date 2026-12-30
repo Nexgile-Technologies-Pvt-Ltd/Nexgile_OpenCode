@@ -31,7 +31,7 @@ import { sideways } from '../support/sideways.ts'
 import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { promptOf, ruleAnswer, WRITES } from './support/rule-verdicts.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -441,7 +441,6 @@ test.describe('With runner containers', () => {
       return undefined
     }, { reply: 'ok' })
     await shareConnection(team, model)
-    await setNewScreens(team, true)
     const client = clientOf(team, team.people[EDITOR]!)
     const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['policy-demo'] })
     const project = await createProject(team, { name: 'Policy administration', key: KEY, visibility: 'private' })
@@ -508,7 +507,6 @@ test.describe('With runner containers', () => {
         () => FEE.right,
       ), { reply: 'ok' })
     await shareConnection(team, model)
-    await setNewScreens(team, true)
     const { client, params, documentId, nameCode } = await reminders(team, fakeGithub)
     await nameCode(RULES)
     const { items } = await client.call('specs.featureRules.list', { params: { orgId: team.orgId, documentId } })

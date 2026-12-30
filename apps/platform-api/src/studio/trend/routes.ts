@@ -26,7 +26,7 @@ export function studioTrendHandlers(deps: AppDeps): Handlers<typeof STUDIO_TREND
       authz: { ...VIEW, transaction: 'authz-only' }, rateLimit: FILES, audit: { none: 'writes its own studio.test_reports.exported audit row, with the number of reports in the file' },
       async handle(ctx, { params, query }) {
         const by = actorOf(ctx)
-        const make = () => deps.db.withOrg(params.orgId, (tx) => trendFile(env, tx, by, params.projectId, query.format), { userId: by.userId, name: 'studio.testReports.file' })
+        const make = () => deps.db.withOrg(params.orgId, (tx) => trendFile(env, tx, by, params.projectId, query), { userId: by.userId, name: 'studio.testReports.file' })
         const { title, content } = await deps.packagePlaces.hold({ orgId: params.orgId, userId: by.userId, signal: ctx.signal }, make)
         const name = runExportFileName(`test reports ${title}`)
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')

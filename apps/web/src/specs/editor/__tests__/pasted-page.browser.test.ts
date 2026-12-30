@@ -58,6 +58,18 @@ describe.skipIf(typeof browser === 'string')('the page of a paste', () => {
     expect((await tidy('<ul><li><p>☐ a</p></li><li>☑</li><li>b</li></ul>')).html).toBe('<ul><li><p>[ ] a</p></li><li>[x] </li><li>b</li></ul>')
   })
 
+  test('the space that a browser wrote beside a bold word is a space; one that somebody typed stays', async () => {
+    const safari = (spaces = '&nbsp;') => `<span class="Apple-converted-space">${spaces}</span>`
+    const read = async (html: string) => (await tidy(html)).html
+    expect(await read(`<p>the${safari()}<b>basket</b>${safari('&nbsp; ')}is</p>`)).toBe('<p>the <b>basket</b>  is</p>')
+    expect(await read('<p>the<span>&nbsp;</span><b>basket</b><span> </span>is</p>')).toBe('<p>the <b>basket</b><span> </span>is</p>')
+    // between a number and its unit, in a text or in an element that says more than that
+    for (const html of ['<p>21&nbsp;days</p>', '<p>21<span lang="en">&nbsp;</span>days</p>', '<p>21<span>&nbsp;days</span></p>']) expect(await read(html)).toBe(html)
+    // a plan of ours, copied in Safari for another page: the point whose words begin with another form is a point
+    const line = 'font-size: medium; white-space: normal; color: rgb(0, 0, 0);'
+    expect(await read(`<p style="${line} margin: 0px;">☐ 1. a</p><p style="${line} margin: 0px 0px 0px 24px;">•${safari()}<i>Requirements: 1.1</i></p>`)).toBe('<ul><li><p>[ ] 1. a</p><ul><li><p><i>Requirements: 1.1</i></p></li></ul></li></ul>')
+  })
+
   describe('the style sheet of the page', () => {
     const sheet = (css: string, body: string) => `<html><head><meta name=ProgId content=Excel.Sheet><style>\n<!--${css}-->\n</style></head><body>${body}</body></html>`
     test('what a class says is written on the words, also hidden; what the words say themselves counts more', async () => {

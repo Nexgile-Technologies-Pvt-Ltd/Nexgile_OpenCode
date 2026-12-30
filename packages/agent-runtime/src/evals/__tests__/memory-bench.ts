@@ -9,7 +9,7 @@ import { runnableOf } from '../agent-alone.ts'
 import { changesBetween } from '../changes.ts'
 import { evidenceOf } from '../evidence.ts'
 import { givenKept } from '../kept.ts'
-import type { AttemptFact, Bench, Evidence, FaultOrder, Look, OpenAsk, Room, RunFacts, TestSystem } from '../types.ts'
+import type { AttemptFact, Bench, Evidence, FaultOrder, Look, OpenAsk, OpenWait, Room, RunFacts, TestSystem } from '../types.ts'
 
 type Rows = Record<string, JsonObject[]>
 
@@ -123,6 +123,8 @@ export class MemoryRoom implements Room {
   /** What the system held after the last look at it. */
   private seen: Json = null
   private readonly asks = new Map<string, OpenAsk & { deadline: Date; endsAt: Date }>()
+  /** Since when a step waits for an event. */
+  private readonly since = new Map<string, Date>()
   /** The approvals to which somebody has said yes. */
   private readonly saidYes = new Set<string>()
   // the workflows of the double know no conversations: those of the program do
@@ -227,7 +229,18 @@ export class MemoryRoom implements Room {
     const asks = [...this.asks.values()]
     const ends = asks.map((ask) => (ask.standInRole !== null && ask.standInAskedAt === null ? ask.deadline : ask.endsAt))
     const times = [...ends, ...(clock.next ? [clock.next] : [])].map((time) => time.getTime())
-    return { kind: 'waiting', asks, next: times.length === 0 ? null : new Date(Math.min(...times)), waitsFor: 'something' }
+    const waits = this.workflows.waits.map(({ scope, step, event }) => {
+      const id = `${scope.runId}/${step}`
+      if (!this.since.has(id)) this.since.set(id, clock.now())
+      return { id, step, place: step, event, since: this.since.get(id)! }
+    })
+    return { kind: 'waiting', asks, waits, next: times.length === 0 ? null : new Date(Math.min(...times)), waitsFor: 'something' }
+  }
+
+  async bring({ id }: OpenWait, brings: JsonObject) {
+    const { event, key } = this.workflows.waits.find(({ scope, step }) => id === `${scope.runId}/${step}`)!
+    await this.workflows.tell(event, key, brings)
+    return { kind: 'taken' as const }
   }
 
   private note(ask: Omit<OpenAsk, 'askedAt' | 'standInAskedAt'> & { deadline: Date; endsAt: Date }): void {

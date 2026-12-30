@@ -8,7 +8,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { CardChoice } from '../components/CardChoice'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/specs-styles'
-import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import { describedBy, Field } from '../parity/parts'
 import { criteriaDocumentOf } from '../tests/draft-with-agent'
@@ -70,8 +70,8 @@ export function UploadDrawingDialog({ client, orgId, projectId, onClose, onMade 
   const [kind, setKind] = useState<DrawingKind>('clickable')
   const [documentId, setDocumentId] = useState('')
   const [touched, setTouched] = useState(false)
-  const { snapshot } = useProjectSpecs(orgId, projectId, client)
-  const requirements = (snapshot.items ?? []).flatMap((spec) => {
+  const specs = useSpecsByName(orgId, projectId, client)
+  const requirements = specs.flatMap((spec) => {
     const document = criteriaDocumentOf(spec.documents)
     return document ? [{ id: document.id, title: spec.title }] : []
   })

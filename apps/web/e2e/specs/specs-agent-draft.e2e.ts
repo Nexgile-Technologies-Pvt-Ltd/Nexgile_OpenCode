@@ -53,10 +53,11 @@ import { closeMessages } from '../support/notices.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { holds } from '../support/waits.ts'
+import { shareModels } from '../support/workspace.ts'
 import { en } from '../support/session-checks.ts'
 import { chooseMode, expectDocumentAction, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, createSpec, expect, HAS_NEW_SCREENS, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createSpec, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectPanelOpen, openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -542,7 +543,7 @@ test.describe('agent drafting with runner containers', () => {
     // a narrow window: the Agent tab still reads, with nothing serious for axe (C18)
     const wide = editor.viewportSize()!
     await editor.setViewportSize({ width: 360, height: 800 })
-    // on the new screens the panel lies folded on a phone, until its button is pressed
+    // the panel lies folded on a phone, until its button is pressed
     await showTab(editor, 'agent')
     await expect(panel(editor).locator('[data-agent-run-header]')).toBeVisible()
     await expectNoSeriousViolations(editor)
@@ -571,6 +572,42 @@ test.describe('agent drafting with runner containers', () => {
     // the issue's limits: 90 s from a stopped runner, 30 s with a warm one
     expect(coldStartMs).toBeLessThan(90_000 + 30_000 /* three specs and jobs created first */)
     expect(warmStartMs + firstSuggestionMs).toBeLessThan(30_000)
+  })
+
+  test('QAL: a draft that somebody cancels says what it had cost until then, and that counts in what the agents may cost in the day', async ({ browser, specsTeam, scriptedModel }) => {
+    test.setTimeout(480_000)
+    const never = gate()
+    let askedAgain = 0
+    // the first answer holds no document, so the runner asks once more: the money of the first one is spent when somebody cancels
+    const model = await scriptedModel(body => {
+      if (lastUserText(body).includes('no code block tagged `markdown`')) {
+        askedAgain++
+        return { content: fenced(DRAFTED), holdUntil: never.promise }
+      }
+      return jobAsked(body) ? { content: 'First I have to think.' } : undefined
+    }, { reply: 'ok' })
+    try {
+      const team = await specsTeam(browser, [])
+      await shareModels(team.org, model, { [model.model]: { inputPrice: 0, outputPrice: 10_000 } }, model.model)
+      const target = await editorSpec(team, {}, 'AC')
+      await seedDocument(team, target.documents.requirements!, BEFORE)
+      const page = team.owner.page
+      const spentToday = async () => (await clientOf(team).call('ai.agentLimits.get', { params: { orgId: team.orgId } })).agentLimits.today.specsDayUsd
+      expect(await spentToday()).toBe(0)
+      await openDocument(page, team, target, 'requirements')
+      await runDocumentAction(page, 'agent.draft')
+      await expectPanelOpen(page, 'agent')
+      await panel(page).locator('[data-agent-submit]').click()
+      await expect.poll(() => askedAgain, { message: 'the runner asks for the document that the first answer did not hold', timeout: 240_000, intervals: [500] }).toBe(1)
+      await panel(page).locator('[data-agent-cancel]').click()
+      await expect(status(page)).toHaveText(statusLine('Draft', en('specs.agent.status.canceled')))
+      // five tokens of the answer at 10,000 US dollars for a million
+      await expect(panel(page).locator('[data-agent-cost]')).toHaveText('$0.05')
+      expect(await spentToday()).toBe(0.05)
+      expect(await pending(team, target.documents.requirements!)).toEqual([])
+    } finally {
+      never.open()
+    }
   })
 
   test("KB-1.2: Draft with agent reads the whole 80-page handbook through read_knowledge_file pages, Refine asked to use it searches first, and both cite sections the prompt's passages do not hold", async ({ browser, specsTeam, scriptedModel }) => {
@@ -802,7 +839,7 @@ test.describe('agent drafting with runner containers', () => {
     await expectNoSeriousViolations(editor)
     // the box fits a phone's width, the long Japanese name with its emoji included
     await editor.setViewportSize({ width: 320, height: 800 })
-    // on the new screens the panel lies folded on a phone, until its button is pressed
+    // the panel lies folded on a phone, until its button is pressed
     await showTab(editor, 'agent')
     await box.scrollIntoViewIfNeeded()
     expect(await box.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
@@ -1095,46 +1132,58 @@ test.describe('agent drafting with runner containers', () => {
     return { accepted, facts }
   }
 
-  /** A level 1 to 6 Terminology heading with text under it. */
-  const terminologyHeading = (md: string) => /^#{1,6} +Terminology\b.*\n+(?!#)\S/m.exec(md)
+  /**
+   * The requirements of a draft: a level-3 block under `## Requirements` with a user story or acceptance criteria (the
+   * model may also put a section of its own there, such as "### Non-goals", which is no requirement).
+   */
+  const requirementsOf = (md: string) =>
+    (/^## +Requirements\b[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(md)?.[1] ?? '')
+      .split(/^(?=### )/m)
+      .filter(block => /^### /.test(block) && /\*\*User Story:?\*\*|^#### +Acceptance Criteria/m.test(block))
+
+  /**
+   * The Terminology section the house rule asks for, with text in it, as the line that names it; null without one.
+   * "Every requirement has a Terminology section" can be followed in two ways: one section for the document (a level 1
+   * to 3 heading), or one in each requirement (a heading, or a label like `**User Story:**`), and then in all of them.
+   */
+  const terminologySection = (md: string): string | null => {
+    const ofDocument = /^#{1,3} +Terminology\b.*(?=\n+(?!#)\S)/m.exec(md)
+    if (ofDocument) return ofDocument[0]
+    const inEach = requirementsOf(md).map(block => /^(?:#{4,6} +Terminology\b.*|\*\*Terminology:?\*\*:?)(?=\s+(?!#|\*\*User Story)\S)/m.exec(block)?.[0])
+    return inEach.length > 0 && inEach.every(line => line !== undefined) ? `${inEach[0]} in each of ${inEach.length} requirements` : null
+  }
 
   /**
    * SSK-2.2 (story SSK-2's criterion 3) with a real model: a team's house rule in the project's Requirements writing
    * rules reaches Draft with agent, and the draft follows it. The rule is the criterion's own sentence; the draft's
-   * suggestions hold a Terminology heading.
+   * suggestions hold a Terminology section.
    */
   test("SSK-2.2: a real model drafts a Terminology section once the team's requirements writing rules ask for one", async ({ browser, specsTeam, realModel }) => {
     test.setTimeout(900_000)
     const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
     const { accepted, facts } = await draftWithHouseRule(team, realModel, 'Every requirement has a Terminology section.', 'TE')
-    const heading = terminologyHeading(accepted)
-    console.log(`[ssk-2.2] real model ${realModel.provider} ${realModel.upstreamModel}: draft ${facts}; Terminology heading: ${heading ? JSON.stringify(heading[0].split('\n')[0]) : 'none'}`)
-    expect(heading, 'the drafted requirements have a Terminology section').not.toBeNull()
+    const terminology = terminologySection(accepted)
+    console.log(`[ssk-2.2] real model ${realModel.provider} ${realModel.upstreamModel}: draft ${facts}; Terminology section: ${terminology ?? 'none'}`)
+    expect(terminology, 'the drafted requirements have a Terminology section').not.toBeNull()
   })
 
   /**
    * The SSK epic's "Done when" (#612) with a real model: the team edits its Requirements writing rules to say that every
    * requirement has an ID REQ-<area>-<n> and a Terminology section, and the next requirements the agent writes follow
    * it, with no one naming the rule: Draft with agent takes no words from the person. Every requirement heading under
-   * `## Requirements` carries such an ID, and the document has a Terminology heading with text under it.
+   * `## Requirements` carries such an ID, and the document has a Terminology section with text in it.
    */
   test("the SSK epic: a real model drafts requirements with REQ ids and a Terminology section once the team's writing rules ask for them", async ({ browser, specsTeam, realModel }) => {
     test.setTimeout(900_000)
     const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
     const { accepted, facts } = await draftWithHouseRule(team, realModel, 'Every requirement has an ID REQ-<area>-<n> and a Terminology section.', 'TI')
-    // a requirement is a level-3 block under `## Requirements` with a user story or acceptance criteria (the model may
-    // also put a section of its own there, such as "### Non-goals", which is no requirement)
-    const section = /^## +Requirements\b[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(accepted)?.[1] ?? ''
-    const requirements = section
-      .split(/^(?=### )/m)
-      .filter(block => /^### /.test(block) && /\*\*User Story:?\*\*|^#### +Acceptance Criteria/m.test(block))
-      .map(block => block.split('\n')[0]!)
+    const requirements = requirementsOf(accepted).map(block => block.split('\n')[0]!)
     const withoutId = requirements.filter(line => !/^### +REQ-[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+\b/.test(line))
-    const heading = terminologyHeading(accepted)
-    console.log(`[ssk epic] real model ${realModel.provider} ${realModel.upstreamModel}: draft ${facts}; requirements ${JSON.stringify(requirements)}; Terminology heading: ${heading ? JSON.stringify(heading[0].split('\n')[0]) : 'none'}`)
+    const terminology = terminologySection(accepted)
+    console.log(`[ssk epic] real model ${realModel.provider} ${realModel.upstreamModel}: draft ${facts}; requirements ${JSON.stringify(requirements)}; Terminology section: ${terminology ?? 'none'}`)
     expect(requirements.length, 'the draft has requirements').toBeGreaterThan(0)
     expect(withoutId, 'every requirement has a REQ id').toEqual([])
-    expect(heading, 'the drafted requirements have a Terminology section').not.toBeNull()
+    expect(terminology, 'the drafted requirements have a Terminology section').not.toBeNull()
   })
 })
 
@@ -1162,16 +1211,10 @@ test('a Viewer, a Commenter and anyone in Viewing mode see no agent button; the 
     await selectText(page, 'Sessions end after a period of inactivity.')
     await expect(page.locator('[data-selection-menu] [data-document-action="agent.ask"]')).toHaveCount(0)
     // the Agent tab reads the document's jobs, without a button
-    if (HAS_NEW_SCREENS) {
-      // nothing was ever asked for, so nothing stands over the chats
-      await showTab(page, 'agent')
-      await expect(page.locator('[data-agent-drawer]')).toBeVisible()
-      await expect(panel(page).or(page.locator('[data-agent-job-last]'))).toHaveCount(0)
-    } else {
-      await openPanel(page, 'agent')
-      await expect(panel(page)).toContainText(en('specs.agent.panel.emptyReader'))
-      await expect(panel(page).locator('button')).toHaveCount(0)
-    }
+    // nothing was ever asked for, so nothing stands over the chats
+    await showTab(page, 'agent')
+    await expect(page.locator('[data-agent-drawer]')).toBeVisible()
+    await expect(panel(page).or(page.locator('[data-agent-job-last]'))).toHaveCount(0)
     await expectNoSeriousViolations(page)
     // the request from the browser's console, as the manual check sends it
     const answer = await page.evaluate(async ({ orgId, projectId, specId }) => {

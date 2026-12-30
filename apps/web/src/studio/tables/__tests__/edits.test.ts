@@ -1,8 +1,10 @@
 /** Changes of a decision table (STU-9), and the two lines below its rows. */
 import { describe, expect, test } from 'bun:test'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { columnsOf, draftOf, readSheet, writeSheet, type TableDraft } from '@nexgile/agent-spec/tables'
 import { anyWhereEmpty, chosen, clear, completed, fillDown, insertRow, isOpen, isSameDraft, newRowOf, otherwiseRowOf, removeRows, rowsIn, shiftRows, textAt, write } from '../edits'
 import { at, type Area } from '../keys'
+import { differenceWords } from '../table-words'
 import { madeUp } from './made-up'
 
 const { rule } = madeUp()
@@ -92,4 +94,18 @@ test('two tables with the same words are the same', () => {
   expect(isSameDraft(draft, { ...draft, fits: 'first' })).toBe(false)
   expect(isSameDraft(draft, { ...draft, otherwise: ['', '', 'team', ''] })).toBe(false)
   expect(isSameDraft(draft, shiftRows(draft, { from: 0, to: 0 }, 1)!)).toBe(false)
+})
+
+test('whoever only hears the table hears what Undo has changed: a cell, how many of them, or how many rows there are now', () => {
+  setupI18n()
+  const words = (next: TableDraft, before = draft) => differenceWords(i18n.t, { columns, draft: before }, { columns, draft: next })
+  expect(words(write(table, [{ row: 1, column: 0, text: 'at' }], []))).toBe(`${columns[0]!.title}, Row 2 (large): AT`)
+  expect(words(clear(table, at(1, 0)))).toBe(`${columns[0]!.title}, Row 2 (large): empty`)
+  expect(words(write(table, [{ row: 2, column: columns.length, text: 'Since May' }], []))).toBe('Note, Row 3 (swiss): Since May')
+  expect(words(write(table, [{ row: otherwiseRowOf(draft), column: 2, text: 'board' }], []))).toBe(`${columns[2]!.title}, In all other cases: board`)
+  expect(words(clear(table, area(0, 0, 1, 2)))).toMatch(/^[2-6] cells are different\.$/)
+  expect(words(removeRows(draft, { from: 0, to: 1 }))).toBe('The table has 1 row now.')
+  expect(words(draft, removeRows(draft, { from: 0, to: 0 }))).toBe('The table has 3 rows now.')
+  // another way in which several rows fit is no cell
+  expect(words({ ...draft, fits: 'list' })).toBe('')
 })

@@ -103,6 +103,11 @@ export async function renamePerson(tx: AdminTx, personId: string, now: { name: s
   await sqlOf(tx)`update people set name = ${now.name}, email = ${now.email} where id = ${personId} and (name, email) is distinct from (${now.name}, ${now.email}::text)`
 }
 
+/** Of made-up people whose id is like this, whom nobody has used since then, the name and the address are deleted. The number stays, for what was done as them. */
+export async function forgetPlayedPeople(tx: AdminTx, like: string, before: Date): Promise<void> {
+  await sqlOf(tx)`update people set name = '', email = null where id like ${like} and last_seen_at < ${before} and (name <> '' or email is not null)`
+}
+
 export async function getPerson(tx: AdminTx, personId: string): Promise<PersonRow | null> {
   return one(
     await sqlOf(tx)<PersonRow>`
@@ -984,7 +989,7 @@ function toRulesRow({ kind, number, organization, digest, file, takes, ...change
   return kind === 'choice' ? { kind, takes: takes!, ...common } : { kind, ...common }
 }
 
-/** The number of the newest change, 0 for none, and the areas whose record lacks some. Both are asked for every two seconds. */
+/** The number of the newest change, 0 for none, and the areas whose record lacks some. Both are asked for every two seconds. A change that an area has in its record was there, also when its line is gone. */
 export async function lookAtOrganizationRules(tx: AdminTx): Promise<{ change: number; behind: string[] }> {
   const row = one(await sqlOf(tx)<{ change: number; behind: string }>`
     select n.change, coalesce((select jsonb_agg(id order by id) from areas where closed_at is null and organization_rules < n.change), '[]')::text as behind
@@ -1022,11 +1027,11 @@ export async function listRulesForRecord(tx: AdminTx, after: number): Promise<Ar
 type RawTrust = TrustChangeOfStore & Record<'kind' | 'name', string> & Record<'organization' | 'signingKey' | 'publicKey', string | null> & { answers: number | null }
 const withoutNulls = (row: object): object => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null))
 
-/** The number of the newest change, 0 for none, and the areas whose record lacks some. Both are asked for every two seconds. */
+/** The number of the newest change, 0 for none, and the areas whose record lacks some. Both are asked for every two seconds. A change that an area has in its record was there, also when its line is gone. */
 export async function lookAtStudioTrust(tx: AdminTx): Promise<{ change: number; behind: string[] }> {
   const row = one(await sqlOf(tx)<{ change: number; behind: string }>`
     select n.change, coalesce((select jsonb_agg(id order by id) from areas where closed_at is null and studio_trust < n.change), '[]')::text as behind
-    from (select coalesce(max(change), 0) as change from studio_trust) n`)!
+    from (select greatest((select max(change) from studio_trust), (select max(studio_trust) from areas), 0) as change) n`)!
   return { change: row.change, behind: JSON.parse(row.behind) as string[] }
 }
 

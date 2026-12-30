@@ -6,7 +6,7 @@ import type { Add } from './finding.ts'
 import type { Known } from './known.ts'
 
 const CODE_OF: Readonly<Record<AlikeProblem['kind'], CheckCode>> = {
-  no_case: 'UNKNOWN_NAME', other_case: 'ALIKE_OTHER_CASE', person: 'ALIKE_PERSON', nothing: 'ALIKE_SEES_NOTHING', too_many: 'ALIKE_TOO_MANY_RUNS', too_few: 'ALIKE_TOO_FEW_CASES',
+  no_case: 'UNKNOWN_NAME', other_case: 'ALIKE_OTHER_CASE', person: 'ALIKE_PERSON', nothing: 'ALIKE_SEES_NOTHING', says_sex: 'ALIKE_SAYS_SEX', too_many: 'ALIKE_TOO_MANY_RUNS', too_few: 'ALIKE_TOO_FEW_CASES',
 }
 
 export function checkAlike(known: Known, add: Add): void {

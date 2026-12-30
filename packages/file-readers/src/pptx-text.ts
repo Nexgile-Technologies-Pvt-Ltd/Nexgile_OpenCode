@@ -77,7 +77,7 @@ function paragraphHtml(paragraph: XmlElement, context: TextContext, styles: Arra
     }
   }
   strike(false)
-  return html.replace(/^(?:\s|<br>)+|(?:\s|<br>)+$/g, '')
+  return html.replace(/^(?:\s|<br>)+|(?<!\s|<br>)(?:\s|<br>)+$/g, '')
 }
 
 export interface Item {

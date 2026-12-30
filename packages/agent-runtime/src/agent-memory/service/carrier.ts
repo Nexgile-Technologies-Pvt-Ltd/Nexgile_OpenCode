@@ -70,6 +70,8 @@ interface Round {
   memories: Set<string>
   /** Something was done, so the numbers are others now. */
   isNews: boolean
+  /** The service asked for patience, or did not answer: whoever works beside takes nothing more. */
+  isOver: boolean
 }
 
 export class MemoryCarrier {
@@ -108,7 +110,7 @@ export class MemoryCarrier {
     if ((this.paused.get(areaId)?.until ?? 0) > clock.now().getTime()) return
     const open = { ...found, service: this.limited(found.service, signal) }
     const { row } = open
-    const round: Round = { deleted: 0, memories: new Set(), isNews: false }
+    const round: Round = { deleted: 0, memories: new Set(), isNews: false, isOver: false }
     try {
       let hasAsked = true
       if (row.state === 'leaving') hasAsked = await this.leave(areaId, open, signal)
@@ -116,8 +118,8 @@ export class MemoryCarrier {
         const isStopped = await this.parts.isStopped(areaId)
         if (row.state === 'moving') await this.fill(areaId, open, signal)
         await forEachOf(Array.from({ length: SIDE_BY_SIDE }, (_, one) => one), async () => {
-          while (!signal.aborted && (await this.deleteSome(areaId, open, round)));
-          while (!isStopped && !signal.aborted && (await this.carryOne(areaId, open, round)));
+          while (!signal.aborted && !round.isOver && (await this.deleteSome(areaId, open, round)));
+          while (!isStopped && !signal.aborted && !round.isOver && (await this.carryOne(areaId, open, round)));
         }, SIDE_BY_SIDE)
       }
       if (signal.aborted) return
@@ -145,10 +147,16 @@ export class MemoryCarrier {
     const now = clock.now()
     const [one] = await store.inArea(areaId, (tx) => takeMemoryToCarry(tx, open.row.id, { holder: this.me, now, until: new Date(now.getTime() + HELD_MS), most: 1 }), 'memory_service.take')
     if (!one) return false
+    if (round.isOver) {
+      // What somebody beside had in vain came here at once. Taking it said that it is being sent; it was not, so nobody has to look for it
+      await this.note(areaId, open, one, one.there === null && one.triedAt === null ? { there: null } : {})
+      return false
+    }
     round.isNews = true
     try {
       await this.note(areaId, open, one, await this.carry(areaId, open, one))
     } catch (error) {
+      round.isOver = true
       // it is for whoever comes next, at once
       await this.note(areaId, open, one, {}).catch(() => {})
       throw error
@@ -185,8 +193,8 @@ export class MemoryCarrier {
       } catch (error) {
         // this one text, and not the service
         if (error instanceof ServiceProblem && error.code === 'refused') return stays()
-        // it has said that it did not take it, so nobody has to look for it
-        if (there === null && error instanceof ServiceProblem && error.code !== 'away') await this.note(areaId, open, one, { there: null })
+        // It has said that it did not take it, so nobody has to look for it. It stays in these hands until the others know that the round is over
+        if (there === null && error instanceof ServiceProblem && error.code !== 'away') await this.note(areaId, open, one, { there: null, goesOn: true })
         throw error
       }
       await this.note(areaId, open, one, { there, sent: one.newest, goesOn: true })
@@ -222,11 +230,15 @@ export class MemoryCarrier {
     const now = clock.now()
     const taken = await store.inArea(areaId, (tx) => takeMemoryToDelete(tx, open.row.id, { holder: this.me, now, until: new Date(now.getTime() + HELD_MS) }), 'memory_service.take_deleted')
     if (!taken) return false
-    round.isNews = true
     const { about, rows } = taken
     const giveBack = async (carried: (row: CarriedRow) => Carried): Promise<void> => {
       for (const row of rows) await this.note(areaId, open, row, carried(row))
     }
+    if (round.isOver) {
+      await giveBack(() => ({}))
+      return false
+    }
+    round.isNews = true
     try {
       // what it was given and has not shown yet can still appear there
       const late = rows.flatMap(({ there, triedAt, seenAt }) => (triedAt !== null && (there === null || seenAt === null) ? [triedAt.getTime() + APPEARS_WITHIN_MS] : [])).filter((until) => until > now.getTime())
@@ -239,6 +251,7 @@ export class MemoryCarrier {
         for (const { memory } of rows) round.memories.add(memory)
       }
     } catch (error) {
+      round.isOver = true
       await giveBack(() => ({})).catch(() => {})
       throw error
     }

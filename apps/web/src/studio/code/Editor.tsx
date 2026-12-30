@@ -70,8 +70,9 @@ const theme = EditorView.theme({
 
 /** The two weights of the editor's letters (packages/ui's fonts.css). */
 const WEIGHTS = [400, 500]
-/** Says nothing. With another one the editor measures its lines again. */
+/** Two that say nothing. With the other one the editor measures its lines again. The page keeps every theme that it ever had, so none is made for that. */
 const measuring = new Compartment()
+const [SAYS_NOTHING, NOR_THIS] = [EditorView.theme({}), EditorView.theme({})]
 /**
  * Measures the lines once the letters of this text are there: with other letters a long line breaks elsewhere, and until the editor knows, a
  * click lands in the wrong line. It waits by itself only for letters that were already on their way when it was made, which Safari's are not.
@@ -79,7 +80,7 @@ const measuring = new Compartment()
 async function measureWithLetters(editor: EditorView, text: string, isWanted: () => boolean): Promise<void> {
   const { fontSize, fontFamily } = getComputedStyle(editor.contentDOM)
   await Promise.allSettled(WEIGHTS.map((weight) => document.fonts.load(`${weight} ${fontSize} ${fontFamily}`, text)))
-  if (isWanted()) editor.dispatch({ effects: measuring.reconfigure(EditorView.theme({})) })
+  if (isWanted()) editor.dispatch({ effects: measuring.reconfigure(measuring.get(editor.state) === SAYS_NOTHING ? NOR_THIS : SAYS_NOTHING) })
 }
 
 export interface EditorProps {
@@ -113,6 +114,10 @@ export interface EditorPlace {
   canRedo: boolean
 }
 export type EditorCommand = 'undo' | 'redo' | 'fits' | 'about'
+export interface EditorLine {
+  number: number
+  text: string
+}
 
 export interface EditorHandle {
   /** Tells what was typed in this moment. */
@@ -124,8 +129,8 @@ export interface EditorHandle {
   decide(index: number, takeTheirs: boolean): void
   /** Puts the cursor at the beginning of a line, in the middle of the window, or selects words of the line. */
   goTo(line: number, words?: { at: number; length: number }): void
-  /** What the keys do, for whoever has none. */
-  press(command: EditorCommand): void
+  /** What the keys do, for whoever has none. Returns the line in which the cursor is then: after Undo it is the one that has changed. */
+  press(command: EditorCommand): EditorLine
 }
 
 /** The part that is different, so that everything else in the editor stays where it is. */
@@ -292,11 +297,15 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
     },
     press(command) {
       const editor = view.current!
-      if (command === 'undo') return void undo(editor)
-      if (command === 'redo') return void redo(editor)
-      // The arrows go through the list, and both go away when the text loses the focus
-      editor.focus()
-      void (command === 'fits' ? startCompletion(editor) : explainAtCursor(() => now.current.hints)(editor))
+      if (command === 'undo') undo(editor)
+      else if (command === 'redo') redo(editor)
+      else {
+        // The arrows go through the list, and both go away when the text loses the focus
+        editor.focus()
+        void (command === 'fits' ? startCompletion(editor) : explainAtCursor(() => now.current.hints)(editor))
+      }
+      const { number, text } = editor.state.doc.lineAt(editor.state.selection.main.head)
+      return { number, text }
     },
   }), [flush])
 

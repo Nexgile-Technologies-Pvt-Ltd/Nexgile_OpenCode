@@ -15,6 +15,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
+import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -116,6 +117,7 @@ const HASH = /^#screen-([0-9a-f-]{36})$/i
 
 function ProgramOf({ org, project, programId, client }: { org: CurrentOrg; project: SpecProjectDetail; programId: string; client: SpecsClient }) {
   const { t } = useTranslation()
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const { orgId } = org
   const params = { orgId, projectId: project.id }
   const at = { ...params, programId }
@@ -192,7 +194,7 @@ function ProgramOf({ org, project, programId, client }: { org: CurrentOrg; proje
           <p ref={saidLine} role="status" tabIndex={-1} className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none empty:sr-only" data-lost-said={said?.key ?? ''}>{said && t(said.key, said.values)}</p>
           <LostProblemNotice problem={problem} orgSlug={org.slug} />
           <AboutPanel program={program} onChange={() => setDialog({ kind: 'program' })} onDelete={() => setDialog({ kind: 'delete-program' })} />
-          {(program.enabled || program.session) && (
+          {((program.enabled && usesAi) || program.session) && (
             <SessionPanel
               projectId={project.id}
               program={program}

@@ -25,7 +25,12 @@ export interface AskableTable {
   /** By which clock a day begins. Null: the package does not say it, and then it is that of the company for "today", and UTC for the times in the table. */
   zone: string | null
   /** Which rows the person sees who asks: every one with `where: null`, and none with null. Undefined: nobody asks, this is a check. */
-  seen?: { where: Expr | null } | null
+  seen?: RowsSeen | null
+}
+export interface RowsSeen {
+  where: Expr | null
+  /** The condition as the package writes it. Not there: every row, or it names a column of which agents never hear. */
+  rule?: string
 }
 export interface AskableNumber {
   id: string
@@ -111,15 +116,18 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
 }
 
 /** What a person sees of a table. `where: null`: every row. Null: no row at all, because none of their roles is named there. */
-export function rowsFor(object: Pick<BusinessObject, 'fields' | 'questions'>, roles: readonly string[]): { where: Expr | null } | null {
+export function rowsFor(object: Pick<BusinessObject, 'fields' | 'questions'>, roles: readonly string[]): RowsSeen | null {
   const own = (object.questions?.rows ?? []).filter(({ who }) => roles.includes(who.replace(/^role:/, '')))
   if (own.length === 0) return null
   if (own.some(({ all }) => all === true)) return { where: null }
-  const conditions = own.map(({ where }) => checkRows(where!, object, { person: true }).expr)
   // a condition with a mistake lets nobody see anything
-  const good = conditions.filter((one): one is Expr => one !== null)
+  const good = own.flatMap(({ where }) => { const { expr, columns } = checkRows(where!, object, { person: true }); return expr ? [{ expr, columns, text: where! }] : [] })
   if (good.length === 0) return null
-  return { where: good.reduce((left, right) => ({ kind: 'logic', op: 'or', left, right, from: 0, to: 0 })) }
+  const isTold = !good.some(({ columns }) => columns.some((name) => isNever(object.fields[name])))
+  return {
+    where: good.map(({ expr }) => expr).reduce((left, right) => ({ kind: 'logic', op: 'or', left, right, from: 0, to: 0 })),
+    ...(isTold && { rule: good.length === 1 ? good[0]!.text : good.map(({ text }) => `(${text})`).join(' or ') }),
+  }
 }
 
 /** The columns that somebody may ask about at all. */

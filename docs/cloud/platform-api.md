@@ -105,7 +105,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE` | unset; `NEXGILE_ENV`; `nexgile-platform-api@<version>` | The error tracker's DSN (OPS-04 step 7): unexpected exceptions of requests go there scrubbed ([observability.md](observability.md#error-tracking)). https only (http on a loopback address); a DSN that cannot be used logs `error_tracking_misconfigured` and reports nothing. Never logged; `error_tracking_on` at startup says it is set |
 | `DATABASE_URL` (or `DATABASE_URL_FILE`) | required | `postgres://` URL of the app role `nexgile_app` (subject to row-level security). A secret: never logged; problems name the variable only. `sslmode=require` or `sslmode=verify-full` in `staging` and `production`. In `development` and `test` a superuser URL (the local container's) is accepted: tenant queries then run as `nexgile_app` with the local password |
 | `DATABASE_SYSTEM_URL` (or `DATABASE_SYSTEM_URL_FILE`) | `DATABASE_URL` in `development` and `test` | URL of `nexgile_system` (sees every row through the `platform_roles` policy, no `BYPASSRLS`), used only by `Db.system()`. Required in `staging` and `production`, with `sslmode` as above, and different from `DATABASE_URL` |
-| `DATABASE_POOL_MAX` | `20` | 1–1000 connections per pool (the app pool and the system pool each; plus one for `/readyz` and one for LISTEN). Bun opens connections ahead of need, so size PostgreSQL's `max_connections` for 2 × this + 2 per instance. Studio's requests that read whole packages use at most 40% of the app pool ([projects.md](../agents/projects.md#what-can-be-saved)) |
+| `DATABASE_POOL_MAX` | `20` | 1–1000 connections per pool (the app pool and the system pool each; plus one for `/readyz` and one for LISTEN). They open only as they are needed, but size PostgreSQL's `max_connections` for 2 × this + 2 per instance ([what one needs in memory](database.md#the-memory-of-a-connection)). Studio's requests that read whole packages use at most 40% of the app pool ([projects.md](../agents/projects.md#what-can-be-saved)) |
 | `DATABASE_STATEMENT_TIMEOUT_MS` | `15000` | 100–3600000; a statement running longer is cancelled and the request answers 503 `unavailable` (`db_statement_timeout`) |
 | `DATABASE_ACQUIRE_TIMEOUT_MS` | `5000` | 1–600000; how long a request waits for a free connection before 503 `unavailable` (`db_pool_timeout`) |
 | `PLATFORM_RATE_LIMIT_STORE` | `memory`; `postgres` in `staging` and `production` | `memory` (one instance, sliding window) or `postgres` (shared by every instance, fixed windows); `memory` is refused in `staging` and `production` |
@@ -295,7 +295,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_MAX_VERSIONS_PER_DOCUMENT` | `5000` | 10–1000000 versions of one document; past it the oldest prunable versions are deleted first, whatever their age |
 | `SPECS_AGENT_JOB_MAX_COST_USD` | `1` | Above 0 and at most 100 USD, up to 4 decimals: the model cost one agent job (SAG-01) may reach; the runner stops the turn past it and the job ends `failed` / `cost_limit` |
 | `SPECS_AGENT_JOB_TIMEOUT_MS` | `600000` | 10000–3600000 ms an agent job may run; the job ends `failed` / `timeout`, and the watchdog ends one still running 60 s later `lost` |
-| `SPECS_AGENT_ORG_DAILY_COST_USD` | `25` | Above 0 and at most 100000 USD: one organisation's agent job cost in a UTC day (finished jobs' cost plus the cap of each job not final); the next request answers 402 `quota_exceeded` (`details.limitKey: 'specs.agent.daily_cost'`) |
+| `SPECS_AGENT_ORG_DAILY_COST_USD` | `25` | Above 0 and at most 100000 USD: one organisation's agent job cost in a UTC day (finished jobs' cost plus the cap of each job not final), with the answers of its agents, their runs of test cases and their walks through old programs; the next request answers 402 `quota_exceeded` (`details.limitKey: 'specs.agent.daily_cost'`) |
 | `SPECS_AGENT_ORG_CONCURRENT_JOBS` | `3` | 1–100 agent jobs of one organisation running at once; the next stays `queued` and is looked at again 10 s later |
 | `SPECS_AGENT_PERSON_JOBS_PER_HOUR` | `30` | 1–10000 agent jobs one person starts in an hour (an automation's do not count); the next answers 429 `rate_limited` with `Retry-After` |
 | `SPECS_AGENT_MCP_URL` | `${PLATFORM_PUBLIC_URL}/mcp` | An http(s) address without a user name, password, query or fragment: the Specs MCP address an Ask the agent turn's runner session calls (SAG-09); its host is on the egress allow list of `specs_agent` workspaces, of a person's workspace that has uploaded code (RPO-17), which is fetched from there, and of every Cowork workspace, whose sessions read the specs of its repositories there (CWK-1, [cowork-specs-access.md](../security/cowork-specs-access.md)) |
@@ -313,7 +313,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS` | `600000` | 60000–840000 ms one execution's turn of Run with agent may run (TST-4; at most 14 minutes, so the turn's token, which lives a minute more, stays within HND-06's 15): the runner stops it there and an execution with no result is recorded Blocked ("stopped at the time limit") |
 | `SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD` | `1` | Above 0 and at most 100 USD: the model cost one execution's turn may reach (at most what the agent run has left); Blocked ("cost limit") at it |
 | `SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS` | `100` | 1–100 executions one agent run takes; more answer 422 `invalid_agent_run` (`max_items`) |
-| `SPECS_TEST_AGENT_RUN_MAX_COST_USD` | `20` | Above 0 and at most 10000 USD: what one agent run may cost; no execution starts once it spent this (`stopped` / `run_cost_limit`) |
+| `SPECS_TEST_AGENT_RUN_MAX_COST_USD` | `20` | Above 0 and at most 10000 USD: what one agent run may cost, and never more than the limit of an execution for each one it takes; no execution starts once it spent this (`stopped` / `run_cost_limit`). What it cost counts in `SPECS_AGENT_ORG_DAILY_COST_USD` too: without room for one execution the start answers 402 `quota_exceeded`, and a run that goes on ends before its next execution, with the same code and less spent than its own amount |
 | `SPECS_WEB_SEARCH_URL` | DuckDuckGo's HTML page (`https://html.duckduckgo.com/html/?q={query}`) | The results page the agent's `search_web` opens in its workspace's browser (AGT-8, [ADR 0017](../adr/0017-specs-agent-web-search.md)): `{query}` once, in the query string; https, or http in development and test (the test stack's fake search page); no user name, password or fragment. Anything else stops the start |
 | `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` | `5` | Above 0 and at most 10000 USD, at most `HND_CLOUD_RUN_MAX_BUDGET_USD`: a cloud run's budget when Run in cloud names none (HND-02); the runner stops the thread at it and the run ends `stopped` / `budget_reached` |
 | `HND_CLOUD_RUN_MAX_BUDGET_USD` | `50` | Above 0 and at most 10000 USD: the largest budget of one cloud run; above it the request answers 422 `budget_invalid` |
@@ -462,7 +462,7 @@ the startup log shows every exception.
 1. Schemas and `defineRoute` in `packages/platform-client/src/schemas/<area>.ts` (common pieces from
    `schemas/common.ts`: `Id`, `Timestamp`, `Slug`, `Email`, `Locale`, `PageQuery`, `Page`), with `scope`, and
    `idempotency` on a create route (`'supported'`, or `{ refuse: '<why>' }` when the answer holds a secret); add the
-   area's routes to `ROUTES` in `src/routes.ts`.
+   area's routes to `ROUTES` in `src/routes.ts` (a route of Studio to `STUDIO_AREA_ROUTES` in `src/studio-routes.ts`).
    - A route that API tokens may call is `auth: 'session_or_token'` with `scopes` from `src/authz/scopes.ts` (the
      binder refuses one without, and one whose scopes do not cover its action; [API tokens](api-tokens.md)). Token
      management, sign-out, secrets, billing and anything that would let a token make tokens stay `session`.
@@ -698,7 +698,7 @@ Metrics (Prometheus text 0.0.4 on the internal listener): `http_requests_total{r
 task or job kind, never the raw path or SQL text, so ids never become series.
 
 Database and job log events: `db_slow_query` (over 500 ms, name only), `db_pool_timeout`, `db_statement_timeout`,
-`db_unavailable`, `db_pool_replaced`, `db_system` (debug), `migrations_newer`, `worker_started`, `worker_stopped`, `job_failed`,
+`db_disk_full`, `db_unavailable`, `db_pool_replaced`, `db_system` (debug), `migrations_newer`, `worker_started`, `worker_stopped`, `job_failed`,
 `job_dead`, `job_lock_lost`, `job_finish_failed`, `worker_poll_failed`, `worker_poll_recovered`, `retention_sweep`,
 `idempotency_cleanup`. Idempotency events: `idempotency_replayed` and `idempotency_taken_over` (route id, principal
 kind and `idempotency_hash`, a short SHA-256 of the key; never the key or a body), `idempotency_overtaken` (an attempt that

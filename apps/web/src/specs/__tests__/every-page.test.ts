@@ -2,7 +2,9 @@
 import { describe, expect, test } from 'bun:test'
 import type { PlatformClient } from '@nexgile/platform-client'
 import { allMembers, allRepositories, allSpecs, everyPage, pageAt } from '../every-page'
+import { byPersonName, inOrderOfNames } from '../people-order'
 import { andMore, someOf } from '../some-of'
+import { loadOrgPeople, loadProjectPeople } from '../org-people'
 import { en } from './fixtures'
 
 /** A list of `size` numbers in pages of `per`; `asked` has the cursors. */
@@ -15,6 +17,36 @@ const numbers = (size: number, per: number) => {
   }
   return { asked, page }
 }
+
+describe('fifty people to choose from', () => {
+  const person = (displayName: string | null, email: string | null = null) => ({ displayName, email })
+
+  test('by name, without case or accents and with numbers as a person counts; the email of who has no name; nobody without both before the others', () => {
+    const people = [person(null), person('Zoe Martin'), person('Élodie Durand'), person('anna Berg'), person('Tester 10'), person('Tester 9'), person('Eddie Editor'), person('', 'mia@acme.test'), person('Emil Voss')]
+    expect(inOrderOfNames(people).map((p) => p.displayName || p.email)).toEqual(['anna Berg', 'Eddie Editor', 'Élodie Durand', 'Emil Voss', 'mia@acme.test', 'Tester 9', 'Tester 10', 'Zoe Martin', null])
+    expect(people[0]!.displayName).toBeNull()
+  })
+
+  test('two of one name keep the order they came in, and so do two without', () => {
+    const people = [{ ...person('Anna Berg'), n: 1 }, { ...person(null), n: 2 }, { ...person('anna berg'), n: 3 }, { ...person(''), n: 4 }]
+    expect(inOrderOfNames(people).map((p) => p.n)).toEqual([1, 3, 2, 4])
+    expect(byPersonName(people[1]!, people[3]!)).toBe(0)
+  })
+
+  test('over the pages of the server, which come in the order in which people were added', async () => {
+    const names = ['Zoe', 'Adam', 'Mia', 'Ben']
+    const client = {
+      call: (_: string, { query }: { query: { cursor?: string } }) => Promise.resolve({ items: names.slice(query.cursor ? 2 : 0, query.cursor ? 4 : 2).map((displayName) => ({ userId: displayName, displayName })), nextCursor: query.cursor ? null : 'next' }),
+    } as unknown as PlatformClient
+    const inOrder = ['Adam', 'Ben', 'Mia', 'Zoe']
+    expect((await allMembers(client, { orgId: 'o', projectId: 'p' })).map((m) => m.displayName)).toEqual(inOrder)
+    expect((await loadProjectPeople(client, 'o', 'p')).map((m) => m.displayName)).toEqual(inOrder)
+    const org = await loadOrgPeople(client, 'o')
+    expect([org.people.map((m) => m.displayName), org.truncated]).toEqual([inOrder, false])
+    // of more than can be read, those who were read
+    expect((await loadOrgPeople(client, 'o', 1))).toMatchObject({ people: [{ displayName: 'Adam' }, { displayName: 'Zoe' }], truncated: true })
+  })
+})
 
 describe('all pages of a list', () => {
   test('in their order, each once, and no request after the last one', async () => {

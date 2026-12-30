@@ -184,9 +184,11 @@ export const textOf = (r: ToolResult) => r.content.map((c) => c.text ?? '').join
 export const refusal = (r: ToolResult) => (r.isError ? r.structuredContent!.code : null)
 
 /** The tools of an answer of the agent for `who`. */
-export async function turnOf(who: Person, o: { projectId?: string; orgId?: string; via?: WorldApp } = {}) {
-  const [orgId, projectId, chatId, messageId] = [o.orgId ?? A, o.projectId ?? project, Bun.randomUUIDv7(), Bun.randomUUIDv7()]
-  await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${orgId}, ${projectId}, ${who.userId})`
+export async function turnOf(who: Person, o: { projectId?: string; orgId?: string; via?: WorldApp; /** The next answer of this chat. */ chatId?: string } = {}) {
+  const [orgId, projectId, chatId, messageId] = [o.orgId ?? A, o.projectId ?? project, o.chatId ?? Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  // a chat writes one answer at a time
+  if (o.chatId) await w.t.admin`update spec_agent_chat_messages set status = 'done' where chat_id = ${chatId} and status = 'streaming'`
+  else await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${orgId}, ${projectId}, ${who.userId})`
   await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${orgId}, ${chatId}, 'agent', 'streaming', 0.5)`
   const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId, projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
   const as = async <T>(fn: (c: Client) => Promise<T>): Promise<T> => {

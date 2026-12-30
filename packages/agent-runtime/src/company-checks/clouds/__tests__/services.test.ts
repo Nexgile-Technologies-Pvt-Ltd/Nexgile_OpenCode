@@ -77,6 +77,18 @@ describe('Amazon Bedrock Guardrails', () => {
     expect(finds).toEqual({ harms: [{ harm: 'hate', level: 'low', isBlocked: false, as: 'INSULTS' }], others: ['the topic "Cars"', 'someNewPolicy'] })
   })
 
+  test('it looked at a part of the text alone', async () => {
+    for (const [guarded, isPartial] of [[4, true], [6, undefined]] as const) expect((await found({ ...say('NONE', {}), guardrailCoverage: { textCharacters: { guarded, total: 6 } } })).isPartial).toBe(isPartial)
+  })
+
+  test('the rules of logic only say how a text stands to them: what breaks one is told, what holds or is not clear is not', async () => {
+    const finding = (name: string) => found(say('NONE', { automatedReasoningPolicy: { findings: [{ [name]: { translation: {}, contradictingRules: [{ identifier: 'R1' }] } }] } }))
+    expect(await finding('invalid')).toEqual({ others: ['automated reasoning: invalid'] })
+    expect(await finding('impossible')).toEqual({ others: ['automated reasoning: impossible'] })
+    for (const name of ['valid', 'satisfiable', 'translationAmbiguous', 'tooComplex', 'noTranslations']) expect(await finding(name)).toEqual({})
+    expect(await found(say('NONE', { contextualGroundingPolicy: { filters: [{ type: 'GROUNDING', threshold: 0.7, score: 0.1, action: 'NONE', detected: true }, { type: 'RELEVANCE', threshold: 0.7, score: 0.9, action: 'NONE', detected: false }] } }))).toEqual({ others: ['contextual grounding'] })
+  })
+
   test('a value is found by its words, wherever it stands and in whatever letters', async () => {
     const mask = (match: string, more = {}) => say('GUARDRAIL_INTERVENED', { sensitiveInformationPolicy: { piiEntities: [{ type: 'NAME', match, action: 'ANONYMIZED', ...more }] } })
     expect((await found(mask('mia kern'), 'Mia Kern and MIA KERN (a.b)')).values).toEqual([{ start: 0, end: 8, kind: null, as: 'NAME' }, { start: 13, end: 21, kind: null, as: 'NAME' }])
@@ -95,8 +107,10 @@ describe('Google Model Armor', () => {
 
   test('what is sent, and where', async () => {
     const base = 'https://cloud.test/v1/projects/acme-dev/locations/eu/templates/agents'
-    expect((await look(service, [say({})])).asked).toEqual([{ url: `${base}:sanitizeUserPrompt`, body: { userPromptData: { text: 'a text' } } }])
-    expect((await look(service, [say({})], 'a text', 'to_system')).asked).toEqual([{ url: `${base}:sanitizeModelResponse`, body: { modelResponseData: { text: 'a text' } } }])
+    // without it, a template that says nothing about languages reads a German text as an English one
+    const multiLanguageDetectionMetadata = { enableMultiLanguageDetection: true }
+    expect((await look(service, [say({})])).asked).toEqual([{ url: `${base}:sanitizeUserPrompt`, body: { userPromptData: { text: 'a text' }, multiLanguageDetectionMetadata } }])
+    expect((await look(service, [say({})], 'a text', 'to_system')).asked).toEqual([{ url: `${base}:sanitizeModelResponse`, body: { modelResponseData: { text: 'a text' }, multiLanguageDetectionMetadata } }])
     expect(modelArmorAddress({ location: 'europe-west4' })).toBe('https://modelarmor.europe-west4.rep.googleapis.com')
   })
 

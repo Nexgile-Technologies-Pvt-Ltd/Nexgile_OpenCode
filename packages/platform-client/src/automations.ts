@@ -105,10 +105,6 @@ export const AUTOMATION_SKIP_REASONS = [
 ] as const
 export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number]
 
-/** Why an automation is paused: its run-as person lost access or was deleted, or five refusals in a row. */
-export const AUTOMATION_PAUSED_REASONS = ['run_as_no_access', 'run_as_left', 'failing'] as const
-export type AutomationPausedReason = (typeof AUTOMATION_PAUSED_REASONS)[number]
-
 /**
  * The codes of a run that ended `failed` or `canceled`, besides the agent job's or the cloud run's own code (SAG-01's
  * and HND-02's, kept as they are): the webhook guard refused the address (nothing was sent), the receiver answered
@@ -400,7 +396,7 @@ export const SecretRef = z.strictObject({ secretRef: z.string().regex(/^[A-Za-z0
 const HeaderValue = z.string().max(AUTOMATION_LIMITS.headerValueChars).regex(OneLine, 'must be one line without control characters')
 
 /** The placeholders a body template may hold: `{{event.<name>}}` only. */
-export const BODY_TEMPLATE_PLACEHOLDER = /\{\{\s*([^{}]*?)\s*\}\}/g
+export const BODY_TEMPLATE_PLACEHOLDER = /\{\{\s*(?!\s)((?:[^{}]*[^{}\s])?)\s*\}\}/g
 const EVENT_PLACEHOLDER = /^event\.[a-zA-Z][a-zA-Z0-9_]{0,63}$/
 
 /** The placeholders of a body template that are not `{{event.<name>}}`, in order (empty when it is fine). */

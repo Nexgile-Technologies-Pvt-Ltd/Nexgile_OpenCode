@@ -82,7 +82,7 @@ test('a build server installs a release and does it again; an operator sets the 
   expect(list.body.releases.map((one: any) => [one.version, one.isActive, one.openRuns])).toEqual([['2.1.0', false, 0], ['2.0.0', true, 0]])
   expect(list.body.space).toEqual({ releases: 2, bytes: list.body.releases.reduce((all: number, one: any) => all + one.bytes, 0) })
   const page = await call(program, auditor, 'GET', `${at}?limit=1`)
-  expect((await call(program, auditor, 'GET', `${at}?limit=1&before=${encodeURIComponent(page.body.next)}`)).body.releases).toMatchObject([{ version: '2.0.0' }])
+  expect((await call(program, auditor, 'GET', `${at}?limit=1&before=${encodeURIComponent(page.body.next)}`)).body).toMatchObject({ releases: [{ version: '2.0.0' }], next: null })
 
   expect(await call(program, operator, 'POST', `${at}/${id}/delete`, { reason: 'Old' })).toMatchObject({ status: 409, body: { error: { reason: 'in_use', message: 'This release cannot be deleted. It is the active one.' } } })
   expect(await call(program, operator, 'POST', `${at}/${id}/retire`, { reason: 'It books twice' })).toMatchObject({ status: 200, body: { release: { state: 'retired', stateReason: 'It books twice', isActive: false }, openRuns: 0 } })

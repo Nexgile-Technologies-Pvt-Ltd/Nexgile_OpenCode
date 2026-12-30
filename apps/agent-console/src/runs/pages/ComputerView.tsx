@@ -107,7 +107,7 @@ function OneComputer({ computer, area, me, run, isGoing, isHeld, question, event
   const clock = clockOf(ms)
   const last = acts[0]
   const doing = last && actWords(last.act.act, last.act.on, last.act.with, words)
-/** This person has just given it back, and nobody is asked for anything since then. */
+  /** This person has just given it back, and nobody is asked for anything since then. */
   const wasMine = useRef(false)
   if (state !== 'works' && state !== 'waits') wasMine.current = isMine
   const isGiven = wasMine.current && !isMine
@@ -136,6 +136,7 @@ function OneComputer({ computer, area, me, run, isGoing, isHeld, question, event
           </p>
         )}
       </Screen>
+      {state === 'waits' && isGoing && <p className="mt-3 text-label text-secondary break-words">{t('computers.waits.more')}</p>}
       <Asks computer={computer} seen={seen} area={area} isAtQuestion={question !== undefined} />
       {isGoing && state !== 'over' && <Ways computer={computer} area={area.id} run={run} isMine={isMine} isHeld={isHeld} stop={stop} at={at} refresh={() => (void ask(), refresh())} onGiven={() => setOwn(null)} />}
       {files.length > 0 && (
@@ -144,7 +145,7 @@ function OneComputer({ computer, area, me, run, isGoing, isHeld, question, event
           {files.map(({ id: file, name }, nth) => (
             <span key={file}>
               {nth > 0 && ', '}
-              <Link to={areaPath(area.id, 'runs', run, 'files', file)} className="font-medium underline underline-offset-2">{visible(name)}</Link>
+              <Link to={areaPath(area.id, 'runs', run, 'files', file)} className="font-medium underline underline-offset-2">{visible(name) || t('computers.files.nth', { number: nth + 1 })}</Link>
             </span>
           ))}
         </p>
@@ -194,7 +195,7 @@ function Screen({ seen, area, run, hands, words, children }: { seen: Seen | null
 }
 
 /** Why it waits for a person. */
-function Asks({ computer: { state, approval, question, questionFor }, seen, area, isAtQuestion }: { computer: Computer; seen: Seen | null; area: ComputerViewProps['area']; isAtQuestion: boolean }) {
+function Asks({ computer: { state, approval, question, questionFor, mayTake }, seen, area, isAtQuestion }: { computer: Computer; seen: Seen | null; area: ComputerViewProps['area']; isAtQuestion: boolean }) {
   const { t } = useTexts()
   if (state !== 'asks' && state !== 'taken') return null
   const way = (to: string, text: TextKey) => (
@@ -209,17 +210,26 @@ function Asks({ computer: { state, approval, question, questionFor }, seen, area
         <Notice title={t('computers.asks', { on: t('runs.quoted', { text: visible(on) }) })}>
           <p>{t(`computers.asks.${reason}`)}</p>
           <WouldPress fields={fields} says={says} to={to} />
-          {way(approval, 'computers.asks.decide')}
+          {way(approval, mayTake ? 'computers.asks.decide' : 'computers.asks.look')}
         </Notice>
       </div>
     )
   }
+  // a person worked on the page after the agent had asked. A yes to that is no yes to this page
+  if (approval !== null && state === 'asks') return (
+    <div className="mt-4">
+      <Notice title={t('computers.asks.changed')}>
+        <p>{t('computers.asks.changed.more')}</p>
+        {way(approval, mayTake ? 'computers.asks.decide' : 'computers.asks.look')}
+      </Notice>
+    </div>
+  )
   if (question === null || questionFor === null) return null
   return (
     <div className="mt-4">
       <Notice title={t(`computers.needs.${questionFor}`)}>
-        <p>{t(`computers.needs.${questionFor}.more`)}</p>
-        {!isAtQuestion && way(question, 'computers.needs.cannot')}
+        {mayTake && <p>{t(`computers.needs.${questionFor}.more`)}</p>}
+        {!isAtQuestion && way(question, mayTake ? 'computers.needs.cannot' : 'computers.asks.look')}
       </Notice>
     </div>
   )
@@ -392,7 +402,7 @@ function Act({ one: { at, person, act, values }, area, run, words, times }: { on
             {value !== null && does !== 'key' && <p className="break-words">{t('computers.with', { value: visible(value) })}</p>}
             {says && <p className="break-words">{visible(says)}</p>}
             {refused.length > 0 && <p className="break-words">{t('computers.refused', { sites: refused.join(', ') })}</p>}
-            {page && <p className="break-all text-secondary">{[visible(page.title), visible(page.address)].filter((text) => text !== '').join(' · ')}</p>}
+            {page && <p className="wrap-anywhere text-secondary">{[visible(page.title), visible(page.address)].filter((text) => text !== '').join(' · ')}</p>}
             <div className="grid gap-3 sm:grid-cols-2">
               {([['computers.before', before], ['computers.after', picture]] as const).map(([name, shot]) => shot && (
                 <figure key={name} className="min-w-0">

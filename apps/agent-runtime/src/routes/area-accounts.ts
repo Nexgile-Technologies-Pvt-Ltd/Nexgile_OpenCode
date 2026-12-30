@@ -2,6 +2,7 @@
  * The account of an area at a business system, for a connection with `sign_in: { area: ... }`: an administrator agrees once on a page of the
  * system's service, and everything that the area does there happens with this account. (docs/agents/ready-connections.md)
  */
+import { orLater } from '@nexgile/agent-runtime/engine'
 import { HttpError } from '../http/errors.ts'
 import { route } from '../http/routes.ts'
 import { beginConnecting, ConnectionPath, To } from './connect.ts'
@@ -35,7 +36,8 @@ export const areaAccountRoutes = [
     async handle({ runtime, area, params: { connection }, caller }) {
       const { id } = personOf(caller)
       if (!(await runtime.areaAccess.takeBack(area, connection, id))) throw new HttpError('not_found', 'No account of the area is connected to this.')
-      await runtime.readyConnections.tell(area)
+      // it is taken back already. The operators hear what does not work without it with the next round, when the database is away now
+      await orLater(() => runtime.readyConnections.tell(area))
       runtime.log.info('account_taken_back', { area, connection, by: id })
     },
   }),

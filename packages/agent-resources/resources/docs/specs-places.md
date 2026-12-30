@@ -26,6 +26,7 @@ A project's address is `/o/<organisation>/specs/<KEY>`. The last column of the t
 | | **Skills** | See, change and make the instructions that the agent follows for one kind of work | `/skills` |
 
 Below the line stand **All tools**, **Settings** and, until the first change is built, **Get started** with six steps.
+Whoever joins later finds **Where to begin** on **Home** instead, and the six steps under **Help**.
 You see only the places that you may use and that your organisation has not switched off. In a programme, which holds
 several projects together, **Projects** is in the menu too.
 
@@ -99,7 +100,7 @@ Every document (a spec, a feature, a design, a product document, a skill, a page
 |---|---|
 | The bar over the text | The name, the state, who else has it open, **Connection map**, **Share** (Owners and Admins of the project), and the three dots, **More actions** |
 | The line below it | The steps of a spec: **Requirements**, **Design**, **Tasks** and **Build**, with a tick at what is approved |
-| **More actions** | Everything else, in groups: **Work on it** (approve, ask for a review, send back, reopen; **Editing**, **Suggesting**, **Viewing**; **Name this version**; **Approval settings**), **Add to the text**, **Agent**, **See** (**History**, **Compare with the last version**, **Outline**, **Impact**, **Scope**), **Take it with you** (Word, PDF, Markdown, **Copy link**), **Place** (**Rename**, folder), and deleting at the end |
+| **More actions** | Everything else, in groups: **Work on it** (approve, ask for a review, send back, reopen; **Editing**, **Suggesting**, **Viewing**; **Name this version**; **Approval settings**), **Add to the text**, **Agent**, **See** (**History**, **Compare with the last version**, **Outline**, **Impact**, **Scope**), **Take it with you** (Word, PDF, Markdown, **Copy link**, **Copy link to this place**), **Place** (**Rename**, folder), and deleting at the end |
 | Selected words | A small bar: **Comment**, **Ask agent**, bold, a link, and **More** |
 | `/` in the text | What can be added at this place |
 
@@ -116,7 +117,7 @@ Beside the text stand four tabs:
 
 | Page | What is there | Address |
 |---|---|---|
-| **Specs** | All projects that you can see, **New project**, **Shared with me** (single documents that somebody gave you), **Archived** projects, and the pages that go over all projects | `/o/<organisation>/specs` |
+| **Specs** | All projects that you can see (the first ten, those where something happened last; **Find a project** and **Show all** for the others), **New project**, **Shared with me** (single documents that somebody gave you), **Archived** projects, and the pages that go over all projects | `/o/<organisation>/specs` |
 | **My work** | The work items that are assigned to you, in every project | `/o/<organisation>/specs/my-work` |
 | **Search** | Words in documents, comments, work items, test cases and open points; everything else of a project by its name or key, such as a file of Knowledge, feedback, a release or a change request. `Ctrl+Shift+F` (Cmd+Shift+F on a Mac) from anywhere in Specs | `/o/<organisation>/specs/search` |
 | **Connect a coding agent** | Give Claude Code, Cursor and others access to Specs ([how](./specs-mcp.md)) | `/o/<organisation>/specs/connect-agent` |
@@ -160,6 +161,8 @@ Until the end of 2026 the pages of a project were tabs in one line, and some had
 
 - A place is missing in your menu: your role or your organisation does not have it. **Members** in the project's
   settings says which role you have and who the Owners and Admins are; they can change it.
+- "Only the Owners and Admins of the project can open this page.": somebody sent you the address of a page that your
+  role does not open. The page names whom you can ask, and opens by itself once you have the role.
 - "Page not found" for a project: it does not exist in this organisation, or it is private and you have no role in
-  it. Ask one of its Owners to add you.
+  it. Ask one of its Owners to add you. The page opens by itself once they did.
 - Anything else: **Help > Report a problem** ([Get help](./cloud-help.md)).

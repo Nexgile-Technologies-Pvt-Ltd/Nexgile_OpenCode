@@ -85,7 +85,7 @@ describe('a sign that nobody sees (#1625)', () => {
 describe('a sentence for each kind of change', () => {
   test('every pair of key and kind has one in every language, and there is none too many', () => {
     const sentences = Object.keys(en).filter((key) => key.startsWith('studio.changes.say.')).map((key) => key.slice('studio.changes.say.'.length))
-    const others = ['action.limit.changed.lowered', 'action.limit.changed.raised', 'agent.team.helpers.changed.other_package', 'approval.together.changed.reason', 'entry.approved.changed.part', 'entry.source.changed.part',
+    const others = ['action.limit.changed.lowered', 'action.limit.changed.raised', 'agent.team.helpers.changed.other_package', 'approval.own.added.alone', 'approval.own.changed.alone', 'approval.own.changed.together', 'approval.together.changed.reason', 'entry.approved.changed.part', 'entry.source.changed.part',
       'skill_file.added.program', 'skill_file.added.size', 'skill_file.changed.program', 'skill_file.changed.same_size', 'skill_file.changed.size', 'skill_file.removed.program', 'skill_file.removed.size', 'table_file.changed.same_size', 'template.changed.same_size']
     expect(PAIRS.length).toBeGreaterThan(450)
     expect(sentences.sort()).toEqual([...PAIRS, ...others].sort())
@@ -195,6 +195,17 @@ describe('what a person has to see first', () => {
     expect(said(change('approval.kind', 'changed', { before, after: { when: 'never', reason: 'Small.' } }))).toBe(
       'Who has to say yes is different. Now: Nobody has to say yes. The reason: Small. Before: finance-lead has to say yes when “amount” is more than 500. After 48 hours without a decision finance-head is asked too.',
     )
+  })
+
+  test('whoever wants something for themselves decides alone, or no longer alone (#2104)', () => {
+    const own = (only: boolean, reason = 'It is their own ticket.') => ({ reason, ...(only && { only: true }) })
+    const says = (kind: 'added' | 'changed' | 'removed', before?: object, after?: object) => said(change('approval.own', kind, { ...(before && { before }), ...(after && { after }) } as never))
+    expect(says('added', undefined, own(true))).toStartWith('Whoever wants it for themselves now decides alone. Nobody else is asked,')
+    expect(says('added', undefined, own(false))).toStartWith('A person may now approve what they started themselves.')
+    expect(says('changed', own(false), own(true))).toStartWith('Whoever wants it for themselves now decides alone. Before, others with this role could decide too, and read the request.')
+    expect(says('changed', own(true), own(false))).toStartWith('Others with this role may now decide too, and read the request.')
+    expect(says('changed', own(true), own(true, 'Another one.'))).toStartWith('A person may still approve what they started themselves. The reason for it is another one.')
+    expect(says('removed', own(true))).toStartWith('A person may no longer approve what they started themselves.')
   })
 
   test('a new action says how much it may do, who approves it, and whether it can be taken back', () => {

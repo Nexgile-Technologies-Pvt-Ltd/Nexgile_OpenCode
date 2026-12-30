@@ -202,7 +202,7 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
           {examples.error !== null && <Problem error={examples.error} onRetry={examples.again} />}
           {(examples.list || examples.error === null) && (
             <ExamplesCard
-              client={client} orgId={orgId} list={examples.list} runs={runs} onChanged={examples.again} onKeep={keep} onSay={setSaid}
+              client={client} orgId={orgId} list={examples.list} runs={runs} isBusy={busy !== null} onChanged={examples.again} onKeep={keep} onSay={setSaid}
               onTry={(example) => {
                 if (text.trim() !== '' && text !== example.text) setBefore({ text, after: example.text })
                 setText(example.text)

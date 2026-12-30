@@ -203,4 +203,81 @@ describe('a long text put together again', () => {
     expect(joinLongParagraphs(cut, '\n').split(/\n(?=2\.\d)/).map((entry) => entry.replaceAll('\n', ' '))).toEqual(list)
     expect(joinLongParagraphs(cut)).not.toContain('\n\n')
   })
+
+  const entry = (n: number) => `Every service number ${n} writes what it did into the log, with the time and the name of the step, so that a person can follow it.`
+  const numbersOf = (text: string) => text.split('\n').flatMap((line) => /^\s*(?:Rule )?(\d+)\\?[.)] +\S/.exec(line)?.[1] ?? [])
+
+  test.each([
+    ['1. text', (n: number) => `${n}. ${entry(n)}`],
+    ['1) text', (n: number) => `${n}) ${entry(n)}`],
+    ['1\\. text of a converter', (n: number) => `${n}\\. ${entry(n)}`],
+    ['Rule 1. text', (n: number) => `Rule ${n}. ${entry(n)}`],
+  ])('no entry of a long numbered list loses its number at a cut: %s', (_, line) => {
+    const list = Array.from({ length: 80 }, (_unused, i) => line(i + 1))
+    const pieces = splitSection(list.join('\n'), CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS)
+    expect(pieces.length).toBeGreaterThan(5)
+    for (const piece of pieces) {
+      expect(piece.length).toBeLessThanOrEqual(CHUNK_MAX_CHARS)
+      expect(piece).not.toMatch(/\n(?:Rule )?\d+\\?[.)]$/)
+    }
+    expect(joinLongParagraphs(joinPieces(pieces), '\n').split('\n')).toEqual(list)
+  })
+
+  test('a file that was cut behind the number of an entry gets the entry back on one line', () => {
+    const before = Array.from({ length: 9 }, (_, i) => `${i + 1}. ${entry(i + 1)}`).join('\n')
+    const cut = `${before}\n10.\n\n${entry(10)}\n11. ${entry(11)}`
+    for (const between of [undefined, '\n']) expect(numbersOf(joinLongParagraphs(cut, between))).toEqual(Array.from({ length: 11 }, (_, i) => String(i + 1)))
+  })
+
+  test('lines that a converter broke at a width go on under their entry, also where the file is cut between two of them', () => {
+    const broken = (text: string) => text.replace(/(.{1,60})(?: |$)/g, '$1\n').trimEnd().split('\n').join('\n   ')
+    const list = Array.from({ length: 40 }, (_, i) => broken(`${i + 1}. ${entry(i + 1)}`)).join('\n')
+    const pieces = splitSection(list, CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS)
+    expect(pieces.length).toBeGreaterThan(3)
+    expect(joinLongParagraphs(joinPieces(pieces), '\n')).toBe(list)
+    // read before 2026-12-29, the pieces came without the spaces before their first line
+    const room = CHUNK_MAX_CHARS - CHUNK_OVERLAP_CHARS - 2
+    const old: string[] = []
+    for (let from = 0; from < list.length; ) {
+      const to = from + room >= list.length ? list.length : list.slice(from, from + room).lastIndexOf('\n') + from + 1
+      old.push(list.slice(from, to).trim())
+      from = to
+    }
+    expect(old).toHaveLength(pieces.length)
+    expect(joinLongParagraphs(old.join('\n\n'), '\n').replace(/\n */g, '\n')).toBe(list.replace(/\n */g, '\n'))
+  })
+
+  const cells = (n: number, words: string) => `| R-${n} | ${words} | yes |`
+  const long = Array.from({ length: 24 }, (_, i) => `The system shall do thing ${i + 1} for every order, and it says so.`).join(' ')
+  const filler = 'A paragraph of the text around it.'
+  test.each([
+    ['one long row between others', [3], long],
+    ['the first row is the long one', [1], long],
+    ['the last row is the long one', [12], long],
+    ['two long rows, one after the other', [5, 6], long],
+    ['a row that is cut five times', [4], Array(4).fill(long).join(' ')],
+    ['a row that has only no room beside the heading row', [4], long.slice(0, 1320)],
+    ['a row without a space', [4], '注文を保存する'.repeat(400)],
+  ] as const)('a table keeps its rows whole where one is longer than a piece: %s', (_, at, words) => {
+    const table = ['| No. | Demand | Must |', '| --- | --- | --- |', ...Array.from({ length: 12 }, (_unused, i) => cells(i + 1, (at as readonly number[]).includes(i + 1) ? words : `The system shall do part ${i + 1}.`))].join('\n')
+    const text = `${filler}\n\n${table}\n\n${filler}`
+    const pieces = splitSection(text, CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS)
+    expect(pieces.length).toBeGreaterThan(1)
+    for (const between of [undefined, '\n']) expect(joinLongParagraphs(joinPieces(pieces), between)).toBe(text)
+  })
+
+  test('a short paragraph between two long ones is there once', () => {
+    const long = (word: string) => Array.from({ length: 400 }, (_, i) => `${word}${i}`).join(' ').slice(0, 1340).trim()
+    const text = [long('first'), long('second'), 'A short one.', long('third'), 'N/A', 'N/A', long('fourth')].join('\n\n')
+    const pieces = splitSection(text, CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS)
+    expect(joinPieces(pieces)).toBe(text)
+    // a text that is known by its hash from before is read as it was
+    expect(joinPieces(pieces, CHUNK_OVERLAP_CHARS, true).split('A short one.')).toHaveLength(3)
+  })
+
+  test('two tables stay two, also with the same heading row', () => {
+    const table = ['| No. | Demand |', '| --- | --- |', ...Array.from({ length: 30 }, (_, i) => `| ${i + 1} | The system shall do part ${i + 1} of it. |`)].join('\n')
+    const text = `${table}\n\n${table}`
+    expect(joinLongParagraphs(joinPieces(splitSection(text, CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS)))).toBe(text)
+  })
 })

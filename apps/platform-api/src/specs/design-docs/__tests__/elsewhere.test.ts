@@ -1,6 +1,6 @@
 /** RPO-1 step 8: how a link into the document's own repository is written when its path is in another one. */
 import { describe, expect, test } from 'bun:test'
-import { elsewhereRewriter, type FoundIn } from '../elsewhere.ts'
+import { elsewhereRewriter, insideBackticks, type FoundIn } from '../elsewhere.ts'
 import { linksOfMarkdown, resolveLink } from '../links.ts'
 import { rewriteLinks } from '../moved-links.ts'
 
@@ -32,6 +32,21 @@ describe('links looked up in the other repositories', () => {
     expect(one('See [`orders.ts`](../../src/orders.ts).')).toBe('See #[[file:acme/api//src/orders.ts]].')
     expect(one('See [the order code](../../src/orders.ts#L3-L9).')).toBe('See the order code (#[[file:acme/api//src/orders.ts#L3-L9]]).')
     expect(one('See [the **order** code](../../src/orders/).')).toBe('See the **order** code (#[[folder:acme/api//src/orders]]).')
+  })
+
+  test('as many backticks go from the end of a text as from its start, and a line of nothing else does not hold up the server', () => {
+    const known: Array<[label: string, inside: string]> = [['`a`', 'a'], ['``a`', '`a'], ['`a``', 'a`'], ['`` `a` ``', ' `a` '], ['`a', '`a'], ['a`', 'a`'], ['`', '`'], ['``', ''], ['```', '`'], ['', ''], ['a', 'a']]
+    for (const [label, inside] of known) expect([label, insideBackticks(label)]).toEqual([label, inside])
+    // all texts of up to seven signs, as the expression reads them that says the same
+    let texts = ['']
+    for (let length = 1; length <= 7; length++) {
+      texts = texts.flatMap((text) => ['`', 'a', '\n'].map((sign) => text + sign))
+      expect(texts.filter((text) => insideBackticks(text) !== text.replace(/^(`+)([\s\S]*)\1$/, '$2'))).toEqual([])
+    }
+    const from = performance.now()
+    expect(insideBackticks(`${'`'.repeat(50_000)}x`)).toHaveLength(50_001)
+    expect(insideBackticks('`'.repeat(50_001))).toBe('`')
+    expect(performance.now() - from).toBeLessThan(500)
   })
 
   test('a link that names a repository, one that was not found, a web address, code and a path with a backtick stay', () => {

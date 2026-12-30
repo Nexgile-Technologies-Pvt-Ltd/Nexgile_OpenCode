@@ -13,7 +13,8 @@
  *   KNW-3: the private areas of people who left go 30 days later (private-areas/leaving.ts), and those of an archived project with it.
  *   LRN-2: the uses of skills go after 400 days (skill-uses/keep.ts).
  *   KNW-2: what was deleted together from the knowledge more than 30 days ago goes too (knowledge/tree/deleting.ts).
- *   The stored bytes of the knowledge files that went are deleted in the same run (knowledge/stored-files.ts).
+ *   The stored bytes of the knowledge files that went are deleted in the same run (knowledge/stored-files.ts), and so are the
+ *   notices about what went (purged-notices.ts) and the workspace in which the project's agents worked (modules/runners/agent-workspace.ts).
  *   OPS-07 owns the retention policy and may change the period (`SPECS_RETENTION_DAYS`).
  *
  * The purge finds due rows across organisations with the system role (`retention.sweep`, read only) and deletes
@@ -24,12 +25,14 @@ import { isDbUnavailable, type Db, type OrgTx } from '@nexgile/db'
 import type { JobRegistry } from '../jobs/registry.ts'
 import { deleteUnnamedFiles } from '../knowledge/stored-files.ts'
 import { purgeDeletions } from '../knowledge/tree/deleting.ts'
+import type { RunnerServices } from '../modules/runners/index.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
-import { deleteInParts } from '../privacy/in-parts.ts'
+import { deleteInParts, type InTx } from '../privacy/in-parts.ts'
 import { registerSpecsActivityJobs } from './activity.ts'
 import { forgetApis } from './api-callers/store.ts'
 import { forgetTrees } from './design-docs/tree-store.ts'
 import { areasIn, deletePrivateArea, sweepPrivateAreas } from './private-areas/leaving.ts'
+import { forgetNoticesOf, forgetProjectNotices, NOTICES_AT_ONCE } from './purged-notices.ts'
 import { keepHeldVersions, stillKept } from './releases/hold.ts'
 import { forgetTexts } from './restricted/held.ts'
 import { forgetRequests, signedContract, signedProject, signedSpec } from './signatures/keep.ts'
@@ -132,16 +135,19 @@ async function purgeProject(db: Db, orgId: string, id: string, cutoff: Date, row
   try {
     // KNW-3: they would go with its last statement, however much they have
     for (const areaId of await areasIn(db, orgId, id)) await deletePrivateArea(db, orgId, areaId, (tx) => isProjectDue(tx, id, cutoff), rows)
+    const inTx: InTx<OrgTx> = (fn) =>
+      db.withOrg(
+        orgId,
+        async (tx) => {
+          if (!(await isProjectDue(tx, id, cutoff))) throw new NoLongerDue()
+          return fn(tx)
+        },
+        { name: 'specs.purge' },
+      )
+    // while its documents still say which notices are about them
+    while ((await inTx((tx) => forgetProjectNotices(tx, id))) === NOTICES_AT_ONCE);
     await deleteInParts<void, OrgTx>(
-      (fn) =>
-        db.withOrg(
-          orgId,
-          async (tx) => {
-            if (!(await isProjectDue(tx, id, cutoff))) throw new NoLongerDue()
-            return fn(tx)
-          },
-          { name: 'specs.purge' },
-        ),
+      inTx,
       { orgId, projectId: id },
       async (tx) => {
         await tx.named('specs.purge.projects')`delete from spec_projects p where p.org_id = ${orgId} and p.id = ${id}`
@@ -163,6 +169,7 @@ function purgeTogether(db: Db, orgId: string, due: readonly Due[], cutoff: Date)
     orgId,
     async (tx) => {
       const kept = await keepHeldVersions(tx, ids, cutoff)
+      await forgetNoticesOf(tx, ids, cutoff)
       const specs = ids.specs.length
         ? await tx.named('specs.purge.specs')`delete from specs s where s.org_id = ${orgId} and s.id = any(${uuidArray(ids.specs)}::uuid[]) and s.deleted_at <= ${cutoff} and not ${signedSpec(tx)} returning s.id`
         : []
@@ -178,8 +185,8 @@ function purgeTogether(db: Db, orgId: string, due: readonly Due[], cutoff: Date)
   )
 }
 
-/** The specs jobs of the worker role: the subscribers' kinds and `specs.purge`. `objects`: where the bytes of knowledge files are. */
-export function registerSpecsJobs(registry: JobRegistry, deps: { objects?: Pick<ObjectsService, 'delete'> } = {}): void {
+/** The specs jobs of the worker role: the subscribers' kinds and `specs.purge`. `objects`: where the bytes of knowledge files are; `runners`: the workspaces of the projects' agents. */
+export function registerSpecsJobs(registry: JobRegistry, deps: { objects?: Pick<ObjectsService, 'delete'>; runners?: Pick<RunnerServices, 'retireWorkspacesOfGoneProjects'> } = {}): void {
   registerSpecsActivityJobs(registry)
   if (!registry.has(SPECS_PURGE_JOB)) {
     registry.register(SPECS_PURGE_JOB, {
@@ -191,11 +198,12 @@ export function registerSpecsJobs(registry: JobRegistry, deps: { objects?: Pick<
         const purged = await purgeSpecs(ctx.db, ctx.now().getTime())
         const deletions = await purgeDeletions(ctx.db, ctx.now().getTime())
         const files = deps.objects ? await deleteUnnamedFiles(ctx.db, deps.objects, ctx.now().getTime()) : 0
+        const workspaces = (await deps.runners?.retireWorkspacesOfGoneProjects(new Date(ctx.now().getTime() - SPECS_RETENTION_DAYS * 86_400_000))) ?? 0
         await forgetRequests(ctx.db, ctx.now().getTime())
         // TRC-9: texts from restricted files that nobody decided on, and what programs were given
         await forgetTexts(ctx.db, ctx.now().getTime())
         await forgetSkillUses(ctx.db, ctx.now().getTime())
-        ctx.log.info('Specs purge done', { event: 'specs.purge', specs_deleted: purged.specs, projects_deleted: purged.projects, documents_deleted: purged.documents, documents_kept: purged.kept, private_areas_left: areas.left, private_areas_deleted: areas.deleted, knowledge_deletions: deletions.purged, files_deleted: files, failed: purged.failed.length + areas.failed.length + deletions.failed.length })
+        ctx.log.info('Specs purge done', { event: 'specs.purge', specs_deleted: purged.specs, projects_deleted: purged.projects, documents_deleted: purged.documents, documents_kept: purged.kept, private_areas_left: areas.left, private_areas_deleted: areas.deleted, knowledge_deletions: deletions.purged, files_deleted: files, workspaces_deleted: workspaces, failed: purged.failed.length + areas.failed.length + deletions.failed.length })
         const failed = [...areas.failed, ...purged.failed, ...deletions.failed]
         for (const { orgId, kind, id, error } of failed) ctx.log.warn(`A deleted ${kind} could not be deleted for good`, { event: 'specs.purge.failed', org_id: orgId, kind, id, err: error })
         if (failed.length > 0) throw new Error(`${failed.length} projects, specs and documents could not be deleted for good`, { cause: failed[0]!.error })

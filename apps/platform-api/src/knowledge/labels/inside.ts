@@ -13,6 +13,7 @@
  * Of two labels (a file can have had one of another company) each counts. The bytes come from outside: at most `PART_MAX` of a
  * part is unpacked, and what cannot be read says nothing.
  */
+import { wholeText } from '@nexgile/db'
 import { isMessageType, isOldOfficeType } from '@nexgile/file-readers/file-types'
 import { partText, readPart } from '@nexgile/file-readers/office-package'
 import { attribute, children, parseXml } from '@nexgile/file-readers/xml'
@@ -33,7 +34,7 @@ const KEY = 'MSIP_Label_'
 
 const cleanName = (name: string | null | undefined): string | null => {
   const text = (name ?? '').toWellFormed().replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()
-  return text === '' ? null : text.slice(0, NAME_MAX).toWellFormed().trim()
+  return text === '' ? null : wholeText(text.slice(0, NAME_MAX)).trim()
 }
 
 /** What the properties `MSIP_Label_<id>_<what>` say, by the label's id. */

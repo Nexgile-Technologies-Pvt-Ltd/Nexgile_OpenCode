@@ -79,7 +79,7 @@ import {
   type WorkItemType,
 } from '@nexgile/platform-client'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
-import { dateTimeFormat, listFormat } from '../../format'
+import { dateTimeFormat, formatDollars, listFormat } from '../../format'
 import { serverNow } from '../../server-clock'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
 import { everyPage, pageAt } from '../every-page'
@@ -414,6 +414,7 @@ export const RUN_ERROR_KEYS: Readonly<Record<(typeof AUTOMATION_RUN_ERROR_CODES)
 /** The limits that keep a run's job or cloud task from starting, by the key the refusal names. */
 const LIMIT_KEYS: Readonly<Record<string, string>> = {
   'specs.agent.daily_cost': 'specs.agent.errors.dailyCost',
+  'specs.agent.daily_cost.held': 'specs.automations.runErrors.dayCostHeld',
   'specs.agent_jobs.daily': 'specs.agent.errors.jobsDaily',
   'runners.running.max': 'specs.agent.errors.runningLimit',
   'runner.seconds.monthly': 'specs.agent.errors.runnerTimeLimit',
@@ -643,6 +644,25 @@ const AGENT_ANSWER_ERROR_KEYS: Readonly<Record<string, string>> = {
   running_limit: 'specs.agent.errors.runningLimit',
   runner_time_limit: 'specs.agent.errors.runnerTimeLimit',
   plan_limit: 'specs.agent.errors.planLimit',
+  limit_reached: 'specs.automations.runErrors.agentFailed',
+  code_unavailable: 'specs.agent.errors.codeUnavailable',
+  context_full: 'specs.agent.chat.errors.contextFull',
+}
+
+/**
+ * QAL-1: what a run was refused in the middle of its work, or before its job or cloud task had an id: the codes of `refusalEnd` and
+ * `continuationRefusalEnd` (automations/actions/run.ts), which say of a run that began what `SKIP_REASON_KEYS` says of one that did not.
+ */
+const REFUSED_KEYS: Readonly<Record<string, string>> = {
+  not_permitted: 'specs.automations.runErrors.notPermitted',
+  no_workspace: 'specs.automations.runErrors.noWorkspace',
+  quota_exceeded: 'specs.automations.runErrors.quotaExceeded',
+  chat_full: 'specs.automations.runErrors.chatFull',
+  item_closed: 'specs.cloudRun.errors.itemClosed',
+  assigned_to_other: 'specs.automations.runErrors.assignedToOther',
+  waits_for_open: 'specs.automations.runErrors.waitsForOpen',
+  run_active: 'specs.automations.runErrors.runActive',
+  unavailable: 'cloud.errors.unavailable',
 }
 
 /** Whether a run is an `agent_prompt` run's chat (its `threadRef` names the answer). */
@@ -666,9 +686,17 @@ export function runReasonWords(run: Pick<AutomationRun, 'status' | 'skippedReaso
   if (isAgentJobRun(run) && code !== 'feature_disabled' && Object.hasOwn(AGENT_JOB_ERRORS, code)) return { key: AGENT_JOB_ERRORS[code as AgentJobErrorCode] }
   if (Object.hasOwn(RUN_ERROR_KEYS, code)) return { key: RUN_ERROR_KEYS[code as keyof typeof RUN_ERROR_KEYS] }
   if (Object.hasOwn(WORK_ERROR_KEYS, code)) return { key: WORK_ERROR_KEYS[code]! }
+  // the sentence of a cloud task names the largest budget, which a run does not know
+  if (code === 'budget_invalid') return { key: 'specs.automations.runErrors.budgetInvalid' }
   // a cloud task's own codes (HND-02's), in the words its panel on a work item uses
   if (typeof run.threadRef?.cloudRunId === 'string' && Object.hasOwn(CLOUD_RUN_ERRORS, code)) return { key: CLOUD_RUN_ERRORS[code as CloudRunErrorCode] }
+  if (Object.hasOwn(REFUSED_KEYS, code)) return { key: REFUSED_KEYS[code]! }
+  // what was refused before it began has no id that says what it was: the three say the same of the same code
+  if (Object.hasOwn(CLOUD_RUN_ERRORS, code)) return { key: CLOUD_RUN_ERRORS[code as CloudRunErrorCode] }
+  if (Object.hasOwn(AGENT_ANSWER_ERROR_KEYS, code)) return { key: AGENT_ANSWER_ERROR_KEYS[code]! }
+  if (Object.hasOwn(AGENT_JOB_ERRORS, code)) return { key: AGENT_JOB_ERRORS[code as AgentJobErrorCode] }
   // a cost or quota refusal keeps its limit key as the code (`specs.agent.daily_cost`)
+  if (code.includes('.')) return { key: 'specs.automations.runErrors.quotaExceeded' }
   return { key: 'specs.automations.runErrors.other', values: { code } }
 }
 
@@ -800,8 +828,12 @@ export function runDuration(run: Pick<AutomationRun, 'startedAt' | 'finishedAt'>
 }
 
 /** An amount in US dollars: two decimals, four below a cent. */
-export function usdWords(amount: number): string {
-  return `$${amount > 0 && amount < 0.01 ? amount.toFixed(4) : amount.toFixed(2)}`
+export const usdWords = (amount: number): string => formatDollars(amount)
+
+/** What a run cost; null while that is open. One that ended well and cost nothing used a model that nobody entered a price for. */
+export function runCostWords(run: Pick<AutomationRun, 'status' | 'costUsd'>, notKnown: string): string | null {
+  if (run.costUsd === null) return null
+  return run.costUsd === 0 && run.status === 'succeeded' ? notKnown : usdWords(run.costUsd)
 }
 
 /** One line of what a run was allowed: a label key and its value (already in words). */

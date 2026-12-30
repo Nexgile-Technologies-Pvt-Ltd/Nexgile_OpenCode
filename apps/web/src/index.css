@@ -28,6 +28,9 @@
 @import "../../../packages/ui/src/styles/tour.css";
 /* Last of the shared styles: what a contrast theme of the system leaves out */
 @import "../../../packages/ui/src/styles/forced-colors.css";
+
+/* Somebody uses a finger on a computer that also has a mouse (finger.ts): for what else only shows under the mouse */
+@custom-variant finger (&:where([data-finger], [data-finger] *));
 /* A page on paper */
 @import "./print.css";
 
@@ -175,7 +178,10 @@ html {
     --fs-copy: 1rem;     --lh-copy: 1.625rem;
     --fs-mono: 0.8125rem;     --lh-mono: 1.25rem;
   }
+}
 
+/* A phone makes the page larger for a field with small letters. A sheet of paper is as narrow and does not */
+@media screen and (max-width: 47.99875rem) {
   /* Utilities set field sizes with classes, so this platform guard needs !important to win */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
   textarea,
@@ -241,6 +247,12 @@ html {
     outline: 2px solid var(--focus-ring);
     outline-offset: 1px;
   }
+}
+
+/* A field that a link leads to (`useAskedField`) shows its focus also when the link was pressed with a mouse, where `:focus-visible` says nothing. */
+[data-shell-frame] [data-asked-field]:focus {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 /* WEB-12: a control of the shared app that shows only while the pointer is over its row (`group-hover:opacity-100`,
@@ -361,6 +373,12 @@ html {
   text-wrap: pretty !important;
 }
 
+/* Sonner makes it 20 px wide. A finger needs 24 px (WCAG 2.5.8), above all beside the button of the page that lies next to it. */
+[data-sonner-toast] [data-close-button] {
+  width: 24px !important;
+  height: 24px !important;
+}
+
 [data-sonner-toast][data-type="error"] [data-close-button] {
   inset: 8px 7px auto auto !important;
   width: 28px !important;
@@ -415,3 +433,6 @@ html {
 :root[data-motion="reduced"] [data-sonner-toast][data-type="error"] {
   transition: none !important;
 }
+
+/* Safari: `steady-place.ts` holds the row that somebody reads, where the browser's own way forgets it */
+html[data-steady-places] :is(main, [data-keeps-place]) { overflow-anchor: none; }

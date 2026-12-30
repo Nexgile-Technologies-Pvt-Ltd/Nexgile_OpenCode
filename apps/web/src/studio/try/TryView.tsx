@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useTranslation } from 'react-i18next'
 import { LoadingRows } from '../../shell/LoadingState'
 import { PAGE_STACK } from '../layout'
-import { roleAllows } from '@nexgile/platform-client'
+import { roleAllows, type StudioTry } from '@nexgile/platform-client'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { platform } from '../../shell/platform'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -25,7 +25,7 @@ import { useKept } from '../tests/use-kept'
 import { useIsApart } from '../units/Belongs'
 import { ChatPage } from './chat/ChatPage'
 import { TwoWays } from './chat/Setup'
-import { NEW_CHAT, placeOf, queryOf, startOf, type TryPlace } from './place'
+import { agentOf, NEW_CHAT, placeOf, queryOf, startOf, type TryPlace } from './place'
 import { NotForRole, ReadBefore, StartForm, type Before, type StartFormProps } from './StartForm'
 import { stepToBeginAt } from './start'
 import { TryList } from './TryList'
@@ -47,6 +47,7 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
   }, [search, hasChat])
   const takesModels = useGap('mdl', org.orgId)
   const begin = useMemo(() => (takesModels && place.chat === NEW_CHAT ? startOf(search) : null), [takesModels, place.chat, search])
+  const withAgent = useMemo(() => (place.chat === NEW_CHAT ? agentOf(search) : null), [place.chat, search])
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   const hrefOf = useCallback((to: Partial<TryPlace>) => studioProjectPath(org.slug, project.id, 'try', queryOf(to)), [org.slug, project.id])
 
@@ -80,7 +81,7 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
     return (
       <FileDeskContext.Provider value={desk}>
         <ChatPage
-          {...shared} chatId={place.chat} begin={begin} takesModels={takesModels} orgSlug={org.slug} read={read} version={version} mayEdit={mayEdit} mayManageRuntimes={roleAllows(org.role, 'studio.runtime.manage')} isApart={isApart} desk={desk}
+          {...shared} chatId={place.chat} begin={begin} withAgent={withAgent} takesModels={takesModels} orgSlug={org.slug} read={read} version={version} mayEdit={mayEdit} mayManageRuntimes={roleAllows(org.role, 'studio.runtime.manage')} isApart={isApart} desk={desk}
           onArrived={onArrived} onReload={onReload} onTestMade={onTestMade}
         />
       </FileDeskContext.Provider>
@@ -116,6 +117,9 @@ function Start({ client, params, place, read, version, mayEdit, orgSlug, mayMana
   const askTries = useCallback((signal: AbortSignal) => client.call('studio.tries.list', { params, query: {} }, { signal }), [client, params])
   const askRuntimes = useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId: params.orgId } }, { signal }), [client, params])
   const tries = useKept(askTries)
+  // Where the last try was when the page came. One that somebody else starts meanwhile does not move the choice under a person's eyes.
+  const last = useRef<StudioTry | null>()
+  if (last.current === undefined && (tries.value || tries.error !== null)) last.current = tries.value?.tries[0] ?? null
   const newest = useMemo(() => tries.value && { items: tries.value.tries, more: tries.value.more }, [tries.value])
   const askOlder = useCallback(async (before: string, signal: AbortSignal) => {
     const { tries: items, more } = await client.call('studio.tries.list', { params, query: { before } }, { signal })
@@ -141,9 +145,9 @@ function Start({ client, params, place, read, version, mayEdit, orgSlug, mayMana
           {runtimes.error !== null && <Problem error={runtimes.error} onRetry={runtimes.again} />}
           {before.state === 'failed' && <Problem error={before.error} onRetry={before.again} />}
           {before.state === 'reading' && <ReadBefore onLeave={() => navigateShell(hrefOf({}))} />}
-          {before.state === 'there' && !runtimes.value && runtimes.error === null && <LoadingRows label={t('studio.try.reading')} />}
-          {before.state === 'there' && runtimes.value && (
-            <StartForm client={client} params={params} orgSlug={orgSlug} model={read.package.model} version={version} runtimes={runtimes.value} isApart={isApart} before={before.value} mayManageRuntimes={mayManageRuntimes} heading={heading} onStarted={onStarted} onRefused={runtimes.again} />
+          {before.state === 'there' && (!runtimes.value || last.current === undefined) && runtimes.error === null && <LoadingRows label={t('studio.try.reading')} />}
+          {before.state === 'there' && runtimes.value && last.current !== undefined && (
+            <StartForm client={client} params={params} orgSlug={orgSlug} model={read.package.model} version={version} runtimes={runtimes.value} isApart={isApart} before={before.value} last={last.current} mayManageRuntimes={mayManageRuntimes} heading={heading} onStarted={onStarted} onRefused={runtimes.again} />
           )}
         </>
       )}

@@ -334,6 +334,26 @@ export class ThreadApps {
     return {}
   }
 
+  /**
+   * An app as it is now, for whoever judges what it did. The end of its command is told a little later than its port closes, so one
+   * that is said to run and whose page (`origin`) answers nobody is looked at until it has ended, or `ms` are over.
+   */
+  async settled(threadId: string, origin: string, ms = 3_000): Promise<ThreadAppStatus | undefined> {
+    const open = this.deps.open ?? openLocal
+    const port = Number(new URL(origin).port)
+    const until = Date.now() + ms
+    for (;;) {
+      const status = await this.status(threadId)
+      if (!status?.running || Date.now() >= until) return status
+      const stream = await open(port, threadAppOwner(threadId))
+      if (stream) {
+        stream.destroy()
+        return status
+      }
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+  }
+
   /** The address an application writes when it is ready. */
   private async saidAddress(owner: string): Promise<{ port: number; https: boolean } | undefined> {
     const host = this.deps.host()

@@ -31,7 +31,7 @@ const valueOf = (files: PackageFiles, path: string) => lookAt(files, path)?.valu
 const mistakes = (files: PackageFiles) => checkPackage(files).findings.filter(isError).map(({ code, file }) => `${code} ${file}`)
 const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/[\s  ]+/g, ' ')
 const formOf = (files: PackageFiles, more: Partial<Editing> = {}, file = READER) => {
-  const editing = { files, model: readPackage(files).package.model, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, hasConnections: true, run: () => null, ...more } as unknown as Editing
+  const editing = { files, model: readPackage(files).package.model, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, groupsOn: new Set(['cnx']), run: () => null, ...more } as unknown as Editing
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={file} path={[]} title="Letter reader" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
 }
 /** The project says fewer sites than the area. */
@@ -42,7 +42,7 @@ const approved = (files: PackageFiles, ...reads: string[]) => after(files, reads
 
 describe('the two rows', () => {
   test('stand among the tools, off, before what an agent writes and calculates', () => {
-    const html = formOf(refund, { hasScripts: true, hasFiles: true })
+    const html = formOf(refund, { groupsOn: new Set(['cnx', 'sbx', 'fil']) })
     expect(textOf(html)).toContain('Search the web Only sites that the area allows Read')
     expect(textOf(html)).toContain('Open a page in a browser Reads and clicks on allowed sites, never signs in Read')
     const places = ['data-field="tools"', 'data-web-search="off"', 'data-web-browse="off"', 'data-calculate="off"', 'data-writes="off"'].map((mark) => html.indexOf(mark))
@@ -71,8 +71,8 @@ describe('the two rows', () => {
   })
 
   test('are offered only where the group is on, and what the package has shows in any case', () => {
-    expect(formOf(refund, { hasConnections: false })).not.toMatch(/data-web-/)
-    const html = formOf(give(refund, 'browse'), { hasConnections: false })
+    expect(formOf(refund, { groupsOn: new Set() })).not.toMatch(/data-web-/)
+    const html = formOf(give(refund, 'browse'), { groupsOn: new Set() })
     expect(html).toContain('data-web-browse="on"')
     expect(html).not.toContain('data-web-search')
   })

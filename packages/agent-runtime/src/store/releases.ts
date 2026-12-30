@@ -181,6 +181,14 @@ export async function listReleases(tx: AreaTx, filter: { package?: string; /** O
   return rows.map((row) => ({ ...toRelease(row), openRuns: row.open_runs }))
 }
 
+/** The packages of which somebody has retired a release, and that have none for new runs now. Not those whose key nobody trusts any more: that is said by itself. */
+export async function listRetiredPackages(tx: AreaTx): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ package: string }>`
+    select distinct r.package from releases r where r.area_id = ${tx.area} and r.state = 'retired' and not r.is_draft
+      and not exists (select 1 from active_releases a where a.area_id = r.area_id and a.package = r.package) order by r.package`
+  return rows.map((row) => row.package)
+}
+
 export type ReleaseInUse = Pick<ReleaseRow, 'id' | 'package' | 'version' | 'digest' | 'needsConnections'> & { isActive: boolean }
 /** The releases that runs use now: the active ones first, then those that active ones of other packages use, and those of runs that are still open. The drafts that somebody tries are left out, unless `drafts` asks for them. */
 export async function listReleasesInUse(tx: AreaTx, { drafts = false }: { drafts?: boolean } = {}): Promise<ReleaseInUse[]> {

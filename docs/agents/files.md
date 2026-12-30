@@ -192,12 +192,13 @@ In an area with `files` among its `features`, an agent gets the text of every fi
 | Word (`.docx`) | Headings with their numbers, tables, headers, footnotes, comments, and what somebody deleted or inserted and nobody accepted yet |
 | Emails (`.eml`, `.msg`) | Who wrote to whom, when and about what, the text, and then each attached file, as one in an archive |
 | Archives (`.zip`) | Each file in it, by its way in the archive, such as `photos/receipt 1.jpg`, read as if it had come alone. See [below](#archives-and-emails-with-files) |
-| PDF | Its pages with their numbers. Pages that are pictures are [recognised](#scans-and-photos) |
+| PDF | Its pages with their numbers. Arabic and Hebrew stand in the order in which a person reads them, and a word that a line breaks is whole again, with the stroke that belongs to it. Letters that stand apart, as in many headings, are words again. Pages that are pictures are [recognised](#scans-and-photos) |
 | Web pages, Markdown, CSV, text, drawings of processes (`.vsdx`, `.drawio`), transcripts (`.vtt`, `.srt`) | Their text. Of a drawing, its boxes and arrows |
 | Old files (`.doc`, `.xls`, `.ppt`) and `.rtf`, `.odt`, `.ods`, `.odp` | The same as of the files of today, where the installation has the [service that opens them](#files-of-old-office-programs). Without it, the agent hears that somebody has to save the file in a new format |
 
-- **What was not read is said.** Behind the text, the agent hears in sentences what is missing: `2 pictures have no text here`, `1 file in it opens only with a password, and was not read: "secret.pdf"`, `These cells are missing: "Orders" from row 40,000 on`. It also hears what a person would not see at once, such as a hidden sheet, and which words were left out because nobody sees them, such as white ones on white. So an agent does not take a part for the whole.
+- **What was not read is said.** Behind the text, the agent hears in sentences what is missing: `2 pictures have no text here`, `1 file in it opens only with a password, and was not read: "secret.pdf"`, `These are missing: Sheet "Orders" from row 40,000 (120,000 cells)`. It also hears what a person would not see at once, such as a hidden sheet, and which words were left out because nobody sees them, such as white ones on white. So an agent does not take a part for the whole.
 - **A file that cannot be read has a reason:** it needs a password, it is damaged, it is not what its name says, or nothing here reads this kind. The agent hears the reason, and gets no text.
+- **Each part of a long table has the names of its columns above its rows.** When they are long, they are shortened together, to 1,000 letters. A table with more columns than that has room for is cut between its columns, and every part begins with the first cells of its rows, which say what the row is about. A title above the table can have several cells, such as a day at the right: the names are in the row below it that is at least twice as full and stands over values.
 - **A sheet that is protected against changes** is read as a whole: everybody who opens it can read it. Only a file that opens with a password is not read.
 - **Nothing in a file runs.** Macros are not started, links to other files and to the internet are not followed, and a cell that says `=1+1` as a text stays that text.
 - **A table can go to a step instead of an agent:** its rows become a list whose fields have their kinds, and no model takes part ([the rows of an Excel or CSV file](reshape-data.md#the-rows-of-an-excel-or-csv-file)).
@@ -233,6 +234,8 @@ An archive is refused as a whole, in under a second and without unpacking it, wh
 | Entries | 10,000 |
 | Archives in archives | 2 |
 | The way of a file | No `..`, and no beginning with `/` or with a drive such as `C:`. A second file with the same way gets a number |
+
+**On an email,** only the archive is refused. The agent reads what the email says and its other files, and hears that this archive was not opened.
 
 These limits do not refuse the archive. What is beyond them is named as not read: a file with more than 100 MB, files after the 200th, and what is left when three minutes are over.
 
@@ -296,6 +299,7 @@ The variable `NEXGILE_AGENTS_LISTEN` tells the health check of the image which p
 | `office print <file> <pdf>` | Writes a file of Word, Excel or PowerPoint as a PDF, as a [step of a workflow](written-files.md#pdf) gets it |
 
 - **While the service is away,** no work is lost: a run that needs an old file or a PDF waits and goes on by itself, a document of a knowledge base stays "waiting", and all other files are read. Operators see it under [what they have to repair](runtime.md#what-an-operator-has-to-repair), until the service answers again.
+- **While the disk for temporary files is full** where the service runs, the same holds, and the operators read that it is the disk. LibreOffice needs up to ten times the size of a file there, for a moment. No file is called damaged because of it, and none is read without a part that had no room.
 - **A file that brings the service down** three times in a row is given up. The agent hears that it cannot be read.
 - **Without `office` in the settings,** the Runtime takes the LibreOffice of its own machine, where there is one. That is for the machine of a developer: beside the Runtime, a file that takes LibreOffice over finds its secrets.
 
@@ -460,7 +464,7 @@ A file with which a run began stays as long as the record of the run, or for the
 
 - **Look for** letters of a name, the beginning of the key of a case, or the name of a person. **Filter** by kind, by "came in" or "written", by age, and by what is held or has personal data.
 - **Personal data** is what the [content checks](content-checks.md) found when an agent read the file, by its kind and never the value. A file that no agent has read has no mark, and that does not mean that nothing is in it. Of the kinds, it knows those for which the rules of the area, the package or the organization look.
-- **As a list** (CSV) it holds every file that fits, not only the page. A name that begins with `=` starts no formula in a spreadsheet.
+- **As a list** (CSV) it holds every file that fits, not only the page, written as [your spreadsheet](console.md#a-file-in-your-spreadsheet) takes it. A name that begins with `=` starts no formula in a spreadsheet.
 - **Names and sizes, not more.** Whoever may not [open a file](#who-can-open-a-file), such as one that somebody sent to an agent in a conversation, sees that it is there and cannot open it.
 
 ### How long files stay
@@ -479,7 +483,7 @@ An operator picks files, says why, and deletes them. It cannot be undone.
 - **What goes:** the bytes in the object store, the key of the file, the PDF that was made of it, what was read on its pages, and what the engine kept of the steps of the case, because the text of a file stands there. A test looks for the bytes and for the text in the object store and in every table, before and after.
 - **What stays:** the case and its record. `file.deleted` in it says which file, how large it was, who deleted it, when and why; after its time it says so, with the days. The name in it is personal data of the case and goes with it. The record of the area has one line `files.deleted` for each time, with the number of the files and a digest over them. What the agent wrote with the help of the file, such as the sum of an invoice, belongs to the case and stays; so do values that the area [hides](content-checks.md) until [the personal data of the case is deleted](record.md#delete-the-personal-data-of-one-case).
 - **What cannot go stays, and the answer says why:** the case is not over, there is a hold on it, a knowledge base has the file, or it belongs to a try. The others go.
-- **The same file in two cases** lies there twice, once for each. Deleting one leaves the other, and the page says that there is another one.
+- **The same file in two cases** lies there twice, once for each. Deleting one leaves the other, and the page says in how many other cases it is. It counts up to 100, and then says "at least 100".
 - **When the object store is away,** nobody can open the file any more, the list says "still being deleted", and it is tried again every minute until the bytes are gone. The [list of what has to be repaired](runtime.md#what-an-operator-has-to-repair) has it as `files.not_deleted`.
 - **A failed run cannot go on** after a file of its case was deleted, also not when an operator lets its step try again.
 
@@ -489,7 +493,7 @@ It does not reach copies from before: a backup of the database or of the object 
 
 An operator puts a hold on a case, with a reason such as the number of the court file. From then on nothing deletes its files, its record and its personal data: not a person by hand, not the time of the files or of the records, not `record forget`, which names the files that stay, and not the person whose [conversation](conversations.md) it is, who reads why. The database itself refuses it, so an older program beside this one cannot do it either. Work on the case goes on.
 
-The page lists every hold with who put it, when and why, and an operator ends it with a reason. What is past its time then goes within an hour. What agents [remember](memory.md#what-has-to-stay-for-a-legal-case) has a hold of its own, which stands in the same list.
+The page lists every hold with who put it, when and why, and an operator ends it with a reason. What is past its time then goes within an hour. After a [restore from a backup](restore.md#what-else-is-older-now), put every hold again that came after the copy: until the area is open, no time deletes anything. What agents [remember](memory.md#what-has-to-stay-for-a-legal-case) has a hold of its own, which stands in the same list.
 
 ### How much room they take
 

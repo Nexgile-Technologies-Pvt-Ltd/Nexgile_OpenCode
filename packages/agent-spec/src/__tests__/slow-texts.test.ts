@@ -1,0 +1,34 @@
+import { expect, setDefaultTimeout, test } from 'bun:test'
+import { aboutTokens } from '../always-read/tokens.ts'
+import { blocksOf, inlineOf, readOut, wordsOf } from '../answer-text/index.ts'
+import { factsIn } from '../claims/facts.ts'
+import { givenSources, titleLine } from '../claims/given.ts'
+import { claimsOf } from '../claims/hold.ts'
+import { saidInWords } from '../claims/said-in-words.ts'
+import { sentencesOf } from '../claims/sentences.ts'
+import { asPlainMarkdown } from '../file-templates/markdown.ts'
+import { nameOf } from '../graph/index.ts'
+import { slowOn } from '../testing/index.ts'
+
+setDefaultTimeout(120_000)
+
+test('what an agent answers, and what it was given, is read in a time that grows with its length', () => {
+  expect(slowOn({ aboutTokens, asPlainMarkdown, blocksOf, claimsOf, factsIn, givenSources, inlineOf, nameOf, readOut, saidInWords, sentencesOf, titleLine, wordsOf })).toEqual([])
+})
+
+test('a reader that looks at each sign of a run again is found, and so is one that tries every way to divide a text', () => {
+  expect(slowOn({ ends: (text) => text.replace(/\.+$/, '') })[0]).toStartWith('ends: ')
+  expect(slowOn({ divided: (text) => /^#[ \t]+(.*?)[ \t]*#*[ \t]*$/.test(text) })[0]).toStartWith('divided: ')
+  expect(slowOn({ refuses: () => { throw new Error('no') }, ends: (text) => text.replace(/(?<!\.)\.+$/, '') })).toEqual([])
+})
+
+test('a run is read as before: its whole length counts, and what stands behind it', () => {
+  expect(titleLine('== Rates == ')).toBe('=== Rates ===')
+  expect(givenSources('=== Rates ===\n## Berlin ##\nFrom 1 May: 14 euros.\n## #\nx').map(({ title, parts }) => [title, ...parts.map(({ place, text }) => [place, text])])).toEqual([
+    ['Rates', ['Berlin', '## Berlin ##\nFrom 1 May: 14 euros.'], ['#', '## #\nx']],
+  ])
+  const said = 'Is it? Yes... It is "done." Then: no'
+  expect(sentencesOf(said).map(({ start, end }) => said.slice(start, end))).toEqual(['Is it?', 'Yes...', 'It is "done."', 'Then: no'])
+  // as Markdown says: a run of two signs does not begin what one sign ends
+  expect(['``a` and b', '`a` and \\``b`', '``a`b`` and ```c'].map((text) => wordsOf(text))).toEqual(['``a` and b', 'a and `b', 'a`b and ```c'])
+})

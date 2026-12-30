@@ -15,6 +15,7 @@ import {
   type DeterministicFinding,
   type WorkItemStatusProposal,
 } from '@nexgile/platform-client'
+import { findingWords, type FindingWords } from '@nexgile/spec-editor/finding-words'
 import { parseRequirementsMd } from '@nexgile/spec-model/ears'
 import { codeOf, detailNumber, isHandledBySession, retryAfterOf, statusOf } from '../../shell/errors'
 import type { SpecDocumentContext } from '../editor/registries'
@@ -70,6 +71,8 @@ export interface ShownFinding {
   criterionId?: string
   /** 0-based line of the Markdown the analysis read (deterministic findings). */
   line?: number
+  /** The key of the words that it is about, as the analysis read them. */
+  words?: string
   /** The agent's EARS rewrite (kept: it became `suggestionId`). */
   rewrite?: string
   suggestionId?: string
@@ -98,6 +101,7 @@ function fromCheck(f: DeterministicFinding): ShownFinding {
     ...(f.requirementId ? { requirementId: f.requirementId } : {}),
     ...(f.criterionId ? { criterionId: f.criterionId } : {}),
     ...(f.line !== undefined ? { line: f.line } : {}),
+    ...(f.words ? { words: f.words } : {}),
     noFix: false,
   }
 }
@@ -112,6 +116,7 @@ function fromAgent(f: AgentFinding, index: number): ShownFinding {
     ...(f.requirementId ? { requirementId: f.requirementId } : {}),
     ...(f.criterionId ? { criterionId: f.criterionId } : {}),
     ...(f.rewrite && f.suggestionId ? { rewrite: f.rewrite, suggestionId: f.suggestionId } : {}),
+    ...(f.words ? { words: f.words } : {}),
     noFix: !f.suggestionId,
   }
 }
@@ -141,11 +146,23 @@ export function analyzeSummary(report: AnalyzeReport): { requirements: number; c
 }
 
 /**
+ * What became of the words that a finding is about since the analysis read them: other words stand there (`changed`), or the
+ * document has them no more (`gone`); null when they are the same, or nobody can tell. A finding that names only a line is about
+ * the line's words, wherever they stand by now.
+ */
+export function wordsSince(finding: Pick<ShownFinding, 'line' | 'criterionId' | 'requirementId' | 'words'>, now: FindingWords | null): 'changed' | 'gone' | null {
+  if (!now || !finding.words) return null
+  if (!finding.criterionId && !finding.requirementId) return now.lineOf(finding.words, finding.line ?? 0) === null ? 'gone' : null
+  const key = now.keyOf(finding)
+  return key === null ? 'gone' : key === finding.words ? null : 'changed'
+}
+
+/**
  * The 0-based line of the document as it is now that a finding's link goes to: its criterion's line, else its
  * requirement's heading (`parseRequirementsMd` numbers them as the server did, so an edit since the analysis does not
- * move the link), else its own line; null when the document no longer has it.
+ * move the link), else the line that has its words; null when the document no longer has it.
  */
-export function findingLine(finding: Pick<ShownFinding, 'line' | 'criterionId' | 'requirementId'>, markdown: string): number | null {
+export function findingLine(finding: Pick<ShownFinding, 'line' | 'criterionId' | 'requirementId' | 'words'>, markdown: string): number | null {
   if (finding.criterionId || finding.requirementId) {
     const parsed = parseRequirementsMd(markdown)
     if (finding.criterionId) {
@@ -156,6 +173,7 @@ export function findingLine(finding: Pick<ShownFinding, 'line' | 'criterionId' |
     if (requirement) return requirement.line
   }
   if (finding.line === undefined) return null
+  if (finding.words && !finding.criterionId && !finding.requirementId) return findingWords(markdown).lineOf(finding.words, finding.line)
   return finding.line >= 0 && finding.line < markdown.split('\n').length ? finding.line : null
 }
 

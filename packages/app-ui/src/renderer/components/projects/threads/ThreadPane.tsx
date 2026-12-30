@@ -682,7 +682,7 @@ function ThreadInsightsPanel({ workspaceId, projectSlug, thread, runNow }: { wor
               <h4 className="text-label-sm font-medium text-secondary">{t('threads.insights.change')}</h4>
               {change.why && <div className="text-secondary"><TextWithCode text={t('threads.insights.changeWhy', { why: change.why })} /></div>}
               {change.find ? (
-                <div aria-label={t('threads.insights.diff')} className="space-y-1 font-mono text-label-sm">
+                <div role="group" aria-label={t('threads.insights.diff')} className="space-y-1 font-mono text-label-sm">
                   <div className="whitespace-pre-wrap break-words rounded bg-destructive/10 px-2 py-1 line-through">{change.find}</div>
                   <div className="whitespace-pre-wrap break-words rounded bg-success/10 px-2 py-1">{change.replace}</div>
                 </div>

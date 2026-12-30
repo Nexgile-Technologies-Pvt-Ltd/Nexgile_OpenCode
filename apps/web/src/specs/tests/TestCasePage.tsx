@@ -22,6 +22,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { emptyAtOnce } from '@nexgile/ui/after-sending'
 import { ArrowLeft, Bug, ClipboardCheck, Clock3, FileText, History, Link2, ListChecks, ListOrdered, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
@@ -40,7 +41,7 @@ import {
 } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
-import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -58,9 +59,9 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useHeldRights } from '../hooks/use-own-rights'
-import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useProjectEvents, useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
@@ -76,7 +77,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { onPartsOnly, roleThatCounts, seesLess } from '../permissions'
 import { useProjectMembers } from '../project-people'
-import { askPath, specPath, testBugPath, testsPath, workItemPath } from '../paths'
+import { askPath, specPath, testBugPath, testCasePath, testsPath, workItemPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
 import { caseFaults, draftedFromChat, draftsOf, faultOf, historyLine, parseLabelLine, reapplyCase, sameSteps, SOURCE_KEYS, STATUS_KEYS, stepsOf, testsRights, type CaseChange, type CaseFault, type StepDraft, type TestsRights } from './model'
 import { WRITER_ROLES } from './TestCasesPage'
@@ -144,7 +145,6 @@ export interface TestCaseViewProps {
   onTitleBack(): void
   onPickSpec(specId: string | null): void
   onComment(body: string): Promise<boolean>
-  onDelete(): void
 }
 
 /** Where the case came from (DBR-7). What it was linked to there is text of the other tool: nothing here follows it. */
@@ -281,7 +281,7 @@ function MarkdownSection({ id, title, value, version, field, canEdit, saving, on
 }
 
 /** A single numbered list, with shared column headings when both columns fit. */
-function StepsSection({ id, testCase, canEdit, saving, isFirst, onSave }: { id: string; testCase: TestCase; canEdit: boolean; saving: boolean; /** On the new screens the steps begin the page: their heading and the names of the columns share one line. */ isFirst: boolean; onSave(next: StepDraft[], version: number): void }) {
+function StepsSection({ id, testCase, canEdit, saving, onSave }: { id: string; testCase: TestCase; canEdit: boolean; saving: boolean; onSave(next: StepDraft[], version: number): void }) {
   const { t } = useTranslation()
   const [editing, setEditing] = useState(false)
   const textVersion = useTextVersion(JSON.stringify(testCase.steps), testCase.version, editing)
@@ -291,7 +291,7 @@ function StepsSection({ id, testCase, canEdit, saving, isFirst, onSave }: { id: 
     if (!editing) setDrafts(draftsOf(testCase.steps))
   }, [editing, testCase.steps])
   const columns = (
-    <div aria-hidden="true" className={`case-step-columns hidden py-2.5 text-label-sm font-medium text-muted-foreground ${isFirst ? 'min-w-0 flex-1' : 'border-y border-border bg-sunken'}`}>
+    <div aria-hidden="true" className="case-step-columns hidden py-2.5 text-label-sm font-medium text-muted-foreground min-w-0 flex-1">
       <span className="text-center">#</span>
       <span>{t('specs.tests.steps.action')}</span>
       <span>{t('specs.tests.steps.expected')}</span>
@@ -299,13 +299,14 @@ function StepsSection({ id, testCase, canEdit, saving, isFirst, onSave }: { id: 
   )
   return (
     <section aria-labelledby={`${id}-h`} className={SPECS_PANEL} data-case-steps="">
-      <div className={isFirst && !editing ? 'case-step-head' : 'flex flex-wrap items-center justify-between gap-2 px-[var(--case-inset)] py-3'}>
+      {/* the steps begin the page: their heading and the names of the columns share one line */}
+      <div className={!editing ? 'case-step-head' : 'flex flex-wrap items-center justify-between gap-2 px-[var(--case-inset)] py-3'}>
         <h2 id={`${id}-h`} className={heading}>
           <ListOrdered aria-hidden="true" className={icon} />
           {t('specs.tests.field.steps')}
           {!editing && <span aria-hidden="true" className="rounded-full bg-sunken px-2 py-0.5 text-label-sm font-medium text-muted-foreground tabular-nums">{testCase.steps.length}</span>}
         </h2>
-        {isFirst && !editing && columns}
+        {!editing && columns}
         {canEdit && !editing && (
           <SecondaryButton className={editButton} onClick={() => setEditing(true)} data-case-edit="steps">
             <Pencil aria-hidden="true" className="size-3.5" />
@@ -340,7 +341,6 @@ function StepsSection({ id, testCase, canEdit, saving, isFirst, onSave }: { id: 
         </form>
       ) : (
         <>
-          {!isFirst && columns}
           <ol className="divide-y divide-border" data-case-step-list="">
             {testCase.steps.map((step, index) => (
               <li key={index} className="hover:bg-fill-hover" data-case-step={index + 1}>
@@ -392,7 +392,6 @@ export function TestCaseView(props: TestCaseViewProps) {
   const selectedCriterion = pickable.find((c) => c.id === pickedCriterion)
   const assigneeId = tc.defaultAssignee?.id ?? ''
   const assigneeKnown = !assigneeId || writers.some((p) => p.userId === assigneeId)
-  const newScreens = useNewScreens()
   // what is written before the steps stands before them; nothing jumps while somebody writes the first of it
   const [textsFirst] = useState(() => tc.description.trim() !== '' || tc.preconditions.trim() !== '')
   const statusWord = (s: string) => ((TEST_CASE_STATUSES as readonly string[]).includes(s) ? t(STATUS_KEYS[s as TestCaseStatus]) : s)
@@ -515,7 +514,7 @@ export function TestCaseView(props: TestCaseViewProps) {
     </div>
   )
   const steps = (
-    <StepsSection id={id('steps')} testCase={tc} canEdit={edit} saving={saving} isFirst={newScreens} onSave={(drafts, version) => props.onChange({ steps: stepsOf(drafts) }, version)} />
+    <StepsSection id={id('steps')} testCase={tc} canEdit={edit} saving={saving} onSave={(drafts, version) => props.onChange({ steps: stepsOf(drafts) }, version)} />
   )
   const rest = (
     <>
@@ -796,38 +795,19 @@ export function TestCaseView(props: TestCaseViewProps) {
       )}
       {tc.status === 'deprecated' && <Notice tone="info"><span data-case-deprecated="">{t('specs.tests.page.deprecatedNotice')}</span></Notice>}
 
-      {newScreens ? (
-        <div className="case-columns">
-          <div className="case-main">
-            {textsFirst && texts}
-            {steps}
-            {!textsFirst && texts}
-          </div>
-          <div className="case-aside">{fields}</div>
-          <div className="case-main">
-            {variantsPanel}
-            {rest}
-          </div>
-        </div>
-      ) : (
-        <>
-          {fields}
-          {texts}
-          {variantsPanel}
+      <div className="case-columns">
+        <div className="case-main">
+          {textsFirst && texts}
           {steps}
+          {!textsFirst && texts}
+        </div>
+        <div className="case-aside">{fields}</div>
+        <div className="case-main">
+          {variantsPanel}
           {rest}
-        </>
-      )}
+        </div>
+      </div>
 
-      {rights.manage && !newScreens && (
-        <section aria-labelledby={id('danger-h')} className="case-panel flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-raised" data-case-danger="">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 id={id('danger-h')} className={heading}><Trash2 aria-hidden="true" className="size-4 shrink-0 text-destructive" />{t('specs.tests.page.deleteHeading')}</h2>
-            <p className="text-label-sm text-foreground/70">{t('specs.tests.page.deleteHint')}</p>
-          </div>
-          <DangerButton onClick={props.onDelete} disabled={saving} data-case-delete="">{t('specs.tests.page.delete')}</DangerButton>
-        </section>
-      )}
     </article>
   )
 }
@@ -840,8 +820,19 @@ interface CaseState {
 }
 
 /** The page's work: finding the case by its number, reads, saves with the version, the conflict's "apply again". */
+/** What the page's bar has: the way back, and **Delete** for those who look after the tests. */
+export function caseInBar(t: TFunction, { testCase, rights, path, backPath, saving, onDelete }: { testCase: Pick<TestCase, 'status'> | null; rights: TestsRights; path: string; backPath: string; saving: boolean; onDelete(): void }): OwnInBar {
+  return {
+    state: testCase && { label: t(STATUS_KEYS[testCase.status]), tone: testCase.status === 'active' ? 'accent' : 'neutral' },
+    link: testCase && path,
+    entries: [
+      { id: 'back', label: t('specs.tests.page.back'), icon: ArrowLeft, href: backPath, data: { 'data-case-back': '' } },
+      testCase !== null && rights.manage && { id: 'delete', label: t('specs.tests.page.delete'), icon: Trash2, danger: true, busy: saving, data: { 'data-case-delete': '' }, onSelect: onDelete },
+    ],
+  }
+}
+
 function CaseController({ org, project, number, client }: { org: CurrentOrg; project: SpecProjectDetail; number: number; client: SpecsClient }) {
-  const newScreens = useNewScreens()
   const { t } = useTranslation()
   const { session } = useSession()
   const [state, setState] = useState<CaseState>({ status: 'loading', testCase: null, allowed: [], error: null })
@@ -864,7 +855,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
     caseId ? client.call('specs.testCases.comments', { params: { orgId: org.orgId, caseId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }) : Promise.resolve({ items: [], nextCursor: null }),
   )
   const members = useProjectMembers(client, org.orgId, project.id)
-  const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
+  const specs = useSpecsByName(org.orgId, project.id, client)
   const variants = useProjectVariants(org.orgId, seesLess(project) ? null : project.id, client)
   const alive = useRef(true)
   const commentSending = useRef(false)
@@ -875,7 +866,9 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
     }
   }, [])
 
+  const order = useAnswerOrder()
   const load = useCallback(async (): Promise<TestCase | null> => {
+    const counts = order.ask()
     try {
       let id = caseId
       if (!id) {
@@ -887,14 +880,14 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
         }
       }
       const answer = await client.call('specs.testCases.get', { params: { orgId: org.orgId, caseId: id } })
-      if (alive.current) setState({ status: 'ready', testCase: answer.testCase, allowed: answer.allowed, error: null })
+      if (alive.current && counts()) setState({ status: 'ready', testCase: answer.testCase, allowed: answer.allowed, error: null })
       return answer.testCase
     } catch (error) {
       const p = testsProblem(error)
-      if (alive.current) setState((s) => ({ ...s, status: p.gone || (p.notAllowed && !s.testCase) ? 'notFound' : s.testCase ? 'ready' : 'error', error }))
+      if (alive.current && counts()) setState((s) => ({ ...s, status: p.gone || (p.notAllowed && !s.testCase) ? 'notFound' : s.testCase ? 'ready' : 'error', error }))
       return null
     }
-  }, [caseId, client, key, number, org.orgId, project.id])
+  }, [caseId, client, key, number, order, org.orgId, project.id])
 
   useEffect(() => {
     void load()
@@ -926,6 +919,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
         const answer = await client.call('specs.testCases.update', { params: { orgId: org.orgId, caseId }, body: { ...change, version: named } })
         turns.stored(named, answer.testCase.version)
         if (!alive.current) return true
+        order.changed()
         setState({ status: 'ready', testCase: answer.testCase, allowed: answer.allowed, error: null })
         turns.settled(change)
         setProblem(toAnswer(turns.reasons))
@@ -973,24 +967,10 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
     key
   )
 
-  const own: OwnInBar = {
-    state: tc && { label: t(STATUS_KEYS[tc.status]), tone: tc.status === 'active' ? 'accent' : 'neutral' },
-    entries: [
-      { id: 'back', label: t('specs.tests.page.back'), icon: ArrowLeft, href: testsPath(org.slug, project.key), data: { 'data-case-back': '' } },
-      tc !== null && testsRights(state.allowed).manage && { id: 'delete', label: t('specs.tests.page.delete'), icon: Trash2, danger: true, busy: saving, data: { 'data-case-delete': '' }, onSelect: () => setDeleting(true) },
-    ],
-  }
+  const own = caseInBar(t, { testCase: tc, rights: testsRights(state.allowed), path: testCasePath(org.slug, project.key, number), backPath: testsPath(org.slug, project.key), saving, onDelete: () => setDeleting(true) })
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} connections={tc ? `test:${tc.key}` : null} own={own}>
-      {!newScreens && (
-        <nav aria-label={t('specs.tests.page.backLabel')} className="-mb-1">
-          <ShellLink href={testsPath(org.slug, project.key)} className="inline-flex items-center gap-1.5 text-label-sm font-medium text-muted-foreground hover:text-accent" data-case-back="">
-            <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
-            {t('specs.tests.page.back')}
-          </ShellLink>
-        </nav>
-      )}
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.page.loading')} />}
       {state.status === 'error' && (
         <div className="flex flex-col items-start gap-2">
@@ -1008,7 +988,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           events={events.items}
           comments={comments.items}
           people={members.map((m) => ({ userId: m.userId, displayName: m.displayName, role: roleThatCounts(m), accountDeleted: m.accountDeleted }))}
-          specs={specs.items.map((s) => ({ id: s.id, slug: s.slug, title: s.title }))}
+          specs={specs.map((s) => ({ id: s.id, slug: s.slug, title: s.title }))}
           now={serverNow()}
           saving={saving}
           problem={problem}
@@ -1070,7 +1050,6 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
               if (alive.current) setCommentBusy(false)
             }
           }}
-          onDelete={() => setDeleting(true)}
         />
       )}
       {tc && deleting && (

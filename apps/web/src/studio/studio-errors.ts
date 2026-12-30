@@ -55,6 +55,16 @@ export const untilGone = (deleting: Promise<unknown>): Promise<void> =>
     if (codeOf(error) !== 'not_found') throw error
   })
 
+/**
+ * For a step with which somebody gives up the right that it needs. Pressed again after an answer that got lost, it is refused, because the first press
+ * was done. `isSo` looks whether it is.
+ */
+export const unlessSo = <T>(sent: Promise<T>, isSo: () => Promise<boolean>): Promise<T | undefined> =>
+  sent.catch(async (error: unknown) => {
+    if (statusOf(error) !== 403 || !(await isSo().catch(() => false))) throw error
+    return undefined
+  })
+
 export function studioProblem(error: unknown): StudioProblem {
   if (isHandledBySession(error)) return { key: 'web.common.unexpected', silent: true }
   const code = codeOf(error)
@@ -69,6 +79,7 @@ export function studioProblem(error: unknown): StudioProblem {
   const locked = lockedOf(error)?.lock
   if (locked) return { key: locked.path === '' ? 'studio.locks.refused.project' : 'studio.locks.refused.part', values: { part: locked.path, reason: written(locked.reason) } }
   if (reasonOf(error) === 'locked_already') return { key: 'studio.locks.refused.already' }
+  if (reasonOf(error) === 'no_font') return { key: 'studio.errors.noFont' }
   if (reasonOf(error) === 'has_releases') return { key: 'studio.errors.hasReleases' }
   if (code === 'not_found' || status === 404) return { key: 'studio.errors.gone' }
   const limit = code === 'limit_reached' ? LIMITS[detailString(error, 'limit') ?? ''] : undefined

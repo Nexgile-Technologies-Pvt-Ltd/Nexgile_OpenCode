@@ -182,12 +182,12 @@ export function buildDriftCheckPrompt(opts: { pr: { number: number; title: strin
 
 /** A heading as compared: its text without the `#` marks, trimmed, with inner spaces as one. */
 export function driftHeadingKey(heading: string): string {
-  return heading.replace(/^\s{0,3}#{1,6}\s+/, '').replace(/\s+#+\s*$/, '').replace(/\s+/g, ' ').trim();
+  return heading.replace(/^\s{0,3}#{1,6}\s+/, '').replace(/\s+/g, ' ').replace(/ #+ ?$/, '').trim();
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 /** Lines as they were copied: without a control character that no file and no document has. */
-const lines = (v: unknown): string => str(v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').replace(/^(?:[ \t]*\n)+|\s+$/g, '');
+const lines = (v: unknown): string => str(v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').replace(/^(?:[ \t]*\n)+/, '').trimEnd();
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v : []).filter((e): e is Record<string, unknown> => e !== null && typeof e === 'object' && !Array.isArray(e));
 const oneLine = (s: string): string => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
 

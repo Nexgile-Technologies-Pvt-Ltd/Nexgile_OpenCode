@@ -11,7 +11,7 @@ import {
   averageOf, costOfJudging, DAYS_LOOKED_AT, fileOfJudge, HIGHEST, judgesFor, keyOfJudge, LONGEST_WHY, LOWEST, markRun, marksWithWords, type QualityWarning, type ReadMark, reasonsOf, round1, warningsOf, weekOf,
 } from '@nexgile/agent-runtime/quality'
 import {
-  type AgentOfPackage, compareMarks, countRunsOfAgents, getArea, type JudgedRunRow, listActivations, listEventsOfFamily, listJudgedRuns, listJudgesOfDays, listJudgingCosts, listQualityDays, listRuns, namesOfIds, type QualityDayRow, type RunSummary, WRONG_ANSWERS,
+  type AgentOfPackage, compareMarks, countRunsOfAgents, getArea, type JudgedRunRow, listActivations, listEventsOfFamily, listJudgedRuns, listJudgesOfDays, listJudgingCosts, listQualityDays, listRuns, namesOfIds, pageOf, type QualityDayRow, type RunSummary, WRONG_ANSWERS,
 } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { agentsInUse, type AgentInUse } from '../agents/in-use.ts'
@@ -121,8 +121,8 @@ const DaysOfAgent = z.object({
   })),
   /** When a release became the active one. */
   releases: z.array(z.object({ version: z.string(), day: Day, at: Time })),
-  /** What each judge said, on the scale from 1 to 5 that all share. */
-  judges: z.array(JudgeNamed.extend({ average: Score, judged: z.int(), low: z.int() })),
+  /** What each judge said, on the scale from 1 to 5 that all share. `noResult`: in so many runs it gave none, and `problem` says why in the last one. `average` is null when it never gave one. */
+  judges: z.array(JudgeNamed.extend({ average: Score.nullable(), judged: z.int(), low: z.int(), noResult: z.int(), problem: Problem })),
   /** Runs that both a person and the judges have looked at, and in how many of them both say that it was good, or that it was not. */
   people: z.object({ good: z.int(), bad: z.int(), compared: z.int(), agreed: z.int() }),
 })
@@ -283,7 +283,7 @@ export const qualityRoutes = [
           versions: its.toSorted((a, b) => (a.installedAt?.getTime() ?? 0) - (b.installedAt?.getTime() ?? 0)).map((one) => ({ version: one.version, average: roundedOf([one]), judged: one.judged, runs: one.runs })),
         })),
         releases: releases.map(({ version, at }) => ({ version, day: dayOf(at, timeZone), at })),
-        judges: judges.map(({ judge, title, judged, low, sum }) => ({ id: judge, title, judged, low, average: round1(sum / judged) })),
+        judges: judges.map(({ judge, title, judged, low, sum, noResult, problem }) => ({ id: judge, title, judged, low, average: judged === 0 ? null : round1(sum / judged), noResult, problem })),
         people: { good: sumOf(rows, ({ marksGood }) => marksGood), bad: sumOf(rows, ({ marksBad }) => marksBad), compared: both.both, agreed: both.same },
       }
     },
@@ -300,17 +300,19 @@ export const qualityRoutes = [
       agent: Id.optional(),
       low: z.enum(['true', 'false']).default('false'),
       /** `next` of the page before. */
-      before: z.string().regex(/^\d{4}-\d{2}-\d{2}~.{1,200}$/, 'is not one that a list has given').transform((text) => ({ day: text.slice(0, 10), runId: text.slice(11) })).refine(({ day, runId }) => Day.safeParse(day).success && Id.safeParse(runId).success, 'is not one that a list has given').optional(),
+      before: z.string().regex(/^\d{4}-\d{2}-\d{2}~[^~]{1,200}(~[^~]{1,200})?$/, 'is not one that a list has given').transform((text) => {
+        const [day = '', runId = '', agent] = text.split('~')
+        return { day, runId, agent }
+      }).refine(({ day, runId, agent }) => Day.safeParse(day).success && [runId, agent ?? runId].every((id) => Id.safeParse(id).success), 'is not one that a list has given').optional(),
       limit: z.coerce.number().int().min(1).max(RUNS_ON_A_PAGE).default(RUNS_ON_A_PAGE),
     }).refine((asked) => (asked.package === undefined) === (asked.agent === undefined), { error: 'needs "package" and "agent" together', path: ['agent'] }),
     answer: z.object({ runs: z.array(JudgedRun), next: z.string().nullable() }),
     async handle({ runtime, area, caller, query: { package: name, agent, low, before, limit } }) {
-      const { rows, runs } = await runtime.store.inArea(area, async (tx) => {
-        const rows = await listJudgedRuns(tx, { ...(name !== undefined && agent !== undefined && { of: { package: name, agent } }), low: low === 'true', before, limit, ...runsOf(caller, area) })
-        return { rows, runs: rows.length === 0 ? [] : await listRuns(tx, { ids: rows.map(({ runId }) => runId), limit: rows.length }) }
+      const { rows, runs, last } = await runtime.store.inArea(area, async (tx) => {
+        const { page: rows, last } = pageOf(await listJudgedRuns(tx, { ...(name !== undefined && agent !== undefined && { of: { package: name, agent } }), low: low === 'true', before, limit: limit + 1, ...runsOf(caller, area) }), limit)
+        return { rows, last, runs: rows.length === 0 ? [] : await listRuns(tx, { ids: rows.map(({ runId }) => runId), limit: rows.length }) }
       }, 'quality.runs')
-      const last = rows.length === limit ? rows.at(-1) : undefined
-      return { runs: await shownRuns(runtime, area, rows, runs, caller), next: last ? `${last.day}~${last.runId}` : null }
+      return { runs: await shownRuns(runtime, area, rows, runs, caller), next: last ? `${last.day}~${last.runId}~${last.agent}` : null }
     },
   }),
   route({

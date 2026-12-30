@@ -5,6 +5,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
@@ -18,7 +19,7 @@ const query = (page: Page): Record<string, string> => Object.fromEntries(new URL
 /** The line of a table that begins with these words, as one text. */
 const line = (within: Locator, name: RegExp | string): Locator => within.getByRole('row').filter({ has: within.page().getByRole('rowheader', { name }) })
 const noSideways = async (page: Page): Promise<void> => {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
 }
 
 type Refunds = Record<'slow' | 'quick' | 'broken', string>
@@ -62,7 +63,7 @@ test('from a slow run over its red step to a fast one beside it, where the retri
   await expect(main(page).getByRole('heading', { level: 1, name: 'letter-106 beside letter-104' })).toBeVisible()
   await expect(main(page).getByText('Same workflow, two releases.')).toBeVisible()
   const table = main(page).getByRole('region', { name: 'What is different' })
-  await expect(line(table, 'Took')).toHaveText(/14\.3\ss\s*3\ss\s*Look at the invoice: 11\.1\ss more/)
+  await expect(line(table, 'Took')).toHaveText(/14\.3\ss\s*3\ss\s*Look at the invoice: 11\.1\ss longer in letter-106/)
   await expect(line(table, 'Cost')).toHaveText(/USD\s0\.041\s*USD\s0\.029\s*1 more call of the models/)
   await expect(line(table, 'Way')).toContainText('A person is asked only in letter-106')
   await expect(line(table, 'Start: invoiceId')).toHaveText(/inv-1012\s*inv-1001/)
@@ -410,7 +411,8 @@ test('two tabs show the same, reload and back keep the place, and after a sessio
   expect(await side(other, 'decide').innerText()).toBe(await side(page, 'decide').innerText())
   const cookies = await context.cookies()
   await context.clearCookies()
-  await step(page, 'read-letter').click()
+  // a question of the page itself can hear of it a moment before the press, and then its dialog lies over the step
+  await step(page, 'read-letter').dispatchEvent('click')
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
   await context.addCookies(cookies)
   await page.reload()
@@ -422,7 +424,7 @@ test('light and dark, wide and on a phone, in both languages, with less movement
   const page = await open(bench, context, `/${broken}/picture`)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
-  for (const path of [`${broken}/picture`, `compare/${slow}/${quick}`, `compare/${slow}/${quick}?show=list`]) {
+  for (const path of [`${broken}/picture`, `compare/${slow}/${quick}`, `compare/${slow}/${quick}?step=read-letter`, `compare/${slow}/${quick}?show=list`]) {
     await page.goto(`${bench.address}/areas/lounge/runs/${path}`)
     await expect(main(page).locator('[data-step-side], [data-both-sides]')).toBeVisible()
     for (const colorScheme of ['light', 'dark'] as const) {

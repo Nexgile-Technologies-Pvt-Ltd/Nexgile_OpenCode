@@ -64,6 +64,14 @@ assistant does not make one up. It looks in the [ready connections](ready-connec
 The card says what this project has. Whether an account is connected is known in the Console of the Runtime, where an administrator connects
 it. The assistant says "propose" and never "connected". The two tools and the card are there while `studio.gaps.cnx` is on.
 
+## What is not switched on
+
+A package can hold more than Studio offers, and a Runtime of before refuses a package with a part that it does not know. So the assistant
+writes nothing that belongs to a [switch](new-parts.md#the-switches-of-studio) that is off for the organisation: it is told what that is, the
+parts of the guide about it are not named, and a file that has it all the same is not taken into the draft, with the names of what has to go.
+A project that has the same already goes on with it. What belongs to which switch is one list,
+`packages/agent-spec/src/new-parts`, for the assistant and for the forms of Studio.
+
 ## When a step needs a few lines of code
 
 Where Studio offers [steps with code](scripts.md) (the switch `studio.gaps.sbx`), or when the package has one already, the assistant may write

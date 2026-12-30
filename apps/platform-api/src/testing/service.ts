@@ -30,10 +30,12 @@ import {
   testCaseKey,
   TEST_LIMITS,
   WORK_ITEM_REF_PATTERN,
+  type BulkTestCasesAnswer,
   type BulkTestCasesBody,
   type CreateTestCaseBody,
   type SpecVariantMark,
   type TestActorSource,
+  type TestCaseBefore,
   type TestCaseCriterion,
   type TestCaseField,
   type TestCaseStatus,
@@ -52,6 +54,7 @@ import { partRoleOn } from '../specs/areas/reach.ts'
 import type { SpecsActor } from '../specs/authz.ts'
 import { wordingKey } from '../specs/rule-certainty.ts'
 import { findItem } from '../specs/work-items/records.ts'
+import { historyText } from '../specs/work-items/rules.ts'
 import { COMMENT_RATE, labelIds } from '../specs/work-items/service.ts'
 import { markOf } from '../specs/variants/store.ts'
 import { mayOnTests } from './authz.ts'
@@ -110,8 +113,7 @@ function historyValue(field: Change['field'], value: unknown): unknown {
   if (value === undefined || value === null) return null
   if (field === 'description' || field === 'preconditions') return { chars: [...String(value)].length }
   if (field === 'steps') return { count: Array.isArray(value) ? value.length : 0 }
-  if (typeof value === 'string' && value.length > 2000) return `${value.slice(0, 2000)}…`
-  return value
+  return typeof value === 'string' ? historyText(value) : value
 }
 
 async function writeEvents(tx: OrgTx, row: Pick<CaseRow, 'id' | 'projectId'>, actor: { source: TestEventSource; userId: string | null; sourceRef: string | null }, changes: readonly Change[], at: Date): Promise<void> {
@@ -219,6 +221,18 @@ async function setCriteria(tx: OrgTx, caseId: string, criteria: ReadonlyArray<{ 
     select ${tx.orgId}, ${caseId}, s, c, nullif(k, '')
     from unnest(${uuidArray(criteria.map((x) => x.specId))}::uuid[], ${textArray(criteria.map((x) => x.criterionId))}::text[], ${textArray(keys)}::text[]) as t(s, c, k)
     on conflict do nothing`
+}
+
+/**
+ * The words of a spec's criteria that a case was drafted from, by their ids (`keys`): the case is linked to those, not to what the
+ * criteria say when a person takes the draft over, so one that was worded anew in between marks the case.
+ */
+export async function setCriteriaWords(tx: OrgTx, caseId: string, specId: string, keys: Readonly<Record<string, string>>): Promise<void> {
+  const ids = Object.keys(keys)
+  if (ids.length === 0) return
+  await tx.named('tests.criteria_words')`
+    update test_case_criteria c set criterion_key = k.key from unnest(${textArray(ids)}::text[], ${textArray(Object.values(keys))}::text[]) as k(id, key)
+    where c.org_id = ${tx.orgId} and c.case_id = ${caseId} and c.spec_id = ${specId} and c.criterion_id = k.id and c.criterion_key is distinct from k.key`
 }
 
 /** The keys of a case's work items and the refs of its criteria now (the history's before). */
@@ -468,14 +482,17 @@ export async function deleteTestCase(tx: OrgTx, env: TestsEnv, actor: TestsActor
  * 404 `not_found` with the missing ids (`details.missing`) and nothing changes. Each case that changes gets its own
  * history rows and activity entry; a case already as asked is left out. Deleting needs `tests.manage` (the route).
  */
-export async function bulkTestCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, body: BulkTestCasesBody): Promise<{ changed: number; deleted: number }> {
+export async function bulkTestCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, body: BulkTestCasesBody): Promise<BulkTestCasesAnswer> {
   const rows: CaseRow[] = []
   for (const id of [...body.ids].sort()) {
     const row = await readCase(tx, id, { forUpdate: true })
     if (row && row.projectId === projectId) rows.push(row)
   }
   const missing = body.ids.filter((id) => !rows.some((r) => r.id === id))
-  if (missing.length > 0) throw new ApiError('not_found', 'Some of these test cases are not there any more: nothing was changed.', { details: { missing } })
+  // Undo (#1865): what somebody changed or deleted since stays as it is
+  const versions = body.versions
+  const kept = versions ? body.ids.filter((id) => missing.includes(id) || rows.find((r) => r.id === id)!.version !== versions[id]) : []
+  if (missing.length > 0 && !versions) throw new ApiError('not_found', 'Some of these test cases are not there any more: nothing was changed.', { details: { missing } })
   // keep the order the person chose
   rows.sort((a, b) => body.ids.indexOf(a.id) - body.ids.indexOf(b.id))
 
@@ -493,9 +510,11 @@ export async function bulkTestCases(tx: OrgTx, env: TestsEnv, actor: TestsActor,
   )
   const addNames = new Map((body.labelsAdd ?? []).map((n, i) => [n.toLowerCase(), { id: add[i] as string, name: n }]))
   let changed = 0
+  const was: TestCaseBefore[] = []
   const fieldsSeen = new Set<TestCaseField>()
   const together = env.notifier ? tellTogether(env.notifier, ['caseId', 'caseKey']) : null
   for (const row of rows) {
+    if (kept.includes(row.id)) continue
     const before = labelsNow.get(row.id) ?? []
     let after = before.filter((l) => !removeNames.has(l.name.toLowerCase()))
     for (const [lower, label] of addNames) if (!after.some((l) => l.name.toLowerCase() === lower)) after = [...after, { id: label.id, name: label.name, colour: '' }]
@@ -512,12 +531,21 @@ export async function bulkTestCases(tx: OrgTx, env: TestsEnv, actor: TestsActor,
     }
     if (Object.keys(update).length === 1) continue
     const result = await updateTestCase(tx, together ? { ...env, notifier: together.notifier } : env, actor, row.id, update)
-    if (result.changed.length > 0) changed++
+    if (result.changed.length > 0) {
+      changed++
+      was.push({
+        id: row.id,
+        version: result.row.version,
+        ...(body.status !== undefined ? { status: row.status } : {}),
+        ...(body.defaultAssigneeId !== undefined ? { defaultAssigneeId: row.defaultAssigneeId } : {}),
+        ...(labelsChange ? { labels: before.map((l) => l.name) } : {}),
+      })
+    }
     for (const f of result.changed) fieldsSeen.add(f)
   }
   await together?.send(tx)
   await recordBulk(tx, env, actor, projectId, rows.length, changed, [...fieldsSeen])
-  return { changed, deleted: 0 }
+  return { changed, deleted: 0, before: was, ...(versions ? { kept } : {}) }
 }
 
 async function recordBulk(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, count: number, changed: number, fields: TestCaseField[]): Promise<void> {

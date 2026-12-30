@@ -311,7 +311,7 @@ describe('what was decided where the code says something else (QAL-2)', () => {
   })
   describe('what the code does today', () => {
     const wrong: CodeToday = { why: 'code_is_wrong', does: 'more than 45 days late', right: null, differences: [4], openPoint: 13, at: '2026-12-29T06:44:00Z', work: [{ key: 'PA-2', title: 'The code says 45' }] }
-    const SAID = 'The code does something else today: “more than 45 days late”. A person decided that the code is wrong (difference 4 of “Code and documents”, OP-13). It is to be changed with PA-2.'
+    const SAID = 'The code does something else today: “more than 45 days late”. A person decided that the code is wrong (difference 4 on the page “Code and documents”, OP-13). It is to be changed with PA-2.'
     const short = (words: string) => words.split('In short\n')[1]!.split('What is asked')[0]!
 
     test('the first page says what it does, and not only that it is another thing', () => {
@@ -346,7 +346,7 @@ describe('what was decided where the code says something else (QAL-2)', () => {
   test('a question that still waits is told from what was decided, and an open point says how it ended', () => {
     const point = (state: string) => source({ kind: 'open_point', name: 'OP-15 When does it lapse?', fileId: null, fileVersion: null, quote: null, point: { number: 15, kind: 'contradiction', state } as RequirementSource['point'] })
     const both = of([difference()], { sources: [point('open')] })
-    expect(lacks(both)).toContain('The question “OP-15 When does it lapse?” is not decided yet. It is another question than the one that was decided about this text.')
+    expect(lacks(both)).toContain('The question “OP-15 When does it lapse?” is not decided yet, although another question about this text was.')
     expect(both).toContain('OP-15 When does it lapse?\n: Open point, not decided yet')
     // nothing was decided: there is only the one
     const alone = lacks(of([difference({ decision: null, isRight: null, work: null })], { sources: [point('proposed')] }))
@@ -358,7 +358,7 @@ describe('what was decided where the code says something else (QAL-2)', () => {
   test('a question about the rule that its text does not name stands in the file too', () => {
     const asked = [{ id: 'p15', number: 15, title: 'Is it 60 days\nfor every product?' }]
     const ALONE = 'The question “OP-15 Is it 60 days for every product?” is not decided yet.'
-    const TOO = `${ALONE} It is another question than the one that was decided about this text.`
+    const TOO = `${ALONE.slice(0, -1)}, although another question about this text was.`
     expect(lacks(of([difference()], { asked }))).toContain(TOO)
     for (const words of [of([], { asked }), of([difference({ decision: null, isRight: null })], { asked })]) {
       expect(lacks(words)).toContain(ALONE)

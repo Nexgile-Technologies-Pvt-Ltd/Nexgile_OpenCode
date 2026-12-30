@@ -79,7 +79,7 @@ Most systems let a key, a token or a client end after a year, and say so on the 
 A new key often needs a while: somebody has to let it in at the system, or a cache there has to end. So a new secret can come with a day until which the one before goes on, at most 90 days away (`oldUntil`).
 
 - **Each call takes the new one first.** When the system refuses it, the same call goes out once more with the one before, and that one goes first for the next five minutes. A write happens once: a system that refuses the sign-in has not done it.
-- The operators read that the system does not take the new one, and until when the one before goes on (`secret.new_refused`).
+- The operators read that the system does not take the new one, and until when the one before goes on (`secret.new_refused`). This entry ends with a good test, with another secret, and when an administrator ends the one before.
 - When the day comes, nobody uses the one before any more, and within an hour it is deleted. An administrator can end it sooner. A third secret takes the place of the second one, and the first is gone.
 - Without `oldUntil` the one before is forgotten at once. This is right after a leak.
 - **Not for the password of an account.** An account has one password, and too many wrong ones lock it. So `basic`, `soap_header`, and the passwords of PostgreSQL and SQL Server have none beside them. MySQL and Oracle can [hold two passwords](https://dev.mysql.com/doc/refman/8.4/en/password-management.html) of one account, and there it works. The secrets of a worker have none either: its functions get one value.
@@ -88,7 +88,7 @@ It works in the same way for a key, a token, a client of OAuth (also the one wit
 
 ## The test
 
-With `features: [connections]` in the area, an operator or an administrator asks whether a connection works: `POST /api/v1/areas/<area>/connections/<name>/test`. Before there is a running program, [`try-read`](runtime.md) asks the same from a file. Every kind gets the same five questions, and each has an answer of its own, so that you know where to look:
+With `features: [connections]` in the area, an operator or an administrator asks whether a connection works: `POST /api/v1/areas/<area>/connections/<name>/test`. Before there is a running program, [`try-read`](runtime.md) asks the same from a file. The test asks with the settings and the secret that are saved: while somebody has changed the form and not saved it, the page says so. Every kind gets the same five questions, and each has an answer of its own, so that you know where to look:
 
 | Question | How it is asked |
 | --- | --- |
@@ -102,6 +102,8 @@ The answer to each is `yes`, `no` or `not_tested`, with a sentence and, where so
 
 - **The test takes the secret of today.** It keeps no token of before, and it uses the new one of two. When that one is refused and the one before goes on, the test asks with it, too, and says until when agents go on with it (`old`).
 - **Where each person has an account of their own,** the account of whoever tests is asked. Without one, the sign-in stays open (`no_person_access`).
+- **A sign-in inside of a SOAP message** (`soap_header`) stays open too (`in_message`), because a test sends no message. The first read of an agent shows whether the system takes it, and `test_path` has no use there.
+- **The page says that a connection "works" only when the sign-in is known to be right,** or when nobody signs in there. Where it stays open, the page says that the system answers and that nobody knows yet whether it takes the account.
 - **A second test beside a running one** gets the answer of the first. After too many wrong passwords many systems lock an account, so nothing asks twice.
 - A server that does not answer costs at most 40 seconds: 10 for the first question, and 15 for each sign-in that is tried.
 - No answer holds a secret, also when the system repeats it.

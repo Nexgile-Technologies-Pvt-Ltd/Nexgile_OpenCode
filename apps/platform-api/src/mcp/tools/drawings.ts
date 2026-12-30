@@ -21,7 +21,6 @@ import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { ApiError } from '../../http/errors.ts'
 import { SpecsForbidden } from '../../specs/authz.ts'
 import { addVersion, createDrawing, DRAWINGS_FLAG, pageOf as checkedPage, type CheckedPage } from '../../specs/drawings/service.ts'
-import { NEW_SCREENS_FLAG } from '../../specs/home-stages.ts'
 import { commentsOf, drawingJson, drawingsOf, findDrawing, htmlOf, textOfDrawing, type DrawingRow } from '../../specs/drawings/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -36,10 +35,9 @@ export const DRAWINGS_FORBIDDEN = 'Only people who may edit the documents of thi
 /** Ids that the answer names. */
 const NAMED = 40
 
-/** On while `specs.drawings` is, for who has the new screens: the page of a drawing is one of them. */
+/** On while `specs.drawings` is. */
 export function drawingsToolOn(deps: McpToolDeps, ctx: McpToolContext, orgId?: string): boolean {
-  const subject = { ...(orgId ? { orgId } : {}), userId: ctx.principal.userId }
-  return deps.app.flags.isEnabled(DRAWINGS_FLAG, subject) && deps.app.flags.isEnabled(NEW_SCREENS_FLAG, subject)
+  return deps.app.flags.isEnabled(DRAWINGS_FLAG, { ...(orgId ? { orgId } : {}), userId: ctx.principal.userId })
 }
 
 const words = (d: { kind: Drawing['kind'] }) => (d.kind === 'slides' ? 'slides' : 'clickable design')

@@ -74,6 +74,11 @@ describe('the picker dialog', () => {
     expect(html).toContain('Search the repository&#x27;s files and folders')
     expect(render(<LinkPickerDialog {...props} mode="design" repositoryId={null} />)).toContain('Search the system design documents')
   })
+  test('before the page knows the repository it never says that there is none: the search box is there to type in', () => {
+    const html = render(<LinkPickerDialog {...props} mode="code" repositoryId={undefined} />)
+    expect(html).not.toContain('data-link-picker-no-repository')
+    expect(html).toContain('role="combobox"')
+  })
 })
 
 describe('link statuses in the editor', () => {

@@ -42,8 +42,8 @@ const lockList = (tx: OrgTx, projectId: string) => tx.named('tests.ai_sets.lock'
 const nameTaken = (setId: string) => new ApiError('conflict', 'The project has a test set of this name.', { details: { reason: 'name_taken', setId } })
 
 type Verb = 'specs.ai_test_set.imported' | 'specs.ai_test_set.renamed' | 'specs.ai_test_set.deleted' | 'specs.ai_test_result.imported' | 'specs.ai_test_result.counted' | 'specs.ai_test_result.deleted'
-const tell = (tx: OrgTx, env: TestsEnv, actor: TestsActor, set: Pick<AiSetRow, 'id' | 'projectId'>, verb: Verb, data: Record<string, unknown> = {}) =>
-  recordSpecsEvent(tx, env, { projectId: set.projectId, verb, objectType: 'ai_test_set', objectId: set.id, ...eventActor(actor), data: { projectId: set.projectId, setId: set.id, ...data }, meta: actor.meta })
+const tell = (tx: OrgTx, env: TestsEnv, actor: TestsActor, set: Pick<AiSetRow, 'id' | 'projectId'>, verb: Verb, data: Record<string, unknown> = {}, objectName?: string) =>
+  recordSpecsEvent(tx, env, { projectId: set.projectId, verb, objectType: 'ai_test_set', objectId: set.id, ...eventActor(actor), data: { projectId: set.projectId, setId: set.id, ...data }, ...(objectName ? { objectName } : {}), meta: actor.meta })
 
 // ---- the cases ----
 
@@ -111,7 +111,7 @@ export async function deleteTestSet(tx: OrgTx, env: TestsEnv, actor: TestsActor,
   await deprecateCases(tx, env, actor, set.id)
   const results = await resultCount(tx, set.id)
   await tx.named('tests.ai_sets.delete')`delete from ai_test_sets where org_id = ${tx.orgId} and id = ${set.id}`
-  await tell(tx, env, actor, set, 'specs.ai_test_set.deleted', { version: set.version, results })
+  await tell(tx, env, actor, set, 'specs.ai_test_set.deleted', { version: set.version, results }, set.name)
 }
 
 export interface CasesCsv {

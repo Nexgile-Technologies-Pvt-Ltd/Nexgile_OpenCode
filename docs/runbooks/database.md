@@ -19,7 +19,7 @@ these numbers are the server's own, the same from every instance:
 - **Storage**: the database's size (`db_server_database_size_bytes`) over the storage the server has
   (`db_server_storage_limit_bytes`, from `DATABASE_STORAGE_LIMIT_BYTES`; no limit set, no alert). Above 80% opens a
   ticket, above 90% pages: PostgreSQL stops accepting writes when the disk is full, and every request that writes
-  fails.
+  fails with 503 and a `db_disk_full` line. Reading goes on, and so does everything else once there is room.
 - **Failover**: the server's start time changed (a restart or a failover to the standby) in the last 10 minutes, or an
   instance is connected to a server in recovery (a standby, which cannot write).
 - **Pool waiting** (PLT-02): transactions in one instance have waited for a free connection of its pool for 5 minutes
@@ -29,6 +29,10 @@ A `db_pool_replaced` line says that the server went silent on connections that w
 that never closed them: the instance gave them up 20 s later and took new ones by itself (`pool`: `app`, `system`,
 `ping`, or `listen` for the connection that hears notifications). Many of them without a failover point at the
 network between platform-api and the database.
+
+With `why` `no_changes` the server refuses every change: a failover has made it the standby, and the instance takes new
+connections every 5 s until they lead to the new primary. When these lines go on for minutes, the name of the database still
+leads to the standby, or the provider has stopped all changes because the disk is nearly full.
 
 It does not by itself mean data was lost: whether a failover lost the last transactions depends on the managed
 database's replication (OPS-02's settings); `verify-db` of [docs/cloud/backups.md](../cloud/backups.md) checks the tables.
@@ -80,6 +84,11 @@ The database dashboard. In Explore:
   the connection budget above.
 - **Connections near the limit**: end idle on-call sessions (`pg_terminate_backend` on their pids), lower
   `DATABASE_POOL_MAX`, or raise `max_connections` (a restart of the server).
+- **The server's memory is short, or it was restarted by its host for lack of memory**: the connections of the app
+  pool keep plans, up to 200 MB each ([the memory budget](../cloud/database.md#the-memory-of-a-connection)). Ending
+  those that are idle gives the memory back at once, and the pool opens new ones: `select pg_terminate_backend(pid)
+  from pg_stat_activity where usename = 'nexgile_app' and state = 'idle'`. A request that takes such a connection in
+  that moment may be answered 503. Then lower `DATABASE_POOL_MAX`, or give the server more memory.
 - **A failover that left instances broken**: restart them one at a time; the pools reconnect by themselves once the
   address answers.
 - **Data damaged**: stop and follow [docs/cloud/backups.md](../cloud/backups.md) ("Restore tools").

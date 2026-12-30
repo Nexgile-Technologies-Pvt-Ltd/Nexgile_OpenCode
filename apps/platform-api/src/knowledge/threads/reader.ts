@@ -12,6 +12,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
+import { eachAtOnce } from '../at-once.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
 import type { SourceConnection } from '../connectors/connection-reader.ts'
 import { ConnectorError, type CallOptions, type ListOptions, type SourceChange, type SourceFile, type SourceItem, type SourcePage, type SourceReader, type SyncedSource, type WentAway } from '../connectors/connector.ts'
@@ -38,7 +39,7 @@ export interface ThreadSource {
 export type ThreadGone = Extract<WentAway, 'deleted' | 'no_access'>
 
 /** The file's name: the title, without the point at the end of a sentence. */
-const nameOf = (title: string) => `${title.replace(/[\s.…]+$/u, '') || title}.md`
+const nameOf = (title: string) => `${title.replace(/(?<![\s.…])[\s.…]+$/u, '') || title}.md`
 const digest = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 40)
 
 export abstract class ThreadReader implements SourceReader {
@@ -60,16 +61,7 @@ export abstract class ThreadReader implements SourceReader {
     const at: Marker = marker === null ? { lookedAt: null } : JSON.parse(marker)
     const run = at.run ?? (await this.begin(at.lookedAt))
     const threads = await this.stored('to_read', (tx) => threadsToRead(tx, sourceId, { runId, after: at.run?.after ?? null, whole: run.whole, limit: THREADS_PER_PAGE }))
-    const items: SourceChange[] = new Array(threads.length)
-    let next = 0
-    await Promise.all(
-      Array.from({ length: Math.min(AT_ONCE, threads.length) }, async () => {
-        while (next < threads.length) {
-          const i = next++
-          items[i] = await this.item(threads[i]!, signal)
-        }
-      }),
-    )
+    const items = await eachAtOnce(threads, AT_ONCE, (thread) => this.item(thread, signal))
     const last = threads.at(-1)
     await this.stored('read', async (tx) => {
       await threadsRead(tx, sourceId, runId, threads)

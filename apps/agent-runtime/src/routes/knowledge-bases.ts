@@ -3,13 +3,13 @@
  * to do with one hears that it is not there. docs/agents/knowledge-bases.md is the page.
  */
 import { MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
-import { addressOfPart, type Asker, BASE_ID, type BaseRefusal, BaseRefused, type BaseView, EVERY_AGENT, type FoundInBase, type GivenDocument, giverOf, type HowItSearches, isFromThere, type Looked as LookedFor, mayMake, MOST_IN_A_CHANGE, whyNotRead } from '@nexgile/agent-runtime/knowledge-bases'
+import { addressOfPart, type Asker, BASE_ID, type BaseRefusal, BaseRefused, type BaseView, EVERY_AGENT, type FoundInBase, type GivenDocument, giverOf, type HowItSearches, isFromThere, type Looked as LookedFor, mayMake, MOST_IN_A_CHANGE, type VersionSeen, whyNotRead } from '@nexgile/agent-runtime/knowledge-bases'
 import { sourceIn } from '@nexgile/agent-runtime/knowledge-sources'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { baseCondition, changedSettings, fixedConditions } from '@nexgile/agent-runtime/search'
-import type { BaseDocumentRow, ChangeRow, FileRow, MadeBy, SearchSettings, VersionRow } from '@nexgile/agent-runtime/store'
+import { type BaseDocumentRow, type ChangeRow, type FileRow, isWebPage, type MadeBy, type SearchSettings, type SourceOfDocument } from '@nexgile/agent-runtime/store'
 import { valuesOf } from '@nexgile/agent-spec/documents'
-import { KIND_WORDS, typesOfWord } from '@nexgile/agent-spec/file-kinds'
+import { KIND_WORDS, typesOfWord, wordOfType } from '@nexgile/agent-spec/file-kinds'
 import { DocumentFieldsSchema, SEARCH_WAYS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
@@ -108,17 +108,21 @@ const Base = z.object({
   inUse: z.int(),
   /** The newest version. One that is newer than `inUse` waits for the owner. After a base with the same name was deleted, the numbers go on where they were. */
   latest: z.int(),
-  /** Of the version that answers. */
+  /** Of the version that answers. For whoever only searches in the base: those that they may read, and nothing says that there are others. */
   documents: z.int(),
   parts: z.int(),
-  /** Documents that are still being read. */
+  /** Where its documents come from: the kinds of its sources, such as `website` and `sharepoint`, and `uploads` when people or programs have brought some of them. */
+  from: z.array(z.string()),
+  /** Documents that are still being read. 0 for whoever only searches in the base. */
   waiting: z.int(),
-  /** Documents that nobody could read. */
+  /** Documents that nobody could read. 0 for whoever only searches in the base. */
   unreadable: z.int(),
   /** For whoever changes documents: with its last change, fewer of its known questions find their right part. Null: as many or more do, nobody has measured it, or the caller does not change documents. */
-  worse: z.object({ /** Of the measurement. */ number: z.int(), version: z.int(), lost: z.int(), won: z.int() }).nullable(),
+  worse: z.object({ /** Of the measurement. */ number: z.int(), version: z.int(), lost: z.int(), won: z.int(), /** The version is the same as before, and another model compares the meaning. */ isOfModel: z.boolean() }).nullable(),
   /** Its meaning is compared slowly: the database has no index yet for so many parts, and compares a question with each of them. Null: it is not slow. `percent`: so much is read for the index that is being built, and null when that is not counted. */
   slow: z.object({ since: Time, isBuilding: z.boolean(), percent: z.int().nullable() }).nullable(),
+  /** So many of its documents were read by an older version of the Runtime, which did not read every kind of file as well. `knowledge_bases.read_again` has them read again. Null: the caller does not change the base. */
+  readBefore: z.int().nullable(),
   /** What the caller may do with it. */
   may: May,
   /** The agents and workflows that search in it, for whoever looks after the base or sees the whole area. */
@@ -145,14 +149,21 @@ export const Searching = z.object({
   shared: z.int(),
 })
 const HowSearched = z.object({
+  /** The number of the newest version. 0: there is none yet. */
+  version: z.int(),
   /** Of the newest version, or of an empty base for its first one. */
   settings: Searching,
   /** The base is from before there were settings: what a read of a package leaves out means these. Whoever changes one of them keeps all of them. */
   isEarlier: z.boolean(),
   /** Of the version that answers, while a newer one waits for the owner. */
   answering: z.object({ version: z.int(), settings: Searching }).nullable(),
-  /** Another length of the parts is wanted, so all documents are read once more. Until that is done, everybody finds what they found before. */
-  rebuild: z.object({ settings: Searching, by: Maker, at: Time, documents: z.int(), read: z.int(), /** Read, and without their vectors yet. */ waiting: z.int() }).nullable(),
+  /**
+   * Documents are being read once more. `settings`: all of them, because another length of the parts is wanted. `read_again`: those that an older version
+   * of the Runtime had read, for the settings of now. Until that is done, everybody finds what they found before.
+   */
+  rebuild: z.object({ what: z.enum(['settings', 'read_again']), settings: Searching, by: Maker, at: Time, documents: z.int(), read: z.int(), /** Read, and without their vectors yet. */ waiting: z.int() }).nullable(),
+  /** So many documents were read by an older version of the Runtime, which did not read every kind of file as well: they can be read again. Null: the caller does not change the base. */
+  readBefore: z.int().nullable(),
   /** What the drafted answers of this day cost. */
   drafts: z.object({ day: Day, usd: z.string(), drafts: z.int() }),
   /** Whether the area has a model for the meaning, for the second sort, and for the drafts. Without one, the setting changes nothing. */
@@ -187,14 +198,15 @@ const Found = z.object({
 const NamedDocument = z.object({ name: z.string(), title: z.string(), what: z.enum(['added', 'changed', 'removed']) })
 const Version = z.object({
   number: z.int(),
-  /** `change`: documents came, changed or went. `back`: those of `backTo` once more. `refused`: what answered before, after the owner had refused what waited. `settings`: the same documents, searched in another way. */
-  what: z.enum(['change', 'back', 'refused', 'settings']),
+  /** `change`: documents came, changed or went. `back`: those of `backTo` once more. `refused`: what answered before, after the owner had refused what waited. `settings`: the same documents, searched in another way. `read_again`: `changed` of them had been read by an older version of the Runtime, and have better parts now. */
+  what: z.enum(['change', 'back', 'refused', 'settings', 'read_again']),
   backTo: z.int().nullable(),
-  added: z.int(),
-  changed: z.int(),
-  removed: z.int(),
-  documents: z.int(),
-  parts: z.int(),
+  /** So many documents came, changed or went, and so many are there. Null: the caller only searches in the base. */
+  added: z.int().nullable(),
+  changed: z.int().nullable(),
+  removed: z.int().nullable(),
+  documents: z.int().nullable(),
+  parts: z.int().nullable(),
   /** A few of the documents that are different. Empty for whoever does not change documents. */
   named: z.array(NamedDocument),
   by: Maker,
@@ -234,11 +246,13 @@ const Document = z.object({
   /** When it was changed where it comes from. */
   changedOn: z.string().nullable(),
   /** The website or the place in a document system that keeps it up to date: nobody can write another text for it here. Null: people and programs bring it. */
-  source: z.object({ id: z.string(), title: z.string() }).nullable(),
+  source: z.object({ id: z.string(), title: z.string(), /** `website`, or the document system: `sharepoint`. */ kind: z.string(), /** Of a document system: the names of its folders there. */ folder: z.string().nullable() }).nullable(),
   /** The version in which this text came. */
   version: z.int(),
   /** Of its file, as somebody gave it. */
   type: z.string(),
+  /** What a person calls that. A page that a source has brought is `web`, though only its text is kept. */
+  kind: z.enum(KIND_WORDS),
   bytes: z.int(),
   parts: z.int(),
   words: z.int(),
@@ -294,7 +308,8 @@ const person = (id: string): MadeBy => ({ kind: 'person', id })
 
 async function viewsOf({ runtime, area, caller }: Pick<Context, 'runtime' | 'area' | 'caller'>, all: readonly BaseView[]): Promise<Array<z.input<typeof Base>>> {
   const maker = await makersIn(runtime, area, all.map(({ madeBy }) => madeBy))
-  return all.map(({ madeBy, users, ...base }) => ({ ...base, madeBy: maker(madeBy), users: base.may.change || base.may.set || seesAllRuns(caller, area) ? users : [] }))
+  const hearsMore = (base: BaseView): boolean => base.may.change || base.may.set || seesAllRuns(caller, area)
+  return all.map((base) => ({ ...base, madeBy: maker(base.madeBy), users: hearsMore(base) ? base.users : [] }))
 }
 const viewOf = async (ctx: Context, base: BaseView) => (await viewsOf(ctx, [base]))[0]!
 
@@ -308,7 +323,7 @@ async function afterReading(ctx: Context & Pick<RouteContext, 'request'>, change
   return (await changesOf(ctx, [await asked(ctx.runtime.bases.whenRead(area, asker, base, change, seconds * 1000, ctx.request.signal))]))[0]!
 }
 
-async function versionsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly VersionRow[], inUse: number): Promise<Array<z.input<typeof Version>>> {
+async function versionsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly VersionSeen[], inUse: number): Promise<Array<z.input<typeof Version>>> {
   const maker = await makersIn(runtime, area, all.flatMap(({ madeBy, decidedBy }) => [madeBy, decidedBy === null ? null : person(decidedBy)]))
   return all.map(({ madeBy, madeAt, decidedBy, decidedAt, note: said, approvedUntil, refusedAt, ...version }) => ({
     ...version, by: maker(madeBy), at: madeAt,
@@ -316,17 +331,17 @@ async function versionsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, 
     decision: decidedBy === null ? null : { by: maker(person(decidedBy)), at: decidedAt!, note: said, until: approvedUntil },
   }))
 }
-/** The websites that have brought some of these documents, by their numbers. */
-const sourcesOf = ({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly BaseDocumentRow[]) => runtime.sourcesOfBases.titles(area, all.flatMap(({ about }) => about.source ?? []))
-const documentOf = ({ name, title, about, parts, words, readers }: BaseDocumentRow, seesReaders: boolean, sources: ReadonlyMap<string, string>): z.input<typeof Document> => ({
-  name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, bytes: about.bytes, parts, words, notes: about.notes, noticed: about.noticed, isInPart: about.isInPart, recognised: about.recognised ?? null, marks: about.page?.marks ?? [], source: about.source !== null && sources.has(about.source) ? { id: about.source, title: sources.get(about.source)! } : null, fields: about.fields, said: Object.keys(about.set), isReadAsThere: isFromThere(readers), ...(seesReaders && !isFromThere(readers) && { readers }),
+/** The sources that have brought some of these documents, by the names of the documents. */
+const sourcesOf = ({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly BaseDocumentRow[]) => runtime.sourcesOfBases.ofDocuments(area, all.flatMap(({ name, about: { source } }) => (source ? [{ name, source }] : [])))
+const documentOf = ({ name, title, about, parts, words, readers }: BaseDocumentRow, seesReaders: boolean, sources: ReadonlyMap<string, SourceOfDocument>): z.input<typeof Document> => ({
+  name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, kind: isWebPage({ name, about }) ? 'web' : wordOfType(about.type), bytes: about.bytes, parts, words, notes: about.notes, noticed: about.noticed, isInPart: about.isInPart, recognised: about.recognised ?? null, marks: about.page?.marks ?? [], source: sources.get(name) ?? null, fields: about.fields, said: Object.keys(about.set), isReadAsThere: isFromThere(readers), ...(seesReaders && !isFromThere(readers) && { readers }),
 })
 const foundOf = ({ document: { name, title, address, version, at: cameAt }, ...part }: FoundInBase): z.input<typeof Found> => ({ document: { name, title, address, version: Number(version), at: cameAt }, ...part })
 /** What is left out stays as it is, and so does what was sent without a value. */
 export const named = (changed: { [Name in keyof SearchSettings]?: SearchSettings[Name] | undefined }): Partial<SearchSettings> => Object.fromEntries(Object.entries(changed).filter(([, value]) => value !== undefined))
 async function howOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, { rebuild, ...how }: HowItSearches): Promise<z.input<typeof HowSearched>> {
   const maker = await makersIn(runtime, area, [rebuild?.madeBy ?? null])
-  return { ...how, rebuild: rebuild && { settings: rebuild.settings, by: maker(rebuild.madeBy), at: rebuild.madeAt, documents: rebuild.documents, read: rebuild.read, waiting: rebuild.waiting } }
+  return { ...how, rebuild: rebuild && { what: rebuild.what, settings: rebuild.settings, by: maker(rebuild.madeBy), at: rebuild.madeAt, documents: rebuild.documents, read: rebuild.read, waiting: rebuild.waiting } }
 }
 async function peopleAmong({ runtime, area }: Pick<Context, 'runtime' | 'area'>, readers: readonly string[]): Promise<Array<{ id: string; name: string | null }>> {
   const people = readers.flatMap((reader) => (reader.startsWith('person:') ? [reader.slice('person:'.length)] : []))
@@ -825,7 +840,11 @@ export const knowledgeBaseRoutes = [
     summary: 'How a knowledge base is searched: by words, by meaning or by both, how many parts an agent gets, the lowest score, and how its documents are cut. While a new index is being made, also how far that is.',
     params: BasePath,
     answer: HowSearched,
-    handle: async (ctx) => howOf(ctx, await asked(ctx.runtime.searching.get(...at(ctx)))),
+    handle: async (ctx) => {
+      // another copy of the Runtime may have changed the models of the area a moment ago
+      await ctx.runtime.areaSettings.look()
+      return howOf(ctx, await asked(ctx.runtime.searching.get(...at(ctx))))
+    },
   }),
   route({
     id: 'knowledge_bases.set_settings',
@@ -844,12 +863,23 @@ export const knowledgeBaseRoutes = [
     },
   }),
   route({
+    id: 'knowledge_bases.read_again',
+    method: 'POST',
+    path: `${ONE}/settings/rebuild`,
+    who,
+    feature,
+    summary: 'Has the documents read once more that an older version of the Runtime has read (`readBefore`). Until that is done, everybody finds what they found before; then those with other parts are a new version. Only for them the vectors are made again, which costs money with a model that is paid by use. Nothing happens when there is none. For the owner, the editors and an administrator.',
+    params: BasePath,
+    answer: HowSearched,
+    handle: async (ctx) => howOf(ctx, await asked(ctx.runtime.searching.readAgain(...at(ctx)))),
+  }),
+  route({
     id: 'knowledge_bases.stop_rebuild',
     method: 'DELETE',
     path: `${ONE}/settings/rebuild`,
     who,
     feature,
-    summary: 'Gives up the settings for which all documents are being read once more. It is searched as before. For the owner, the editors and an administrator.',
+    summary: 'Gives up the settings for which all documents are being read once more, or the reading again of those that an older version of the Runtime has read. It is searched as before. For the owner, the editors and an administrator.',
     params: BasePath,
     answer: HowSearched,
     handle: async (ctx) => howOf(ctx, await asked(ctx.runtime.searching.stopRebuild(...at(ctx)))),

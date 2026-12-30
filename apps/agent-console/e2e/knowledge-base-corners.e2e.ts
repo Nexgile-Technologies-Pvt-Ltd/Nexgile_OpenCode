@@ -6,12 +6,14 @@ import type { Page } from '@playwright/test'
 import { BASE_AREA as AREA, madeBase, rule } from './support/bases.ts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const dialog = (page: Page) => page.getByRole('dialog')
 const at = (bench: Bench, path = '', area = AREA): string => `${bench.address}/areas/${area}/knowledge-bases${path}`
 
 test('one change for two presses and an Enter, and the other tab shows it too', async ({ page, context, bench }) => {
+  test.slow()
   const id = await madeBase(bench, { changes: [[rule('late'), rule('lost'), rule('broken')]] })
   await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator'] })
   const other = await context.newPage()
@@ -33,7 +35,8 @@ test('one change for two presses and an Enter, and the other tab shows it too', 
   await expect(main(page).locator('[data-document]')).toHaveCount(2)
   expect(sent).toBe(1)
   await other.bringToFront()
-  await expect(main(other).locator('[data-document]')).toHaveCount(2, { timeout: 30_000 })
+  // a page asks again when it comes to the front, and in any case after half a minute: WebKit without a window does not say that it came
+  await expect(main(other).locator('[data-document]')).toHaveCount(2, { timeout: 45_000 })
   const { latest } = await (await context.request.get(`${bench.address}/api/v1/areas/${AREA}/knowledge-bases/${id}`)).json()
   expect(latest).toBe(2)
 
@@ -124,7 +127,7 @@ for (const [name, path] of Object.entries(PAGES)) {
       }))
       expect({ width, small }).toEqual({ width, small: [] })
       expect(await page.evaluate(() => document.getAnimations().filter(({ playState }) => playState === 'running').length)).toBe(0)
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+      await fits(page)
     }
     await context.close()
   })
@@ -184,7 +187,7 @@ test('a base whose index is missing or being built says since when it is slow an
   await page.reload()
   await expect(notice).toContainText('The database is building the index that it needs. So far, 0 % is read. Until it is there, each question is compared with all parts.')
   await page.setViewportSize({ width: 390, height: 844 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  await fits(page)
   slow = { ...slow, percent: null }
   await page.reload()
   await expect(notice).toHaveAttribute('data-slow', 'building')

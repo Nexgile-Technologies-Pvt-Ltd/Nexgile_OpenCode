@@ -4,8 +4,10 @@ import { expectAccessible } from './support/axe.ts'
 import { BASE_AREA, madeBase } from './support/bases.ts'
 import { expect, test } from './support/bench.ts'
 import { allWait, answer, around, ask, button, dialog, FACT_AREA, fact, factsOf, main, PLANT, PLANT_FACTS, QUESTION } from './support/facts.ts'
+import { fits } from './support/fits.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
+import { walkTo } from './support/walk.ts'
 
-const fits = async (page: Page): Promise<void> => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 test('who sees what: whoever only searches asks and changes nothing, another role finds no fact of a document that it may not read, and an area without the part has no such page', async ({ context, page, bench, browser }) => {
   const secret = { key: 'secret', title: 'For the board', text: '# For the board\n\nOrder 4799 waits for unit U-7.', readers: ['role:board'] }
@@ -191,11 +193,10 @@ test('the same page in two tabs, a second press, a new load in the middle, and a
 
   await page.goto(`${at}/facts/kinds`)
   await main(page).getByLabel('Name', { exact: true }).first().fill('Something else')
-  const saving = /\/facts\/kinds$/
-  await page.route(saving, (route) => (route.request().method() === 'GET' ? route.fallback() : route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } })))
+  const signIn = await signInEnds(page)
   await button(page, 'Save').click()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
-  await page.unroute(saving)
+  await signIn()
   await page.keyboard.press('Escape')
   await expect(main(page).getByLabel('Name', { exact: true }).first()).toHaveValue('Something else')
   await button(page, 'Save').click()
@@ -309,14 +310,7 @@ for (const [name, { path, open }] of Object.entries(LOOKS)) {
 
 test('with the keyboard alone: a question, its document and back, a fact that is not true, and a group approved', async ({ page, context, bench }) => {
   const { at, get, id } = await factsOf(bench, context, page, { facts: PLANT_FACTS })
-  const onto = async (field: Locator): Promise<void> => {
-    await expect(field).toBeVisible()
-    for (let i = 0; i < 80; i++) {
-      if (await field.evaluate((one) => one === document.activeElement)) return
-      await page.keyboard.press('Tab')
-    }
-    throw new Error('The keyboard does not come there.')
-  }
+  const onto = (field: Locator) => walkTo(page, field)
   await onto(main(page).getByLabel('Question to the facts'))
   await page.keyboard.type(QUESTION)
   await page.keyboard.press('Enter')

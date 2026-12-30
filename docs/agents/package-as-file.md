@@ -31,7 +31,7 @@ line and makes nothing. Whoever gets a file can read all of it, and nobody can t
 
 | You want | Do this |
 | --- | --- |
-| A new project | **New project**, then **From a file** |
+| A new project | **New project**, then **A file** under **Begin with** |
 | A new version of a project that is there | Open the project, then its menu or the bar below the picture, then **Take in a file** |
 
 Choose the file or drop it on the window. It is read in your browser first, and nothing is stored before you press the last button. You see:

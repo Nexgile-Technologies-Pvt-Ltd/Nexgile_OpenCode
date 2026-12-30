@@ -26,6 +26,7 @@ import { useTranslation } from 'react-i18next'
 import type { Automation, RecommendedAutomation } from '@nexgile/platform-client'
 import { CalendarClock, ChevronDown, FileText, GitBranch, Info, MessageSquare, Plus, Sparkles, SquareCheck, Workflow, type LucideIcon } from 'lucide-react'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { WithoutPrice } from '../agent/without-price'
 import { ShellLink } from '../components/parts'
 import { SPECS_PANEL, SPECS_SECTION } from '../components/specs-styles'
 import { automationPath, automationRunPath, knowledgePath } from '../paths'
@@ -71,6 +72,8 @@ export type AddProblem = SpecsProblem & { automationId?: string; repository?: bo
 export interface RecommendedSectionProps {
   orgSlug: string
   projectKey: string
+  /** Nobody entered a price for the model that the project's agent works with. */
+  isUnpriced?: boolean
   state: RecommendedListState
   /** LRN-1: whether the caller may add an entry that is for Owners and Admins of the project alone. */
   canSetRisky: boolean
@@ -143,9 +146,9 @@ function FirstRunConfirm({ entry, p, repositoryId }: { entry: RecommendedAutomat
         </p>
       )}
       <p className="text-label-sm" data-recommended-first-run-cost="">
-        {t('specs.automations.recommended.firstRun.cost', { estimate: usdWords(plan.estimatedCostUsd), max: usdWords(plan.maxCostUsd) })}
+        {p.isUnpriced ? <WithoutPrice of="cost" /> : t('specs.automations.recommended.firstRun.cost', { estimate: usdWords(plan.estimatedCostUsd), max: usdWords(plan.maxCostUsd) })}
       </p>
-      <MonthlyCostLine runs={plan.monthlyRuns} costUsd={plan.monthlyCostUsd} />
+      {!p.isUnpriced && <MonthlyCostLine runs={plan.monthlyRuns} costUsd={plan.monthlyCostUsd} />}
       <div className="flex flex-wrap items-center gap-2">
         <PrimaryButton disabled={busy} onClick={() => p.onAdd(entry.id, repositoryId, true)} data-recommended-first-run-confirm="">
           {p.adding === entry.id ? t('specs.automations.recommended.adding') : t('specs.automations.recommended.firstRun.confirm')}

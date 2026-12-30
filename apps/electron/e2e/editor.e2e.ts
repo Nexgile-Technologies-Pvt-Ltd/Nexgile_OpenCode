@@ -222,6 +222,19 @@ test('unsaved edits survive a change on disk, a dirty tab asks before closing, b
   await expect.poll(() => editorText(window)).not.toContain('and more')
   await expect(workbench.getByTestId('tab-dirty')).toBeHidden()
 
+  // A save, and typing on at once: the save is the editor's own, so no change on disk is reported
+  await workbench.locator('.view-line').first().click()
+  await window.keyboard.press(`${MOD}+End`)
+  await window.keyboard.type('// saved')
+  await window.keyboard.press(`${MOD}+s`)
+  await expect.poll(() => readFileSync(filePath, 'utf-8')).toContain('// saved')
+  await window.keyboard.type(' and typed on')
+  await window.waitForTimeout(1_000)
+  await expect(workbench.getByText('This file changed on disk while you had unsaved edits.')).toBeHidden()
+  await expect.poll(() => editorText(window)).toContain('// saved and typed on')
+  await window.keyboard.press(`${MOD}+s`)
+  await expect(workbench.getByTestId('tab-dirty')).toBeHidden()
+
   // Closing a tab with unsaved edits asks first; cancelling keeps it, confirming closes without saving
   await workbench.locator('.view-line').first().click()
   await window.keyboard.press(`${MOD}+End`)

@@ -212,15 +212,22 @@ describe('roles and the last owner', () => {
   })
 
   test('two owners demoting each other at the same moment end with exactly one owner: one 200, one 409 last_owner', async () => {
-    for (let round = 0; round < 5; round++) {
+    // on a busy machine the second request can begin after the first is through: then its person is no Owner any more, and is told so.
+    // That says nothing about two at once, so the rounds go on until five of them were
+    let atOnce = 0
+    for (let round = 0; atOnce < 5; round++) {
+      expect({ round, atOnce, isEnough: round < 40 }).toEqual({ round, atOnce, isEnough: true })
       const { owner, org: o, people } = await org(['owner'])
       const [other] = people as [Person]
       const [x, y] = await Promise.all([
         w.call(owner, 'PATCH', `/api/v1/orgs/${o.id}/members/${other.userId}`, { role: 'admin' }),
         w.call(other, 'PATCH', `/api/v1/orgs/${o.id}/members/${owner.userId}`, { role: 'admin' }),
       ])
-      expect([x.status, y.status].sort()).toEqual([200, 409])
-      expect((x.status === 409 ? x : y).body.error.details.reason).toBe('last_owner')
+      const refused = x.status === 200 ? y : x
+      expect([x.status, y.status].filter((s) => s === 200)).toHaveLength(1)
+      const said = { status: refused.status, reason: refused.body.error.details?.reason }
+      if (said.status === 409) atOnce++
+      expect(said).toEqual(said.status === 409 ? { status: 409, reason: 'last_owner' } : { status: 403, reason: said.reason })
       const owners = await w.t.admin`select user_id from memberships where org_id = ${o.id} and role = 'owner'`
       expect(owners).toHaveLength(1)
     }

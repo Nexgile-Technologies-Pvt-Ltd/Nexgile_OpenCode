@@ -20,6 +20,7 @@ import { createHash } from 'node:crypto'
 import type { Validator } from '@earendil-works/pi-schema'
 import { fitData } from '@nexgile/agent-spec/schema'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
+import { figuresNotIn, textsIn } from '@nexgile/agent-spec/claims'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UsedTool } from '../contracts/index.ts'
 import { CALCULATE, CALCULATED, type FolderFile } from '../calculations/index.ts'
 import { type Decided, repeats } from '../knowledge/compare.ts'
@@ -56,7 +57,7 @@ import { askAboutSentences, isEnoughOf, type LookedAt, lookAtSentences, recordSe
 import { placesOf, signedAgain, signOf, Sources } from './sources.ts'
 import { PROGRAM_WORDS, programInput, readInput, readSkill, runSkillProgram, type StepSkill } from './skills.ts'
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
-import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
+import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import { filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
 import type { AsksForPictures, PictureModel } from '../pictures/index.ts'
@@ -65,6 +66,8 @@ import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServ
 
 /** How often the model may repair an answer that does not fit the output schema. */
 const MOST_REPAIRS = 2
+/** So many made-up figures are named to the agent. */
+const MOST_FIGURES = 5
 /** After so many answers of another shape, the small model has had its chance. */
 const MOST_OF_SMALL = 2
 /** So long the step waits to hear how hard its request is. */
@@ -94,6 +97,22 @@ const titleOf = (skill: unknown, file: unknown): string => (typeof file === 'str
 const ANSWER_NOW = 'Give your final answer now, with what you know. Where that is not enough, the answer says so.'
 const NO_CALLS_LEFT = `This call was not started: all tool calls that this step may make are used. ${ANSWER_NOW}`
 const LAST_ANSWER = `This is your last answer in this step, and no tool can be called any more. ${ANSWER_NOW}`
+
+/** Without it some models run the same program or read the same again and again, until a limit of the step ends that. */
+const SAID_BEFORE = '\nThis is what you got before, word for word, so asking once more brings nothing new. When it is what you need, give your final answer now, in the form in which it is asked for.'
+
+/** So often one step does the same action with the same input. Some models never stop by themselves, and wrote one note twenty times. */
+const MOST_ACTS = 3
+/** So often it asks for the same and gets the same, while nothing new comes in between. */
+const MOST_READS = 5
+/** So often the model may ask for either once more, before the step ends. */
+const MOST_AGAIN = 3
+const notAgain = (what: string): string => `This call was not started: ${what} in this step. When you have what you need, give your final answer now, in the form in which it is asked for.`
+const ACTED_OFTEN = notAgain(`you have done exactly this ${MOST_ACTS} times`), READ_OFTEN = notAgain(`you have asked for exactly this ${MOST_READS} times and got the same each time`)
+const NOT_WITH_IT = 'This call was not started, because another call of the same answer was not. When you still need it, ask for it alone.'
+const DONE_BEFORE = '\nYou have done exactly this before in this step, so it is done more than once now. Do it again only when it has to be done another time. When all is done, give your final answer now, in the form in which it is asked for.'
+
+const sameKey = (name: string, input: unknown): string => createHash('sha256').update(JSON.stringify([name, input])).digest('hex')
 
 /** A tool as the model sees it, and what a call of it does. */
 interface Offered {
@@ -187,6 +206,14 @@ class AgentStep {
   private readonly things: ReadThing[] = []
   /** Its own answer needs sources, that of a helper does, or the agent that asks it needs to know. */
   private readonly collects: boolean
+  /** It has a tool that answers questions out of tables, so its figures come from there. */
+  private readonly asksTables: boolean
+  /** The tables have answered a question of this step. */
+  private hasAskedTables = false
+  /** What its tools have said to it, for an agent that asks tables. Its own words are not here. */
+  private readonly toldByTools: string[] = []
+  /** What it was told before its first word, with what it has answered before in the conversation. */
+  private toldFirst: readonly string[] = []
   /** Its own words, which it has put into its memory or into a file: they are no source when it reads them again. */
   private readonly ownWords = new Set<string>()
   private readonly ownFiles = new Set<string>()
@@ -238,6 +265,12 @@ class AgentStep {
   private readonly helpersDid: string[] = []
   /** Every call of a tool with what it gave, as digests, and how often each came again since the last one that was new. */
   private readonly known = new Set<string>()
+  /** By an action and its input: how often this step has done it. */
+  private readonly acted = new Map<string, number>()
+  /** By a read, a program or a refused action and its input: how often it gave the same, since something new came last. */
+  private readonly gaveSame = new Map<string, number>()
+  /** How often the model has asked for the same again after it was told. */
+  private askedAgain = 0
   private readonly again = new Map<string, number>()
 
   /** How often in a row a query of a tool could not be asked. */
@@ -268,6 +301,7 @@ class AgentStep {
     this.places = request.places ?? (team ? new Places(team.atOnce) : null)
     this.output = compileSchema(agent.outputSchema)
     this.collects = agent.sources !== undefined || request.tellsThings === true || team?.helpers.some(({ needsSources }) => needsSources) === true
+    this.asksTables = agent.tools.some(({ asks }) => asks !== undefined)
     this.sources = chat ? new Sources(chat.sources) : null
     this.decision =
       !chat && agent.output && agent.tools.some(({ documents }) => documents?.use === 'decide')
@@ -302,8 +336,8 @@ class AgentStep {
     const seen = pictures.length > 0 && { pictures }
     const { folder = null } = parts
     if (!chat) return [{ role: 'user', text: buildFirstMessage({ ...parts, documents: [...parts.documents, ...files] }), ...seen }]
-    const before = chat.history.map((one): ModelMessage => (one.by === 'person' ? { role: 'user', text: chatMessage(one.text, { sentAt: one.sentAt, timeZone }) } : { role: 'assistant', text: one.text, toolCalls: [], vendor: null }))
-    const messages: ModelMessage[] = [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, files, folder }), ...seen }]
+    const before = chat.history.map((one): ModelMessage => (one.by === 'person' ? { role: 'user', text: chatMessage(one.text, { sentAt: one.sentAt, timeZone, from: one.from }) } : { role: 'assistant', text: one.text, toolCalls: [], vendor: null }))
+    const messages: ModelMessage[] = [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, from: chat.from, files, folder }), ...seen }]
     // the first message is always one of the person
     if (older !== '') messages[0] = { ...(messages[0] as Extract<ModelMessage, { role: 'user' }>), text: `${older}\n\n${messages[0]!.text}` }
     return messages
@@ -320,6 +354,7 @@ class AgentStep {
       this.collect(serverPrompts, files.texts, older)
       this.system = buildInstructions(parts)
       this.messages.push(...this.first(parts, files, older))
+      if (this.asksTables) this.toldFirst = [this.system, ...this.messages.map(({ text }) => text)]
       await this.findLevel()
       await this.work()
     }
@@ -347,8 +382,8 @@ class AgentStep {
     if (chat) {
       const when = new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' })
       const [first, last] = [chat.history.length, chat.sentAt]
-      for (const [at, one] of [...chat.history, { by: 'person' as const, text: chat.text, sentAt: last }].entries()) {
-        if (one.by === 'person') this.things.push(ofPerson(`${one.text}\n\n[Sent on ${when.format(new Date(one.sentAt))}]`, at === first ? '' : 'an earlier message'))
+      for (const [at, one] of [...chat.history, { by: 'person' as const, text: chat.text, sentAt: last, ...(chat.from && { from: chat.from }) }].entries()) {
+        if (one.by === 'person') this.things.push(ofPerson(`${one.text}${one.from ? `\n\n[Written by ${Object.values(one.from).join(', ')}]` : ''}\n\n[Sent on ${when.format(new Date(one.sentAt))}]`, at === first ? '' : 'an earlier message'))
       }
       if (older !== '') this.things.push({ kind: 'earlier', title: 'What was said before in this conversation, in short', tool: null, receipt: null, parts: partsOf(older) })
       for (const { passages, sources } of chat.shown ?? [])
@@ -362,6 +397,8 @@ class AgentStep {
   /** What a tool has said is a source. What a helper answers was written by a model: what that one has read counts in its place. */
   private heard(name: string, outcome: Extract<ToolOutcome, { kind: 'told' }>, input: unknown): void {
     const tool = this.tools.get(name)
+    if (this.asksTables) this.toldByTools.push(outcome.text)
+    if (tool?.asks && !outcome.isError) this.hasAskedTables = true
     if (!this.collects || !tool || tool.helper) return
     const given = (input ?? {}) as JsonObject
     const { text, documents, receipt } = outcome
@@ -607,6 +644,7 @@ class AgentStep {
     }
     const hit = limitForToolCalls(this.use, agent.limits, toolCalls.length)
     if (hit) return hit.code === 'too_many_calls' && this.mayAnswerNow() ? this.answerNow(toolCalls) : this.end(hit)
+    if (toolCalls.some((call) => this.whyNotAgain(call))) return this.notAgain(toolCalls)
     this.use.toolCalls += toolCalls.length
     if (toolCalls.length > 0) this.said = withPart(this.said, message.text)
     return { answer, ended }
@@ -622,7 +660,7 @@ class AgentStep {
     const { models } = this.services
     const { agent, key, scope } = this.request
     const about = { ...this.whoAsks, releaseDigest: scope.releaseDigest }
-    const levels = await models.levelsFor?.({ ...about, agentId: agent.id })
+    const levels = models.levelsFor && (await readOrStep(this.services.ctx, `${key}/levels`, () => models.levelsFor!({ ...about, agentId: agent.id })))
     if (!levels) return
     const rule = ruleFor(this.request)
     let text: string | null = null
@@ -666,6 +704,22 @@ class AgentStep {
   private answerNow(toolCalls: Answer['toolCalls']): Promise<{ answer: Answer; ended: AnswerEnd } | null> {
     this.hasHeardTheEnd = true
     for (const { callId, name } of toolCalls) this.messages.push({ role: 'tool', callId, name, text: NO_CALLS_LEFT, isError: true })
+    return this.nextAnswer()
+  }
+
+  private whyNotAgain({ name, input }: Answer['toolCalls'][number]): string | null {
+    const key = sameKey(name, input)
+    return (this.acted.get(key) ?? 0) >= MOST_ACTS ? ACTED_OFTEN : (this.gaveSame.get(key) ?? 0) >= MOST_READS ? READ_OFTEN : null
+  }
+
+  /** None of these calls starts, because one of them came often enough. */
+  private notAgain(toolCalls: Answer['toolCalls']): Promise<{ answer: Answer; ended: AnswerEnd } | null> | null {
+    if (++this.askedAgain > MOST_AGAIN) {
+      const often = toolCalls.find((call) => this.whyNotAgain(call))!
+      this.ending = { kind: 'failed', code: 'in_circles', message: `The agent went in circles. It called "${often.name}" with the same input again and again, also ${this.askedAgain} times after it was told that nothing new comes. These calls were not started.`, attemptId: null }
+      return null
+    }
+    for (const call of toolCalls) this.messages.push({ role: 'tool', callId: call.callId, name: call.name, text: this.whyNotAgain(call) ?? NOT_WITH_IT, isError: true })
     return this.nextAnswer()
   }
 
@@ -742,7 +796,7 @@ class AgentStep {
         return checked
       },
       ask: async (callKey, note) => {
-        const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agentId: agent.id, note, until, ...(reader && { onWait: (_kind, id, state) => reader.tell({ type: 'question', key: callKey, id, state }) }) })
+        const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agent: agent.title ?? agent.id, step: this.request.stepTitle, note, until, ...(reader && { onWait: (_kind, id, state) => reader.tell({ type: 'question', key: callKey, id, state }) }) })
         if (isAllowed) this.allowed.push(...kindsWith(note, 'ask'))
         return isAllowed
       },
@@ -832,6 +886,8 @@ class AgentStep {
       instructions: this.system,
       messages: [...this.messages],
       tools: [...this.tools.values()].map(({ name, description, input }) => ({ name, description, input })),
+      // some models search on when they only read that they cannot
+      ...(this.hasHeardTheEnd && { mayCall: false as const }),
       maxOutputTokens: agent.maxOutputTokens,
       ...(agent.temperature !== undefined && { temperature: agent.temperature }),
       ...(agent.topP !== undefined && { topP: agent.topP }),
@@ -896,7 +952,7 @@ class AgentStep {
       input,
       title: rule.title,
       gives: 'rule',
-      call: (key, given) => this.told(key, { kind: 'rule', id: rule.id }, rule.title, (onWait) => askRule({ ctx, questions, record, rules, scope, actor: this.actor, time, until, step, key, rule, input: given, sameQuestions: this.sameQuestions, ...(onWait && { onWait }) })),
+      call: (key, given) => this.told(key, { kind: 'rule', id: rule.id }, rule.title, (onWait) => askRule({ ctx, questions, record, rules, scope, actor: this.actor, time, person: this.request.person ?? null, until, step, key, rule, input: given, sameQuestions: this.sameQuestions, ...(onWait && { onWait }) })),
     }
   }
 
@@ -1264,16 +1320,23 @@ class AgentStep {
     const outcome = this.outcomes.get(toolCallId)
     if (outcome?.kind === 'unknown') return
     const said = outcome?.text ?? textOf(event.message)
-    const text = outcome && !outcome.isError ? `${said}${this.intoFolder(toolName, outcome)}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}` : said
+    const tool = this.tools.get(toolName)
+    const asked = this.asked.get(toolCallId) ?? null
+    // without its sign, which is another one when the same answer comes again. Another program that prints the same is nothing new either
+    const isKnown = this.lookForCircles(toolName, outcome?.onlyPrints ? null : asked, said)
+    // an action that did nothing is like a read: the same refusal comes again, and a person is asked again
+    const didNothing = outcome !== undefined && (tool?.ref?.kind === 'read' || tool?.calculates || (tool?.ref?.kind === 'action' && outcome.isError))
+    if (didNothing) this.gaveSame.set(sameKey(toolName, asked), (isKnown ? (this.gaveSame.get(sameKey(toolName, asked)) ?? 0) : 0) + 1)
+    let before = ''
+    if (didNothing) before = isKnown ? SAID_BEFORE : ''
+    else if (tool?.ref?.kind === 'action' && outcome && this.countAct(toolName, asked) > 1) before = DONE_BEFORE
+    const text = outcome && !outcome.isError ? `${said}${this.intoFolder(toolName, outcome)}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}${before}` : `${said}${before}`
     this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text, isError: event.message.isError })
-    // the same answer has another sign when it comes again
-    this.lookForCircles(toolName, this.asked.get(toolCallId) ?? null, said)
     if (outcome?.notForCase !== undefined) this.decision?.notForCase(outcome.notForCase)
     if (outcome && !outcome.isError) this.tellDecision(toolName, outcome)
     if (outcome) this.heard(toolName, outcome, this.asked.get(toolCallId))
     if (!outcome?.receipt) return
-    const used = this.tools.get(toolName)
-    if (used?.ref?.kind === 'read' || used?.calculates) this.seen.add(outcome.receipt)
+    if (tool?.ref?.kind === 'read' || tool?.calculates) this.seen.add(outcome.receipt)
     else this.receipts.push(outcome.receipt)
   }
 
@@ -1317,18 +1380,26 @@ class AgentStep {
     else if (!tool.documents && (tool.ref !== null || tool.helper || tool.opensFiles || this.request.agent.rules.some((rule) => rule.name === name))) this.decision.heard(text)
   }
 
-  /** The agent and a helper that go around in circles: only what is new brings the work on. */
-  private lookForCircles(name: string, input: unknown, text: string): void {
+  /** Whether the tool has said the same before. The agent and a helper that go around in circles come to an end here: only what is new brings the work on. */
+  private lookForCircles(name: string, input: unknown, text: string): boolean {
     const digest = createHash('sha256').update(JSON.stringify([name, input, text])).digest('hex')
     if (!this.known.has(digest)) {
       this.known.add(digest)
       this.again.clear()
-      return
+      this.gaveSame.clear()
+      return false
     }
     const times = (this.again.get(digest) ?? 1) + 1
     this.again.set(digest, times)
-    if (!this.tools.get(name)?.helper || times < MOST_CIRCLES || this.ending) return
-    this.ending = { kind: 'failed', code: 'in_circles', message: `The agent asked its helper "${name}" the same ${MOST_CIRCLES} times and got the same answer, and nothing new came in between.`, attemptId: null }
+    if (this.tools.get(name)?.helper && times >= MOST_CIRCLES && !this.ending) this.ending = { kind: 'failed', code: 'in_circles', message: `The agent asked its helper "${name}" the same ${MOST_CIRCLES} times and got the same answer, and nothing new came in between.`, attemptId: null }
+    return true
+  }
+
+  /** An action that is done now: how often this step has done it with this input. */
+  private countAct(name: string, input: unknown): number {
+    const key = sameKey(name, input), times = (this.acted.get(key) ?? 0) + 1
+    this.acted.set(key, times)
+    return times
   }
 
   /**
@@ -1385,6 +1456,8 @@ class AgentStep {
     const reading = readAnswer(words, this.output, this.request.agent.output)
     const wrong = reading.ok && !cut ? (this.request.accepts?.(reading.value) ?? null) : null
     if (wrong !== null) return this.askAgain(wrong, 'answer_invalid', wrong)
+    const madeUp = reading.ok && !cut ? this.madeUpIn(textsIn(reading.value, this.request.agent.output).map(({ text }) => text)) : null
+    if (madeUp !== null) return this.askAgain(madeUp, 'answer_invalid', madeUp)
     if (reading.ok && !cut) {
       const settled = (await this.decision?.settle(reading.value)) ?? { kind: 'decided' }
       if (settled.kind === 'decided') {
@@ -1407,6 +1480,12 @@ class AgentStep {
     const answer: ChatAnswer = words.trim() === '' ? { text: '', sources: [] } : sources.read(withPart(this.said, words))
     if (cut) return this.askAgain(`The answer was cut off at ${this.request.agent.maxOutputTokens} tokens. Write the whole answer again, and shorter.`, 'answer_cut', 'The answer was too long.')
     if (answer.text === '') return this.askAgain('The answer was empty. Answer the person in words.', 'answer_invalid', 'The answer was empty.')
+    const madeUp = this.madeUpIn([answer.text])
+    if (madeUp !== null) {
+      // it writes the whole answer again
+      this.said = ''
+      return this.askAgain(madeUp, 'answer_invalid', madeUp)
+    }
     const checked = await this.checkAnswer(answer.text)
     if (checked.why === null) await this.settle(checked.output, { ...answer, text: checked.output as string })
     else this.askAgain(`${checked.why} ${WITHOUT_IT}`, 'content_refused', checked.why)
@@ -1415,7 +1494,19 @@ class AgentStep {
   /** Whether what it writes can still change before anybody may read it. */
   private get holdsBack(): boolean {
     const { sources } = this.request.agent
-    return sources !== undefined && sources.below !== 'say_so'
+    return (sources !== undefined && sources.below !== 'say_so') || (this.asksTables && !this.hasAskedTables)
+  }
+
+  /**
+   * Null: nothing is wrong. An agent that can ask tables has answered without asking one, and names a figure that nobody has told it. Models do that now and
+   * then with a second question, such as "And yesterday?". Once the tables have answered, what it works out from their lines is not looked at here.
+   */
+  private madeUpIn(texts: readonly string[]): string | null {
+    if (!this.asksTables || this.hasAskedTables) return null
+    const figures = texts.flatMap((text) => figuresNotIn(text, [...this.toldFirst, ...this.toldByTools]))
+    if (figures.length === 0) return null
+    const tools = [...this.tools.values()].filter(({ asks }) => asks !== undefined).map(({ name }) => name)
+    return `Nothing that you have read says ${figures.slice(0, MOST_FIGURES).join(' or ')}, and you have asked no table for this answer. Ask with ${tools.join(' or ')} first, for the rows and the days that are meant now, and take each figure from what comes back. When the tables do not hold it, say so without a figure.`
   }
 
   /**
@@ -1481,7 +1572,7 @@ class AgentStep {
     const all = takeOut(output, schema, looked, withoutSource(looked))
     const mayGoWithout = saysAsMuch(looked.output.texts, all.output, schema) && (chat !== undefined || readAnswer(JSON.stringify(all.output), this.output, agent.output).ok)
     const key = `${step}/sentences-${looked.answer}`
-    const { said, out, person } = await askAboutSentences({ ...of, questions: this.services.questions, agentId: agent.id, until, ...(reader && { onWait: (_kind, id, state) => reader.tell({ type: 'question', key, id, state }) }) }, looked, mayGoWithout ? all.output : null)
+    const { said, out, person } = await askAboutSentences({ ...of, questions: this.services.questions, agent: agent.title ?? agent.id, until, ...(reader && { onWait: (_kind, id, state) => reader.tell({ type: 'question', key, id, state }) }) }, looked, mayGoWithout ? all.output : null)
     if (said === 'go') {
       await recordSentences(of, looked, 'let_go', person)
       return this.goOn(output, looked, 'let_go', chat)
@@ -1554,7 +1645,7 @@ class AgentStep {
   private async checkAnswer(output: Json, name = `answer-${++this.answers}`): Promise<CheckedAnswer> {
     const { key, scope } = this.request
     const isForPerson = this.sources !== null
-    if (!isForPerson && !(await looksAtAnswers(this.services, scope, this.about))) return { output, why: null }
+    if (!isForPerson && !(await looksAtAnswers(this.services, scope, `${key}/${name}`, this.about))) return { output, why: null }
     return checkAnswer(this.services, { scope, name: `${key}/${name}`, actor: this.actor, output, isForPerson, about: this.about, ...this.forModels })
   }
 

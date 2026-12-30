@@ -1,6 +1,6 @@
 /** How a step fails: with a code for a program and a sentence for a person, also after the engine has kept it as text. */
 import type { ExprCode } from '@nexgile/agent-spec/expr'
-import { type Problem, StepFailed } from '../contracts/index.ts'
+import { type Problem, type StandsFor, StepFailed } from '../contracts/index.ts'
 
 /**
  * The work of a step has failed, and the message says why. It holds no secret and no value of the run. `again`: another attempt may go
@@ -18,10 +18,22 @@ export class StepProblem extends Error {
   }
 }
 
-/** The release cannot be run as it is. Its check finds that before it is installed; the Runtime does not rely on it. */
+/**
+ * The release cannot be run as it is. Its check finds that before it is installed; the Runtime does not rely on it. `mends`: what brings a run
+ * on that began with it. Another `version` of the Runtime can read it, or somebody installs the files of the `release` again. Null: nothing does.
+ */
 export class CannotRun extends Error {
   override readonly name = 'CannotRun'
+  constructor(
+    message: string,
+    readonly mends: StandsFor | null = 'version',
+  ) {
+    super(message)
+  }
 }
+
+/** The release is whole, and this version of the Runtime cannot read it: somebody went back to an older one, or both work side by side. */
+export class OnlyAnotherVersion extends CannotRun {}
 
 /** Where a value does not fit its schema, as the end of a sentence. */
 export const placeOf = ({ path, message }: { path: ReadonlyArray<string | number>; message: string }): string => `${path.length === 0 ? '' : `, at "${path.join('.')}"`}. ${message}`

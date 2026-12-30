@@ -26,9 +26,10 @@
  * item (`specs.project.view` on it); Unshare is the sharer's or `specs.project.manage`'s (403 otherwise). Share and
  * Unshare 60 an hour per person; Share is behind `specs.agent_chat_sharing`.
  */
-import { SPEC_MARKDOWN_CONTENT_TYPE, type MODEL_WORDS_ROUTES, type SPECS_AGENT_CHAT_ROUTES } from '@nexgile/platform-client'
+import { SPEC_MARKDOWN_CONTENT_TYPE, type AgentChatMessage, type MODEL_WORDS_ROUTES, type SPECS_AGENT_CHAT_ROUTES } from '@nexgile/platform-client'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { wordsNow } from '../../modules/ai-settings/model-words.ts'
@@ -45,11 +46,12 @@ import { chatAttachmentHandlers } from './attachments.ts'
 import { decideChatChanges, readChatChanges, turnChanges, type ChatChangesEnv } from './changes.ts'
 import { agentChatEnvOf, configuredAgentChatEnv } from './env.ts'
 import { AgentChatStreams, CHAT_EVENT_ID } from './events.ts'
-import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, type AgentChatEnv, type ChatActor } from './service.ts'
+import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, takeBackProposal, type AgentChatEnv, type ChatActor } from './service.ts'
 import { chatShares, itemShare, itemShares, shareChat, shareTarget, unshareChat } from './shares.ts'
 import { exportChat, markChatRead, updateChat } from './history.ts'
 import { modelsToChoose } from './models.ts'
 import { removeQueued } from './queue.ts'
+import { answerForGuest, helperForGuest } from './guest-limit.ts'
 import { helperOf, stopHelper } from './helpers.ts'
 import { stepsPage } from './steps.ts'
 import { correctSummary, goOnInNewChat, readMemory } from './summary.ts'
@@ -101,10 +103,12 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
   const streams = new AgentChatStreams({ db: deps.db, logger: deps.logger, connections: deps.metrics.specsAgentChatSseConnections })
   let changesEnv: ChatChangesEnv | null = null
   /** AGT-2.4: an answer with what it changed, read in a transaction of its own (the routes that hold none). */
-  const answerJson = async (orgId: string, userId: string, m: AgentChatMessageRow) =>
+  const answerJson = async (ctx: RequestContext, orgId: string, m: AgentChatMessageRow) =>
     m.role !== 'agent'
       ? messageJson(m)
-      : messageJson(m, (await deps.db.withOrg(orgId, (tx) => turnChanges(tx, m.chatId, [m.id]), { userId, name: 'specs.agent_chat.turn_changes' })).get(m.id))
+      : asTold(ctx, messageJson(m, (await deps.db.withOrg(orgId, (tx) => turnChanges(tx, m.chatId, [m.id]), { userId: actorOf(ctx).userId, name: 'specs.agent_chat.turn_changes' })).get(m.id)))
+  /** SGN-10: a guest is not told what an answer cost. */
+  const asTold = (ctx: RequestContext, m: AgentChatMessage) => (ctx.org?.projectGuest ? answerForGuest(m) : m)
   const changesEnvOf = (): ChatChangesEnv => (changesEnv ??= { db: deps.db, suggestions: suggestionsEnv(deps), check: specsCheckOf(deps), logger: deps.logger })
   deps.lifecycle.onShutdown('specs.agent_chat.streams', () => streams.close())
   return {
@@ -172,7 +176,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
         const chat = await ownChat(tx, params.chatId, actorOf(ctx).userId)
         traceProject(ctx, chat.projectId)
         const changes = await turnChanges(tx, chat.id)
-        return { chat: chatJson(chat), messages: (await readMessages(tx, chat.id)).map((m) => messageJson(m, changes.get(m.id))) }
+        return { chat: chatJson(chat), messages: (await readMessages(tx, chat.id)).map((m) => asTold(ctx, messageJson(m, changes.get(m.id)))) }
       },
     },
 
@@ -192,7 +196,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
           task: body.task,
         })
         traceProject(ctx, sent.chat.projectId)
-        return { messageId: sent.answer.id, question: messageJson(sent.question), answer: messageJson(sent.answer), delivered: sent.delivered }
+        return { messageId: sent.answer.id, question: messageJson(sent.question), answer: messageJson(sent.answer), delivered: sent.delivered, messageCount: sent.chat.messageCount }
       },
     },
 
@@ -229,7 +233,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       async handle(ctx, { params }) {
         const out = await cancelTurn(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId)
         // a canceled answer keeps what its turn wrote before
-        return { canceled: out.canceled, message: out.message ? await answerJson(params.orgId, actorOf(ctx).userId, out.message) : null }
+        return { canceled: out.canceled, message: out.message ? await answerJson(ctx, params.orgId, out.message) : null }
       },
     },
 
@@ -336,7 +340,26 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
           tests: testsEnv(deps, ctx),
         })
         // Create of a document proposal adds its suggestions to what the answer changed
-        return { message: await answerJson(params.orgId, actorOf(ctx).userId, applied.message), proposal: applied.proposal }
+        return { message: await answerJson(ctx, params.orgId, applied.message), proposal: applied.proposal }
+      },
+    },
+
+    'specs.agentChats.takeBack': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_APPLIES,
+      audit: { none: CHAT_AUDIT },
+      async handle(ctx, { params, body }) {
+        const back = await takeBackProposal(envOf(), {
+          orgId: params.orgId,
+          chatId: params.chatId,
+          messageId: params.messageId,
+          proposalId: body.proposalId,
+          actor: chatActor(actorOf(ctx)),
+          workItems: workItemsContext(deps, ctx),
+          specs: specsContext(deps, ctx),
+          tests: testsEnv(deps, ctx),
+        })
+        return { message: await answerJson(ctx, params.orgId, back.message), proposal: back.proposal }
       },
     },
 
@@ -360,7 +383,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       async handle(ctx, { params }) {
         const { projectId, helper } = await helperOf(orgScope(ctx).tx, actorOf(ctx).userId, params)
         traceProject(ctx, projectId)
-        return helper
+        return ctx.org?.projectGuest ? helperForGuest(helper) : helper
       },
     },
 
@@ -371,7 +394,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       async handle(ctx, { params }) {
         const { projectId, ...out } = await stopHelper(envOf(), params.orgId, actorOf(ctx).userId, params)
         traceProject(ctx, projectId)
-        return out
+        return ctx.org?.projectGuest ? { ...out, helper: helperForGuest(out.helper) } : out
       },
     },
 

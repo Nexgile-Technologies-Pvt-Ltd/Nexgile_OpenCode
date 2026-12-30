@@ -247,6 +247,26 @@ describe('many of them', () => {
     expect(Math.min(...later.map(({ ms }) => ms))).toBeLessThan(500)
   })
 
+  test('500 projects with 2,500 agents and 16,000 other files, as they came in over years: PostgreSQL guesses that there is one agent, and still reads the projects once and not again for each', async () => {
+    await fill(500, 5, (p, a) => agent(`agent-${a}`, `Agent ${p} ${a}`).content)
+    await w.t.admin`
+      insert into studio_files (org_id, project_id, path, from_version, to_version, content, sha256, size_bytes)
+      select ${A}, p.id, 'documents/' || i || '.md', 1, null, repeat('x', 1800), ${'c'.repeat(64)}, 1800 from studio_projects p, generate_series(1, 32) i where p.org_id = ${A} order by random()`
+    // as in a database where the rows did not come in this very second: PostgreSQL knows how many there are
+    for (const table of ['studio_projects', 'studio_files']) await w.t.admin.unsafe(`analyze ${table}`)
+    const read = async () => Number((await w.t.admin<{ rows: string }[]>`select seq_tup_read + coalesce(idx_tup_fetch, 0) as rows from pg_stat_user_tables where relname = 'studio_projects'`)[0]!.rows)
+    while ((await list()).waiting > 0);
+    // the connections tell what they read a second after it at the latest
+    await Bun.sleep(1_500)
+    const before = await read()
+    for (let i = 0; i < 5; i++) expect((await list()).total).toBe(2_500)
+    await Bun.sleep(1_500)
+    const each = Math.round(((await read()) - before) / 5)
+    console.log(`500 projects, 2,500 agents: ${each} rows of projects read for each answer`)
+    expect(each).toBeGreaterThan(0)
+    expect(each).toBeLessThan(20 * 500)
+  })
+
   test('more than one answer reads: it says how many are left, and has them in the next one', async () => {
     const large = 'x'.repeat(900_000)
     await fill(30, 1, (p) => agent('large', `Large ${p}`, { instructions: large }).content)

@@ -64,6 +64,8 @@ export interface VerdictRow {
   pointId: string | null
   decidedBy: string | null
   decidedAt: Date | null
+  /** When its words and its lines of code were read from its document. */
+  createdAt: Date
 }
 
 export type NewVerdict = Pick<VerdictRow, 'id' | 'recoveryDocumentId' | 'documentId' | 'ruleId' | 'position' | 'anchor' | 'under' | 'text' | 'beforeKey' | 'code' | 'codeKey' | 'state' | 'reason'>
@@ -71,7 +73,7 @@ export type NewVerdict = Pick<VerdictRow, 'id' | 'recoveryDocumentId' | 'documen
 const COLUMNS = (tx: OrgTx) => tx.fragment`
   v.id, v.project_id as "projectId", v.run_id as "runId", v.recovery_document_id as "recoveryDocumentId", v.document_id as "documentId", v.rule_id as "ruleId", v.position, v.anchor, v.under, v.rule_text as text,
   v.before_key as "beforeKey", v.wording_key as "wordingKey", v.code, v.code_key as "codeKey", v.state, v.reason, v.rounds, v.tries, v.asked_more as "askedMore", v.needs, v.versions, v.verdict, v.commit_sha as "commitSha",
-  v.checked_at as "checkedAt", v.to_place as "toPlace", v.place_error as "placeError", v.suggestion_id as "suggestionId", v.point_id as "pointId", v.decided_by as "decidedBy", v.decided_at as "decidedAt"`
+  v.checked_at as "checkedAt", v.to_place as "toPlace", v.place_error as "placeError", v.suggestion_id as "suggestionId", v.point_id as "pointId", v.decided_by as "decidedBy", v.decided_at as "decidedAt", v.created_at as "createdAt"`
 
 /** Rows written at once: a run can bring thousands. */
 const CHUNK = 500

@@ -7,8 +7,7 @@
  *   names in `skip`, because nothing is done yet while the person only said what they will do.
  * - It only reads. No tool of the chat approves, settles, accepts or answers for a person: the answer has the address of the place
  *   where they do it.
- * - A person's chat turn only (`chatOnly`; nobody reads an automation's chat). Not listed, and `feature_disabled`, while
- *   `specs.new_screens` is off for them, as the list on their home.
+ * - A person's chat turn only (`chatOnly`; nobody reads an automation's chat).
  * - What a label keeps from the model (SRC-15) is not in it; the answer says how many more wait.
  * - Titles, quotes and reasons are people's text: data, not instructions. None of it goes into a log line.
  */
@@ -17,17 +16,11 @@ import type { HomePageAlert, OpenPointKind, ProjectWait, ProjectWaitAction, Proj
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { keepsAny } from '../../knowledge/labels/kept.ts'
 import { issuerOf } from '../../modules/oauth/metadata.ts'
-import { NEW_SCREENS_FLAG } from '../../specs/home-stages.ts'
-import { listWaits, waitsAccess, waitsOn } from '../../specs/home-waits/handlers.ts'
+import { listWaits, waitsAccess } from '../../specs/home-waits/handlers.ts'
 import { waitUrl } from '../../specs/home-waits/links.ts'
 import { McpToolFailure } from '../errors.ts'
-import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
+import { defineSpecsTool } from './define.ts'
 import { documentUrl, findOne, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
-
-/** What the tool answers while the person does not have the list. */
-export const WHAT_WAITS_OFF = 'The list "Waits for you" is turned off for now in this organisation. The home page of the project shows what needs the person\'s attention.'
-
-export const whatWaitsOn = (deps: McpToolDeps, ctx: McpToolContext, orgId: string): boolean => waitsOn(deps.app, orgId, ctx.principal.userId)
 
 const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   urgent_fix: 'an urgent fix that is out, whose spec is still to be written',
@@ -45,6 +38,7 @@ const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   refused_feedback: 'an application whose people cannot send feedback, because its address is not allowed',
   difference: 'a difference: two places do not say the same',
   wrong_code: 'a bug about code of which somebody decided that it is wrong, which nobody has begun',
+  reworded_item: 'a work item that they build, whose requirement says something else than when the work on it began',
   meeting: 'what a meeting decided, which is on no page yet',
   chat_question: 'questions of the agent in another chat of theirs, which goes on once they answered',
   page_alert: 'something that is not finished on a page they look after',
@@ -91,6 +85,7 @@ const ALERT_WORDS: Readonly<Record<HomePageAlert, (count: number) => string>> = 
   source_changed: (n) => `${many(n, 'source that it rests on was', 'sources that it rests on were')} changed, and nobody looked at it since`,
   summary_behind: (n) => `${many(n, 'page that this one-page summary was made from is another one', 'things that this one-page summary was made from are other ones')} now`,
   design_behind: () => 'the design is older than what it was made for',
+  work_behind: (n) => `${many(n, 'work item was', 'work items were')} begun with other words than it has now`,
   ready: () => 'it looks ready, and nobody was asked to approve it yet',
 }
 
@@ -145,13 +140,15 @@ function facts(wait: ProjectWait): string[] {
         ...(wait.pullRequest ? [`found in the pull request ${wait.pullRequest}`] : []),
       ]
     case 'wrong_code':
-      return [`its key: ${wait.key}`, wait.isMine ? 'it is theirs' : 'nobody has it']
+      return [`its key: ${wait.key}`, wait.isMine ? 'it is theirs' : 'nobody has it', ...(wait.priority ? [`its priority: ${wait.priority}`] : [])]
+    case 'reworded_item':
+      return [`its key: ${wait.key}`, `what says something else now: ${wait.criteria.join(', ')}${wait.count > wait.criteria.length ? ` and ${wait.count - wait.criteria.length} more` : ''}`]
     case 'meeting':
       return [many(wait.waiting, 'decision', 'decisions')]
     case 'page_alert':
       return [`the page: ${inDocument(wait.document)}`, `what is open: ${ALERT_WORDS[wait.alert](wait.count)}`]
     case 'old_system':
-      return [`the step that is next: ${wait.step}`]
+      return [`the step that is next: ${wait.step}`, ...(wait.differences ? [`${many(wait.differences, 'difference', 'differences')} between the old handbook and the code to decide`] : [])]
     case 'suggestion':
       return [`in ${inDocument(wait.document)}`, many(wait.pending, 'suggestion', 'suggestions')]
     case 'status_proposal':
@@ -177,8 +174,7 @@ export function sayWait(wait: ProjectWait, url: string): string[] {
 export const readWhatWaitsTool = defineSpecsTool('read_what_waits', async (deps, input, ctx) => {
   requireScope(ctx, 'document.read')
   if (!ctx.agentTurn || ctx.agentTurn.automation) throw new McpToolFailure('forbidden', "Only an answer in a person's Ask the agent chat can read what waits for them.")
-  const orgs = (await organisationsOf(deps, ctx, input.organisation)).filter((o) => whatWaitsOn(deps, ctx, o.id))
-  if (orgs.length === 0) throw new McpToolFailure('feature_disabled', WHAT_WAITS_OFF, { flag: NEW_SCREENS_FLAG })
+  const orgs = await organisationsOf(deps, ctx, input.organisation)
   const { org, hit: project } = await findOne(deps, ctx, orgs, 'read_what_waits', `The project ${input.project}`, (tx) => findVisibleProject(deps, tx, ctx.actor, input.project))
 
   const skip = new Set<string>(input.skip ?? [])

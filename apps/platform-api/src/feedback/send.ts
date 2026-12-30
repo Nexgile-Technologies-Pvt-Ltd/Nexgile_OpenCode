@@ -36,7 +36,7 @@
  * The sender's IP address is used for the limits only: it is never stored, logged by this file or audited.
  */
 import { createHash, randomBytes } from 'node:crypto'
-import type { OrgTx } from '@nexgile/db'
+import { type OrgTx, wholeText } from '@nexgile/db'
 import {
   checkSentFeedback,
   cutTo,
@@ -136,7 +136,7 @@ interface Announced {
   contentType: string
   sizeBytes: number
 }
-const announcedOf = (f: { name: string; contentType: string; sizeBytes: number }): Announced => ({ ...f, name: sanitizeFileName(f.name.toWellFormed()).slice(0, 200).toWellFormed() })
+const announcedOf = (f: { name: string; contentType: string; sizeBytes: number }): Announced => ({ ...f, name: wholeText(sanitizeFileName(f.name.toWellFormed()).slice(0, 200)) })
 
 /**
  * A one-time address for each announced file that is not here yet. For a message sent again the addresses of the first

@@ -219,7 +219,7 @@ function Form(props: CardProps) {
       <SaveDraft
         form={form}
         title={t(words.save)}
-        valueWith={(checks) => valueOf({ ...partOf(checksIn(setting.value), (id) => !isOfCard(id)), ...checks }, servers)}
+        valueWith={(checks, held) => valueOf({ ...partOf(checksIn(held), (id) => !isOfCard(id)), ...checks }, servers)}
         needsSecond={draft !== null && isLooser(now, draft)}
         onWrong={
           isWrong

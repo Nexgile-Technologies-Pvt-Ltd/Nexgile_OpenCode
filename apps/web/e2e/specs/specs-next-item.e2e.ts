@@ -22,7 +22,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { answerCloudRuns, cloudRunAnswer, readyRun, type RunAnswers, type RunPlace } from './support/cloud-run-answers.ts'
-import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const VICTOR = 'viewer@acme.test'
@@ -42,7 +42,6 @@ const sideways = (page: Page) => page.evaluate(() => document.documentElement.sc
 async function shop(team: SpecsTeam) {
   const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
   for (const [email, role] of [[EDDIE, 'editor'], [VICTOR, 'viewer']] as const) if (team.people[email]) await addProjectMember(team, project.id, email, role)
-  await setNewScreens(team, true)
   const client = clientOf(team)
   const org = { orgId: team.orgId }
   const at = { ...org, projectId: project.id }

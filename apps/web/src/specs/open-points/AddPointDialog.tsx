@@ -14,12 +14,13 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, type CreateOpenPointBody, type OpenPoint, type OpenPointKind } from '@nexgile/platform-client'
+import { createIdempotencyKey, isOtherToday, type CodeToday, type CreateOpenPointBody, type OpenPoint, type OpenPointKind } from '@nexgile/platform-client'
 import { Plus } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
+import { CodeTodayNote } from '../components/CodeTodayNote'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import type { AddField, AddValues } from '../sources/add-source'
@@ -37,6 +38,14 @@ export interface AboutRule {
   text: string
   /** It was given other words since its lines of code were named. */
   isAhead?: boolean
+  /** What is known of the code of today where it does something else (QAL-2). */
+  codeToday?: readonly CodeToday[]
+}
+const NOTHING_KNOWN: readonly CodeToday[] = []
+/** What the window says of a rule: what the product does today, unless the code is behind its words or another one. */
+export function aboutWords(rule: Pick<AboutRule, 'isAhead' | 'codeToday'>): { about: string; heading: string } {
+  if (rule.isAhead) return { about: 'specs.openPoints.rule.addDescriptionAhead', heading: 'specs.openPoints.rule.says' }
+  return rule.codeToday?.some(isOtherToday) ? { about: 'specs.openPoints.rule.addDescriptionOther', heading: 'specs.openPoints.rule.says' } : { about: 'specs.openPoints.rule.addDescription', heading: 'specs.openPoints.rule.today' }
 }
 type Fault = { key: string; values?: Record<string, number> } | undefined
 
@@ -173,7 +182,7 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
     <SettingsDialog
       name="add-open-point"
       title={t(aboutRule ? 'specs.openPoints.rule.addHeading' : 'specs.openPoints.add.heading')}
-      description={<p>{t(aboutRule?.isAhead ? 'specs.openPoints.rule.addDescriptionAhead' : aboutRule ? 'specs.openPoints.rule.addDescription' : assumption ? 'specs.openPoints.assumption.addDescription' : 'specs.openPoints.add.description')}</p>}
+      description={<p>{t(aboutRule ? aboutWords(aboutRule).about : assumption ? 'specs.openPoints.assumption.addDescription' : 'specs.openPoints.add.description')}</p>}
       wide="xl"
       scrollBody
       busy={busy}
@@ -189,8 +198,10 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
       <div ref={area} className="flex min-w-0 flex-col gap-4">
         {aboutRule ? (
           <div className="flex min-w-0 flex-col gap-0.5 rounded-md border border-border bg-sunken p-3" data-add-rule={aboutRule.id}>
-            <span className="text-label-sm font-medium">{t(aboutRule.isAhead ? 'specs.openPoints.rule.says' : 'specs.openPoints.rule.today')}</span>
+            <span className="text-label-sm font-medium">{t(aboutWords(aboutRule).heading)}</span>
             <RuleWords rule={aboutRule} />
+            {/* a way to another page would lose what they type; the tab Rules has it */}
+            <CodeTodayNote today={aboutRule.codeToday ?? NOTHING_KNOWN} at={null} />
           </div>
         ) : <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="mb-1 text-label-sm font-medium">{t('specs.openPoints.add.kind')}</legend>

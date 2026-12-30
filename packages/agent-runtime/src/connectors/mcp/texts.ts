@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { addressFields, addressWith, askedWith, type PinnedPrompt, type PromptAsk, promptAskOf, promptDigest, promptKey, promptParts, promptText, type ReadPrompt } from '@nexgile/agent-spec/mcp'
 import { fillFromInput } from '@nexgile/agent-spec/expr'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import type { CameAlong, FoundDocument, Json, JsonObject } from '../../contracts/index.ts'
+import type { CameAlong, FoundDocument, Json, JsonObject, ToolCall } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
 import { readJson } from '../json.ts'
 import { nothingThere } from './failures.ts'
@@ -60,7 +60,7 @@ function filesAt(parts: readonly JsonObject[], address: string, system: string, 
 
 /** The last part of an address that says something: `docs://handbook/returns` is "returns". */
 export function nameAt(address: string): string {
-  const last = address.replace(/[?#].*$/, '').split('/').findLast((part) => part !== '') ?? address
+  const last = address.replace(/[?#].*$/s, '').split('/').findLast((part) => part !== '') ?? address
   try {
     return decodeURIComponent(last)
   } catch {
@@ -95,8 +95,8 @@ export function askOf(call: PromptCall, fields: readonly string[]): { ask: Promp
 }
 
 /** The approved text with the values of this case. A value that this case does not have leaves its place empty. */
-export function filledPrompt({ pinned: { parts } }: SeenPrompt, { values }: PromptCall, { open }: PromptAsk, input: JsonObject): string {
-  const given = values === undefined ? { ok: true as const, value: input as Json } : fillFromInput(Object.fromEntries(open.map((name) => [name, values[name]!])), input)
+export function filledPrompt({ pinned: { parts } }: SeenPrompt, { values }: PromptCall, { open }: PromptAsk, { input, person }: Pick<ToolCall, 'input' | 'person'>): string {
+  const given = values === undefined ? { ok: true as const, value: input as Json } : fillFromInput(Object.fromEntries(open.map((name) => [name, values[name]!])), input, { person })
   if (!given.ok) throw bad(`A value of the prompt cannot be made from this input: ${given.message}`)
   return promptText(parts, Object.fromEntries(open.map((name) => [name, (given.value as JsonObject)[name] ?? ''])))
 }

@@ -1,5 +1,5 @@
 /**
- * What the bar of one change request says on the new screens (SHL-6): its state, **Decide** for the people whose turn it is, and what
+ * What the bar of one change request says (SHL-6): its state, **Decide** for the people whose turn it is, and what
  * else can be done with it in the menu. A draft is sent, saved and deleted under its form, which knows what is written.
  */
 import { useTranslation } from 'react-i18next'

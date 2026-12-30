@@ -23,7 +23,12 @@ export async function papersOf(page: Page, company: Company, one: Pick<InvoiceCa
   const [width, height] = [1240, 1000]
   await page.setViewportSize({ width, height })
   await page.setContent(invoicePage(one))
-  const pdf = async (): Promise<Paper> => ({ name: `${name}.pdf`, mimeType: 'application/pdf', buffer: await page.pdf({ format: 'A4', margin: { top: '12mm', bottom: '12mm' } }) })
+  const pdf = async (): Promise<Paper> => ({ name: `${name}.pdf`, mimeType: 'application/pdf', buffer: await printed() })
+  // Playwright prints with Chromium only. In another browser the same words stand on plain pages
+  const printed = async (): Promise<Buffer> => {
+    if (page.context().browser()?.browserType().name() === 'chromium') return page.pdf({ format: 'A4', margin: { top: '12mm', bottom: '12mm' } })
+    return Buffer.from((await company.tell('pdf', { text: await page.locator('main').innerText() })).base64, 'base64')
+  }
   switch (one.paper) {
     case 'pdf': return [await pdf()]
     case 'scan': return [{ name: `${name}.png`, mimeType: 'image/png', buffer: await page.screenshot({ fullPage: true }) }]

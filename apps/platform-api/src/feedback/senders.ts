@@ -246,10 +246,12 @@ export async function auditSender(
   action: 'feedback.sender_added' | 'feedback.sender_changed' | 'feedback.sender_key_changed' | 'feedback.sender_secret_made' | 'feedback.sender_secret_removed' | 'feedback.sender_removed',
   sender: Pick<SenderRow, 'id' | 'projectId'>,
   details: Record<string, unknown> = {},
+  name?: string,
 ): Promise<void> {
   await env.audit.record(
     {
       action,
+      ...(name ? { feed: { name } } : {}),
       orgId: tx.orgId,
       actor: { type: 'user', id: actor.userId },
       target: { type: 'feedback_sender', id: sender.id },
@@ -359,7 +361,7 @@ export async function secretOfSender(tx: OrgTx, sender: SenderRow, decryptForOrg
 export async function deleteSender(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, id: string): Promise<void> {
   const row = await lockSender(tx, id)
   await tx.named('feedback.sender_delete')`delete from feedback_senders where org_id = ${tx.orgId} and id = ${id}`
-  await auditSender(tx, env, actor, 'feedback.sender_removed', row)
+  await auditSender(tx, env, actor, 'feedback.sender_removed', row, {}, row.name)
 }
 
 // ---- the routes ----

@@ -19,26 +19,28 @@
  *   request to search the existing cases and propose a change of one that covers the bug, with the skill **Draft test
  *   cases** (shown while drafting test cases with the agent is on). The page is the drawer's context: the agent reads
  *   the bug first. Both for people who may write tests.
- * - On the new screens the bar says the bug's key, title and status, and its menu leads back to all bugs and deletes this one.
+ * - The bar says the bug's key, title and status, and its menu leads back to all bugs and deletes this one.
  *   What went wrong comes first, with what the test had kept of it; the fields, the work items and the regression tests stand
  *   beside it, on a phone below it.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, FileText, FlaskConical, History, Link2, MessageSquare, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { emptyAtOnce } from '@nexgile/ui/after-sending'
 import {
   TEST_BUG_LIMITS,
   TEST_BUG_STATUSES,
   TEST_LIMITS,
   type SpecProjectDetail,
+  type TestBug,
   type TestBugAnswer,
   type TestBugEvent,
   type TestBugStatus,
   type TestComment,
 } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
-import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -52,15 +54,16 @@ import { navigateShell } from '../../shell/router'
 import { statusOf } from '../../shell/errors'
 import { CommentMarkdown } from '../comments/markdown'
 import { appendMention, commentSince, NO_COMMENT, writtenComment, type ShownComment } from '../comments/model'
+import { useAskedField } from '../components/asked-field'
 import type { OwnInBar } from '../components/FrameBar'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_AREA as AREA, SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LABEL as label, SPECS_LIST, SPECS_SECTION } from '../components/specs-styles'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments, ItemAttachmentsView } from '../items/ItemAttachments'
 import { STATUS_KEYS as ITEM_STATUS_KEYS } from '../items/model'
@@ -68,7 +71,7 @@ import { useAgentContext } from '../agent/chat/drawer-state'
 import { pasteMarkdown } from '../markdown-paste'
 import { WithProject } from '../pages/ProjectHomePage'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
-import { testBugsPath, testCasePath, testRunPath, workItemPath } from '../paths'
+import { testBugPath, testBugsPath, testCasePath, testRunPath, workItemPath } from '../paths'
 import { roleThatCounts } from '../permissions'
 import { useProjectMembers } from '../project-people'
 import { BugStatusBadge } from './bug-parts'
@@ -126,7 +129,6 @@ export interface TestBugViewProps {
   onCreateWorkItem(): void
   onUnlink(workItemId: string, key: string): void
   onComment(body: string): Promise<boolean>
-  onDelete(): void
   /** TST-7: Create regression test is being sent. */
   regressionBusy?: boolean
   regressionProblem?: TestsProblem | null
@@ -299,7 +301,6 @@ function DeclineForm({ id, initial, saving, refused, onSave, onCancel }: { id: s
 export function TestBugView(props: TestBugViewProps) {
   const { orgSlug, projectKey, answer, events, comments, people, now, saving = false, problem = null } = props
   const { t, i18n } = useTranslation()
-  const newScreens = useNewScreens()
   const uid = useId()
   const id = (name: string) => `${uid}-${name}`
   const bug = answer.bug
@@ -309,6 +310,8 @@ export function TestBugView(props: TestBugViewProps) {
   const names = useMemo(() => new Map(people.map((p) => [p.userId, p.displayName])), [people])
   const person = useCallback((userId: string) => names.get(userId) ?? t('specs.tests.assignee.former'), [names, t])
   const writers = people.filter((p) => !p.role || WRITER_ROLES.includes(p.role))
+  // "Assign" on the home leads here
+  useAskedField('assignee', edit, () => document.getElementById(id('assignee')))
   const [declining, setDeclining] = useState(false)
   const [itemDraft, setItemDraft] = useState('')
   const [comment, setComment] = useState<ShownComment>(NO_COMMENT)
@@ -677,51 +680,23 @@ export function TestBugView(props: TestBugViewProps) {
         </div>
       )}
 
-      {newScreens ? (
-        <div className="grid min-w-0 grid-cols-1 items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] @4xl:grid-rows-[auto_1fr]">
-          <div className="flex min-w-0 flex-col gap-4">
-            {description}
-            {evidence}
-          </div>
-          <div className="@container flex min-w-0 flex-col gap-4 @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1" data-bug-beside="">
-            {fields}
-            {workItems}
-            {regression}
-          </div>
-          <div className="flex min-w-0 flex-col gap-4">
-            {props.attachments}
-            {discussion}
-            {history}
-          </div>
+      <div className="grid min-w-0 grid-cols-1 items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] @4xl:grid-rows-[auto_1fr]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {description}
+          {evidence}
         </div>
-      ) : (
-        <>
+        <div className="@container flex min-w-0 flex-col gap-4 @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1" data-bug-beside="">
           {fields}
-          <div className="grid min-w-0 grid-cols-1 items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] @4xl:grid-rows-[auto_1fr]">
-            <div className="flex min-w-0 flex-col gap-4">{description}</div>
-            <div className="flex min-w-0 flex-col gap-4 @4xl:row-span-2">
-              {evidence}
-              {props.attachments}
-              {workItems}
-              {regression}
-            </div>
-            <div className="flex min-w-0 flex-col gap-4">
-              {discussion}
-              {history}
-            </div>
-          </div>
-        </>
-      )}
+          {workItems}
+          {regression}
+        </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          {props.attachments}
+          {discussion}
+          {history}
+        </div>
+      </div>
 
-      {rights.manage && !newScreens && (
-        <section aria-labelledby={id('danger-h')} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-raised p-4 sm:p-5" data-bug-danger="">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 id={id('danger-h')} className={SPECS_HEADING}><Trash2 aria-hidden="true" className="size-4 shrink-0 text-destructive" />{t('specs.tests.page.deleteHeading')}</h2>
-            <p className="text-label-sm text-foreground/70">{t('specs.tests.bugs.deleteHint')}</p>
-          </div>
-          <DangerButton onClick={props.onDelete} disabled={saving} data-bug-delete="">{t('specs.tests.bugs.delete')}</DangerButton>
-        </section>
-      )}
     </article>
   )
 }
@@ -733,9 +708,20 @@ interface BugState {
 }
 
 /** The page's work: finding the bug by its number, reads, saves with the version, promotion, the discussion. */
+/** What the page's bar has: the status, the way back, and **Delete** for those who look after the tests. */
+export function bugInBar(t: TFunction, { bug, mayDelete, path, backPath, saving, onDelete }: { bug: Pick<TestBug, 'status'> | null; mayDelete: boolean; path: string; backPath: string; saving: boolean; onDelete(): void }): OwnInBar {
+  return {
+    state: bug && { label: t(BUG_STATUS_KEYS[bug.status]), tone: BUG_STATUS_TONES[bug.status] },
+    link: bug && path,
+    entries: [
+      { id: 'back', label: t('specs.tests.bugs.back'), icon: ArrowLeft, href: backPath, data: { 'data-bug-back': '' } },
+      mayDelete && { id: 'delete', label: t('specs.tests.bugs.delete'), icon: Trash2, danger: true, busy: saving, data: { 'data-bug-delete': '' }, onSelect: onDelete },
+    ],
+  }
+}
+
 function BugController({ org, project, number, client }: { org: CurrentOrg; project: SpecProjectDetail; number: number; client: SpecsClient }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const [state, setState] = useState<BugState>({ status: 'loading', answer: null, error: null })
   const [saving, setSaving] = useState(false)
   const turns = useSaveTurns<BugChange, TestsProblem>([['status', 'declinedReason']])
@@ -771,7 +757,9 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
     }
   }, [])
 
+  const order = useAnswerOrder()
   const load = useCallback(async (): Promise<TestBugAnswer | null> => {
+    const counts = order.ask()
     try {
       let id = bugId
       if (!id) {
@@ -788,14 +776,14 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
         if (alive.current) setState((s) => ({ ...s, status: 'notFound' }))
         return null
       }
-      if (alive.current) setState({ status: 'ready', answer, error: null })
+      if (alive.current && counts()) setState({ status: 'ready', answer, error: null })
       return answer
     } catch (error) {
       const p = testsProblem(error)
-      if (alive.current) setState((s) => ({ ...s, status: p.gone || (p.notAllowed && !s.answer) ? 'notFound' : s.answer ? 'ready' : 'error', error }))
+      if (alive.current && counts()) setState((s) => ({ ...s, status: p.gone || (p.notAllowed && !s.answer) ? 'notFound' : s.answer ? 'ready' : 'error', error }))
       return null
     }
-  }, [bugId, client, key, number, org.orgId, project.id])
+  }, [bugId, client, key, number, order, org.orgId, project.id])
 
   useEffect(() => {
     void load()
@@ -819,6 +807,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
 
   /** After an answer of a change: the page shows the bug as the API answered, and its history again. */
   const settled = (answer: TestBugAnswer) => {
+    order.changed()
     setState({ status: 'ready', answer, error: null })
     void eventList.refresh()
   }
@@ -942,21 +931,10 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   ) : (
     key
   )
-  const own: OwnInBar = {
-    state: bug && { label: t(BUG_STATUS_KEYS[bug.status]), tone: BUG_STATUS_TONES[bug.status] },
-    entries: [
-      { id: 'back', label: t('specs.tests.bugs.back'), icon: ArrowLeft, href: testBugsPath(org.slug, project.key), data: { 'data-bug-back': '' } },
-      answer !== null && testsRights(answer.allowed).manage && { id: 'delete', label: t('specs.tests.bugs.delete'), icon: Trash2, danger: true, busy: saving, data: { 'data-bug-delete': '' }, onSelect: () => setDeleting(true) },
-    ],
-  }
+  const own = bugInBar(t, { bug, mayDelete: answer !== null && testsRights(answer.allowed).manage, path: testBugPath(org.slug, project.key, number), backPath: testBugsPath(org.slug, project.key), saving, onDelete: () => setDeleting(true) })
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} own={own}>
-      {!newScreens && (
-        <nav aria-label={t('specs.tests.bugs.backLabel')}>
-          <ShellLink href={testBugsPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent" data-bug-back="">{t('specs.tests.bugs.back')}</ShellLink>
-        </nav>
-      )}
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.bugs.loadingOne')} />}
       {state.status === 'error' && (
         <div className="flex flex-col items-start gap-2">
@@ -1035,7 +1013,6 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
               if (alive.current) setCommentBusy(false)
             }
           }}
-          onDelete={() => setDeleting(true)}
           regressionBusy={regressionBusy}
           regressionProblem={regressionProblem}
           findCoveringShown={findOn}

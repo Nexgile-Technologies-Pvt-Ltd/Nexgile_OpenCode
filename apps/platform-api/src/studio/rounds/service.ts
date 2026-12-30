@@ -141,6 +141,10 @@ export async function judgeTalk(env: RoundEnv, tx: OrgTx, by: StudioActor & { us
   await oneRound(tx, projectId, roundId)
   const row = await findTalk(tx, roundId, place, { hold: true })
   if (!row) throw noTalk()
+  // said once more after an answer that got lost: it stands there already
+  if (said.verdict === null ? !row.at : row.by === by.userId && row.verdict === said.verdict && (await talkOf(env, tx, projectId, roundId, place)).verdict?.note === said.note) {
+    return talkOf(env, tx, projectId, roundId, place)
+  }
   if ((row.at?.getTime() ?? null) !== (said.seen === null ? null : Date.parse(said.seen))) throw new ApiError('conflict', 'Somebody else has said something about this conversation since. Look at it first.', { details: { reason: 'changed' } })
   const note = said.verdict === null ? null : packEncrypted(await env.encryptForOrg(tx, { label: NOTE_LABEL, id: talkId(roundId, place) }, said.note))
   await setVerdict(tx, roundId, place, said.verdict === null ? null : { verdict: said.verdict, note: note!, by: by.userId, at: new Date(env.now()) })

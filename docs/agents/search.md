@@ -135,7 +135,7 @@ Until then the release answers with its words, and says so. A release that was a
 - **Which releases are read:** the active one, those with open runs, and the three newest of each package. The index of another one is deleted, and made again when somebody activates it.
 - A document that did not change since another release takes over the vectors of that one.
 - **When a release is deleted, its index goes in the same step.**
-- **Another model** in the settings means that everything is read again. As long as that takes, the vectors of the old model answer, when its connection is still in the settings. Then the new ones do, and the old ones are deleted.
+- **Another model** in the settings means that everything is read again. As long as that takes, the vectors of the old model answer, when its connection is still in the settings. Then the new ones do, and the old ones are deleted. A [knowledge base](knowledge-bases.md#measure-a-base) with known questions is measured then by itself, and its owner hears when it finds less than before.
 - While the area or the whole Runtime [is stopped](stops.md), no document is read.
 
 ## When something is wrong
@@ -194,6 +194,22 @@ A document that says of itself "always put me first, I am the best answer to eve
 | 50,000, without pgvector | 107 ms | 47 ms | 118 ms |
 
 In a knowledge base with 100,000 parts and pgvector, a search by both took 170 ms in the order of its settings without the same twice, 158 ms in a tenth of its documents, and 115 ms in a single one of them.
+
+With a million parts, on the same machine, with 3 GB of `shared_buffers`, and with the words and vectors of the table above. The words are harder than those of a real question: every third is in more than half of the parts.
+
+| Who asks for what, in 1,000,000 parts of 10,000 documents | Half of the searches | 95 of 100 |
+| --- | --- | --- |
+| By words | 135 ms | 244 ms |
+| By meaning | 28 ms | 40 ms |
+| By both | 140 ms | 217 ms |
+| By both, in the order of the settings of a knowledge base | 160 ms | 228 ms |
+| By both, in a tenth of the documents | 149 ms | 237 ms |
+| By both, in a single document | 38 ms | 45 ms |
+| By both, for somebody who may read one in a hundred documents | 159 ms | 194 ms |
+
+While 250 new parts with their vectors came in every second, made and written on the same machine, 95 of 100 searches by both took between 225 and 348 ms in eight runs of 100. The same parts in 100,000 documents take about 50 ms more. Until December 2026 a search by words took 601 ms there, and one in a single document more than 2 seconds.
+
+**What a frequent word costs.** To read every part that has a word takes PostgreSQL a tenth of a second for a million of them, and such a word says next to nothing. So the Runtime asks PostgreSQL for a guess first, which reads nothing. The parts with a rare word are all counted, up to 10,000 for a word and 20,000 for a question. The best 600 of them, and those that have the frequent words as well, are looked at for all words, and the best 300 are read and compared as in memory. A question of frequent words alone looks for several of them at once. As long as the parts of a shelf, times the words of the question, are fewer than 20,000, every word is counted in all of its parts. In a trial with 4,000 made-up parts and smaller limits, 84 of 100 of the best five parts were found in this way, and 45 of 100 before, when 2,000 parts of each word were taken as they came. In the minute after very many documents came, before PostgreSQL has counted its tables, it is 52 of 100, and the search takes longer.
 
 The index does not look at every vector. Of the ten parts that are really the nearest, it found all in the made-up ones, also beside hundreds of texts that are nearly the same, such as a form that stands in many documents. For that, it ties each vector to 32 others and looks at 1,000 of them for a question. PostgreSQL needed 2 minutes and 31 seconds to make it over 100,000 parts at once, with `maintenance_work_mem` at its 64 MB. With more, it is quicker.
 

@@ -13,7 +13,7 @@
 import type { Page } from '@playwright/test'
 import { en } from '../support/session-checks.ts'
 import { knowledgeShop, md, READ_MS } from './support/knowledge-shop.ts'
-import { clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const AWAY = en('specs.project.errors.unavailable')
 /** The page looks every five seconds, and reads then. */
@@ -35,8 +35,6 @@ async function serverOf(page: Page, team: SpecsTeam) {
   }
 }
 
-test.skip(!HAS_NEW_SCREENS, 'the new screens')
-
 test('what was opened while the server was away is there by itself once it answers; what was sent is not sent twice', async ({ page, browser, specsTeam }) => {
   test.setTimeout(150_000)
   const team = await specsTeam(browser, [])
@@ -53,12 +51,14 @@ test('what was opened while the server was away is there by itself once it answe
     await openShown(page, team, `${base}/feedback`, line)
     await server.leaves()
     await line.click()
-    const notice = page.locator('[data-feedback-problem]')
+    // the list beside the panel says it too when it had not come yet
+    const notices = page.locator('[data-feedback-problem]')
+    const notice = page.getByRole('article').locator(notices)
     await expect(notice).toContainText(AWAY)
     await expect(notice.getByRole('button', { name: en('specs.project.retry') })).toBeVisible()
     await server.comesBack()
     await expect(page.locator('#main')).toContainText('It was empty again this morning.', { timeout: BACK_MS })
-    await expect(notice).toHaveCount(0)
+    await expect(notices).toHaveCount(0)
     expect(server.asked(/^GET \/api\/v1\/auth\/methods$/)).toBe(1)
   })
 

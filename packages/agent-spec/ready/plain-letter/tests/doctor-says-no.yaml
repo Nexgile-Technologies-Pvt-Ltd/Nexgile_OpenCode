@@ -1,0 +1,10 @@
+id: doctor-says-no
+title: The doctor says no, and nothing is sent
+workflow: explain
+input:
+  letterId: p-1010
+  language: en
+  letter: Contact eczema of both hands. Hydrocortisone ointment 1 % twice daily for 10 days. Wear cotton gloves under rubber gloves.
+answers:
+  - { step: ask-doctor, by: "role:doctor", value: { decision: "no" }, after: 3h }
+expect: { result: not-sent }

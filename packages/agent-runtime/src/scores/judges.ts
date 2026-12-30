@@ -9,7 +9,7 @@ import type { ReadThing } from '../agent-step/read-here.ts'
 import { RECORD_OPTIONS } from '../agent-step/steps.ts'
 import type { Json, JsonObject, JudgeSaid, ModelMessage } from '../contracts/index.ts'
 import { toldTo } from '../evals/judges.ts'
-import { INSTRUCTIONS, MOST_TOKENS, questionOf, rateSentences, rateTogether, whyOwnModel } from '../evals/rate.ts'
+import { INSTRUCTIONS, MOST_TOKENS, questionOf, rateOnce, rateSentences, rateTogether, whyOwnModel } from '../evals/rate.ts'
 import type { Rated, ToRate } from '../evals/types.ts'
 import { knownValues } from '../interpreter/hidden.ts'
 import type { AskModel } from '../claims/index.ts'
@@ -109,10 +109,11 @@ async function judged(pkg: AgentPackage, judge: AnyJudge, key: string, made: ToS
         }
         return { ...(await rateSentences(toRate, ask, () => why, (all) => ctx.all(all, { atOnce: AT_ONCE }))), costUsd: '0' }
       }
-      const { text, schema, validator, resultIn } = question
-      const asked = await askModel(`${key}/${nth}`, { role: judge.role, instructions: INSTRUCTIONS, text, form: { schema, validator }, mostTokens: MOST_TOKENS, modelLabels: toRate.labels ?? [] }, asker, services)
-      if (asked.kind === 'failed') return { ...asked, kind: 'none', asked: 0, costUsd: '0' }
-      return whyOwnModel(toRate, asked.model) ?? { kind: 'rated', ...resultIn(asked.value), asked: 1, costUsd: '0' }
+      return rateOnce(question, async ({ text, schema, validator }, time) => {
+        const asked = await askModel(time === 1 ? `${key}/${nth}` : `${key}/${nth}/rest`, { role: judge.role, instructions: INSTRUCTIONS, text, form: { schema, validator }, mostTokens: MOST_TOKENS, modelLabels: toRate.labels ?? [] }, asker, services)
+        if (asked.kind === 'failed') return { ...asked, kind: 'none', asked: 0, costUsd: '0' }
+        return whyOwnModel(toRate, asked.model) ?? { kind: 'said', value: asked.value, asked: 1, costUsd: '0' }
+      })
     },
     sideBySide,
   )

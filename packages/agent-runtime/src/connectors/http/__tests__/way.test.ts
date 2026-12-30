@@ -44,3 +44,34 @@ test('of a crowd that is too large, those that began get done, and the others ha
   // at most the two that were at work when their time in the line was over
   expect(calls.length).toBeLessThanOrEqual(5 * (done + 2))
 })
+
+test('before a system that takes few calls in a time and names no pause, a crowd gets done one after the other', async () => {
+  // five calls in each second, the first ones after half of one: as Google counts the reads of a table, only faster
+  const from = performance.now() + 500
+  let taken = 0
+  const few = Bun.serve({
+    port: 0, hostname: '127.0.0.1',
+    fetch() {
+      const now = performance.now()
+      if (now < from || taken >= 5 * (Math.floor((now - from) / 1_000) + 1)) return new Response('{}', { status: 429 })
+      taken++
+      return Response.json({})
+    },
+  })
+  const url = few.url.origin
+  const way = new HttpWay(HttpSettingsSchema, { connectionOf: async () => ({ settings: { url, sign_in: 'none' }, secret: null }) })
+  const look = () => way.run('read', { areaId: 'finance', connection: 'ledger', forPerson: null, timeoutMs: 8_000 }, async (system) => {
+    for (let call = 0; call < 5; call++) await system.ask({ method: 'GET', url: `${url}/rows`, headers: new Headers(), body: null }, async () => null)
+    return { kind: 'done', output: null, at: '2027-03-31T09:00:00.000Z', version: null, more: false, notes: [] }
+  })
+  try {
+    const outcomes = await Promise.all(Array.from({ length: 8 }, look))
+    const done = outcomes.filter(({ kind }) => kind === 'done').length
+    expect(done).toBeGreaterThanOrEqual(2)
+    expect(outcomes.filter(({ kind }) => kind !== 'done').every((outcome) => 'code' in outcome && outcome.code === 'too_many_calls')).toBe(true)
+    // most calls were spent on work that got done
+    expect(5 * done).toBeGreaterThan(taken / 2)
+  } finally {
+    await few.stop(true)
+  }
+}, 20_000)

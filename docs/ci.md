@@ -41,7 +41,7 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Cloud conformance | `cloud-conformance.yml` | Mondays 04:37 UTC, by hand (input `cloud`: `all`, `gcp`, `azure` or `oci`) | `conformance`, one job per cloud in the `conformance` environment: logs in with the job's OIDC token, applies `infra/tofu/envs/conformance-<cloud>`, runs the suites, destroys even after a failure, checks that the cloud lists nothing of the run and attaches the reports (OPS-17); see [`docs/cloud/infrastructure.md`](cloud/infrastructure.md#conformance-runs) |
 | Cloud conformance clean-up | `cloud-conformance-clean-up.yml` | daily 06:17 UTC, by hand (inputs `cloud`, `dry_run`) | `clean-up`, one job per cloud in the `conformance` environment and in the conformance job's concurrency group: keeps the account's budget, then deletes what conformance runs left once their `nexgile:expires` has passed (OPS-17); see [`docs/cloud/infrastructure.md`](cloud/infrastructure.md#the-clean-up-job) |
 | Database export | `db-export.yml` | pull requests and pushes to `main` that change `scripts/db-export/`, its reader (`packages/shared/src/db-export/`) or the workflow, the 3rd of each month 05:47 UTC, by hand | `export`, one job per database (PostgreSQL 17 and 11, MySQL, SQL Server, Oracle, Db2): starts the vendor's or the community's container image, makes a made-up shop in it and runs the export script as a login with few rights (DBR-1.1); see [`docs/cloud/database-export.md`](cloud/database-export.md#how-it-is-tested) |
-| Databases that agents read | `agent-databases.yml` | pull requests and pushes to `main` that change the connector for databases, the readers for the map or their tests, the 4th of each month 05:17 UTC, by hand | `read`, one job per database (MySQL, MariaDB, Oracle, SQL Server): starts the vendor's or the community's container image, makes a made-up shop in it and runs `bun run test:databases <name>`; see [`docs/agents/databases.md`](agents/databases.md) |
+| Databases that agents read | `agent-databases.yml` | pull requests and pushes to `main` that change the connector for databases, the readers for the map or their tests, the 4th of each month 05:17 UTC, by hand | `read`, one job per database (MySQL, MariaDB, Oracle, SQL Server, MongoDB, DynamoDB) with the oldest version that a connection takes (SQL Server: 2017 and 2022), and four with the newest one: starts the vendor's or the community's container image, makes a made-up shop in it and runs `bun run test:databases <name>`; see [`docs/agents/databases.md`](agents/databases.md). `postgres`, only monthly and by hand: the Runtime's own tests on PostgreSQL 18 and 19 |
 | DR drill | `dr-drill.yml` | Mondays 04:00 UTC, by hand; nothing runs until the repository variable `NEXGILE_DR_DRILL` is `on` (#580 A) | `drill`, in the `staging-dr-drill` environment: restores staging's database to 5 minutes ago into a new instance, the in-network `dr-drill` job checks the copy and pushes `dr_restore_seconds`, then the copy is deleted (OPS-06, [`docs/cloud/backups.md`](cloud/backups.md#the-weekly-drill)) |
 | DR clean-up | `dr-cleanup.yml` | hourly at :17, by hand (input `dry_run`); nothing runs until the repository variable `NEXGILE_DR_CLEANUP` is `on` (#580 A) | `cleanup`, in the `dr-cleanup` environment: deletes the DR account's `nexgile:drill` database copies and snapshots older than 24 hours (OPS-06, [`docs/cloud/backups.md`](cloud/backups.md#the-dr-accounts-clean-up)) |
 | Load weekly | `load-weekly.yml` | Mondays 05:17 UTC, by hand (input `scale`) | `regression`, in the `staging` environment: L1 and L2 at 20 percent of the beta load against staging, each checked against `infra/load/budgets.json` and the median of the last four weekly runs (this workflow's `load-weekly-results` artifacts, kept 90 days); a regression or a missed threshold opens an issue. Until staging has the load people and the load generators (#580 A) it notes that in its summary and passes (OPS-08, [`infra/load/README.md`](../infra/load/README.md#regressions)). `agents`: the same for the Agent Runtime, with the scenario A1 on the runner and a PostgreSQL beside it, compared with the artifacts `load-weekly-agents-results` (SHP-5, [`infra/load/README.md`](../infra/load/README.md#the-agent-runtime)) |
@@ -219,6 +219,8 @@ the same release (`BUN_VERSION` in `scripts/build/common.ts`, with its licence t
 `scripts/licenses/texts/bun-LICENSE.md`), and the cloud images start from `oven/bun:1.4.4-slim` by digest
 (`infra/Dockerfile.api`, `infra/Dockerfile.runner`, `infra/load/fake-llm/Dockerfile`). Change them together:
 `scripts/__tests__/bun-version-pins.test.ts` fails when one of them names another release.
+Dependabot sees the cloud images only, so it offers no other release of Bun for them (`.github/dependabot.yml`):
+somebody moves all of them by hand, after the tests have run on the new release.
 
 Until 3 December 2026 the pin was 1.3.10. On Windows it crashed partway through the unit run (a segmentation fault
 in its garbage collector, DSK-06), its `bun install` hung at "Resolving dependencies" until the job's limit, and the
@@ -515,6 +517,14 @@ These checks keep CI covering the repository as it grows. They run in plain
   reason. **Adding a package:** give it a `typecheck` script (and a `lint`
   script) and add it to `typecheck:platform` / `lint:platform` in the root
   `package.json`; `bun scripts/ci/ci-coverage.ts` says what is missing.
+- **The large packages are type-checked with TypeScript 7**: `apps/web` and `apps/platform-api` have so many types that
+  TypeScript 5 needed 14 minutes for the first and ended without memory in the second, also with 14 GB
+  (29 December 2026). TypeScript 7 is the same check as a native program: 85 and 45 seconds, with 8 GB. It is installed
+  beside the other one as `typescript-7` and called by its file, because ESLint and the tools that read our code need
+  the library of TypeScript 5. So `bun run typecheck` in the package is the command that counts, and `npx tsc` is
+  not. To check a part only is no longer worth it. The four of the Runtime (`packages/agent-runtime`,
+  `apps/agent-runtime`, `apps/agent-console`, `packages/agent-connectors`) are checked with it too: 17, 23, 7 and 2
+  seconds in place of up to three minutes each.
 - **What the agent Runtime may import**
   (`scripts/ci/agent-packages-scope.ts`,
   `scripts/__tests__/agent-packages-scope.test.ts`, ADR 0033). The Runtime

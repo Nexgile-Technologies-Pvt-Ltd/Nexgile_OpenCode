@@ -21,9 +21,11 @@ const ready = READY.map(({ id, area, title }, index): Scenario => ({
   steps: `A new project gets the files of "${title}" from the app store, unchanged. All of its own tests run with DeepSeek, each three times.`,
   expected: 'Every run of every test passes.',
   needs: needsModel,
+  // the Runtime plays the tests of one project after those of the others, and the model takes its time
+  minutes: 15,
   async run() {
-    const { counts, notPassed, rules } = await runTests(textsOf(await filesOfReady(id)), 'ready')
-    same(notPassed, [], 'what did not pass')
+    const { counts, notPassed, rules } = await runTests(textsOf(await filesOfReady(id)), 'ready', 14 * 60_000)
+    must(notPassed.length === 0, `what did not pass: ${notPassed.map(({ id, passed, runs, why }) => `${id} ${passed} of ${runs} (${short(why ?? '', 260)})`).join(' | ')}`)
     const broken = rules.filter(({ rule, outcome }) => outcome === 'broken' && rule !== TEAM)
     must(broken.length === 0, `rules that are broken: ${short(JSON.stringify(broken))}`)
     return `${counts.runs} of ${counts.runs} runs of ${counts.cases} tests passed`
@@ -222,7 +224,7 @@ const own: Scenario[] = [
     steps: 'Put in projects with a password, a key of a cloud, a token of a Git host, a private key and a password in the address of a database.', expected: 'Each is kept out with the file and the line. No answer holds the secret.',
     async run() {
       const secrets = {
-        password: ['password: ', 'Zr8kQ2vLw9xTn4bHs7d'], cloud: ['AWS key AKIA', 'IOSFODNN7QWERTYU'], git: ['Use ghp_', 'a8Kd72mXqP04nVb6TzRw91LsYcJf3HgUeN5o'],
+        password: ['password: ', 'Zr8kQ2vLw9xTn4bHs7d'], cloud: ['AWS key AKIA', 'IOSFODNN7QWERTYU'], git: ['Use ghp_', 'a8Kd72mXqP04nVb6TzRw91LsYcJf3HgUeN5o'], // gitleaks:allow: a test value, not a secret (OPS-05)
         'private key': ['-----BEGIN RSA PRIVATE', ' KEY-----\nMIIEowIBAAKCAQEAz8kQ2vLw9xTn4bHs7dGm3Rf6YpWc1JqZu5EoNiKhVtXaBgMd\nUe0rPl2SyFj8CvQ7mLk4HwTzXn9GbDs3RaYi6OcKf1EpVu5JtMqBhNxWgZd2LrIo\n-----END RSA PRIVATE KEY-----'], database: ['postgres://app:', 'Zr8kQ2vLw9@db.example.com/orders'],
       }
       const said: string[] = []

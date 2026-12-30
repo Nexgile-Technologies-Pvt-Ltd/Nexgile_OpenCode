@@ -233,6 +233,7 @@ function RulesForm({ orgId, saved, merged, said, onEdited, onChangedMeanwhile, o
   const [allowWithSso, setAllowWithSso] = useState(start.allowWithSso)
   // SGN-10: roles on whole projects
   const projectsOn = useFlag(PROJECT_GUESTS_FLAG, orgId)
+  const usesAi = useFlag('cloud.ai', orgId)
   const [reviewMonths, setReviewMonths] = useState(start.reviewMonths)
   const [agent, setAgent] = useState(start.agent)
   const [answers, setAnswers] = useState(String(start.agentAnswers))
@@ -326,14 +327,14 @@ function RulesForm({ orgId, saved, merged, said, onEdited, onChangedMeanwhile, o
               </select>
               <p id={`${id}-review-hint`} className="text-label-sm text-secondary">{t('web.settings.guests.reviewHint', { count: GUEST_LIMITS.reviewDays })}</p>
             </div>
-            <label className="flex items-start justify-between gap-4 text-label-sm">
+            {usesAi && <label className="flex items-start justify-between gap-4 text-label-sm">
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="font-medium">{t('web.settings.guests.agent')}</span>
                 <span id={`${id}-agent`} className="text-secondary">{t('web.settings.guests.agentHint')}</span>
               </span>
               <SettingsSwitch checked={agent} disabled={busy} aria-describedby={`${id}-agent`} onChange={event => setAgent(event.target.checked)} data-guests-agent="" />
-            </label>
-            {agent && (
+            </label>}
+            {usesAi && agent && (
               <div className="flex flex-col gap-1.5">
                 <label htmlFor={`${id}-answers`} className="text-label-sm font-medium">{t('web.settings.guests.agentAnswers')}</label>
                 <input

@@ -70,10 +70,12 @@ export function volumesOf(data: OldSystemData, t: Translate): Volume[] {
     ].join(', ')
   const by = (who: string | null, at: string) => [...(who === null ? [] : [who]), minute(at)].join(', ')
 
+  const careful = (r: DataRule | undefined): JSONContent[] => (r ? w.codeToday(r) : []).map((words) => ({ type: N.blockquote, content: [paragraph(fact(t('specs.codeToday.label'), said(words)))] }))
+
   const ruleOf = (r: DataRule): JSONContent[] => [
     paragraph([[...plain(`${ruleName(r)} `, true), ...(r.ref === null && r.text.length <= 60 ? [] : said(r.text))]]),
     // right below the rule, before what it rests on
-    ...w.codeToday(r).map((words): JSONContent => ({ type: N.blockquote, content: [paragraph(fact(t('specs.codeToday.label'), said(words)))] })),
+    ...careful(r),
     paragraph([
       ...fact(t('specs.oldSystemFiles.file.column.state'), [w.stateOf(r), ...(r.confirmed ? [by(r.confirmed.by, r.confirmed.at)] : [])].join(', ')),
       ...fact(t('specs.oldSystemFiles.file.column.otherwise'), r.otherwise.map((o) => `${by(o.by, o.at)}: ${w.otherwise(o)}`).join(' ')),
@@ -99,6 +101,10 @@ export function volumesOf(data: OldSystemData, t: Translate): Volume[] {
         ...fact(t('specs.oldSystemFiles.file.column.area'), d.area ? (titles.get(d.area) ?? '') : ''),
         ...fact(t('specs.oldSystemFiles.file.column.today'), said(d.today.text ?? '')),
         ...fact(t('specs.oldSystemFiles.file.column.since'), said(w.since(d, rule))),
+      ]),
+      // the words above are those of the comparison: here too they are not told as what the code does
+      ...careful(rule),
+      paragraph([
         ...fact(t('specs.oldSystemFiles.file.column.code'), places(d.today.code)),
         ...fact(t('specs.oldSystemFiles.file.column.quote'), d.leftOut ? t('specs.oldSystemFiles.file.leftOut') : said(d.handbook[0]?.quote ?? '')),
         ...fact(t('specs.oldSystemFiles.file.column.handbook'), d.handbook.map((h) => w.passage(h)).join('; ')),

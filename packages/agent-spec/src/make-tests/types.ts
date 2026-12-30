@@ -14,6 +14,7 @@ export interface Draft {
   description?: string
   at: string
   input: JsonFields
+  person?: PackageTest['person']
   start?: PackageTest['start']
   answers?: PackageTest['answers']
   expect: PackageTest['expect']
@@ -30,5 +31,8 @@ export interface MakeOptions {
   most: number
 }
 
+/** For whom the made cases work, where the rule or the action says something of the person. Nobody of this name is anywhere. */
+export const MADE_PERSON = { account: 'somebody', name: 'Somebody in a test', email: 'somebody@example.test' } as const satisfies NonNullable<PackageTest['person']>
+
 /** The run in which a case is decided. */
-export const runAt = (at: string): NonNullable<ExprValues['run']> => ({ id: 'made', caseId: 'made', startedAt: at, timeZone: 'UTC' })
+export const runAt = (at: string): NonNullable<ExprValues['run']> => ({ id: 'made', caseId: 'made', startedAt: at, timeZone: 'UTC', person: { id: MADE_PERSON.account, name: MADE_PERSON.name, email: MADE_PERSON.email } })

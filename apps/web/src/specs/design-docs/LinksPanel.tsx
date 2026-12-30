@@ -7,7 +7,7 @@
  *   (`javascript:`, `data:`, code that was not found) is shown as text.
  *   Above them, which code the document is about (RPO-10, `DocumentReleaseField.tsx`); once the release's branch or tag is
  *   gone, its links say "Release not found" in the place of what was found last.
- *   With the new screens (PGE-5) the section is called **Code**: the places in the code come first, those that are gone before all
+ *   The section is called (PGE-5) **Code**: the places in the code come first, those that are gone before all
  *   others, and ten of them until the person asks for the rest; every other link stands below them.
  * - **Linked from**: the project's documents whose links point at this one, each with its links as written (text).
  */
@@ -28,6 +28,7 @@ import { DocumentReleaseField } from './DocumentReleaseField'
 import { checkSentence, CODE_OF_TODAY, LINK_KIND_KEYS, linkCodeOf, missingText, notConnected, offersCheck, opensAsLink, releaseGone, shortSha, type LinkCode } from './links-model'
 import type { LinkedDocumentPath } from './LinkStatusDecorations'
 import { followCheck, LINKS_REBUILD_MS, loadLinks, useDocumentLinks, useProjectEventsOf } from './links-store'
+import { backlinkNames } from './mentions-model'
 
 const STATUS_KEYS: Record<DocumentLinkStatus, string> = {
   ok: 'specs.designDocs.status.found',
@@ -241,11 +242,12 @@ export function BacklinksPanel({ ctx, client = platform }: { ctx: SpecDocumentCo
   if (state.status === 'error') return <p className="text-label-sm" role="alert">{t(specsProblem(state.error).key)}</p>
   if (state.items.length === 0) return <p className="text-label-sm text-foreground/70" data-backlinks="0">{t('specs.designDocs.backlinks.none')}</p>
   const key = projectKeyOfPage()
+  const names = backlinkNames(state.items, t)
   return (
     <ul className="flex flex-col gap-3" aria-label={t('specs.designDocs.backlinks.title')} data-backlinks={state.items.length}>
       {state.items.map(b => {
         const href = backlinkPath(org?.slug ?? null, key, b)
-        const title = b.specTitle ? t('specs.designDocs.backlinks.inSpec', { title: b.title, spec: b.specTitle }) : b.title
+        const title = names.get(b.documentId)
         return (
           <li key={b.documentId} className="flex flex-col gap-0.5" data-backlink={b.documentId}>
             {href ? <a href={href} className="text-label-sm font-medium">{title}</a> : <span className="text-label-sm font-medium">{title}</span>}

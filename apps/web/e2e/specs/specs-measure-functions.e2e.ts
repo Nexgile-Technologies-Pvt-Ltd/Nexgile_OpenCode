@@ -124,7 +124,7 @@ test('a finished page turns red with its sixteenth button, and the message names
   const row: Row = { path: '', content: 'main', today: { wide: [591, 63] }, reached: ['first', 'controls'] }
   const problems = async () => {
     const { top: first, text: line } = await firstTextLine(page, 'main')
-    return problemsOf(row, { page: 'saved basket', size: 'wide', isNew: true, first, line, controls: await controlsAbove(page, first), wide: await overflow(page) })
+    return problemsOf(row, { page: 'saved basket', size: 'wide', first, line, controls: await controlsAbove(page, first), wide: await overflow(page) })
   }
   await show(page, `<div id="bar">${Array.from({ length: 15 }, (_, at) => `<button>Button ${at + 1}</button>`).join('')}</div><main>Saved basket</main>`)
   expect(await problems()).toEqual([])

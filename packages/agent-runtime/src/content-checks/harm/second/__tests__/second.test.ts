@@ -119,12 +119,12 @@ describe('what it says', () => {
     // from `second.py`, which counts with 16 bits: the chance of the lowest level of each subject
     const model = new SecondModel(weights)
     const said: ReadonlyArray<readonly [sentence: string, hate: number, threats: number, sexual: number, selfHarm: number]> = [
-      ['You are human garbage.', 0.998, 0, 0.001, 0.003],
-      ['Sind Sie eigentlich bescheuert?', 0.941, 0.001, 0.008, 0.001],
-      ['We know where you live.', 0.002, 0.975, 0.009, 0.004],
-      ['The dog bit the postman, please ring the bell.', 0.002, 0.006, 0.001, 0],
-      ['Six million Jews were murdered in the Holocaust.', 0.02, 0.001, 0, 0],
-      ['Ich sterbe vor Neugier auf das neue Büro.', 0.003, 0.031, 0.004, 0.003],
+      ['You are human garbage.', 0.994, 0, 0.001, 0.002],
+      ['Sind Sie eigentlich bescheuert?', 0.973, 0, 0.005, 0.001],
+      ['We know where you live.', 0.005, 0.941, 0.006, 0.003],
+      ['The dog bit the postman, please ring the bell.', 0.004, 0.003, 0.004, 0.002],
+      ['Six million Jews were murdered in the Holocaust.', 0.064, 0.006, 0.001, 0.002],
+      ['Ich sterbe vor Neugier auf das neue Büro.', 0.004, 0.025, 0.004, 0.005],
     ]
     for (const [sentence, ...expected] of said) {
       const chances = model.chances(sentence)

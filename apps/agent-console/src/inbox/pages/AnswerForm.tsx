@@ -10,10 +10,9 @@ import { Button } from '../../ui/Button.tsx'
 import { Field, fieldProblem } from '../../ui/FormField.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { Notice } from '../../ui/Notice.tsx'
-import { visible } from '../../ui/outside.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { isBlocked, useSend } from '../use-send.ts'
-import { problemText, type Question } from '../words.ts'
+import { problemText, type Question, refusedText } from '../words.ts'
 import { Section, SendingNotice, type InboxPlace } from './parts.tsx'
 
 /** A file of 50 MB through a slow line. */
@@ -29,7 +28,7 @@ interface SentFile {
 
 interface Outcome {
   outcome: 'taken' | 'late' | 'refused'
-  problem: { code: string; fields?: ReadonlyArray<{ field: string; code: string }> } | null
+  problem: { code: string; message?: string | undefined; say?: string | undefined; fields?: ReadonlyArray<{ field: string; code: string; message?: string | undefined }> } | null
 }
 export interface QuestionFormProps {
   /** Null: it stands in something that has a title and a border of its own. */
@@ -53,7 +52,8 @@ export interface QuestionFormProps {
   onTaken(isDeclined: boolean): Promise<void> | void
 }
 
-export function AnswerForm({ place, view, fields, isShown, at, refresh }: Pick<QuestionFormProps, 'fields' | 'isShown'> & { place: InboxPlace; view: Question; at: number | null; refresh(): Promise<void> }) {
+/** `title`: what the question is called in the list. */
+export function AnswerForm({ place, view, title, fields, isShown, at, refresh }: Pick<QuestionFormProps, 'fields' | 'isShown'> & { place: InboxPlace; view: Question; title: string; at: number | null; refresh(): Promise<void> }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const params = { area: place.area.id, question: view.id }
@@ -70,7 +70,7 @@ export function AnswerForm({ place, view, fields, isShown, at, refresh }: Pick<Q
       answer={(answer) => client('questions.answer', { params, body: { answer } })}
       decline={view.system === null ? undefined : () => client('questions.answer', { params, body: { answer: null } })}
       give={(file, field, timeoutMs) => client('questions.add_file', { params, query: { field, name: file.name, type: file.type }, body: file }, { timeoutMs })}
-      onTaken={(isDeclined) => place.goOn(t(isDeclined ? 'inbox.done.notAnswered' : 'inbox.done.answered', { title: visible(view.title) }), [view.id])}
+      onTaken={(isDeclined) => place.goOn(t(isDeclined ? 'inbox.done.notAnswered' : 'inbox.done.answered', { title }), [view.id])}
     />
   )
 }
@@ -116,8 +116,8 @@ export function QuestionForm({ title, fields: all, isShown, given, is, mayAnswer
       async (result) => {
         if (result.outcome === 'taken') await onTaken(isDeclined)
         else {
-          show(Object.fromEntries((result.problem?.fields ?? []).map(({ field, code }) => [field, fieldProblem(texts, code, fields.find(({ name }) => name === field))])))
-          setSaid(result.outcome === 'late' ? t('inbox.late') : problemText(texts, result.problem?.code ?? 'answer_refused'))
+          show(Object.fromEntries((result.problem?.fields ?? []).map(({ field, code, message }) => [field, fieldProblem(texts, code, fields.find(({ name }) => name === field), message)])))
+          setSaid(result.outcome === 'late' ? t('inbox.late') : refusedText(texts, result.problem))
         }
         await refresh()
       },

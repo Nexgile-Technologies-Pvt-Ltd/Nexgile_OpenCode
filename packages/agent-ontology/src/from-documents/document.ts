@@ -259,7 +259,7 @@ function blocksOf(text: string): Block[] {
     newPage = false
     if (follows) { follows.lines.push(line); open = follows; continue }
 
-    const markdown = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*$/.exec(line.text)
+    const markdown = /^\s{0,3}(#{1,6})\s+(?!\s)(|.*?(?!##|\s).)\s*(?:#+)?$/.exec(line.text)
     if (markdown) { drafts.push({ kind: 'heading', lines: [line], level: markdown[1]!.length, title: markdown[2]! }); close(); table = false; continue }
     if (/^\|.*\|$/.test(words)) {
       if (/^\|(?:\s*:?-+:?\s*\|)+$/.test(words)) continue
@@ -369,7 +369,7 @@ export function placeOf(document: ReadDocument, from: number, to: number): strin
   const block = blockAt(document, from)
   if (!block) return 'the text'
   if (block.kind === 'note') return `footnote ${block.mark!}`
-  const path = block.kind === 'heading' ? [...block.headings, block.text.replace(/^[\s#]+|[\s#]+$/g, '')] : block.headings
+  const path = block.kind === 'heading' ? [...block.headings, block.text.replace(/^[\s#]+|(?<![\s#])[\s#]+$/g, '')] : block.headings
   // The title of the document says nothing about the place
   const named = path.length > 1 ? path.slice(1) : path
   return named.length > 0 ? named.join(', ').replace(/\s+/g, ' ').slice(0, 300) : `paragraph ${block.id}`

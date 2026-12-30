@@ -80,7 +80,7 @@ export function FoundParts(props: FoundProps) {
           </p>
         </details>
       )}
-      {parts.length === 0 ? <p className="text-label text-secondary">{t('bases.test.nothing.more')}</p> : list(parts, 1)}
+      {parts.length === 0 ? <p className="text-label text-secondary">{t((found.least ?? 0) > 0 ? 'bases.test.nothing.more' : 'bases.test.nothing.other')}</p> : list(parts, 1)}
       {more && <p className="mt-3 text-label text-secondary">{t('bases.test.more', { count: parts.length })}</p>}
       {underCount > 0 && (
         <Also text={t('bases.test.under', { count: underCount, least: scoreText({ language }, found.least) })} label={t('bases.test.show', { count: underCount })}>

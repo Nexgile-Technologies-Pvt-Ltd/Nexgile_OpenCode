@@ -92,6 +92,7 @@ knowledge_bases.withdraw POST /api/v1/areas/{area}/knowledge-bases/{base}/withdr
 knowledge_bases.back POST /api/v1/areas/{area}/knowledge-bases/{base}/back
 knowledge_bases.settings GET /api/v1/areas/{area}/knowledge-bases/{base}/settings
 knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/settings
+knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
 knowledge_bases.questions GET /api/v1/areas/{area}/knowledge-bases/{base}/questions
@@ -384,8 +385,16 @@ class StartFormNeedsPersonQuestions(TypedDict):
     title: str
 
 
+class StartFormNeedsPersonNamed(TypedDict):
+    """Of `starts.form`."""
+
+    id: str
+    title: str
+
+
 class _StartFormNeedsPerson(TypedDict, total=False):
     questions: list[StartFormNeedsPersonQuestions]
+    named: list[StartFormNeedsPersonNamed]
 
 
 class StartFormNeedsPerson(_StartFormNeedsPerson):

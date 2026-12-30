@@ -283,7 +283,7 @@ export async function rightsToLookAt(tx: AreaTx, base: string, names: readonly s
     union all
     select distinct d.name, d.about->>'source', null, null from knowledge_bases b join search_documents d on d.area_id = b.area_id and d.shelf_id = b.shelf_id
     where b.area_id = ${tx.area} and b.id = ${base} and d.name = any(${list}) and d.readers[1] like ${THERE}
-      and not exists (select 1 from knowledge_source_pages p where p.area_id = d.area_id and p.source_id::text = d.about->>'source' and p.address = d.name)
+      and not exists (select 1 from knowledge_sources s join knowledge_source_pages p on p.area_id = s.area_id and p.source_id = s.id where s.area_id = d.area_id and s.id::text = d.about->>'source' and p.address = d.name)
     order by 1`)
 }
 

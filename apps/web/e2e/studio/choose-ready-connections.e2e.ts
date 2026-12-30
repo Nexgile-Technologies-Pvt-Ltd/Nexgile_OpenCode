@@ -323,6 +323,19 @@ test.describe('for everybody', () => {
     await look('take in')
   }
 
+  test('the list of the systems has its height from the beginning: in Safari a line that gets another one while it is drawn moves what somebody presses', async ({ page, org }) => {
+    const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+    await openReady(page, org, project, 'refund')
+    const heights = await page.locator('button[data-ready="todoist"]').evaluate(async (button) => {
+      const box = button.closest('[role="region"]')!
+      const before = box.scrollHeight
+      box.scrollTop = before
+      for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame)
+      return { before, after: box.scrollHeight, scrolls: box.scrollTop > 100 }
+    })
+    expect(heights).toEqual({ before: heights.before, after: heights.before, scrolls: true })
+  })
+
   test('no serious finding in either theme', async ({ page, org }) => {
     test.slow()
     await eachView(page, org, async (what) => {

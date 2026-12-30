@@ -9,7 +9,7 @@
 import { formShape, type DataSchema, type FormField } from '@nexgile/agent-spec/schema'
 import { type AgentEntry, type AnswerSourcesSpec, sourcesOf } from './agent.ts'
 import { askingOf, type MailSpec, type OutsideSpec, type QuestionMailWords } from './asks.ts'
-import { dataOf, list, objectOf, optional, type DecimalText, type Day, type Described, type Duration, type Field, type Fields, type FieldSpec, type HoldsOf, type OptionalNames, type Shape } from './data.ts'
+import { dataOf, list, objectOf, optional, type DecimalText, type Day, type Described, type Duration, type Field, type Fields, type FieldSpec, type HoldsOf, type OptionalNames, type PersonNames, type Shape } from './data.ts'
 import { DescriptionError, inWords, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Money, type Ref, type Role } from './entry.ts'
 import { conditionText, describing, expressionText, isExpr, itemsOf, namedValue, passedOn, pathOf, root, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type Language, type ListExpr, type NamedExpr, type ObjectExpr, type RunExpr, type SpecOf, type TextExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 import { isKept, keptOf, WAY_FIELDS, type GivenByWay, type Kept, type KeptWay } from './kept.ts'
@@ -150,8 +150,8 @@ export interface WritingOptions<I extends Shape = Shape> extends StepOptions<I> 
   retry?: { attempts: number; wait: Duration }
 }
 
-/** The input that a step gives: each needed field, as a value of the case or a fixed value. */
-export type With<I extends Shape> = { readonly [Name in Exclude<keyof I, OptionalNames<I>>]: ValueFor<I[Name]> } & { readonly [Name in OptionalNames<I>]?: ValueFor<I[Name]> }
+/** The input that a step gives: each needed field, as a value of the case or a fixed value. Whoever the run works for, the Runtime writes in itself. */
+export type With<I extends Shape> = { readonly [Name in Exclude<keyof I, OptionalNames<I> | PersonNames<I>>]: ValueFor<I[Name]> } & { readonly [Name in Exclude<OptionalNames<I>, PersonNames<I>>]?: ValueFor<I[Name]> }
 
 export interface Branch<I extends Shape = Shape, Given = unknown> {
   title?: string

@@ -153,8 +153,8 @@ actions:
       en: "The newest first. Without a folder it looks in all of them but the deleted and the junk mails."
       de: "Die neuesten zuerst. Ohne Ordner sucht es in allen außer den gelöschten und den Junk-E-Mails."
     words:
-      en: [search mail, look for an email, unread mails, inbox, shared mailbox, mails from somebody, did somebody write, list emails]
-      de: [E-Mail suchen, ungelesene E-Mails, Posteingang, freigegebenes Postfach, E-Mails von jemandem, hat jemand geschrieben, E-Mails auflisten]
+      en: [search mail, look for an email, unread mails, inbox, shared mailbox, mails from somebody, did somebody write, list emails, latest mails]
+      de: [E-Mail suchen, ungelesene E-Mails, Posteingang, freigegebenes Postfach, E-Mails von jemandem, hat jemand geschrieben, E-Mails auflisten, neueste E-Mails]
     docs: https://learn.microsoft.com/en-us/graph/api/user-list-messages
     changes: false
     right: &mail_read Mail.Read
@@ -334,8 +334,8 @@ actions:
     title: { en: Send a mail, de: Eine E-Mail senden }
     about: { en: "It goes out at once, in the name of the account or of the mailbox. Its files have at most 25 MB together.", de: "Sie geht sofort hinaus, im Namen des Kontos oder des Postfachs. Ihre Dateien haben zusammen höchstens 25 MB." }
     words:
-      en: [write an email, email somebody, mail a file, send a message by email, let somebody know by mail]
-      de: [E-Mail schreiben, jemanden anschreiben, Datei per E-Mail schicken, per E-Mail Bescheid geben, Mail verschicken]
+      en: [write an email, email somebody, mail a file, send a message by email, let somebody know by mail, tell the customer by mail, inform a supplier by mail, send an invoice by mail]
+      de: [E-Mail schreiben, jemanden anschreiben, Datei per E-Mail schicken, per E-Mail Bescheid geben, Mail verschicken, den Kunden per E-Mail informieren, Rechnung per E-Mail senden]
     docs: https://learn.microsoft.com/en-us/graph/api/message-send
     changes: true
     undo: null
@@ -567,8 +567,8 @@ actions:
     title: { en: Make an event and invite people, de: Einen Termin anlegen und einladen }
     about: { en: "Every guest gets an invitation at once. A room says by itself whether it is free.", de: "Jeder Gast bekommt sofort eine Einladung. Ein Raum sagt selbst zu oder ab." }
     words:
-      en: [schedule a meeting, book an appointment, book a room, invite somebody, put something on the calendar, teams meeting, recurring meeting]
-      de: [Besprechung ansetzen, Termin eintragen, Raum buchen, jemanden einladen, in den Kalender schreiben, Teams-Besprechung, Serientermin]
+      en: [schedule a meeting, book an appointment, book a room, invite somebody, put something on the calendar, teams meeting, recurring meeting, arrange a meeting with a customer]
+      de: [Besprechung ansetzen, Termin eintragen, Raum buchen, jemanden einladen, in den Kalender schreiben, Teams-Besprechung, Serientermin, Termin vereinbaren]
     docs: https://learn.microsoft.com/en-us/graph/api/user-post-events
     changes: true
     undo: cancel-event
@@ -851,8 +851,8 @@ actions:
     title: { en: Put a file into OneDrive or SharePoint, de: Eine Datei in OneDrive oder SharePoint ablegen }
     about: { en: "At most 50 MB. The folder has to be there.", de: "Höchstens 50 MB. Den Ordner muss es schon geben." }
     words:
-      en: [upload a file, save a file in sharepoint, store a document, file an invoice]
-      de: [Datei hochladen, Datei in SharePoint speichern, Dokument ablegen, Rechnung ablegen]
+      en: [upload a file, save a file in sharepoint, store a document, file an invoice, put a contract into a folder]
+      de: [Datei hochladen, Datei in SharePoint speichern, Dokument ablegen, Rechnung ablegen, Vertrag in einen Ordner legen]
     docs: https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession
     changes: true
     undo: delete-file
@@ -917,8 +917,8 @@ actions:
     title: { en: Share a file with somebody, de: Eine Datei für jemanden freigeben }
     about: { en: "They get a mail about it. Only addresses of the domains that the settings of the area list.", de: "Sie bekommen eine E-Mail darüber. Nur Adressen der Domains, die in den Einstellungen des Bereichs stehen." }
     words:
-      en: [give access to a file, let somebody see a document, share a folder, let a colleague edit]
-      de: [Zugriff auf eine Datei geben, jemanden ein Dokument sehen lassen, Ordner freigeben, Kollegen bearbeiten lassen]
+      en: [give access to a file, let somebody see a document, share a folder, let a colleague edit, share a document with a colleague]
+      de: [Zugriff auf eine Datei geben, jemanden ein Dokument sehen lassen, Ordner freigeben, Kollegen bearbeiten lassen, Dokument mit einem Kollegen teilen]
     docs: https://learn.microsoft.com/en-us/graph/api/driveitem-invite
     changes: true
     undo: unshare-file

@@ -445,7 +445,7 @@ export class TryOuts {
     }
     if (signal.aborted || (result.ended === 'stopped' && !used.aborted)) throw new Stopped()
 
-    const app = origin ? await this.host.apps.status(tryAppId(threadId)) : undefined
+    const app = origin ? await this.host.apps.settled(tryAppId(threadId), origin) : undefined
     const open = result.ended === 'stopped' ? 'The budget of the run was used up before this was tried.' : result.ended === 'timeout'
       ? `The ${TRY_OUT_LIMITS.minutes} minutes for it were over before this was tried.`
       : app && !app.running ? 'The application ended before this was tried.'

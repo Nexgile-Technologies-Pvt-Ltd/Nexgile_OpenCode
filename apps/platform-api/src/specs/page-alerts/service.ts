@@ -16,7 +16,7 @@ import { allowedSpecsActions, findLiveProject, isReadOnly, projectPeople, type S
 import { catchUpDocumentFacts } from '../document-facts.ts'
 import { documentLink } from '../document-link.ts'
 import type { SpecsChangeActor } from '../store.ts'
-import { answersOf, hiddenOf, hideAlert, lockAlert, notHidden, rememberTold, showAgain, toldOf } from './answers.ts'
+import { answersOf, hiddenOf, hideAlert, lockAlert, notHidden, rememberTold, showAgain, TOLD_CHARS, toldOf } from './answers.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
 import { alertsReader, findAlerts, isAnyBehind, type AlertsEnv, type AlertsReader, type FoundAlert } from './read.ts'
 
@@ -43,6 +43,7 @@ export const RIGHTS: Readonly<Record<PageAlertKind, readonly SpecsAction[]>> = {
   source_changed: ['document.suggest'],
   summary_behind: ['document.suggest'],
   design_behind: ['document.suggest'],
+  work_behind: ['workItem.write'],
   ready: ['document.edit'],
 }
 
@@ -184,7 +185,7 @@ export async function tellKeeper(env: PageAlertsEnv, asked: AlertsAsked, kind: P
         dedupeKey: `alert:${documentId}:${kind}:${actor.userId}:${new Bun.CryptoHasher('sha256').update(alert.causes.join('\n')).digest('hex').slice(0, 16)}`,
       })
       // somebody with a part of the project does not see who else is in it
-      const name = page.reader.seesPart ? null : recipients.map((id) => people.get(id)!.name).filter((n) => n !== null).join(', ').slice(0, 200) || null
+      const name = page.reader.seesPart ? null : recipients.map((id) => people.get(id)!.name).filter((n) => n !== null).join(', ').slice(0, TOLD_CHARS) || null
       await rememberTold(tx, { projectId: page.project.id, alert, userId: actor.userId, now }, name)
       return answer(name, false)
     },

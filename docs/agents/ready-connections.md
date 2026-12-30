@@ -6,6 +6,46 @@ The first part of this page is for whoever connects a system. The second one, fr
 
 It works in an area that has the [switch](new-parts.md) `connections`. In Studio it is there when the organisation has the group `cnx`.
 
+## The systems
+
+<!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
+31 systems with 602 actions, of which 280 only read and 322 change something, and 84 starts.
+
+| System | Actions that only read | Actions that change something | Starts | Tried with |
+| --- | --- | --- | --- | --- |
+| [Asana](work-systems.md#asana) | 7 | 11 | 4 | A made-up service |
+| [Box](file-systems.md) | 3 | 8 | 0 | A made-up service |
+| [Calendly](message-systems.md#calendly) | 4 | 2 | 0 | A made-up service |
+| [ClickUp](work-systems.md#clickup) | 6 | 11 | 4 | A made-up service |
+| [Confluence](work-systems.md#confluence) | 8 | 11 | 3 | A made-up service |
+| [Confluence Data Center](work-systems.md#confluence) | 8 | 11 | 3 | A made-up service |
+| [Discord](message-systems.md#discord) | 1 | 1 | 0 | A made-up service |
+| [Docusign](signature-systems.md) | 5 | 3 | 1 | A made-up service |
+| [Dropbox](file-systems.md) | 3 | 8 | 0 | A made-up service |
+| [Dynamics 365](customer-systems.md#dynamics-365) | 17 | 22 | 8 | A made-up service |
+| [Freshdesk](customer-systems.md#freshdesk) | 14 | 13 | 2 | A made-up service |
+| [GitHub](work-systems.md#github) | 13 | 9 | 5 | A made-up service |
+| [Google Workspace](google-workspace.md) | 15 | 20 | 1 | A made-up service |
+| [HubSpot](customer-systems.md#hubspot) | 16 | 18 | 5 | A made-up service |
+| [Intercom](customer-systems.md#intercom) | 16 | 21 | 4 | A made-up service |
+| [Jira](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
+| [Jira Data Center](work-systems.md#jira) | 8 | 9 | 4 | A made-up service |
+| [Linear](work-systems.md#linear) | 8 | 11 | 4 | A made-up service |
+| [Microsoft 365](microsoft-365.md) | 24 | 30 | 1 | A made-up service |
+| [Notion](work-systems.md#notion) | 8 | 12 | 3 | A made-up service |
+| [Salesforce](customer-systems.md#salesforce) | 19 | 24 | 9 | A made-up service |
+| [SAP S/4HANA](finance-systems.md#sap-s4hana) | 13 | 11 | 2 | A made-up service |
+| [SAP SuccessFactors](people-systems.md#sap-successfactors) | 9 | 2 | 2 | A made-up service |
+| [Shopify](finance-systems.md#shopify) | 8 | 4 | 3 | A made-up service |
+| [Slack](message-systems.md#slack) | 4 | 4 | 0 | A made-up service |
+| [Stripe](finance-systems.md#stripe) | 6 | 6 | 3 | A made-up service |
+| [Telegram](message-systems.md#telegram) | 1 | 1 | 0 | A made-up service |
+| Todoist | 3 | 6 | 1 | A made-up service |
+| [Trello](work-systems.md#trello) | 6 | 15 | 4 | A made-up service |
+| [Workday](people-systems.md#workday) | 10 | 2 | 2 | A made-up service |
+| [Zendesk](customer-systems.md#zendesk) | 9 | 7 | 2 | A made-up service |
+<!-- /systems -->
+
 ## Set one up
 
 A package names the system, and which actions of it it uses, in their version ([the format](package-format.md)):
@@ -143,7 +183,8 @@ sign_in:
 
 A connection asks for the rights of the actions that its area allows, and no others. The Runtime finds out what the account may do when an administrator connects it, when somebody tests it, and once a day by itself. This changes nothing over there. So a missing right shows before an agent needs it:
 
-- **When a release is installed or activated**, the answer has `missingAccounts`, the command prints them, and the page of the release shows them: the connection, whether an account is missing, is over or lacks a right, the right in words, and the page of the system where its administrator gives it. The release can be activated all the same, because the other steps work.
+- **When a release is installed or activated**, the answer has `missingAccounts`, the command prints them, and the page of the release shows them: the connection, whether an account is missing, is over or lacks a right, the right in words, and the page of the system where its administrator gives it. It also names each action and start of the release that the settings of the connection do not allow (`notAllowed`), such as the one that takes a draft back, and a connection that leads to another system than the one of the release (`madeFor`). The release can be activated all the same, because the other steps work.
+- **The page of a connection** marks what a release does there and the settings do not allow, under "Used by".
 - **The operators have the entry `connection.account`** for as long as a release that is in use needs what is missing. It goes by itself when it is repaired.
 - **The test of a connection** (`POST /api/v1/areas/<area>/connections/<connection>/test`) asks at once. It answers [the questions of every test](connections.md#the-test), whose account it is, and `code` when something is wrong: `rights_missing`, or why the system could not be asked. `GET …/connections` shows what the last test has found.
 - **In a run**, a call for which a right is missing does not leave when the system has told which rights there are. The step says the right and the page.
@@ -233,6 +274,7 @@ When an account is connected on a page (`area` or `person`), the secret in this 
 | `packages/agent-runtime/src/connectors/consent.ts` | What the accounts of areas and of people have in common: the way through the service, renewing, one renewal at a time |
 | `apps/agent-console/src/systems/` | The pages in the Console. They have the catalogue in them, and ask the Runtime only for what holds in the area |
 | `packages/agent-runtime/src/connectors/app/__tests__/app-tests.ts` | The list of tests that every system passes, from its description and its examples |
+| `packages/agent-runtime/src/connectors/app/__tests__/made-up/refusals.ts` | What each system says when it refuses, in its own words, and what that means. `refusals.test.ts` holds every description to it |
 
 ## Add a system
 
@@ -250,6 +292,8 @@ When an account is connected on a page (`area` or `person`), the secret in this 
    ```
 
    The common list needs no line for your system. It sends every example, and looks at what the Runtime makes of a missing right, an ended token, too many calls, a lost answer, pages, and a key that must not show up anywhere.
+
+   Only `refusals` needs lines of its own, in `__tests__/made-up/refusals.ts`: for each entry the answer from the vendor's documents and what it means. Write them from the documents, and not from your description. A test that takes the meaning from the description agrees with a mistake in it, and an agent then tells people to ask for a right that would not help.
 
 5. Write `tried_with: made_up_service`. Only somebody who has seen it work with a real account writes `real_account`. The pages say which of the two it is.
 
@@ -278,7 +322,7 @@ An address can hold a field that an administrator fills in: `https://${settings.
 | `channel` | `true`: the bot of the [channel](channels.md) with the same id signs in with the key that it has there. It is a program: a right with `of_program: null` is not for it, and an action that needs one says that a person has to sign in |
 | `consent` | A person agrees on a page of the system (OAuth 2.0 with PKCE). This connects each person, and also one account that belongs to the area. It asks for the rights of the chosen actions. A system with one right for everything has it in `scope`, which can name a setting: `https://${settings.site}.example.com/use offline_access`. For a service that does it otherwise: `asks_rights: false` when whoever registers the program gives the rights to it, `extra` for more in the address of the page, `told_in: nowhere` when what comes beside a token about its rights cannot be used, `asks_in: json` when the service takes no form, and `pkce: false` when it refuses the fields of PKCE |
 | `program` | The area signs in as a program, without a person (client credentials). `asks_rights: true`: the rights of the actions are asked for with the token; without it, whoever registers the program gives them to it. `in_header: X-Api-Token` is for a system that wants the token in a header of its own, and not behind `Bearer`. `extra`: more that the system wants to hear with this question, such as for which company the program works: `{ box_subject_type: enterprise, box_subject_id: "${settings.enterprise}" }` |
-| `certificate` | The same, with a statement that the key of the program has signed (RFC 7523). `as: client`: it stands for the secret of the program. `as: grant`: it is the permission itself, for one `account`, which the settings call `user`. `algorithm`, `certificate_as`, `audience` and `seconds` say what the system wants to read in it. `scope` goes beside it, or with `scope_in: token` inside of it. `as: bearer` is for an app that somebody has installed: the statement goes in the header, `token_url` has the installation in it as `${account}`, `account.pattern` says what it looks like, and `answer: { token, ends_at }` where the access and its end stand. `as: saml` is for a service that takes a signed SAML 2.0 statement (RFC 7522) in place of a token: `statement` says who writes it (`issuer`), what it says (`says`) and what the form of the request needs beside it (`beside`) |
+| `certificate` | The same, with a statement that the key of the program has signed (RFC 7523). `as: client`: it stands for the secret of the program. `as: grant`: it is the permission itself, for one `account`, which the settings call `user`. `algorithm`, `certificate_as`, `audience` and `seconds` say what the system wants to read in it. `scope` goes beside it, or with `scope_in: token` inside of it. `as: bearer` is for an app that somebody has installed: the statement goes in the header, `token_url` has the installation in it as `${account}`, `account.pattern` says what it looks like, and `answer: { token, ends_at }` where the access and its end stand. `as: saml` is for a service that takes a signed SAML 2.0 statement (RFC 7522) in place of a token: `statement` says who writes it (`issuer`), what it says (`says`) and what the form of the request needs beside it (`beside`). `makes_key` is what somebody presses over there when the system makes the key itself, such as Docusign: the page then speaks of that button and of no certificate. `agree` is the page on which the user of a `grant` agrees once, with `{client}` and `{callback}` in its address: the page of the connection makes the whole address, to copy for that user |
 | `service_account` | A program works in the name of people whom the settings list (a signed grant, RFC 7523). `person` names the field that says in whose name: every action and every start has it, as a text with `format: email` that can be left out. `from` is the page about making its key, and `page` the one where an administrator enters its rights |
 
 `rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `by_administrator: true` marks one to which a person cannot agree alone: the page of the actions says it, so that an administrator agrees for the whole company before the people connect their accounts. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too. Where a right has another name for a program that signs in without a person, it says so with `of_program`. `of_program: null` is a right that only a person can have, so an action that needs it is refused for a program. When a program can have the right and yet cannot do this one thing with it, the action says `person_only: true`. `account: { …, of_program: itself }` says that a program has no account over there that it could ask for.

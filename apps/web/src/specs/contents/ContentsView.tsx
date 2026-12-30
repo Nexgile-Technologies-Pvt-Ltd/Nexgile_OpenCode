@@ -10,13 +10,12 @@ import type { ContentsEntry, MoveContentsBody, SpecFolder } from '@nexgile/platf
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { navigateShell } from '../../shell/router'
 import { FilterFold } from '../components/FilterFold'
-import { LineSearch, ListSearch } from '../components/ListSearch'
+import { LineSearch } from '../components/ListSearch'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_SELECT } from '../components/specs-styles'
 import { NothingFound } from '../help/NothingFound'
 import { useDocumentNames } from '../hooks/useDocumentNames'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { contentsPath } from '../paths'
 import { phaseChoices, phaseFilterWords, TYPE_KEYS } from '../phase'
 import type { SpecsProblem } from '../specs-errors'
@@ -59,7 +58,7 @@ export interface ContentsViewProps {
   downloads?: PartDownloads | null
   /** The downloads for what shows: undefined for every spec. */
   download?(specIds: readonly string[] | undefined): ReactElement | null
-  /** Where the search and the filters stand on the new screens: in the line of the project's lists. Null while that line is not there yet. */
+  /** Where the search and the filters stand: in the line of the project's lists. Null while that line is not there yet. */
   lineIn?: HTMLElement | null
 }
 
@@ -67,7 +66,6 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
   const { t } = useTranslation()
   const id = useId()
   const documentName = useDocumentNames()
-  const newScreens = useNewScreens()
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const ready = state.status === 'ready' ? state : null
@@ -162,7 +160,7 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
           </div>
         </ProjectEmpty>
       )}
-      {newScreens && lineIn && all.length > 0 && createPortal(
+      {lineIn && all.length > 0 && createPortal(
         <FilterFold
           count={[filter.type, filter.phase].filter(value => value !== 'all').length}
           onClear={() => change({ type: 'all', phase: 'all' })}
@@ -186,34 +184,6 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
           <LineSearch id={`${id}-text`} label={t('specs.contents.filter.text')} placeholder={t('specs.contents.filter.text')} value={filter.text} maxLength={200} onChange={(event) => change({ text: event.target.value })} data-contents-filter="" />
         </FilterFold>,
         lineIn,
-      )}
-      {!newScreens && all.length > 0 && (
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <div className="min-w-[min(14rem,100%)] flex-1 [&_input]:h-9 [&_input]:rounded-md [&_input]:border-border">
-            <ListSearch aria-label={t('specs.contents.filter.text')} placeholder={t('specs.contents.filter.text')} value={filter.text} maxLength={200} onChange={(event) => change({ text: event.target.value })} data-contents-filter="" />
-          </div>
-          {typeField}
-          {phaseField}
-          {!noFolders && (
-            <>
-              <SecondaryButton className="h-9 gap-2 px-2.5" onClick={openOrCloseAll} data-contents-open-all="">
-                {isSomeClosed ? <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0" /> : <ChevronsDownUp aria-hidden="true" className="size-4 shrink-0" />}
-                {t(isSomeClosed ? 'specs.contents.openAll' : 'specs.contents.closeAll')}
-              </SecondaryButton>
-              {mayEdit && <SecondaryButton className="h-9 gap-2 px-2.5" onClick={() => setDialog({ is: 'newFolder', parentId: null, entries: [] })} data-new-folder=""><FolderPlus aria-hidden="true" className="size-4 shrink-0" />{t('specs.contents.newFolder')}</SecondaryButton>}
-              {mayEdit && onSetUp && <SecondaryButton className="h-9 gap-2 px-2.5" onClick={onSetUp} data-set-up-folders=""><ListTree aria-hidden="true" className="size-4 shrink-0" />{t('specs.contents.setUp.open')}</SecondaryButton>}
-            </>
-          )}
-        </div>
-      )}
-      {!newScreens && !contents.partial && all.length > 0 && (
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-label-sm text-foreground/70">
-          <p aria-live="polite" data-contents-totals="">{words}</p>
-          <div className="flex min-w-0 flex-wrap items-center gap-3">
-            {index}
-            {download?.(shownSpecs)}
-          </div>
-        </div>
       )}
       {!contents.enabled && <p className="text-label-sm text-muted-foreground" data-contents-off="">{t('specs.contents.off')}</p>}
       {state.error !== null && <SpecsProblemNotice problem={contentsProblem(state.error)} onRetry={onRetry} />}
@@ -251,11 +221,9 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
           onMove={move}
         />
       )}
-      {filtered && rows.length === 0 && (newScreens
-        ? <NothingFound words={filter.text} filters={[...(filter.type === 'all' ? [] : [t('specs.project.filter.type')]), ...(filter.phase === 'all' ? [] : [t('specs.project.filter.phase')])]} onClear={() => change(NO_FILTER)} />
-        : <p className="text-label-sm text-foreground/70">{t('specs.project.filter.noMatch')}</p>)}
+      {filtered && rows.length === 0 && <NothingFound words={filter.text} filters={[...(filter.type === 'all' ? [] : [t('specs.project.filter.type')]), ...(filter.phase === 'all' ? [] : [t('specs.project.filter.phase')])]} onClear={() => change(NO_FILTER)} />}
       {all.length === 0 && !noFolders && <p className="text-label-sm text-foreground/70">{t('specs.contents.nothing')}</p>}
-      {newScreens && !contents.partial && all.length > 0 && (
+      {!contents.partial && all.length > 0 && (
         <div className="flex min-w-0 flex-col gap-3 text-label-sm text-foreground/70">
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
             {filtered ? null : <p data-contents-totals="">{words}</p>}
@@ -265,7 +233,7 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
         </div>
       )}
       {!noFolders && mayCreate && specs.length === 0 && (
-        <div><SecondaryButton className="gap-2" onClick={() => onNewSpec(null)}><Plus aria-hidden="true" className="size-4 shrink-0" />{t(newScreens ? 'specs.newChange.title' : 'specs.project.specs.newSpec')}</SecondaryButton></div>
+        <div><SecondaryButton className="gap-2" onClick={() => onNewSpec(null)}><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.newChange.title')}</SecondaryButton></div>
       )}
       {dialog?.is === 'newFolder' && <FolderDialog folders={contents.tree.folders} actions={actions} parentId={dialog.parentId} entries={dialog.entries} onClose={() => setDialog(null)} onDone={() => { if (dialog.parentId && closed.has(dialog.parentId)) toggle(dialog.parentId, true); done() }} />}
       {dialog?.is === 'rename' && <FolderDialog folders={contents.tree.folders} actions={actions} folder={dialog.folder} onClose={() => setDialog(null)} onDone={() => setDialog(null)} />}

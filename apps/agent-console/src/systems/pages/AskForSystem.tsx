@@ -1,6 +1,6 @@
 /** Somebody needs a system that the catalogue does not have: what works without it today, and the words of a request to take along. Nothing is sent from here. */
 import { useEffect, useId, useRef, useState } from 'react'
-import { useTexts } from '../../state/console.tsx'
+import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { openDialog } from '../../ui/open-dialog.ts'
@@ -25,11 +25,12 @@ export function AskForSystem({ suggested }: { suggested: string }) {
 function Asking({ suggested, close }: { suggested: string; close(): void }) {
   const { t } = useTexts()
   const id = useId()
+  const { voice } = useConsole()
   const dialog = useRef<HTMLDialogElement>(null)
   const [system, setSystem] = useState(suggested)
   const [tasks, setTasks] = useState('')
   useEffect(() => {
-    openDialog(dialog.current)
+    openDialog(dialog.current, voice)
     dialog.current?.querySelector('input')?.focus()
   }, [])
   return (

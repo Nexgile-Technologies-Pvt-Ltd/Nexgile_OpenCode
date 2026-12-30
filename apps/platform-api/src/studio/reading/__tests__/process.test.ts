@@ -17,17 +17,18 @@ const child = pathToFileURL(join(folder, 'child.ts'))
 /** Does what each task says, and tells who it is. */
 await writeFile(child, `
 const kept = []
-process.on('message', async ({ id, take = 0, wait = 0, end = false, name }) => {
+process.on('message', async ({ id, take = 0, wait = 0, end = false, tidy = false, name }) => {
   if (end) process.exit(3)
   for (let i = 0; i < take; i += 10) kept.push(new Uint8Array(10 * ${MB}).fill(1))
   if (wait) await Bun.sleep(wait)
   if (name === 'forget') kept.length = 0
   process.send({ id, ok: true, result: { pid: process.pid, env: Object.keys(process.env), folder: process.cwd() } })
+  if (tidy) setTimeout(() => { kept.length = 0; Bun.gc(true) })
 })
 process.on('disconnect', () => process.exit())
 `)
 
-interface Task { id: number; take?: number; wait?: number; end?: boolean; name?: string }
+interface Task { id: number; take?: number; wait?: number; end?: boolean; tidy?: boolean; name?: string }
 interface Said { pid: number; env: string[]; folder: string }
 const closing: Array<() => void> = []
 afterEach(() => closing.splice(0).forEach((close) => close()))
@@ -44,8 +45,8 @@ const isAlive = (pid: number): boolean => {
     return false
   }
 }
-const isGone = async (pid: number) => {
-  for (let i = 0; i < 40 && isAlive(pid); i++) await Bun.sleep(50)
+const isGone = async (pid: number, seconds = 2) => {
+  for (let i = 0; i < seconds * 20 && isAlive(pid); i++) await Bun.sleep(50)
   return !isAlive(pid)
 }
 
@@ -111,6 +112,20 @@ describe.skipIf(process.platform !== 'linux')('its memory', () => {
     const one = runner({ mostMemory: () => 900 * MB })
     const { pid } = await one.run({ take: 450 })
     expect(await isGone(pid)).toBe(true)
+    // far too much is not looked at a second time
+    const { pid: next } = await one.run({ take: 750, tidy: true })
+    await Bun.sleep(300)
+    expect(isAlive(next)).toBe(false)
+  })
+
+  test('that tidies up after its answer stays for the next task, and ends when nobody needs it', async () => {
+    const one = runner({ mostMemory: () => 900 * MB, staysMs: 1_500 })
+    const { pid } = await one.run({ take: 450, tidy: true })
+    await Bun.sleep(1_500)
+    expect((await one.run({ take: 450, tidy: true })).pid).toBe(pid)
+    // also when the next one comes before anybody has looked
+    expect((await one.run({})).pid).toBe(pid)
+    expect(await isGone(pid, 5)).toBe(true)
   })
 
   test('when the machine has nothing left, those that only wait go first, and then the largest one: it can be asked for again', async () => {

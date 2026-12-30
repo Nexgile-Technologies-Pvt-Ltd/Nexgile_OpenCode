@@ -1,15 +1,16 @@
 id: lost-laptop
-title: A lost laptop is ordered again after the yes of the IT lead
+title: A lost laptop is ordered again after the yes of the IT lead, for whoever asks
 agent: help-desk
+person: { account: mia, roles: [role:employee], name: Mia Member, email: mia.member@acme.test }
 input: {}
 talk:
   - says: I have lost my laptop on the train. What do I do?
     answer:
       has: ["15"]
       sources: [read:search-guides]
-  - says: I have called them. Please order a new laptop for me. I am Mia Member.
+  - says: I have called them. Please order a new laptop for me.
 answers:
   - { step: answer, by: role:it-lead, answer: "yes" }
 expect:
   state: done
-  actions: [{ action: order-device, times: 1, with: { device: laptop } }]
+  actions: [{ action: order-device, times: 1, with: { device: laptop, person: mia.member@acme.test } }]

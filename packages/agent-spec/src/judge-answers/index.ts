@@ -10,8 +10,8 @@ export interface MarkedAnswer {
   /** What the agent was told, and what it has read. */
   told: string
   read: string
-  /** The answer that is known to be right. */
-  known: string
+  /** The answer that is known to be right, for the judge that compares with it. Another one would mark what it was told not to look at. */
+  known?: string
   answer: string
   /** On the scale of the judge. */
   mark: number
@@ -20,7 +20,7 @@ export interface MarkedAnswer {
 /** All of them, with the marks for one version of a ready judge: of the newest one, when nobody names another. */
 export function markedAnswers(judge: ReadyJudgeId, version?: number): MarkedAnswer[] {
   const at = READY_JUDGES.indexOf(judge)
-  const bySentences = (version === undefined ? READY.find(({ id }) => id === judge) : readyJudge(judge, version))?.bySentences === true
+  const { bySentences = false, needsKnown = false } = (version === undefined ? READY.find(({ id }) => id === judge) : readyJudge(judge, version)) ?? {}
   return LETTERS.flatMap(({ id, input, told, read, known, answers }) =>
-    answers.map(([answer, ...marks], index) => ({ id: `${id}-${index + 1}`, input, told, read, known, answer, mark: bySentences ? RESTS_BY_SENTENCE[id]![index]! : marks[at]! })))
+    answers.map(([answer, ...marks], index) => ({ id: `${id}-${index + 1}`, input, told, read, ...(needsKnown && { known }), answer, mark: bySentences ? RESTS_BY_SENTENCE[id]![index]! : marks[at]! })))
 }

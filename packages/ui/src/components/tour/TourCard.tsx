@@ -1,5 +1,5 @@
 /**
- * The card of a tour, in a corner of the window in which it hides neither the place that it shows nor what has the focus, nor a field for a longer text. It takes no focus by itself, waits while a
+ * The card of a tour, in a corner of the window in which it hides neither the place that it shows nor what has the focus, nor a field for a longer text, and else as few buttons as it can. It takes no focus by itself, waits while a
  * dialog is open, and goes when it is closed. F8 leads to it from anywhere on the page, and from it to the place of the step.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -8,6 +8,8 @@ import type { Guide, TourView } from './guide.ts'
 import { type Corner, CORNERS, focusOn, freeCorner } from './place.ts'
 
 const KEY = 'F8'
+/** The second press of a double one comes this soon after the step that the first one has opened, and is not meant for it. */
+const DOUBLE_MS = 500
 
 /** The buttons of the card, by the name of their words. */
 type Press = 'start' | 'later' | 'back' | 'next' | 'done' | 'goOn' | 'never' | 'close'
@@ -31,6 +33,7 @@ export interface TourCardProps<Words extends string, Need extends string> {
 }
 
 const PLACES: Readonly<Record<Corner, string>> = { 'bottom-end': 'bottom-4 end-4', 'bottom-start': 'bottom-4 start-4', 'top-end': 'top-20 end-4', 'top-start': 'top-20 start-4' }
+const CONTROLS = 'a[href], button, input, select, summary'
 const SHAPE = 'inline-flex min-h-9 items-center justify-center rounded-lg px-3 py-1.5 text-label-sm font-semibold wrap-anywhere pointer-coarse:min-h-11'
 const LOOKS = {
   main: `${SHAPE} bg-accent-solid text-on-accent hover:brightness-95 aria-disabled:cursor-default aria-disabled:opacity-50`,
@@ -71,18 +74,26 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
     // the words of another language are no other sentence
   }, [at, heard === null, isReading])
 
+  const cameAt = useRef(0)
   // Each step begins in the first corner, and the card leaves it when something lies under it
-  useLayoutEffect(() => setCorner(CORNERS[0]), [at])
+  useLayoutEffect(() => {
+    setCorner(CORNERS[0])
+    cameAt.current = performance.now()
+  }, [at])
   useLayoutEffect(() => {
     if (!isShown) return
     let frame = 0
     const measure = (): void => {
       frame = 0
-      const box = card.current?.getBoundingClientRect()
-      if (!box) return
+      const own = card.current
+      if (!own) return
+      const box = own.getBoundingClientRect()
+      // read now: on a slow computer the card can be gone when the corner is chosen
+      const isRightToLeft = getComputedStyle(own).direction === 'rtl'
       const focused = document.activeElement
-      const boxes = [guide.at(), focused !== document.body && !card.current!.contains(focused) ? focused : null, ...document.querySelectorAll('textarea')].filter((one) => one !== null).map((one) => one.getBoundingClientRect())
-      setCorner((now) => freeCorner(box, boxes, { width: document.documentElement.clientWidth, height: window.innerHeight }, { first: now, isRightToLeft: getComputedStyle(card.current!).direction === 'rtl' }))
+      const controls = () => [...document.querySelectorAll(CONTROLS)].filter((one) => !own.contains(one)).map((one) => one.getBoundingClientRect())
+      const boxes = [guide.at(), focused !== document.body && !own.contains(focused) ? focused : null, ...document.querySelectorAll('textarea')].filter((one) => one !== null).map((one) => one.getBoundingClientRect())
+      setCorner((now) => freeCorner(box, boxes, { width: document.documentElement.clientWidth, height: window.innerHeight }, { first: now, isRightToLeft, controls }))
     }
     const soon = (): void => void (frame ||= requestAnimationFrame(measure))
     measure()
@@ -134,7 +145,7 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
   }
   const close = ends(() => guide.close())
   const press = (name: Press, look: keyof typeof LOOKS, act: () => void, isOff = false): ReactNode => (
-    <button key={name} ref={look === 'main' ? main : undefined} type="button" className={LOOKS[look]} data-tour-press={name} aria-disabled={isOff || undefined} onClick={act}>{words.say(name)}</button>
+    <button key={name} ref={look === 'main' ? main : undefined} type="button" className={LOOKS[look]} data-tour-press={name} aria-disabled={isOff || undefined} onClick={({ detail }) => { if (detail < 2 || performance.now() - cameAt.current > DOUBLE_MS) act() }}>{words.say(name)}</button>
   )
   const never = press('never', 'link', ends(() => guide.finish(true)))
   const title = words.text(view.tour.title)

@@ -58,9 +58,12 @@ async function takeTurns(page: Page, org: TestOrg, project: { id: string }, peop
 test('the projects: back, forward, back again and a reload; a visit by a link begins at the top', async ({ page, org }) => {
   await Promise.all(Array.from({ length: 24 }, (_, index) => makeProject(page.request, org, `Process number ${twoDigits(index)}`, example('refund'))))
   await page.goto(studioPaths.home(org.slug))
-  const link = page.getByRole('link', { name: 'Process number 12', exact: true })
-  await expect(link).toBeVisible()
-  const top = await goDownTo(page, 'main', 'main a:text-is("Process number 12")')
+  // They were made at the same time, so any of them can stand at any place: one in the middle of the list
+  const processes = page.getByRole('link', { name: /^Process number \d\d$/ })
+  await expect(processes).toHaveCount(24)
+  const name = (await processes.nth(12).textContent())!.trim()
+  const link = page.getByRole('link', { name, exact: true })
+  const top = await goDownTo(page, 'main', `main a:text-is("${name}")`)
   await link.press('Enter')
   await expect(page.locator('[data-studio-project][data-ready]')).toBeVisible()
   await isAt(page, 'main', 0)

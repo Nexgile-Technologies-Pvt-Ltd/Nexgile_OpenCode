@@ -162,6 +162,12 @@ without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hos
 
 - Spaces, tabs and line breaks never count, so a reformatted file changes nothing. Lines that could stand anywhere
   (`return false`) are not looked for in another place.
+- **The numbers of a mainframe's cards never count either**: columns 1 to 6 and 73 to 80 of COBOL, 73 to 80 of JCL, PL/I, RPG,
+  assembler and BMS where a program is numbered there. An editor writes all of them anew when somebody adds a line. The kept
+  lines are shown without them; an agent or a person may copy a line with its numbers or without. The same holds for the code of
+  a [difference](drift-checks.md#differences), of an [oddity](oddities.md) and of **What changed?**.
+- What was said of a rule holds while its lines only move or are formatted anew: what an agent [found](rule-verdicts.md), what an
+  expert said of it in a [sample](rule-checks.md#how-sure-can-we-be), and what was decided at an [open point](open-points.md).
 - When a later push brings the file back as it was read, such as after a merge that was taken back, all its evidence is right
   again, those short lines too.
 - The changed lines of a file that was split into two are found where they went, piece by piece; what is found nowhere
@@ -172,6 +178,8 @@ without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hos
 - Evidence an agent read on a branch that is not merged yet is taken over once its lines arrive on the default branch.
 - A push of many files (a host names only the first some hundred of them) is compared by the two lists of files, so that a
   refactoring that moves everything loses no evidence.
+- **A push while an agent reads the code**, or before you create the documents that it proposed: their evidence is of the commit that was read, and is brought to the
+  newest one within a minute after they are created. So a rule never rests on code that was gone before its document was there.
 - When the host does not answer, the job tries again for about four hours; the next push catches up with what was
   missed.
 - Pages that are open show a rule whose code was changed or taken away within a few seconds of that, without being loaded again.
@@ -355,16 +363,19 @@ gets neither the answer nor the words of a source that was kept from it.
 A rule that was read in the code can still be a mistake of the code. **It looks wrong** in the section **Rules**, for everyone who
 may comment, asks about it: somebody who may edit the project's documents then keeps the rule, has the code fixed or says that
 nobody knows yet ([open-points.md](open-points.md#a-rule-that-looks-wrong)). A mark after the rule says where that is:
-"In question: OP-4", "Stays so: customers rely on it" ("Changed since OP-4 was decided" once the rule or its code is another one), "Will change: BUG-31", "Needs new words: BUG-31". The rule's text and
+"In question: OP-4", "Stays so: customers rely on it" ("Changed since OP-4 was decided" once the rule or its code is another one), "Will change: BUG-31" ("Code is wrong: BUG-31" when the rule says already what is right, so that only the code has to change), "Needs new words: BUG-31". The rule's text and
 its state stay what they are: the document says what the product does today. A rule that was given other words before its code was
 changed is the exception, and nothing on these pages calls it what the product does
 ([open-points.md](open-points.md#a-rule-whose-words-are-ahead-of-the-code)).
 
 The code can be wrong without a question about the rule: a check of the code found a [difference](drift-checks.md), and somebody
-answered **The code is wrong**. From then on the rule has the mark "Will change: SHOP-12", the work item that changes the code, and the
+answered **The code is wrong**. From then on the rule has the mark "Code is wrong: SHOP-12", the work item that changes the code, and the
 section **Rules** names that item, the difference, who said so and when. **It looks wrong** is not there meanwhile, because the question is
 answered. The mark goes when the code says the same as the rule, and when the difference is open again. A rule that says something else than
 the side that is right has no such mark: it has to change itself.
+
+Until somebody has answered, the section **Rules** says at the rule what the code does today, with the way to the question, and the window of
+**It looks wrong** shows the words under "What the rule says" and not under "What the product does today" ([drift-checks.md](drift-checks.md)).
 
 ## When a rule was changed and the code was not
 

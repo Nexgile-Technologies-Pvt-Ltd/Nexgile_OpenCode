@@ -11,10 +11,10 @@
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { signInPath } from '../support/people.ts'
+import { signInEnds, signInPath } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { connectModel } from './support/connect-model.ts'
-import { addProjectMember, clientOf, createProject, expect, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const WORDS = 'The bank answers on Monday,\nso nobody has to wait for the test account.'
@@ -29,7 +29,6 @@ const kept = (page: Page) => card(page).locator('[data-kept-field]').evaluateAll
 async function shop(team: SpecsTeam) {
   const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
   await addProjectMember(team, project.id, EDDIE, 'editor')
-  await setNewScreens(team, true)
   await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Pay again after a failed card' } })
   return { project, item: `${specsPaths.project(team.orgSlug, 'SHOP')}/items/SHOP-1` }
 }
@@ -63,8 +62,7 @@ test('what somebody typed is there after the next sign-in: put back into its fie
     await saved
   }
   await comment(page).fill(WORDS)
-  await endSignIn(page)
-  await send(page).click()
+  await signInEnds(page, send(page))
 
   await atSignIn(page, item)
   await expect(page.getByText(en('web.signIn.endedKept'))).toBeVisible()
@@ -109,9 +107,7 @@ test('the agent has its question again by itself; a short word and a search do n
   await page.locator('[data-agent-drawer-toggle]').click()
   await question(page).fill('Which work waits for the bank, and since when?')
   await comment(page).fill('ok')
-  await endSignIn(page)
-  // the agent beside the page may ask for something by itself before this press, and the page goes to the sign-in without it
-  await send(page).click({ timeout: 3_000 }).catch(() => undefined)
+  await signInEnds(page, send(page))
   await atSignIn(page, item)
   await expect(page.getByText(en('web.signIn.endedKept'))).toBeVisible()
   await page.goto(signInPath(EDDIE, item))
@@ -140,8 +136,7 @@ test('what was typed in a dialog stands in its fields when the dialog is open ag
   await assumed.fill('Thirty days, as the contract says.')
   await note.fill('The help page and the contract differ since the summer.')
   // The form asks for nothing yet: another tab of the person hears first that the sign-in is over
-  await endSignIn(page)
-  await other.locator('[data-project-menu] a').first().click()
+  await signInEnds(other, other.locator('[data-project-menu] a').first())
   await atSignIn(page, path)
   await page.goto(signInPath(EDDIE, path))
   // The card says where the words belong; it has no button for them, as the dialog covers it
@@ -173,8 +168,10 @@ test('five tabs, one sign-in: the others go back to where they were by themselve
   await second.goto(board)
   await expect(second.locator('[data-board], [data-work-item-row], [data-board-card]').first()).toBeVisible()
   await comment(first).fill(WORDS)
+  // the place of the press is taken before: a page that asks for something by itself in the moment between is at the sign-in page already
+  const home = (await second.locator('[data-project-menu] a').first().boundingBox())!
   await endSignIn(first)
-  await second.locator('[data-project-menu] a').first().click()
+  await second.mouse.click(home.x + home.width / 2, home.y + home.height / 2)
   // the first tab hears of it without a request of its own, and keeps what stood on it
   for (const tab of [first, second]) await expect.poll(() => new URL(tab.url()).pathname).toBe('/sign-in')
   await first.goto(signInPath(EDDIE, item))

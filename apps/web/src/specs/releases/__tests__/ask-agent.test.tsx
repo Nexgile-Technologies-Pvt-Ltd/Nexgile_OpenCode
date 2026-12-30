@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { FlagKey, Release } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
 import { ASK_RELEASE_FLAGS, askReleaseShown, COMPARE_RELEASES_FLAGS, compareCodeShown } from '../ask-agent'
-import { AskAboutRelease, CompareCode } from '../AskAgentButtons'
+import { AskAboutRelease } from '../AskAgentButtons'
 import { readReleasesWithCode } from '../with-code'
 import { release, uid } from './fixtures'
 
@@ -30,13 +30,12 @@ describe('asking about a release', () => {
     for (const key of COMPARE_RELEASES_FLAGS) expect(compareCodeShown('o', five, six, without(key))).toBe(false)
   })
 
-  test("the buttons: a list's says which release; a name is text", () => {
+  test("the button: a list's says which release; a name is text", () => {
     const five = release({ name: '<b>Five</b>', repositories: [at(1)] })
     const html = render(<AskAboutRelease orgId={uid(1)} release={five} of />)
     expect(textOf(html)).toBe('Ask about this release')
     expect(html).toContain('aria-label="Ask about this release: &lt;b&gt;Five&lt;/b&gt;"')
     expect(render(<AskAboutRelease orgId={uid(1)} release={release()} />)).toBe('')
-    expect(textOf(render(<CompareCode orgId={uid(1)} from={five} to={null} />))).toBe('Compare the code')
   })
 })
 

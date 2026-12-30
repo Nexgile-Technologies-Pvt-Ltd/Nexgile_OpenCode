@@ -7,15 +7,19 @@
  * Only for a person who sees the whole project: they read the same titles in its lists and in its search (`specs/search/named.ts`).
  * Somebody with a part of it, and a guest, get none. Of a security finding, and of a request to another project, nobody does: their
  * notices say on purpose that they do not say it.
+ *
+ * And the comment that began the thread, by its first line: five answers to five questions in one document were the same line five
+ * times. For the same people, who read it beside the document; of a deleted one nothing.
  */
 import type { Db, OrgTx, SqlFragment } from '@nexgile/db'
-import { NOTIFICATION_NAME_CHARS } from '@nexgile/platform-client'
+import { NOTIFICATION_COMMENT_CHARS, NOTIFICATION_NAME_CHARS } from '@nexgile/platform-client'
 import { allowedSpecsActions, findLiveProject } from '../specs/authz.ts'
 import { projectIdOfKey } from '../specs/former-names.ts'
+import { firstLine } from '../specs/home-waits/words.ts'
 import type { NotificationItem } from './inbox.ts'
 import { uuidArray } from './preferences.ts'
 
-const KINDS = ['work_item', 'open_point', 'test_bug', 'test_case', 'change_request', 'theme', 'spec'] as const
+const KINDS = ['work_item', 'open_point', 'test_bug', 'test_case', 'change_request', 'theme', 'spec', 'thread'] as const
 type Kind = (typeof KINDS)[number]
 
 /** The payload's field that says which one, in the order in which the inbox looks for them, and what stands in it. */
@@ -31,9 +35,19 @@ const FIELDS: ReadonlyArray<[field: string, kind: Kind, form: RegExp]> = [
 
 interface Thing {
   kind: Kind
-  /** The number of its key, or the short name of a spec. */
+  /** The number of its key, the short name of a spec, or the id of a comment thread. */
   which: string
 }
+
+/** What the inbox adds to a notice. */
+export interface Named {
+  name?: string
+  comment?: string
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+/** What is read of a comment for its first line: Markdown is longer than what it says. */
+const COMMENT_READ_CHARS = 1_000
 
 function thingOf(payload: Record<string, unknown>): Thing | null {
   for (const [field, kind, form] of FIELDS) {
@@ -56,17 +70,23 @@ const READS: Readonly<Record<Kind, (tx: OrgTx, of: { projectId: string; which: r
   change_request: (tx, of) => tx.fragment`select 'change_request' as kind, t.number::text as which, t.title from change_requests t where ${inThe(tx, of)}`,
   theme: (tx, of) => tx.fragment`select 'theme' as kind, t.number::text as which, t.title from feedback_themes t where ${inThe(tx, of)}`,
   spec: (tx, { projectId, which }) => tx.fragment`select 'spec' as kind, t.slug as which, t.title from specs t where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.slug = any(${`{${which.join(',')}}`}::text[]) and t.deleted_at is null`,
+  thread: (tx, { projectId, which }) => tx.fragment`
+    select 'thread' as kind, t.id::text as which, c.body as title from spec_comment_threads t
+    cross join lateral (select body from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id order by c.seq limit 1) c
+    where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.id = any(${uuidArray(which)}::uuid[])`,
 }
 
-/** The names of what `items` are about, by the id of the notice; without those that have none for this person. */
-export async function namesOf(db: Db, userId: string, items: readonly NotificationItem[]): Promise<Map<string, string>> {
-  const names = new Map<string, string>()
-  const byOrg = new Map<string, Array<{ id: string; projectId: string | null; projectKey: string | null; thing: Thing }>>()
+/** What `items` are about, by the id of the notice; without those of which this person reads nothing. */
+export async function namesOf(db: Db, userId: string, items: readonly NotificationItem[]): Promise<Map<string, Named>> {
+  const names = new Map<string, Named>()
+  const byOrg = new Map<string, About[]>()
   for (const i of items) {
-    const thing = i.type.startsWith('specs.') ? thingOf(i.payload) : null
-    if (!thing) continue
-    const { projectId, projectKey } = i.payload
-    const of = { id: i.id, projectId: typeof projectId === 'string' ? projectId : null, projectKey: typeof projectKey === 'string' ? projectKey : null, thing }
+    if (!i.type.startsWith('specs.')) continue
+    const { projectId, projectKey, threadId } = i.payload
+    const thread = i.type.startsWith('specs.comment.') && typeof threadId === 'string' && UUID.test(threadId) ? { kind: 'thread' as const, which: threadId } : null
+    const things = [thingOf(i.payload), thread].filter((thing) => thing !== null)
+    if (things.length === 0) continue
+    const of = { id: i.id, projectId: typeof projectId === 'string' ? projectId : null, projectKey: typeof projectKey === 'string' ? projectKey : null, things }
     byOrg.set(i.orgId, [...(byOrg.get(i.orgId) ?? []), of])
   }
   for (const [orgId, theirs] of byOrg) {
@@ -74,7 +94,7 @@ export async function namesOf(db: Db, userId: string, items: readonly Notificati
   }
   return names
 
-  async function read(tx: OrgTx, theirs: ReadonlyArray<{ id: string; projectId: string | null; projectKey: string | null; thing: Thing }>): Promise<void> {
+  async function read(tx: OrgTx, theirs: readonly About[]): Promise<void> {
     for (const of of Map.groupBy(theirs, (t) => t.projectId ?? t.projectKey ?? '').values()) {
       const projectId = of[0]!.projectId ?? (of[0]!.projectKey ? await projectIdOfKey(tx, of[0]!.projectKey) : null)
       const project = projectId ? await findLiveProject(tx, projectId) : null
@@ -82,17 +102,31 @@ export async function namesOf(db: Db, userId: string, items: readonly Notificati
       const { role, areas, guest } = await allowedSpecsActions(tx, { userId }, project)
       if (!role || areas || guest) continue
       const wanted = KINDS.flatMap((kind) => {
-        const which = [...new Set(of.filter((t) => t.thing.kind === kind).map((t) => t.thing.which))]
+        const which = [...new Set(of.flatMap((t) => t.things.filter((thing) => thing.kind === kind).map((thing) => thing.which)))]
         return which.length > 0 ? [READS[kind](tx, { projectId: project.id, which })] : []
       })
       const all = wanted.reduce((before, one) => tx.fragment`${before} union all ${one}`)
       const rows = await tx.named('notifications.names')<{ kind: Kind; which: string; title: string }>`
-        select kind, which, left(title, ${NOTIFICATION_NAME_CHARS}) as title from (${all}) n where coalesce(title, '') <> ''`
+        select kind, which, left(title, case kind when 'thread' then ${COMMENT_READ_CHARS} else ${NOTIFICATION_NAME_CHARS} end) as title from (${all}) n where coalesce(title, '') <> ''`
       const found = new Map(rows.map((r) => [`${r.kind}:${r.which}`, r.title]))
       for (const t of of) {
-        const name = found.get(`${t.thing.kind}:${t.thing.which}`)
-        if (name) names.set(t.id, name)
+        const named: Named = {}
+        for (const { kind, which } of t.things) {
+          const title = found.get(`${kind}:${which}`)
+          if (!title) continue
+          if (kind !== 'thread') named.name = title
+          else if (firstLine(title, NOTIFICATION_COMMENT_CHARS)) named.comment = firstLine(title, NOTIFICATION_COMMENT_CHARS)
+        }
+        if (named.name !== undefined || named.comment !== undefined) names.set(t.id, named)
       }
     }
   }
+}
+
+interface About {
+  /** Of the notice. */
+  id: string
+  projectId: string | null
+  projectKey: string | null
+  things: Thing[]
 }

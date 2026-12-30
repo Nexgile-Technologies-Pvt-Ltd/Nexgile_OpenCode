@@ -10,12 +10,12 @@
  * Both say what a press did in their own place: the automation (a link), its first check (a link, or why it did not
  * start), or that the project is not asked again for 60 days. The focus goes there, since the button is gone.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CODE_DRIFT_OFFER_HIDDEN_DAYS, type CodeDriftOffer } from '@nexgile/platform-client'
-import { GitCompareArrows } from 'lucide-react'
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { WithoutPrice } from '../agent/without-price'
 import { ShellLink } from '../components/parts'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
 import { repositoryWords, type DriftOfferDone, type DriftOfferPlace, type DriftOfferState, type DriftOfferStore } from './drift-offer'
@@ -26,6 +26,8 @@ export interface DriftOfferProps {
   store: Pick<DriftOfferStore, 'turnOn' | 'notNow'>
   orgSlug: string
   projectKey: string
+  /** Nobody entered a price for the model that the project's agent works with. */
+  isUnpriced?: boolean
   /** A link was followed: the drawer closes where it lies over the page. */
   onFollow?(): void
 }
@@ -43,7 +45,7 @@ export function MonthlyCostLine({ runs, costUsd }: { runs: number; costUsd: numb
 }
 
 /** What turning it on does and costs. */
-function OfferTerms({ offer }: { offer: CodeDriftOffer }) {
+function OfferTerms({ offer, isUnpriced }: { offer: CodeDriftOffer; isUnpriced: boolean }) {
   const { t } = useTranslation()
   const repositories = repositoryWords(offer.repositories.map((r) => r.fullName), (count) => t('specs.automations.driftOffer.more', { count }))
   return (
@@ -52,12 +54,12 @@ function OfferTerms({ offer }: { offer: CodeDriftOffer }) {
         {t('specs.automations.driftOffer.what', { count: offer.documents, repositories })}
       </p>
       {offer.checked > 0 && (
-        <p className="text-label-sm" data-drift-offer-cost={offer.estimatedCostUsd}>
-          {t('specs.automations.driftOffer.firstCheck', { count: offer.checked })}{' '}
-          {t('specs.automations.recommended.firstRun.cost', { estimate: usdWords(offer.estimatedCostUsd), max: usdWords(offer.maxCostUsd) })}
+        <p className="text-label-sm" data-drift-offer-cost={isUnpriced ? 'unknown' : offer.estimatedCostUsd}>
+          {t('specs.automations.driftOffer.firstCheck', { count: offer.checked })}
+          {!isUnpriced && ` ${t('specs.automations.recommended.firstRun.cost', { estimate: usdWords(offer.estimatedCostUsd), max: usdWords(offer.maxCostUsd) })}`}
         </p>
       )}
-      <MonthlyCostLine runs={offer.monthlyRuns} costUsd={offer.monthlyCostUsd} />
+      {isUnpriced ? <p className="text-label-sm"><WithoutPrice of="cost" /></p> : <MonthlyCostLine runs={offer.monthlyRuns} costUsd={offer.monthlyCostUsd} />}
       <p className="text-label-sm text-foreground/70">{t('specs.automations.driftOffer.asYou')}</p>
     </>
   )
@@ -173,7 +175,7 @@ export function DriftOfferCard(p: DriftOfferProps) {
       </h3>
       {offer && (
         <>
-          <OfferTerms offer={offer} />
+          <OfferTerms offer={offer} isUnpriced={p.isUnpriced === true} />
           <OfferButtons place="chat" p={p}>
             <NotNow place="chat" p={p} />
           </OfferButtons>
@@ -190,69 +192,3 @@ export function DriftOfferCard(p: DriftOfferProps) {
   )
 }
 
-/** The Design page's line. */
-export function DriftOfferLine(p: DriftOfferProps) {
-  const { t } = useTranslation()
-  const id = useId()
-  const [open, setOpen] = useState(false)
-  const toggle = useRef<HTMLButtonElement>(null)
-  const terms = useRef<HTMLDivElement>(null)
-  const offer = p.state.answer?.offer ?? null
-  // opened: the focus goes to what it costs, whose Turn on is the next stop
-  useEffect(() => {
-    if (open) terms.current?.focus()
-  }, [open])
-  // the offer went (pressed, or turned on elsewhere): the next one starts closed
-  useEffect(() => {
-    if (!offer) setOpen(false)
-  }, [offer])
-  const close = () => {
-    setOpen(false)
-    queueMicrotask(() => toggle.current?.focus())
-  }
-  if (!offer && p.state.done?.place !== 'page' && p.state.problem?.place !== 'page') return null
-  return (
-    <section aria-label={t('specs.automations.driftOffer.sectionLabel')} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border px-4 py-3" data-drift-offer-line={offer?.documents ?? ''}>
-      {offer && (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-          <GitCompareArrows aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          <p className="min-w-0 flex-1 basis-56 text-label-sm">{t('specs.automations.driftOffer.unchecked', { count: offer.documents })}</p>
-          <div className="flex flex-wrap items-center gap-2">
-            {!open && (
-              <SecondaryButton ref={toggle} className="min-h-9" disabled={p.state.busy !== null} aria-expanded={false} aria-label={t('specs.automations.driftOffer.reviewLabel')} onClick={() => setOpen(true)} data-drift-offer-open="">
-                {t('specs.automations.driftOffer.turnOn')}
-              </SecondaryButton>
-            )}
-            <NotNow place="page" p={p} />
-          </div>
-        </div>
-      )}
-      {offer && open && (
-        <div
-          ref={terms}
-          tabIndex={-1}
-          role="group"
-          aria-labelledby={`${id}-title`}
-          className="-mx-2 flex max-w-3xl min-w-0 flex-col gap-1.5 rounded-md px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          onKeyDown={(e) => {
-            if (e.key !== 'Escape' || p.state.busy) return
-            e.stopPropagation()
-            close()
-          }}
-          data-drift-offer-terms=""
-        >
-          <h3 id={`${id}-title`} className="text-label-sm font-medium">
-            {t('specs.automations.driftOffer.title')}
-          </h3>
-          <OfferTerms offer={offer} />
-          <OfferButtons place="page" p={p}>
-            <SecondaryButton className="min-h-9" disabled={p.state.busy !== null} onClick={close} data-drift-offer-cancel="">
-              {t('common.cancel')}
-            </SecondaryButton>
-          </OfferButtons>
-        </div>
-      )}
-      <Outcome place="page" p={p} />
-    </section>
-  )
-}

@@ -5,6 +5,7 @@
  */
 
 import { createHash } from 'node:crypto'
+import { askedAbout, type Counted, countedIn, wordsOfField } from '@nexgile/agent-spec/own-questions'
 import {
   type Actor,
   type ContentAnswer,
@@ -12,7 +13,6 @@ import {
   type ContentAllowed,
   type ContentAbout,
   type ContentRequest,
-  type ContentShape,
   type DurableContext,
   type Json,
   type JsonObject,
@@ -24,10 +24,9 @@ import {
   type RunRecord,
   type RunScope,
 } from '../contracts/index.ts'
-import { HARM_WORDS } from '../content-checks/harm/held.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import type { ShownFile } from './pictures.ts'
-import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
+import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import type { HearsWaits } from './tool-step.ts'
 
 export interface CheckedRequest {
@@ -40,30 +39,6 @@ export interface CheckedRequest {
 
 /** Who is asked when the area wants a person to decide, and how long each of them has. */
 const ASKED = { role: 'approver', standInRole: 'administrator', hours: 24 }
-
-const WORDS: Readonly<Record<ContentShape, readonly [one: string, several: string]>> = {
-  card: ['card number', 'card numbers'],
-  iban: ['IBAN', 'IBANs'],
-  us_ssn: ['social security number', 'social security numbers'],
-  email: ['email address', 'email addresses'],
-  phone: ['phone number', 'phone numbers'],
-  secret: ['key or password', 'keys or passwords'],
-  name: ['name of a person', 'names of people'],
-  address: ['postal address', 'postal addresses'],
-  birth_date: ['date of birth', 'dates of birth'],
-  user_name: ['user name', 'user names'],
-  tax_id: ['tax number', 'tax numbers'],
-  national_id: ['identity or social insurance number', 'identity or social insurance numbers'],
-  health_id: ['health insurance number', 'health insurance numbers'],
-  passport: ['passport number', 'passport numbers'],
-  driving_licence: ['driving licence number', 'driving licence numbers'],
-  number_plate: ['number plate', 'number plates'],
-  bank_code: ['bank code', 'bank codes'],
-  ip_address: ['IP address', 'IP addresses'],
-  mac_address: ['MAC address', 'MAC addresses'],
-  location: ['place on the map', 'places on the map'],
-}
-
 
 /** The request as the model may get it. The ids, the names of the tools and what the vendor wants back unchanged stay. */
 export async function checkForModel(
@@ -190,24 +165,24 @@ export function kindsWith(note: ContentNote, rule: 'ask' | 'refuse'): ContentAll
 }
 
 /** "2 card numbers, 1 × "Customer number", 1 sentence with threats (high)", never the values themselves. */
-export function counted(note: ContentNote, rule: 'ask' | 'refuse'): string {
-  const values = note.found.filter((finding) => finding.rule === rule).map(({ kind, by, count }) => (kind === 'own' ? `${count} × "${by}"` : `${count} ${WORDS[kind][count === 1 ? 0 : 1]}`))
-  const harms = (note.harms ?? []).filter((finding) => finding.rule === rule).map(({ harm, level, count }) => `${count} ${count === 1 ? 'sentence' : 'sentences'} with ${HARM_WORDS[harm]} (${level})`)
-  const checks = (note.checks ?? []).filter(({ says }) => says === rule).map(({ check, isAway }) => (isAway ? `something that the check "${check}" could not look at` : `something about which the check "${check}" asks`))
-  return [...values, ...harms, ...checks].join(', ')
-}
+export const counted = (note: ContentNote, rule: 'ask' | 'refuse'): string =>
+  countedIn('en', [
+    ...note.found.filter((finding) => finding.rule === rule).map(({ kind, by, count }): Counted => (kind === 'own' ? { kind, name: by!, count } : { kind, count })),
+    ...(note.harms ?? []).filter((finding) => finding.rule === rule).map(({ harm, level, count }) => ({ kind: 'harm' as const, harm, level, count })),
+    ...(note.checks ?? []).filter(({ says }) => says === rule).map(({ check, isAway }) => ({ kind: 'check' as const, name: check, isAway: isAway === true })),
+  ])
 
-/** ` "Export control" says: It goes to Norway.`, for the person who decides. */
-export const reasonsOf = (note: Pick<ContentNote, 'checks'>): string => (note.checks ?? []).flatMap(({ check, says, reason }) => (says === 'ask' && reason !== null ? [` "${check}" says: ${reason}`] : [])).join('')
+/** `"Export control" says: It goes to Norway.`, for the person who decides. Null: no check of the company has said anything. */
+export const reasonsOf = (note: Pick<ContentNote, 'checks'>): string | null => (note.checks ?? []).flatMap(({ check, says, reason }) => (says === 'ask' && reason !== null ? [`"${check}" says: ${reason}`] : [])).join('\n') || null
 
 /** An answer as it may get out. `why` not null: it does not, and that says why. */
 export interface CheckedAnswer {
   output: Json
   why: string | null
 }
-/** Whether the rules look at the answers of models that no person reads at this moment. */
-export const looksAtAnswers = async ({ content }: { content: ContentChecks }, { areaId, caseId }: RunScope, about: ContentAbout): Promise<boolean> =>
-  content.looksAtAnswers !== undefined && (await content.looksAtAnswers({ areaId, caseId, about }))
+/** Whether the rules look at the answers of models that no person reads at this moment. `name`: of the durable step that would look at this one. */
+export const looksAtAnswers = async ({ ctx, content }: { ctx: DurableContext; content: ContentChecks }, { areaId, caseId }: RunScope, name: string, about: ContentAbout): Promise<boolean> =>
+  content.looksAtAnswers !== undefined && (await readOrStep(ctx, `${name}/looks`, () => content.looksAtAnswers!({ areaId, caseId, about })))
 
 /** Looks for what the area has written itself, its words, patterns and topics, in what a model has answered. `name`: of the durable step. */
 export async function checkAnswer(
@@ -235,9 +210,9 @@ const stepOf = (key: string): string => key.split('/')[0]!
  */
 export async function askPerson(
   { ctx, questions }: { ctx: DurableContext; questions: Questions },
-  { scope, key, agentId, note, until, onWait }: { scope: RunScope; key: string; /** Null: the step itself asks the model. */ agentId: string | null; note: ContentNote; until?: Date | null; onWait?: HearsWaits },
+  { scope, key, agent, step = stepOf(key), note, until, onWait }: { scope: RunScope; key: string; /** Its title. Null: the step itself asks the model. */ agent: string | null; /** The title of the step. */ step?: string | undefined; note: ContentNote; until?: Date | null; onWait?: HearsWaits },
 ): Promise<boolean> {
-  const what = counted(note, 'ask')
+  const [what, reasons] = [counted(note, 'ask'), reasonsOf(note)]
   const requestKey = `${key}/content`
   const now = ctx.now().getTime()
   const asked = await ctx.step(
@@ -246,13 +221,10 @@ export async function askPerson(
       const { questionId } = await questions.ask({
         scope,
         requestKey,
-        title: agentId === null ? `May the step "${stepOf(key)}" give a model ${what}?` : `May the agent "${agentId}" give its model ${what}?`,
-        text:
-          `The step "${agentId === null ? stepOf(key) : key}" is about to send texts to a model, and the area wants a person to decide about ${what} in them. ` +
-          'With a yes, all of this goes to the model until the step ends. With a no, the step ends.' + reasonsOf(note),
+        ...(agent === null ? askedAbout('model_of_step', { step, what, reasons }) : askedAbout('model_of_agent', { agent, step, what, reasons })),
         form: {
           type: 'object',
-          properties: { letThrough: { type: 'boolean' } },
+          properties: { letThrough: { type: 'boolean', title: wordsOfField('model_of_step', 'letThrough').title } },
           required: ['letThrough'],
           additionalProperties: false,
         },

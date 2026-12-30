@@ -1,7 +1,8 @@
 /** `releases/<release>`: who signed it, whether it can work here, what its tests say, and what it does that the active one does not. */
 import { useEffect, useState } from 'react'
 import { onePath } from '../../connections/address.ts'
-import { mayGiveAccess, nameOf } from '../../identities/draft.ts'
+import { accessPath, nameOf } from '../../identities/address.ts'
+import { mayGiveAccess } from '../../identities/draft.ts'
 import { Section } from '../../inbox/pages/parts.tsx'
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
@@ -14,6 +15,8 @@ import { Notice } from '../../ui/Notice.tsx'
 import { ownerName, visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import type { Answer } from '../../api/client.ts'
+import { newBasePath } from '../../knowledge/address.ts'
+import { ClosedBases } from './ClosedBases.tsx'
 import { Comparison } from './Comparison.tsx'
 import { ActivateButton, DeleteButton, mayChangeReleases, RetireButton } from './ReleaseButtons.tsx'
 import { ReleaseState, whoIn } from './ReleaseList.tsx'
@@ -67,7 +70,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
             </Section>
           )}
           <Head release={release} />
-          <Missing release={release} />
+          <Missing area={area} release={release} />
           <NotHereYet release={release} />
           <NoAccess area={area} release={release} />
           <NoAccount area={area} release={release} />
@@ -136,18 +139,19 @@ function Head({ release }: { release: OneRelease }) {
 }
 
 /** What stands in the way, before somebody presses the button. */
-function Missing({ release }: { release: OneRelease }) {
+function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
   const { t, language } = useTexts()
   const list = (names: readonly string[]): string => new Intl.ListFormat(language).format(names.map(visible))
   const { missingBases = [], missingPackages = [] } = release
   const unapproved = missingBases.filter(({ why }) => why === 'not_approved')
+  const closed = missingBases.flatMap(({ base, why, roles }) => (why === 'not_for_them' && roles ? [{ base, roles }] : []))
   const reasons = release.isActive ? [] : (release.tests?.reasons ?? [])
   const says = [
     ...(release.canBeOpened ? [] : [t('agents.release.refused.release_unusable')]),
     ...(release.missingConnections.length > 0 ? [t('agents.release.missing.connections', { names: list(release.missingConnections) })] : []),
     ...(release.missingModels.length > 0 ? [t('agents.release.missing.models', { names: list(release.missingModels) })] : []),
     ...(release.missingLabels ?? []).map(({ role, agent, labels }) => t('agents.release.missing.labels', { role: visible(role), agent: visible(agent), names: list(labels) })),
-    ...missingBases.flatMap(({ base, why }) => (why === 'not_approved' ? [] : [t(`agents.release.missing.base.${why}`, { base: visible(base) })])),
+    ...missingBases.flatMap(({ base, why }) => (why === 'not_there' || why === 'not_open' ? [t(`agents.release.missing.base.${why}`, { base: visible(base) })] : [])),
     ...(release.missingFeatures ? [t('agents.release.missing.features', { names: list(release.missingFeatures) })] : []),
     ...missingPackages.flatMap(({ why, package: other, called, message }) => (isLater(why) ? [] : [`${t(`agents.release.missing.package.${why}`, { package: visible(other), name: visible(called?.id ?? '') })} ${visible(message)}`])),
     ...reasons.map(({ message }) => visible(message)),
@@ -161,6 +165,14 @@ function Missing({ release }: { release: OneRelease }) {
               <li key={text}>{text}</li>
             ))}
           </ul>
+          {area.roles.some((role) => role === 'administrator' || role === 'builder') &&
+            missingBases.filter(({ why }) => why === 'not_there').map(({ base, roles }) => (
+              <p key={base}>
+                <Link to={newBasePath(area.id, base, roles)} className="font-medium underline underline-offset-2">
+                  {t('agents.release.missing.base.make', { base: visible(base) })}
+                </Link>
+              </p>
+            ))}
         </Notice>
       )}
       {release.missingReserves.length > 0 && <Notice>{t('agents.release.missing.reserves', { names: list(release.missingReserves) })}</Notice>}
@@ -171,6 +183,11 @@ function Missing({ release }: { release: OneRelease }) {
               <li key={base}>{t('agents.release.bases.one', { base: visible(base) })}</li>
             ))}
           </ul>
+        </Notice>
+      )}
+      {closed.length > 0 && (
+        <Notice kind={release.isActive ? 'bad' : 'info'} title={t('agents.forThem.title')}>
+          <ClosedBases area={area} bases={closed} />
         </Notice>
       )}
     </>
@@ -210,7 +227,8 @@ function NoAccess({ area, release }: { area: AreaOfMe; release: OneRelease }) {
       {!mayGiveAccess(area.roles) ? (
         <p>{t('agents.release.access.ask', { page: t('access.title') })}</p>
       ) : release.isActive ? (
-        <Link to={areaPath(area.id, 'access')} className="font-medium underline underline-offset-2">
+        // to the first of them, and not to the top of a page on which the people stand first
+        <Link to={accessPath(area.id, release.missingAccess[0]!)} className="font-medium underline underline-offset-2">
           {t('agents.problem.goAccess')}
         </Link>
       ) : (

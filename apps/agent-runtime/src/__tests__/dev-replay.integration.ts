@@ -1,6 +1,6 @@
 /** `nexgile-agents dev --record` and `--replay` (ADK-3): somebody records a run, and a colleague sees the same one without a key, without the model and without the finance system. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CTRL_C } from '../../../../infra/dev/terminal.ts'
 import { comeIn, devFolders, type Dev, type DevFolders } from './dev-command.ts'
@@ -248,6 +248,31 @@ describe.skipIf(process.platform === 'win32')('a run that people decided at a te
     expect(await folders.left()).not.toContain(`nexgile_dev_${id}`)
     // a replay is no part of what the colleague does there
     expect(existsSync(join(folder, '.nexgile/dev'))).toBe(false)
+  }, 60_000)
+
+  test('tickets in ServiceNow and files on a server over SFTP need no settings of the colleague either', async () => {
+    const folder = colleague('more-systems', original)
+    appendFileSync(join(folder, 'connections.yaml'), '  desk:\n    kind: servicenow\n    access: itself\n    title: The tickets\n  drop:\n    kind: sftp\n    access: itself\n    title: The files of the bank\n')
+    const dev = folders.start(folder, ['--replay', recording])
+    await dev.line(/^Replayed 2 runs: as in the recording\.$/)
+    await stop(dev)
+  }, 60_000)
+
+  test('a package with a newer part of the Runtime is replayed with what was on when the runs were recorded', async () => {
+    const folder = colleague('newer-parts', original)
+    // flows of other packages are off without their switch
+    const [flow] = readdirSync(join(folder, 'workflows'))
+    appendFileSync(join(folder, 'workflows', flow!), '\nopen_to: [another-package]\n')
+    const path = join(folders.root, 'with-parts.json')
+    const { settings, ...all } = read(recording)
+    // `dev` waits for the next saved file then, and nobody could write "features" into a recording
+    const without = folders.start(folder, ['--replay', recording])
+    await without.line(/^The package uses the part flows of the Runtime, and that was off when the runs were recorded\. Record them again with what the package needs now\.$/)
+    await stop(without)
+    writeFileSync(path, JSON.stringify({ ...all, settings: { ...settings, features: ['flows'] } }))
+    const dev = folders.start(folder, ['--replay', path])
+    await dev.line(/^Replayed 2 runs: as in the recording\.$/)
+    await stop(dev)
   }, 60_000)
 
   test('a changed package: other instructions, another limit for an approval, and another input each say at which step', async () => {

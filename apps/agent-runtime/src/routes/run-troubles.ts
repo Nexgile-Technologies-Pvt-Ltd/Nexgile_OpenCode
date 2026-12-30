@@ -30,7 +30,7 @@ const RunInTrouble = z.object({
   workflowTitle: z.string().nullable(),
   startedAt: Time,
   /** `docs/agents/engine.md` says what to do about each. */
-  trouble: z.enum(['program_missing', 'no_worker', 'step_fails', 'step_is_slow']),
+  trouble: z.enum(['program_missing', 'release_missing', 'no_worker', 'step_fails', 'step_is_slow']),
   steps: z.array(z.object({ step: z.string(), attempt: z.number(), failures: z.number(), since: Time, error: z.string().nullable() })),
 })
 

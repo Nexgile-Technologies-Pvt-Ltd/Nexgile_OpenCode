@@ -38,6 +38,8 @@ describe('one of the area', () => {
 
   test('what is missing stands at its place', () => {
     expect(problemsOf(emptyDraft('UTC'))).toEqual({ workflow: 'schedules.form.workflow.missing', title: 'schedules.form.title.missing', 'input.order': 'starts.field.missing' })
+    // in a list with rows, each place of a row for itself
+    expect(problemsOf(own({ fields: { ...own().fields, papers: { from: 'value', time: 'day_before', value: [{ at: '' }, { name: 'One' }, {}] } } }))).toEqual({ 'input.papers.0.name': 'starts.field.missing', 'input.papers.2.name': 'starts.field.missing' })
     expect(problemsOf(own({ title: '  ' }))).toEqual({ title: 'schedules.form.title.missing' })
     expect(problemsOf(own({ isHolidays: true, isDays: true }))).toEqual({ leaveOut: 'schedules.form.place.missing', days: 'schedules.form.ownDays.missing' })
     expect(problemsOf(own({ when: { ...own().when, times: [''] } }))).toEqual({ when: 'schedules.form.times.missing' })

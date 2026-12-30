@@ -352,6 +352,17 @@ describe('a streaming answer', () => {
     expect(sentencesOf('Reword it 🚱 &lt;b&gt; now.', true)).toEqual(['Reword it 🚱 <b> now.'])
     // a table: a sentence a row, without bars and without its rule
     expect(sentencesOf('Stores:\n\n| Service | Store |\n| --- | :-: |\n| cart | Valkey |\n\nDone.', true)).toEqual(['Stores: Service, Store.', 'cart, Valkey.', 'Done.'])
+    expect(sentencesOf('Really?! Yes... It does', true)).toEqual(['Really?!', 'Yes...', 'It does'])
+    expect(sentencesOf('. A sign alone ends nothing.', true)).toEqual(['A sign alone ends nothing.'])
+  })
+
+  test('an answer that repeats a sign and never stops does not hold up the page', () => {
+    // each answer is read again with every piece that arrives
+    for (const sign of ['.', '!', '. ', 'a.', '?!']) {
+      const from = performance.now()
+      sentencesOf(`It says ${sign.repeat(16_000)}x`, false)
+      expect(performance.now() - from).toBeLessThan(1_000)
+    }
   })
 })
 

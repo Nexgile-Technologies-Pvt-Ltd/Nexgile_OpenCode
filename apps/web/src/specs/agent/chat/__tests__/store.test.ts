@@ -469,6 +469,25 @@ describe('the open chat', () => {
     expect(store.snapshot().messages[0]!.proposals[0]!.applied?.suggestionIds).toEqual([Q])
   })
 
+  test('Take back sends the card and shows what stayed; refused, the sentence stands at the card and the card stays as it was', async () => {
+    const applied = { id: 'p1', kind: 'work_items' as const, summary: 'Create the work', specId: null, items: [{ title: 'One' }], applied: { at: AT, backUntil: AT, workItems: [{ id: Q, key: 'AGT-9' }] } }
+    const back = { ...applied, applied: null, takenBack: { at: AT, gone: 0, stays: [{ id: Q, name: 'AGT-9' }] } }
+    let late = true
+    const { store, calls } = setup({
+      'specs.agentChats.get': () => ({ chat: chat(), messages: [message({ status: 'done', proposals: [applied] })] }),
+      'specs.agentChats.takeBack': () => (late ? { status: 409, code: 'conflict', details: { reason: 'not_kept' } } : { message: message({ status: 'done', proposals: [back] }), proposal: back }),
+    })
+    await store.open(CHAT)
+    expect(await store.takeBack(A, 'p1')).toBeNull()
+    expect(store.snapshot().problem).toEqual({ key: 'specs.agent.chat.errors.notKept', at: { messageId: A, proposalId: 'p1' } })
+    expect(store.snapshot().messages[0]!.proposals[0]!.applied).not.toBeNull()
+    late = false
+    expect(await store.takeBack(A, 'p1')).toEqual(back)
+    expect(calls.at(-1)).toMatchObject({ route: 'specs.agentChats.takeBack', input: { params: { orgId: ORG, chatId: CHAT, messageId: A }, body: { proposalId: 'p1' } } })
+    expect(store.snapshot()).toMatchObject({ busy: false, problem: null })
+    expect(store.snapshot().messages[0]!.proposals[0]!).toMatchObject({ applied: null, takenBack: { stays: [{ name: 'AGT-9' }] } })
+  })
+
   test('an applied change to a theme is said on the window, so the open theme’s page reads it again; a refused one is not', async () => {
     const proposal = { id: 'p1', kind: 'feedback' as const, summary: 'A draft', change: { tool: 'update_feedback_theme' as const, theme: { id: Q, number: 1, title: 'Refund reasons' }, fields: {} }, reason: null, applied: null }
     const applied = { ...proposal, applied: { at: AT } }

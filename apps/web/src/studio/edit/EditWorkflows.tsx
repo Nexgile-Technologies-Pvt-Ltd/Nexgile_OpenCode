@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { Boxes, Plus, Workflow, X } from 'lucide-react'
 import { clipOf, readClip, tryMoves, type Command, type EditProblem } from '@nexgile/agent-spec/edit'
 import { lookAt } from '@nexgile/agent-spec/files'
+import { groupsOfStep, isOn } from '@nexgile/agent-spec/new-parts'
 import { filePath, STEP_KINDS, type Json, type PartName, type ScriptLanguage, type StepKind } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAP_KINDS } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -33,7 +34,6 @@ import { FOCUS, SaidHere } from '../changes/parts'
 import type { DraftKeeper } from '../code/kept-drafts'
 import { isKey } from '../code/keys'
 import { LINE } from '../code/notes'
-import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { workflowOfNote } from '../notes/model'
 import { useNotes } from '../notes/use-notes'
@@ -50,12 +50,13 @@ import type { Adding } from '../ready/TakeIn'
 import { whatOfName } from '../ready/standing'
 import type { Wanted } from '../ready/ReadyDialog'
 import type { What } from '../ready/take'
+import type { KeptExamples } from '../reshape/use-examples'
 import type { TriesOf } from '../reshape/use-values'
 import { useIsApart } from '../units/Belongs'
 import { NEW_CHAT, queryOf } from '../try/place'
 import { EditNotes, EditTools } from './EditNotes'
 import { MoveToDialog } from './MoveToDialog'
-import { idOf, newScript, newStep, newThing, today } from './new-things'
+import { newScript, newStep, newThing, today } from './new-things'
 import { NewStepPanel } from './NewStepPanel'
 import type { TemplateFor } from './NewTemplateDialog'
 import { NewThingDialog } from './NewThingDialog'
@@ -79,9 +80,6 @@ const NewConnection = lazy(() => import('../ready/NewConnection').then(({ NewCon
 
 const isWriting = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
 
-/** The kinds of steps behind a switch of their own. A project that has one shows it in any case. */
-const kindsOffered = (has: Partial<Record<StepKind, boolean>>) => STEP_KINDS.filter((kind) => has[kind] ?? true)
-
 type Panel = { kind: 'parts' } | { kind: 'step'; at: string }
 interface Question {
   kind: 'remove'
@@ -98,9 +96,10 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const choice = useId()
-  const [offersData, offersRemember, offersComputer] = [useGap('flw', org.orgId), useGap('mem', org.orgId), useGap('sbx', org.orgId)]
   const editing = useEditing({ client, project, version, files: saved, findings: first, onReload, history, keeper })
-  const { files, model, findings, isLocked, now, store, run, attempt, undo, redo, hasScripts: offersScripts, hasFiles } = editing
+  const { files, model, findings, isLocked, now, store, run, attempt, undo, redo, groupsOn } = editing
+  // a talk is tried in the part of the page Try that has a switch of its own
+  const [offersData, offersScripts, hasFiles, hasConnections, hasChat] = (['flw', 'sbx', 'fil', 'cnx', 'cht'] as const).map((group) => groupsOn.has(group))
   // a test holds only made-up files
   const desk = useMemo(() => (hasFiles ? deskOf(null, model) : null), [hasFiles, model])
 
@@ -123,7 +122,8 @@ export default function EditWorkflows({ project, version, files: saved, findings
     navigateShell(studioProjectPath(org.slug, project.id, 'picture', { workflow: place.workflow, step: place.step, thing: place.thing && nameOfThing(place.thing), note: place.note }), { replace: true })
   }, [org.slug, project.id])
   const isApart = useIsApart(client, project.unit)
-  const tries = useMemo<TriesOf | null>(() => (offersData || offersScripts ? { client, orgId: org.orgId, projectId: project.id, isApart, hrefOf: (tryId) => studioProjectPath(org.slug, project.id, 'try', queryOf({ open: tryId })) } : null), [offersData, offersScripts, client, org.orgId, org.slug, project.id, isApart])
+  const examples = useRef<KeptExamples['current']>(null)
+  const tries = useMemo<TriesOf | null>(() => (offersData || offersScripts ? { client, orgId: org.orgId, projectId: project.id, isApart, examples, hrefOf: (tryId) => studioProjectPath(org.slug, project.id, 'try', queryOf({ open: tryId })) } : null), [offersData, offersScripts, client, org.orgId, org.slug, project.id, isApart])
   const hrefOfLine = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
 
   const picture = useMemo(() => pictureOf(path, lookAt(files, path)?.value, findings), [files, path, findings])
@@ -274,7 +274,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const ownFields = useMemo(() => (thing && (thing.part === 'reads' || thing.part === 'actions') ? ownIn(files, valueOfThing(files, thing), editing.systems) : null), [files, thing, editing.systems])
   const [owning, setOwning] = useState<{ thing: Thing; problem: string | null } | null>(null)
   // The assistant proposed it, or the page for services led here
-  const wantedReady = editing.hasConnections && !isLocked ? query.get('ready') : null
+  const wantedReady = hasConnections && !isLocked ? query.get('ready') : null
   useEffect(() => {
     if (wantedReady === null) return
     const first = whatOfName(wantedReady)
@@ -413,9 +413,9 @@ export default function EditWorkflows({ project, version, files: saved, findings
   }
   const onNew: OnNew = (part, use, forWhat) => setMaking({ part, use, forWhat, problem: null })
   const aside = panel?.kind === 'step'
-    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} hasOthers={editing.hasOthers} kinds={kindsOffered({ data: offersData, classify: offersData, rank: offersData, improve: offersData, plan: offersData, computer: offersComputer, script: offersScripts, remember: offersRemember, 'write-file': hasFiles })} onAdd={addStep} onClose={closePanel} />
+    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} hasOthers={offersData} kinds={STEP_KINDS.filter((kind) => isOn(groupsOfStep(kind), groupsOn))} onAdd={addStep} onClose={closePanel} />
     : panel?.kind === 'parts'
-      ? <PartsPanel ref={heading} editing={editing} onOpen={(next) => openThing(next)} onNew={(part) => setMaking({ part, problem: null })} onReady={editing.hasConnections ? () => setTaking({ wanted: 'all', problem: null }) : undefined} onClose={closePanel} />
+      ? <PartsPanel ref={heading} editing={editing} onOpen={(next) => openThing(next)} onNew={(part) => setMaking({ part, problem: null })} onReady={hasConnections ? () => setTaking({ wanted: 'all', problem: null }) : undefined} onClose={closePanel} />
       : thing && (
         <FileDeskContext.Provider value={desk}>
           <ThingPanel
@@ -497,7 +497,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
               {notes}
               <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row">
                 {talking.length > 0 ? (
-                  <TalkInstead agents={talking} tryPath={studioProjectPath(org.slug, project.id, 'try', queryOf({ chat: NEW_CHAT }))}>
+                  <TalkInstead agents={talking} tryPath={hasChat ? studioProjectPath(org.slug, project.id, 'try', queryOf({ chat: NEW_CHAT })) : null}>
                     {talking.slice(0, MOST_OPENED).map(({ id, title }) => <SecondaryButton key={id} onClick={() => openThing({ part: 'agents', id })} data-talk-open={id}>{t('studio.canvas.talk.open', { name: written(title) })}</SecondaryButton>)}
                     <SecondaryButton onClick={() => setMaking({ part: 'workflows', problem: null })} disabled={isLocked} data-first-workflow="">{t('studio.edit.firstWorkflow')}</SecondaryButton>
                   </TalkInstead>
@@ -521,14 +521,14 @@ export default function EditWorkflows({ project, version, files: saved, findings
           if (run(question.commands, t('studio.edit.did.removed', { title: question.title }))) question.after()
         }} />
       )}
-      {making && (making.part === 'connections' && editing.hasConnections
+      {making && (making.part === 'connections' && hasConnections
         ? <Suspense><NewConnection files={files} problem={making.problem} onClose={() => setMaking(null)} onMake={(id, title, value) => make('connections', id, title, value)} /></Suspense>
         : making.part === 'templates'
           ? <Suspense><NewTemplateDialog files={files} systems={editing.systems} forWhat={making.forWhat ?? null} problem={making.problem} onMake={makeTemplate} onClose={() => setMaking(null)} /></Suspense>
         : (
             <NewThingDialog
               part={making.part} files={files} problem={making.problem} onClose={() => setMaking(null)} onMake={(id, title) => make(making.part, id, title)}
-              instead={editing.hasConnections && (making.part === 'reads' || making.part === 'actions') && (
+              instead={hasConnections && (making.part === 'reads' || making.part === 'actions') && (
                 <button type="button" onClick={() => { setTaking({ wanted: making.part as Wanted, use: making.use, problem: null }); setMaking(null) }} className={`${PANEL_BUTTON} self-start`} data-ready-instead="">{t('studio.ready.instead')}</button>
               )}
             />

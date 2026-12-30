@@ -3,6 +3,7 @@
  * that came, and the workers that live. Values of a run are only in `signals` (until it is taken into the run's history).
  */
 import { Pool, type PoolClient } from 'pg'
+import type { StandsFor } from '../contracts/index.ts'
 import type { Patiently } from './outage.ts'
 
 /** Our tables (migrations/0005_engine.sql), and those that the library makes for itself. */
@@ -13,6 +14,12 @@ export const SIGNAL_CHANNEL = 'agent_engine_signal'
 export const PUT_ASIDE = 'put-aside'
 /** What the library finds in its table of runs without an index of its own: who holds those that are at work. */
 export const HOLDERS_INDEX = 'agent_engine_holders'
+/** The wait of a run that stands still, until somebody looks at it again. No step and no wait of a program has a name that begins so. */
+export const STANDS = '@stands'
+/** What the run needs, in the place of a step that fails: the operator reads it there. */
+export const STANDS_FOR: Record<StandsFor, string> = { version: '@version', release: '@release' }
+/** The looks at a run that stands still come after 1, 2, 4 seconds and so on, and at the end once in about eight and a half minutes. */
+const MOST_DOUBLED = 9
 
 export type WaitDecision =
   | { kind: 'signal'; value: string }
@@ -270,6 +277,52 @@ export class EngineTables {
       values,
     )
     return claimed!.runs
+  }
+
+  // ---- runs that no program can go on with
+
+  /**
+   * Lets go of a run that this worker holds and cannot go on with. It is put aside as one that only waits, and what it waits for is the next
+   * look. Its own waits stay as they are: a signal for them is kept. True: it did not stand still before.
+   */
+  standStill(runId: string, workerId: string, { needs, says, now }: { needs: StandsFor; says: string; now: Date }): Promise<boolean> {
+    return this.patiently(async () => {
+      const [row] = await this.rows<{ attempt: number }>(
+        `with mine as materialized (
+           select workflow_uuid as id from ${LIBRARY_SCHEMA}.workflow_status where workflow_uuid = $1 and status = 'PENDING' and executor_id = $2 for update
+         ), other as (
+           delete from ${ENGINE_SCHEMA}.steps where run_id in (select id from mine) and step_key = any($7) and step_key <> $3
+         ), looked as (
+           insert into ${ENGINE_SCHEMA}.steps as s (run_id, step_key, attempt, worker_id, ended_at, away, error) select id, $3, 1, $2, now(), 1, $4 from mine
+           on conflict (run_id, step_key) do update set attempt = s.attempt + 1, away = s.away + 1, worker_id = $2, ended_at = now(), error = $4
+           returning attempt
+         ), next as (
+           insert into ${ENGINE_SCHEMA}.waits (run_id, wait_key, until, aside)
+           select $1, '${STANDS}', $5::timestamptz + interval '1 second' * power(2, least(attempt - 1, ${MOST_DOUBLED})), true from looked
+           on conflict (run_id, wait_key) do update set until = excluded.until, aside = true
+         ), aside as (
+           update ${LIBRARY_SCHEMA}.workflow_status set executor_id = $6, owner_xid = null, updated_at = (extract(epoch from now()) * 1000)::bigint where workflow_uuid in (select id from mine)
+         )
+         select attempt from looked`,
+        [runId, workerId, STANDS_FOR[needs], withoutNull(says).slice(0, 2000), now, PUT_ASIDE, Object.values(STANDS_FOR)],
+      )
+      return row?.attempt === 1
+    })
+  }
+
+  async standsStill(runId: string): Promise<boolean> {
+    return (await this.patiently(() => this.rows(`select 1 from ${ENGINE_SCHEMA}.waits where run_id = $1 and wait_key = '${STANDS}'`, [runId]))).length > 0
+  }
+
+  async goesOn(runId: string): Promise<void> {
+    await this.patiently(() =>
+      this.rows(`with gone as (delete from ${ENGINE_SCHEMA}.steps where run_id = $1 and step_key = any($2)) delete from ${ENGINE_SCHEMA}.waits where run_id = $1 and wait_key = '${STANDS}'`, [runId, Object.values(STANDS_FOR)]),
+    )
+  }
+
+  /** The next look at every run that stands still comes now. */
+  async lookAtStanding(now: Date): Promise<void> {
+    await this.patiently(() => this.pool.query(`update ${ENGINE_SCHEMA}.waits set until = $1 where aside and outcome is null and wait_key = '${STANDS}' and until > $1`, [now]))
   }
 
   /** What a run waits for that nobody holds, or null when it was not put aside. */

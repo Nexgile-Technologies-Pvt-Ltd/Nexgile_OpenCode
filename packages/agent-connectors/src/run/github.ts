@@ -592,7 +592,7 @@ const goneComment: AppFunction = async ({ input, ask }) => {
 
 /** The way to a file with each of its folders by itself, so that a slash stays one. */
 function wayTo(value: Json | undefined, isNeeded = true): { path: string; values: JsonObject; way: string } {
-  const way = String(value ?? '').replaceAll(/^\/+|\/+$/g, '')
+  const way = String(value ?? '').replaceAll(/^\/+|(?<!\/)\/+$/g, '')
   const parts = way === '' ? [] : way.split('/')
   if ((isNeeded && parts.length === 0) || parts.some((one) => one === '' || one === '.' || one === '..')) throw new BadInput('"path" has to be the way to a file in the repository, such as "docs/start.md".')
   return { way, path: parts.map((_, at) => `/{part${at}}`).join(''), values: Object.fromEntries(parts.map((one, at) => [`part${at}`, one])) }

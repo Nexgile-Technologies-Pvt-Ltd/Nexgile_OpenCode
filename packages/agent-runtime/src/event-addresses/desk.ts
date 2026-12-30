@@ -145,7 +145,7 @@ export class AddressDesk {
 
   async workflows(areaId: string, only?: string): Promise<WorkflowForEvents[]> {
     const all = [...(await this.packages(areaId, only))].flatMap(([name, { pkg, version }]) =>
-      Object.values(pkg?.workflows ?? {}).map((workflow): WorkflowForEvents => ({
+      Object.values(pkg?.workflows ?? {}).filter(({ id }) => whyNotByEvent(pkg!, id) !== 'no_such_workflow').map((workflow): WorkflowForEvents => ({
         package: name, packageTitle: pkg!.manifest.title, version, workflow: workflow.id, title: workflow.title, description: workflow.description ?? null, input: workflow.input,
         whyNot: whyNotByEvent(pkg!, workflow.id) as WorkflowForEvents['whyNot'],
       })),

@@ -56,6 +56,84 @@ describe('the voice of the Console', () => {
     expect(heard).toEqual(['550: It is done.'])
   })
 
+  test('waits for a page that is on its way, and then until the focus rests on its heading', () => {
+    voice.say('It is done.')
+    goOn(100)
+    const isThere = voice.hold()
+    goOn(900)
+    expect(heard).toEqual([])
+    isThere()
+    voice.moved()
+    goOn(349)
+    expect(heard).toEqual([])
+    goOn(1)
+    expect(heard).toEqual(['1350: It is done.'])
+    // said twice, it ends nothing twice
+    isThere()
+    goOn(60_000)
+    expect(heard).toHaveLength(1)
+  })
+
+  test('waits no longer than five seconds for a page that does not come, and holds nothing back when nothing is to be said', () => {
+    voice.hold()
+    goOn(5000)
+    voice.say('It is done.')
+    goOn(4999)
+    expect(heard).toEqual([])
+    goOn(1)
+    expect(heard).toEqual(['10000: It is done.'])
+  })
+
+  test('comes after the heading also when the page has taken longer than anybody waits otherwise', () => {
+    const isThere = voice.hold()
+    voice.say('It is done.')
+    goOn(3000)
+    isThere()
+    voice.moved()
+    goOn(349)
+    expect(heard).toEqual([])
+    goOn(1)
+    expect(heard).toEqual(['3350: It is done.'])
+  })
+
+  test('waits for the last of two pages that are on their way', () => {
+    const [one, other] = [voice.hold(), voice.hold()]
+    voice.say('It is done.')
+    one()
+    goOn(500)
+    expect(heard).toEqual([])
+    other()
+    goOn(350)
+    expect(heard).toEqual(['850: It is done.'])
+  })
+
+  test('comes after a page that takes four steps, and longer than five seconds', () => {
+    voice.say('It is done.')
+    let isThere = voice.hold()
+    for (let step = 0; step < 4; step += 1) {
+      goOn(2000)
+      // the next part begins to come before the last one has said that it is there, as on the page
+      const isNextThere = voice.hold()
+      isThere()
+      voice.moved()
+      isThere = isNextThere
+    }
+    expect(heard).toEqual([])
+    isThere()
+    goOn(350)
+    expect(heard).toEqual(['8350: It is done.'])
+  })
+
+  test('waits no longer than 15 seconds for a page that goes on and on to ask', () => {
+    voice.say('It is done.')
+    for (let ms = 0; ms < 20_000; ms += 1000) {
+      const isThere = voice.hold()
+      goOn(1000)
+      isThere()
+    }
+    expect(heard).toEqual(['15000: It is done.'])
+  })
+
   test('says it after two seconds also to somebody who goes on and on', () => {
     voice.say('It is done.')
     for (let ms = 0; ms < 5000; ms += 100) {

@@ -94,7 +94,7 @@ describe('a refusal', () => {
   test('is said in words', () => {
     expect(refused('feature_disabled')).toBe('Questions to experts are turned off at the moment.')
     expect(refused('conflict', { reason: 'open_interview' })).toStartWith('This person has open questions')
-    expect(refused('conflict', { reason: 'changed' })).toStartWith('Somebody else has changed the questions.')
+    expect(refused('conflict', { reason: 'changed' })).toStartWith('The questions have changed.')
     expect(refused('conflict', { reason: 'state' })).toStartWith('This is no longer possible')
     expect(refused('limit_reached', { limit: 'expert_interviews', max: 500 })).toBe('A project has at most 500 interviews.')
     expect(refused('limit_reached', { limit: 'expert_questions', max: 60 })).toBe('This person has too many questions already.')

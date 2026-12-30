@@ -43,7 +43,8 @@ export function progressWords(t: TFunction, progress: StudioProgress): string {
   if (tests === 'failed') return t('studio.progress.testsFailed')
   if (tests === 'too_old') return t('studio.progress.testsTooOld')
   if (tests === 'passed') return t('studio.progress.tested')
-  return t(tries === 0 ? 'studio.progress.toTry' : 'studio.progress.toTest')
+  if (tries > 0) return t('studio.progress.toTest')
+  return t(rules.total === 0 ? 'studio.progress.toTryFirst' : 'studio.progress.toTry')
 }
 
 /** What is new since the release that works or that is out. Null: nothing. */

@@ -8,13 +8,14 @@ import type { ParityEntity, ParityEvent, ParityItem, ParityItemDetail, ParityPas
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { AddSomebody } from '../components/AddSomebody'
 import { ShellLink } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { testCasePath, testRunPath } from '../paths'
 import { useVersionTimes } from '../versions/parts'
 import { ActButtons, type ParityAct } from './ItemsTable'
 import { entityLabel, EVENT_KEYS, LOOK_AGAIN_KEYS, STATE_KEYS } from './model'
-import { ComparedLine, FeatureName, ProposalLine, RuleWords, StateBadge } from './parts'
+import { ALONE, ComparedLine, FeatureName, ProposalLine, RuleWords, StateBadge } from './parts'
 
 export interface ItemDetailViewProps {
   orgSlug: string
@@ -26,6 +27,8 @@ export interface ItemDetailViewProps {
   busy: boolean
   testsOn: boolean
   backHref: string
+  /** Where somebody is added to the project; null for whoever may not. */
+  membersHref: string | null
   previous: { href: string; name: string } | null
   next: { href: string; name: string } | null
   parent: { href: string; name: string } | null
@@ -100,7 +103,7 @@ function HistoryEntry({ event }: { event: ParityEvent }) {
   )
 }
 
-export function ItemDetailView({ orgSlug, projectKey, plan, item, documents, busy, testsOn, backHref, previous, next, parent, onAct, onRefuseDrop, onPair, onProof, status, children }: ItemDetailViewProps) {
+export function ItemDetailView({ orgSlug, projectKey, plan, item, documents, busy, testsOn, backHref, membersHref, previous, next, parent, onAct, onRefuseDrop, onPair, onProof, status, children }: ItemDetailViewProps) {
   const { t } = useTranslation()
   const { dateTime } = useVersionTimes()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -162,7 +165,8 @@ export function ItemDetailView({ orgSlug, projectKey, plan, item, documents, bus
         <Part title={t(lookAgain ? 'specs.parity.detail.decidedBefore' : item.waiting ? 'specs.parity.detail.asked' : 'specs.parity.detail.decided', { state: t(STATE_KEYS[decision.state]) })} data-parity-decision={decision.state}>
           <p className="text-label-sm text-foreground/70">{decision.by?.name ? t('specs.parity.detail.byAt', { name: decision.by.name, time: dateTime(decision.at) }) : dateTime(decision.at)}</p>
           {decision.reason && <p className="whitespace-pre-wrap text-label-sm wrap-anywhere">{decision.reason}</p>}
-          {item.waiting && <p className="text-label-sm">{decision.second?.name ? t('specs.parity.detail.waitsFor', { name: decision.second.name }) : t('specs.parity.detail.waitsForAdmin')}</p>}
+          {item.waiting && !item.nobodyAgrees && <p className="text-label-sm">{decision.second?.name ? t('specs.parity.detail.waitsFor', { name: decision.second.name }) : t('specs.parity.detail.waitsForAdmin')}</p>}
+          {item.nobodyAgrees && <p className={ALONE} data-parity-nobody-agrees="">{t('specs.parity.detail.nobodyAgrees')}<AddSomebody href={membersHref} /></p>}
           {decision.agreedAt && <p className="text-label-sm text-foreground/70">{t('specs.parity.detail.agreed', { name: decision.agreedBy?.name ?? t('specs.members.unnamed'), time: dateTime(decision.agreedAt) })}</p>}
           {lookAgain && (
             <div className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm" data-parity-why={lookAgain.why.join(' ')}>

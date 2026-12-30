@@ -11,9 +11,11 @@ const FOLLOWS_PEOPLE = /^(?:utm_[a-z_]+|gclid|gbraid|wbraid|fbclid|msclkid|yclid
 const OF_A_VISIT = /^(?:jsessionid|phpsessid|sid|sessid|session_?id|aspsessionid[a-z]*|cfid|cftoken|zenid|oscsid|s_?id)$/i
 /** So does a number of a visit look, and "sid=12" is the number of a section. */
 const LIKE_A_VISIT = /^(?=.*\d)[A-Za-z0-9_.!-]{16,}$/
+/** What Cloudflare puts in front of a site for its own use: each email address of the site leads there, and none of it is a page. */
+const OF_CLOUDFLARE = '/cdn-cgi/'
 
 /**
- * How an address is written here, or null when it leads to no page: a mail, a script, a file on a disk. What stands behind `#` is a place in the page. `on`: the page on which it
+ * How an address is written here, or null when it leads to no page: a mail, a script, a file on a disk, a way of Cloudflare. What stands behind `#` is a place in the page. `on`: the page on which it
  * stands.
  */
 export function pageAddress(written: string, on?: string | URL): URL | null {
@@ -31,7 +33,7 @@ export function pageAddress(written: string, on?: string | URL): URL | null {
   if (kept.length < all.length) url.search = new URLSearchParams(kept).toString()
   // "?" with nothing behind it
   if (url.search === '') url.search = ''
-  return url.href.length > LONGEST_ADDRESS ? null : url
+  return url.href.length > LONGEST_ADDRESS || url.pathname.startsWith(OF_CLOUDFLARE) ? null : url
 }
 
 /** The same address is written in one way: letters outside of ASCII as octets, and what needs no such writing as itself. */

@@ -238,9 +238,9 @@ function Decide({ area, run, step, look, refresh, onUnsure, times }: { area: str
         } catch (error) {
           if (error instanceof ApiError && form) {
             const places = placesOf(form, draft)
-            show(new Map(error.fields.flatMap(({ field, code = 'not_possible' }) => {
+            show(new Map(error.fields.flatMap(({ field, code = 'not_possible', message }) => {
               const place = placeFor(places, { field, code })
-              return place === null ? [] : [[place, fieldProblem(texts, code, places.get(place))] as const]
+              return place === null ? [] : [[place, fieldProblem(texts, code, places.get(place), message)] as const]
             })))
           }
           throw error

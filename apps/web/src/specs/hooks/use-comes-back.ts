@@ -11,7 +11,7 @@ import type { SpecsProblem } from '../specs-errors'
 export const COMES_BACK_MS = 10_000
 /** How often a page looks whether the server is there again, for all its notices that wait for it (`onceAnswered`). */
 export const ANSWERS_MS = 5_000
-/** A project that was open and is not there any more, archived for example: somebody may bring it back. */
+/** A project that is not there: archived for example, or not open to the person. Somebody may bring it back, or give them a role on it. */
 export const REOPENS_MS = 30_000
 
 const OUT_OF_REACH: readonly string[] = ['specs.project.errors.offline', 'specs.project.errors.unavailable']

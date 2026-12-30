@@ -63,6 +63,8 @@ to the next. Each says who made it: a person, the **Spec agent**, an automation,
 - **All at once:** **Accept all** and **Reject all** in the bar below the text, for this document. In the tab **Comments** you can
   first choose one **Author** or one **Source**. For everything that one chat with the agent suggested, in all documents,
   use the box **Agent changes** in that chat, with **Undo** afterwards.
+- Ctrl+Z (Cmd+Z on a Mac) takes back what you did last: words that you typed, or a change that you just accepted or
+  rejected.
 - A suggestion that somebody typed into after it was made is left out of "all": read it and decide it alone.
 - **Take back** withdraws a suggestion of your own while nobody decided it.
 - **Outdated** means that somebody else rewrote the text that it would change.
@@ -98,7 +100,7 @@ Versions are made by themselves: shortly after people stop typing, at each appro
 - **Name current version** keeps a moment under a name, such as "Shared with the client". Editors and above.
 - **Restore the spec to a point in time**, at the end of the tab, puts all documents of a spec back at once.
 - **What changed in the whole project, for example since last week:** **All tools** > **What happened** has everything that people and agents did, by
-  day, with **Filters** for a person and for days, and the list **Versions of the documents**.
+  day, each line with what it is about, also by the name of what was deleted, and with what changed, such as "Status: Ready → Done", with **Filters** for a person, for days and for one place (**About**: Settings says who changed the settings), and the list **Document versions**.
 - **What changed in this document since the last version:** **More actions** > **Compare with the last version**.
 - Every version is kept for 30 days. After that, versions without a name are thinned out. Named versions and
   those of an approval stay.

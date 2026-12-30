@@ -25,7 +25,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { en } from '../support/session-checks.ts'
 import { inDocumentMenu, pressStep } from './support/document-actions.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -100,11 +100,10 @@ test('IMP-1: the Impact tab without the agent: how to add starting points, marks
   await tab(editor).locator('[data-impact-look="first"]').press('Enter')
   await expect(tab(editor).locator('[data-impact-starts="0"]')).toContainText(en('specs.impact.starts.how.rules'), { timeout: 60_000 })
 
-  // the spec that changes a rule, from its document's page by the tab, which on the new screens is an entry of its menu
+  // the spec that changes a rule, from its document's page by the tab, which is an entry of its menu
   await openShown(editor, team, `${specsPaths.project(team.orgSlug, KEY)}/s/${raise.slug}`, editor.locator('[data-editor-ready="true"]'))
   await (await inDocumentMenu(editor, '[data-impact-tab-link]')).press('Enter')
   await expect(tab(editor)).toBeVisible()
-  if (!HAS_NEW_SCREENS) await expect(editor.locator('[data-impact-tab-link]')).toHaveAttribute('aria-current', 'page')
   await tab(editor).locator('[data-impact-look="first"]').click()
   await expect(entry(editor, 'ask the board')).toContainText(en('specs.impact.how.changes'), { timeout: 60_000 })
   await expect(entry(editor, 'keep the old salary')).toContainText(en('specs.impact.how.sameFile'))

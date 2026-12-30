@@ -110,7 +110,7 @@ async function newItem(p: Project, title: string, more: Record<string, unknown> 
   ok(res, 201)
   return res.body.item ?? res.body
 }
-const itemRow = async (id: string) => ((await w.t.admin`select status, priority, assignee_user_id as assignee, type, title, purpose from work_items where id = ${id}`) as Array<{ status: string; priority: string; assignee: string | null; type: string; title: string; purpose: string }>)[0]!
+const itemRow = async (id: string) => ((await w.t.admin`select status, priority, assignee_user_id as assignee, type, title, purpose, acceptance from work_items where id = ${id}`) as Array<{ status: string; priority: string; assignee: string | null; type: string; title: string; purpose: string; acceptance: string[] }>)[0]!
 const setItem = (id: string, status: string) => w.t.admin`update work_items set status = ${status}, status_id = null where id = ${id}`
 const linkTo = async (from: { kind: 'item' | 'theme'; id: string }, kind: 'work_item' | 'spec', id: string) => ok(await call(P.editor, 'POST', `${org()}/feedback-links`, { fromKind: from.kind, fromId: from.id, toKind: kind, toId: id }), 201)
 
@@ -405,6 +405,8 @@ describe('fix', () => {
       expect([row.type, row.title]).toEqual([kind, `Fix ${name}`])
       expect(row.purpose).toContain(theme.key)
       expect(row.purpose).toEndWith('It costs us orders.')
+      // when a fault is repaired is known at once; what a wish needs is not (QAL-1)
+      expect(row.acceptance).toEqual(kind === 'bug' ? [`This does not happen any more: Fix ${name}`] : [])
       expect((await themeOf(theme.id)).links.map((l) => l.toId)).toEqual([out.given.workItem!.id])
       // decided again: the same item, never a second one for the same thing
       const again = await given(P.second, theme.id, { answer: 'fix', seen: out.given.id })

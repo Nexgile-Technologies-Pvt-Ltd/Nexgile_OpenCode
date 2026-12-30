@@ -72,6 +72,33 @@ describe('following a run', () => {
     off()
   })
 
+  test('begins anew when the Runtime came back from a backup, and only then', async () => {
+    const run = new MadeUpRun(3)
+    run.write(5)
+    const off = run.follow()
+    await run.until(({ isComplete }) => isComplete)
+    run.asked.length = 0
+    await run.follower.back()
+    expect(numbers(run.follower.get())).toEqual([1, 2, 3, 4, 5])
+    expect(run.asked[0]).toBe(4)
+    expect(run.asked).not.toContain(0)
+
+    // the backup had three of them, and the run went another way since
+    const before = run.follower.get()
+    run.events = [...run.events.slice(0, 3), { ...run.events[3]!, at: '2026-12-26T08:00:00.000Z' }]
+    run.state = 'waiting'
+    await run.follower.back()
+    await run.until(({ state }) => state === 'waiting')
+    expect(numbers(run.follower.get())).toEqual([1, 2, 3, 4])
+    expect(run.follower.get().events[3]).not.toEqual(before.events[3])
+    // and another event behind the same number
+    run.events = [...run.events.slice(0, 3), { ...run.events[3]!, at: '2026-12-27T08:00:00.000Z' }]
+    await run.follower.back()
+    await run.until(({ events }) => events[3]?.at === '2026-12-27T08:00:00.000Z')
+    expect(numbers(run.follower.get())).toEqual([1, 2, 3, 4])
+    off()
+  })
+
   test('takes a long record page after page, and then the new events only', async () => {
     const run = new MadeUpRun(3)
     run.write(8)

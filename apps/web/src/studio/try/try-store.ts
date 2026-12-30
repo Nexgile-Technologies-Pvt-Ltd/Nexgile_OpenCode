@@ -2,29 +2,11 @@
  * One try as the page sees it (STU-10): it asks about once a second for what is new, until the try is over. A step that comes again takes the
  * place of the one before, so nothing is asked for twice. After somebody stopped it, it looks a few times more: the Runtime tells then what it has cost.
  */
-import type { TryResult, TrySaid, TryStep } from '@nexgile/agent-spec/studio-link'
-import type { StudioTryLook } from '@nexgile/platform-client'
-import type { StudioTryFile } from '@nexgile/platform-client'
+import type { TryResult, TryStep } from '@nexgile/agent-spec/studio-link'
 import { retryAfterOf, statusOf } from '../../shell/errors'
 import type { StudioClient } from '../home-store'
+import type { SaidToTry, SeenTry } from './seen'
 
-/** What a person says to a try. Its files are those of the page: of one that was handed in, the service knows the rest. */
-export type SaidHere = WithFiles<TrySaid>
-type WithFiles<T> = T extends { do: 'answer' | 'go_on' } ? Omit<T, 'files'> & { files?: StudioTryFile[] } : T
-
-export interface SaidToTry extends Omit<StudioTryLook['said'][number], 'what'> {
-  what: SaidHere
-}
-export interface SeenTry extends Omit<StudioTryLook, 'steps' | 'said' | 'result' | 'at' | 'more'> {
-  /** In the order in which they began. */
-  steps: readonly TryStep[]
-  said: readonly SaidToTry[]
-  result: TryResult | null
-  /** False while the rest of its steps is still on its way. */
-  isWhole: boolean
-  /** The browser's time of the last answer. */
-  seenAt: number
-}
 export interface TrySnapshot {
   seen: SeenTry | null
   /** Why the last question had no answer. The page goes on asking, except when nobody will ever answer. */

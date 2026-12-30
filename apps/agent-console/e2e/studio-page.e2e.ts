@@ -2,11 +2,11 @@
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const AREA = 'finance'
 const unique = (word: string): string => `${word}-${crypto.randomUUID().slice(0, 6)}`
-const isWide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const picture = async (page: Page, name: string): Promise<void> => {
   if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/studio-${name}.png`, fullPage: true })
 }
@@ -110,6 +110,8 @@ test('from a code to a release that can be installed, with two administrators an
   const waits = card(adam, name)
   await expect(waits).toContainText('Olivia asked for it on')
   await expect(waits).toContainText('Reason: The help desk comes from there')
+  // he does not have to believe her: Studio has said that this key signs there
+  await expect(waits).toContainText('Acme GmbH signs its releases with this key.')
   await expectAccessible(adam)
   await waits.getByRole('button', { name: `Agree: ${name}` }).click()
   await expect(adam.getByRole('dialog')).toContainText(id)
@@ -173,7 +175,7 @@ test('in German on a small phone with the keyboard alone: somebody pastes a key,
   const { page, context } = await openAs(browser, bench, 'Olivia', everywhere(areas), { locale: 'de-DE', viewport: { width: 320, height: 640 } })
   await settled(page)
   await expect(page.getByRole('main')).toContainText('Nicht verbunden. Releases kommen als Dateien hierher')
-  expect(await isWide(page)).toBeLessThanOrEqual(0)
+  await fits(page)
   await page.getByRole('button', { name: 'Anderen Schlüssel aufnehmen' }).press('Enter')
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByLabel('Name des Schlüssels')).toBeFocused()
@@ -189,15 +191,16 @@ test('in German on a small phone with the keyboard alone: somebody pastes a key,
   await page.keyboard.press('Enter')
   await expect(dialog.getByRole('alert')).toHaveText('Das ist ein privater Schlüssel. Geben Sie ihn niemandem. Wenn Sie ihn irgendwohin geschickt haben, machen Sie einen neuen.')
   await expectAccessible(page)
-  expect(await isWide(page)).toBeLessThanOrEqual(0)
+  await fits(page)
   await dialog.getByLabel('Öffentlicher Schlüssel').focus()
   await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.insertText(publicKey)
   await dialog.getByRole('button', { name: 'Jetzt bitten' }).press('Enter')
   await expect(card(page, name)).toContainText('Wartet auf eine zweite Person')
+  await expect(card(page, name)).toContainText('Studio hat diesen Schlüssel nicht genannt.')
   await expectAccessible(page)
   await picture(page, 'german-phone')
-  expect(await isWide(page)).toBeLessThanOrEqual(0)
+  await fits(page)
   await card(page, name).getByRole('button', { name: `Zurückziehen: ${name}` }).press('Enter')
   await page.keyboard.type('Es war der falsche')
   await page.keyboard.press('Tab')
@@ -217,6 +220,7 @@ test('two people answer the same request at once: one of them is told that someb
   await olivia.request.post(`${bench.address}/api/v1/areas/${AREA}/studio/keys`, { headers: { origin: new URL(bench.address).origin }, data: { name, publicKey, reason: 'It is ours' } }).then((answer) => expect(answer.status()).toBe(200))
   for (const page of [adam, ada]) await page.reload()
   await card(adam, name).getByRole('button', { name: `Agree: ${name}` }).click()
+  await expect(adam.getByRole('dialog')).toContainText('Studio has not named this key. Before anybody agrees, ask the person who keeps it what its id is.')
   await card(ada, name).getByRole('button', { name: `Refuse: ${name}` }).click()
   for (const page of [adam, ada]) await page.getByRole('dialog').getByLabel('Reason, for the record').fill('I looked at it')
   await adam.getByRole('dialog').getByRole('button', { name: 'Trust it now' }).click()
@@ -254,6 +258,6 @@ test('without an answer the page finds out by itself what holds, and a page of o
   await expect(card(alone, name)).toBeVisible()
   await expect(alone.getByRole('main').getByRole('button')).toHaveCount(0)
   await expectAccessible(alone)
-  expect(await isWide(alone)).toBeLessThanOrEqual(0)
+  await fits(alone)
   await ofAlone.close()
 })

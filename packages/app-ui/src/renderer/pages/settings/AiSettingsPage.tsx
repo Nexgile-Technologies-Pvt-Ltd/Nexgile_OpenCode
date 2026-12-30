@@ -384,7 +384,7 @@ export function ConnectionRow({ connection, isLastConnection, onRenameClick, onD
             {isDuplicateAccount && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="inline-flex items-center" aria-label={t("settings.ai.duplicateAccount")}>
+                  <span role="img" className="inline-flex items-center" aria-label={t("settings.ai.duplicateAccount")}>
                     <AlertTriangle className="size-3.5 text-info" />
                   </span>
                 </TooltipTrigger>

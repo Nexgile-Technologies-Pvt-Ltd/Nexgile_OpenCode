@@ -2,12 +2,12 @@
  * The test data of a project, `/o/:orgSlug/specs/:projectKey/tests/data` (OLD-8, docs/specs/test-data.md): the three ways to make some, and
  * one line for each set that is there.
  *
- * `?new=<way>` opens the dialog of that way, so a card is an address like any other. The page is part of the new screens; a set that is
+ * `?new=<way>` opens the dialog of that way, so a card is an address like any other. A set that is
  * not ready, or for editors only, is listed for those who write tests alone.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TEST_DATA_WAYS, type SpecProjectDetail, type TestDataSet, type TestDataSetList, type TestDataWay } from '@nexgile/platform-client'
+import { TEST_DATA_WAYS, type SpecProjectDetail, type TestDataSet, type TestDataSetList } from '@nexgile/platform-client'
 import { Pencil, Trash2 } from 'lucide-react'
 import { formatNumber } from '../../../format'
 import { Notice } from '../../../pages/page-parts'
@@ -23,7 +23,6 @@ import { ProjectFrame } from '../../components/ProjectFrame'
 import { RowList } from '../../components/RowList'
 import { SPECS_PANEL } from '../../components/specs-styles'
 import { useQuietRead } from '../../feature-rules/useQuietRead'
-import { useNewScreens } from '../../hooks/useNewScreens'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
 import { testDataPath, testDataSetPath } from '../../paths'
@@ -172,14 +171,13 @@ export function DeleteSetDialog({ set, orgId, client, onClose, onDeleted }: { se
 
 export default function TestDataPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
   const { t } = useTranslation()
-  const isNew = useNewScreens()
   return (
     <WithProject
       projectKey={projectKey}
       client={client}
       render={(org, project) =>
         // not for somebody with a part of the project, nor for a guest
-        !isNew || seesLess(project) ? (
+        seesLess(project) ? (
           <NotFoundPage />
         ) : (
           <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={t('specs.tests.data.title')}>

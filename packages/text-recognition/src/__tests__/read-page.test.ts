@@ -1,6 +1,7 @@
 /** Pages are put right and read with the real engine. The pictures are made up (fixtures/make-pictures.py). */
 import { beforeAll, describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { greyOf, openPageReader, type Grey, type PageReader } from '../index.ts'
 import { turned, waysOf } from '../straighten.ts'
@@ -169,8 +170,12 @@ describe('A4 at 300 dots an inch', () => {
       const start = performance.now()
       const { lines } = reader.read(page)
       console.log(JSON.stringify({ ms: performance.now() - start, width: page.width, height: page.height, words: lines.flat(2).length, memory: process.memoryUsage.rss() }))`
-    const child = Bun.spawn([process.execPath, '-e', script], { stdout: 'pipe', stderr: 'inherit' })
+    // as the Runtime runs it, out of a file: Bun takes half as long again for the same work with -e
+    const folder = mkdtempSync(join(tmpdir(), 'nexgile-a4-'))
+    writeFileSync(join(folder, 'read.ts'), script)
+    const child = Bun.spawn([process.execPath, join(folder, 'read.ts')], { stdout: 'pipe', stderr: 'inherit' })
     const said = JSON.parse(await child.stdout.text()) as { ms: number; width: number; height: number; words: number; memory: number }
+    rmSync(folder, { recursive: true, force: true })
     expect(said).toMatchObject({ width: 2481, height: 3509 })
     expect(said.words).toBeGreaterThan(40)
     expect(said.memory).toBeLessThan(700e6)

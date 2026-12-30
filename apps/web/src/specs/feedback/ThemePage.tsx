@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Inbox, Link2, Quote } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, THEME_STATUSES, type FeedbackLink, type FeedbackQuote, type FeedbackSummary, type Spec, type SpecProjectDetail, type ThemeDetail, type ThemeStatus, type UpdateThemeBody } from '@nexgile/platform-client'
+import { createIdempotencyKey, THEME_STATUSES, type FeedbackLink, type FeedbackQuote, type FeedbackSummary, type SpecProjectDetail, type ThemeDetail, type ThemeStatus, type UpdateThemeBody } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
@@ -25,7 +25,8 @@ import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_CONTROL, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LIST, SPECS_SECTION } from '../components/specs-styles'
-import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, specPath, workItemPath } from '../paths'
 import { MentionedIn } from '../design-docs/MentionedIn'
@@ -210,7 +211,7 @@ export interface ThemeWork {
 }
 
 /**
- * One theme and everything that can be done with it, for the page of before and for the screen that begins with the question
+ * One theme and everything that can be done with it, for the screen that begins with the question
  * (FDB-2, `desk/ThemePane.tsx`). `withLists`: its quotes and its items are read too; that screen reads what people said by itself.
  */
 export function useThemeWork({ org, project, themeKey, client, withLists = true }: { org: CurrentOrg; project: SpecProjectDetail; themeKey: string; client: SpecsClient; withLists?: boolean }): ThemeWork {
@@ -226,22 +227,27 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
   const [editing, setEditing] = useState(false)
   const [editProblem, setEditProblem] = useState<FeedbackProblem | null>(null)
   const [briefProblem, setBriefProblem] = useState<FeedbackProblem | null>(null)
-  const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
+  const specs = useSpecsByName(org.orgId, project.id, client)
   // read again after a refused feature or assignee: the lists may still offer one that is gone
   const [choicesRound, setChoicesRound] = useState(0)
   const choices = useThemeChoices(client, org.orgId, project.id, choicesRound)
 
+  const order = useAnswerOrder()
+  const lists = useAnswerOrder()
   const read = useCallback(async () => {
+    const counts = order.ask()
+    const listsCount = lists.ask()
     try {
       const found = await findThemeByKey(client, org.orgId, project.id, themeKey)
-      if (!found) return setLoad({ status: 'notFound' })
+      if (!found) return counts() ? setLoad({ status: 'notFound' }) : undefined
       const answer = await client.call('specs.themes.get', { params: { orgId: org.orgId, themeId: found.id } })
-      setLoad({ status: 'ready', theme: answer.theme })
+      if (counts()) setLoad({ status: 'ready', theme: answer.theme })
       if (!withLists) return
       const [page, quoted] = await Promise.all([
         client.call('specs.feedback.list', { params: { orgId: org.orgId, projectId: project.id }, query: { theme: found.id, limit: THEME_ITEMS_PAGE } }),
         client.call('specs.themeQuotes.list', { params: { orgId: org.orgId, themeId: found.id } }),
       ])
+      if (!listsCount()) return
       setItems(page.items)
       setMoreItems(page.nextCursor !== null)
       setQuotes(quoted)
@@ -249,7 +255,7 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
       const found = feedbackProblem(error)
       setLoad((current) => (current.status === 'ready' ? current : found.gone || found.notAllowed ? { status: 'notFound' } : { status: 'error', problem: found }))
     }
-  }, [client, org.orgId, project.id, themeKey, withLists])
+  }, [client, lists, order, org.orgId, project.id, themeKey, withLists])
 
   useEffect(() => {
     void read()
@@ -356,7 +362,7 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
         }}
       />
     ) : null,
-    addLink: canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'theme', id: theme.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks(withLink(theme.links, link))} /> : null,
+    addLink: canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'theme', id: theme.id }} specs={specs} onAdded={(link) => withLinks(withLink(theme.links, link))} /> : null,
     businessCase: (
       <ThemeCaseSection
         client={client}

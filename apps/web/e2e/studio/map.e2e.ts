@@ -25,7 +25,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { actionDraft, mapPath, objectDraft, ruleDraft, sendDrafts, type Draft } from './support/map.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
-import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
+import { closeStudio, expectFocusInSight, expectNoSidewaysScroll, leaveStudio, openStudio } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -420,6 +420,17 @@ test('drafts from a file, several approved with one click, and who was very fast
   await file.setInputFiles(asFile([...many, actionDraft('pay-back', 'Pay money back')]))
   await page.locator('[data-send-file]').click()
   await expect(page.locator('[data-file-count="unchanged"]')).toHaveText(en('studio.map.drafts.count.unchanged_other', { number: 53 }))
+
+  // on a phone the bar for the chosen ones stays at the bottom, and never lies over what the keyboard is on
+  const wide = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.locator('[data-map-back]').click()
+  await row(page, 'object/thing-00').getByRole('checkbox').focus()
+  for (let index = 0; index < 16; index++) {
+    await page.keyboard.press('Tab')
+    await expectFocusInSight(page)
+  }
+  await page.setViewportSize(wide)
 
   // 50 at most, and never the action
   await page.locator('[data-choose-all]').click()

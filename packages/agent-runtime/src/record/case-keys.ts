@@ -99,7 +99,7 @@ export function encrypt(key: Uint8Array, place: string, clear: Uint8Array): Uint
 export function decrypt(key: Uint8Array, place: string, bytes: Uint8Array): Uint8Array {
   const all = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (all.length < 1 + NONCE_BYTES + TAG_BYTES || all[0] !== FORM) throw new CannotDecrypt('These bytes are not in a form that this version can open')
-  const decipher = createDecipheriv('aes-256-gcm', key, all.subarray(1, 1 + NONCE_BYTES))
+  const decipher = createDecipheriv('aes-256-gcm', key, all.subarray(1, 1 + NONCE_BYTES), { authTagLength: TAG_BYTES })
   decipher.setAAD(Buffer.from(place))
   decipher.setAuthTag(all.subarray(all.length - TAG_BYTES))
   try {

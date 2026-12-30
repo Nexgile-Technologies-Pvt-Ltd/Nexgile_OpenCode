@@ -34,7 +34,8 @@ import { recordSpecsEvent, registerSpecsActivityJobs, specsActivityJobKind, type
 import { planSuggestions } from '../../specs/agent-jobs/block-diff.ts'
 import { registerDocumentJobKinds, writeBlockSuggestions } from '../../specs/agent-jobs/document-kinds.ts'
 import { agentJobsEnvOf } from '../../specs/agent-jobs/env.ts'
-import { agentJobKind, configureAgentJobs, finishJob, type AgentJobsEnv, type CreateAgentJobInput } from '../../specs/agent-jobs/service.ts'
+import { agentJobKind, configureAgentJobs, finishJob, keepJobUsage, type AgentJobsEnv, type CreateAgentJobInput } from '../../specs/agent-jobs/service.ts'
+import { agentDayCost } from '../../specs/agent-jobs/limits.ts'
 import { readJob } from '../../specs/agent-jobs/store.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
 import { startCollab, type CollabService } from '../../specs/collab/index.ts'
@@ -515,6 +516,51 @@ describe('agent_job', () => {
     expect(sixth === null || sixth.status === 'skipped').toBe(true)
   })
 
+  test('while other work of the agent holds the rest of the day, runs wait their turn, which is no failure of theirs; after half an hour one says why it did not start', async () => {
+    const p = await project()
+    const jobOf = () => automation(p.id, { action: { type: 'agent_job', kind: 'refine', target: 'requirements', specId: p.specId } })
+    const first = await runNow((await jobOf()).id, P.owner)
+    const [before, clock] = [cfg.orgDailyCostUsd, w.clock.now]
+    try {
+      await act(first.id)
+      const holder = (await runRow(first.id)).agentJobId as string
+      const { spentUsd, heldUsd } = await w.t.db.withOrg(A, (tx) => agentDayCost(tx, A, w.clock.now))
+      expect(heldUsd).toBeGreaterThan(0)
+      // no cent is left beside what the first run's job may cost
+      cfg.orgDailyCostUsd = spentUsd
+      const other = await project()
+      const third = await project()
+      const waiting = await automation(other.id, { action: { type: 'agent_job', kind: 'refine', target: 'requirements', specId: other.specId } })
+      const unlucky = await automation(third.id, { action: { type: 'agent_job', kind: 'refine', target: 'requirements', specId: third.specId } })
+      const [run, late] = [await runNow(waiting.id, P.owner), await runNow(unlucky.id, P.owner)]
+      for (let i = 0; i < 3; i++) {
+        await act(run.id)
+        expect(await runRow(run.id)).toMatchObject({ status: 'queued', skippedReason: null, errorCode: null, agentJobId: null })
+        const next = await jobsOf(RUN_JOB, run.id)
+        expect(next.map((job) => job.runAt.getTime())).toEqual([w.clock.now + 60_000])
+        w.clock.now += 60_000
+      }
+      expect(await automationRow(waiting.id)).toEqual({ pausedReason: null, failureStreak: 0 })
+      // the other work ends and cost less than it might have: the run starts by itself
+      await finishAgentJob(holder, 'succeeded', 0)
+      await act(run.id)
+      expect(await runRow(run.id)).toMatchObject({ status: 'running', errorCode: null, agentJobId: expect.any(String) })
+      // now that run holds it, and does so for half an hour
+      await w.t.admin`update automation_runs set created_at = ${new Date(w.clock.now - 29 * 60_000)} where id = ${late.id}`
+      await act(late.id)
+      expect(await runRow(late.id)).toMatchObject({ status: 'queued' })
+      w.clock.now += 60_000
+      await act(late.id)
+      expect(await runRow(late.id)).toMatchObject({ status: 'skipped', skippedReason: 'quota_exceeded', errorCode: 'specs.agent.daily_cost.held', agentJobId: null })
+      expect(await jobsOf(RUN_JOB, late.id)).toEqual([])
+      expect(await automationRow(unlucky.id)).toEqual({ pausedReason: null, failureStreak: 1 })
+      await finishAgentJob((await runRow(run.id)).agentJobId, 'succeeded', 0)
+    } finally {
+      cfg.orgDailyCostUsd = before
+      w.clock.now = clock
+    }
+  })
+
   test("the run job's last attempt: the run ends failed run_error; an earlier one is retried", async () => {
     const p = await project()
     const a = await automation(p.id, { action: { type: 'agent_job', kind: 'refine', target: 'requirements', specId: p.specId } })
@@ -802,6 +848,7 @@ describe('Pause all, the kill switch, Resume', () => {
     const queued = await runNow(job.id)
     const agentJobId = (await runRow(running.id)).agentJobId as string
     const cloudRunId = (await runRow(cloudRun.id)).threadRef.cloudRunId as string
+    await w.t.admin`update work_item_runs set spent_usd = 0.4 where id = ${cloudRunId}`
 
     const t0 = Date.now()
     const paused = await call(P.owner, 'POST', `${org()}/automations/pause`, {})
@@ -812,6 +859,10 @@ describe('Pause all, the kill switch, Resume', () => {
     expect(await agentJob(agentJobId)).toMatchObject({ status: 'canceled', errorCode: 'canceled' })
     expect(cloudStops).toContain(cloudRunId)
     expect(((await w.t.admin`select status, error_code as "errorCode" from work_item_runs where id = ${cloudRunId}`) as Array<Record<string, any>>)[0]).toEqual({ status: 'stopped', errorCode: 'thread_stopped' })
+    // QAL: what the work had cost until it was stopped stands at the run
+    expect([(await runRow(cloudRun.id)).costUsd, (await runRow(queued.id)).costUsd]).toEqual([0.4, null])
+    for (const costUsd of [0.05, 0.09]) await keepJobUsage(agentEnv, { id: agentJobId, orgId: A, kind: 'refine' }, { inputTokens: 10, outputTokens: 1, costUsd })
+    expect((await runRow(running.id)).costUsd).toBe(0.05)
     // the queued run's job does nothing; new runs are skipped
     await act(queued.id)
     expect((await runRow(queued.id)).status).toBe('canceled')

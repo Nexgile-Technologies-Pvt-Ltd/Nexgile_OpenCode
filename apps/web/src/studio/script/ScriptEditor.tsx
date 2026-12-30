@@ -10,7 +10,7 @@ import type { Finding } from '@nexgile/agent-spec/check'
 import type { Undecided } from '@nexgile/agent-spec/merge'
 import { FOCUS, LINK, Reading } from '../changes/parts'
 import { textOf } from '../code/code-store'
-import type { EditorCommand, EditorHandle, EditorPlace } from '../code/Editor'
+import type { EditorHandle, EditorPlace } from '../code/Editor'
 import { EditorTools } from '../code/EditorTools'
 import { keepTabMoves, tabMoves } from '../code/tab-moves'
 import { useCheck } from '../code/use-check'
@@ -117,7 +117,7 @@ export const ScriptEditor = forwardRef<ScriptText, ScriptEditorProps>(function S
   const now = useMemo(() => (typed === null ? files : new Map(files).set(file, new TextEncoder().encode(typed.text))), [files, file, typed])
   const { checked } = useCheck(now, editing.findings)
   const findings = useMemo(() => ({ text: textOf(checked.files, file) ?? '', found: checked.findings.filter((one) => one.file === file) }), [checked, file])
-  const hints = useHints(files, file, editing.systems)
+  const hints = useHints(files, file, editing.groupsOn, editing.systems)
   const goTo = (line: number) => {
     editor.current?.goTo(line)
     editor.current?.focus()
@@ -137,7 +137,7 @@ export const ScriptEditor = forwardRef<ScriptText, ScriptEditorProps>(function S
         </Suspense>
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-navigator px-2 py-1 text-label-sm text-secondary">
           <span className="tabular-nums" data-code-place="">{t('studio.code.place', { line: place.line, column: place.column })}</span>
-          <EditorTools place={place} mayEdit={!isLocked} onPress={(command: EditorCommand) => editor.current?.press(command)} isNarrow />
+          <EditorTools place={place} mayEdit={!isLocked} onPress={(command) => editor.current?.press(command)} isNarrow />
           <label className="flex items-center gap-1.5">
             <input ref={box} type="checkbox" checked={moves} onChange={(event) => { setMoves(event.target.checked); keepTabMoves(event.target.checked) }} className="size-4 accent-[var(--accent-solid)]" data-tab-moves="" />
             {t('studio.code.tabMoves')}

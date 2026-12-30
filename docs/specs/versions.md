@@ -11,7 +11,7 @@ Versions are made on their own; nobody has to save:
 
 | Kind | Made when |
 |---|---|
-| Automatic (`auto`) | 2 minutes after people stop changing an open document, at least every 30 minutes while they keep changing it, and when the last person closes it |
+| Automatic (`auto`) | 2 minutes after people stop changing an open document, at least every 30 minutes while they keep changing it, when the last person closes it, and right before **Accept all** if no version holds the text yet |
 | Named (`named`) | a person chooses **Name current version** |
 | Approval (`approval`) | a phase of the spec is approved (SPC-07) |
 | Import, Export (`import`, `export`) | the document is imported from or exported to a repository (SPC-13) |
@@ -37,11 +37,16 @@ is named to nobody (AGT-2.4).
   opens that version from it, and nobody else learns that it exists. The address bar drops it again once you look at
   something else.
 - **The project's page What happened** (under **All tools**, `/o/<organisation>/specs/<KEY>/history`) has two lists, the newest first and by day:
-  - **Everything**, with which it begins: what people, agents and automations did in the project, one line each, with the document, the spec, the
-    work item, the test case, the change request or the open point it is about. Lines that say the same one after the other are one line with
-    their number. **Filters** narrows it to one person (yourself first in the list), to what an agent or an automation did, and to days. A
-    person's own acts are those without what an agent did for them.
-  - **Versions of the documents**: the versions of every document of the project the person can read, narrowed by spec, document, person, kind
+  - **Everything**, with which it begins: what people, agents and automations did in the project, one line each. A line says who did it (a person,
+    "Mia's agent", the automation by its name, a person through an MCP client or the API), what they did, what changed ("Status: Ready → Done",
+    "Changed: the owner, the due date"), and leads to what it is about: a document, a spec, a work item, a test case or run, a release, a file or
+    folder of Knowledge, a question set, an automation, a setting. The name is the one it has now. What was deleted has the name that it had at
+    the end, and no link; a file of Knowledge has it until it is deleted for good, 30 days later. A name that you may not read, such as a restricted file's or somebody's own view, is left out for you.
+    Lines that say the same one after the other are one line with their number. **Filters** narrows it to one person (yourself first in the list),
+    to what an agent or an automation did, to days, and with **About** to one place of the menu: "who changed the settings?" is **About**: Settings.
+    A person's own acts are those without what an agent did for them. What was said or changed in a text stands where its document does: a comment
+    on a design under Designs, one on a skill under Agents (`apps/platform-api/src/specs/activity-areas.ts`).
+  - **Document versions**: the versions of every document of the project the person can read, narrowed by spec, document, person, kind
     and dates. **Open** shows that version on its document. **Project history** in the tab History of a document opens it narrowed to that
     document.
 
@@ -100,11 +105,19 @@ the text around it did not change.
   back online. Words typed in a paragraph that the restore took away have no place there: the editor says so and
   offers to copy them ([working offline](editing.md#working-offline)).
 
-**Restore spec to a point in time** (on the spec's History tab) restores every document of the spec to its last
-version at or before the time you choose. The time is a minute and counts to its end, so 12:37 takes a version the
-history shows at 12:37. The dialog lists what changes; documents whose text is already the same are
-left as they are. If any document is approved, or changed since the list was shown, nothing is restored. The spec's
+**Restore spec to a point in time** (on the spec's History tab) gives every document of the spec the text it had at the
+time you choose: that of its last version whose text was written by then, also when the version itself was saved a few minutes
+later. The time is a minute and counts to its end, so 12:37 takes a version the history shows at 12:37. The dialog lists what
+changes; documents whose text is already the same are left as they are. If any document is approved, or changed since the list was shown, nothing is restored. The spec's
 phase and approvals do not change.
+
+Open the version that you want to go back to first: the dialog then begins with the moment of that version, to the second, also when
+another version came in the same minute. Change the time and it counts by the minute again.
+
+**Somebody accepted everything, and the team wants the text from before.** Whoever accepted it takes it back with **Undo** for a day
+([suggestions](suggestions.md#undo-a-decision)). After that, an Admin or Owner looks up the time under **What happened** and restores
+each spec to the minute before; or opens the version before the accepted text in one of the documents, and restores the spec from
+there. What a colleague typed just before **Accept all** is not lost with it: that text is a version of its own.
 
 One person can restore 10 times a minute.
 

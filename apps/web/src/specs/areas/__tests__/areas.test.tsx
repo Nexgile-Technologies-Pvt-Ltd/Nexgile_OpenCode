@@ -190,7 +190,7 @@ describe('somebody with a role on a part', () => {
     const nav = (pages: typeof GUEST_PAGES | null, of: ReactElement) => [...render(<OpenPagesContext.Provider value={pages}>{of}</OpenPagesContext.Provider>).matchAll(/data-(?:tests|points)-nav-link="(\w+)"/g)].map((m) => m[1])
     const tests = <TestsNav orgSlug="acme" projectKey="NEX" current="cases" />
     const points = <PointsNav at={{ orgId: id(1), orgSlug: 'acme', projectKey: 'NEX' }} current="points" />
-    expect([nav(null, tests), nav(GUEST_PAGES, tests)]).toEqual([['cases', 'runs', 'bugs', 'rules', 'ai'], ['cases', 'runs', 'bugs']])
+    expect([nav(null, tests), nav(GUEST_PAGES, tests)]).toEqual([['cases', 'runs', 'bugs', 'rules', 'ai', 'data'], ['cases', 'runs', 'bugs']])
     expect([nav(null, points), nav(GUEST_PAGES, points)]).toEqual([['points', 'oddities'], ['points', 'oddities']])
     // one page alone needs no links
     expect(nav(PART_PAGES, tests)).toEqual([])

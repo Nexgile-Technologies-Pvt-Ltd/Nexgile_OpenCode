@@ -21,7 +21,6 @@
  * On a page with the menu of a document (PGE-2, `isInMenu`) the buttons are entries of it (`stepEntry`) and the line of the
  * phases leads to the documents: here stands only what each phase waits for.
  */
-import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleCheck, CornerUpLeft, LockOpen, MessageCircleQuestionMark, Settings2, Undo2, type LucideIcon } from 'lucide-react'
 import type { SpecApprovals, SpecPhase } from '@nexgile/platform-client'
@@ -48,10 +47,6 @@ export interface WorkflowBarProps {
   buildHref?: string
   /** The page with the spec's stories and tasks: the way of the last step. */
   plan?: PlanPlace | null
-  /** The type of the spec and the features it changes, for the line above the steps. */
-  details?: ReactNode
-  /** The steps of a Quick spec, which has no approvals. */
-  without?: ReactNode
   /** TRC-2: the page of the sources to check, of one document or (null) of the project. */
   sourcesHref?(documentId: string | null): string
   /** How many of the spec's work items are done, once every phase is approved; null until that is known. */
@@ -126,7 +121,7 @@ const STATE_KEYS: Record<StepView['state'], string> = {
   approved: 'specs.approvals.state.approved',
 }
 
-export function WorkflowBar({ approvals, hrefOf, contractHref, busy = null, onAction, onManagePolicy, buildHref, plan = null, details, without = null, sourcesHref, items = null, shown, formatDate, userId, isInMenu = false }: WorkflowBarProps) {
+export function WorkflowBar({ approvals, hrefOf, contractHref, busy = null, onAction, onManagePolicy, buildHref, plan = null, sourcesHref, items = null, shown, formatDate, userId, isInMenu = false }: WorkflowBarProps) {
   const { t } = useTranslation()
   const words = useNameWords()
   const steps = stepsOf(approvals, words, userId)
@@ -140,7 +135,6 @@ export function WorkflowBar({ approvals, hrefOf, contractHref, busy = null, onAc
         id="spec-workflow-heading"
         flow={level ? `${t(FLOW_KEYS[flow])} (${t(level)})` : t(FLOW_KEYS[flow])}
         status={statusWords(approvals, words.document)}
-        details={details}
         action={approvals.gated && approvals.mayManagePolicy && onManagePolicy && !isInMenu && (
           <button type="button" onClick={onManagePolicy} data-approval-policy-open="">
             <Settings2 aria-hidden />
@@ -157,7 +151,7 @@ export function WorkflowBar({ approvals, hrefOf, contractHref, busy = null, onAc
           ))}
         </ul>
       )}
-      {steps.length === 0 ? without : (
+      {steps.length > 0 && (
         <StepList>
           {steps.map((step) => (
             <PhaseStep key={step.phase} step={step} hrefOf={hrefOf} contractHref={contractHref} busy={busy} onAction={onAction} sourcesHref={sourcesHref} shown={shown} formatDate={formatDate} isInMenu={isInMenu} />
@@ -192,7 +186,6 @@ function PhaseStep({ step, hrefOf, contractHref, busy, onAction, sourcesHref, sh
       {(step.steps.length === 0 || words.key !== 'specs.approvals.step.current') && <p data-step-words="">{t(words.key, words.values)}</p>}
       {/* DSI-1: they are approved with the Design phase */}
       {step.contracts.length > 0 && <p data-step-contracts={step.contracts.length}>{t('specs.contracts.approval.with', { count: step.contracts.length })}</p>}
-      {/* the screens of before have a tab for each of them */}
       {isInMenu && contractHref && step.contracts.map(({ documentId, name }) => (
         <ShellLink key={documentId} href={contractHref(documentId)} className="block w-fit max-w-full break-all font-mono underline underline-offset-2" data-contract-tab={name}>{name}</ShellLink>
       ))}

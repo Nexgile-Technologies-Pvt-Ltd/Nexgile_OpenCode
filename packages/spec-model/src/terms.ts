@@ -22,6 +22,7 @@
 import { withoutCodeSpans } from './placeholders.ts';
 import { detectLanguage } from './text-language.ts';
 import { escapeUntrustedData } from './untrusted.ts';
+import { replaceBetween } from './text-ends.ts';
 
 export const TERM_LANGUAGES = ['en', 'de', 'fr'] as const;
 export type TermLanguage = (typeof TERM_LANGUAGES)[number];
@@ -217,7 +218,7 @@ function proseLines(markdown: string): TextLine[] {
       text = blank(text.slice(0, close + 3)) + text.slice(close + 3);
       comment = false;
     }
-    text = text.replace(/<!--.*?-->/g, blank);
+    text = replaceBetween(text, [['<!--', '-->']], blank);
     const open = text.indexOf('<!--');
     if (open >= 0) {
       text = text.slice(0, open) + blank(text.slice(open));
@@ -588,7 +589,7 @@ export function terminologyEntries(markdown: string): TerminologyEntry[] {
       fence = opener[1]!;
       continue;
     }
-    const heading = /^ {0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
+    const heading = /^ {0,3}(#{1,6})[ \t]+(?![ \t](?!$))(.*?(?![ \t]).|.)(?:[ \t]+#+)?[ \t]*$/.exec(line);
     if (heading) {
       if (TERMINOLOGY_HEADING.test(heading[2]!.replace(/[*_]/g, ''))) level = heading[1]!.length;
       else if (level > 0 && heading[1]!.length <= level) level = 0;
@@ -600,17 +601,17 @@ export function terminologyEntries(markdown: string): TerminologyEntry[] {
     let meaning: string;
     if (cells) {
       // a table's head and the line under it are no words
-      if (/^\s*\|?[\s:|-]+\|?\s*$/.test(line) || /^\s*\|?[\s:|-]*-[\s:|-]*\|?\s*$/.test(lines[i + 1] ?? '')) continue;
+      if (/^[\s:|-]+$/.test(line) || /^[\s:|]*-[\s:|-]*$/.test(lines[i + 1] ?? '')) continue;
       const parts = cells[1]!.split(/(?<!\\)\|/).map((c) => c.trim());
       word = parts[0] ?? '';
       meaning = (parts[1] ?? '').replace(/\\\|/g, '|');
     } else {
-      const entry = /^\s*(?:[-*+]\s+|\d+[.)]\s+)?(\*\*[^*]+\*\*|__[^_]+__|[^:：—–*_|<>]{1,100}?)\s*(?:[:：]|\s[—–-])\s*(.+)$/.exec(line.replace(/^(\s*(?:[-*+]\s+|\d+[.)]\s+)?(?:\*\*|__))([^*_]+)[:：](\*\*|__)/, '$1$2$3:'));
+      const entry = /^\s*(?!\s)(?:[-*+]\s+(?!\s)|\d+[.)]\s+(?!\s))?(\*\*[^*]+\*\*|__[^_]+__|[^:：—–*_|<>]{1,100}?)(?<!\s)\s*(?:[:：]|\s[—–-])\s*(?!\s(?!$))(.+)$/.exec(line.replace(/^(\s*(?:[-*+]\s+|\d+[.)]\s+)?(?:\*\*|__))([^*_]+)[:：](\*\*|__)/, '$1$2$3:'));
       if (!entry) continue;
       word = entry[1]!;
       meaning = entry[2]!;
       // the colon of a link's or a picture's address (`[a site](https://…)`) divides no word from its meaning
-      if (/\]\([^)]*$/.test(word)) continue;
+      if (word.includes('](') && !word.includes(')', word.lastIndexOf(']('))) continue;
     }
     word = word.replace(/^(?:\*\*|__|`)|(?:\*\*|__|`)$/g, '').trim();
     meaning = meaning.replace(/^(?:\*\*|__)\s*/, '').trim();
@@ -661,7 +662,7 @@ const joined = (words: readonly string[]) => words.map(oneLine).filter(Boolean).
 /** `text` in one line, cut after `max` characters at a word. */
 function shortened(text: string, max: number): string {
   const line = oneLine(text);
-  return line.length <= max ? line : `${line.slice(0, max).replace(/\s+\S*$/, '').replace(/[\ud800-\udbff]$/, '')}…`;
+  return line.length <= max ? line : `${line.slice(0, max).replace(/(?<!\s)\s+\S*$/, '').replace(/[\ud800-\udbff]$/, '')}…`;
 }
 
 function termLine(t: Term): string {

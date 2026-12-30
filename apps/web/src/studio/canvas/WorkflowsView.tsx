@@ -41,6 +41,7 @@ export default function WorkflowsView(props: ProjectViewProps) {
 function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  const hasChat = useGap('cht', org.orgId)
   const choice = useId()
   const query = new URLSearchParams(useShellSearch())
   const note = asFile ? query.get('note') : null
@@ -72,7 +73,7 @@ function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewPr
   const hrefOfLine = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
 
   const talking = talkingIn(read.package.model)
-  if (!shown && talking.length > 0) return <TalkInstead agents={talking} tryPath={studioProjectPath(org.slug, project.id, 'try', queryOf({ chat: NEW_CHAT }))} />
+  if (!shown && talking.length > 0) return <TalkInstead agents={talking} tryPath={hasChat ? studioProjectPath(org.slug, project.id, 'try', queryOf({ chat: NEW_CHAT })) : null} />
   if (!shown) {
     return (
       <EmptyState icon={Workflow} data-no-workflow="">

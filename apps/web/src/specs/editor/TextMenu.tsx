@@ -11,6 +11,7 @@ import { compareWithLast } from '../versions/compare-last'
 import { historyRights } from '../versions/history-model'
 import { NameVersionDialog } from '../versions/NameVersionDialog'
 import { askHistory } from './browser-undo'
+import { useCopyPlaceEntry } from './CopyLinkEntry'
 import { DocumentMenuContext, useInDocumentMenu } from './document-menu'
 import { MODE_LABEL_KEYS, shortcutText } from './ModePicker'
 import { SPEC_EDITOR_MODES, type ModeOption } from './modes'
@@ -37,6 +38,7 @@ export function TextMenu({ ctx, options, mode, onMode, withheld, terms, onOutlin
   const { t } = useTranslation()
   const menu = useContext(DocumentMenuContext)
   const [isNaming, setNaming] = useState(false)
+  useCopyPlaceEntry(ctx)
   // SGN-2.2: a guest reads the text, and nothing of how it came about
   const hasHistory = !ctx.guest
   const modes = SPEC_EDITOR_MODES.map((which, index) => {

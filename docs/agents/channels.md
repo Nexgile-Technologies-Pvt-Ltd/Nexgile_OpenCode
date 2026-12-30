@@ -20,7 +20,7 @@ Where the chat program and the Console have the same sign-in service, the compan
 | --- | --- |
 | In a chat with the bot alone | The answer there, with everything that you may see |
 | In a group or a channel | The answer there, when it rests only on what everybody in the area may see. When it needs your own rights, it comes to you alone, and the group reads that it did |
-| Something, and several agents answer here | A question first: which one? Choose, or write its number. The next questions go to the same one |
+| Something, and several agents answer here | A question first: which one? Choose, or write its number. The next questions go to the same one, until you write `new conversation` |
 
 Before others, a search in the [documents of your company](knowledge-bases.md) finds only what everybody may read. Ask in the chat with the bot alone for what only you may.
 
@@ -31,6 +31,7 @@ Before others, a search in the [documents of your company](knowledge-bases.md) f
 | You want to | Do this |
 | --- | --- |
 | Stop an answer | Press **Stop** under it, or write `stop` and nothing else (`stopp`, `halt` and `abbrechen` work too). What is there stays, and says that it was stopped. Only whoever asked can stop it |
+| Talk about something else | Write `new conversation` or `/new` and nothing else (`neues Gespräch` and `/neu` work too). The next question begins a new conversation: the agent knows nothing of what was said before, the active release answers, and where several agents answer you choose again. The conversation before stays in the Console |
 | Repair your question | Change your message while the agent still works: it begins anew with the new words. After the answer, a change does nothing |
 | Take your question back | Delete your message while the agent still works: what it wrote so far goes too |
 | Give it a file | Send it with your question. A file that cannot be opened is named, and nothing is asked without it |
@@ -50,6 +51,7 @@ When the company lets people answer them there, the bot writes to you as soon as
 | Ask something back, give it to the stand-in, or see a file | Press **Open in the Console** |
 
 - **It counts as in the Console.** The same people may answer, with the same limits and checks, and your answer stands in the same record, with the name of the chat program. Whoever started something cannot approve it here either.
+- **What the Runtime itself asks is in the language of the card**: may this go to a model, what becomes of this answer, did this happen before the restore. What a package, a system or a check says stays in its own words.
 - **The first answer counts**, wherever it was given: in Teams, in Slack or in the Console. Then the card of everybody who was asked says who answered and when, and has no buttons any more. Whoever was a moment later reads that their answer does not count, and who was first.
 - **Before a yes, the bot looks once more.** When the data behind the approval is different now, nothing is done. The card says what has changed, with the value of before and of now, and you answer once more.
 - **Some things you can only read and answer in the Console**, and the card says so: what needs a file, a form with more than ten fields, more text than a chat takes, and values that you may not see in a chat.
@@ -129,6 +131,8 @@ Events that did not show who sent them are counted under the state. A few after 
 
 Whoever has no role in the area any more, or a closed account, gets no answer from the next message on, in every channel. The bot says that they have no role, and nothing else. An answer that was on its way does not go out. Once an hour their link is ended, and the record of the area says so.
 
+What people do in a chat program is no sign-in, so nothing there shows whether they are still in their groups. Whoever approves and asks there alone, and never opens the Console, would lose the roles of their groups [after 90 days](runtime.md#when-somebody-leaves). The bot tells them so in their own chat 14 days before, and once more 3 days before, with the day and a button to sign in. Signing in once is enough, and nothing else changes. A role that an administrator gave by hand does not end like this.
+
 ### When something fails
 
 | What | What happens |
@@ -139,6 +143,7 @@ Whoever has no role in the area any more, or a closed account, gets no answer fr
 | It refuses the login | The page and the problems say so. What waits goes out within a minute after there is a new one |
 | It refuses one message, or the bot is not in that place any more | That message is given up, and a refusal is a problem of the area |
 | It asks to wait while an answer grows | The step is left out, and the last text still gets there |
+| The active release has no agent any more that the channel names, or its package is retired | The agent answers nobody here, and the others go on. The problems [say so](releases.md#when-an-agent-is-gone) (`channel.agent_gone`) |
 | Somebody deletes the message that grows | The whole answer comes as a new one |
 | A card cannot be changed after the answer, because the chat program is away | It is changed as soon as it is back. Whoever presses its old button in the meantime reads who has answered, and nothing happens |
 | A card does not get to somebody within two minutes | They get the email |
@@ -174,8 +179,8 @@ A chat program is one small file behind the interface `Channel` ([`packages/agen
 | `PUT /api/v1/areas/<area>/channels/<channel>/agreement` | An administrator agrees to a chat program of another company, or takes that back |
 | `GET /api/v1/areas/<area>/channels/<channel>/app-file` | The file that is installed in the chat program |
 | `POST /api/v1/areas/<area>/channels/<channel>/test` | The test message |
-| `GET`, `DELETE /api/v1/areas/<area>/channel-links` | Who is who, and the end of a link |
-| `GET`, `POST`, `DELETE /api/v1/areas/<area>/my-channel-links` | The same for the person who asks |
+| `GET /api/v1/areas/<area>/channel-links`, `DELETE …/<link>` | Who is who, and the end of a link |
+| `GET`, `POST /api/v1/areas/<area>/my-channel-links`, `DELETE …/<link>` | The same for the person who asks |
 
 A chat program that shows cards has `takesCards`, and makes a message of `Message.card`: a title, rows, sentences, and fields that somebody fills in: a text, a choice, several choices, a day or a time. [`cards.ts`](../../packages/agent-runtime/src/channels/cards.ts) decides which card goes out, changes or closes, and takes what is pressed. It asks `Asks` ([`asks.ts`](../../packages/agent-runtime/src/channels/asks.ts)) what stands on it and hands the answer back; the program fills that in from its inbox ([`apps/agent-runtime/src/inbox/cards`](../../apps/agent-runtime/src/inbox/cards/index.ts)). Every change of an approval or a question touches its cards in the same transaction, so none is forgotten.
 

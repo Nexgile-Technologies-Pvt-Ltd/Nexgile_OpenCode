@@ -9,12 +9,14 @@ import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { useIsWide } from '../../ui/use-is-wide.ts'
+import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { Said, useHeard } from '../../ui/Voice.tsx'
 import { addressOf, BAD, type Beside, type Filter, filterOf, isMore, queryOf, withFields, withTime } from '../filter.ts'
 import { timesIn } from '../times.ts'
@@ -31,7 +33,7 @@ const MANY_EVERY_MS = 30_000
 /** From this width on the questions stand beside the list. */
 const BESIDE = 1280
 /** Only for areas that have the part `run_questions`. */
-const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'runs.ask', 'runs.find', 'usage')).AskRuns }
+const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'runs.ask', 'runs.fact', 'runs.find', 'runs.problem', 'usage')).AskRuns }
 
 export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const { t, language } = useTexts()
@@ -69,7 +71,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const times = timesIn(language, timeZone, runs.at(-1)?.createdAt ?? now, runs[0]?.createdAt ?? now)
   const found = numbers.data
   const count = found && (found.runs === found.of ? t('runs.find.count', { count: found.runs }) : t('runs.find.countOf', { count: found.runs, of: found.of }))
-  useHeard(() => (list.data && count !== undefined ? (runs.length === 0 ? t('runs.find.nothing') : count) : null), { when: JSON.stringify([filter, before]) })
+  useHeard(() => (list.data && count !== undefined ? (runs.length === 0 ? nothingOn(t, before, t('runs.find.nothing')) : count) : null), { when: JSON.stringify([filter, before]) })
   const pressedPath = ({ from: first, to: end, isBad }: Pressed): string => pathOf(withFields(withTime(filter, { from: first, to: end }), isBad ? { state: BAD } : {}))
   const isEmpty = found?.hasRuns === false
   const isBeside = useIsWide(BESIDE)
@@ -143,6 +145,8 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
           )}
           {runs.length > 0 ? (
             <RunRows area={area.id} runs={runs} times={times} compared={compared} onCompared={setCompared} />
+          ) : before ? (
+            <Notice title={t('shell.list.emptyPage')} />
           ) : isEmpty ? (
             <Notice title={t(seesAll ? 'runs.list.empty' : 'runs.list.empty.own')}>
               <p>{t('runs.find.first')}</p>
@@ -211,10 +215,11 @@ function Search({ search, onSearch }: { search: string; onSearch(search: string)
 function Compare({ area, compared, onNone }: { area: string; compared: ReadonlyMap<string, ListedRun>; onNone(): void }) {
   const { t } = useTexts()
   const ids = [...compared.keys()]
+  const bar = useKeptBar()
   return (
     <Said when={ids.length} className="sticky bottom-2 z-10 mt-3 empty:hidden">
       {ids.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-floating px-4 py-2 text-label shadow-elev-2">
+        <div ref={bar} data-kept-bar className="flex flex-wrap items-center gap-3 rounded-lg border bg-floating px-4 py-2 text-label shadow-elev-2">
           <p className="font-semibold">{t('runs.find.chosen', { count: ids.length })}</p>
           {ids.length === 2 ? (
             <LinkButton look="main" to={areaPath(area, 'runs', 'compare', ids[0]!, ids[1]!)}>

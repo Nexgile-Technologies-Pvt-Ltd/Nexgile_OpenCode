@@ -10,7 +10,7 @@
  * Beside the story: somebody who may only look, somebody of another company, and Studio with the switch off.
  */
 import type { Browser, Locator, Page } from '@playwright/test'
-import { INDUSTRY_READY_IDS, READY } from '@nexgile/agent-spec/app-store'
+import { READY } from '@nexgile/agent-spec/app-store'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { type AddMember, expect, type FakeGithubHelpers, signInAs, test, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -61,13 +61,16 @@ interface Way {
 }
 const byMouse = (page: Page, target: Locator) => target.click()
 const focused = (target: Locator) => target.evaluate((element) => element === document.activeElement).catch(() => false)
-/** Tab until it has the focus. In an open menu the arrow leads from one line to the next. */
+/** Tab until it has the focus. In an open menu the arrow leads from one line to the next. Firefox does not come round again after the last one: from there it goes back. */
 async function tabInto(page: Page, target: Locator): Promise<void> {
   await expect(target).toBeVisible()
-  const key = (await target.getAttribute('role')) === 'menuitem' ? 'ArrowDown' : 'Tab'
+  let key = (await target.getAttribute('role')) === 'menuitem' ? 'ArrowDown' : 'Tab'
+  const hasIt = () => page.evaluateHandle(() => document.activeElement)
   for (let pressed = 0; !(await focused(target)); pressed++) {
     if (pressed === 250) throw new Error(`250 presses of ${key} did not reach ${target}; the focus is on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200))}`)
+    const before = await hasIt()
     await page.keyboard.press(key)
+    if (key === 'Tab' && await before.evaluate((element) => element !== document.body && element === document.activeElement)) key = 'Shift+Tab'
   }
 }
 /** The focus can always be seen, and then Enter, or the space bar where something is ticked. */
@@ -461,7 +464,8 @@ test('with the switch off Studio is as it was before, and what was made with it 
   await page.goto(pages.store)
   await expect(page.locator('[data-studio-store][data-ready]')).toBeVisible()
   await expect(page.locator('[data-studio-store="all"]')).toHaveCount(0)
-  await expect(page.locator('[data-store-shelf="ready"] [data-store-card]')).toHaveCount(READY.length - INDUSTRY_READY_IDS.length)
+  // neither those for one industry, nor one that begins with a part whose switch is off
+  await expect(page.locator('[data-store-shelf="ready"] [data-store-card]')).toHaveCount(READY.filter(({ industry, needs }) => industry === undefined && needs === undefined).length)
   await page.goto(pages.ready)
   await expect(page.getByRole('heading', { name: en('web.shell.notFound.title') })).toBeVisible()
   const client = platformClient(page.request)

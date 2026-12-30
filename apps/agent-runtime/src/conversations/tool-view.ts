@@ -5,7 +5,7 @@
  */
 import { CALCULATED } from '@nexgile/agent-runtime/calculations'
 import type { UsedInTalk } from '@nexgile/agent-runtime/conversations'
-import type { Json, ReadUse } from '@nexgile/agent-runtime/contracts'
+import type { Json, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { OWN_DOCUMENTS } from '@nexgile/agent-runtime/connectors'
 import { getAttempt, getObservations, getRunFacts, type Kept, namesOfIds, placeOfQuery, placesOfReceipts, type ReceiptPlace } from '@nexgile/agent-runtime/store'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
@@ -58,10 +58,12 @@ export const ToolView = z.object({
     /** In the order of the signs. What the area hides stands here as a sign, and the address of the person as "person.email". */
     values: z.array(z.string()),
     tables: z.array(Named),
-    /** The numbers with one meaning that it uses. */
-    numbers: z.array(Named),
+    /** The numbers with one meaning that it uses, as the package that asked says it: in words, how each is worked out, and which rows count. */
+    numbers: z.array(Named.extend({ about: z.string().nullable(), formula: z.string().nullable(), where: z.string().nullable() })),
     /** The example of a right answer that it follows. */
     example: Named.optional(),
+    /** Those of the tables of which the person may see only some rows. Not there: every row of each of them. */
+    partly: z.array(Named).optional(),
     /** Whose rows it read. */
     person: z.object({ id: z.string(), name: z.string() }),
     /** The day that was "today" in it. */
@@ -71,6 +73,8 @@ export const ToolView = z.object({
     /** What the database has read for it, and what it said before that it would read. Null: it does not say that. */
     readBytes: z.number().nullable(),
     statedBytes: z.number().nullable(),
+    /** What the agent was told beside the lines, in English, such as that the database is a copy which can be some minutes behind. */
+    notes: z.array(z.string()),
     /** What it may read, and how many lines an answer has at the most. `bytes` is null for a database that does not say it before. */
     most: z.object({ rows: z.int(), bytes: z.number().nullable() }),
   }).nullable(),
@@ -128,24 +132,30 @@ async function readView(runtime: Runtime, area: string, { runId, id, tool }: Use
   const { values, data }: Data = !event ? NOTHING : done!.personalDataDeleted ? { values: 'deleted', data: null } : !isSeen ? { values: 'no_right', data: null } : done!.leftOutBytes !== undefined ? { values: 'too_large', data: null } : { values: 'shown', data: event.output }
   return {
     at: row.at, values, data, question: values === 'deleted' ? null : row.input,
-    query: event && values === 'shown' && asksTables(pack, tool.id) ? await queryView(runtime, area, place!, 'used' in event ? event.used : null, pack) : null,
+    query: event && values === 'shown' && asksTables(pack, tool.id) ? await queryView(runtime, area, place!, event, pack) : null,
     documents: event && 'documents' in event && values !== 'deleted' ? event.documents.filter(({ why }) => why === null || isSeen).map(({ title, address, version, changedAt, why }) => ({ title, address, version, changedAt, isUsed: why === null, texts: why === null && done!.leftOutBytes === undefined && (isSeen || isOpen) ? textsOf(event.output, address) : [] })) : [],
   }
 }
 
 /** How a database was asked for this answer. */
-async function queryView({ store, record }: Runtime, area: string, place: ReceiptPlace, used: ReadUse | null, pack: AgentPackage | null): Promise<ToolView['query']> {
+async function queryView({ store, record }: Runtime, area: string, place: ReceiptPlace, done: Extract<RunEvent, { type: 'action.done' }>, pack: AgentPackage | null): Promise<ToolView['query']> {
   const number = await store.inArea(area, (tx) => placeOfQuery(tx, place), 'conversations.tool')
   if (number === null) return null
   const [asked] = await record.withNumbers({ areaId: area, runId: place.runId, numbers: [number], size: { ofOne: MOST_BYTES, ofAll: MOST_BYTES } })
   if (asked?.event.type !== 'database.asked' || asked.personalDataDeleted || asked.leftOutBytes !== undefined) return null
-  const { system, sql, values, tables, numbers, person, today, limits, example } = asked.event
+  const { system, sql, values, tables, numbers, person, today, limits, example, partly } = asked.event
   const { people } = await store.inArea(area, (tx) => namesOfIds(tx, { people: [person] }), 'conversations.tool')
+  const used = 'used' in done ? done.used : null
   const named = (ids: readonly string[], all: Record<string, { title: string }> = {}) => ids.map((id) => ({ id, title: Object.hasOwn(all, id) ? all[id]!.title : id }))
   return {
-    system, sql, values, tables: named(tables, pack?.objects), numbers: named(numbers, pack?.numbers), ...(example !== undefined && { example: named([example], pack?.examples)[0]! }), person: { id: person, name: people[person] ?? person }, today,
-    ms: used?.ms ?? null, readBytes: used?.readBytes ?? null, statedBytes: used?.statedBytes ?? null, most: limits,
+    system, sql, values, tables: named(tables, pack?.objects), numbers: named(numbers, pack?.numbers).map((one) => ({ ...one, ...meaningOf(pack, one.id) })), ...(example !== undefined && { example: named([example], pack?.examples)[0]! }), ...(partly && { partly: named(partly, pack?.objects) }), person: { id: person, name: people[person] ?? person }, today,
+    ms: used?.ms ?? null, readBytes: used?.readBytes ?? null, statedBytes: used?.statedBytes ?? null, notes: 'notes' in done ? done.notes : [], most: limits,
   }
+}
+
+function meaningOf(pack: AgentPackage | null, id: string) {
+  const number = pack && Object.hasOwn(pack.numbers, id) ? pack.numbers[id]! : null
+  return { about: number?.description ?? null, formula: number?.formula ?? null, where: number?.where ?? null }
 }
 
 /** A program and what it printed can both hold what was read before, so whoever may not see that sees neither. */

@@ -84,8 +84,7 @@ export class FlagsStore {
         if (suspended || !products) continue
         const previous = this.values.get(orgId)
         if (previous?.['specs.enabled'] === products['specs.enabled'] && previous?.['studio.enabled'] === products['studio.enabled']
-          && previous?.['cloud.cowork.direct'] === products['cloud.cowork.direct']
-          && previous?.['specs.new_screens'] === products['specs.new_screens']) continue
+          && previous?.['cloud.cowork.direct'] === products['cloud.cowork.direct'] && previous?.['cloud.ai'] === products['cloud.ai']) continue
         const next = this.whileWriting(previous, { ...previous, ...products })
         if (JSON.stringify(previous) === JSON.stringify(next)) continue
         this.values.set(orgId, next)
@@ -199,6 +198,8 @@ export function useProductFlags(orgId: string) {
     pending: flagsStore.readOffByDefault(orgId, 'studio.enabled') === 'wait',
     specsOn: flagsStore.isOn(orgId, 'specs.enabled'),
     studioOn: flagsStore.isSetOn(orgId, 'studio.enabled'),
+    /** False for an organisation that uses no AI (Settings > AI): Cowork is nothing but an agent. */
+    aiOn: flagsStore.isOn(orgId, 'cloud.ai'),
   }
 }
 

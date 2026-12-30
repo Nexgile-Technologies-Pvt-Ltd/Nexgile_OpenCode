@@ -148,6 +148,14 @@ describe('the file', () => {
     const english = await file(ada, 'by=person&language=en')
     expect(english.text.startsWith('\ufeffMonth,For,ID,Person or program,Email,Cost centre,')).toBe(true)
     expect(english.lines[1]).toEndWith(',0.0075')
+    // somebody in Paris reads English, and has a French Excel; a program gets commas unless it asks for something else
+    const paris = await file(ada, 'by=person&language=en&separator=semicolon')
+    expect(paris.text.startsWith('\ufeffMonth;For;ID;Person or program;Email;Cost centre;')).toBe(true)
+    expect(paris.lines[1]).toEndWith(';0,0075')
+    const zurich = await file(ada, 'by=person&language=de&separator=semicolon_point')
+    expect([zurich.lines[0]!.startsWith('\ufeffMonat;Für;'), zurich.lines[1]!.endsWith(';0.0075')]).toEqual([true, true])
+    expect((await file(ada, 'by=person&separator=semicolon')).text).toStartWith('month;payer_kind;')
+    expect((await file(ada, 'by=person&language=en&separator=tab')).status).toBe(400)
   })
 
   test('has everything at once in `all`, and is no way around who may see people', async () => {

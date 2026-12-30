@@ -51,7 +51,7 @@ const SIGNS_AT_ONCE = 4 * 8_192
 export function bytesOfBase64(text: string): Uint8Array {
   const signs = text.replace(/\s+/g, '')
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(signs) || signs.length % 4 !== 0) throw new TypeError('no base64')
-  const all = new Uint8Array(Math.floor((signs.replace(/=+$/, '').length * 3) / 4))
+  const all = new Uint8Array(Math.floor((signs.replace(/(?<!=)=+$/, '').length * 3) / 4))
   for (let at = 0; at < signs.length; at += SIGNS_AT_ONCE) {
     const part = atob(signs.slice(at, at + SIGNS_AT_ONCE))
     for (let index = 0; index < part.length; index++) all[(at / 4) * 3 + index] = part.charCodeAt(index)

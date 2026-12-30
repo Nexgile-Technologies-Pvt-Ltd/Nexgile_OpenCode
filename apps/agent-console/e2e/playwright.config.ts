@@ -23,7 +23,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: isCI,
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }], ...(isCI ? [['github'] as ['github']] : [])],
-  use: { trace: 'retain-on-failure', locale: 'en-GB' },
+  // the tests say each time as at UTC, also on a machine that is set to another time zone; the tests of time zones have their own
+  use: { trace: 'retain-on-failure', locale: 'en-GB', timezoneId: 'UTC' },
   projects: [
     { name: 'chromium', use: devices['Desktop Chrome'] },
     // Firefox's handling of the opener policy off: Playwright's driver loses navigations with it (apps/web/e2e/support/firefox.ts)

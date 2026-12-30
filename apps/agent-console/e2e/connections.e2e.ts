@@ -3,11 +3,13 @@ import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { allowClipboard, pasted } from './support/clipboard.ts'
+import { fits } from './support/fits.ts'
+import { inSight } from './support/still.ts'
 
 /** What is read out to a person who does not see the page. */
 const voice = (page: Page) => page.getByRole('status')
 const main = (page: Page) => page.getByRole('main')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const german = (page: Page) => page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
 const cards = (page: Page) => main(page).getByRole('list', { name: 'Ready connections' }).getByRole('button')
 const card = (page: Page, system: string) => cards(page).filter({ has: page.getByText(system, { exact: true }) })
@@ -16,6 +18,7 @@ const account = (page: Page, name: string) => main(page).getByRole('region', { n
 /** On light and dark, on a wide screen and on two phones: nothing is cut off, and axe finds nothing. */
 async function looksRight(page: Page): Promise<void> {
   const before = page.viewportSize()!
+  await fits(page)
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
     await expectAccessible(page)
@@ -95,6 +98,12 @@ test('somebody finds a system by its name, by its kind and by the task in both l
   await german(page)
   await expect(page.getByRole('heading', { level: 1, name: 'Fertige Verbindungen' })).toBeVisible()
   await expect(row(page, 'with-key')).toContainText('Eine Aufgabe erledigen: fragt einen Menschen')
+  await fits(page)
+  // a tablet: the words of the columns are longer in German, and beside the navigation there is little room for them
+  await page.setViewportSize({ width: 820, height: 1000 })
+  await fits(page)
+  await open(page, bench, 'brewery', '/ready/todoist?connection=with-key')
+  await expect(row(page, 'Aufgaben finden')).toBeVisible()
   await fits(page)
 })
 
@@ -194,6 +203,15 @@ test('an administrator connects an account for the area, tests it and takes it b
   await page.getByRole('combobox', { name: 'Connection' }).selectOption('few')
   await expect(main(page)).toContainText('Nobody has changed anything here yet.')
   await looksRight(page)
+
+  // the browser asks for English, and the page of the Runtime on the way speaks what the person has chosen here
+  await german(page)
+  await page.getByRole('link', { name: 'Konten', exact: true }).click()
+  await page.getByRole('link', { name: 'Noch einmal verbinden: to-dos' }).click()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Ein Konto für den Bereich „.+“ verbinden$/)
+  await agree(page, 'Olivia Owner')
+  await expect(account(page, 'to-dos')).toContainText('Verbunden')
 })
 
 test('a person connects an account of their own, and nobody without the role can connect, test or take back that of the area', async ({ page, context, bench }) => {
@@ -284,37 +302,37 @@ test('the account stands first until somebody has connected one, and below the s
 })
 
 test('a program with a certificate: the command that makes it, whose certificate goes where, and the lines with the account', async ({ page, context, bench }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await allowClipboard(context)
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=salesforce')
-  await main(page).getByRole('link', { name: 'Set up a connection' }).click()
+  await (await inSight(main(page).getByRole('link', { name: 'Set up a connection' }))).click()
   const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
   await setUp.getByRole('radio', { name: /shows a certificate/ }).check()
   await expect(setUp).not.toContainText('/connect/callback')
   await setUp.getByRole('button', { name: 'Copy the command' }).click()
   await expect(voice(page)).toContainText('The command is copied.')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^openssl req -x509 /)
+  expect(await pasted(page)).toMatch(/^openssl req -x509 /)
   await expect(setUp).toContainText('You write down below which one it is: User name of the account that the agents work as.')
   await setUp.getByRole('button', { name: 'Copy the lines' }).click()
   await expect(voice(page)).toContainText('The lines are copied.')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('salesforce:\n  kind: app\n  settings:\n    app: salesforce\n    sign_in: { certificate: { client_id: the-id-of-your-program, user: agents@example.com } }\n    fields:\n      site: "acme"\n  secret: { env: SALESFORCE_KEY }')
+  expect(await pasted(page)).toBe('salesforce:\n  kind: app\n  settings:\n    app: salesforce\n    sign_in: { certificate: { client_id: the-id-of-your-program, user: agents@example.com } }\n    fields:\n      site: "acme"\n  secret: { env: SALESFORCE_KEY }')
   await looksRight(page)
 })
 
 test('an area without a connection to the system gets the lines for its settings, and somebody else the words of a request', async ({ page, context, bench }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await allowClipboard(context)
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=todoist')
   await expect(main(page)).toContainText('No connection of this area leads to Todoist yet.')
   await expect(card(page, 'Todoist')).toContainText('Not connected')
-  await main(page).getByRole('link', { name: 'Set up a connection' }).click()
+  await (await inSight(main(page).getByRole('link', { name: 'Set up a connection' }))).click()
   const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
   await expect(setUp).toContainText(`${bench.address}/connect/callback`)
   await setUp.getByRole('radio', { name: /With a key or a token/ }).check()
   await expect(setUp).toContainText('It is called “Personal API token” there.')
   await setUp.getByRole('button', { name: 'Copy the lines' }).click()
   await expect(voice(page)).toContainText('The lines are copied.')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('todoist:\n  kind: app\n  settings:\n    app: todoist\n    sign_in: key\n  secret: { env: TODOIST_KEY }')
+  expect(await pasted(page)).toBe('todoist:\n  kind: app\n  settings:\n    app: todoist\n    sign_in: key\n  secret: { env: TODOIST_KEY }')
   await looksRight(page)
   for (const tab of ['Test', 'Used by', 'Changes']) {
     await page.getByRole('link', { name: tab, exact: true }).click()
@@ -333,7 +351,7 @@ test('an area without a connection to the system gets the lines for its settings
   await looksRight(page)
   await dialog.getByRole('button', { name: 'Copy the request' }).click()
   await expect(dialog).toContainText('The request is copied.')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Please add Zoë’s <b>Lager</b> 📦 to the catalogue of ready connections.\nWhat agents should do there: Count the boxes')
+  expect(await pasted(page)).toBe('Please add Zoë’s <b>Lager</b> 📦 to the catalogue of ready connections.\nWhat agents should do there: Count the boxes')
 })
 
 test('Google Workspace: each person signs in with their own account, and a service account reaches only the people on the list', async ({ page, context, bench }) => {
@@ -439,19 +457,19 @@ test('Slack, Discord, Telegram and Calendly: what each one can do, that it is fo
 })
 
 test('the page says which rights a program needs at Microsoft, and that they reach every mailbox, in both languages', async ({ page, context, bench }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await allowClipboard(context)
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=microsoft-365')
-  await main(page).getByRole('link', { name: 'Set up a connection' }).click()
+  await (await inSight(main(page).getByRole('link', { name: 'Set up a connection' }))).click()
   const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
   for (const way of [/as a program, without a person/, /shows a certificate/]) {
     await setUp.getByRole('radio', { name: way }).check()
     await expect(setUp).toContainText('These rights reach everybody')
     await setUp.getByRole('button', { name: 'Copy the rights' }).click()
     // the names for a program, without a person: nothing of a shared mailbox
-    expect((await page.evaluate(() => navigator.clipboard.readText())).split('\n')).toEqual(['Calendars.ReadWrite', 'Mail.ReadWrite', 'Mail.Send', 'Place.Read.All', 'Sites.Selected', 'Tasks.ReadWrite.All', 'User.Read.All'])
+    expect((await pasted(page)).split('\n')).toEqual(['Calendars.ReadWrite', 'Mail.ReadWrite', 'Mail.Send', 'Place.Read.All', 'Sites.Selected', 'Tasks.ReadWrite.All', 'User.Read.All'])
     await setUp.getByRole('button', { name: 'Copy the lines' }).click()
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('acts_for: [service-desk@example.com]')
+    expect(await pasted(page)).toContain('acts_for: [service-desk@example.com]')
     await looksRight(page)
   }
   // a person agrees to rights that hold for them alone, so nothing warns there
@@ -464,19 +482,19 @@ test('the page says which rights a program needs at Microsoft, and that they rea
 })
 
 test('the page warns that the key of a service account reaches everybody, and has the rights and the list to copy, in both languages', async ({ page, context, bench }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await allowClipboard(context)
   await asAdministrator(bench, context, 'hatchery')
   await open(page, bench, 'hatchery', '?system=google-workspace')
-  await main(page).getByRole('link', { name: 'Set up a connection' }).click()
+  await (await inSight(main(page).getByRole('link', { name: 'Set up a connection' }))).click()
   const setUp = main(page).getByRole('region', { name: 'Set up a connection' })
   await setUp.getByRole('radio', { name: /With a service account/ }).check()
   await expect(setUp).toContainText('This key reaches everybody')
   await expect(setUp).toContainText('because Google Workspace does not hold it to a few people')
   await setUp.getByRole('button', { name: 'Copy the rights' }).click()
-  const rights = (await page.evaluate(() => navigator.clipboard.readText())).split(',\n')
+  const rights = (await pasted(page)).split(',\n')
   expect(rights).toContain('https://www.googleapis.com/auth/gmail.modify')
   await setUp.getByRole('button', { name: 'Copy the lines' }).click()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('sign_in: { service_account: { acts_for: [')
+  expect(await pasted(page)).toContain('sign_in: { service_account: { acts_for: [')
   await looksRight(page)
   await german(page)
   await expect(main(page)).toContainText('Dieser Schlüssel erreicht alle')
@@ -535,6 +553,30 @@ test('the page is only where the part is on, and only for whoever may see it', a
   await expect(cards(page)).toHaveCount(SUMMARIES.length)
   await open(page, bench, 'brewery', '?group=nothing&system=nothing&find=%F0%9F%A6%8A')
   await expect(main(page)).toContainText('Nothing in the catalogue does that.')
+})
+
+test('every time on the pages of a system is one of the area, also in the hour that comes twice, wherever somebody sits', async ({ browser, bench }) => {
+  const context = await browser.newContext({ locale: 'en-GB', timezoneId: 'America/Los_Angeles' })
+  const page = await context.newPage()
+  await asAdministrator(bench, context, 'dyery')
+  const [first, second] = ['2026-10-25T00:30:00.000Z', '2026-10-25T01:30:00.000Z']
+  await page.route(/\/areas\/dyery\/connections$/, async (route) => {
+    const answer = await route.fetch()
+    const json = await answer.json()
+    const ready = (one: { app: string }) => ({ ...one, usedAt: second, look: { at: first, account: null, problem: null }, account: { state: 'ready', connectedAt: second, agreedBy: { id: 'a', name: 'Adam Admin' } } })
+    await route.fulfill({ json: { ...json, timeZone: 'Europe/Berlin', connections: json.connections.map((one: { name: string; ready?: { app: string } }) => (one.name === 'to-dos' ? { ...one, ready: ready(one.ready!) } : one)) } })
+  })
+  await page.route(/\/connections\/to-dos\/changes/, (route) => route.fulfill({ json: { changes: [{ number: 1, what: 'account_connected', by: { id: 'a', name: 'Adam Admin' }, at: second }], more: false } }))
+  await open(page, bench, 'dyery', '?list=ready')
+  await card(page, 'Todoist').click()
+  await expect(row(page, 'to-dos')).toContainText('25 October 2026 at 02:30 (GMT+1)')
+  await open(page, bench, 'dyery', '/ready/todoist/accounts')
+  await expect(account(page, 'to-dos')).toContainText('Adam Admin connected it on 25 October 2026 at 02:30 (GMT+1)')
+  await open(page, bench, 'dyery', '/ready/todoist/test')
+  await expect(main(page).getByRole('region', { name: 'to-dos' })).toContainText('25 October 2026 at 02:30 (GMT+2)')
+  await open(page, bench, 'dyery', '/ready/todoist/changes?connection=to-dos')
+  await expect(main(page).getByRole('region', { name: 'Changes' }).getByRole('listitem')).toContainText('25 October 2026 at 02:30 (GMT+1)')
+  await context.close()
 })
 
 test('the Runtime has a fault, and answers again', async ({ page, context, bench }) => {

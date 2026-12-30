@@ -58,12 +58,12 @@ import { REPO_ROOT } from '../support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { editorSpec, seedDocument, writeFromOutside } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectOpenTab } from './support/project-tabs.ts'
 import { openPanel } from './support/side-panel.ts'
 
-/** The empty list says one or the other: the new screens name the button that makes the first one. */
-const NONE_YET = new RegExp(`^(?:${[en('specs.automations.empty'), en('specs.automations.home.othersEmpty')].join('|')})$`)
+/** The empty list names the button that makes the first one. */
+const NONE_YET = en('specs.automations.home.othersEmpty')
 
 /** A connection key the scripted model accepts; nothing secret about it. */
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
@@ -75,9 +75,9 @@ const REFINED = [DESIGN.trimEnd(), '', 'An idle session ends after 15 minutes; t
 const fenced = (markdown: string) => `Here is the document.\n\n\`\`\`\`markdown\n${markdown}\`\`\`\`\n`
 
 const automationsPath = (orgSlug: string, key: string) => `${specsPaths.project(orgSlug, key)}/automations`
-/** One automation on the page of its project: in the list of before, or among the other ones below **From idea to live code**. */
-const rowOf = (page: Page, id: string) => page.locator(HAS_NEW_SCREENS ? `[data-automation-others] [data-row="${id}"]` : `[data-automations-list] [data-automation="${id}"]`)
-const ROW_NAME = HAS_NEW_SCREENS ? '[data-row-stop="name"]' : '[data-automation-name]'
+/** One automation on the page of its project, among the other ones below **From idea to live code**. */
+const rowOf = (page: Page, id: string) => page.locator(`[data-automation-others] [data-row="${id}"]`)
+const ROW_NAME = '[data-row-stop="name"]'
 const field = (page: Page, name: string) => page.locator(`[data-automation-field="${name}"]`)
 
 /** The organisation's shared AI connection to the scripted model, the default for every workspace (as SAG-01's e2e). */
@@ -347,18 +347,11 @@ test.describe('automations with runner containers', () => {
     await page.goto(specsPaths.spec(team.orgSlug, project.key, target.spec.slug, 'design'))
     await openPanel(page, 'comments')
     const authorLabel = `Automation "${AP_NAME}" (runs as ${made[0]!.authorName})`
-    if (HAS_NEW_SCREENS) {
-      // what an automation finds is a card on top of the comments; who wrote it stands in the thread that the card opens
-      const card = page.locator('[data-finding-card]')
-      await expect(card).toHaveCount(1)
-      await expect(card).toContainText(COMMENT)
-      await card.locator('[data-finding-reply]').click()
-    } else {
-      const listedAuthor = page.locator('[data-comment-thread-author]').filter({ hasText: AP_NAME })
-      await expect(listedAuthor).toHaveCount(1)
-      await expect(listedAuthor).toHaveText(authorLabel)
-      await listedAuthor.click()
-    }
+    // what an automation finds is a card on top of the comments; who wrote it stands in the thread that the card opens
+    const card = page.locator('[data-finding-card]')
+    await expect(card).toHaveCount(1)
+    await expect(card).toContainText(COMMENT)
+    await card.locator('[data-finding-reply]').click()
     await expect(page.locator('[data-comment-author]').first()).toHaveText(authorLabel)
     await expectNoSeriousViolations(page)
 
@@ -503,8 +496,23 @@ test.describe('automations with runner containers', () => {
     const threads = await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId: ids.design }, query: { status: 'all' } })
     expect(threads.items.flatMap(x => x.comments).map(c => c.body)).toEqual([QUESTION])
     await expectNoSeriousViolations(page)
+    // nobody entered a price for this model: no page says that the runs cost nothing, and the limits say that they stop nothing
+    await expect(page.locator('[data-without-price="amount"]')).toContainText(en('specs.agent.price.noStop'))
     await note.locator('[data-automation-note-run]').click()
     await expect(page.locator('[data-automation-run-page]')).toBeVisible()
+    await expect(page.locator('[data-run-field="cost"]')).toContainText(en('specs.agent.price.notKnown'))
+    await page.goto(automationsPath(team.orgSlug, target.project.key))
+    await expect(page.getByText(en('specs.automations.figures.costUnknown_other', { count: 2 }))).toBeVisible()
+    await page.goto(`${automationsPath(team.orgSlug, target.project.key)}/runs`)
+    await expect(page.locator('[data-automation-runs-page]').getByText(en('specs.agent.price.costNotKnown'))).toHaveCount(2)
+    await expect(page.locator('main')).toContainText(en('specs.automations.runsPage.fact_other', { count: 2, cost: en('specs.agent.price.costNotKnown') }))
+    // and the page of the usage names the model
+    await expect.poll(async () => (await client.call('usage.summary', { params: { orgId: team.orgId } })).meters.find(m => m.meter === 'ai.cost_estimate_microusd')?.withoutPrice, { timeout: 60_000 }).toEqual([model.model])
+    await page.goto(`/o/${team.orgSlug}/settings/usage`)
+    const cost = page.locator('[data-usage-meter="ai.cost_estimate_microusd"]')
+    await expect(cost.locator('[data-usage-no-price]')).toContainText(model.model)
+    await expect(cost).toContainText(en('web.settings.usage.notKnown'))
+    await expectNoSeriousViolations(page)
   })
 })
 

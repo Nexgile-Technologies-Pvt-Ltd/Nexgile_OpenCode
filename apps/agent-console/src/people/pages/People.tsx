@@ -5,6 +5,7 @@
 import { useRef, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { Link } from '../../ui/Link.tsx'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost, useLostRemoval } from '../../state/lost.ts'
@@ -44,6 +45,7 @@ export function People({ area, me, asked, go }: PeopleProps) {
   const { data, refresh } = known
   const isAsked = asked.person + asked.role + asked.after !== ''
   const isLong = useIsLong(isAsked || data?.more === true)
+  const nobody = nothingOn(t, asked.after, t('access.people.nobody'))
   const heading = useRef<HTMLHeadingElement>(null)
   /** What was done last, in words. */
   const [done, setSaid] = useState<string | null>(null)
@@ -84,7 +86,7 @@ export function People({ area, me, asked, go }: PeopleProps) {
         <ListForm
           values={{ person: asked.person, role: asked.role }}
           from={asked.after}
-          found={data ? { count: data.people.length, hasMore: data.next !== null, nothing: t('access.people.nobody') } : null}
+          found={data ? { count: data.people.length, hasMore: data.next !== null, nothing: nobody } : null}
           send={t('runs.list.find')}
           onSend={({ person = '', role = '' }) => go({ ...EVERYBODY, person, role })}
         >
@@ -104,12 +106,12 @@ export function People({ area, me, asked, go }: PeopleProps) {
         </ListForm>
       )}
       <KnownPart known={known}>
-        {data?.people.length === 0 && <Notice>{t('access.people.nobody')}</Notice>}
+        {data?.people.length === 0 && <Notice>{nobody}</Notice>}
         <ul className="divide-y divide-subtle rounded-lg border bg-paper empty:hidden">
           {data?.people.map((person) => (
             <li key={person.id} className="px-4 py-3">
               <p className="font-medium break-words">{visible(person.name)}</p>
-              {person.email && <p className="text-label break-all text-secondary">{person.email}</p>}
+              {person.email && <p className="text-label wrap-anywhere text-secondary">{person.email}</p>}
               <ul className="my-2 space-y-2">
                 {person.roles.map((given) => (
                   <li key={`${given.role} ${given.source}`} data-role={given.role} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">

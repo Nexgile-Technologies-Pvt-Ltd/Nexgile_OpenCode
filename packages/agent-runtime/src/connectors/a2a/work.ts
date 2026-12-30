@@ -84,7 +84,7 @@ export class Work {
     const { call, operation, kind } = this.parts
     const bad = (message: string) => new CallFailure(kind === 'read' ? 'refused' : 'not_sent', 'bad_input', message)
     const filled = (what: string, value: Json): Json => {
-      const result = fillFromInput(value, call.input)
+      const result = fillFromInput(value, call.input, { person: call.person })
       if (result.ok) return result.value
       throw bad(`${what} cannot be made from this input: ${result.path.length > 0 ? `"${result.path.join('.')}": ` : ''}${result.message}`)
     }

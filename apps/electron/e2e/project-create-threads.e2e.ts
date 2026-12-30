@@ -140,11 +140,14 @@ test('gh check says what to do and passes after sign-in; a project with one repo
   const prs = dialog.getByRole('switch', { name: 'Threads open pull requests on GitHub' })
   await expect(prs).toBeChecked()
 
-  // Before you start: the folder is a repository Git runs in, and gh is signed out, which says what to do.
+  // Before you start: the folder is a repository Git runs in, but it has no remote; then gh is signed out. Both say what to do.
   const beforeYouStart = dialog.getByTestId('before-you-start')
   await expect(beforeYouStart.getByText('The folder can be read · Git repository')).toBeVisible()
   await expect(beforeYouStart.getByText('Git runs in this repository')).toBeVisible()
   const ghLine = beforeYouStart.getByTestId('before-you-start-gh')
+  await expect(ghLine.getByText('This repository has no remote', { exact: false })).toBeVisible()
+  execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', join(profile.home, 'code', 'shop.git')])
+  await beforeYouStart.getByRole('button', { name: 'Check again' }).click()
   await expect(ghLine.getByText('The GitHub CLI is not signed in. Run gh auth login in a terminal, then Check again.', { exact: false })).toBeVisible()
   // It never blocks Create.
   await expect(dialog.getByRole('button', { name: 'Create', exact: true })).toBeEnabled()

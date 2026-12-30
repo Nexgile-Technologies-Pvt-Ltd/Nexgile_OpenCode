@@ -1,6 +1,7 @@
 /** What an agent step gets and gives back (RTM-4). */
 
 import type { Askable } from '@nexgile/agent-spec/asked'
+import type { RunPerson } from '@nexgile/agent-spec/expr'
 import type { DocumentUse, ObjectData } from '@nexgile/agent-spec/schema'
 import type {
   ActionGateway,
@@ -76,7 +77,7 @@ export interface StepTool {
 /** What an agent works on in a conversation (CHT-1): it answers the person in words, and not in the shape of `output`. */
 export interface ChatMessage {
   /** What was said before, the oldest first. The answers of the agent name `sources` by their signs. */
-  history: ReadonlyArray<{ by: 'person'; text: string; sentAt: string } | { by: 'agent'; text: string }>
+  history: ReadonlyArray<{ by: 'person'; text: string; sentAt: string; /** As `from` of the message. */ from?: MessageWriter } | { by: 'agent'; text: string }>
   sources: readonly Source[]
   /** What the earlier answers have shown of their sources (SAF-5). */
   shown?: ReadonlyArray<Pick<HeldSentences, 'passages' | 'sources'>>
@@ -85,7 +86,10 @@ export interface ChatMessage {
   /** What the person says now. */
   text: string
   sentAt: string
+  /** Who has written it, as the area knows them. Left out: the package does not ask for it, or nothing is known. */
+  from?: MessageWriter
 }
+export type MessageWriter = { name?: string; email?: string }
 
 /** The older messages of a long conversation (CHT-5), of which the model hears no word that was said, but a summary. */
 export interface OlderMessages {
@@ -147,11 +151,15 @@ export interface StepPrompt {
 export interface AgentStepRequest extends AskedAsHelper {
   /** Unique in the run: the step's id, with the item of an `each` and the round of a `repeat`. */
   key: string
+  /** What people call the step, in a question about it. */
+  stepTitle?: string
   scope: RunScope
   workflowId: string
   packageName: string
   agent: {
     id: string
+    /** What people call it, in a question about its answer. */
+    title?: string
     role: string
     instructions: string
     prompts?: readonly StepPrompt[]
@@ -191,6 +199,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   decides?: true
   /** The person in whose name the agent acts, or null. */
   forPerson: string | null
+  /** Who the person of the run is, for its rules. Left out: nobody, or none of them speaks of the person. */
+  person?: RunPerson
   /** The approved entries of the business map that the agent needs. */
   knowledge: readonly KnowledgeEntry[]
   /** Entries that the agent's file names and that are not in use on this day. */
@@ -357,7 +367,7 @@ export type AgentStepFailure =
   | 'prompt_refused'
   /** The person who asked has stopped the answer. */
   | 'not_wanted'
-  /** It asked a helper the same three times and got the same answer, and nothing new came in between. */
+  /** It made the same call again and again, also after it was told that nothing new comes. Or it asked a helper the same three times, and nothing new came in between. */
   | 'in_circles'
   /** Too few sentences of the answer have a source, and no person has let it go on (SAF-5). */
   | 'not_sourced'

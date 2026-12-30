@@ -123,7 +123,13 @@ export function createApiTokenAuth(deps: ApiTokenAuthDeps): ApiTokenAuth {
   }
 }
 
-const invalidToken = () => new ApiError('unauthenticated', undefined, { headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } })
+/**
+ * What whoever sent a refused token reads: a program shows it to its person, who has no page to "sign in to continue" on
+ * (#1865). The same for an unknown, an ended and a revoked one: the answer does not say which.
+ */
+export const TOKEN_REFUSED = 'This API token does not work: it has ended, was revoked, or was not copied whole. Make a new one in Nexgile, under API tokens.'
+
+const invalidToken = () => new ApiError('unauthenticated', TOKEN_REFUSED, { headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } })
 
 const sessionOnly = () =>
   new ApiError('unauthenticated', 'This route takes a signed-in browser session, not an API token.', {

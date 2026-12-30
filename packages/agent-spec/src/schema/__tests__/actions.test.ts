@@ -81,6 +81,12 @@ describe('an action', () => {
     expect(onlyProblem(ActionSchema, approval({ stand_in: 'role:finance-lead' }), 'approval.stand_in')).toContain('another role')
     expect(onlyProblem(ActionSchema, approval({ by: 'person:mia@acme.test' }), 'approval.by')).toContain('"role:" and an id')
     expect(places(ActionSchema, approval({ own: {} }))).toEqual(['approval.own.reason missing'])
+    // alone about their own request, and never with a second person, who would have to read it too
+    const own = { reason: 'It is their own ticket.', only: true }
+    valid(ActionSchema, approval({ own }))
+    valid(ActionSchema, approval({ people: 1, own }))
+    expect(onlyProblem(ActionSchema, approval({ people: 2, own }), 'approval.own.only')).toContain('cannot say yes twice')
+    expect(onlyProblem(ActionSchema, approval({ own: { ...own, only: false } }), 'approval.own.only')).toContain('leave it out')
     expect(places(ActionSchema, approval({ together: { max_amount: { amount: '100.00', currency: 'EUR' } } }))).toEqual(['approval.together.reason missing'])
     expect(onlyProblem(ActionSchema, approval({ deadline: '30s' }), 'approval.deadline')).toContain('between one minute')
     expect(onlyProblem(ActionSchema, approval({ deadline: '1m', give_up: '367d' }), 'approval.give_up')).toContain('366 days')

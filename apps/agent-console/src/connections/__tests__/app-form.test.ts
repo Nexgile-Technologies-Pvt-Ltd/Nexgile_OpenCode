@@ -51,7 +51,7 @@ test('a program with a certificate names its account only where the system has o
   expect(formOfApp(form, todoist).signIn.map(({ way }) => way)).not.toContain('certificate')
   expect(formOfApp(form, salesforce).secretsOf!('certificate').map(({ name }) => name)).toEqual(['key', 'key_password'])
   const words = wordsOfApp(salesforce, 'en')
-  expect(words.field('certificate.user').said).toEqual({ label: salesforce.sign_in.certificate!.account!.title.en, hint: salesforce.sign_in.certificate!.account!.example })
+  expect(words.field('certificate.user').said).toEqual({ label: salesforce.sign_in.certificate!.account!.title.en, example: salesforce.sign_in.certificate!.account!.example })
   expect(words.part({ name: 'key', isLong: true }).label).toBe('connect.part.private_key')
 })
 
@@ -63,6 +63,25 @@ test('an app that is installed there is no certificate, and the key that the sys
   expect(secretsOf!('certificate').map(({ name }) => name)).toEqual(['key'])
   expect([github, salesforce].map((app) => wordsOfApp(app, 'en').way('certificate').label)).toEqual(['connect.way.app.installed', 'connect.way.app.certificate'])
   expect(wordsOfApp(github, 'en').way('key').label).toBe('connect.way.app.key')
+})
+
+test('a key that the system has made has no password, and nobody is told to make a certificate for it', async () => {
+  const [docusign, salesforce] = [(await loadApp('docusign'))!, (await loadApp('salesforce'))!]
+  const form = { fields: [], account: [], signIn: [{ way: 'certificate', isOne: false, isUsual: false, fields: [] }] } as unknown as Form
+  expect([docusign, salesforce].map((app) => formOfApp(form, app).secretsOf!('certificate').map(({ name }) => name))).toEqual([['key'], ['key', 'key_password']])
+  expect([docusign, salesforce].map((app) => wordsOfApp(app, 'en').way('certificate').label)).toEqual(['connect.way.app.keyThere', 'connect.way.app.certificate'])
+})
+
+test('what only a program needs is missing for a program, and for nobody else', async () => {
+  const box = (await loadApp('box'))!
+  const way = (name: string, fields: object[] = []) => ({ way: name, isOne: false, isUsual: false, fields })
+  const form = formOfApp({ fields: [], account: [], signIn: [way('area'), way('person'), way('program')] } as unknown as Form, box)
+  const empty = draftForApp(form, box)
+  const missing = (draft: Draft) => [...problemsOf(form, draft)].map(([at, { kind }]) => [at, kind])
+  expect(missing({ ...empty, way: 'program' })).toEqual([['fields.enterprise', 'missing']])
+  expect(missing({ ...empty, way: 'program', values: { 'fields.enterprise': '  ' } })).toEqual([['fields.enterprise', 'missing']])
+  expect(missing({ ...empty, way: 'program', values: { 'fields.enterprise': '4711001' } })).toEqual([])
+  for (const other of ['area', 'person']) expect(missing({ ...empty, way: other })).toEqual([])
 })
 
 test('what a system wants only to tell by itself what is new may stay empty, and the key of its service account has no password', async () => {

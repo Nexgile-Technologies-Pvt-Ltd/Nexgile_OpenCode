@@ -33,9 +33,10 @@ export function RunTags({ area, known }: { area: AreaOfMe; known: Shown<Answer<'
     voice.say(t(isAdded ? 'runs.tags.added' : 'runs.tags.removed', { tag: visible(tag) }))
   }
   // the answer got lost, and the run says that it was done after all
+  const wasDone = state !== null && failure instanceof Lost && isHeard(at, failure.since) && tags?.includes(state.change.tag) === state.change.isAdded
   useEffect(() => {
-    if (state && failure instanceof Lost && isHeard(at, failure.since) && tags?.includes(state.change.tag) === state.change.isAdded) done(state.change)
-  }, [at, state])
+    if (wasDone) done(state.change)
+  }, [wasDone])
   if (!run || !tags || !maySee({ needs: 'runs.tag' }, area.roles)) return null
   const send = async (change: Change): Promise<void> => {
     setState({ change, failure: null })
@@ -72,7 +73,7 @@ export function RunTags({ area, known }: { area: AreaOfMe; known: Shown<Answer<'
         </ul>
         <form onSubmit={add} className="flex min-w-0 items-center gap-2">
           <input value={written} maxLength={LONGEST} autoComplete="off" aria-label={t('runs.tags.new')} placeholder={t('runs.tags.new')} onChange={(event) => setWritten(event.target.value)} className={`${FIELD} max-w-48`} />
-          <Button type="submit" disabled={isSending}>
+          <Button type="submit" disabled={isSending} className="shrink-0">
             {t('runs.tags.add')}
           </Button>
         </form>

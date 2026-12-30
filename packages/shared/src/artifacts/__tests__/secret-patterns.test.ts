@@ -1,7 +1,7 @@
 /** The credential shapes on their own (`secret-patterns.ts`), as a browser runs them. */
 import { describe, expect, test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
-import { credentialLines, credentialsInSheet, credentialsInText, holdsMixedRun, namedPasswordLines } from '../secret-patterns.ts';
+import { credentialLines, credentialsInSheet, credentialsInText, holdsMixedRun, namedPasswordLines, passwordsSaidIn } from '../secret-patterns.ts';
 import { findSecretsInContent } from '../secret-check.ts';
 
 // made up, and put together here so that no scan of this file takes one for a key
@@ -80,6 +80,17 @@ describe('credentialsInText', () => {
     for (const text of [key, `sms.ts:3 holds "${key}"`, `KEY=${key.toUpperCase()}`, `x_${key}_y`, 'c'.repeat(8) + '1a2b3c4d']) expect([text, holdsMixedRun(text)]).toEqual([text, true]);
     const plain = ['', key.slice(0, 15), 'internationalization2026', '20261223200512345678', '01a2a47f-1015-7c3e-9b1a-3f5e7a9c1b2d', 'src/pages/board-tablet.tsx:7', 'REQ-WKB-001 and WKB-1204', 'https://example.test/orders/2026/12/23?page=2', 'version1prototype2board'.slice(0, 17), '修理ボード 2026'];
     for (const text of plain) expect([text, holdsMixedRun(text)]).toEqual([text, false]);
+  });
+
+  test('the passwords that a text says, to look for them in another one; rules about passwords, places to fill in and addresses are none', () => {
+    const said: Array<[string, string[]]> = [
+      ['The admin password is hunter2-staging.', ['hunter2-staging']],
+      ['Sign in.\n**Password:** `Ab12cd34`\nPasswort lautet „Sommer-24!“', ['Ab12cd34', 'Sommer-24']],
+      ['api key = k1-abcdef, and the password is Right-5678) or, again, password: Right-5678', ['k1-abcdef', 'Right-5678']],
+    ];
+    for (const [text, values] of said) expect([text, passwordsSaidIn(text)]).toEqual([text, values]);
+    for (const text of ['', 'The password is required.', 'The password is 8-character long', 'The token is expired', 'password: $ADMIN_PASSWORD1', 'password: STAGING_ADMIN_PASSWORD', 'the password is https://vault.test/a1', 'password: changeme', 'password: 123456', 'a password hunter2-staging'])
+      expect([text, passwordsSaidIn(text)]).toEqual([text, []]);
   });
 
   test('imports no Node module', async () => {

@@ -14,7 +14,7 @@ import { asksForMore, FIRST_SHAPES, findFirst, type FirstShape, findInReading, W
 import { besideWords, MORE_PATTERNS } from './find-more.ts'
 import { findOwn, openOwn, type OwnRule, OwnWork } from './own-rules.ts'
 import type { ContentHit } from './kinds.ts'
-import { type Reading, readingOf } from '@nexgile/agent-spec/orders'
+import { apartFrom, closer, type Reading, readingOf } from '@nexgile/agent-spec/orders'
 import { SIGN } from './signs.ts'
 import { openAt, unfinished } from './unfinished.ts'
 
@@ -47,10 +47,14 @@ export function settledTo(text: string, { kinds, own }: HiddenWhileWritten): num
   const lastWord = wordAt(read, wholeWords(read))
   if (read.length - lastWord >= LONGEST_WORD) return 0
 
-  let open = lastWord
+  let open = Math.min(lastWord, apartFrom(read) ?? lastWord)
   const from = wordAt(read, Math.max(0, lastWord - WINDOW))
+  // the checks look at both ways to read wide spaces
+  const near = atOnce(closer(read))
+  const nearFrom = near && wordAt(near.read, Math.max(0, near.read.length - (read.length - lastWord) - WINDOW))
   const look = (pattern: RegExp): void => {
     open = Math.min(open, openAt(pattern, read, from))
+    if (near) open = Math.min(open, near.startOf(openAt(pattern, near.read, nearFrom!)))
   }
   // half of a sign would stand there as words, and nobody could put its value back
   look(openSign)
@@ -61,10 +65,13 @@ export function settledTo(text: string, { kinds, own }: HiddenWhileWritten): num
   if (key !== -1) open = Math.min(open, key)
   if (asksForMore(kinds)) {
     for (const { kind, pattern } of moreOpen) if (kinds.has(kind)) look(pattern)
+  }
+  if (asksForMore(kinds) || kinds.has('phone')) {
     const line = read.lastIndexOf('\n') + 1
     if (line > 0 && line < open && openHeads(read.slice(0, line)).some(besideWords)) open = line
   }
   open = Math.min(open, openOwn(own, read, from, new OwnWork()))
+  if (near) open = Math.min(open, near.startOf(openOwn(own, near.read, nearFrom!, new OwnWork())))
 
   const hitsIn = (part: string): Place[] => [...findInReading(part, asRead(part), kinds), ...atOnce(findOwn(own, asRead(part), new OwnWork())).hits]
   const hits = hitsIn(read)
@@ -76,9 +83,18 @@ export function settledTo(text: string, { kinds, own }: HiddenWhileWritten): num
     // what lies over the end waits as a whole. And whoever reads this part alone has to find what the whole text says, also where a value is one
     // only because nothing stands behind it: `4 1 1 1 …` digit by digit
     const other = [...hits.filter(({ start, end }) => start < at && !inside.some(sameAs({ start, end }))), ...inside.filter((hit) => !hits.some(sameAs(hit))), ...under.filter(({ start, end }) => start < at && at < end)]
-    if (other.length === 0) return startOf(at)
-    open = Math.min(...other.map(({ start }) => start))
+    // the checks look at this part alone. Letters that stand apart are one word only since a later one: `D E 8 9  i s  t h e`
+    const alone = other.length === 0 && at > 0 ? firstDifference(readingOf(text.slice(0, startOf(at))).read, read.slice(0, at)) : null
+    if (other.length === 0 && alone === null) return startOf(at)
+    open = alone ?? Math.min(...other.map(({ start }) => start))
   }
+}
+
+function firstDifference(one: string, other: string): number | null {
+  if (one === other) return null
+  let at = 0
+  while (at < one.length && one[at] === other[at]) at++
+  return Math.min(at, other.length - 1)
 }
 
 type Place = Pick<ContentHit, 'start' | 'end'>

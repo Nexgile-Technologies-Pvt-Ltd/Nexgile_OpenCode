@@ -4,7 +4,7 @@
  */
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { sumUsage, USAGE_BY, type UsageBy, type UsageLine, usageMonths } from '@nexgile/agent-runtime/store'
-import { CSV_LANGUAGES, MONTH, monthOf, monthsAfter, usageColumns, usageCsv, type UsageTitles } from '@nexgile/agent-runtime/usage'
+import { CSV_LANGUAGES, CSV_SEPARATORS, MONTH, monthOf, monthsAfter, usageColumns, usageCsv, type UsageTitles } from '@nexgile/agent-runtime/usage'
 import { z } from 'zod'
 import { agentsInUse } from '../agents/in-use.ts'
 import type { Caller } from '../http/caller.ts'
@@ -137,8 +137,10 @@ export const usageRoutes = [
       month: Month.optional(),
       by: z.enum(USAGE_BY).default('agent'),
       format: z.enum(['json', 'csv']).default('json'),
-      /** Of a file for people: headings in this language, and for `de` a semicolon and a decimal comma. Without it, the file is for programs: names of columns that never change, a comma and a point. */
+      /** Of a file for people: headings in this language. Without it, the file is for programs: names of columns that never change, a comma and a point. */
       language: z.enum(CSV_LANGUAGES).optional(),
+      /** What the spreadsheet of the person takes, by the region of their computer: a comma and a point in numbers, a semicolon and a comma, or a semicolon and a point. Without it, `semicolon` for `de` and else `comma`. */
+      separator: z.enum(CSV_SEPARATORS).optional(),
     }),
     errors: ['conflict'],
     answer: {
@@ -148,6 +150,8 @@ export const usageRoutes = [
     example: { answer: EXAMPLE },
     async handle({ runtime, area, caller, query }) {
       const { store, clock, areaSettings } = runtime
+      // another copy of the Runtime may have changed them a moment ago
+      await areaSettings.look()
       const { months: keptMonths, byPerson } = areaSettings.of(area, 'usage')
       const isAllowed = maySeePeople(caller, area)
       if (NAMES_PEOPLE.includes(query.by) && !isAllowed) throw new HttpError('forbidden', 'What each person has used is shown to administrators and auditors of the area. Ask for it by package, agent, workflow, release, model, cost centre or day.', { reason: 'people' })
@@ -165,7 +169,7 @@ export const usageRoutes = [
       const [report, titles] = await Promise.all([store.inArea(area, (tx) => sumUsage(tx, { month, by: query.by }), 'usage.get'), titlesOf(runtime, area)])
       if (query.format === 'csv') {
         const file = `usage-${area}-${month}-by-${query.by.replace('_', '-')}.csv`
-        return new Response(inPieces(usageCsv({ month, by: query.by, lines: report.lines }, titles, query.language ?? null)), { headers: { 'content-type': 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="${file}"` } })
+        return new Response(inPieces(usageCsv({ month, by: query.by, lines: report.lines }, titles, query.language ?? null, query.separator)), { headers: { 'content-type': 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="${file}"` } })
       }
       const previous = monthsAfter(month, -1)
       const knowsBefore = known.months.some((one) => one <= previous) && (countedFrom === null || previous > countedFrom)

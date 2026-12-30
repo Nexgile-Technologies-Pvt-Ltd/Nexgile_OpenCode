@@ -2,6 +2,8 @@
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
@@ -43,39 +45,42 @@ export function ToldTable({ area, entries, timeZone, label }: { area: string; en
   const { t } = texts
   const now = useNow()
   return (
-    <Table
-      label={label}
-      columns={[
-        { id: 'at', name: t('alerts.column.at'), className: 'w-[17%]' },
-        { id: 'what', name: t('alerts.column.what'), className: 'w-[33%]' },
-        { id: 'reached', name: t('alerts.column.reached') },
-        { id: 'state', name: t('alerts.column.state'), isUnseen: true, className: 'w-[21%]' },
-      ]}
-    >
-      {entries.map((one) => {
-        const state = stateOfTold(texts, one)
-        return (
-          <Row key={one.id} data-told={one.id}>
-            <Cell of="at">{whenIn(texts, one.openedAt, now, timeZone)}</Cell>
-            <RowName>
-              <Link to={areaPath(area, 'alerts', one.id)} className="font-medium underline underline-offset-2 hover:no-underline">
-                {foundTitle(texts, one, timeZone)}
-              </Link>
-            </RowName>
-            <Cell of="reached">
-              {reachedOf(texts, one.messages).map(({ text, tone }) => (
-                <span key={text} className={`block max-sm:inline max-sm:after:content-['._'] max-sm:last:after:content-none ${tone === 'bad' ? 'font-medium text-destructive' : ''}`}>
-                  {text}
-                </span>
-              ))}
-            </Cell>
-            <Cell className="max-sm:mt-1">
-              <Pill tone={state.tone}>{state.text}</Pill>
-            </Cell>
-          </Row>
-        )
-      })}
-    </Table>
+    <>
+      <Table
+        label={label}
+        columns={[
+          { id: 'at', name: t('alerts.column.at'), className: 'w-[17%]' },
+          { id: 'what', name: t('alerts.column.what'), className: 'w-[33%]' },
+          { id: 'reached', name: t('alerts.column.reached') },
+          { id: 'state', name: t('alerts.column.state'), isUnseen: true, className: 'w-[21%]' },
+        ]}
+      >
+        {entries.map((one) => {
+          const state = stateOfTold(texts, one)
+          return (
+            <Row key={one.id} data-told={one.id}>
+              <Cell of="at">{whenIn(texts, one.openedAt, now, timeZone)}</Cell>
+              <RowName>
+                <Link to={areaPath(area, 'alerts', one.id)} className="font-medium underline underline-offset-2 hover:no-underline">
+                  {foundTitle(texts, one, timeZone)}
+                </Link>
+              </RowName>
+              <Cell of="reached">
+                {reachedOf(texts, one.messages).map(({ text, tone }) => (
+                  <span key={text} className={`block @max-xl:inline @max-xl:after:content-['._'] @max-xl:last:after:content-none ${tone === 'bad' ? 'font-medium text-destructive' : ''}`}>
+                    {text}
+                  </span>
+                ))}
+              </Cell>
+              <Cell className="@max-xl:mt-1">
+                <Pill tone={state.tone}>{state.text}</Pill>
+              </Cell>
+            </Row>
+          )
+        })}
+      </Table>
+      <AreaClock timeZone={timeZone} />
+    </>
   )
 }
 
@@ -89,7 +94,7 @@ export function EverythingTold({ area: { id: area } }: { area: AreaOfMe }) {
   // the names to choose from. Whoever sees only what they were told has none
   const names = useAnswer('alerts.list', { params: { area } }).data?.alerts.map(({ alert }) => alert) ?? []
   const go = (to: Partial<AskedTold>): void => address.go(pathToTold(area, to))
-  const nothing = t(asked.search + asked.alert + asked.state + asked.after === '' ? 'alerts.told.none.ever' : 'alerts.told.nothing')
+  const nothing = nothingOn(t, asked.after, t(asked.search + asked.alert + asked.state === '' ? 'alerts.told.none.ever' : 'alerts.told.nothing'))
   return (
     <Page title={t('alerts.told.title')} known={known} above={<BackToAlerts area={area} />}>
       <section aria-labelledby="everything" className="max-w-6xl">

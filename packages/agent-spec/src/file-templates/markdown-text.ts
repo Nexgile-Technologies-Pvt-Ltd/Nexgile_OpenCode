@@ -69,7 +69,7 @@ export function inMarkdown(words: readonly Words[], room: Room): string {
   return again !== null && signs(again) === signs(ofRoom) ? lettered : plain
 }
 
-const lineByLine = (text: string): string => text.trim().split(/[^\S\n]*\n\s*/).map((line) => asPlainMarkdown(line)).join('\\\n')
+const lineByLine = (text: string): string => text.trim().split(/(?<![^\S\n])[^\S\n]*\n\s*/).map((line) => asPlainMarkdown(line)).join('\\\n')
 
 function withLetters({ text, bold, italic, struck, code }: Words): string {
   // letters that begin or end with a space are none

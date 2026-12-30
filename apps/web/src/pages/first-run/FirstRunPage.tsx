@@ -47,6 +47,8 @@ export interface FirstRunPageProps {
   documents?: readonly LegalRequirement[]
   /** What the person has to know first, such as that their organisation was deleted. */
   notice?: ReactNode
+  /** They have asked to be let in, and the page waits for the answer. */
+  onWaits?: () => void
 }
 
 const deps = { client: platform, setCurrentOrg: (orgId: string) => sessionStore.setCurrentOrg(orgId), refresh: () => sessionStore.refresh() }
@@ -54,28 +56,37 @@ const deps = { client: platform, setCurrentOrg: (orgId: string) => sessionStore.
 /** How often the page looks whether an administrator has decided. */
 const LOOK_MS = 30_000
 
+interface Look { company: Company; failed: boolean }
+
+/** Null: their session has ended, and its own screen shows. */
+async function readCompany(): Promise<Look | null> {
+  try {
+    return { company: await platform.call('me.company.get', {}), failed: false }
+  } catch (error) {
+    // The form works without the answer: a company or a space of one's own can be made all the same
+    return isHandledBySession(error) ? null : { company: NO_COMPANY, failed: true }
+  }
+}
+
 export function FirstRunPage(props: FirstRunPageProps) {
-  const [company, setCompany] = useState<Company | null>(null)
-  const [failed, setFailed] = useState(false)
-  const look = useCallback(async () => {
-    try {
-      setCompany(await platform.call('me.company.get', {}))
-      setFailed(false)
-    } catch (error) {
-      if (isHandledBySession(error)) return
-      // The form works without the answer: a company or a space of one's own can be made all the same
-      setCompany(NO_COMPANY)
-      setFailed(true)
-    }
+  const [{ company, failed } = { company: null, failed: false }, setLook] = useState<Look | undefined>()
+  useEffect(() => {
+    let isHere = true
+    void readCompany().then(look => { if (isHere && look) setLook(look) })
+    return () => { isHere = false }
   }, [])
-  useEffect(() => { void look() }, [look])
   const waits = company?.ask?.state === 'waiting'
+  const { onWaits } = props
+  useEffect(() => { if (waits) onWaits?.() }, [waits, onWaits])
   const lookAgain = useCallback(async () => {
+    // The company first, the session after it: who is let in between the two is then in the session. The other way round the
+    // page would know neither, and would stop looking
+    const look = await readCompany()
     await sessionStore.refresh().catch(() => {})
     const [org] = organisationsOf(sessionStore.snapshot().session?.memberships ?? [])
     if (org) navigateShell(orgHomePath(org.slug), { replace: true })
-    else await look()
-  }, [look])
+    else if (look) setLook(look)
+  }, [])
   usePeriodicRefresh(() => { if (waits) void lookAgain() }, LOOK_MS)
   return company ? <FirstRunForm {...props} company={company} lookFailed={failed} onLookAgain={lookAgain} /> : <LoadingScreen />
 }

@@ -1,7 +1,8 @@
 /** The start, the health and the stop of the program, on a real database. */
 import { SQL } from 'bun'
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { renameSync, rmSync, writeFileSync } from 'node:fs'
+import * as fs from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { listAreas, usedBy } from '@nexgile/agent-runtime/store'
@@ -12,7 +13,7 @@ import { main } from '../main.ts'
 import type { Part } from '../parts.ts'
 import { CALL_INSIDE, migrateDatabase } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
-import { addPerson } from './callers.ts'
+import { addPerson, call } from './callers.ts'
 import { SOUND } from './sound-settings.ts'
 import { createInstallation, settingsError, type TestInstallation } from './test-program.ts'
 
@@ -126,6 +127,35 @@ describe('the start', () => {
     expect(told).toBe(before)
   })
 
+  test('a database of which PostgreSQL knows nothing, as after a move to a newer version: the update has it look at the tables, and so does a start', async () => {
+    const fresh = await createInstallation()
+    try {
+      const path = join(fresh.folder, 'runtime.yaml')
+      writeFileSync(path, SOUND)
+      const said = async () => {
+        const lines: string[] = []
+        const code = await main(['migrate', '--settings', path], { out: (line) => lines.push(line), err: (line) => lines.push(`problem: ${line}`) }, fresh.env)
+        return { code, lines }
+      }
+      // a new database has no large table
+      expect(await said()).toEqual({ code: 0, lines: [expect.stringMatching(/^Brought up to date: /)] })
+      const fill = async (table: string, from: number) => {
+        await fresh.owner.unsafe(`alter table ${table} set (autovacuum_enabled = false)`)
+        await fresh.owner.unsafe(`insert into ${table} (id, issuer, subject, created_at) select 'many-' || i, 'https://id.example.com', 'many-' || i, now() from generate_series(${from}, ${from + 4999}) i`)
+      }
+      await fill('people', 1)
+      expect(await said()).toEqual({ code: 0, lines: ['PostgreSQL has looked at 1 table of which it knew nothing, as after a move to a newer version. Now it finds rows there quickly.', 'The tables are up to date.'] })
+      expect(await said()).toEqual({ code: 0, lines: ['The tables are up to date.'] })
+      await fresh.owner`create table more_people (like people including all)`
+      await fill('more_people', 1)
+      const program = await fresh.start()
+      await program.stop()
+      expect(fresh.lines.filter((line) => line.event.startsWith('database_'))).toMatchObject([{ level: 'info', event: 'database_counted', tables: 1 }])
+    } finally {
+      await fresh.drop()
+    }
+  })
+
   test('waits for a database that comes later', async () => {
     const target = new URL(t.env.DB_URL!)
     const free = startTcpProxy({ host: target.hostname, port: Number(target.port) })
@@ -176,7 +206,8 @@ describe('the start', () => {
       const [{ open }] = await admin`select count(*)::int as open from pg_stat_activity where datname = ${database}`
       await admin.unsafe(`alter database "${database}" connection limit ${open + 3}`)
       expect(await main(['run', '--settings', path], { out: () => {}, err: (line) => err.push(line) }, t.env)).toBe(1)
-      expect(err).toEqual(['The database server takes no more connections (the start of the program).'])
+      // which part of the start asks for the connection that is one too many depends on the machine, and the sentence names it
+      expect(err).toEqual([expect.stringMatching(/^The database server takes no more connections \((the start of the program|[a-z_]+(\.[a-z_]+)+)\)\.$/)])
     } finally {
       await admin.unsafe(`alter database "${database}" connection limit -1`)
       await admin.end()
@@ -273,6 +304,32 @@ describe('/health/ready', () => {
     expect(await readyUntil(program.url, (state) => state.ready)).toMatchObject({ status: 200 })
     await program.stop()
     expect(JSON.stringify(t.lines)).not.toContain('hidden-word')
+  }, 60_000)
+
+  test('a full object store takes no program away from the people: one that runs stays ready, one that starts comes up, and what is there can be read', async () => {
+    const first = await t.start()
+    const person = await addPerson(first, 'reader', { finance: ['operator'] })
+    const objects = join(t.folder, 'objects')
+    const real = fs.open
+    const disk = spyOn(fs, 'open').mockImplementation((path, flags, mode) =>
+      String(path).startsWith(objects) && flags === 'wx' ? Promise.reject(Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })) : real(path, flags, mode),
+    )
+    try {
+      expect(await readyUntil(first.url, ({ parts }) => parts.objects === 'full')).toMatchObject({ status: 200, ready: true, parts: { database: 'ok', objects: 'full' } })
+      expect(t.lines.findLast((line) => line.event === 'part_is_full')).toMatchObject({ level: 'warn', part: 'objects', objectStore: 'ENOSPC' })
+      await first.stop()
+
+      const from = t.lines.length
+      const second = await t.start()
+      expect(await ready(second.url)).toMatchObject({ status: 200, ready: true, parts: { objects: 'full' } })
+      expect(t.lines.slice(from).find((line) => line.event === 'object_store_is_full')).toMatchObject({ level: 'warn', objectStore: 'ENOSPC' })
+      expect((await call(second, person, 'GET', '/api/v1/areas/finance/runs')).status).toBe(200)
+      disk.mockRestore()
+      expect(await readyUntil(second.url, ({ parts }) => parts.objects === 'ok')).toMatchObject({ status: 200 })
+      await second.stop()
+    } finally {
+      disk.mockRestore()
+    }
   }, 60_000)
 
   test('many who ask at once are one question to the parts', async () => {

@@ -324,6 +324,19 @@ describeChromium('page cards and the element picker on Chromium (RUN-14)', () =>
     await waitFor(() => manager.inspect(id)!.live?.picker)
     await manager.cancelPick(id)
     expect(await stopped).toBeNull()
+    // A click made at once after Select element waits until the picker runs: it is not refused, and it presses nothing in the page
+    const atOnce = manager.pickElement(id, A)
+    expect(manager.inspect(id)!.live!.picker).toBeNull()
+    const [others, own] = await Promise.all([manager.panelInput(id, click(480, 320), B), manager.panelInput(id, click(480, 320), A)])
+    expect(others).toEqual({ accepted: false, applied: 0, reason: 'not-holder' })
+    expect(own).toEqual({ accepted: true, applied: 3 })
+    expect((await atOnce)!.element.selector).toBe('#pick-me')
+    // Cancelled while such a click waits: the click is refused as before, and does not wait for ever
+    const given = manager.pickElement(id, A)
+    const late = manager.panelInput(id, click(480, 320), A)
+    await manager.cancelPick(id)
+    expect(await given).toBeNull()
+    expect(await late).toEqual({ accepted: false, applied: 0, reason: 'not-holder' })
     // Cancelled before it runs in the page (Escape right after Select element, WEB-08): it never starts
     const early = manager.pickElement(id, A)
     await manager.cancelPick(id)

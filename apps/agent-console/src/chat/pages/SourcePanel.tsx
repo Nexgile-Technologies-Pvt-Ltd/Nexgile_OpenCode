@@ -63,8 +63,9 @@ function Beside({ onClose, ...rest }: Omit<SourcePanelProps, 'isBeside'>) {
 function Over({ onClose, ...rest }: Omit<SourcePanelProps, 'isBeside'>) {
   const id = useId()
   const texts = useTexts()
+  const { voice } = useConsole()
   const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => openDialog(dialog.current), [])
+  useEffect(() => openDialog(dialog.current, voice), [])
   return (
     <dialog ref={dialog} aria-labelledby={id} onClose={onClose} className="m-auto w-[calc(100%-1rem)] max-w-2xl overflow-hidden rounded-xl border border-subtle bg-floating p-0 text-foreground shadow-elev-3">
       <div className="flex max-h-[calc(100dvh-2rem)] flex-col">

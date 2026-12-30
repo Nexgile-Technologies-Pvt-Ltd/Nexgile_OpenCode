@@ -18,6 +18,7 @@ import type { WorkItemGroupField, WorkItemListItem, WorkItemPriority, WorkItemSt
 import { usePrinting } from '../../printing'
 import { nameProps } from '../../shell/display'
 import { SecondaryButton } from '../../pages/page-parts'
+import { inLetters, textScale } from '../components/text-scale'
 import { ITEM_TYPE_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
 import { Cell, CellActionsContext, type CellActions } from './cells'
 import { ariaSort, clampWidth, COLUMNS, COLUMN_WIDTH, type ColumnChoice, type TableColumnId } from './model/columns'
@@ -233,14 +234,15 @@ export function TableView(props: TableViewProps) {
     return { tabIndex: id === tabStop ? 0 : -1, 'data-grid-cell': id }
   }
   const check = selection ? CHECK_WIDTH : 0
+  /** The widths are for letters of 16 pixels, and grow with them. */
   const width = check + headers.reduce((sum, h) => sum + h.getSize(), 0)
   // Fill the title first, then distribute any space beyond its resize limit among default columns.
   // The grid's minimum width keeps short screens scrollable. Explicit widths stay in the saved layout.
   const autoTitle = columns.some(c => c.id === 'title' && c.width === COLUMNS.title.width)
   const columnStyle = (id: TableColumnId, size: number) => {
-    if (!autoTitle || id === 'key' || size !== COLUMNS[id].width) return { width: size }
-    if (id === 'title') return { width: `min(${COLUMN_WIDTH.max}px, 100% - ${width - size}px)` }
-    return { width: size, flexGrow: 1 }
+    if (!autoTitle || id === 'key' || size !== COLUMNS[id].width) return { width: inLetters(size) }
+    if (id === 'title') return { width: `min(${inLetters(COLUMN_WIDTH.max)}, 100% - ${inLetters(width - size)})` }
+    return { width: inLetters(size), flexGrow: 1 }
   }
   const keyWidth = columns.find(c => c.id === 'key')?.width ?? COLUMNS.key.width
   const height = Math.min(REGION_MAX, (rows.length + 1) * ROW_HEIGHT + 2)
@@ -250,9 +252,10 @@ export function TableView(props: TableViewProps) {
     event.preventDefault()
     const x0 = event.clientX
     const target = event.currentTarget
+    const letters = textScale()
     const from = target.parentElement!.offsetWidth
     target.setPointerCapture?.(event.pointerId)
-    const move = (e: PointerEvent) => latest.current.onResize(id, clampWidth(from + e.clientX - x0))
+    const move = (e: PointerEvent) => latest.current.onResize(id, clampWidth((from + e.clientX - x0) / letters))
     const up = () => {
       target.removeEventListener('pointermove', move)
       target.removeEventListener('pointerup', up)
@@ -268,11 +271,11 @@ export function TableView(props: TableViewProps) {
   return (
     <CellActionsContext.Provider value={props.actions}>
       <div ref={regionRef} className="@container w-full overflow-auto rounded-md border border-border" style={{ height, maxHeight: '70vh', scrollPaddingTop: ROW_HEIGHT }} data-table-region="">
-        <div role="grid" aria-label={props.label} aria-rowcount={rows.length + 1} aria-colcount={headers.length + (selection ? 1 : 0)} aria-multiselectable={selection ? true : undefined} style={{ width, minWidth: '100%' }} className="text-label-sm">
+        <div role="grid" aria-label={props.label} aria-rowcount={rows.length + 1} aria-colcount={headers.length + (selection ? 1 : 0)} aria-multiselectable={selection ? true : undefined} style={{ width: inLetters(width), minWidth: '100%' }} className="text-label-sm">
           <div role="rowgroup" className="sticky top-0 z-10 bg-sunken">
             <div role="row" aria-rowindex={1} className="flex border-b border-border" style={{ height: ROW_HEIGHT }}>
               {selection && (
-                <div role="columnheader" className={`${cellBox} justify-center`} style={{ width: CHECK_WIDTH }}>
+                <div role="columnheader" className={`${cellBox} justify-center`} style={{ width: inLetters(CHECK_WIDTH) }}>
                   <HeaderCheck state={props.headerCheck} onChange={props.onSelectAll} label={t('specs.views.selectAll')} />
                 </div>
               )}
@@ -304,7 +307,7 @@ export function TableView(props: TableViewProps) {
                       onKeyDown={(event) => {
                         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
                           event.preventDefault()
-                          props.onResize(id, clampWidth(event.currentTarget.parentElement!.offsetWidth + (event.key === 'ArrowLeft' ? -16 : 16)))
+                          props.onResize(id, clampWidth(event.currentTarget.parentElement!.offsetWidth / textScale() + (event.key === 'ArrowLeft' ? -16 : 16)))
                         }
                       }}
                       data-resize-column={id}
@@ -337,7 +340,7 @@ export function TableView(props: TableViewProps) {
                 return (
                   <div key={`p:${row.projectId}`} role="row" aria-rowindex={v.index + 2} className="flex border-b border-border bg-accent-tint" style={style} data-project-row={row.key}>
                     <div role="gridcell" aria-colspan={headers.length} className={`${bodyCell} sticky left-0 max-w-[100cqi] font-medium`} {...cellProps(v.index, '*')}>
-                      <span className="shrink-0 pe-2 @max-md:!w-auto" style={{ width: keyWidth }}>
+                      <span className="shrink-0 pe-2 @max-md:!w-auto" style={{ width: inLetters(keyWidth) }}>
                         <span className="block w-fit max-w-full truncate rounded-md border border-accent/20 bg-raised px-1.5 py-0.5 font-mono text-caption font-semibold text-accent" title={row.key}>{row.key}</span>
                       </span>
                       <span className="line-clamp-2 min-w-0 wrap-anywhere font-semibold leading-4 @md:truncate" {...nameProps(row.name)} />
@@ -370,7 +373,7 @@ export function TableView(props: TableViewProps) {
                   data-version={item.version}
                 >
                   {selection && (
-                    <div role="gridcell" className={`${bodyCell} justify-center`} style={{ width: CHECK_WIDTH }} {...cellProps(v.index, 0)}>
+                    <div role="gridcell" className={`${bodyCell} justify-center`} style={{ width: inLetters(CHECK_WIDTH) }} {...cellProps(v.index, 0)}>
                       <input
                         type="checkbox"
                         tabIndex={-1}

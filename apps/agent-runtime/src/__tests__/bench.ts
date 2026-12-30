@@ -31,7 +31,7 @@ import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/reco
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { goodAtTheTest, handbookFiles, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addMemoryProposal, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdMemory, holdSettings, linkChannelPerson, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
-import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_ENTRA, DEV_GOOGLE, DEV_JIRA, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
+import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GOOGLE, DEV_JIRA, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
 import { KEY as MCP_KEY, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
@@ -228,6 +228,7 @@ const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = {
 // with the reports of what agents cost (OBS-3): with budgets and settings, and alone
 for (const id of ['florin', 'guinea', 'shilling', 'crown']) BUDGET_AREAS[id] = { parts: ['budgets', 'settings', 'usage'], settings: '    usage: { costCentres: [{ id: "4711", title: Service }, { id: "4712", title: Accounts }] }\n' }
 BUDGET_AREAS.farthing = { parts: ['usage'] }
+BUDGET_AREAS.centime = { parts: ['usage'] }
 // the numbers of these open the runs behind them
 BUDGET_AREAS.florin!.parts!.push('runs')
 // and those of the short tours (LIB-5): with a help desk and every part that has a tour. Two have a budget, and the last ones begin with nothing. No other area has the tours, so that no card lies on the pages of other tests
@@ -809,6 +810,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
         },
       },
       microsoft: { url: apps.url, client: DEV_ENTRA.connections.clientId, key: DEV_ENTRA.connections.clientSecret, tenant: DEV_ENTRA.domain },
+      docusign: { url: apps.url, host: DEV_DOCUSIGN.host, signIn: DEV_DOCUSIGN.signIn, account: DEV_DOCUSIGN.account, client: DEV_DOCUSIGN.clientId, user: docusignUser('eddie') },
       handbook: { url: mcp.servers.of('handbook').url },
       parts: { url: ledger.url, key: MCP_KEY, digest: (await readTool(ledger.kind.content.tools!.find(({ name }) => name === 'part_stock')!))!.digest! },
       web: { url: `${madeUpWeb.url}${SEARCH_AT.brave}`, key: SEARCH_KEYS.brave },
@@ -918,6 +920,13 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** Ends every session of a person, as the clock, an administrator and the sign-in service do. */
   async endSessions({ id }) {
     await installation.owner`update sign_ins set ended_at = now() where person_id = ${id} and ended_at is null`
+  },
+  /** From now on there is no room on the disk of the database for an access key with this name, with the error that PostgreSQL gives then. `isRoom`: there is again. */
+  async fullDisk({ key, isRoom = false }: { key: string; isRoom?: boolean }) {
+    const name = `disk_is_full_${sha256(key).slice(0, 12)}`
+    if (isRoom) return void (await installation.owner.unsafe(`drop function ${name} cascade`))
+    await installation.owner.unsafe(`create function ${name}() returns trigger language plpgsql as $$ begin raise exception 'could not extend file "base/16384/2619": No space left on device' using errcode = '53100'; end $$`)
+    await installation.owner.unsafe(`create trigger ${name} before insert on access_keys for each row when (new.name = '${key.replaceAll("'", "''")}') execute function ${name}()`)
   },
   /** `RecordedOptions` of recorded-run.ts: a run with its events. `isOfRefund`: of the example "refund", which decides about a person. */
   async run({ at, isOfRefund, ...options }) {
@@ -1042,6 +1051,13 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (result.kind === 'refused') throw new Error(JSON.stringify(result))
     await until('the run is over', async () => ['done', 'failed'].includes((await runtime.store.inArea(area, (tx) => getRun(tx, result.runId)))!.state))
     return { id: result.runId }
+  },
+  /** The documents of the base are as an older version of the Runtime has left them: of the ones in `others` it had made other parts than this one makes. */
+  async readBefore({ area, base, others = [] }: { area: string; base: string; others?: string[] }) {
+    await installation.owner`
+      update search_documents d set reading = 1, digest = case when d.name in (select jsonb_array_elements_text(${JSON.stringify(others)}::text::jsonb)) then 'older' else d.digest end
+      from knowledge_bases b where b.area_id = ${area} and b.id = ${base} and d.area_id = b.area_id and d.shelf_id = b.shelf_id and upper_inf(d.editions)`
+    return {}
   },
   /** The model for the meaning answers nothing until this is said again with `false`, so an index of `papyrus` that is being made is not finished. `writesMs`: how long the other one takes for a text. */
   async holdMeaning({ isHeld = meaning.isHeld, writesMs = 0 }: { isHeld?: boolean; writesMs?: number }) {

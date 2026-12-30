@@ -65,7 +65,7 @@ export function draftRule(rule: FoundRule, about: AboutDocument, more: readonly 
   if (!computed && role === null) points.push({ kind: 'guess', code: 'who_decides', field: 'decided_by', risk: 'middle', text: 'Who decides it? The text names nobody. The draft takes the owner of the process until somebody says it.', value: NOBODY_NAMED, reason: 'The rule cannot be computed, so a person has to decide.' })
 
   const valid = validity(rule, about)
-  if (valid?.of && asked.once(`valid ${about.document.name}`)) points.push({ kind: 'guess', code: 'valid_from', field: 'valid', risk: 'low', text: `The document says: “${valid.of.replace(/[.\s]+$/, '')}”. The draft takes these days for all rules of the document.`, value: valid.valid, reason: 'The sentence stands for the whole document.' })
+  if (valid?.of && asked.once(`valid ${about.document.name}`)) points.push({ kind: 'guess', code: 'valid_from', field: 'valid', risk: 'low', text: `The document says: “${valid.of.replace(/(?<![.\s])[.\s]+$/, '')}”. The draft takes these days for all rules of the document.`, value: valid.valid, reason: 'The sentence stands for the whole document.' })
   return {
     form,
     reading: computed ? full!.reading : null,
@@ -111,4 +111,4 @@ export function draftThing(things: readonly FoundThing[], origin: Origin): Find 
   }
 }
 
-const fieldName = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[_\d]+|_+$/g, '').slice(0, 60) || 'value'
+const fieldName = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[_\d]+|(?<!_)_+$/g, '').slice(0, 60) || 'value'

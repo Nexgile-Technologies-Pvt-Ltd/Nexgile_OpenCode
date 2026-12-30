@@ -29,10 +29,12 @@ export const built = (wish: string, files: readonly TextFile[] = [], knows = 'Ta
 export const LETTERS = 'When a letter of a customer comes in, an agent reads it and says whether it is a complaint, a question or an order. A complaint goes to the role service-lead, who writes an answer within two days. When service-lead does not answer in time, the role head-of-service is asked. A person starts it by hand with the number of the letter and its text. No other system is involved. head-of-service owns it, from 1 January 2027.'
 
 const wishes: Scenario[] = [
-  row('AST-001', 'Real model', 'P0', 'From a description to a package without a mistake', 'Describe in seven sentences how letters are sorted, and who answers a complaint until when.', 'A draft with an agent, a workflow and a test, without an error of the check. The deadline and both roles are in it.', async () => {
+  row('AST-001', 'Real model', 'P0', 'From a description to a package without a mistake', 'Describe in seven sentences how letters are sorted, and who answers a complaint until when.', 'A draft with an agent or a step that sorts, a workflow and a test, without an error of the check. The deadline and both roles are in it.', async () => {
     const talked = await built(LETTERS)
     good(talked)
-    for (const kind of ['agents/', 'workflows/']) must(paths(talked).some((path) => path.startsWith(kind)), `no file in ${kind}: ${paths(talked).join(', ')}`)
+    must(paths(talked).some((path) => path.startsWith('workflows/')), `no workflow: ${paths(talked).join(', ')}`)
+    // letters are sorted by an agent, or by a step that a model decides
+    must(paths(talked).some((path) => path.startsWith('agents/')) || /kind: classify/.test(written(talked)), `nobody reads the letter: ${paths(talked).join(', ')}`)
     for (const word of ['service-lead', 'head-of-service']) must(written(talked).includes(word), `${word} is missing`)
     must(/\b(?:2d|48h)\b/.test(written(talked)), 'the two days are missing')
     return paths(talked).join(', ')

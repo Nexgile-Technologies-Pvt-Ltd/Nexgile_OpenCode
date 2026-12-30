@@ -14,7 +14,7 @@ import { join, resolve } from 'node:path'
 import { parseBoxesSettings } from '../../apps/agent-runtime/src/boxes-settings.ts'
 import { parseSettings } from '../../apps/agent-runtime/src/settings.ts'
 import { DEV_SLACK_APP } from '../../infra/dev/fake-apps.ts'
-import { COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../../infra/dev/fake-document-company/connections.ts'
+import { CHAT_HOSTS, COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../../infra/dev/fake-document-company/connections.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, FAULT_KINDS, SERVICELY_RIGHTS, SERVICELY_TABLES } from '../../infra/dev/fake-business.ts'
 import { createServicely, SERVICELY_DEFAULT_LIMIT } from '../../infra/dev/fake-business/servicely.ts'
 import { isStockly, STOCKLY_DATABASE, STOCKLY_DAY, STOCKLY_LOGINS, STOCKLY_MOVES_SEEN, STOCKLY_OBJECTS, STOCKLY_PERSON_SETTING, STOCKLY_WRONG, stocklyUrl } from '../../infra/dev/fake-business/stockly.ts'
@@ -110,12 +110,20 @@ function freePort(): Promise<number> {
   })
 }
 
-/** A port for each part that nothing listens on, as the variables of the command. */
+/** A port for each part that nothing listens on, as the variables of the command. Some parts take the ports after theirs too, and no other part gets one of these. */
 async function freePorts(): Promise<Record<string, string>> {
-  const found = new Set<number>()
-  while (found.size < VARIABLES.length) found.add(await freePort())
-  const ports = [...found]
-  return Object.fromEntries(VARIABLES.map((variable, i) => [variable, String(ports[i])]))
+  for (;;) {
+    const found = new Set<number>()
+    while (found.size < VARIABLES.length) found.add(await freePort())
+    const ports = [...found]
+    const variables = Object.fromEntries(VARIABLES.map((variable, i) => [variable, String(ports[i])]))
+    try {
+      agentsPorts(variables)
+      return variables
+    } catch {
+      // two parts would share one: others, then
+    }
+  }
 }
 
 /** A process that does nothing, as something `stop` must not end. */
@@ -387,10 +395,10 @@ describe('what a part gets from the shell', () => {
   })
 
   test('the command and its helpers import nothing of local:dev, of staging or of platform-api', () => {
-    for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts', 'infra/dev/fake-business/stockly.ts', 'infra/dev/fake-business/ledgerly.ts', 'infra/dev/fake-warehouses/core.ts', 'infra/dev/fake-website.ts', 'infra/dev/fake-web/searches.ts']) {
+    for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts', 'infra/dev/fake-business/stockly.ts', 'infra/dev/fake-business/ledgerly.ts', 'infra/dev/fake-warehouses/core.ts', 'infra/dev/fake-website.ts', 'infra/dev/fake-web/portal.ts', 'infra/dev/fake-web/searches.ts']) {
       const imports = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^import .* from '([^']+)'$/gm)].map(m => m[1] as string)
       expect(imports.length).toBeGreaterThan(0)
-      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly|servicely)\.ts|\.\.\/infra\/dev\/fake-warehouses\/core\.ts|\.\.\/infra\/dev\/fake-website\.ts|\.\.\/infra\/dev\/fake-web\/searches\.ts|\.\.\/infra\/dev\/fake-document-company\/connections\.ts|\.\.\/infra\/dev\/fake-apps\/(slack|telegram|microsoft\/entra)\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
+      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly|servicely)\.ts|\.\.\/infra\/dev\/fake-warehouses\/core\.ts|\.\.\/infra\/dev\/fake-website\.ts|\.\.\/infra\/dev\/fake-web\/(portal|searches)\.ts|\.\.\/infra\/dev\/fake-document-company\/connections\.ts|\.\.\/infra\/dev\/fake-apps\/(slack|telegram|microsoft\/entra)\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
       expect(imports).not.toContain('./local-dev.ts')
     }
     // words and addresses only: the program beside it plays the systems with parts of platform-api's tests
@@ -808,9 +816,10 @@ describe('the settings that the Runtime gets', () => {
     expect(support!.connections).toEqual([])
     // Each secret that they name is one that the command gives to the Runtime
     const secretsWith = (features: string[]) => read(runtimeSettings(ports, 'a-client', null, features)).areas[0]!.connections.flatMap(({ secret }) => (secret !== null && 'env' in secret ? [secret.env as string] : [])).sort()
-    expect(secretsWith(['knowledge', 'web'])).toEqual(Object.keys(CONNECTION_SECRETS).sort())
+    // the portal of the made-up supplier has a secret for its site, and is there with a computer alone
+    expect(secretsWith(['knowledge', 'web'])).toEqual(Object.keys(CONNECTION_SECRETS).filter((name) => name !== 'AGENTS_PORTAL_PASSWORD').sort())
     // the sign-in of the made-up website is there with the website only, and the key of the search with the made-up web
-    expect(secretsWith([])).toEqual(Object.keys(CONNECTION_SECRETS).filter((name) => name !== 'AGENTS_HELP_PASSWORD' && name !== 'AGENTS_WEB_KEY').sort())
+    expect(secretsWith([])).toEqual(Object.keys(CONNECTION_SECRETS).filter((name) => !['AGENTS_HELP_PASSWORD', 'AGENTS_WEB_KEY', 'AGENTS_PORTAL_PASSWORD'].includes(name)).sort())
     expect(read(runtimeSettings(ports, 'a-client', null, ['knowledge'])).areas[0]).toMatchObject({ connectionHosts: ['127.0.0.1', 'localhost'], connections: expect.arrayContaining([expect.objectContaining({ name: 'help-members', settings: { url: 'http://127.0.0.1:4166/members/', sign_in: { basic: { user: 'reader' } } } })]) })
   })
 
@@ -856,6 +865,15 @@ describe('the settings that the Runtime gets', () => {
     // beside the made-up web, which has a way and an authority of its own
     const both = read(runtimeSettings(ports, 'a-client', null, ['knowledge', 'web'])).network
     expect([both.otherProxies.map(({ proxy }) => proxy), both.certificates.length]).toEqual([['http://127.0.0.1:4158', 'http://127.0.0.1:4172'], 2])
+  })
+
+  test('with the knowledge and the channels, a bot that somebody sets up on a page reaches the made-up chat programs too, under their real names (#2087)', () => {
+    const both = read(runtimeSettings({ ...ports, documents: 4272 }, 'a-client', null, ['chat', 'channels', 'knowledge']))
+    expect(both.network.otherProxies).toMatchObject([{ hosts: [...COMPANY_HOSTS, ...CHAT_HOSTS], proxy: 'http://127.0.0.1:4272' }])
+    // the bots of the settings go the same way: what the made-up programs say of themselves has one kind of address
+    for (const one of Object.values(both.areas[0]!.channels)) expect(one).not.toHaveProperty('madeUp')
+    // and without the knowledge whoever has a bot at the real Slack can try it here
+    expect(read(runtimeSettings(ports, 'a-client', null, ['chat', 'channels'])).network.otherProxies).toEqual([])
   })
 
   test('with --features new parts are on in one area, and without it in none', () => {
@@ -929,6 +947,18 @@ describe('the settings that the Runtime gets', () => {
     const web = (boxes: boolean | 'with a browser') => read(runtimeSettings(ports, 'a-client', null, ['web'], boxes)).areas[0]!.connections.find(({ name }) => name === 'the-web')!.settings
     expect(web('with a browser')).toMatchObject({ browser: true, forms: ['customs.example.test'] })
     expect(web(true)).not.toHaveProperty('browser')
+  })
+
+  test('with computers too, an agent works at the portal of the made-up supplier, whose password comes from the command', () => {
+    writeFileSync(join(folder, BOXES_KEY_FILE), `${'k'.repeat(64)}\n`)
+    const docker = { address: 'unix:///var/run/docker.sock', hasGvisor: true, hasBrowser: true }
+    const service = (features: string[], hasBrowser = true) => parseBoxesSettings(boxesSettings(ports, { ...docker, hasBrowser }, features), { folder, env: {}, file: 'boxes.yaml' })
+    expect(service(['web', 'computers']).computers).toMatchObject({ most: 2 })
+    expect([service(['web']).computers, service(['computers']).computers, service(['web', 'computers'], false).computers]).toEqual([null, null, null])
+    const [finance] = read(runtimeSettings(ports, 'a-client', null, ['computers', 'files', 'web'], 'with a browser')).areas
+    expect(finance!.connections.find(({ name }) => name === 'portal')).toMatchObject({ kind: 'web', forTests: true, settings: { browser: true, sites: ['portal.example.test', '*.portal.example.test'], forms: ['portal.example.test'], sign_ins: { 'portal.example.test': { name: expect.any(String) } } }, moreSecrets: [{ field: 'portal.example.test', place: { env: 'AGENTS_PORTAL_PASSWORD' } }] })
+    expect(finance!.roles).toMatchObject({ purchasing: { people: ['owner@acme.test'] }, 'purchasing-head': { people: ['admin@acme.test'] } })
+    for (const [features, boxes] of [[['computers', 'web'], true], [['web'], 'with a browser']] as const) expect(read(runtimeSettings(ports, 'a-client', null, features, boxes)).areas[0]!.connections.map(({ name }) => name)).not.toContain('portal')
   })
 
   test('--boxes says what this machine lacks, with the next step', () => {
@@ -1212,7 +1242,7 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         // A test person signs in through the real sign-in page and is the person of the settings, with the roles of their area
         expect((await fetch(`http://127.0.0.1:${ports.runtime}/api/v1/me`)).status).toBe(401)
         const owner = await signIn(ports, 'owner@acme.test')
-        expect(await owner('/api/v1/me')).toMatchObject({ status: 200, body: { kind: 'person', name: 'Olivia Owner', email: 'owner@acme.test', areas: [{ id: 'finance', name: 'Finance', roles: ['administrator', 'approver', 'employee', 'finance-lead', 'it-lead', 'shipping-lead'] }] } })
+        expect(await owner('/api/v1/me')).toMatchObject({ status: 200, body: { kind: 'person', name: 'Olivia Owner', email: 'owner@acme.test', areas: [{ id: 'finance', name: 'Finance', roles: ['administrator', 'approver', 'employee', 'finance-lead', 'it-lead', 'purchasing', 'shipping-lead'] }] } })
         expect((await owner('/api/v1/areas/finance')).status).toBe(200)
         // Somebody of the other area: their own area and nothing of this one
         const other = await signIn(ports, 'viewer@globex.test')

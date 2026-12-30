@@ -1,11 +1,9 @@
 /** LRN-4: what the section **What it read** of **Improve our skills** works out without a screen (LearningParts.tsx shows it). */
-import { LEARNING_PLACE_KINDS, type LearningCounts, type LearningPlaceKind, type LearningRead, type RecommendedAutomation } from '@nexgile/platform-client'
+import { LEARNING_PLACE_KINDS, type LearningCounts, type LearningPlaceKind, type LearningRead } from '@nexgile/platform-client'
 
 /** The Recommended entry whose runs learn (`IMPROVE_SKILLS_ID` of `@nexgile/spec-model/automations/recommended`; a test keeps them the same). */
 export const LEARNING_ENTRY = 'improve-skills'
 
-/** What the page of before the new screens lists: its proposals stand on the new screens alone (LRN-5), so it is offered there alone. */
-export const onThePageOfBefore = (entries: readonly RecommendedAutomation[]): RecommendedAutomation[] => entries.filter((e) => e.id !== LEARNING_ENTRY)
 
 export const READS_PAGE_SIZE = 5
 

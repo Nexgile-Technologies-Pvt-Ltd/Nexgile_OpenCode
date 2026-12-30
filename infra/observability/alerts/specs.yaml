@@ -166,12 +166,12 @@ groups:
           runbook_url: docs/runbooks/specs-pr-sync.md#graphql-errors
       - alert: SpecsPrSyncJobsDead
         expr: |
-          sum(increase(jobs_dead_total{job="nexgile-platform-api",kind=~"specs\\.pr_sync\\..+|specs\\.activity\\.pr_sync\\..+"}[15m])) > 0
+          sum(increase(jobs_dead_total{job="nexgile-platform-api",kind=~"specs\\.pr_sync\\..+|specs\\.activity\\.pr_sync\\..+|git\\.repositories\\.renamed"}[15m])) > 0
         labels: { severity: ticket, owner: SPC-12, service: nexgile-platform-api }
         annotations:
           title: Pull request sync jobs dead
           summary: A pull request read, backfill, PR comment, reconciliation or link job of the sync failed its last attempt in the last 15 minutes.
-          description: '{{ $value | humanize }} jobs dead. A dead read leaves its links at their last state until the next reconciliation; a dead backfill leaves a newly connected repository''s pull requests unlinked until a re-scan; a dead comment leaves the PR comment out of date. The worker''s job_dead lines name the kind.'
+          description: '{{ $value | humanize }} jobs dead. A dead read leaves its links at their last state until the next reconciliation; a dead backfill leaves a newly connected repository''s pull requests unlinked until a re-scan; a dead comment leaves the PR comment out of date; a dead git.repositories.renamed leaves the links of a renamed repository with its earlier name, and its pull requests no longer move items. The worker''s job_dead lines name the kind.'
           runbook_url: docs/runbooks/specs-pr-sync.md#jobs-dead
   - name: specs-attachments
     rules:

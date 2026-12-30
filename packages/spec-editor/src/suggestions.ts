@@ -13,6 +13,7 @@ import { ReplaceStep } from '@tiptap/pm/transform'
 import { criterionLanguage } from '@nexgile/spec-model/ears-languages'
 import { parseInline } from './inline.ts'
 import { isSafeHref } from './links.ts'
+import { lastBelow, toItems } from './new-items.ts'
 import { BLOCK_SUGGESTION_NODES, N } from './nodes.ts'
 
 export const SUGGESTION_KINDS = ['insert', 'delete', 'replace'] as const
@@ -247,13 +248,17 @@ export function suggestionIdsAt(doc: ProseMirrorNode, pos: number): string[] {
  * text it proposed to delete; rejecting deletes the inserted text and keeps the other without the mark. A paragraph, a
  * heading, a list item or a row of a table whose whole text an accepted suggestion deletes goes with it, so none of
  * them stays behind empty. False when none of its marks is in the document (the suggestion is outdated).
+ *
+ * `typed`: a person wrote it in the text. Lines that they added below a list item are items of their own then (`toItems`); a program
+ * writes Markdown, where one line break goes on with the item.
  */
-export function decideSuggestion(tr: Transaction, id: string, decision: SuggestionDecision): boolean {
+export function decideSuggestion(tr: Transaction, id: string, decision: SuggestionDecision, typed = false): boolean {
   const s = suggestionsIn(tr.doc, id).get(id)
   if (!s) return false
   const schema = tr.doc.type.schema
   const keep: SuggestionPartKind = decision === 'accept' ? 'insert' : 'delete'
   // Removing a mark or an attribute moves nothing; the deletions then go from the end, so the earlier positions stay right.
+  const words: Range[] = []
   for (const p of s.parts) {
     if (p.kind !== keep) continue
     const holder = decision === 'accept' && !p.block ? insertionAround(tr.doc, p, id) : null
@@ -261,6 +266,7 @@ export function decideSuggestion(tr: Transaction, id: string, decision: Suggesti
     // Accepted inside the text of a suggestion that still waits: the words belong to that one, not yet to the document.
     if (holder) tr.addMark(p.from, p.to, suggestionMark(schema, 'insert', holder))
     if (p.block) tr.setNodeAttribute(p.from, 'suggestion', null)
+    else if (typed && decision === 'accept' && !holder) words.push({ from: p.from, to: p.to })
   }
   // A whole block that goes takes its marked text with it; inline parts go as before.
   const going = s.parts.filter((x) => x.kind !== keep)
@@ -268,7 +274,10 @@ export function decideSuggestion(tr: Transaction, id: string, decision: Suggesti
   const before = tr.steps.length
   for (const p of going.sort((x, y) => y.from - x.from)) tr.delete(p.from, p.to)
   const moved = tr.mapping.slice(before)
-  for (const at of lines.map((pos) => moved.map(pos)).sort((x, y) => y - x)) deleteEmptyLine(tr, at)
+  const added = tr.steps.length
+  for (const { from, to } of joined(words.map((run) => ({ from: moved.map(run.from, 1), to: moved.map(run.to, -1) }))).reverse()) toItems(tr, from, to)
+  const last = tr.mapping.slice(added)
+  for (const at of lines.map((pos) => last.map(moved.map(pos), -1)).sort((x, y) => y - x)) deleteEmptyLine(tr, at)
   return true
 }
 
@@ -383,7 +392,15 @@ export function numbersOf(list: ProseMirrorNode): number[] {
   return out
 }
 
-/** Deletes the paragraph, heading or row at `at` when it holds nothing, with the list item, list and quote that then hold nothing. */
+/** The lines of a task list that go with the line at `$at.index()`: what says something about it (`_Quality target: …_`); null when others stand below it. */
+function goingLines($at: ResolvedPos): { from: number; to: number } | null {
+  const list = $at.parent
+  const [index, last] = [$at.index(), lastBelow(list, $at.index(), (line) => line.type.name === N.specMetaLine)]
+  if (lastBelow(list, index) > last) return null
+  return { from: $at.pos, to: $at.pos + list.children.slice(index, last + 1).reduce((size, line) => size + line.nodeSize, 0) }
+}
+
+/** Deletes the paragraph, heading, line or row at `at` when it holds nothing, with the list item, list and quote that then hold nothing. */
 function deleteEmptyLine(tr: Transaction, at: number): void {
   const line = tr.doc.nodeAt(at)
   // the first row names the columns, so it stays
@@ -391,9 +408,18 @@ function deleteEmptyLine(tr: Transaction, at: number): void {
     tr.delete(at, at + line.nodeSize)
     return
   }
-  if (!line || line.content.size > 0 || (line.type.name !== N.paragraph && line.type.name !== N.heading)) return
+  if (!line || line.content.size > 0) return
   const $at = tr.doc.resolve(at)
   let depth = $at.depth
+  if (line.type.name === N.specListLine || line.type.name === N.specTaskItem) {
+    const going = goingLines($at)
+    if (!going) return
+    if (going.to - going.from < $at.parent.content.size) {
+      tr.delete(going.from, going.to)
+      return
+    }
+    depth--
+  } else if (line.type.name !== N.paragraph && line.type.name !== N.heading) return
   while (depth > 0 && $at.node(depth).childCount === 1 && GOES_WHEN_EMPTY.has($at.node(depth).type.name)) depth--
   const index = $at.index(depth)
   // an item whose sub-list stays keeps its empty line, and so does a cell
@@ -617,6 +643,11 @@ function replacement(doc: ProseMirrorNode, input: Pick<ProposedSuggestion, 'from
   const formatted = input.markdown ? formattedText(doc.type.schema, input.text, isGuidanceLine(doc, input.from, input.to)) : null
   const nodes = replacementNodes(doc, input.from, input.to, formatted?.text ?? input.text, mark)
   return formatted ? withRuns(nodes, formatted) : nodes
+}
+
+/** The words of a replacement with the formatting of the text that they replace, for `ProposedSuggestion.nodes`. */
+export function replacementOf(doc: ProseMirrorNode, input: { from: number; to: number; text: string }): ProseMirrorNode[] {
+  return replacement(doc, input, suggestionMark(doc.type.schema, 'insert', 'none')).map((node) => node.mark(node.marks.filter((m) => !isSuggestionMark(m))))
 }
 
 /** What an insertion puts in at `$at`: its words with the formatting that stands there and their own. */

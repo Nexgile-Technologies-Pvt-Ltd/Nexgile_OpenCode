@@ -254,7 +254,7 @@ function HeaderBand({ data }: { data: CompiledDataArtifact }) {
       {(header.period || header.asOf) && (
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-label-sm">
           {header.period && (
-            <span className="inline-flex items-center rounded-full bg-[var(--art-accent-soft)] px-2.5 py-0.5 font-medium text-[var(--art-accent)]" aria-label={`${t('charts.period')}: ${header.period}`}>
+            <span role="img" className="inline-flex items-center rounded-full bg-[var(--art-accent-soft)] px-2.5 py-0.5 font-medium text-[var(--art-accent)]" aria-label={`${t('charts.period')}: ${header.period}`}>
               {header.period}
             </span>
           )}

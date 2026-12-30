@@ -75,3 +75,12 @@ export function useTyped(search: string): [string, (words: string) => void] {
   if (typed.of !== search) setTyped({ of: search, words: search })
   return [typed.words, (words) => setTyped({ of: search, words })]
 }
+
+const NO_WORDS = { q: '' }
+export const wordsOf = (search: string): string => readChoices(search, NO_WORDS).q
+export const withWords = (words: string, search: string): string => writeChoices(search, NO_WORDS, { q: words.trim() })
+
+/** The words that a list of the page is searched for, as `q` beside what else the address says. For a page that has its whole list. */
+export function useWordsInAddress(): [string, Dispatch<SetStateAction<string>>] {
+  return useInAddress(wordsOf, withWords)
+}

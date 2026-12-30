@@ -7,7 +7,7 @@
  */
 import type { Page } from '@playwright/test'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
-import { addProjectMember, clientOf, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
 const NEWCOMER = 'member@acme.test'
 const MINUTES = 5
@@ -31,7 +31,6 @@ const offered = (page: Page, words: string) => page.locator('option', { hasText:
 
 test('what somebody else changes is there on the open pages, without a reload and without losing a word', async ({ browser, specsTeam }) => {
   const shop = await buildBigProject(browser, specsTeam, { colleagues: [{ email: NEWCOMER, orgRole: 'editor' }] })
-  await setNewScreens(shop.team, true)
   const client = clientOf(shop.team)
   const inOrg = { orgId: shop.team.orgId }
   const params = { ...inOrg, projectId: shop.project.id }
@@ -95,7 +94,6 @@ test('what somebody else changes is there on the open pages, without a reload an
 
 test('a page that nobody touches goes on counting the minutes', async ({ browser, specsTeam }) => {
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   const pages = await open(shop, ['/tests', `/tests/runs/${shop.testRunId}`, `/s/${shop.specs[0]!.slug}/requirements`, `/automations/runs/${shop.automationRunId}`, `/feedback/themes/${shop.themes[0]}`], async (page) => {
     await page.clock.install()
     await page.route(/\/api\/v1\//, async (route) => {
@@ -113,6 +111,8 @@ test('a page that nobody touches goes on counting the minutes', async ({ browser
     // not "Run now", "Not now" and "Fix it now", which are buttons
     return [...words.matchAll(/(?<!Run |Not |it )\b(now|(\d+) minutes? ago)\b/g)].map((one) => Number(one[2] ?? 0))
   }
+  // beside a document the agent is there from the start: what others suggested, and when, is in the next tab
+  await pages[2]!.getByRole('tab', { name: /^Comments/ }).click()
   for (const page of pages) await expect.poll(async () => (await said(page)).length, { message: page.url() }).toBeGreaterThan(0)
   await Promise.all(pages.map((page) => page.clock.runFor(MINUTES * 60_000)))
   // the last whole minute of the page may be almost a minute old

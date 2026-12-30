@@ -61,7 +61,8 @@ export interface CheckedQuestion {
   limit: number
   /** The day that "today" was, for a period and for the rows of a person. */
   today: string
-  used: { numbers: string[]; links: string[]; periods: PeriodUsed[] }
+  /** `partly`: the tables of which the person who asks may see only some rows. */
+  used: { numbers: string[]; links: string[]; periods: PeriodUsed[]; partly: string[] }
   /** For whoever reads the answer, and for the model. */
   notes: string[]
 }
@@ -87,6 +88,8 @@ const PART_OF: Readonly<Record<string, DayPart>> = { year_of: 'year', quarter_of
 /** A Monday, from which days are counted as numbers. */
 export const FIRST_MONDAY = '1900-01-01'
 const MOST_PROBLEMS = 5
+/** Of a rule about rows, so that it fits into a note. */
+const LONGEST_RULE = 400
 
 interface Outside {
   expr: Expr
@@ -181,14 +184,25 @@ class Check {
     // the same question gives the same order each time
     if (sorted.length === 0 && isGrouped) sorted.push(...this.keys.map((_, key) => ({ by: { key }, isDescending: false })))
     this.hints()
+    const partly = this.onlySomeRows()
     return {
       ok: true, always,
       question: {
         tables, where: both([where, this.pushed].filter((one) => one !== null)), keys: this.keys, isGrouped, columns: good, having, order: sorted, limit: Math.min(query.limit ?? this.options.limit, this.options.limit), today: this.today(),
-        used: { numbers: [...this.numbers].map(({ id }) => id), links: [...new Set([...this.scope.joins.values()].map(({ link }) => link.id))], periods: this.rows.periods },
+        used: { numbers: [...this.numbers].map(({ id }) => id), links: [...new Set([...this.scope.joins.values()].map(({ link }) => link.id))], periods: this.rows.periods, partly },
         notes: [...this.notes],
       },
     }
+  }
+
+  /** Without a word about it, somebody takes the sum of their own region for that of the company. */
+  private onlySomeRows(): string[] {
+    const partly = new Map(this.scope.used.flatMap(({ table }) => (table.seen?.where ? [[table.id, { title: table.title, rule: table.seen.rule }] as const] : [])))
+    for (const { title, rule } of partly.values()) {
+      const those = rule === undefined || rule.length > LONGEST_RULE ? '' : `: those with ${rule}`
+      this.notes.add(`The person who asks may see only some rows of "${title}"${those}. This answer is about those rows alone. Say so in a few words, so that nobody takes it for all of "${title}".`)
+    }
+    return [...partly.keys()]
   }
 
   private textsIn(where: AskedExpr | null): Map<string, string> {

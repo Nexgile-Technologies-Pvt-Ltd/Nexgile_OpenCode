@@ -5,10 +5,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import type { StudioAsked, StudioMapEntry } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { readPackage } from '@nexgile/agent-spec/files'
 import { ChangeForm } from '../../ChangeForm'
 import { EntryView, type EntryViewProps } from '../../EntryView'
 import { AskedList } from '../AskedList'
 import { AskedForm, drawnFields } from '../AskedForm'
+import { AskersPage, type AskersPageProps } from '../AskersPage'
 import { SALES, shown } from './made-up'
 
 setupI18n()
@@ -95,6 +97,34 @@ describe('the list', () => {
   test('without anything says what to do first', () => {
     expect(textOf(list({ tables: [], numbers: [], links: [], others: 3, more: false }))).toContain('Agents may not ask any table yet.')
     expect(list(null, new Error('gone'))).toMatch(/role="alert"|Try again/)
+  })
+})
+
+describe('the page that lets an agent ask', () => {
+  const file = (text: string) => new TextEncoder().encode(text)
+  const HEAD = 'format: nexgile.agents/v1\nname: sales\nversion: 0.1.0\ntitle: Sales\ndescription: Sales.\nowner: role:sales-head\n'
+  const AGENT = (tools: string) => file(`id: helper\ntitle: Sales helper\ndescription: Answers.\nrole: You answer.\ninstructions: Answer.\nmodel: main\nmode: read\ntools: ${tools}\nmax_model_calls: 4\noutput: { type: object, properties: { answer: { type: string } }, required: [answer] }\nbudget: { money: { amount: "0.30", currency: EUR } }\n`)
+  const TABLE = (id: string, rows: string) => file(`id: ${id}\ntitle: ${id}\ndescription: Rows.\ntable: shop.${id}\nkey: [no]\nquestions: { connection: warehouse, rows: ${rows} }\nfields: { no: { type: integer, title: Number, agents_may: [show] } }\nstate: approved\nsource: { kind: person, ref: Mia }\nowner: role:sales-head\nvalid: { from: 2027-01-01, until: null }\n`)
+  const FILES = new Map([['agent-package.yaml', file(HEAD)], ['connections.yaml', file('connections:\n  warehouse: { kind: sql, title: Warehouse, access: itself }\n')], ['ontology/objects/orders.yaml', TABLE('orders', '[{ who: role:sales, all: true }]')], ['ontology/objects/returns.yaml', TABLE('returns', '[]')]])
+  const page = (files: AskersPageProps['files']) => html(
+    <AskersPage client={CLIENT} params={PARAMS} files={files} model={readPackage(files).package.model} version={3} asked={null} tryHref={(agent) => `#try/${agent}`} agentsHref="#agents" onReload={() => Promise.resolve()} onClose={() => {}} />,
+  )
+
+  test('offers every table to an agent that asks none, and says which of them gives nobody a row', () => {
+    const shown = page(new Map([...FILES, ['agents/helper.yaml', AGENT('[]')]]))
+    expect(shown.match(/type="checkbox"[^>]*checked=""/g)).toHaveLength(2)
+    expect(shown).toMatch(/data-nobody-sees="1"/)
+    const text = textOf(shown)
+    expect(text).toContain('Tables of “Warehouse” that it may ask')
+    expect(text).toContain('No role sees a row of "returns" yet.')
+    expect(text).not.toMatch(RAW)
+    expect(shown).not.toMatch(/disabled=""[^>]*data-save-asking/)
+  })
+  test('without an agent leads to where one is made, and has nothing to save', () => {
+    const shown = page(FILES)
+    expect(textOf(shown)).toContain('This project has no agent yet. Make one first')
+    expect(shown).toContain('href="#agents"')
+    expect(shown).not.toContain('data-save-asking')
   })
 })
 

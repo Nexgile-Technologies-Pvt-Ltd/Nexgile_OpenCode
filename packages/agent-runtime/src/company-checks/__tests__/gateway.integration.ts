@@ -164,6 +164,27 @@ describe('the server of the company over HTTP', () => {
     says = ({ place }) => (place === 'to_system' ? { decision: 'ask' } : { decision: 'go_on' })
     expect(await act({ ...read('inv-seen'), requestKey: 'read/asks' })).toMatchObject({ kind: 'refused', code: 'content', message: 'A person has to allow that this leaves, and nobody is asked for a read.' })
   })
+
+  test('nobody is asked for a read, so while the server is away it waits, whether the area wants a person or not, and then its word holds', async () => {
+    http.fails('gone')
+    w.finance.invoices.set('inv-1', { invoiceId: 'inv-1', amount: '5.00' })
+    for (const away of ['ask', 'stop'] as const) {
+      checks = { 'export-control': { places: ['to_system'], away } }
+      const request = { ...read('inv-1'), requestKey: `read/${away}` }
+      const seen = w.finance.reads.length
+      expect(await act(request)).toMatchObject({ kind: 'refused', code: 'unavailable', isAway: true, message: 'The company wants "Export control" to look at this first, and it does not answer now. Nothing was done now. Try it again later.' })
+      expect(w.finance.reads).toHaveLength(seen)
+      http.fails('gone', 0)
+      expect((await act(request)).kind).toBe('done')
+      expect(w.finance.reads).toHaveLength(seen + 1)
+      http.fails('gone')
+    }
+    // back, it wants a person: now it is refused for good
+    checks = { 'export-control': { places: ['to_system'], away: 'ask' } }
+    http.fails('gone', 0)
+    says = () => ({ decision: 'ask' })
+    expect(await act({ ...read('inv-1'), requestKey: 'read/back' })).toMatchObject({ kind: 'refused', code: 'content' })
+  })
 })
 
 describe('the Open Policy Agent of the company', () => {

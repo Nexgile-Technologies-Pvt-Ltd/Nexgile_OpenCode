@@ -13,7 +13,7 @@ export interface LanguageDocument {
 }
 
 const hasCriteria = (kind: string) => kind === 'requirements' || kind === 'bugfix';
-const FENCED = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[^\n]*$/gm;
+const FENCED = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))[^\n]*\n[\s\S]*?^ {0,3}\1[^\n]*$/gm;
 
 /**
  * The language `document` is written in: requirements and a bug report say it or show it (`documentLanguage`); any

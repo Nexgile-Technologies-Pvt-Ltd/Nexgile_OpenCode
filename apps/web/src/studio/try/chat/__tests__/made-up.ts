@@ -5,7 +5,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import type { TrySource, TryStep, TryTalk, TryTool } from '@nexgile/agent-spec/studio-link'
 import { StudioTryChat, type StudioTry, type StudioTryLook } from '@nexgile/platform-client'
 import { AT, DONE, look, OLIVIA, RUNTIME, step, tried } from '../../__tests__/made-up'
-import type { SeenTry } from '../../try-store'
+import type { SeenTry } from '../../seen'
 import type { SeenAnswer, SeenTurn } from '../talk'
 
 const FIXTURES = join(import.meta.dirname, '../../../../../../../packages/agent-spec/fixtures/v1')

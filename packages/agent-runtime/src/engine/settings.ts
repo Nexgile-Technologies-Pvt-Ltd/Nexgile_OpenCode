@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import { systemClock } from '../clock/index.ts'
-import type { Clock } from '../contracts/index.ts'
+import type { Clock, StandsFor } from '../contracts/index.ts'
 import { INLINE_BYTES, PROGRAM_ROLE, type ObjectStore } from '../store/index.ts'
 
 /** Something an operator may want to know. It holds ids, codes and times, and never a value of a run. */
@@ -10,6 +10,8 @@ export type EngineNotice =
   | { kind: 'late_result'; runId: string; step: string; attempt: number; lateByMs: number; ended: 'with_a_result' | 'with_an_error' }
   | { kind: 'worker_gone'; workerId: string; runs: number }
   | { kind: 'program_missing'; runId: string; program: string }
+  /** This version of the program cannot go on with the run, or its release cannot be opened (`needs`). It is said once, and the run is looked at again and again. */
+  | { kind: 'run_stands_still'; runId: string; needs: StandsFor; says: string }
   /** `code`: an SQLSTATE, a word of the network, a code of the store, or `not_known`. */
   | { kind: 'database_away'; code: string }
   | { kind: 'object_store_away'; why: string }

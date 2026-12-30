@@ -33,8 +33,8 @@ import { SpecsRoleSchema } from './specs.ts'
 export const PROGRAMME_RELEASE_LIMITS = {
   /** Releases of one programme, planned and frozen. */
   perProgramme: 200,
-  /** Characters of a weekly page. */
-  weekChars: 20_000,
+  /** Characters of a weekly page: one line for each project and each planned release, with the longest names. */
+  weekChars: 150_000,
   /** Open points and late requests a frozen release keeps by key, of each project. */
   listed: 500,
 } as const

@@ -13,11 +13,11 @@ import { BudgetDesk, type Budgets } from '../../budgets/index.ts'
 import { MadeUpBoxes } from '../../box/testing/index.ts'
 import { StoredCalculations } from '../../calculations/index.ts'
 import { CodeDesk } from '../../code/index.ts'
-import { migrateEngine, PostgresEngine } from '../../engine/index.ts'
+import { type EngineNotice, migrateEngine, PostgresEngine } from '../../engine/index.ts'
 import {
   cancelRun, CannotRun, checkedWorkflow, type Functions, type InterpreterServices, PROGRAM, registerInterpreter, type RunResult, type RunStart,
 } from '../../interpreter/index.ts'
-import { type PackageSource, StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
+import { type PackageSource, peopleOfRuns, StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
 import { createPrinter, type Printer } from '../../documents/index.ts'
 import { Files, USUAL_FILE_RULES, type VirusScanner } from '../../files/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
@@ -88,11 +88,15 @@ export class RunsWorld {
   readonly clock = new JumpingClock()
   readonly record: StoredRunRecord
   readonly journal: StoredJournal
-  readonly packages = new Map<string, { pkg: AgentPackage; releaseId: string }>()
+  /** `cannot`: why nobody can open the release now. */
+  readonly packages = new Map<string, { pkg: AgentPackage; releaseId: string; cannot?: CannotRun }>()
   /** What new runs of a package take now, by its name. Empty: there is no active release, as the clock of most tests needs none. */
   readonly active = new Map<string, AgentPackage>()
   readonly packageSource: PackageSource = {
-    load: async (_area, digest) => this.packages.get(digest)?.pkg ?? null,
+    load: async (_area, digest) => {
+      const found = this.packages.get(digest)
+      return found && !found.cannot ? found.pkg : null
+    },
     active: async (_area, name) => this.active.get(name) ?? null,
   }
   private readonly added = new Map<AgentPackage, Promise<string>>()
@@ -120,6 +124,8 @@ export class RunsWorld {
   keeper!: StopKeeper
   /** What the keeper of the stops has warned of. */
   readonly warnings: string[] = []
+  /** What the engines of this world told the operator. */
+  readonly notices: EngineNotice[] = []
   private clockwork!: InboxClockwork
 
   private constructor(
@@ -151,7 +157,7 @@ export class RunsWorld {
     const { store } = this.t
     const { clock, record, journal } = this
     const engine = new PostgresEngine({
-      databaseUrl: this.t.ownerUrl, objects: store.objects, clock, beatEveryMs: 50, deadAfterMs: 1_000, lookEveryMs: 20, maxInterruptions: 1_000, onRetry: retry => recordRetry({ store, record, clock }, retry),
+      databaseUrl: this.t.ownerUrl, objects: store.objects, clock, beatEveryMs: 50, deadAfterMs: 1_000, lookEveryMs: 20, maxInterruptions: 1_000, onRetry: retry => recordRetry({ store, record, clock }, retry), onNotice: notice => void this.notices.push(notice),
       ...(this.putAsideAfterMs !== undefined && { putAsideAfterMs: this.putAsideAfterMs }),
     })
     const content: ContentChecks = { check: (...args) => this.outside.content(...args), reveal: (...args) => this.outside.reveal(...args), knownIn: () => Promise.resolve([]), settledTo: (...args) => this.outside.settledTo(...args) }
@@ -167,6 +173,7 @@ export class RunsWorld {
       open: async (_areaId, digest) => {
         const found = this.packages.get(digest)
         if (!found) throw new CannotRun('There is no such release.')
+        if (found.cannot) throw found.cannot
         return found.pkg
       },
     }
@@ -192,7 +199,7 @@ export class RunsWorld {
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },
       pictureModels: { of: async (...args) => (await this.outside.pictures?.of(...args)) ?? null, make: (...args) => this.outside.pictures!.make(...args) },
-      content, harm: this.harm, computers: this.computers, chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
+      content, harm: this.harm, computers: this.computers, people: peopleOfRuns(new StoredFacts(store)), chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
     }
     this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })
     registerInterpreter(engine, this.services)

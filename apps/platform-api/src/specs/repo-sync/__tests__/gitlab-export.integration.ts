@@ -39,11 +39,13 @@ import { createFakeNetwork } from '../../../../test/fakes/fake-network.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { png } from '../../__tests__/attachment-fixtures.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
+import { createProjectDoc } from '../../project-docs.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { runExport, startExport, type ExportEnv } from '../export.ts'
 import { gitBlobSha } from '../git-host.ts'
 import { followOpenHostExports } from '../jobs.ts'
 import { gitlabHost } from '../hosts.ts'
+import { lookAtDefaultBranch } from '../pushes.ts'
 import { registerRepoSyncPullRequests } from '../webhook.ts'
 
 setDefaultTimeout(60_000)
@@ -485,8 +487,8 @@ describe('an import from a GitLab repository (RPO-2.2)', () => {
   type File = { path: string; status: string; reason: string | null; chunks: unknown[] }
   const planOf = (files: File[]) => Object.fromEntries(files.map((f) => [f.path, f.reason ? `${f.status}:${f.reason}` : f.status]))
   /** The project's specs exported and merged on GitLab, its sync states set as the merge webhook does. */
-  async function merged(m: Made): Promise<string> {
-    const { exportId } = await start(m)
+  async function merged(m: Made, body: Record<string, unknown> = {}): Promise<string> {
+    const { exportId } = await start(m, body)
     await runExport(env(), A, exportId)
     const { branch, prNumber } = await exportRow(exportId)
     expect((await gitlabApi(m, 'PUT', `/merge_requests/${prNumber}/merge`, {})).status).toBe(200)
@@ -539,6 +541,49 @@ describe('an import from a GitLab repository (RPO-2.2)', () => {
     const [made] = (await w.t.admin`select s.slug, d.markdown from specs s join spec_documents d on d.spec_id = s.id and d.kind = 'requirements' where s.project_id = ${m.projectId} and s.slug = 'sign-out'`) as Array<{ slug: string; markdown: string }>
     expect(made!.markdown).toBe(other)
     expect(planOf((await preview(m)).body.files)).toEqual(Object.fromEntries(Object.keys(planOf(seenPlan.body.files)).map((p) => [p, 'unchanged'])))
+  })
+
+  test('a design with a path of its own, outside the folders of an export: exported again, noticed when somebody changed it there, and imported', async () => {
+    const m = await newProject()
+    const paths = ['docs/architecture/ledger.md', 'GATEWAY.md']
+    const designs = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const make = (name: string, exportPath: string) => createProjectDoc(tx, sctx, { userId: P.owner.userId, source: 'person' }, m.projectId, { kind: 'system_design', name, title: name, scope: 'service', exportPath, repositoryId: m.repositoryId })
+        return [await make('ledger', paths[0]!), await make('gateway', paths[1]!)]
+      },
+      { userId: P.owner.userId },
+    )
+    const [ledger, gateway] = designs.map((d) => d.id) as [string, string]
+    const changedThere = async () => (await w.t.admin`select path from spec_sync_states where repository_id = ${m.repositoryId} and changed_there_commit_sha is not null`).map((r: { path: string }) => r.path)
+    const mergedAll = async () => {
+      w.clock.now += 3_700_000
+      await merged(m, { includeProjectDocuments: true })
+    }
+    await mergedAll()
+    expect((await syncStates(m)).map((s) => s.path).filter((p) => paths.includes(p)).sort()).toEqual(['GATEWAY.md', 'docs/architecture/ledger.md'])
+
+    // changed here: the file is changed there, not made a second time
+    await edit(ledger, `${await markdownOf(ledger)}\nIt closes every night.\n`)
+    await mergedAll()
+    expect(show(m, 'main', paths[0]!)).toBe(await markdownOf(ledger))
+    // once more without a change: the repository has it all
+    w.clock.now += 3_700_000
+    const { exportId: again } = await start(m, { includeProjectDocuments: true })
+    await runExport(env(), A, again)
+    expect((await exportRow(again)).errorDetails).toMatchObject({ reason: 'already_in_repository' })
+
+    // changed there: the next export says so, and the import that it asks for has the file
+    const theirs = `${await markdownOf(gateway)}\nIt answers in 200 ms.\n`
+    gitlab.commitFiles(m.gitlabProject, 'main', { 'GATEWAY.md': theirs }, 'Changed on GitLab')
+    expect(await lookAtDefaultBranch(env(), A, m.projectId, m.repositoryId)).toEqual(['GATEWAY.md'])
+    expect(await changedThere()).toEqual(['GATEWAY.md'])
+    expect((await refused(m, { includeProjectDocuments: true })).details).toMatchObject({ paths: ['GATEWAY.md'], choices: ['import_first', 'overwrite'] })
+    const plan = await preview(m)
+    expect(plan.body.files.filter((f: { status: string }) => f.status !== 'unchanged').map((f: { path: string; status: string }) => [f.path, f.status])).toEqual([['GATEWAY.md', 'fast_forward']])
+    expect((await apply(plan.body.id)).body.status).toBe('applied')
+    expect(await markdownOf(gateway)).toBe(theirs)
+    expect(await changedThere()).toEqual([])
   })
 
   test('a branch, a commit and chosen folders; a repository without specs has nothing to import', async () => {

@@ -6,21 +6,21 @@
  *
  * It also registers the `specs.` inbox links (`notification-links.ts`), which `notifications/runtime.ts` imports too.
  */
-import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useFlag } from '../shell/flags'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { documentPage } from '../shell/read-ahead'
 import { useKeptPlaces } from '../shell/kept-place'
-import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
+import { UsesNoAiPage } from '../shell/UsesNoAiPage'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import './notification-links'
 import './components/segments.css'
 import { SpecsPageContext } from './areas/places'
 import { lazyPage } from './components/lazy-page'
 import { SpecsPageBoundary } from './components/SpecsPageBoundary'
-import { useNewScreens } from './hooks/useNewScreens'
-import { matchSpecsRoute, projectPath, projectSettingsPath, specStartPath, type SpecsRoute } from './paths'
+import { matchSpecsRoute, type SpecsRoute } from './paths'
 import { SpecsSearchBar } from './search/SearchBox'
 import { AgentDrawerHost } from './agent/chat/AgentDrawer'
 import { SideSheetHost } from './components/SideSheet'
@@ -39,12 +39,8 @@ const AutomationsPage = lazyPage(() => import('./automations/AutomationsPage'))
 const ConnectAgentPage = lazyPage(() => import('./connect-agent/ConnectAgentPage'))
 const FeedbackDeskPage = lazyPage(() => import('./feedback/desk/FeedbackDeskPage'))
 const FeedbackConnectPage = lazyPage(() => import('./feedback/connect/ConnectPage'))
-const FeedbackInboxPage = lazyPage(() => import('./feedback/FeedbackInboxPage'))
-const FeedbackItemPage = lazyPage(() => import('./feedback/FeedbackItemPage'))
-const ThemePage = lazyPage(() => import('./feedback/ThemePage'))
 const CompareCasesPage = lazyPage(() => import('./feedback/CompareCasesPage'))
 const ThemesPage = lazyPage(() => import('./feedback/ThemesPage'))
-const KnowledgePage = lazyPage(() => import('./knowledge/KnowledgePage'))
 const KnowledgeScreen = lazyPage(() => import('./knowledge/KnowledgeScreen'))
 const LibrarySkillPage = lazyPage(() => import('./skills-library/LibrarySkillPage'))
 const SkillsLibraryPage = lazyPage(() => import('./skills-library/SkillsLibraryPage'))
@@ -183,28 +179,19 @@ export function SpecsArea({ params }: ShellPageProps) {
   )
 }
 
-/** All tools is a page of the new screens only (SHL-1): with the switch off its address leads to the project. */
-function ToProjectHome({ projectKey }: { projectKey: string }) {
-  const org = useCurrentOrg()
-  useEffect(() => navigateShell(projectPath(org.slug, projectKey), { replace: true }), [org.slug, projectKey])
-  return null
-}
 
-function ToSpecStart({ projectKey }: { projectKey: string }) {
-  const org = useCurrentOrg()
-  useEffect(() => navigateShell(specStartPath(org.slug, projectKey), { replace: true }), [org.slug, projectKey])
-  return null
-}
 
-/** Connect is a page of the new screens only (BTN-3): with the switch off its address leads to the settings of the form. */
-function ToFormSettings({ projectKey }: { projectKey: string }) {
-  const org = useCurrentOrg()
-  useEffect(() => navigateShell(projectSettingsPath(org.slug, projectKey, 'feedback-form'), { replace: true }), [org.slug, projectKey])
-  return null
-}
+
+/** The pages that are for agents only: in an organisation that uses no AI their links are gone, and a kept one says why. */
+const AGENT_PAGES: ReadonlySet<SpecsRoute['page']> = new Set(['connectAgent', 'skillsLibrary', 'librarySkill', 'skills', 'automations', 'automation', 'automationRuns'])
 
 function SpecsPage({ route }: { route: SpecsRoute }) {
-  const newScreens = useNewScreens()
+  const { t } = useTranslation()
+  const usesAi = useFlag('cloud.ai', useCurrentOrg().orgId)
+  return !usesAi && AGENT_PAGES.has(route.page) ? <UsesNoAiPage text={t('web.noAi.page')} /> : <PageOfRoute route={route} />
+}
+
+function PageOfRoute({ route }: { route: SpecsRoute }) {
   switch (route.page) {
     case 'home':
       return <SpecsHomePage />
@@ -255,11 +242,11 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'project':
       return <ProjectHomePage key={route.key} projectKey={route.key} />
     case 'requirements':
-      return newScreens ? <RequirementsPage key={`${route.key}/requirements`} projectKey={route.key} /> : <ProjectHomePage key={route.key} projectKey={route.key} />
+      return <RequirementsPage key={`${route.key}/requirements`} projectKey={route.key} />
     case 'newChange':
-      return newScreens ? <NewChangePage key={`${route.key}/new`} projectKey={route.key} /> : <ToSpecStart projectKey={route.key} />
+      return <NewChangePage key={`${route.key}/new`} projectKey={route.key} />
     case 'tools':
-      return newScreens ? <AllToolsPage key={`${route.key}/tools`} projectKey={route.key} /> : <ToProjectHome projectKey={route.key} />
+      return <AllToolsPage key={`${route.key}/tools`} projectKey={route.key} />
     case 'settings':
       return <ProjectSettingsPage key={route.key} projectKey={route.key} tab={route.tab} />
     case 'spec':
@@ -307,14 +294,14 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'history':
       return <ProjectHistoryPage key={route.key} projectKey={route.key} />
     case 'knowledge':
-      return newScreens ? <KnowledgeScreen key={`${route.key}/knowledge`} projectKey={route.key} /> : <KnowledgePage key={route.key} projectKey={route.key} />
+      return <KnowledgeScreen key={`${route.key}/knowledge`} projectKey={route.key} />
     case 'knowledgeFile':
-      // on the new screens a file opens beside the others (KNW-1)
-      return newScreens ? <KnowledgeScreen key={`${route.key}/knowledge`} projectKey={route.key} fileId={route.fileId} /> : <KnowledgeFilePage key={`${route.key}/knowledge/${route.fileId}`} projectKey={route.key} fileId={route.fileId} />
+      // a file opens beside the others (KNW-1)
+      return <KnowledgeScreen key={`${route.key}/knowledge`} projectKey={route.key} fileId={route.fileId} />
     case 'drawings':
     case 'drawing':
-      // KNW-5: beside the files in the same way; there is no such page on the screens of before
-      return newScreens ? <KnowledgeScreen key={`${route.key}/knowledge`} projectKey={route.key} drawingId={route.page === 'drawing' ? route.drawingId : null} /> : <NotFoundPage />
+      // KNW-5: beside the files in the same way
+      return <KnowledgeScreen key={`${route.key}/knowledge`} projectKey={route.key} drawingId={route.page === 'drawing' ? route.drawingId : null} />
     case 'orgKnowledgeFile':
       return <KnowledgeFilePage key={route.fileId} projectKey={null} fileId={route.fileId} />
     case 'ask':
@@ -334,8 +321,7 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'item':
       return <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
     case 'itemRun':
-      // The screens of before have no page for a run: its item shows it
-      return newScreens ? <CloudRunPage key={`${route.key}/${route.itemKey}/${route.runId}`} projectKey={route.key} itemKey={route.itemKey} runId={route.runId} /> : <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
+      return <CloudRunPage key={`${route.key}/${route.itemKey}/${route.runId}`} projectKey={route.key} itemKey={route.itemKey} runId={route.runId} />
     case 'tests':
       return <TestCasesPage key={`${route.key}/tests`} projectKey={route.key} />
     case 'testCase':
@@ -402,9 +388,9 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} />
     case 'oldSystem':
       // before the switch the long recovery runs are the page of an old system
-      return newScreens ? <OldSystemPage key={`${route.key}/old-system`} projectKey={route.key} /> : <RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} />
+      return <OldSystemPage key={`${route.key}/old-system`} projectKey={route.key} />
     case 'wordChanges':
-      return newScreens ? <WordChangesPage key={`${route.key}/old-system/words`} projectKey={route.key} /> : <RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} />
+      return <WordChangesPage key={`${route.key}/old-system/words`} projectKey={route.key} />
     case 'sharedRequirements':
       return <SharedRequirementsPage key={`${route.key}/shared-requirements`} projectKey={route.key} />
     case 'sharedRequirement':
@@ -462,19 +448,19 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <UrgentFixesPage key={`${route.key}/urgent-fixes`} projectKey={route.key} />
     case 'urgentFix':
       return <UrgentFixPage key={`${route.key}/urgent-fixes/${route.fixId}`} projectKey={route.key} fixId={route.fixId} />
-    // on the new screens a theme and a message open beside the same list (FDB-2)
+    // a theme and a message open beside the same list (FDB-2)
     case 'feedback':
-      return newScreens ? <FeedbackDeskPage key={`${route.key}/feedback`} projectKey={route.key} open={null} /> : <FeedbackInboxPage key={`${route.key}/feedback`} projectKey={route.key} />
+      return <FeedbackDeskPage key={`${route.key}/feedback`} projectKey={route.key} open={null} />
     case 'feedbackItem':
-      return newScreens ? <FeedbackDeskPage key={`${route.key}/feedback`} projectKey={route.key} open={{ kind: 'item', key: route.itemKey }} /> : <FeedbackItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
+      return <FeedbackDeskPage key={`${route.key}/feedback`} projectKey={route.key} open={{ kind: 'item', key: route.itemKey }} />
     case 'feedbackConnect':
-      return newScreens ? <FeedbackConnectPage key={`${route.key}/feedback/connect`} projectKey={route.key} /> : <ToFormSettings projectKey={route.key} />
+      return <FeedbackConnectPage key={`${route.key}/feedback/connect`} projectKey={route.key} />
     case 'themes':
       return <ThemesPage key={`${route.key}/themes`} projectKey={route.key} />
     case 'compareCases':
       return <CompareCasesPage key={`${route.key}/themes/compare`} projectKey={route.key} />
     case 'theme':
-      return newScreens ? <FeedbackDeskPage key={`${route.key}/feedback`} projectKey={route.key} open={{ kind: 'theme', key: route.themeKey }} /> : <ThemePage key={`${route.key}/${route.themeKey}`} projectKey={route.key} themeKey={route.themeKey} />
+      return <FeedbackDeskPage key={`${route.key}/feedback`} projectKey={route.key} open={{ kind: 'theme', key: route.themeKey }} />
     case 'notFound':
       return <NotFoundPage />
   }

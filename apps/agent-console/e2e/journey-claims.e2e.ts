@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { type Locator, type Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Company, expect, type Person, REPOSITORY, type Step, test } from './support/company.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const FINANCE = '/areas/finance'
@@ -291,7 +292,6 @@ models:
       await to(page, target)
       await page.keyboard.press(key)
     }
-    const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
     {
       const { page } = adamThere
       await page.goto(`${world.address}${FINANCE}/starts`)

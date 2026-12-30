@@ -1,5 +1,5 @@
 /**
- * SHL-6 (#1883): the new screens when things do not go well.
+ * SHL-6 (#1883): the pages of a project when things do not go well.
  *
  * - Without a network: the project's menu stays beside a page that did not arrive, each place says what is wrong, and with the network
  *   the page is there without a press. The same for a page that was open before, one that falls over, and one whose question the server
@@ -14,6 +14,9 @@
  *   that the same press makes it once there is room.
  * - A release took the files of the page away that somebody opens in a tab from before: the app loads itself again at that page, once, and
  *   what stands in the agent's box is there again.
+ * - A file of a page does not arrive although the site answers and nothing was released: the page says so, with the menu beside it, and a
+ *   part of a page, as the agent, offers to reload. Where only the browser remembers that it was lost (Safari does), the app loads itself
+ *   again at that page, once.
  * - The server of after a release answers a tab from before with something that it does not know: the page says that the app was updated and
  *   offers to load it again, the rest works on, and what stands in the agent's box is there again.
  * - Who was taken out of the project, or of the organisation, a minute ago sees nothing of it any more: not on the open page, not after a
@@ -26,7 +29,7 @@ import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
 import { openStill } from './support/measure.ts'
-import { clientOf, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, specsPaths, test } from './support/specs-fixtures.ts'
 import { tool } from './support/own-bar.ts'
 import { connectModel } from './support/connect-model.ts'
 
@@ -68,7 +71,6 @@ async function ownTab(shop: BigProject): Promise<{ context: BrowserContext; page
 test('without a network the menu stays and each place says so; with it the pages are there without a press', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   const { context, page, base } = await ownTab(shop)
   await openStill(page, base)
   await expect(menu(page)).toBeVisible()
@@ -103,7 +105,6 @@ test('without a network the menu stays and each place says so; with it the pages
 test('the server was out of reach for a moment while a page opened: the page is there without a press, and without the network having been away', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   const { context, page, base } = await ownTab(shop)
   /** The one question of each page that it cannot do without. */
   let isAway: RegExp | null = null
@@ -132,12 +133,13 @@ test('the server was out of reach for a moment while a page opened: the page is 
 test('the network changes while a page opens: it comes without a word; a menu or the agent that was opened meanwhile stays open', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   const { context, page, base } = await ownTab(shop)
-  /** Until then every file of the app that is asked for is lost, while the browser says that there is a network. */
+  /** From the first file of the app on that is asked for they are lost for so long, while the browser says that there is a network. */
+  const CHANGES_MS = 300
   let changesUntil = 0
   let lost = 0
   await page.route(/\/assets\/.+\.js$/, (route) => {
+    if (changesUntil === Infinity) changesUntil = Date.now() + CHANGES_MS
     if (changesUntil < Date.now()) return route.fallback()
     lost += 1
     return route.abort('failed')
@@ -157,7 +159,7 @@ test('the network changes while a page opens: it comes without a word; a menu or
     })
     for (const id of PLACES) {
       const before = lost
-      changesUntil = Date.now() + 300
+      changesUntil = Infinity
       await place(page, id).click()
       await isThere(page, id)
       expect(lost, `files of ${id} that got lost`).toBeGreaterThan(before)
@@ -168,7 +170,7 @@ test('the network changes while a page opens: it comes without a word; a menu or
   await test.step('the agent, opened before the page has its heading, with its own code still on the way', async () => {
     isSlow = true
     await page.goto(`${base}/feedback/${shop.feedback[0]!}`)
-    changesUntil = Date.now() + 300
+    changesUntil = Infinity
     await page.locator('[data-agent-drawer-toggle]').click()
     await expect(page.locator('#desk-item-title')).toBeVisible({ timeout: 20_000 })
     await expect(page.locator('[data-agent-drawer] [data-agent-setup-body], [data-agent-drawer] [data-chat-question]').first()).toBeVisible({ timeout: 20_000 })
@@ -195,7 +197,6 @@ test('the network changes while a page opens: it comes without a word; a menu or
 test('the network changes while files are sent: they are sent again, and each is there once', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   const { context, page, base } = await ownTab(shop)
   /** The addresses that took bytes, each as often as it was asked; the first time the request is lost. */
   const asked = new Map<string, number>()
@@ -219,7 +220,6 @@ test('the network changes while files are sent: they are sent again, and each is
 test('the text of a document is on its way: the page shows that it waits, says when there is no connection, and then stands with its text', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   const { context, page, base } = await ownTab(shop)
   let line: 'slow' | 'gone' | 'fine' = 'slow'
   let onward = () => {}
@@ -231,6 +231,15 @@ test('the text of a document is on its way: the page shows that it waits, says w
   const area = page.locator('[data-editor-ready]')
   const waits = area.locator('[data-editor-loading]')
   const notHere = area.locator('[data-editor-not-here]')
+  /** What stands for the text begins under the line of facts, where the text will begin. */
+  const isUnderFacts = async (what: Locator) => {
+    const facts = area.locator('[data-under-title]')
+    await expect(facts).toContainText(/\S/)
+    await expect.poll(async () => {
+      const [above, line, own] = [await facts.boundingBox(), await area.locator('[data-under-title] ~ p').first().boundingBox(), await what.boundingBox()]
+      return above && line && own ? own.y >= above.y + above.height && Math.abs(own.y - line.y) <= 3 : 'not drawn'
+    }).toBe(true)
+  }
 
   await test.step('it takes long', async () => {
     await page.goto(`${base}/s/${shop.specs[0]!.slug}/requirements`)
@@ -238,6 +247,7 @@ test('the text of a document is on its way: the page shows that it waits, says w
     await expect(area).toHaveAttribute('aria-busy', 'true')
     await holds(() => waits.count(), 1, 1_000, 'the lines that stand for the text')
     await expect(notHere).toHaveCount(0)
+    await isUnderFacts(waits)
     line = 'fine'
     onward()
     await expect(area).toHaveAttribute('data-editor-ready', 'true', { timeout: 20_000 })
@@ -250,6 +260,9 @@ test('the text of a document is on its way: the page shows that it waits, says w
     line = 'gone'
     await page.goto(`${base}/features/saved-basket`)
     await expect(notHere).toHaveText(en('specs.editor.status.notHere'), { timeout: 20_000 })
+    await isUnderFacts(notHere)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await isUnderFacts(notHere)
     line = 'fine'
     // it asks by itself
     await expect(area).toHaveAttribute('data-editor-ready', 'true', { timeout: 40_000 })
@@ -269,7 +282,6 @@ test('the text of a document is on its way: the page shows that it waits, says w
 test('after a release, a tab from before loads itself again at the page that was asked for, and keeps what stands in the box', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   // nobody is behind it: only the box is wanted
   await connectModel(shop.team)
   const { context, page, base } = await ownTab(shop)
@@ -302,7 +314,7 @@ test('after a release, a tab from before loads itself again at the page that was
     await box.fill('What does the shop promise about refunds?')
     await page.locator('[data-agent-drawer-close]').click()
     await expect(box).toHaveCount(0)
-    await release(/FeedbackInboxPage[-.\w]*\.(js|tsx)/, 'index-after-next.js')
+    await release(/FeedbackDeskPage[-.\w]*\.(js|tsx)/, 'index-after-next.js')
     const before = loads
     await place(page, 'feedback').click()
     await isThere(page, 'feedback')
@@ -327,10 +339,56 @@ test('after a release, a tab from before loads itself again at the page that was
   await context.close()
 })
 
+test('a file that does not arrive although the site answers: the page says so, and loads itself again where only the browser remembers it', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  const { context, page, base } = await ownTab(shop)
+  let loads = 0
+  page.on('request', (request) => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads += 1 })
+  // the agent from the first load on: a file that was here once, WebKit shows again without a word to the network
+  let isLost = (_type: string, file: string) => file.includes('AskAgentPanel')
+  await page.route(/\/(?:SkillsPage|KnowledgeScreen|AskAgentPanel)[-.\w]*\.(?:js|tsx)/, (route) => (isLost(route.request().resourceType(), route.request().url()) ? route.abort('failed') : route.fallback()))
+  await openStill(page, base)
+
+  await test.step('the agent does not arrive: its place says so, and the page beside it stays', async () => {
+    await page.locator('[data-agent-drawer-toggle]').click()
+    const part = page.locator('[data-agent-drawer] [data-part-new-build]')
+    await expect(part).toContainText(en('specs.project.errors.partNotLoaded'), { timeout: 30_000 })
+    await expectNoSeriousViolations(page)
+    isLost = () => false
+    await part.getByRole('button', { name: en('web.shell.crash.reload') }).click()
+    await expect(page.locator('[data-agent-drawer] [data-agent-setup-body], [data-agent-drawer] [data-chat-question]').first()).toBeVisible({ timeout: 20_000 })
+    await expect(menu(page)).toBeVisible()
+    await page.locator('[data-agent-drawer-close]').click()
+  })
+
+  await test.step('it does not arrive at all: the page says so, with the menu beside it, and is not loaded again and again', async () => {
+    const before = loads
+    isLost = () => true
+    await place(page, 'knowledge').click()
+    await expect(problem(page, 'notLoaded')).toContainText(en('web.shell.crash.notLoadedTitle'), { timeout: 30_000 })
+    await expect(problem(page, 'notLoaded').getByRole('heading')).toBeFocused()
+    await expect(place(page, 'knowledge')).toHaveAttribute('aria-current', 'page')
+    await holds(async () => loads, before, 3_000, 'the loads of the page')
+    isLost = () => false
+    await problem(page, 'notLoaded').getByRole('button', { name: en('web.shell.crash.reload') }).click()
+    await isThere(page, 'knowledge')
+  })
+
+  await test.step('it arrives, and only the browser says that it did not: after one load the page is there, without a press', async () => {
+    const before = loads
+    isLost = (type) => type !== 'fetch' && loads === before
+    await place(page, 'skills').click()
+    await expect.poll(() => loads, { timeout: 30_000 }).toBe(before + 1)
+    await isThere(page, 'skills')
+    await holds(async () => loads, before + 1, 2_000, 'the loads of the page')
+  })
+  await context.close()
+})
+
 test('after a release, a tab from before that cannot read an answer says that the app was updated; the rest works on', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   await connectModel(shop.team)
   const { context, page, base } = await ownTab(shop)
   const notice = page.locator('[data-newer-app]')
@@ -399,7 +457,6 @@ test('after a release, a tab from before that cannot read an answer says that th
 
 test('a page that falls over leaves the menu, and the next place opens', async ({ browser, specsTeam }) => {
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   const { context, page, base } = await ownTab(shop)
   await page.route(/\/SkillsPage[^/]*\.(js|tsx)/, (route) => route.fulfill({ contentType: 'text/javascript', body: 'throw new Error("made to fall over")' }))
   await openStill(page, base)
@@ -414,7 +471,6 @@ test('a page that falls over leaves the menu, and the next place opens', async (
 test('every answer takes three seconds: each place says at once where one is and that it waits, and the last press counts', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   const { context, page, base } = await ownTab(shop)
   await openStill(page, base)
   await slowly(page, () => true)
@@ -438,10 +494,9 @@ test('every answer takes three seconds: each place says at once where one is and
 test('every answer takes three seconds: what is pressed twice, and Enter after it, is made once', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
-  const { context, base } = await ownTab(shop)
   const makeOnce = async ([path, marker]: readonly [path: string, marker: string]) => {
-    const page = await context.newPage()
+    // a window each: the tabs of one share the six connections that a browser opens to a host, and the slow answers of the others fill them
+    const { context, page, base } = await ownTab(shop)
     let isSlow = false
     await slowly(page, () => isSlow)
     await openStill(page, base + path)
@@ -459,7 +514,7 @@ test('every answer takes three seconds: what is pressed twice, and Enter after i
     await expect(submit, path).toHaveCount(0)
     // a release is checked too, once it is there
     expect(sent.filter((url) => url === answer.url()), path).toHaveLength(1)
-    await page.close()
+    await context.close()
   }
   const ways = [
     ['/items', '[data-new-item-open]'],
@@ -473,17 +528,14 @@ test('every answer takes three seconds: what is pressed twice, and Enter after i
   // A person may have five live connections to a project
   await Promise.all(ways.slice(0, 4).map(makeOnce))
   await Promise.all(ways.slice(4).map(makeOnce))
-  await context.close()
 })
 
 test('a project that is full says of what, how many there can be and what to do; the words stay, and with room the same press makes it', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
-  const { context, base } = await ownTab(shop)
   const NAME = 'The one that is too many'
   const isFull = async ([path, marker, limit, max, key]: readonly [path: string, marker: string, limit: string, max: number, key: string]) => {
-    const page = await context.newPage()
+    const { context, page, base } = await ownTab(shop)
     await openStill(page, base + path)
     await (await tool(page, marker)).first().click()
     const fields = dialog(page).locator('input[type="text"], input:not([type]), textarea').filter({ visible: true })
@@ -500,7 +552,7 @@ test('a project that is full says of what, how many there can be and what to do;
     await submit.click()
     expect((await answered).ok(), path).toBe(true)
     await expect(submit, path).toHaveCount(0)
-    await page.close()
+    await context.close()
   }
   const ways = [
     ['/items', '[data-new-item-open]', 'work_items_per_project', 50_000, 'specs.refusals.limits.workItems'],
@@ -509,14 +561,12 @@ test('a project that is full says of what, how many there can be and what to do;
     ['/features', '[data-new-feature]', 'features_per_project', 200, 'specs.features.errors.tooManyFeatures'],
   ] as const
   await Promise.all(ways.map(isFull))
-  await context.close()
 })
 
 test('who was taken out a minute ago sees nothing of the project: on the open page, after a press, a reload, in another tab and in the list', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const shop = await buildBigProject(browser, specsTeam, { members: [{ email: VIEWER, orgRole: 'viewer', role: 'viewer' }] })
   const { team, project } = shop
-  await setNewScreens(team, true)
   await clientOf(team).call('specs.projects.update', { params: { orgId: team.orgId, projectId: project.id }, body: { visibility: 'private' } })
   const base = specsPaths.project(team.orgSlug, project.key)
   const showsNothing = async (page: Page) => {
@@ -543,13 +593,22 @@ test('who was taken out a minute ago sees nothing of the project: on the open pa
   await expect(viewer.page.locator('#main h1').first()).toBeVisible()
   await expect(viewer.page.getByText(project.name)).toHaveCount(0)
 
-  // out of the organisation, at the moment of a press
+  // out of the organisation: the page that is open closes by itself, and one that no event reaches closes at the next press
   const editor = team.people[EDITOR]!
-  await openStill(editor.page, `${base}/items`)
   editor.consoleGuard.allow(/status of 40[134]/)
+  // (another browser: the tabs of one browser tell each other what the first one hears)
+  const elsewhere = await browser.newContext({ storageState: await editor.context.storageState(), viewport: { width: 1280, height: 900 } })
+  const unheard = await elsewhere.newPage()
+  await unheard.route('**/api/v1/me/notifications/stream*', (route) => route.abort())
+  for (const page of [editor.page, unheard]) await openStill(page, `${base}/items`)
+  const { org } = await clientOf(team).call('orgs.get', { params: { orgId: team.orgId } })
   await clientOf(team).call('orgs.members.remove', { params: { orgId: team.orgId, userId: editor.userId } })
-  await place(editor.page, 'design').click()
-  await expect(menu(editor.page)).toHaveCount(0, { timeout: 30_000 })
+  await expect(editor.page.getByRole('heading', { level: 1, name: en('web.shell.notMember.title', { name: org.name }) })).toBeVisible({ timeout: 10_000 })
+  await expect(menu(editor.page)).toHaveCount(0)
+  await place(unheard, 'design').click()
+  await expect(menu(unheard)).toHaveCount(0, { timeout: 30_000 })
+  await expect(unheard.getByText(project.name)).toHaveCount(0)
+  await elsewhere.close()
   await expect(editor.page.getByText(project.name)).toHaveCount(0)
   await editor.page.goto(`${base}/items`)
   await expect(editor.page.getByText(project.name)).toHaveCount(0)

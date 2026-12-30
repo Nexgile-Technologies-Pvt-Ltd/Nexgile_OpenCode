@@ -70,4 +70,12 @@ test('the function that looks for words among documents finds none of another ar
     return Array.from(await tx`select number from parts_with_words_among(array[${document}::uuid], array['secret'], 10)`)
   })
   expect([await foundIn('sales'), await foundIn('finance')]).toEqual([[{ number: 1 }], []])
+  // and the one that came after it, whether it asks the index or reads each part, for rare words, frequent ones, several at once and codes
+  const bestIn = (area: string, [few, often, together, some, whole]: [string[], string[], string | null, string[], string[]], oneByOne: boolean) => sql.begin(async (tx) => {
+    await tx`select set_config('agent_runtime.area_id', ${area}, true)`
+    const texts = (all: string[]) => sql`array(select jsonb_array_elements_text(${JSON.stringify(all)}::text::jsonb))`
+    return Array.from(await tx`select number from best_parts_with_words(array[${document}::uuid], ${texts(few)}, 10, 1, ${texts(often)}, array_fill(1::float8, array[${often.length}::int]), ${together}::text, ${texts(some)}, 10, ${texts(whole)}, 10, 10, ${oneByOne}::boolean)`)
+  })
+  const asked: Array<Parameters<typeof bestIn>[1]> = [[['secret'], [], null, [], []], [[], ['secret'], 'secret', ['secret'], []], [['secret'], ['secret'], 'secret', [], []], [[], [], null, [], ['secret']]]
+  for (const one of asked) for (const oneByOne of [false, true]) expect([one, await bestIn('sales', one, oneByOne), await bestIn('finance', one, oneByOne)]).toEqual([one, [{ number: 1 }], []])
 })

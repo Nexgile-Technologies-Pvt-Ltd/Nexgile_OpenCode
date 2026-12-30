@@ -33,7 +33,7 @@ import { FIELD, useStep } from '../release/parts'
 import { studioProblem } from '../studio-errors'
 import { keepUnsent, useUnsentText } from '../unsent'
 import { ACCESS_FLAG, accessProblem, ROLE } from './access-words'
-import { AccessStore } from './access-store'
+import { AccessStore, readParts } from './access-store'
 import { LetIn } from './LetIn'
 import { Avatar, Refused } from './parts'
 
@@ -49,17 +49,7 @@ export function useParts<T extends { total: number }, I>(ask: (at: { q: string; 
     setParts(1)
   }
   const count = was === q ? parts : 1
-  const store = useMemo(() => new AccessStore(async () => {
-    const all: I[] = []
-    let first: T | null = null
-    for (let part = 0; part < count; part++) {
-      const answer = await ask({ q, offset: part * L.page })
-      first ??= answer
-      all.push(...itemsOf(answer))
-      if (all.length >= answer.total) break
-    }
-    return { first: first!, items: all }
-  }), [ask, itemsOf, q, count])
+  const store = useMemo(() => new AccessStore(() => readParts((part) => ask({ q, offset: part * L.page }), itemsOf, count)), [ask, itemsOf, q, count])
   const shown = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   useEffect(() => void store.read(), [store])
   // What was there stays while more of it, or what other words find, is on its way

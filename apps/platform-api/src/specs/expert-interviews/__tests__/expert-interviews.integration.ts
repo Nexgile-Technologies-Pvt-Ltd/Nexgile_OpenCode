@@ -34,6 +34,7 @@ import { agentJobWaitsIdle, registerAgentJobJobs } from '../../agent-jobs/dispat
 import { agentJobsEnvOf } from '../../agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB } from '../../agent-jobs/service.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
+import { forgetNameInReasons } from '../../rule-checks/privacy.ts'
 import { ruleChecksEnv, startRuleChecks } from '../../rule-checks/service.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../store.ts'
@@ -547,6 +548,23 @@ describe('an answer', () => {
     expect(now[3]).toEqual(['REQ-BIL-004', `On public holidays the ${SECRET} is told by phone.`, 'confirmed', 'Anna Arndt'])
     expect((await sourcesOf(s.doc, 'REQ-BIL-004')).map((x) => x.quote)).toEqual([expect.stringContaining('On public holidays by phone')])
     expect((await read(s, i.id)).statements[1]!.outcome).toEqual({ kind: 'suggestion', id: suggested!.id, status: 'accepted' })
+
+    // when her account is deleted, her name goes out of the reason, and what she said stays; nobody else's deletion changes it
+    const reasons = async () => (await suggestions(s.doc)).map((x) => x.note)
+    await forgetNameInReasons(w.t.db, P.ben.userId)
+    expect(await reasons()).toEqual([suggested!.note])
+    // also where somebody else is called the same: it is known to be hers
+    const [ben] = await w.t.admin<{ name: string }[]>`select display_name as name from users where id = ${P.ben.userId}`
+    await w.t.admin`update users set display_name = 'Anna Arndt' where id = ${P.ben.userId}`
+    try {
+      await forgetNameInReasons(w.t.db, P.ben.userId)
+      expect(await reasons()).toEqual([suggested!.note])
+      expect(await forgetNameInReasons(w.t.db, P.anna.userId)).toBeGreaterThanOrEqual(1)
+    } finally {
+      await w.t.admin`update users set display_name = ${ben!.name} where id = ${P.ben.userId}`
+    }
+    expect(await reasons()).toEqual([suggested!.note!.replace('Said by Anna Arndt', 'Said by someone who has left')])
+    expect(await forgetNameInReasons(w.t.db, P.anna.userId)).toBe(0)
   })
 
   test('that says yes to a rule whose check needs two people counts, and is not called confirmed before the second one said so too', async () => {

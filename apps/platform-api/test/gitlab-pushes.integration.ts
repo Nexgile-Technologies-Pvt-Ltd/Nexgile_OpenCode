@@ -31,6 +31,7 @@ import type { AppDeps } from '../src/http/deps.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
 import { createGitTokenDeps } from '../src/modules/git/connections.ts'
 import type { GitEvent } from '../src/modules/git/event-bus.ts'
+import { pushOf } from '../src/modules/git/push.ts'
 import { PUSH_FOUND_JOB, PUSH_LOOK_JOB, PUSH_SWEEP_JOB, registerPushLook } from '../src/modules/git/push-look.ts'
 import { GITLAB_WEBHOOK_JOB, registerGitLabWebhookJob } from '../src/modules/git/gitlab-webhooks.ts'
 import { keepLook } from '../src/modules/git/repository-heads.ts'
@@ -643,7 +644,7 @@ describe('the look every 15 minutes, without a webhook', () => {
     expect(await runs(u)).toEqual([{ skipped: null, commit: after, before }])
   })
 
-  test('a repository that left the connection, and another default branch: no push is made up', async () => {
+  test('a repository that left the connection, and another default branch: no push is made up, and what follows the code reads the new branch', async () => {
     const repo = await repository('none')
     const u = await used(repo)
     const before = headOf(repo)
@@ -651,9 +652,16 @@ describe('the look every 15 minutes, without a webhook', () => {
     // the default branch was changed on GitLab, and the sync noticed
     const dev = gitlab.commitFiles(repo.projectId, 'develop', { 'src/a.ts': 'dev\n' }, 'Develop', 'main')
     await w.t.admin`update repositories set default_branch = 'develop' where id = ${repo.repositoryId}`
+    const heard: unknown[] = []
+    const stopHearing = deps.git.bus.subscribe('test.switched', { provider: 'gitlab' }, async (e) => {
+      const push = e.repositoryId === repo.repositoryId ? pushOf(e) : null
+      if (push) heard.push({ branch: push.branch, before: push.before, after: push.after, again: push.again })
+    })
     w.clock.now += QUARTER
     await look()
-    expect(await row(repo)).toMatchObject({ branch: 'develop', commit: dev, source: null })
+    expect(await row(repo)).toMatchObject({ branch: 'develop', commit: dev, source: expect.stringContaining(`look:${repo.repositoryId}:`) })
+    expect(heard).toEqual([{ branch: 'develop', before, after: dev, again: true }])
+    stopHearing()
     expect(await runs(u)).toEqual([])
     const more = gitlab.commitFiles(repo.projectId, 'develop', { 'src/a.ts': 'dev 2\n' }, 'More')
     w.clock.now += QUARTER

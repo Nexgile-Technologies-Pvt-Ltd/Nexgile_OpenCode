@@ -152,6 +152,8 @@ export interface Writing {
   /** Without it, numbers and dates stand there as in the data: 1234.50 and 2026-12-28. */
   language?: string
   timeZone: string
+  /** Between two cells of a table as text. Without it, the one that spreadsheets of the language take. */
+  between?: ',' | ';'
 }
 
 /** One entry of a list, one object, or all data. */

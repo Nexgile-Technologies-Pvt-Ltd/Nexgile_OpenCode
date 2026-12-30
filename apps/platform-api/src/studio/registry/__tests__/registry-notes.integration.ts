@@ -234,12 +234,27 @@ describe('somebody who answers for agents leaves', () => {
     const told = (await r.w.t.admin`select user_id::text as who, payload from notifications where type = 'studio.agents.nobody'`) as Array<{ who: string; payload: unknown }>
     expect(told.map(({ who }) => who).toSorted()).toEqual([r.owner.userId, r.admin.userId].toSorted())
     expect(told[0]!.payload).toEqual({ personName: expect.any(String), count: 3 })
-    expect((await r.audits('studio.registry.owner_left')).at(-1)).toMatchObject({ actor: r.owner.userId, details: { userId: leaver.userId, agents: 3 } })
+    expect((await r.audits('studio.registry.owner_left')).at(-1)).toMatchObject({ actor: r.owner.userId, details: { userId: leaver.userId, agents: 3, skills: 0, tables: 0 } })
     // whoever comes back does not answer for them again by themselves, and leaving again tells nobody
     await addMember(r.w, r.A, leaver, 'viewer')
     expect(await r.list({ owner: 'nobody' })).toMatchObject({ total: 3 })
     expect((await r.w.call(leaver, 'DELETE', `/api/v1/orgs/${r.A}/members/${leaver.userId}`)).status).toBeLessThan(500)
     expect(await r.w.t.admin`select 1 from notifications where type = 'studio.agents.nobody'`).toHaveLength(2)
+  })
+
+  test('nobody answers for their skills and decision tables any more either, and only the record says so', async () => {
+    const { admin } = r.w.t
+    const leaver = await r.w.signIn(uniqueEmail('leaver'))
+    await addMember(r.w, r.A, leaver, 'editor')
+    for (const [name, who] of [['polite-letters', leaver], ['short-letters', r.editor]] as const) await admin`insert into studio_texts (id, org_id, name, version, owner_id) values (gen_random_uuid(), ${r.A}, ${name}, 1, ${who.userId})`
+    await admin`insert into studio_decision_tables (id, org_id, name, version, owner_id) values (gen_random_uuid(), ${r.A}, 'delay-points', 1, ${leaver.userId})`
+    expect((await r.w.call(r.owner, 'DELETE', `/api/v1/orgs/${r.A}/members/${leaver.userId}`)).status).toBe(204)
+    const owners = await admin`select name, owner_id::text as who from studio_texts where org_id = ${r.A} and name like '%-letters' union all select name, owner_id::text from studio_decision_tables where org_id = ${r.A} order by 1`
+    expect([...owners]).toEqual([{ name: 'delay-points', who: null }, { name: 'polite-letters', who: null }, { name: 'short-letters', who: r.editor.userId }])
+    expect((await r.audits('studio.registry.owner_left')).at(-1)).toMatchObject({ details: { userId: leaver.userId, agents: 0, skills: 1, tables: 1 } })
+    expect(await admin`select 1 from notifications where type = 'studio.agents.nobody'`).toHaveLength(0)
+    await admin`delete from studio_texts where org_id = ${r.A} and name like '%-letters'`
+    await admin`delete from studio_decision_tables where org_id = ${r.A}`
   })
 
   test('with the switch off, nobody answers all the same, and no notice leads to a page that is not there', async () => {

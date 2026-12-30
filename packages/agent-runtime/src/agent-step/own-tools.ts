@@ -5,6 +5,7 @@
 
 import { createHash } from 'node:crypto'
 import type { Rule } from '@nexgile/agent-spec/schema'
+import type { RunPerson } from '@nexgile/agent-spec/expr'
 import { evaluateRule, type CheckedRule } from '@nexgile/agent-spec/tables'
 import { signsIn } from '../content-checks/signs.ts'
 import {
@@ -76,6 +77,8 @@ export interface RuleCall {
   scope: RunScope
   actor: Actor
   time: RunTime
+  /** The person for whom the run works. Null: nobody, or no rule of the package speaks of them. */
+  person: RunPerson | null
   until: Date | null
   /** The step that asks. */
   step: string
@@ -97,19 +100,20 @@ export async function askRule(call: RuleCall): Promise<ToolOutcome> {
 const cannotUse = ({ id }: StepRule, why: string): string => `The rule "${id}" cannot be used. ${why}`
 
 async function decide(call: RuleCall): Promise<ToolOutcome> {
-  const { ctx, scope, time, rule, key, input } = call
+  const { ctx, scope, time, person, rule, key, input } = call
   // A sign stands for a value that the model may not see. Only the gateway puts it back, and the rule would decide about the sign.
   const hidden = Object.entries(input).filter(([, value]) => signsIn(JSON.stringify(value)).length > 0)
   if (hidden.length > 0) {
     return refused(`The value of ${hidden.map(([field]) => `"${field}"`).join(', ')} is hidden from you, and the rule needs it. Say in your answer that this is not decided.`)
   }
+  if (signsIn(JSON.stringify(person)).length > 0) return refused('Who the person is for whom you work is hidden from you, and the rule needs it. Say in your answer that this is not decided.')
   const saved = await ctx.step(
     key,
     async (): Promise<Json> => {
       const started = performance.now()
       const why = await call.rules.whyNot(scope, rule.standing)
       if (why !== null) return refused(cannotUse(rule, why)) as unknown as Json
-      const result = evaluateRule(rule.decides, input, { id: scope.runId, caseId: scope.caseId, ...time })
+      const result = evaluateRule(rule.decides, input, { id: scope.runId, caseId: scope.caseId, ...time, person })
       if (!result.ok) return refused(`The rule gave no decision (${result.code}). ${result.message}`) as unknown as Json
       const { output } = result
       await write(call, ruleDecidedBy(rule.decides, { step: call.step, rule: rule.id }, input, result))

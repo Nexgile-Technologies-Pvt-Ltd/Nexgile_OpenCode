@@ -45,7 +45,7 @@ const NEVER_NAMED = ['metadata.google.internal', 'metadata.goog', 'metadata.azur
 const INSIDE_NAMED = /(?:^|\.)(?:localhost|local|localdomain|internal|intranet|private|corp|home|lan|home\.arpa)$/
 
 export function placeOf(ip: string): Place {
-  const plain = ip.replace(/%.*$/, '')
+  const plain = ip.replace(/^([^%]*)%.*$/, '$1')
   const kind = isIP(plain)
   if (kind === 0) return 'never'
   if (kind === 4) return NEVER.check(plain, 'ipv4') ? 'never' : INSIDE.check(plain, 'ipv4') ? 'inside' : 'outside'

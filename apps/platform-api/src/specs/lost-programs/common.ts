@@ -25,6 +25,7 @@ export async function record<V extends Verb>(
   program: Pick<ProgramRow, 'id' | 'projectId'>,
   verb: V,
   data: Omit<AuditDetailsOf<V>, 'project_id' | 'program_id'>,
+  objectName?: string,
 ): Promise<void> {
   await recordSpecsEvent(tx, ctx, {
     projectId: program.projectId,
@@ -33,6 +34,7 @@ export async function record<V extends Verb>(
     objectId: program.id,
     ...(actor ? eventActor(actor) : { source: 'system' as const, actorUserId: null }),
     data: { project_id: program.projectId, program_id: program.id, ...data } as unknown as AuditDetailsOf<V>,
+    ...(objectName ? { objectName } : {}),
     ...(actor?.meta ? { meta: actor.meta } : {}),
   })
 }

@@ -361,6 +361,22 @@ describe('after a push', () => {
     expect(await followOddities(env(), x.A, { projectId: p.id, repositoryId })).toEqual({ looked: 0, moved: 0, changed: 0, gone: 0, back: 0 })
   })
 
+  test('the numbers of a mainframe’s cards are no other code, and nobody is asked; a place that was read with them is followed too', async () => {
+    const { p } = await aShop()
+    const file = `${dir()}/ROUND.cbl`
+    const program = ['       IDENTIFICATION DIVISION.', '       PROGRAM-ID. ROUND.', '       PROCEDURE DIVISION.', '           COMPUTE WS-FEE ROUNDED = WS-RAW / 7', '           ADD 1 TO WS-FEE.', '           GOBACK.']
+    const numbered = (lines: string[]) => `${lines.map((l, i) => l.padEnd(72) + String((i + 1) * 100).padStart(8, '0')).join('\n')}\n`
+    await commit({ [file]: `${program.join('\n')}\n` })
+    const [point, old] = [await marked(p, file, { code: [{ path: file, lineFrom: 4, lineTo: 5 }] }), await marked(p, file, { code: [{ path: file, lineFrom: 5 }] })]
+    await x.w.t.admin`update open_point_code c set lines = ${numbered(program).split('\n')[4]!} from open_points o where o.id = c.point_id and o.project_id = ${p.id} and o.number = ${old.number}`
+    expect(await push(p, { [file]: numbered(program) })).toEqual({ looked: 2, moved: 0, changed: 0, gone: 0, back: 0 })
+    expect(await push(p, { [file]: numbered(['      * T4711', ...program]) })).toEqual({ looked: 2, moved: 2, changed: 0, gone: 0, back: 0 })
+    expect([await placeOf(p, point.number), await placeOf(p, old.number)]).toEqual([[[file, 5, 6]], [[file, 6, 6]]])
+    expect(await asked(p, P.editor)).toEqual([])
+    expect(await push(p, { [file]: numbered(program.map((l) => l.replace('/ 7', '/ 9'))) })).toEqual({ looked: 2, moved: 1, changed: 1, gone: 0, back: 0 })
+    expect((await detail(p, point.number)).point.code[0]!.text).toBe('           COMPUTE WS-FEE ROUNDED = WS-RAW / 9\n           ADD 1 TO WS-FEE.')
+  })
+
   test('a repository with another name is the same repository', async () => {
     const { p, ids } = await aShop()
     const point = await marked(p, 'services/checkout/src/orders.ts')

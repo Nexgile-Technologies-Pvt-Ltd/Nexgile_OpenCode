@@ -11,7 +11,7 @@
  * somebody's words. How many were left out stands with the item.
  */
 import { createHash } from 'node:crypto'
-import type { Db, OrgTx } from '@nexgile/db'
+import { type Db, type OrgTx, wholeText } from '@nexgile/db'
 import { convertHtml } from '@nexgile/file-readers/html'
 import { withoutAddresses } from '@nexgile/file-readers/email-addresses'
 import { FEEDBACK_ATTACHMENT_LIMITS, FEEDBACK_ATTACHMENT_TYPES, KNOWLEDGE_MAIL_LIMITS } from '@nexgile/platform-client'
@@ -177,7 +177,7 @@ export function filesOf(attached: readonly Attached[]): { files: MailFile[]; lef
       leftOut++
       continue
     }
-    const given = sanitizeFileName(withoutAddresses((file.filename ?? '').toWellFormed())).slice(0, 200).toWellFormed()
+    const given = wholeText(sanitizeFileName(withoutAddresses((file.filename ?? '').toWellFormed())).slice(0, 200))
     files.push({ name: file.filename?.trim() ? given : `${contentType.startsWith('image/') ? 'Picture' : 'File'} ${files.length + 1}`, contentType, bytes, width: verdict.width, height: verdict.height })
   }
   return { files, leftOut }

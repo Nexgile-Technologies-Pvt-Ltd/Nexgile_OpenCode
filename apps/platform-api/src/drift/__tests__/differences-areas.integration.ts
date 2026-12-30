@@ -3,10 +3,11 @@
  * policies: the passages of their part, and that there are other sides, never what these say.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { Difference, DifferenceCounts, DifferenceList, DifferenceOverview, FeatureRuleList, OpenPointDetail, OpenPointList } from '@nexgile/platform-client'
+import type { Difference, DifferenceCounts, DifferenceList, DifferenceOverview, FeatureRuleList, OpenPointDetail, OpenPointList, SpecsSearchPage } from '@nexgile/platform-client'
 import { aDifference } from '../../../test/helpers/differences.ts'
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { uniqueEmail, type Person } from '../../../test/helpers/two-orgs.ts'
+import { indexDocument } from '../../specs/search/indexer.ts'
 import { areaWorld, OURS, SECRET, traces, type AreaWorld } from '../../specs/areas/__tests__/world.ts'
 
 let world: AreaWorld
@@ -240,6 +241,14 @@ describe('a role on a part of the project (DFT-1, SGN-7)', () => {
       expect(seen.rule!.codeToday).toMatchObject([{ why: 'undecided', does: null, differences: [number] }])
       expect(own.text).not.toContain(SECRET)
       for (const who of [P.sue, P.vic]) expect((await w.call(who, 'GET', world.of(path))).status).toBe(404)
+    }
+    // and at a hit of the search, also for who has a role on this part
+    await w.t.db.withOrg(A, (tx) => indexDocument(tx, features.shipping))
+    for (const [who, does] of [[P.whole, `60 days ${SECRET}`], [guest, null], [P.sue, null]] as const) {
+      const found = await w.call(who, 'GET', `/api/v1/orgs/${A}/specs-search?${new URLSearchParams({ q: `${OURS} kept 90 days`, projectId: project.id })}`)
+      const hit = (found.body as SpecsSearchPage).items.find((i) => i.documentId === features.shipping)
+      expect(hit!.codeToday).toMatchObject([{ place: 'REQ-SHP-001', known: [{ why: 'undecided', does, differences: [number] }] }])
+      if (does === null) expect(found.text).not.toContain(SECRET)
     }
   })
 

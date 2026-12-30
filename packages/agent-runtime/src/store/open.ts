@@ -10,16 +10,17 @@
 import { SQL } from 'bun'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { resolve } from 'node:path'
-import { sqlState } from '@nexgile/db/src/errors.ts'
+import { lacksSharedMemory, sqlState } from '@nexgile/db/src/errors.ts'
 import { ensureDatabase, pad, planMigrations, readMigrationFiles, runMigrations, type AppliedMigration, type MigrationEvent } from '@nexgile/db/src/migrate.ts'
 import { letGoPart } from '@nexgile/db/src/let-go.ts'
-import { ANSWER_GRACE_MS, orSilent, ReplaceablePool, type SilenceWatch } from '@nexgile/db/src/pool.ts'
+import { ANSWER_GRACE_MS, askWhetherThere, orSilent, ReplaceablePool, type SilenceWatch } from '@nexgile/db/src/pool.ts'
 import { PoolGate } from '@nexgile/db/src/pool-gate.ts'
 import { vectorAdvice } from '@nexgile/db/src/vector.ts'
 import { createFragmentTag, createSqlTag, type FragmentTag, isTemplateStrings, type QueryObserver, type SqlTag } from '@nexgile/db/src/sql-tag.ts'
 import type { Json } from '../contracts/json.ts'
 import { encryptionProblem, openingError, StoreError, storeError } from './errors.ts'
 import type { SetConnections } from './connections.ts'
+import { lettersProblem } from './letters.ts'
 import { bindSql, unbindSql, type AdminTx, type AreaTx } from './internal.ts'
 import type { ObjectStore } from './objects.ts'
 import { assertOwnConnections } from './own-connections.ts'
@@ -34,7 +35,7 @@ export const ACQUIRE_TIMEOUT_MS = 5000
 const PING_SILENCE_MS = 3000
 
 const WRITES =
-  /\b(?:insert|update|delete|merge|truncate|share|lock|call|do|nextval|setval|set_config|pg_notify|pg_(?:try_)?advisory\w*|delete_run_records|forget_case|forget_runs|empty_run_values|count_old_run|count_run_use|hold_budget_days|begin_budget_runs|count_budget_days|hold_usage|begin_usage|count_old_usage|count_usage|move_usage|forget_usage_person|set_usage_rules)\b/i
+  /\b(?:insert|update|delete|merge|truncate|share|lock|call|do|nextval|setval|set_config|pg_notify|pg_cancel_backend|pg_(?:try_)?advisory\w*|delete_run_records|forget_case|forget_runs|empty_run_values|count_old_run|count_run_use|hold_budget_days|begin_budget_runs|count_budget_days|hold_usage|begin_usage|count_old_usage|count_usage|move_usage|forget_usage_person|set_usage_rules)\b/i
 const isRead = new WeakMap<TemplateStringsArray, boolean>()
 
 /**
@@ -114,6 +115,10 @@ export async function migrateStore(options: MigrateStoreOptions): Promise<string
   }
   // before the lock that keeps two programs from doing this at once
   await assertOwnConnections(options.url)
+  const letters = await lettersProblem(options.url)
+  // a company works with the other ones already, and most of it goes well there
+  if (letters?.isEmpty) throw new StoreError('wrong_letters', letters.message)
+  if (letters) options.report?.({ level: 'warn', event: 'database_letters', msg: letters.message })
   const problems: string[] = []
   const report = (event: MigrationEvent): void => {
     // that is said below, about the tables of the Runtime
@@ -297,18 +302,24 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
   const { statementTimeoutMs = 15_000, silenceMs = statementTimeoutMs + ANSWER_GRACE_MS } = options
   const pool = new ReplaceablePool(options.url, { max: connections, idleTimeout: 60, connectionTimeout: 5, maxLifetime: 1800 })
   const pingPool = new ReplaceablePool(options.url, { max: 1, idleTimeout: 60, connectionTimeout: 2 })
+  ReplaceablePool.together(pool, pingPool)
   const gate = new PoolGate(connections, options.acquireTimeoutMs ?? ACQUIRE_TIMEOUT_MS, (inUse, waiting) => options.observer?.onPool?.(inUse, waiting))
   const { objects } = options
   const storeId = crypto.randomUUID()
   /** The transaction in which work asks for something here. */
   const holding = new AsyncLocalStorage<{ name: string; isOpen: boolean }>()
   let closed = false
+  /**
+   * PostgreSQL shares a large question among several of its processes, and they need shared memory of their own (`/dev/shm`). A container of Docker
+   * has 64 MB of it. Once that was too little, each question is answered by one process: slower, and with nothing that can be missing.
+   */
+  let hasHelpers = true
 
   /** Asks for the health check, on a connection of its own. */
-  async function ping<T>(name: string, question: (sql: SQL) => PromiseLike<unknown>): Promise<T> {
+  async function beside<T>(name: string, ask: () => Promise<T>): Promise<T> {
     if (closed) throw new StoreError('closed', 'The store is closed.')
     try {
-      return (await orSilent(pingPool, PING_SILENCE_MS, name, (sql, watch) => watch.ask(question(sql)))) as T
+      return await ask()
     } catch (err) {
       throw storeError(err, name)
     }
@@ -321,12 +332,13 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
    * as the old form for bytes, which Bun does not read. Where a server confirms before it writes to its disk, a crash would take the claim of an
    * action that has left. When this transaction fails, all of it is undone together with the word that it was done.
    */
-  const makeReady = (raw: SQL, area: string): PromiseLike<unknown> => raw`
-    select set_config('agent_runtime.area_id', ${area}, true), case when current_setting('agent_runtime.made_ready', true) is distinct from ${storeId} then concat(
+  const makeReady = (raw: SQL, area: string, readyAs = hasHelpers ? storeId : `${storeId} alone`): PromiseLike<unknown> => raw`
+    select set_config('agent_runtime.area_id', ${area}, true), case when current_setting('agent_runtime.made_ready', true) is distinct from ${readyAs} then concat(
       set_config('role', ${PROGRAM_ROLE}, false), set_config('statement_timeout', ${String(statementTimeoutMs)}, false), set_config('jit', 'off', false),
       set_config('bytea_output', 'hex', false), set_config('TimeZone', 'UTC', false), set_config('DateStyle', 'ISO, YMD', false), set_config('IntervalStyle', 'postgres', false), set_config('extra_float_digits', '1', false),
       set_config('standard_conforming_strings', 'on', false), set_config('synchronous_commit', case current_setting('synchronous_commit') when 'off' then 'on' else current_setting('synchronous_commit') end, false),
-      ${letGoPart(raw, options.letGoMs)}, set_config('agent_runtime.made_ready', ${storeId}, false)) end`
+      case when ${!hasHelpers} then set_config('max_parallel_workers_per_gather', '0', false) end,
+      ${letGoPart(raw, options.letGoMs)}, set_config('agent_runtime.made_ready', ${readyAs}, false)) end`
 
   /**
    * One transaction on a connection of its own. `done` gets the answer: before the end of the transaction when it only read, because then its
@@ -390,6 +402,13 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
         }
         try {
           await transact(raw, tx.area, watch, inTransaction, name, answer.resolve)
+        } catch (err) {
+          if (lacksSharedMemory(err)) {
+            hasHelpers = false
+            // the server keeps the plan of a question for each connection, helpers and all: only new ones have none
+            pool.replace(connections)
+          }
+          throw err
         } finally {
           raw.release()
         }
@@ -415,10 +434,11 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
       return loadValue(objects, assertAreaId(area), kept)
     },
     async ping() {
-      await ping('ping', (sql) => sql`select 1`)
+      await beside('ping', () => askWhetherThere(pingPool, PING_SILENCE_MS, 'ping'))
     },
     async time() {
-      const [row] = await ping<[{ at: number }]>('time', (sql) => sql`select (extract(epoch from clock_timestamp()) * 1000)::float8 as at`)
+      const question = (sql: SQL) => sql`select (extract(epoch from clock_timestamp()) * 1000)::float8 as at`
+      const [row] = await beside('time', () => orSilent(pingPool, PING_SILENCE_MS, 'time', async (sql, watch) => (await watch.ask(question(sql))) as [{ at: number }]))
       return new Date(row.at)
     },
     async close() {

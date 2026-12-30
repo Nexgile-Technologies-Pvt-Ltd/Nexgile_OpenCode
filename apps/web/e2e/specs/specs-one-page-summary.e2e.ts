@@ -318,7 +318,7 @@ test('PGE-7, when something fails: slow answers and a double press, an error, tw
   const holding = [await askedChat(team, EDDIE, s.project.id, 'What is it?'), await askedChat(team, EDDIE, s.project.id, 'For whom is it?')]
   await reloadShown(page, team, ready(page))
   await choose(page, 'make')
-  await expect(page.locator('[data-chat-problem]').filter({ visible: true })).toHaveText(en('specs.agent.errors.dailyCostRaisable'), { timeout: 20_000 })
+  await expect(page.locator('[data-chat-problem]').filter({ visible: true })).toHaveText(en('specs.agent.errors.dailyCostHeldRaisable'), { timeout: 20_000 })
   await expect(question(page)).toHaveValue(en('specs.summary.ask.product'))
   expect(await summaries()).toEqual([])
   for (const { chatId } of holding) await finishWith(chatId, 'Done.', {})

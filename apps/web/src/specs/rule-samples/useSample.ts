@@ -3,9 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { GradeRuleBody, RuleSample, RuleSampleView, RuleToGrade } from '@nexgile/platform-client'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { safeStorage } from '../agent/chat/drawer-state'
+import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { ProjectParams } from '../old-system/useOldSystem'
 import { GradingStore, type GradingSnapshot } from './grading'
+import { changesRule } from '../rule-checks/model'
 import { isSwitchedOff, sampleProblem, type SampleProblem } from './model'
 
 export const SAMPLE_REFRESH_MS = 60_000
@@ -103,6 +105,9 @@ export function useGrading({ client, params: { orgId, projectId }, userId, sampl
     if (isWaiting) void store.next()
   }, [isWaiting, seq, store])
   usePeriodicRefresh(() => void (isWaiting && store.next()), SAMPLE_REFRESH_MS)
+
+  // its lines of code and its words are those of now, and not those of the moment it came to the screen
+  useProjectEventsOf(orgId, projectId, (event) => changesRule(event, snapshot.rule?.feature?.id), () => void store.again())
 
   const isKept = snapshot.status === 'kept'
   usePeriodicRefresh(() => void (isKept && store.tryAgain()), TRY_AGAIN_MS)

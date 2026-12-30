@@ -15,8 +15,8 @@ import { addAreaEvent, type RuntimeKeys } from '../record/index.ts'
 import { openSecret } from '../secrets/stored.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import {
-  addAlertMessages, addTrouble, type AlertMessageKind, type AlertMessageRow, type AlertTimeRow, type AreaTx, delayAlertMessage, deleteOldAlerts, deleteTrouble, dropAlertTimes, endAlertMessage, endAlertMessages, getAlertSecrets, getArea,
-  getPersonInArea, giveAlertBack, hasAlertWork, holdAlertRound, LAST_WAY, listAlertMessages, listAlertTimesNow, listConnections, listConnectionTests, listIdentities, listPeopleFor, type NewAlertMessage, type PersonInArea, putAlertTime,
+  addAlertMessages, addressesOfLeft, addTrouble, type AlertMessageKind, type AlertMessageRow, type AlertTimeRow, type AreaTx, delayAlertMessage, deleteOldAlerts, deleteTrouble, dropAlertTimes, endAlertMessage, endAlertMessages, getAlertSecrets, getArea,
+  getPersonInArea, giveAlertBack, hasAlertWork, holdAlertRound, LAST_WAY, listAlertMessages, listAlertTimesNow, listConnections, listConnectionTests, listIdentities, listPeopleFor, listTakenByNobody, type NewAlertMessage, type PersonInArea, putAlertTime,
   type Store, takeAlert, takeAlertLook, takeAlertMessages, wasAlertOver, isOfPeople,
 } from '../store/index.ts'
 import { keyOfSecret } from '../triggers/signature.ts'
@@ -165,9 +165,11 @@ export class AlertDesk {
         await this.settle(tx, alert, rule, its, causes, around)
       }
       for (const [alert, its] of times) if (!Object.hasOwn(rules, alert)) for (const one of its) if (one.overAt === null) await this.endNow(tx, one, 'removed', around)
-      for (const time of await listAlertTimesNow(tx)) {
+      const open = await listAlertTimesNow(tx)
+      const left = open.some(({ takenBy }) => takenBy !== null) ? await listTakenByNobody(tx) : new Set<string>()
+      for (const time of open) {
         if (time.overAt !== null) await this.tellEnd(tx, time, around)
-        else if (time.openedAt !== null) await this.tell(tx, time, around)
+        else if (time.openedAt !== null) await this.tell(tx, time, left.has(time.id), around)
       }
     }, 'alerts.round')
     return true
@@ -258,10 +260,15 @@ export class AlertDesk {
 
   // --- Who is told --------------------------------------------------------------------------------------------------------------------------
 
-  private async tell(tx: AreaTx, time: AlertTimeRow, around: Around): Promise<void> {
+  /** `hasLeft`: whoever has taken it is not here any more. Then nobody looks after it, and it is told again at once, also when it is told only once. */
+  private async tell(tx: AreaTx, time: AlertTimeRow, hasLeft: boolean, around: Around): Promise<void> {
     const { now, timeZone, rules } = around
     const rule = rules[time.alert]
-    if (!rule || time.takenBy !== null || isQuiet(rule.quiet, now, timeZone)) return
+    if (!rule || (time.takenBy !== null && !hasLeft) || isQuiet(rule.quiet, now, timeZone)) return
+    if (hasLeft) {
+      await giveAlertBack(tx, time.id, now)
+      await addAreaEvent(tx, this.options.clock, { type: 'alert.given_back', v: 1, actor: { kind: 'system' }, details: { id: time.id, takenBy: time.takenBy!, hasLeft: true } })
+    }
     const before = await listAlertMessages(tx, [time.id])
     const told = new Set(before.map(({ way }) => way))
     const ways = rule.tell.map((way, place) => ({ way, place })).filter(({ way }) => !way.onlyIfFailed)
@@ -269,7 +276,7 @@ export class AlertDesk {
     const isFirst = time.telling === 0
     // whoever heard of 80 % does not know that nothing is left now, and runs may wait since then
     const isWorse = !isFirst && isUsedUp(time) && before.at(-1)?.says.isUsedUp !== true
-    const isAgain = !isFirst && (isWorse || (time.againAt !== null && time.againAt <= now && (next !== null || isUsedUp(time))))
+    const isAgain = !isFirst && (hasLeft || isWorse || (time.againAt !== null && time.againAt <= now && (next !== null || isUsedUp(time))))
     // somebody changed the alert while it is open: a way that is new hears of it at once
     const those = isFirst || isAgain ? ways : ways.filter(({ way }) => !told.has(wayKey(way)))
     // a shorter time between two messages holds from now on too
@@ -292,12 +299,14 @@ export class AlertDesk {
     if ((await addAlertMessages(tx, [message])) > 0) await this.wayFailed(tx, time, { ...message, status: null, code: failed, tries: 0 }, around)
   }
 
-  /** Whom an email goes to: people with their account, so that they may open the alert, and addresses that belong to none. */
+  /** Whom an email goes to: people with their account, so that they may open the alert, and addresses that belong to none. Never somebody who has left. */
   private async readersOf(tx: AreaTx, { roles = [], people = [], owner = false, group = false }: Omit<EmailWay, 'by' | 'onlyIfFailed'>, { about }: Pick<AlertTimeRow, 'about'>): Promise<Array<{ personId: string | null; target: string }>> {
     const owners = owner ? await this.ownersOf(tx, about) : []
     const found = await listPeopleFor(tx, { roles: [...roles, ...(group && about.role !== undefined ? [about.role] : [])], people: [...people, ...owners] })
     const known = new Set(found.map(({ email }) => email?.toLowerCase()))
-    return [...found.filter(({ email }) => email !== null).map(({ id }) => ({ personId: id, target: '' })), ...[...new Set(people.map((one) => one.toLowerCase()))].filter((one) => !known.has(one)).map((target) => ({ personId: null, target }))]
+    const others = [...new Set(people.map((one) => one.toLowerCase()))].filter((one) => !known.has(one))
+    const left = others.length === 0 ? new Set<string>() : await addressesOfLeft(tx, others)
+    return [...found.filter(({ email }) => email !== null).map(({ id }) => ({ personId: id, target: '' })), ...others.filter((one) => !left.has(one)).map((target) => ({ personId: null, target }))]
   }
 
   /** Whoever answers for the agent; where only a package is known, for each of its agents and workflows; and for the whole area, for all of them. */

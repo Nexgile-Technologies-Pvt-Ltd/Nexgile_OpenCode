@@ -1,0 +1,85 @@
+# Tests of the ready project "product-text" that no good model passes, because an agent makes a mistake in them: what its program does then. They stand here and not in the project,
+# because whoever takes the project plays its tests with a real model. "test" is the test, "says" what each agent answers in it (as in ready-says).
+forbidden-word:
+  test:
+    title: A word that we do not want is found by code
+    workflow: product-text
+    input:
+      textId: t-3
+      product: Tea Abend
+      language: English
+      facts: [{ name: Contents, value: "camomile, mint" }, { name: Weight, value: "100 grams" }]
+    answers:
+      - step: ask-second
+        by: role:shop-team
+        value: { decision: own, text: Abend is a tea with camomile and mint for the end of the day. }
+        after: 2h
+    expect: { result: ready, output: ["contains(${output.wrong}, 'healthy')"] }
+  says:
+    text-writer:
+      - text: Abend is a healthy tea for the end of the day. There is camomile in it, and a little mint makes it fresh. One bag holds 100 grams, which is enough for many quiet evenings on the sofa with a book, with friends or simply with nothing to do at all.
+        missing: []
+      - when_reads: It says that it is the best
+        text: Abend is a tea for the end of the day. There is camomile in it, and a little mint makes it fresh. One bag holds 100 grams, which is enough for many quiet evenings on the sofa with a book, with friends or simply with nothing to do at all.
+        missing: []
+    text-checker: { not_in_facts: [], against_facts: [] }
+invented:
+  test:
+    title: The first text invents something, and the second one is right
+    workflow: product-text
+    input:
+      textId: t-2
+      product: Cup Morgen
+      for: Everybody
+      language: English
+      facts: [{ name: Holds, value: "300 ml" }, { name: Material, value: stoneware }, { name: Dishwasher, value: "yes" }]
+    answers:
+      - { step: ask-second, by: "role:shop-team", value: { decision: "yes" }, after: 3h }
+    expect: { result: ready, output: ["not ${output.right_at_once}", "contains(${output.wrong}, 'Portugal')"] }
+  says:
+    text-writer:
+      - text: Morgen is a cup for everybody who begins the day with a lot of coffee. It holds 300 ml, is made of stoneware by hand in Portugal, and it can go into the dishwasher. The thick wall keeps the coffee warm for an hour, so nobody has to hurry in the morning.
+        missing: []
+      - when_reads: by hand in Portugal; keeps
+        text: Morgen is a cup for everybody who begins the day with a lot of coffee. It holds 300 ml and is made of stoneware. After breakfast it simply goes into the dishwasher. It is a cup for each day, plain and strong, and it looks just as good with tea or with cocoa in it.
+        missing: [Where it is made]
+    text-checker:
+      - { when_reads: made of stoneware by hand, not_in_facts: [by hand in Portugal, keeps the coffee warm for an hour], against_facts: [] }
+      - { when_reads: After breakfast it simply, not_in_facts: [], against_facts: [] }
+still-wrong:
+  test:
+    title: The second text is wrong too, and the person reads what is wrong
+    workflow: product-text
+    input:
+      textId: t-5
+      product: Lamp Ufer
+      language: English
+      facts: [{ name: Colour, value: white }, { name: Height, value: "40 cm" }]
+    answers:
+      - { step: ask-second, by: "role:shop-lead", value: { decision: "no" }, after: 30h }
+    expect: { result: refused, output: ["contains(${output.wrong}, 'a black lamp')"] }
+  says:
+    text-writer:
+      text: Ufer is a black lamp for the desk and for everybody who reads in the evening. It is 40 cm high, so it finds a place between books and papers. Its shape is quiet, and so it fits into the room of a student just as well as into an office with a view of the river.
+      missing: [Which bulb it needs]
+    text-checker: { not_in_facts: [], against_facts: [a black lamp] }
+too-short:
+  test:
+    title: One sentence is not enough
+    workflow: product-text
+    input:
+      textId: t-4
+      product: Rope Kante
+      for: Climbers
+      language: English
+      facts: [{ name: Length, value: "60 metres" }, { name: Thickness, value: "9.5 mm" }]
+    answers:
+      - { step: ask-second, by: "role:shop-team", value: { decision: "no" }, after: 2h }
+    expect: { result: refused, output: ["contains(${output.wrong}, '40 characters')"] }
+  says:
+    text-writer:
+      - { text: Kante is a rope for climbers., missing: [] }
+      - when_reads: It is shorter than 40
+        text: Kante is a rope for climbers who like long routes. It is 60 metres long and 9.5 mm thick. That is a length with which you reach the ground again on many walls, and a thickness that lies well in the hand. Please look at the length of your route before you take it with you.
+        missing: [How many falls it holds]
+    text-checker: { not_in_facts: [], against_facts: [] }

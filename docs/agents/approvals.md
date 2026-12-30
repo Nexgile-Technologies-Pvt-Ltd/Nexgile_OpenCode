@@ -28,10 +28,29 @@ The package names a role or a person (`approval.by`), and somebody who stands in
 | Has the role | Yes, until the last end |
 | Stands in | From the deadline on, or earlier when an approver gives it to them |
 | Started the run, or it happens in their name | No, unless the package allows it (`own`) with a reason. The reason is kept with the decision |
+| Has the role, and somebody else wants it for themselves alone (`own.only`) | No, and they do not see it. See below |
 | Said no before and wanted exactly this instead | Never: it is their own request now |
 | Has no role in the area any more, or a closed account | No |
 
 With `people: 2`, two different persons have to say yes. One no is enough for a no.
+
+**What somebody wants for themselves alone.** A help desk asks before it opens a ticket, and everybody in the company has the role `employee`. With `by: role:employee` alone, all of them would get an email about each ticket, and read what a colleague has written. With `only: true` the person themselves is asked, and nobody else:
+
+```yaml
+approval:
+  when: always
+  by: role:employee
+  deadline: 24h
+  stand_in: role:it-lead
+  own: { reason: Everybody may open a ticket for themselves., only: true }
+```
+
+- It is the person in whose name the run works, or who has written in the conversation. They need the role in `by`.
+- Until the deadline no colleague gets an email or a card, finds it in the inbox, or can open its address. The stand-in learns that something can come, and not what. Operators and auditors see it, as they see every case. From the deadline on, or when the person gives it away, the stand-in is asked too.
+- A run that works for nobody, such as one of a schedule, asks everybody in `by`. So does one for somebody without this role. Otherwise nobody could answer.
+- When a check of the Runtime has found something, such as an address in a text that leaves, the stand-in decides and not the person who wrote it.
+- That the agent has looked into a guide before is no such finding: the person still decides alone, and their card says when the words rest on a page that nobody has approved.
+- It does not go together with `people: 2`.
 
 ## Time
 
@@ -68,6 +87,8 @@ How the page of the [Console](console.md#inbox) shows all this, and what it hide
 When two people answer at the same moment, the first answer counts, and the second person sees it.
 
 The record of the run keeps for each yes and each no the person, the time, the role, the rule that asked for the approval, and the text that the person saw, word for word, with the name and the SHA-256 of [each file](files.md#who-can-open-a-file) with which the run began. In that text, signs that nobody sees are written out, letters that only look like Latin ones are named, and a text that would look like no value, or that begins or ends with a space, stands in quotation marks. It is written at that moment, so of two people the first yes stands there too while the second person is still asked.
+
+A field that [names the person](package-format.md#the-person-in-an-action) for whom the run works stands there with their name and "from the list of people": neither the agent nor a text has written it.
 
 ## Questions
 
@@ -157,6 +178,15 @@ await new InboxClockwork(deps, { mail }).run(signal) // reminders, stand-ins, en
 - A decision, its event and its emails are one transaction. The signal to the run follows (`approval:<id>`, `question:<id>`). When the engine does not take it, the clockwork sends it again; the engine knows it by its id.
 - `fileMailer(folder)` writes each email as a file, for a developer's machine.
 - `listInbox` and `countInbox` of the store give what waits for a person. `namesOf(person)` gives the names under which a person can be asked.
+
+### A question of the Runtime itself
+
+Most questions come from a package, in the words of whoever wrote it. Some come from the Runtime: whether something [may go to a model](content-rules.md), what becomes of an [answer without a source](sources-of-answers.md), whether an agent may begin with its [plan](plans.md), what happened before a [restore](restore.md), and so on. Everybody reads those in their own language, in the Console and on a card.
+
+- **All words are in one place**, `packages/agent-spec/src/own-questions/words.ts`: for each kind the title, what the Runtime says (`said`), what others have said about it (`theirs`), and the words of the fields, in English and in German. Without the German words, the program does not compile.
+- **To ask one**, take `askedAbout(kind, values)` for the title and the text, and `wordsOfField(kind, field)` for the form. Values are titles that people know, never an id. `packages/agent-runtime/src/people/__tests__/own-questions.test.ts` fails when a question of the Runtime has words of its own.
+- **The English words are what is kept** and what the API answers. `ownQuestion(language, question)` knows a question again by its exact words and gives them in the other language. What is not word for word a question of the Runtime stays as it is, so a package that asks something similar keeps its own words.
+- **When you change an English sentence**, put the old one into `before`: questions asked until then stay readable in both languages.
 
 What this page says is also written down as a small model without a database, `src/people/__tests__/plain-inbox.ts`. `any-order.integration.ts` beside it does everything in random order, also two things at the same moment and while the mail server, the engine or the record does not answer, and compares each step with the model. Who changes a rule here changes both.
 

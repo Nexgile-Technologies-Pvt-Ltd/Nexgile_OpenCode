@@ -55,6 +55,26 @@ export interface SecondWeights {
 }
 
 const TINY = 1e-6
+const HALF_UP = LARGEST + 1.5
+
+/** A row of `x` as whole numbers in `large`. How much one of them is worth is the answer. */
+function toWhole(x: Float32Array, from: number, width: number, large: Int16Array): number {
+  let most = 0
+  for (let i = 0; i < width; i++) {
+    const size = Math.abs(x[from + i]!)
+    if (size > most) most = size
+  }
+  const step = most / LARGEST || 1
+  const times = 1 / step
+  // `Math.round`, in a way that takes a third of the time
+  for (let i = 0; i < width; i++) large[i] = ((x[from + i]! * times + HALF_UP) | 0) - (LARGEST + 1)
+  return step
+}
+/** The sums of a row are numbers again. */
+function toOthers(whole: Int32Array, step: number, scale: Float32Array, plus: Float32Array, y: Float32Array, to: number): void {
+  const rows = scale.length
+  for (let r = 0; r < rows; r++) y[to + r] = whole[r]! * scale[r]! * step + plus[r]!
+}
 
 function toEven(x: Float32Array, wide: number, { times, plus }: Even): void {
   for (let at = 0; at < x.length; at += wide) {
@@ -129,22 +149,11 @@ export class SecondModel {
     const words = x.length / width
     const out = tables.map(({ rows }) => new Float32Array(words * rows))
     for (let word = 0; word < words; word++) {
-      const from = word * width
-      let [least, most] = [0, 0]
-      for (let i = from; i < from + width; i++) {
-        const value = x[i]!
-        if (value > most) most = value
-        else if (value < least) least = value
-      }
-      const step = (most > -least ? most : -least) / LARGEST || 1
-      const times = 1 / step
-      for (let i = 0; i < width; i++) large[i] = Math.round(x[from + i]! * times)
+      const step = toWhole(x, word * width, width, large)
       for (let t = 0; t < tables.length; t++) {
         const { rows, scale, plus } = tables[t]!
-        const y = out[t]!
-        const to = word * rows
         kernel.multiply(this.at.large, this.tables.get(tables[t]!)!, width, rows, this.at.whole)
-        for (let r = 0; r < rows; r++) y[to + r] = whole[r]! * scale[r]! * step + plus[r]!
+        toOthers(whole, step, scale, plus, out[t]!, word * rows)
       }
     }
     return out

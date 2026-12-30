@@ -11,9 +11,18 @@
  * cannot give up one connection of a pool (closing its transaction waits for the ROLLBACK), only the pool. So the
  * whole pool is replaced: new transactions get a new one at once, and those that still run on a connection that
  * answers have `DRAIN_SECONDS` to end.
+ *
+ * A server whose place another one has taken comes back as its copy: it answers, and refuses every change. The name of
+ * the database leads to the new server a little later, but a connection that was made in between stays where it is, and
+ * so would the instance, until the connection is `maxLifetime` old. So a refused change replaces the pool too.
+ *
+ * It also keeps as few connections open as work at the same time. Bun hands out the connections of a pool in turn, so all of
+ * them stay open with a request every few seconds, and each one learns every query: PostgreSQL keeps the queries of a
+ * connection ready, with their plans, up to 270 MB for each connection of platform-api. So this pool is made of pools with one
+ * connection, and the first one that is free works. The ones that nobody needs end after `idleTimeout` and give their memory back.
  */
 import { SQL } from 'bun'
-import { DbUnavailableError } from './errors.ts'
+import { DbUnavailableError, takesNoChanges } from './errors.ts'
 
 /** How long a transaction on the old pool may still run. */
 export const DRAIN_SECONDS = 15
@@ -21,34 +30,84 @@ export const DRAIN_SECONDS = 15
 export const ANSWER_GRACE_MS = 5_000
 /** After a busy event loop the timer runs before the answer that is already there was read: it looks once more. */
 const SECOND_LOOK_MS = 100
+/** While the server takes no changes, new connections are made this often: until the name leads elsewhere, they lead to the same one. */
+export const COPY_LOOK_MS = 5_000
 
 export type PoolOptions = { max: number; idleTimeout: number; connectionTimeout: number; maxLifetime?: number }
 
+/** `silent`: no answer came. `no_changes`: the server refuses every change. */
+export type WhyReplaced = 'silent' | 'no_changes'
+
+/** One connection, and how many work with it: more than one only where more work than the pool has connections. */
+interface Lane {
+  sql: SQL
+  users: number
+}
+
 export class ReplaceablePool {
-  private current: SQL
+  private lanes: Lane[] = []
+  private isClosed = false
+  private since = performance.now()
+  /** Pools that lead to the same server. */
+  private beside: readonly ReplaceablePool[] = []
 
   constructor(
     private readonly url: string,
     private readonly options: PoolOptions,
-    private readonly onReplaced?: () => void,
-  ) {
-    this.current = new SQL(url, options)
+    private readonly onReplaced?: (why: WhyReplaced) => void,
+  ) {}
+
+  /** The first connection that is free, or the one with the least to do. `giveBack` it when the work has ended. */
+  take(): { sql: SQL; giveBack(): void } {
+    if (this.isClosed) throw new DbUnavailableError('connection', 'The connections to the database are closed')
+    let lane = this.lanes.find((one) => one.users === 0)
+    if (!lane && this.lanes.length < this.options.max) {
+      lane = { sql: new SQL(this.url, { ...this.options, max: 1 }), users: 0 }
+      this.lanes.push(lane)
+    }
+    const taken = lane ?? this.lanes.reduce((least, one) => (one.users < least.users ? one : least))
+    taken.users++
+    let isBack = false
+    return {
+      sql: taken.sql,
+      giveBack: () => {
+        if (!isBack) taken.users--
+        isBack = true
+      },
+    }
   }
 
-  get sql(): SQL {
-    return this.current
+  /** What one of them hears of its server is so for all of them: who only reads would never hear it. */
+  static together(...pools: ReplaceablePool[]): void {
+    for (const pool of pools) pool.beside = pools.filter((other) => other !== pool)
   }
 
-  /** A connection of `sql` went silent: the next transaction gets a new pool. Once for each pool. */
+  /** The connection of `sql` went silent: the next transactions get new ones, all of them. Once for all that went silent together. */
   replace(sql: SQL): void {
-    if (sql !== this.current) return
-    this.current = new SQL(this.url, this.options)
-    void sql.close({ timeout: DRAIN_SECONDS }).catch(() => {})
-    this.onReplaced?.()
+    if (this.has(sql)) this.renew('silent')
   }
 
-  close(timeout: number): Promise<void> {
-    return this.current.close({ timeout })
+  /** The server behind `sql` takes no changes: this pool and those beside it get new connections, but not again before `COPY_LOOK_MS`. */
+  leave(sql: SQL): void {
+    if (!this.has(sql)) return
+    for (const pool of [this, ...this.beside]) if (performance.now() - pool.since >= COPY_LOOK_MS) pool.renew('no_changes')
+  }
+
+  async close(timeout: number): Promise<void> {
+    this.isClosed = true
+    await Promise.all(this.lanes.map((one) => one.sql.close({ timeout })))
+  }
+
+  private has(sql: SQL): boolean {
+    return this.lanes.some((one) => one.sql === sql)
+  }
+
+  private renew(why: WhyReplaced): void {
+    const before = this.lanes
+    this.lanes = []
+    this.since = performance.now()
+    for (const one of before) void one.sql.close({ timeout: DRAIN_SECONDS }).catch(() => {})
+    this.onReplaced?.(why)
   }
 }
 
@@ -105,7 +164,7 @@ export class SilenceWatch {
 
 /** Runs `work` on the pool; when the database is silent for `limitMs` it fails with `DbUnavailableError` and the pool is replaced. */
 export async function orSilent<T>(pool: ReplaceablePool, limitMs: number, name: string, work: (sql: SQL, watch: SilenceWatch) => Promise<T>): Promise<T> {
-  const sql = pool.sql
+  const { sql, giveBack } = pool.take()
   let giveUp: (err: Error) => void
   const silent = new Promise<never>((_, reject) => { giveUp = reject })
   const watch = new SilenceWatch(limitMs, () => {
@@ -115,7 +174,19 @@ export async function orSilent<T>(pool: ReplaceablePool, limitMs: number, name: 
   try {
     // `Promise.race` listens to both, so the one that fails later is no unhandled rejection
     return await Promise.race([work(sql, watch), silent])
+  } catch (err) {
+    if (takesNoChanges(err)) pool.leave(sql)
+    throw err
   } finally {
     watch.stop()
+    giveBack()
   }
+}
+
+/** The question of a readiness check. A copy answers it as well, and then the pools leave it. */
+export async function askWhetherThere(pool: ReplaceablePool, limitMs: number, name: string): Promise<void> {
+  await orSilent(pool, limitMs, name, async (sql, watch) => {
+    const [row] = (await watch.ask(sql`select current_setting('transaction_read_only') = 'on' as refuses`)) as [{ refuses: boolean }]
+    if (row.refuses) pool.leave(sql)
+  })
 }

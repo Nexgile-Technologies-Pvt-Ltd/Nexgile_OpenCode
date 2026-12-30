@@ -1,15 +1,15 @@
 /**
- * The bulk bar (SPC-11 step 3): shown while rows are selected, it sets status, assignee, priority, phase, labels added
+ * The bulk bar (SPC-11 step 3): at the foot of the list while rows are selected, it sets status, assignee, priority, phase, labels added
  * or removed and due date on all of them at once (`PATCH …/work-items/bulk`, at most 200 items, all or none). Only the
  * fields the person chose are sent; Blocked needs a reason, as for one item.
  */
+import { ChosenBar, LetGoButton } from '../components/AtFoot'
 import { SPECS_SELECT as SELECT } from '../components/specs-styles'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { WORK_ITEM_PRIORITIES, type BulkUpdateWorkItemsBody, type WorkItemPriority, type WorkItemStatus } from '@nexgile/platform-client'
+import { WORK_ITEM_PRIORITIES, type BulkUpdateWorkItemsBody, type WorkItemPriority } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { parseLabels, PICKABLE_STATUSES, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
-import { BULK_MAX } from './model/selection'
+import { parseLabels, PRIORITY_KEYS } from '../items/model'
 import { isStatusId, statusChoices, type StatusChoice } from '../items/statuses'
 
 type BulkSet = BulkUpdateWorkItemsBody['set']
@@ -76,18 +76,19 @@ export function BulkBar({ count, busy, people, phases, statuses: given, onApply,
   const statuses = given ?? statusChoices(null, t, { canceled: false })
   const set = bulkSetOf(d, statuses)
   const blocked = (isStatusId(d.status) ? statuses.find((s) => s.value === d.status)?.category : d.status) === 'blocked'
-  const tooMany = count > BULK_MAX
   const field = (key: keyof BulkDraft) => ({ id: `${id}-${key}`, value: d[key] as string, onChange: (e: { target: { value: string } }) => setD({ ...d, [key]: e.target.value }) })
   const label = (key: keyof BulkDraft, words: string) => <label htmlFor={`${id}-${key}`} className="font-medium">{words}</label>
   return (
-    <section aria-label={t('specs.views.bulk.label')} className="flex flex-col gap-2 rounded-md border border-accent/40 bg-accent/5 p-3 text-label-sm" data-bulk-bar="">
-      <p className="font-medium" role="status" data-bulk-count={count}>{t('specs.views.bulk.selected', { count })}</p>
-      {tooMany && <p className="text-destructive" data-bulk-too-many="">{t('specs.views.bulk.tooMany', { max: BULK_MAX })}</p>}
+    <ChosenBar
+      label={t('specs.views.bulk.label')}
+      title={<p className="font-medium" role="status" data-bulk-count={count}>{t('specs.views.bulk.selected', { count })}</p>}
+      className="flex flex-col gap-2" data-bulk-bar=""
+    >
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(event) => {
           event.preventDefault()
-          if (!set || tooMany || busy) return
+          if (!set || busy) return
           void onApply(set).then((ok) => ok && setD(EMPTY_BULK))
         }}
       >
@@ -144,11 +145,11 @@ export function BulkBar({ count, busy, people, phases, statuses: given, onApply,
           {t('specs.views.bulk.clearDue')}
         </label>
         <div className="flex gap-2">
-          <PrimaryButton type="submit" disabled={!set || tooMany || busy} data-bulk-apply="">{busy ? t('specs.views.bulk.applying') : t('specs.views.bulk.apply', { count })}</PrimaryButton>
-          <SecondaryButton onClick={onClear} disabled={busy} data-bulk-clear="">{t('specs.views.bulk.clearSelection')}</SecondaryButton>
+          <PrimaryButton type="submit" disabled={!set || busy} data-bulk-apply="">{busy ? t('specs.views.bulk.applying') : t('specs.views.bulk.apply', { count })}</PrimaryButton>
+          <LetGoButton onClear={onClear} disabled={busy} backTo={'[data-work-item-views] [role$="grid"] [tabindex="0"]'} />
           {onAddToChat && <SecondaryButton onClick={onAddToChat} data-bulk-add-to-chat="">{t('specs.agent.chat.addToChat')}</SecondaryButton>}
         </div>
       </form>
-    </section>
+    </ChosenBar>
   )
 }

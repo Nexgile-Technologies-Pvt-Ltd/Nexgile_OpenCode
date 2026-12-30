@@ -10,7 +10,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { MadeUpRuntime } from '../../../platform-api/src/studio/runtimes/__tests__/made-up-runtime.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, signInAs, test } from '../support/fixtures.ts'
+import { expect, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
@@ -283,9 +283,7 @@ test('Back and Forward, a second tab, and a sign-in that ends while a form is fi
   await words(theirs, 'purpose').fill('Says where a parcel is.')
   await words(theirs, 'sees').fill('Numbers of parcels')
   await theirs.locator('[data-outside-does="looks"]').check()
-  await theirs.context().clearCookies()
-  await theirs.locator('[data-outside-form] button[type="submit"]').click()
-  await expect(theirs).toHaveURL(/\/sign-in/)
+  await signInEnds(theirs, theirs.locator('[data-outside-form] button[type="submit"]'))
   await signInAs(theirs, org.owner.email, form, { fresh: true })
   await theirs.goto(form)
   await expect(field(theirs, 'name')).toHaveValue('Freight agent')

@@ -100,7 +100,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
 
   /** A question over the facts of the base. They explain: nobody has approved what several of them say together. */
   const askFacts = async (call: Parameters<ToolConnector['read']>[0], ends: number, signal: AbortSignal): Promise<ToolOutcome> => {
-    const { question, limit } = factsAsked(call.operation, call.input)
+    const { question, limit } = factsAsked(call)
     if (searchWords(question).length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is asked.')
     if (call.onlyPages !== undefined) throw new CallFailure('refused', 'only_explains', 'The facts of a knowledge base explain, and nothing is decided by them.')
     const facts = factsOf(call.areaId)
@@ -149,7 +149,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
       const ends = performance.now() + call.timeoutMs - TO_SAY_IT_MS
       const isForDecision = call.onlyPages !== undefined
       return answered(async (): Promise<ToolOutcome> => {
-        const question = questionOf(searched, call.input)
+        const question = questionOf(searched, call)
         if (searchWords(question).length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is searched.')
         const at = clock.now().toISOString()
         const here = await open(call)

@@ -17,7 +17,7 @@ import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import type { StudioMapKey, StudioProject } from '@nexgile/platform-client'
 import { studioProjectPath } from '../../src/studio/paths.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, signedInRequestContext, signInAs, test, type TestOrg } from '../support/fixtures.ts'
+import { expect, signedInRequestContext, signInAs, signInEnds, test, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
@@ -417,9 +417,7 @@ test('the sign-in ends while a form is filled: what was typed is there after sig
     await openChange(theirs).click()
     const means = changeColumn(theirs, 'region').locator('[data-column-means]')
     await means.fill('Typed before the sign-in ended')
-    await theirs.context().clearCookies()
-    await saveChange(theirs).click()
-    await theirs.waitForURL(/sign-in/)
+    await signInEnds(theirs, saveChange(theirs))
     await signInAs(theirs, 'admin@acme.test', path, { fresh: true })
     await expect(means).toHaveValue('Typed before the sign-in ended')
     await saveChange(theirs).click()

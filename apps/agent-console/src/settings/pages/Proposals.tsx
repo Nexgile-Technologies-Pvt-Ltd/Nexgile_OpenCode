@@ -4,7 +4,7 @@ import { useConsole, useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import type { Times } from '../../runs/times.ts'
-import { personName, type Proposal, type Setting, settingName } from '../words.ts'
+import { nameInQuotes, personName, type Proposal, type Setting, settingName } from '../words.ts'
 import { Differences } from './Differences.tsx'
 import { useKnown } from './known.tsx'
 import { Refused } from './Refused.tsx'
@@ -75,7 +75,7 @@ function One({ proposal, area, me, settingsNow, times, mayChange, at, refresh }:
             <ReasonDialog
               label={t('changes.agree')}
               look="main"
-              title={t('changes.agree.title', { name: settingName(texts, name) })}
+              title={t('changes.agree.title', { name: nameInQuotes(texts, name) })}
               confirm={t('changes.agree.now')}
               reasonLabel={null}
               send={() => send(client('settings.approve', { params, body: { digest, ...known.knows() } }))}
@@ -89,7 +89,7 @@ function One({ proposal, area, me, settingsNow, times, mayChange, at, refresh }:
           )}
           <ReasonDialog
             label={t(isMine ? 'changes.withdraw' : 'changes.refuse')}
-            title={t(isMine ? 'changes.withdraw.title' : 'changes.refuse.title', { name: settingName(texts, name) })}
+            title={t(isMine ? 'changes.withdraw.title' : 'changes.refuse.title', { name: nameInQuotes(texts, name) })}
             confirm={t(isMine ? 'changes.withdraw.now' : 'changes.refuse.now')}
             confirmLook="main"
             reasonLabel={t('changes.reason')}

@@ -13,7 +13,7 @@ import { focusMenuButton, menuRow } from '../components/SpecMenu'
 import { ShellLink } from '../components/parts'
 import { shownText } from '../editor/shown-text'
 import { COMMENT_BUTTON } from './buttons'
-import { insteadChange, mainChange, type OfferedChange, type OfferPick } from './offers'
+import { insteadChange, mainChange, type OfferedChange } from './offers'
 import type { Offers, ShownAt } from './useOffers'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -46,7 +46,7 @@ export const hasOfferActions = ({ finding, offers, isGone }: Pick<OfferActionsPr
   offers.maySuggest && !isGone && (finding.suggestion ? finding.suggestion.status === 'pending' : mainChange(finding) !== null)
 
 export function OfferActions(props: OfferActionsProps) {
-  const { finding, offers } = props
+  const { finding } = props
   if (!hasOfferActions(props)) return null
   return finding.suggestion ? <WaitingActions {...props} /> : <TakeButton key={mainChange(finding)!.side} {...props} change={mainChange(finding)!} />
 }

@@ -21,6 +21,7 @@ import { ListCount, ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import { AUDIT_OUTCOMES, type AuditEventSummary, type Member } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../specs/components/parts'
@@ -69,7 +70,7 @@ export default function AuditPage() {
   const org = useCurrentOrg()
   const locale = i18n.language || 'en'
   const id = useId()
-  const [draft, setDraft] = useState<AuditFilterValues>(() => defaultAuditFilters(new Date()))
+  const [draft, setDraft] = useState<AuditFilterValues>(() => defaultAuditFilters(new Date(serverNow())))
   const [applied, setApplied] = useState<AuditFilterValues>(draft)
   const [filterProblem, setFilterProblem] = useState<string | null>(null)
   const [members, setMembers] = useState<Member[]>([])
@@ -122,7 +123,7 @@ export default function AuditPage() {
   }
 
   function reset() {
-    const fresh = defaultAuditFilters(new Date())
+    const fresh = defaultAuditFilters(new Date(serverNow()))
     setDraft(fresh)
     setFilterProblem(null)
     setApplied(fresh)

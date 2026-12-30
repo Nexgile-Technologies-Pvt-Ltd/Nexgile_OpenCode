@@ -1,5 +1,7 @@
 /** What a file becomes before anybody chooses from it: its text in the order of reading, with what says where each piece stands. */
-import { written, writtenLength } from './struck.ts'
+import { fences } from './fences.ts'
+import { written } from './struck.ts'
+import { isHeadOfTable } from './table-parts.ts'
 
 export interface Block {
   /** What is struck out in it stands between two signs (`struck.ts`). */
@@ -100,8 +102,20 @@ export function pagesOf(numbers: readonly number[]): string {
 /** More text than this is not kept: about 2,000 pages. */
 export const MOST_CHARACTERS = 6_000_000
 
-/** What stands again at the beginning of each part of a table. */
-const MOST_HEAD = 400
+const tidy = (text: string): string => text.replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').trim()
+
+/** Code keeps the spaces of its lines: without them a YAML file or a Python program says something else. Those of the whole block, as in a list, go. */
+function withCode(text: string): string {
+  const kindOf = fences()
+  let before = 0
+  return text.split('\n').flatMap((line) => {
+    const kind = kindOf(line)
+    if (kind === 'fence') before = line.length - line.trimStart().length
+    if (kind !== 'code') return tidy(line) === '' ? [] : [tidy(line)]
+    const own = line.length - line.trimStart().length
+    return [line.slice(Math.min(before, own)).trimEnd()]
+  }).join('\n')
+}
 
 /** Collects the text, and stops when it is enough. */
 export class Blocks {
@@ -111,8 +125,9 @@ export class Blocks {
   private characters = 0
   isFull = false
 
-  add(block: Block): void {
-    const text = block.text.replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').trim()
+  /** `hasCode`: a block of code of a Markdown text is in it. */
+  add(block: Block, hasCode = false): void {
+    const text = hasCode ? withCode(block.text) : tidy(block.text)
     if (this.isFull || written(text) === '') return
     const free = MOST_CHARACTERS - this.characters
     this.characters += text.length
@@ -125,9 +140,9 @@ export class Blocks {
     return this.tables.push('') - 1
   }
 
-  /** The first rows of a table, unless they are as long as a text. */
+  /** The first rows of a table, unless they are texts and no names. */
   setHead(table: number, head: string): void {
-    if (writtenLength(head) <= MOST_HEAD) this.tables[table] = head
+    if (isHeadOfTable(head)) this.tables[table] = head
   }
 
   /** `notes`: what else is to be said about it. */

@@ -16,6 +16,11 @@
   white-space: pre-wrap;
 }
 
+/* The text is on its way: only its empty line is there, and what stands for the text begins at it (SpecDocumentEditor.tsx) */
+.spec-editor-waits .spec-editor-content { min-height: 0 !important; padding-bottom: 0 !important; }
+/* The text is drawn a moment before the page knows that it is there. What stood for it would stand below its end until then */
+.spec-editor-waits > :has(.spec-editor-content > :not(.spec-under-title, p), .spec-editor-content > p + p) ~ :is([data-editor-loading], [data-editor-not-here]) { display: none; }
+
 .spec-editor .spec-editor-content:focus-visible {
   box-shadow: 0 0 0 2px var(--accent-solid);
 }
@@ -223,6 +228,8 @@
   color: color-mix(in srgb, var(--foreground) 75%, transparent);
 }
 .spec-editor .spec-suggest-part[data-suggest-part="both"] { text-decoration-line: underline line-through; }
+/* A line suggested below a list item: the number or bullet that it gets once it is accepted. */
+.spec-editor .spec-suggest-item::before { content: attr(data-new-item) " "; font-variant-numeric: tabular-nums; }
 .spec-editor .spec-suggest-block { position: relative; }
 .spec-editor .spec-suggest-block::before {
   content: "";
@@ -265,7 +272,7 @@
 /*
  * Checks (SPC-08): the text of each finding is underlined in its severity's colour and style (an error wavy, a
  * warning dashed, an info dotted), so the severity never rests on colour alone; the words are the underline's title
- * and are shown under the editor while the caret is in it (`checks/ChecksPanel.tsx`, `CheckAtCaret`).
+ * and are shown under the editor while the caret is in it (`checks/ChecksPanel.tsx`, `CheckAtCaret`), and right below it when it is pressed.
  */
 .spec-editor .spec-check {
   text-decoration-line: underline;
@@ -278,6 +285,25 @@
 .spec-editor .spec-check-info { text-decoration-style: dotted; text-decoration-color: var(--accent-solid); }
 /* a finding on part of a text another finding underlines (a placeholder in a line that is not EARS): its line below */
 .spec-editor .spec-check .spec-check { text-underline-offset: 0.55em; }
+/* what the pressed words are underlined for (`checks/CheckCard.tsx`); it takes no press, and what is under it can be pressed */
+.spec-editor .spec-check-card {
+  position: absolute;
+  z-index: 15;
+  width: max-content;
+  max-width: min(26rem, 100%);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--background);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+  padding: 0.5rem 0.75rem;
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.spec-editor .spec-check-card p { margin: 0; }
+.spec-editor .spec-check-card p + p { margin-top: 0.25rem; }
 .spec-check-badge {
   display: inline-block;
   border-radius: 0.25rem;

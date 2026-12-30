@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { DifferenceChecks, DriftCheck, DriftSettings } from '@nexgile/platform-client'
 import { AfterMergesView } from '../AfterMerges'
-import { DriftSettingsView, type DriftSettingsViewProps } from '../DriftSettings'
+import { checksWith, DriftSettingsView, type DriftSettingsViewProps } from '../DriftSettings'
 import { countsWords, driftFilterOf, linkedCheckOf, pullRequestLabel, reasonWords, safeGitHubUrl, shortSha, stateTone, stateWords } from '../model'
 import { daysOf, NobodyAnswers } from '../NobodyAnswers'
 import { driftSuggestionsPath } from '../../paths'
@@ -85,7 +85,7 @@ describe('when nobody answers (DFT-5)', () => {
 })
 
 describe('the words of a check', () => {
-  test('every reason the server writes has its sentence; an unknown code reads "could not run (<code>)"', () => {
+  test('every reason the server writes has its sentence; an unknown code is named as what support asks for', () => {
     const words = (reason: string) => {
       const w = reasonWords(reason)!
       return en(w.key, w.values)
@@ -102,8 +102,11 @@ describe('the words of a check', () => {
     expect(words('could_not_run:checkout_failed')).toContain('the code that is to be merged')
     expect(words('could_not_run:no_verdict')).toContain('the agent answered without a result')
     expect(words('could_not_run:target_gone')).toContain('the pull request was closed')
-    expect(words('could_not_run:something_new')).toBe('The drift check could not run (something_new).')
-    expect(words('something_new')).toBe('The drift check could not run (something_new).')
+    expect(words('could_not_run:something_new')).toBe('The drift check could not run. The code of the error, for support: something_new.')
+    expect(words('something_new')).toBe('The drift check could not run. The code of the error, for support: something_new.')
+    // QAL-1: refused before an agent began
+    expect(words('could_not_run:agent_not_ready')).toBe('The agent has no AI connection to work with. An Owner or Admin can set one up under Settings, AI.')
+    for (const code of ['forbidden', 'rate_limited', 'unavailable']) expect(words(`could_not_run:${code}`)).not.toContain(code)
     expect(reasonWords(null)).toBeNull()
     for (const reason of ['hourly_limit', 'turned_off', 'responsible_missing', 'github_access_lost', 'github_unavailable', 'feature_disabled', 'cost_limit', 'jobs_limit', 'could_not_run:x', 'urgent_fix', 'urgent_blocked']) {
       expect(words(reason)).not.toBe(reasonWords(reason)!.key)
@@ -412,5 +415,21 @@ describe('the AI provider refuses', () => {
     expect(html.indexOf('data-connection-trouble')).toBeGreaterThan(html.indexOf(`data-drift-check="${first.id}"`))
     expect(html.indexOf('data-connection-trouble')).toBeLessThan(html.indexOf(`data-drift-check="${second.id}"`))
     expect(refusals(await shown([failed('could_not_run:timeout'), check()]))).toBe(0)
+  })
+})
+
+describe('the checks read again', () => {
+  const many = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => check({ id: `c${from + i}` }))
+  const ids = (shown: { checks: readonly DriftCheck[] }) => shown.checks.map((one) => one.id).join()
+  test('older ones that somebody asked for with "Show more" stay below the newest page', () => {
+    const page = { items: many(0, 3), nextCursor: 'first' }
+    expect(checksWith(null, page)).toEqual({ checks: page.items, nextCursor: 'first' })
+    const shown = { checks: many(1, 6), nextCursor: 'second' }
+    const next = checksWith(shown, page)
+    expect(ids(next)).toBe('c0,c1,c2,c3,c4,c5')
+    expect(next.nextCursor).toBe('second')
+    // nothing older was shown, and a page that nothing shown is on any more
+    expect(checksWith({ checks: many(1, 3), nextCursor: 'x' }, page).nextCursor).toBe('first')
+    expect(ids(checksWith({ checks: many(7, 9), nextCursor: 'x' }, page))).toBe('c0,c1,c2')
   })
 })

@@ -15,6 +15,7 @@ import { addPerson, call, type TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
 import { killAll, type OwnProcess, startProcess } from './own-process.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
+import { until } from './test-runs.ts'
 
 setDefaultTimeout(240_000)
 
@@ -268,7 +269,9 @@ test('Stop for the run while a form leaves, for good: the run ends, nothing is s
   const over = await toTheEnd(runId)
   expect(over.state).toBe('canceled')
   expect([office.begun, of('ended')]).toEqual([['ended'], both('ended')])
-  // somebody looked what became of it, and the ledger says that it is there
+  // somebody looked what became of it, and a moment later the ledger says that it is there
   expect(office.asked.at(-1)).toBe('found ended')
-  expect((await t.owner`select state, sends from action_attempts where run_id = ${runId}`).map(({ state, sends }: any) => [state, sends])).toEqual([['done', 1]])
+  const attempts = async () => (await t.owner`select state, sends from action_attempts where run_id = ${runId}`).map(({ state, sends }: any) => [state, sends])
+  await until('the ledger says what became of it', async () => (await attempts())[0]?.[0] !== 'sent')
+  expect(await attempts()).toEqual([['done', 1]])
 })

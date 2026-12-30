@@ -9,7 +9,7 @@ import { matchSpecsRoute, newChangePath } from '../../paths'
 import { asksForRequest } from '../WriteRequestLink'
 import { suggestionErrorKey } from '../../suggestions/errors'
 import {
-  aboutOf, anchorName, changedValues, changeProblem, sendProblem, costWords, countOf, documentTitle, EMPTY_FORM, faultsOf, fieldOfNeed, firstOf, followed, formOf, needsChangeRequest, numberOf, shownState, stateFilterOf, stateFilterSearch, valuesOf, withPlace,
+  aboutOf, anchorName, changedValues, changeProblem, sendProblem, costWords, countOf, documentTitle, EMPTY_FORM, faultsOf, fieldOfNeed, firstOf, followed, formOf, needsChangeRequest, numberOf, shownState, requestFiltersOf, requestFiltersSearch, valuesOf, withPlace,
   withSuggestions, type FormPlace, type RequestForm,
 } from '../model'
 import { CHECKOUT, FULL, id, request, sent } from './fixtures'
@@ -135,8 +135,10 @@ describe('words', () => {
     expect(costWords({ amount: 3000, currency: 'JPY' }, 'en')).toBe('¥3,000')
   })
   test('the filter in the address', () => {
-    expect([stateFilterOf('?state=in_review'), stateFilterOf('?state=x'), stateFilterOf('')]).toEqual(['in_review', 'all', 'all'])
-    expect([stateFilterSearch('done'), stateFilterSearch('all')]).toEqual(['?state=done', ''])
+    expect([requestFiltersOf('?state=in_review'), requestFiltersOf('?state=x'), requestFiltersOf('')].map((f) => f.state)).toEqual(['in_review', 'all', 'all'])
+    expect([requestFiltersSearch({ state: 'done', q: '' }), requestFiltersSearch({ state: 'all', q: '' })]).toEqual(['?state=done', ''])
+    for (const filters of [{ state: 'all', q: 'late "refunds" & 50 %' }, { state: 'decided', q: 'CR-12' }] as const) expect(requestFiltersOf(requestFiltersSearch(filters))).toEqual(filters)
+    expect([requestFiltersOf('?q=%20%20').q, requestFiltersOf(`?q=${'x'.repeat(500)}`).q.length]).toEqual(['', 200])
     expect([countOf({ draft: 1, in_review: 2, decided: 3, done: 4 }, 'all'), countOf({ draft: 1, in_review: 2, decided: 3, done: 4 }, 'decided')]).toEqual([10, 3])
   })
 })

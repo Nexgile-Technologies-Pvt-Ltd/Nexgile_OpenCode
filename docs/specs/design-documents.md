@@ -32,7 +32,7 @@ scope: service
 ```
 
 A category's document also has `category: "<its name>"` in its front matter, so an import puts it back in the
-category of that name (as an Overview when the project has none of that name). The design of a feature has `feature: <its name>` in the
+category of that name, which it makes when the project has none (at 50 categories it becomes an Overview). The design of a feature has `feature: <its name>` in the
 same way: an import makes it the design of the feature of that name, when that feature has none yet, and else an Overview.
 
 `inclusion: manual` keeps the exported file out of every chat: a chat reads it when it names it with `#name`, or by
@@ -367,8 +367,9 @@ Once a document has been exported, its export path, repository and name are fixe
 a later import finds the document by it (`export_path_locked`, `name_locked`). Its title, scope and text can change.
 
 An export to a repository writes the system design documents of that repository and those of none, each to its export
-path only. An import of a file in the steering folder whose front matter says `kind: system-design` makes a system
-design document of it (see [repository](repository.md#import)).
+path only. An import reads each document of the project at its export path. A file that is new here and whose front matter says
+`kind: system-design` becomes a system design document, when it is in the steering folder, in a folder below it or in one
+that the person names (see [repository](repository.md#import)).
 
 ## Links
 
@@ -668,6 +669,8 @@ several parts use, the designs of the features, the decisions, and what must not
   same order, with their lines, what is known of the code, and their arrows. In a window of less than 768 pixels, and with
   text of twice the size, the list comes first. **Text** is the documents behind it: of the whole system the lists below, of an open part
   its own document.
+- **Two of one name** are told apart by the short name of their document: "Checkout service" and "Checkout service (…-2)", on the
+  map, in the list, at the left and where an arrow is drawn. The form that changes a box has its name as it is written.
 - **At most 12 boxes** on a level. Of more, those with the fewest arrows are joined, each kind into one box with a number ("9 more
   services"), and a press shows them. A box that differs from the code, or that somebody works on, is joined last; a group says how many
   in it differ.

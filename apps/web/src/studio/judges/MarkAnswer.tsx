@@ -14,6 +14,7 @@ import type { StudioClient } from '../home-store'
 import { SUMMARY } from '../layout'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
+import { untilGone } from '../studio-errors'
 import { useKept } from '../tests/use-kept'
 import { FIELD, Labelled, Refused } from './parts'
 import { judgesProblem, kindOfScale, resultWords } from './words'
@@ -68,7 +69,7 @@ export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextO
     else onMarked()
   })
   const remove = () => run('delete', async () => {
-    await client.call('studio.judges.deleteAnswer', { params: { orgId, judgeId: judge.id, answerId: answer.id } })
+    await untilGone(client.call('studio.judges.deleteAnswer', { params: { orgId, judgeId: judge.id, answerId: answer.id } }))
     onClose(true)
   })
   const isWaiting = nextOf.length > 0

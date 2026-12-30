@@ -9,7 +9,7 @@
  *   does not bring a stopped run back.
  * - A run that ended because the AI did not answer: an owner connects a provider there or reads what the provider said, an editor reads who can.
  * - A run that waits to ask its AI model again: **Try now**, what is said until the run answers, a workspace that does not answer, and who has no button.
- * - A story of five items, the runs before, a run from before there were steps, and the screens of before.
+ * - A story of five items, the runs before, a run from before there were steps.
  * - 1440 to 320 pixels, the zoom of 200 %, a finger, the keyboard alone, less motion.
  */
 import type { Locator, Page } from '@playwright/test'
@@ -18,7 +18,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { ago, ALL_DONE, answerCloudRuns, AT_TESTS, BUILT, checkedStep, cloudRunAnswer, leftOver, PLANNED, PULL_REQUEST, readyRun, runStep, triedLine, triedOut, withCheck, withTry, type RunPlace } from './support/cloud-run-answers.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const KEY = 'SHOP'
 const box = (page: Page) => page.locator('section.run-box')
@@ -32,7 +32,6 @@ async function anItem(browser: Parameters<SpecsTeamBuilder>[0], specsTeam: Specs
   const project = await createProject(team, { name: 'Shop', key: KEY })
   const client = clientOf(team)
   const made = await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Take a voucher code at the checkout', description: { purpose: 'People pay less with a voucher.' } } })
-  await setNewScreens(team, true)
   await page.setViewportSize({ width: 1280, height: 900 })
   const item = specsPaths.item(team.orgSlug, KEY, made.key)
   return { team, at: { orgSlug: team.orgSlug, projectId: project.id, itemKey: made.key, userId: team.owner.userId }, item, pageOf: (run) => `${item}/runs/${run.id}` }
@@ -48,7 +47,7 @@ test('what a run says, in the item and on its page, whatever became of it', asyn
   const answers = await answerCloudRuns(page, [])
   const stopped = { state: 'stopped' as const, reason: null }
 
-  const cases: Array<{ what: string; run: CloudRun; title: string; chip: string; inBox: string[]; onPage: string[]; never?: string[]; at?: 'tests' | 'build' }> = [
+  const cases: Array<{ what: string; run: CloudRun; title: string; chip: string; inBox: string[]; onPage: string[]; never?: string[]; at?: 'tests' | 'build'; still?: true }> = [
     {
       what: 'at its tests', run: cloudRunAnswer(at), title: 'Cowork builds this', chip: 'Running', at: 'tests',
       inBox: ['18 minutes, $1.40 of $5', 'Now: 14 of 22 tests pass', 'Watch', 'Stop'],
@@ -111,6 +110,12 @@ test('what a run says, in the item and on its page, whatever became of it', asyn
       inBox: ['Watch', 'Stop'], onPage: ['Plan', 'Builder'], never: ['nder a minute'],
     },
     {
+      // QAL-1: it said "Cowork builds this" with a turning wheel until the bill was paid
+      what: 'its AI model does not answer: it waits, and nothing turns', title: en('specs.cloudRun.box.aiWaits'), chip: en('specs.cloudRun.status.aiWaits'), at: 'build', still: true,
+      run: cloudRunAnswer(at, { errorCode: 'ai_failed', errorMessage: 'Payment Required: add credit to go on.', steps: [PLANNED, runStep('build', 'running', { seconds: 30, activeSince: ago(1) }), runStep('tests', 'waits'), runStep('pull_request', 'waits')] }),
+      inBox: ['Why it waits: Payment Required: add credit to go on.', 'Stop'], onPage: ['Why it waits: Payment Required: add credit to go on.'], never: ['Now:', 'Cowork builds this'],
+    },
+    {
       what: 'a second agent checks it for the second time', title: 'Cowork builds this', chip: 'Running',
       run: cloudRunAnswer(at, { steps: withCheck([PLANNED, BUILT, runStep('tests', 'waits'), runStep('pull_request', 'waits')], checkedStep({ state: 'running', endedAt: null, activeSince: ago(1), numbers: { rounds: 1, findings: 1, left: 1 }, summary: null })) }),
       inBox: ['Now: a second agent checks the work'], onPage: ['Now: a second agent checks the work', 'Second agent'], never: ['Left for you'],
@@ -140,7 +145,9 @@ test('what a run says, in the item and on its page, whatever became of it', asyn
   ]
   await openShown(page, team, item, page.locator('[data-item-title]'))
   await expect(box(page)).toHaveCount(0)
-  for (const { what, run, title, chip, inBox, onPage, never = [], at: step } of cases) {
+  /** Whether something of this part turns or breathes without an end. */
+  const moves = (part: Locator) => part.evaluate((element) => element.getAnimations({ subtree: true }).some((one) => one.playState === 'running' && one.effect?.getTiming().iterations === Infinity))
+  for (const { what, run, title, chip, inBox, onPage, never = [], at: step, still } of cases) {
     await test.step(what, async () => {
       answers.runs = [run]
       await openShown(page, team, item, box(page))
@@ -150,8 +157,10 @@ test('what a run says, in the item and on its page, whatever became of it', asyn
       const isActive = ['queued', 'starting', 'running', 'needs_you'].includes(run.status)
       await expect(box(page).locator('[data-run-stop]')).toHaveCount(isActive ? 1 : 0)
       if (step) await expect(bar(page, step)).toHaveAttribute('aria-current', 'step')
+      if (step) await expect.poll(() => moves(box(page)), { message: `${what}, in the item` }).toBe(!still)
       await openShown(page, team, pageOf(run), did(page))
       await expect(page.locator('[data-run-stage]')).toHaveText(chip)
+      if (step) await expect.poll(() => moves(page.locator('.run-page')), { message: `${what}, on its page` }).toBe(!still)
       await expect(page.locator('[data-run-stop]')).toHaveCount(isActive ? 1 : 0)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Take a voucher code at the checkout')
       for (const words of onPage) await expect(page.locator('.run-page'), `${what}, on its page`).toContainText(words)
@@ -397,7 +406,7 @@ test('answers that take seconds, that refuse and that never come', async ({ page
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.shell.notFound.title'))
 })
 
-test('a story of five items, the runs before, a run without steps, and the screens of before', async ({ page, browser, specsTeam }) => {
+test('a story of five items, the runs before, a run without steps', async ({ page, browser, specsTeam }) => {
   test.setTimeout(180_000)
   const { team, at, item, pageOf } = await anItem(browser, specsTeam, page)
   const client = clientOf(team)
@@ -451,14 +460,6 @@ test('a story of five items, the runs before, a run without steps, and the scree
   answers.runs = [old]
   await openShown(page, team, item, page.locator('[data-cloud-run]'))
   await expect(box(page)).toHaveCount(0)
-
-  // The screens of before show a run with steps as every other, and the address of its page is the item
-  answers.runs = [cloudRunAnswer(at)]
-  await setNewScreens(team, false)
-  await openShown(page, team, item, page.locator('[data-cloud-run]'))
-  await expect(box(page)).toHaveCount(0)
-  await openShown(page, team, pageOf(story), page.locator('[data-cloud-run]'))
-  await expect(page.locator('.run-page')).toHaveCount(0)
 })
 
 test('every width, the zoom of 200 %, a finger, the keyboard alone and less motion', async ({ page, browser, specsTeam }, testInfo) => {
@@ -500,6 +501,7 @@ test('every width, the zoom of 200 %, a finger, the keyboard alone and less moti
   await box(page).locator('[data-run-watch]').focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await expect(page.locator('[data-run-ask-change]')).toBeVisible() // the heading is there before what the run did
   await page.keyboard.press('Tab') // the link that leaps over the menus
   await page.keyboard.press('Enter')
   const names: string[] = []

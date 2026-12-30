@@ -3,6 +3,7 @@ import { useId, useState } from 'react'
 import type { Client } from '../../api/client.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { KnownPart } from '../../ui/Page.tsx'
@@ -163,7 +164,7 @@ export function SameNames({ area, base }: OfBase) {
       <KnownPart known={known} isSecond>
         {data && view && (
           <>
-            {data.pairs.length === 0 && <p className="text-label text-secondary">{t('bases.facts.names.none')}</p>}
+            {data.pairs.length === 0 && <p className="text-label text-secondary">{nothingOn(t, after, t('bases.facts.names.none'))}</p>}
             {act.trouble && <div className="mb-3">{act.trouble}</div>}
             <ul className="divide-y divide-subtle rounded-lg border bg-paper empty:hidden">
               {data.pairs.map((pair) => (

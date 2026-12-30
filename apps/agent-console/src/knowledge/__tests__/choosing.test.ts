@@ -68,6 +68,11 @@ describe('a folder', () => {
     expect(names(found).at(-1)).toBe('Rules/2026/rule-249.md')
   })
 
+  test('a file that lies on no disk comes too, and the folder beside it is opened', async () => {
+    const found = await fromDrop([{ ...item({ name: 'Picture.png', isLost: true }), getAsFile: () => file('Picture.png') }, { ...item({ name: 'Rules', inside: [{ name: 'a.pdf' }] }), getAsFile: () => file('Rules') }])
+    expect([names(found), found.lost]).toEqual([['Picture.png', 'Rules/a.pdf'], 0])
+  })
+
   test('a browser that opens no folders still gives the files', async () => {
     expect(names(await fromDrop([{ kind: 'file', getAsFile: () => file('One.pdf') } as unknown as DataTransferItem]))).toEqual(['One.pdf'])
   })

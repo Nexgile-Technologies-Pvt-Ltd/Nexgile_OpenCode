@@ -183,6 +183,8 @@ test('what is typed stays when the rest of the texts of the app arrive', async (
   await openStatuses(page, team, 'KEP')
   await nameField(page, 'in_review', 0).fill('QA')
   await expect(save(page)).toBeEnabled()
+  // on a busy computer the shell takes longer than two seconds, which counts as a slow line, and then only the pointer on the link asks
+  await page.locator('[data-product-nav]').getByRole('link', { name: en('web.shell.products.agents') }).hover()
   // The development server has all texts from the start, so there is nothing to wait for
   if ((await page.locator('script[src*="/@vite/client"]').count()) === 0) {
     await expect.poll(() => asked, { timeout: 30_000 }).toBe(1)
@@ -247,18 +249,54 @@ test('corner cases: emoji and other scripts, a repeated name, a double click, tw
   await expect(page.getByText(en('specs.workItems.statuses.saved'))).toBeVisible()
   expect((await statusesOf(team, project.id)).items.some((s) => s.name === 'Ready to start')).toBe(true)
 
-  // Two tabs: the second saves first; the first's save says so and shows the list as it is now
+  // Two tabs: what the second saves comes into the first by itself, beside what is not saved there
+  await nameField(page, 'blocked', 0).fill('Stuck')
+  await nameField(page, 'in_progress', 0).fill('At work')
+  await page.locator('[data-status-add="canceled"]').click()
+  await nameField(page, 'canceled', 1).fill('Not now')
   const second = await page.context().newPage()
   await openStatuses(second, team, 'SCR')
   await nameField(second, 'done', 0).fill('Shipped')
-  await second.locator('[data-statuses-save]').click()
+  await nameField(second, 'in_progress', 0).fill('Being built')
+  await save(second).click()
   await expect(second.getByText(en('specs.workItems.statuses.saved'))).toBeVisible()
-  await nameField(page, 'blocked', 0).fill('Stuck')
-  await save(page).click()
-  await expect(page.getByText(en('specs.workItems.statuses.changedMeanwhile'))).toBeVisible()
   await expect(nameField(page, 'done', 0)).toHaveValue('Shipped')
-  await expect(nameField(page, 'blocked', 0)).toHaveValue(en('specs.workItems.status.blocked'))
+  await expect(nameField(page, 'blocked', 0)).toHaveValue('Stuck')
+  await expect(nameField(page, 'canceled', 1)).toHaveValue('Not now')
+  // the name that both changed is this person's, who reads what the other one wrote
+  await expect(nameField(page, 'in_progress', 0)).toHaveValue('At work')
+  await expect(page.locator('[data-saved-meanwhile]')).toContainText('Being built')
+
+  // The second saves again, and the first cannot read that: its save says so. Both changes are in its list, and the next press saves them
+  const lists = `**/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/work-item-statuses`
+  await page.route(lists, (route) => (route.request().method() === 'GET' ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'down' } }) }) : route.fallback()))
+  const unread = page.waitForResponse((answer) => answer.url().endsWith('/work-item-statuses') && answer.status() === 503)
+  await nameField(second, 'done', 0).fill('Delivered')
+  await save(second).click()
+  await unread
   await second.close()
+  await expect(nameField(page, 'done', 0)).toHaveValue('Shipped')
+  await page.unroute(lists)
+  await save(page).click()
+  await expect(page.getByText(en('web.settings.changedMeanwhile'))).toBeVisible()
+  await expect(nameField(page, 'done', 0)).toHaveValue('Delivered')
+  await expect(nameField(page, 'blocked', 0)).toHaveValue('Stuck')
+  await expect(page.locator('[data-saved-meanwhile]')).toContainText('Being built')
+  expect((await statusesOf(team, project.id)).items.map((s) => s.name)).not.toContain('Stuck')
+  await save(page).click()
+  await expect(page.getByText(en('specs.workItems.statuses.saved'))).toBeVisible()
+  await expect(page.locator('[data-saved-meanwhile]')).toHaveCount(0)
+  expect((await statusesOf(team, project.id)).items.map((s) => s.name)).toEqual(expect.arrayContaining(['Delivered', 'Stuck', 'Not now', 'At work']))
+
+  // Leaving with a name that is not saved asks first; who stays has it still
+  await nameField(page, 'blocked', 0).fill('Waits')
+  await page.locator('[data-settings-tab="general"]').click()
+  const leave = page.getByRole('dialog', { name: en('specs.sheet.leave.title') })
+  await expect(leave).toContainText(en('specs.project.settings.leaving'))
+  await leave.getByRole('button', { name: en('specs.sheet.leave.stay') }).click()
+  await expect(nameField(page, 'blocked', 0)).toHaveValue('Waits')
+  await page.locator('[data-statuses-discard]').click()
+  await expect(nameField(page, 'blocked', 0)).toHaveValue('Stuck')
 
   // Add with the keyboard: Enter on "Add a status to In review" focuses the new name, typed over
   await page.locator('[data-status-add="in_review"]').focus()

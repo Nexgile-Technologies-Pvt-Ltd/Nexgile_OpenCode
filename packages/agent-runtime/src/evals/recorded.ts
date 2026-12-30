@@ -10,6 +10,7 @@ import { madeUpRows } from '@nexgile/agent-spec/own-tables'
 import { type Action, type AgentPackage, type DataSchema, durationMs, fitData, HELD_KINDS, type ObjectData, type PackageTest, type Read, type Recorded, sentData } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, ToolOutcome } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
+import { NO_ANSWER_THERE } from './no-answer.ts'
 import { asksTables } from './rows.ts'
 
 /** The kind of connection that stands in place of each of them: the simplest one, because no call is ever sent. */
@@ -69,9 +70,8 @@ interface Entry {
 type Kind = 'read' | 'action' | 'function'
 export type FunctionAnswer = { kind: 'done'; output: Json } | { kind: 'failed'; code: string; message: string }
 
-/** The words of an answer that is not there. An agent hears them, so they say nothing of a test. */
-const NOTHING_HERE = { code: 'not_recorded', message: 'No answer to this is there.' } as const
-const LONGEST_NOTE = 300
+const NOTHING_HERE = { code: 'not_recorded', message: NO_ANSWER_THERE } as const
+const LONGEST_NOTE = 200
 
 /** The answers of one test, while it runs. */
 export class RecordedSystems {

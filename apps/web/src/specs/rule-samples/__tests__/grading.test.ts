@@ -83,6 +83,55 @@ describe('grading', () => {
   })
 })
 
+describe('a rule that changes while it is read (QAL-1)', () => {
+  const later = rule({ now: 'code' })
+  test('the same rule comes as it is now, and nothing else takes its place', async () => {
+    const w = world()
+    const store = w.store()
+    // nothing is read before there is a rule
+    await store.again()
+    w.answers.push(nextOf(first), nextOf(later), nextOf(second), refused('internal'), nextOf(null, 'others'))
+    await store.next()
+    await store.again()
+    expect(store.getSnapshot()).toMatchObject({ status: 'ready', rule: later, problem: null })
+    // its 15 minutes were over and somebody else got it, a read that fails, and none left: what the person reads stays
+    for (let i = 0; i < 3; i++) await store.again()
+    expect(store.getSnapshot()).toMatchObject({ status: 'ready', rule: later, waits: null, problem: null })
+    expect(w.told).toEqual({ samples: 1, stale: 0 })
+    expect(w.asked.map(([id]) => id)).toEqual(Array(5).fill('next'))
+  })
+  test('an answer goes out while it is read again, and the next rule stays', async () => {
+    const w = world()
+    const store = w.store()
+    let come!: () => void
+    w.answers.push(nextOf(first), () => new Promise((done) => (come = () => done(nextOf(later)))), gradedOf(second))
+    await store.next()
+    const again = store.again()
+    await store.grade(first, { answer: 'right' })
+    expect(store.getSnapshot()).toMatchObject({ rule: second, last: { ruleId: first.id } })
+    come()
+    await again
+    expect(store.getSnapshot()).toMatchObject({ rule: second, status: 'ready' })
+  })
+  test('nothing is read while an answer is on its way, nor put under it', async () => {
+    const w = world()
+    const store = w.store()
+    let come!: () => void
+    let go!: () => void
+    w.answers.push(nextOf(first), () => new Promise((done) => (come = () => done(nextOf(later)))), () => new Promise((done) => (go = () => done(gradedOf(second)))))
+    await store.next()
+    const again = store.again()
+    const sent = store.grade(first, { answer: 'right' })
+    await store.again()
+    come()
+    await again
+    expect(store.getSnapshot()).toMatchObject({ rule: first, status: 'sending' })
+    go()
+    await sent
+    expect(w.asked.map(([id]) => id)).toEqual(['next', 'next', 'grade'])
+  })
+})
+
 describe('without a connection', () => {
   test('the answer is kept, sent later, and brings the next rule', async () => {
     const w = world()
@@ -140,7 +189,8 @@ describe('without a connection', () => {
     w.answers.push(nextOf(first), offline(), gradedOf(second))
     await store.next()
     await store.grade(first, { answer: 'wrong' })
-    expect(store.getSnapshot().status).toBe('kept')
+    // the page asks to be left open: a closed one loses the answer
+    expect(store.getSnapshot()).toMatchObject({ status: 'kept', isStored: false })
     await store.tryAgain()
     expect(w.asked.at(-1)).toEqual(['grade', { ruleId: first.id, answer: 'wrong' }])
   })

@@ -9,13 +9,13 @@
  * - Who may not comment sees kinds and numbers and no buttons; a Commenter settles only what they wrote.
  * - Two kinds on one line, passages that overlap, a table, a heading, a block of code, a text that was deleted; nothing left after a review.
  * - A new comment starts without a kind; what is said already leads to the comment that says it.
- * - Writing at the start of a marked line; keyboard; phones; 200 % zoom; contrast, light and dark; without the new screens nothing changes.
+ * - Writing at the start of a marked line; keyboard; phones; 200 % zoom; contrast, light and dark.
  */
 import type { Page, Route } from '@playwright/test'
 import type { SpecCommentThread } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { bar, cardKinds, cards, chipsInText, comment, findingsPage, type FindingsPage } from './support/findings.ts'
-import { clientOf, expect, openSpec, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openSpec, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
 import { expectPanelOpen, openPanel, showTab } from './support/side-panel.ts'
 
@@ -241,7 +241,6 @@ test('a Viewer sees kinds and numbers and no buttons; a Commenter settles what t
 test('two kinds on one line, overlapping passages, a heading, a table, a block of code; a text that is deleted; nothing left after a review', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const page = team.people[EDITOR]!.page
-  await setNewScreens(team, true)
   const target = await editorSpec(team, { [EDITOR]: 'editor' })
   const documentId = target.documents.requirements!
   await seedDocument(team, documentId, '# Prices\n\n## Rounding\n\nA price has two digits after the point and is rounded up.\n\nThis line will go.\n\n| Name | Price |\n| --- | --- |\n| Tea | 4.505 |\n\n```json\n{\n  "price": 4.505,\n  "currency": "EUR"\n}\n```\n')
@@ -397,16 +396,4 @@ test('phones, 200 % zoom, light and dark, a contrast theme', async ({ browser, b
   await page.locator('[data-finding-other="document"] a').first().click()
   await expect(page.locator('[data-passage-there]')).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
-})
-
-test('without the new screens a comment with a kind looks as every comment did', async ({ browser, specsTeam }) => {
-  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  const page = team.people[EDITOR]!.page
-  const made = await findingsPage(team, { [EDITOR]: 'editor' })
-  await setNewScreens(team, false)
-  await openDocument(page, team, made.target, 'requirements', '?findings=missing&marks=off')
-  await expect(editorContent(page).locator('.spec-comment-marker')).toHaveCount(7, { timeout: 30_000 })
-  await openPanel(page, 'comments')
-  await expect(page.locator('[data-comment-thread-item]')).toHaveCount(7)
-  await expect(page.locator('[data-findings-bar], [data-findings], [data-finding-chip], [data-kind]')).toHaveCount(0)
 })

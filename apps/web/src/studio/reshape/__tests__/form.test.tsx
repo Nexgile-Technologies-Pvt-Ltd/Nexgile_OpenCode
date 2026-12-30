@@ -39,7 +39,7 @@ function formOf(draft: Draft, { files = orders, values = VALUES, examples = NO_E
   const context = contextOf(i18n.t, readPackage(files).package.model, picture, files)
   const html = renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
-      <RecipeForm editing={{ files, findings: [], isLocked: false } as unknown as Editing} context={context} file={FILE} path={step.path} step={step.id} results={step.value.results as Record<string, unknown>} values={values} examples={examples} draft={draft} onDraft={() => {}} onDone={() => true} onClose={() => {}} />
+      <RecipeForm editing={{ files, findings: [], isLocked: false, groupsOn: new Set() } as unknown as Editing} context={context} file={FILE} path={step.path} step={step.id} results={step.value.results as Record<string, unknown>} values={values} examples={examples} draft={draft} onDraft={() => {}} onDone={() => true} onClose={() => {}} />
     </I18nextProvider>,
   )
   return { html, text: textOf(html), missing: html.split(`>${i18n.t('studio.form.isMissing')}<`).length - 1 }

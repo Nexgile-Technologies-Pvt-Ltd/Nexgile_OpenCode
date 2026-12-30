@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { action, agent, agentPackage, askTables, boolean, decimal, document, facts, fields, file, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, template, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, askTables, boolean, decimal, document, facts, fields, file, fromPerson, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, template, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
 
 const DIGEST = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 const [LEAD, HEAD, MIA] = [role('shop-lead'), role('shop-head'), person('mia@acme.test')] as const
@@ -227,7 +227,20 @@ export const byFunction = action('by-function', {
   object: order,
   connection: 'own',
   call: { function: 'closeOrder', version: '3' },
-  input: AMOUNT,
+  input: fields({
+    amount: 'decimal',
+    askedBy: optional(fromPerson('email')),
+    word: optional(text({ title: 'Word', description: 'The word.', nullable: false, oneOf: ['a', 'b'], minLength: 1, maxLength: 20 })),
+    price: optional(decimal({ minimum: '0.00', maximum: '9.99', currency: 'EUR', sentAs: 'number' })),
+    other: optional(decimal({ currencyField: 'currency' })),
+    currency: optional('text'),
+    line: optional(integer({ title: 'Line', description: 'Its place.', nullable: false, oneOf: [1, 2], minimum: 1, maximum: 2 })),
+    open: optional(boolean({ title: 'Open', description: 'Still open.', nullable: false })),
+    asked: optional(sql({ database: 'postgres' })),
+    tags: optional(list('text', { title: 'Tags', description: 'Words.', nullable: true, minItems: 0, maxItems: 5 })),
+    scan: optional(file({ types: ['application/pdf'], maxBytes: 5_000_000 })),
+    buyer: optional(fields({ name: 'text' }, { title: 'Buyer', description: 'Who ordered.', nullable: true })),
+  }, { title: 'Order', description: 'Which one.', nullable: false }),
   effect: 'final',
   key: ({ run }) => [run.caseId],
   keySentAs: 'none',
@@ -431,13 +444,14 @@ export const all = testCase('all', {
   workflow: everything,
   must: false,
   at: '2027-03-28T01:59:00+01:00',
-  person: { account: 'mia.member', roles: [LEAD] },
+  person: { account: 'mia.member', roles: [LEAD], name: 'Mia Member', email: 'mia.member@example.test' },
   start: { finance: { orders: [] }, desk: { incident: [{ state: 1 }] } },
   input: { orderId: 'a' },
   answers: [
     { step: 'close', by: LEAD, answer: 'none', reason: 'On holiday.', after: '2h' },
     { step: 'ask', value: { choice: 'x' } },
   ],
+  events: [{ step: 'news', brings: {}, after: '1h' }],
   faults: [{ connection: 'finance', fault: 'slow', tool: oneOrder, times: 2, delay: '10s' }],
   expect: {
     result: 'closed',

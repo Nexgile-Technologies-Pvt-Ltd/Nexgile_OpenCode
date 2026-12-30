@@ -28,8 +28,8 @@ const isWritten = ({ question, marks }: KnownQuestion, words: string, right: Rea
   return question === words && (right === null || (right.length === those.length && right.every(({ document, text }) => those.some((mark) => [mark.name, mark.title].includes(document) && (mark.text === null) === (text === null)))))
 }
 
-/** `question`: null for a new one. */
-export function QuestionDialog({ area, base, question, at, refresh }: { area: string; base: OneBase; question: KnownQuestion | null; at: number | null; refresh(): void }) {
+/** `question`: null for a new one. `refresh` ends once the page shows what is there now. */
+export function QuestionDialog({ area, base, question, at, refresh }: { area: string; base: OneBase; question: KnownQuestion | null; at: number | null; refresh(): Promise<void> }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
@@ -77,10 +77,14 @@ export function QuestionDialog({ area, base, question, at, refresh }: { area: st
         (read
           ? client('knowledge_bases.set_question', { params: { ...params, question: read.id }, body: { question: words.trim(), ...(hasOtherPlaces && { right }), seen: read.changedAt } })
           : client('knowledge_bases.add_question', { params, body: { question: words.trim(), right } })
-        ).catch((error: unknown) => {
-          setRefused(true)
-          throw error
-        })
+        ).then(
+          // it closes over the words that were kept. Whoever approves a draft over the ones of before is refused, as if somebody else had been there
+          refresh,
+          (error: unknown) => {
+            setRefused(true)
+            throw error
+          },
+        )
       }
       failed={(failure) => (
         <>
@@ -88,11 +92,11 @@ export function QuestionDialog({ area, base, question, at, refresh }: { area: st
           {isOther ? <Changed question={question} /> : failure.error?.reason === 'changed' && <Refused failure={failure} />}
         </>
       )}
-      refresh={refresh}
+      refresh={() => void refresh()}
       at={at}
       hasArrived={() => isOther && isWritten(question, words.trim(), hasOtherPlaces ? right : null)}
       said={() => t('bases.known.kept')}
-      onDone={refresh}
+      onDone={() => {}}
     >
       <div ref={box} className="space-y-4 text-label">
         <label className="block">

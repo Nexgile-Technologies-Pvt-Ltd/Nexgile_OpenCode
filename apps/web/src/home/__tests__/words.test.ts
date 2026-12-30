@@ -28,6 +28,19 @@ describe('suggestProduct', () => {
     ['Our customers lose their basket when they sign in', 'specs'],
     ['Patients cannot change their appointment on the website', 'specs'],
     ['People forget their password all the time and call us', 'specs'],
+    // "find" is what the customer does, not a task for now (the sentence of the eighth walk of #1954)
+    ['Customers fill their basket on the phone on the train, and at the computer in the evening it is empty. I want whoever signs in to find the same basket on every device.', 'specs'],
+    ['I would like our customers to find their basket on every device', 'specs'],
+    ['We want people who sign in to also compare two carts', 'specs'],
+    ['Customers cannot find the button for the export', 'specs'],
+    ['Customers write that they can\u2019t find the login', 'specs'],
+    ['I want you to find every website that sells our lamps', 'agents'],
+    ['I need somebody to compare the two apps', 'agents'],
+    ['I want an agent to look up who opened our app', 'studio'],
+    ['I need the customer list of our online shop to find doubles', 'agents'],
+    ['We need customer numbers of our online shop to find doubles', 'agents'],
+    ['I want to know why they cannot find the app', 'agents'],
+    ['I want to know what people do in our app', 'agents'],
     ['We need more customers for our shop', 'agents'],
     ['We need somebody for the shop on Saturday', 'agents'],
     ['How many baskets were left behind last week?', 'agents'],
@@ -69,7 +82,7 @@ describe('suggestProduct', () => {
   })
   test('a very long text is read in no time', () => {
     const started = performance.now()
-    suggestProduct('when a '.repeat(200_000), ALL)
+    for (const words of ['when a ', 'i want whoever ', 'want customers who ', 'they can ']) suggestProduct(words.repeat(200_000), ALL)
     expect(performance.now() - started).toBeLessThan(500)
   })
 })
@@ -130,12 +143,14 @@ describe('the draft on its way', () => {
 
 describe('the products of the first page', () => {
   test('the one of the person\'s work comes first, and only what is on is offered', () => {
-    const on = { specs: true, studio: true }
+    const on = { specs: true, studio: true, ai: true }
     expect(productsFor(null, on)).toEqual(['agents', 'specs', 'studio'])
     expect(productsFor('product', on)).toEqual(['specs', 'agents', 'studio'])
     expect(productsFor('operations', on)).toEqual(['studio', 'agents', 'specs'])
-    expect(productsFor('operations', { specs: true, studio: false })).toEqual(['agents', 'specs'])
-    expect(productsFor('product', { specs: false, studio: false })).toEqual(['agents'])
+    expect(productsFor('operations', { specs: true, studio: false, ai: true })).toEqual(['agents', 'specs'])
+    expect(productsFor('product', { specs: false, studio: false, ai: true })).toEqual(['agents'])
+    // an organisation that uses no AI has nothing to ask an agent
+    for (const area of [null, 'engineering', 'operations'] as const) expect(productsFor(area, { specs: true, studio: false, ai: false })).toEqual(['specs'])
   })
   test('each begins on a page of its own', () => {
     expect(ALL.map(product => startPath('a b', product))).toEqual(['/o/a%20b/agents/open', '/o/a%20b/specs/start', '/o/a%20b/studio/start'])

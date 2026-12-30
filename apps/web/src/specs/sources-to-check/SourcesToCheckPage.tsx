@@ -23,7 +23,7 @@
  * `?document=<id>` lists one document's sources (the workflow bar's link).
  */
 import { SPECS_LINK } from '../components/specs-styles'
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { REQUIREMENT_SOURCE_LIMITS, type SourceCheckAction, type SourcesToCheck, type SourceToCheck, type SpecProjectDetail } from '@nexgile/platform-client'
 import { FileCheck2, MessageCircleQuestion } from 'lucide-react'
@@ -45,7 +45,6 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { configTablesPath, differencePath, differencesPath, isDocumentId, sourceQuestionsPath, sourcesToCheckPath } from '../paths'
@@ -70,6 +69,7 @@ import { SourceEnds } from '../sources/SourceValidity'
 import { SourceWithdrawn } from '../sources/SourceWithdrawn'
 import type { SpecsProblem } from '../specs-errors'
 import { openChatWithSkill } from '../tests/draft-with-agent'
+import { useLongList } from '../components/use-long-list'
 import { actionsOf, askedOfWords, changesList, CONFIRM_KEYS, confirmedWords, countWords, documentSuggestionHref, documentThreadHref, placeOfItem, REQUEST_KEYS, without, type Words } from './model'
 
 const L = REQUIREMENT_SOURCE_LIMITS
@@ -305,19 +305,15 @@ const documentOf = (search: string) => {
 
 function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
   const me = useSession().session?.user.id ?? ''
   const document = documentOf(useShellSearch())
-  const [list, setList] = useState<CheckList>({ status: 'loading' })
   const [open, setOpen] = useState<Open>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   /** What the last action came to; `seq` so that the same sentence is said, and takes the focus, twice. */
   const [said, setSaid] = useState<{ words: Words; seq: number } | null>(null)
   const result = useRef<HTMLParagraphElement>(null)
-  const reads = useRef(0)
-  const loaded = useRef(0)
   const [frames, configTables] = [useFlag('specs.figma_frames', org.orgId), useFlag('specs.config_tables', org.orgId)]
   // a comment is named in its document, where they are listed
   const tickets = useTicketsCopied(client, org.orgId, project.id, open?.action === 'replace')
@@ -329,63 +325,26 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const sharedOn = useFlag(SHARED_REQUIREMENTS_FLAG, org.orgId)
   const at: Place = { orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }
 
-  const page = useCallback(
-    (cursor: string | null) => client.call('specs.sources.toCheck', { params: { orgId: org.orgId, projectId: project.id }, query: { ...(document ? { document } : {}), ...(cursor ? { cursor } : {}) } }),
-    [client, document, org.orgId, project.id],
-  )
-  const read = useCallback(
-    async (quiet: boolean) => {
-      const mine = ++reads.current
-      if (!quiet) setList({ status: 'loading' })
-      try {
-        // as many as were on the page: somebody who is far down the list stays there
-        let next = await page(null)
-        while (quiet && next.nextCursor && next.items.length < loaded.current && mine === reads.current) {
-          const more = await page(next.nextCursor)
-          next = { ...more, items: [...next.items, ...more.items.filter((i) => !next.items.some((had) => had.source.id === i.source.id))] }
-        }
-        if (mine === reads.current) setList({ status: 'ready', list: next, loadingMore: false, moreError: null })
-      } catch (error) {
-        // a quiet read that failed leaves the list as it is: the next change or a visit reads it again
-        if (mine === reads.current && !quiet) setList({ status: 'error', error })
-      }
-    },
-    [page],
-  )
-  useEffect(() => {
-    void read(false)
-    return () => {
-      reads.current += 1
-    }
-  }, [read])
-  useEffect(() => {
-    loaded.current = list.status === 'ready' ? list.list.items.length : 0
-  }, [list])
+  // the list stays as long as it is: whoever has read far down stays there when a colleague changes something
+  const { list: long, reads } = useLongList<SourceToCheck, SourcesToCheck>({
+    of: `${org.orgId}:${project.id}:${document ?? ''}`,
+    read: (cursor) => client.call('specs.sources.toCheck', { params: { orgId: org.orgId, projectId: project.id }, query: { ...(document ? { document } : {}), ...(cursor ? { cursor } : {}) } }),
+    keyOf: (item) => item.source.id,
+  })
+  const list = useMemo((): CheckList => (long.status === 'ready' ? { ...long, list: long.page } : long), [long])
   const items = list.status === 'ready' ? list.list.items : null
-  useProjectEventsOf(org.orgId, project.id, (event) => changesList(event, items ?? []), () => void read(true))
-  useFrameWaits(useMemo(() => items?.map((item) => item.source) ?? [], [items]), () => void read(true))
+  useProjectEventsOf(org.orgId, project.id, (event) => changesList(event, items ?? []), () => void reads.refresh())
+  useFrameWaits(useMemo(() => items?.map((item) => item.source) ?? [], [items]), () => void reads.refresh())
   // the entry goes, and its button with it: the focus goes to what the action came to
   useEffect(() => {
     if (said) result.current?.focus()
   }, [said])
 
   const say = (words: Words) => setSaid((before) => ({ words, seq: (before?.seq ?? 0) + 1 }))
-  const drop = (sourceId: string) => setList((now) => (now.status === 'ready' ? { ...now, list: without(now.list, sourceId) } : now))
+  const drop = (sourceId: string) => reads.change((page) => without(page, sourceId))
   const close = () => {
     setOpen(null)
     setProblem(null)
-  }
-
-  async function more() {
-    if (list.status !== 'ready' || !list.list.nextCursor || list.loadingMore) return
-    const mine = reads.current
-    setList({ ...list, loadingMore: true, moreError: null })
-    try {
-      const next = await page(list.list.nextCursor)
-      if (mine === reads.current) setList((now) => (now.status === 'ready' ? { ...now, loadingMore: false, list: { ...next, items: [...now.list.items, ...next.items.filter((i) => !now.list.items.some((had) => had.source.id === i.source.id))] } } : now))
-    } catch (moreError) {
-      if (mine === reads.current) setList((now) => (now.status === 'ready' ? { ...now, loadingMore: false, moreError } : now))
-    }
   }
 
   async function confirm(item: SourceToCheck, note: string) {
@@ -406,7 +365,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
         drop(item.source.id)
         say(refused)
       } else setProblem(refused)
-      void read(true)
+      void reads.refresh()
     } finally {
       setBusy(false)
     }
@@ -421,7 +380,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
       navigateShell(differencePath(org.slug, project.key, await differenceFromSource(client, org.orgId, item.document.id, item.source)))
     } catch (error) {
       say(sourceProblem(error))
-      void read(true)
+      void reads.refresh()
     } finally {
       setBusy(false)
     }
@@ -440,7 +399,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
       else {
         // reopened by somebody else meanwhile, or no longer this person's to do
         say({ key: step?.state === 'approved' ? 'specs.project.errors.forbidden' : 'specs.sourcesToCheck.done.reopenedMeanwhile', values: { place: placeOfItem(item, at, t).document } })
-        void read(true)
+        void reads.refresh()
       }
     } catch (error) {
       setProblem(approvalProblem(error))
@@ -453,7 +412,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
   function answered(item: SourceToCheck, { words, isDecided }: SharedOutcome) {
     if (isDecided) drop(item.source.id)
     say(words)
-    void read(true)
+    void reads.refresh()
   }
   const sharedAnswering = (item: SourceToCheck): SharedAnswering => ({
     client,
@@ -470,7 +429,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
       if (shared) setOpen({ action: 'different', item, source: { ...item.source, shared } })
     },
     onDone: (outcome) => answered(item, outcome),
-    onStale: () => void read(true),
+    onStale: () => void reads.refresh(),
   })
 
   function act(action: SourceCheckAction, item: SourceToCheck, from: HTMLElement) {
@@ -498,25 +457,14 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
       current="sourcesToCheck"
       own={{ fact: t('specs.sourcesToCheck.fact'), entries: [owners && { id: 'questions', label: t('specs.sourceQuestions.list.link'), icon: MessageCircleQuestion, href: sourceQuestionsPath(org.slug, project.key), data: { 'data-check-questions': '' } }] }}
     >
-      <section className={`flex min-w-0 flex-col ${newScreens ? 'gap-2.5' : 'gap-5'}`} aria-labelledby={`${id}-title`} data-sources-to-check-page="">
-        {newScreens ? (
-          <h2 id={`${id}-title`} className="sr-only">{t('specs.sourcesToCheck.title')}</h2>
-        ) : (
-          <div className="specs-intro flex min-w-0 flex-col gap-1">
-            <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.sourcesToCheck.title')}</h2>
-            <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.sourcesToCheck.intro')}</p>
-            {owners && (
-              <p className="text-label-sm"><ShellLink href={sourceQuestionsPath(org.slug, project.key)} className="-mx-2 inline-flex items-center rounded-lg px-2 py-1.5 font-medium text-accent hover:bg-accent-tint focus-visible:bg-accent-tint" data-check-questions="">{t('specs.sourceQuestions.list.link')}</ShellLink></p>
-            )}
-            {document && oneOnly}
-          </div>
-        )}
-        {newScreens && document && oneOnly}
+      <section className="flex min-w-0 flex-col gap-2.5" aria-labelledby={`${id}-title`} data-sources-to-check-page="">
+        <h2 id={`${id}-title`} className="sr-only">{t('specs.sourcesToCheck.title')}</h2>
+        {document && oneOnly}
         <p ref={result} role="status" tabIndex={-1} className="rounded-md bg-accent/10 px-3 py-2 text-label-sm outline-none wrap-anywhere empty:hidden" data-check-said="">
           {said ? t(said.words.key, said.words.values) : ''}
         </p>
         {!open && <SpecsProblemNotice problem={problem} />}
-        <CheckSection list={list} at={at} agent={chat && writes} busy={busy} onAction={act} onMore={() => void more()} onRetry={() => void read(false)} {...(sharedOn ? { sharedAnswering } : {})} {...(differences ? { onNoLonger: (item: SourceToCheck) => void noLonger(item) } : {})} {...(owners && project.allowed.includes('document.comment') ? { onAsk: (item: SourceToCheck) => setOpen({ action: 'ask', item }) } : {})} />
+        <CheckSection list={list} at={at} agent={chat && writes} busy={busy} onAction={act} onMore={() => void reads.loadMore()} onRetry={() => void reads.load()} {...(sharedOn ? { sharedAnswering } : {})} {...(differences ? { onNoLonger: (item: SourceToCheck) => void noLonger(item) } : {})} {...(owners && project.allowed.includes('document.comment') ? { onAsk: (item: SourceToCheck) => setOpen({ action: 'ask', item }) } : {})} />
       </section>
       {open?.action === 'confirm' && <StillRightDialog title={`${title!.document}, ${title!.place}`} asked={askedOf(open.item.source)} contrary={contraryOf(open.item.source)} busy={busy} problem={problem} onClose={close} onConfirm={(note) => void confirm(open.item, note)} />}
       {open?.action === 'ask' && (
@@ -544,7 +492,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
             close()
             answered(open.item, outcome)
           }}
-          onStale={() => void read(true)}
+          onStale={() => void reads.refresh()}
           onClose={close}
         />
       )}
@@ -570,6 +518,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
       {open?.action === 'reopen' && (
         <ReopenDialog
           target={{ client, orgId: org.orgId, specId: open.item.document.specId! }}
+          projectId={project.id}
           step={open.step}
           also={alsoReopened(open.steps, open.step)}
           contracts={contractsReopened(open.steps, open.step)}
@@ -577,7 +526,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
           onDone={() => {
             close()
             if (title?.href) navigateShell(title.href)
-            else void read(true)
+            else void reads.refresh()
           }}
         />
       )}

@@ -22,8 +22,8 @@ afterAll(async () => {
 }, 60_000)
 beforeEach(clear)
 
-async function writer(skill = 'requirements-writing-rules'): Promise<Turn> {
-  const turn = await turnOf(P.editor)
+async function writer(skill = 'requirements-writing-rules', chatId?: string): Promise<Turn> {
+  const turn = await turnOf(P.editor, chatId ? { chatId } : {})
   const rules = await turn.call('read_skill', { project: 'SHO', skill })
   if (rules.isError) throw new Error(textOf(rules))
   return turn
@@ -290,6 +290,59 @@ describe('a table and a quote of several lines', () => {
     expect(await markdownOf(doc)).toContain('\n- Inputs: the call and its order.\n- Output: `ok` or `late`.\n')
     const more = await suggest(turn, doc, 'Inputs: a.\nMore: b.\nOutput: c.', { kind: 'replace', quote: { exact: 'Inputs: the call and its order.\nOutput: ok or late.' } })
     expect([refusal(more), textOf(more)]).toEqual(['invalid_input', expect.stringContaining('the quote has 2 lines and the text 3')])
+  })
+})
+
+// Found in the sixth walk of #1954: Ask again after an answer that had broken off, and a model that called twice, put the whole draft there twice
+describe('the same words at the same place once more', () => {
+  const idOf = (r: ToolResult) => r.structuredContent!.suggestion.id as string
+  const waiting = async (doc: Doc) => ((await world.w.t.admin`select id from spec_suggestions where document_id = ${doc.id} and status = 'pending' order by id`) as Array<{ id: string }>).map((r) => r.id)
+  const SECTION = '### Requirement 2: Reports\n\n**User Story:** As a clerk, I want reports, so that I see what is open.'
+  /** At the end, as a block after a quote, and in the quoted line. */
+  const PLACES: Array<[string, Record<string, unknown>]> = [[SECTION, { quote: undefined, at: 'end' }], ['\n4. WHEN x THE SYSTEM SHALL y', {}], [' It tells the owner.', {}]]
+
+  test('two calls at the same moment, and the next answer of the chat, get the one that waits', async () => {
+    for (const [text, over] of PLACES) {
+      const doc = await newDoc(3)
+      const turn = await writer()
+      const both = await Promise.all([suggest(turn, doc, text, over), suggest(turn, doc, text, over)])
+      expect(both.map((r) => r.isError ?? false)).toEqual([false, false])
+      const [id] = await waiting(doc)
+      expect(both.map(idOf)).toEqual([id!, id!])
+      expect(both.map(textOf).filter((said) => said.includes('it was not suggested a second time'))).toHaveLength(1)
+      const again = await suggest(await writer(undefined, turn.chatId), doc, `${text}\n`, { ...over, note: 'In other words' })
+      expect([idOf(again), again.structuredContent!.suggestion.status, textOf(again)]).toEqual([id!, 'pending', expect.stringContaining(`suggestion=${id}`)])
+      expect(await waiting(doc)).toEqual([id!])
+      good(await accept(again))
+      expect((await markdownOf(doc)).split(text.trim()).length).toBe(2)
+    }
+  })
+
+  test('what counts against the limits of an answer is what it wrote', async () => {
+    const doc = await newDoc(3)
+    const turn = await writer()
+    for (let i = 0; i < 3; i++) await suggest(turn, doc, ' It tells the owner.')
+    const [row] = (await world.w.t.admin`select turn_writes as writes from spec_agent_chat_messages where id = ${turn.messageId}`) as Array<{ writes: Record<string, unknown> }>
+    expect(JSON.stringify(row!.writes)).toContain('"suggestions":1')
+  })
+
+  test('is made anew once the first was rejected or taken back; other words, another place and another chat are other suggestions', async () => {
+    const doc = await newDoc(3)
+    const turn = await writer()
+    const first = await suggest(turn, doc, ' It tells the owner.')
+    good(await call(P.editor, 'POST', orgPath(`/suggestions/${idOf(first)}/reject`)))
+    const second = await suggest(turn, doc, ' It tells the owner.')
+    expect(idOf(second)).not.toBe(idOf(first))
+    const third = await suggest(turn, doc, ' It tells the owner.', { insteadOf: [idOf(second)] })
+    expect([idOf(first), idOf(second)]).not.toContain(idOf(third))
+    expect(await waiting(doc)).toEqual([idOf(third)])
+    const others = [
+      await suggest(turn, doc, ' It tells the owner twice.'),
+      await suggest(turn, doc, ' It tells the owner.', { quote: { exact: 'WHEN case 1 is open THE SYSTEM SHALL close it within 14 days.' } }),
+      await suggest(await writer(), doc, ' It tells the owner.'),
+    ]
+    expect(others.map((r) => r.isError ?? false)).toEqual([false, false, false])
+    expect(await waiting(doc)).toEqual([third, ...others].map(idOf).sort())
   })
 })
 

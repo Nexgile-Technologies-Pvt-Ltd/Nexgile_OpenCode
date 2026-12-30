@@ -131,12 +131,15 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     // a spec project the person may view is needed for them to get these: pass its id with --data '{"projectId":"…"}'
     case 'specs.work_item.assigned':
     case 'specs.work_item.unassigned':
+    case 'specs.work_item.reworded':
     case 'specs.work_item.start_asked':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', actorName: 'A development owner' }
     case 'specs.work_item.blocked':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', actorName: 'A development owner', reason: 'The mail provider needs MAIL_API_KEY, which is not set in this environment.' }
     case 'specs.work_item.raised':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', actorName: 'A development owner', themeKey: 'THM-1', reason: 'Six people lost their basket this week.' }
+    case 'specs.work_item.taken_back':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', pullRequest: 'acme-dev/hello-world#7', isStillDone: false }
     case 'specs.theme_answer.asked':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', themeKey: 'THM-1', actorName: 'A development owner' }
     case 'specs.knowledge_source.failing':
@@ -290,6 +293,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', specSlug: 'demo', personName: 'A development owner' }
     case 'automations.run_as_requested':
       return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', requestedBy: crypto.randomUUID(), requestedByName: 'A development owner', reason: 'new_person' }
+    case 'automations.run_waits':
+      return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', runId: crypto.randomUUID(), kind: 'first', count: 2, date: at(7 * day).slice(0, 10) }
+    case 'automations.needs_look':
+      return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', runId: crypto.randomUUID(), reason: 'failed', date: null }
     case 'automations.paused':
       return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', reason: 'run_as_no_access' }
     case 'specs.deputy.changed':

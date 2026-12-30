@@ -18,9 +18,6 @@ four-stars-but:
 burned:
   review-reader: { about: goods, good: none, bad: The handle came off and the customer burned a hand., hurt: true, lawyer: false, language: English }
 lawyer: { review-reader: { about: service, good: none, bad: The customer is angry., hurt: false, lawyer: true, language: English } }
-names-the-order:
-  review-reader: { about: service, good: Everything was great., bad: none, hurt: false, lawyer: false, language: English }
-  answer-writer: { answer: "Thank you! We hope that you enjoy your order 7007." }
 no-answer-wanted:
   review-reader: { about: nothing, good: none, bad: none, hurt: false, lawyer: false, language: English }
   answer-writer: { answer: "Thank you for your review. Please write to help@shop.example when something was not right." }

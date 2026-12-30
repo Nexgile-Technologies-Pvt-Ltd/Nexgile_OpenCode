@@ -4,4 +4,3 @@ export { RunStepBox, type RunStepBoxProps, STATE_ICONS, type StepState } from '.
 export { FACT_ICONS, iconOf, iconOfStep, KIND_ICONS, shapeOf, START_ICON } from './shapes.ts'
 export { StartBox, StepBox, type StepBoxProps, type StepFact } from './StepBox.tsx'
 export { boxStyle, clamp } from './style.ts'
-export { useEnoughRoom } from './use-enough-room.ts'

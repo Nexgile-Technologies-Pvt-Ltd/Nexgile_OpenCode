@@ -77,6 +77,8 @@ An agent of which 20 runs a day are judged, and which becomes worse by one point
 
 Each of them is one entry on the page **Problems** of the Console and in the [notices](install.md), like every other problem, as long as it lasts. The record of the area says it once (`quality.warned`). The days with a warning keep a mark.
 
+Nobody judges as long as the active release has no agent of this name, or the package is retired ([when an agent is gone](releases.md#when-an-agent-is-gone)). The page Problems says so (`quality.agent_gone`). Choose the judges for the new name. The scores under the old one stay.
+
 A new model behind the same name, or a source that changed, is no release. Then the first rule says it, or the line shows it.
 
 ## The page "Quality"
@@ -86,7 +88,7 @@ The page **Quality** of the [Console](console.md#quality) shows all of this, for
 - **A card for each agent**: the average of the last seven days, by how much it changed since the release that made it worse or since the seven days before, and how many of the runs were judged. Whoever needs a look comes first. As long as few runs were judged, the card says that the number can be chance.
 - **The score by day** of the agent that is chosen, for 14, 30 or 90 days. A line stands where a release came, and a dashed one at the limit from which on somebody is warned. A day without a score is a gap in the line, and its reason stands below the chart. The same numbers stand below it as a table.
 - **Runs with a low score**: what each judge said that did not find it good, and why. A click opens the run, and **Make a test** makes [a test of the case](case-tests.md) with made-up data in the place of people.
-- **What each judge says, and what people think**, for the days that are shown.
+- **What each judge says, and what people think**, for the days that are shown. A judge that gave no result for some runs, or never one, stands here with how many and why, also when the others judged the same runs.
 
 **What is judged** lists the entries. An administrator chooses an agent and one to five judges there, and sees how many runs a day that is going to be, what it costs, and for how many of them the money is enough. An entry of the settings file that is locked, or an area without the part `settings`, is shown and not changed.
 
@@ -94,9 +96,11 @@ The page **Quality** of the [Console](console.md#quality) shows all of this, for
 
 Everybody who sees a run says whether it was good: a thumb up or down, with one line why. Of an answer out of [tables](questions.md#was-that-right) they also say what was wrong: the number, the time or the rows. In the Console the question stands on the page of each run that is over, and in a [conversation](work.md#chat) below each answer. A person has one mark for a run and can change it or take it back. An employee marks the runs that work in their own name.
 
+A mark is what a person thinks, so no access key can set one. `$SESSION` is the cookie of the person who is signed in:
+
 ```sh
-curl -X PUT -H "Authorization: Bearer $SESSION" -d '{"good": false, "why": "It never says when the money comes."}' \
-  https://agents.example.com/api/v1/areas/finance/runs/$RUN/mark
+curl -X PUT "$RUNTIME/api/v1/areas/finance/runs/$RUN/mark" -H "Cookie: $SESSION" -H "Origin: $RUNTIME" \
+  -H 'Content-Type: application/json' -d '{"good": false, "why": "It never says when the money comes."}'
 ```
 
 A bad mark has the run judged, also one of yesterday that no lot has chosen. Marks stand beside the scores: they are never added to them. `quality/days` says of how many runs both a person and a judge have said something, and how often they say the same. **When they often disagree, look at the judge first**: read what it wrote, and [make it sharper](judges.md#a-judge-of-your-own).

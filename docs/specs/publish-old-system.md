@@ -51,6 +51,10 @@ the words of the rule, and at the beginning how many rules have it. It says what
 - The check of the rule beside its code found other words, and nobody has accepted them yet. The file says that, and not the new words: words that nobody accepted are no rule.
 - The lines of code were changed, and nobody has compared them with the rule since.
 
+It stands a second time at each difference from the handbook that such a rule has: the words that were compared there are those of the comparison. What was decided there
+speaks of the handbook ("The rule holds, and the handbook is out of date"), because the code can be wrong about another thing of the same rule. The state
+of such a rule is "Read in the code earlier".
+
 Where the organisation [lets people read code only in repositories that they can open](../cloud/code-index.md#who-sees-code), the files say that the code does something else and
 not what: everybody who reads the documents can download them.
 
@@ -77,13 +81,13 @@ In Excel a text never becomes a formula: one that begins with a sign such as `=`
 
 ## What is new since the last time
 
-The list under the form shows what was published: when, by whom, and which rules. When the same choice was published before, it also says what is different: "Since 12
-December: 14 new and 3 with other words." **Show them** lists those rules.
+The list under the form shows what was published: when, by whom, and which rules. When the same choice was published before, it also says what is different: "Since
+number 4 of 12 December: 14 new and 3 with other words." **Show them** lists those rules.
 
 - **New**: the rule was not in the files before.
 - **Other words**: its text has changed.
 - **Another state**: the text is the same, but somebody confirmed it or called it wrong since, or its lines of code, its passage of the handbook or a difference
-  changed.
+  changed. Lines that only moved into another file or folder are no change, though each file names the place where they stand now.
 - **Gone**: it is not in the text any more, or no longer part of this choice.
 
 **The files are kept for 30 days.** After that the list still says what was published, and a new publishing gives the files again. The list holds the newest 100.
@@ -114,6 +118,8 @@ Its form is described in [publish-old-system.schema.json](publish-old-system.sch
 - `rules[].codeRead` holds what a rule said when its code was read, and those lines, while it says something else now. It is `null` for every other rule.
 - `differences[].today.text` holds the words that were compared with the handbook. `changed` is true when the rule has other words by now, which
   are in `rules[].text`: nobody compared these yet. The other files say it under **Since the comparison**, with the words of now.
+- `differences[].today.other` is true when the code does something else by now than the rule says, or nobody can say that it does not. The rule's
+  `codeToday` says why, and the other files say it there as well as beside the rule.
 - `rules[].area` is an `areas[].id`, `rules[].differences` holds numbers of `differences[]`, and `differences[].rule` is a `rules[].id`.
 - `check` is the SHA-256 of the object without `check` and `madeAt`, with the names in order and without spaces. For example with
   [jq](https://jqlang.org):

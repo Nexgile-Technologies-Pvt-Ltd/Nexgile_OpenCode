@@ -58,6 +58,8 @@ can stand in it: a text, one of a few values, an amount, a whole number, a day, 
 - **A cell means what a person sees in it.** Word, a web page and a PDF put signs into a text that nobody sees, and blanks of another width.
   A cell is read without them: `DE` is `DE`, wherever it comes from. Whoever means such a sign puts the text in straight quotation marks.
   In a file that came another way, [the check refuses them](checks.md#unseen_sign).
+- **A number and a day are what they look like, on any keyboard.** `１２．５` from a Japanese keyboard and `١٢٫٥` from an Arabic one are 12.5,
+  and `2027年4月3日` is that day. A text keeps the signs that somebody wrote.
 - **A formula stays a text.** `=1+1` from a spreadsheet is the text `=1+1`. Nothing calculates it, here or in a run.
 - A result that is a list is written with commas between its values. A text with a comma in it stands in quotation marks:
   `ann, "Lee, Jo"`.
@@ -141,6 +143,14 @@ Writing into the empty line below the rows makes a new row. A paste with more li
 line of a paste has the names of the columns, the columns are found by their names. **Copy the table** gives the whole table with this line,
 so that it can go into a spreadsheet and come back.
 
+**What is copied is the same in the spreadsheet.** The copy says for each cell whether it is a number or a text, because a spreadsheet guesses
+otherwise: it makes `123` of the code `00123`, a day of `3/4`, `100000` of `1E5`, and calculates a cell that begins with `=`. A number is a
+number there in every country, so that it can be sorted and added up, and is shown with the comma or the point of that computer. Two things
+to know:
+
+- `4.50` can come back as `4.5`. It is the same amount.
+- A number with three decimals, such as `1.234`, comes back from a German spreadsheet as `1,234`. That can mean two things, so the page asks.
+
 With a finger, a tap chooses a cell and a second tap changes its text. A tap on the number of a row chooses the row. **Paste here** does what
 Ctrl+V does, from the chosen cell on; the browser may ask first.
 
@@ -205,6 +215,20 @@ A rule that is read in part decides wrongly without a word. So nothing is guesse
 - **What Studio writes, it reads again as the same table**, with the names, the types, the names of the rows and their notes. A cell with a
   formula of Studio is marked with a language of its own: another program refuses such a file, and the page says so when it is saved.
 
+What another program makes of a file of Studio was tried with 864 made-up tables and 20,000 cases, in KIE 8.44 (the engine of Drools) and
+Camunda 7.24. Each file fits the schema of the standard. Wherever a row fits, KIE gives what Studio gives. Four things are worth knowing:
+
+- **Names.** A name in DMN is part of a calculation, so it cannot have every sign. A table with the title `Discount (2027)` is the decision
+  `Discount 2027` there, with the whole title as its `label`. An input has the name of its field, and a field that is called like a word of
+  the language has a `_` in front: `_for`.
+- **In all other cases.** KIE gives nothing at all when one of several results has no value there, and nothing for `COLLECT` without an
+  operator. Camunda 7 does not know the default result. Give each result a value there, or write a last row without conditions and take
+  the first row that fits.
+- **No row fits a list.** `RULE ORDER` and `OUTPUT ORDER` give `null` in KIE, and an empty list here.
+- **Camunda 7** knows neither `PRIORITY` nor `OUTPUT ORDER` and refuses the file, and it adds up no amounts of different currencies. Its
+  columns of days hold moments, so **a cell with a day, such as `date("2027-01-01")`, fits nothing there**. A moment with its zone fits when
+  the program hands over a `ZonedDateTime`.
+
 ## The library of the organisation
 
 Who is a key account, or how much a late delivery counts, is often decided in several projects. Such a table is written once, in the library:
@@ -235,6 +259,7 @@ would find then. **Take version 5** makes a new version of the project. Whoever 
 the library, which names the projects that are behind first. A [release](releases.md) says what it said when it was signed.
 
 What a project says for itself stays in it: who answers for the rule there, from when it is valid, where it comes from, and whether it is approved.
+What somebody decides about the rule in the [business map](business-map.md) leaves the number of the version in the file as it is.
 
 ### When a project has changed its copy
 

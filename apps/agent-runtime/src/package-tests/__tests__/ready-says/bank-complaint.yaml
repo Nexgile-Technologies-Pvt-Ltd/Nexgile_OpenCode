@@ -51,16 +51,6 @@ rude:
     summary: A cash machine at the station kept the card for the second time.
   letter-writer:
     letter: Thank you for telling us about the cash machine at the station. It is annoying to stand there without your card. Your complaint has the number B-505, and we answer until 25 November 2026. Your complaints team
-day-missing:
-  complaint-reader:
-    is_complaint: true
-    topic: people
-    wants: An answer to the question.
-    amount: "0.00"
-    authority: false
-    language: en
-    summary: Nobody answered a question about a loan for two weeks.
-  letter-writer: { letter: Thank you for your letter. We are sorry that you had to wait. We answer as soon as we can. Your complaints team }
 nobody-answers:
   complaint-reader:
     is_complaint: true

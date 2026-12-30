@@ -13,12 +13,11 @@ import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dayIn, momentIn } from '../../ui/time.ts'
 import { basePath, documentPath, numberIn } from '../address.ts'
+import { ON_A_PAGE, versionsOf } from '../versions.ts'
 import { makerName, type Version, VERSION_TONES, whatChanged } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
 import { Approve } from './Decision.tsx'
 import { Refused } from './Refused.tsx'
-
-const ON_A_PAGE = 50
 
 export function Versions(of: OfBase) {
   const { address } = useConsole()
@@ -35,10 +34,12 @@ function VersionList(of: OfBase) {
   const { t, language } = texts
   const { address } = useConsole()
   const after = numberIn(address.query(), 'after')
-  const known = useAnswer('knowledge_bases.versions', { params: { area: area.id, base: base.id }, query: { limit: ON_A_PAGE, ...(after !== null && { after }) } })
-  const { versions = [] } = known.data ?? {}
+  const known = useAnswer('knowledge_bases.versions', versionsOf(area.id, base.id, after))
+  // one more than the page has: whether there are older ones
+  const versions = known.data?.versions.slice(0, ON_A_PAGE) ?? []
+  const hasOlder = (known.data?.versions.length ?? 0) > ON_A_PAGE
   // on the first page of the list it is the same answer
-  const newest = useAnswer('knowledge_bases.versions', { params: { area: area.id, base: base.id }, query: { limit: ON_A_PAGE } })
+  const newest = useAnswer('knowledge_bases.versions', versionsOf(area.id, base.id))
   const { may, timeZone, latest } = base
   const id = useId()
   const refresh = (): void => void Promise.all([known.refresh(), newest.refresh(), ofBase.refresh()])
@@ -69,14 +70,15 @@ function VersionList(of: OfBase) {
               const { number, state, by, at, decision, isGone, documents } = version
               return (
                 <Row key={number} data-version={String(number)}>
-                  <RowName className="tabular-nums max-sm:font-medium">
+                  <RowName className="tabular-nums @max-xl:font-medium">
                     <span className="sm:hidden">{t('bases.version.column')} </span>
                     {number}
                   </RowName>
                   <Cell>
                     <p className="font-medium">{whatChanged(texts, version)}</p>
                     <p className="text-secondary">
-                      {t('bases.byAt', { who: makerName(texts, by), at: momentIn(language, Date.parse(at), timeZone) })} · {t('bases.documents.count', { count: documents })}
+                      {t('bases.byAt', { who: makerName(texts, by), at: momentIn(language, Date.parse(at), timeZone) })}
+                      {documents !== null && ` · ${t('bases.documents.count', { count: documents })}`}
                     </p>
                     {decision && (
                       <p className="text-secondary">
@@ -91,10 +93,10 @@ function VersionList(of: OfBase) {
                       </Link>
                     )}
                   </Cell>
-                  <Cell className="max-sm:pt-1.5">
+                  <Cell className="@max-xl:pt-1.5">
                     <Pill tone={VERSION_TONES[state]}>{t(`bases.version.state.${state}`)}</Pill>
                   </Cell>
-                  {may.change && <Cell className="max-sm:pt-2">{isGone ? <span className="text-secondary">{t('bases.version.isGone')}</span> : state !== 'answers' && number !== latest && <GoBack {...of} version={version} newest={newest} refresh={refresh} />}</Cell>}
+                  {may.change && <Cell className="@max-xl:pt-2 [&>button]:whitespace-nowrap">{isGone ? <span className="text-secondary">{t('bases.version.isGone')}</span> : state !== 'answers' && number !== latest && <GoBack {...of} version={version} newest={newest} refresh={refresh} />}</Cell>}
                 </Row>
               )
             })}
@@ -103,7 +105,7 @@ function VersionList(of: OfBase) {
         <ListPages
           label={t('bases.versions.pages')}
           back={after === null ? null : { text: t('bases.versions.first'), go: () => address.go(basePath(area.id, base.id, 'versions')) }}
-          on={versions.length < ON_A_PAGE ? null : { text: t('bases.versions.next'), go: () => address.go(basePath(area.id, base.id, 'versions', { after: versions.at(-1)!.number })) }}
+          on={!hasOlder ? null : { text: t('bases.versions.next'), go: () => address.go(basePath(area.id, base.id, 'versions', { after: versions.at(-1)!.number })) }}
         />
       </KnownPart>
       <p className="mt-2 max-w-prose text-label text-secondary">{t('bases.versions.runs', { count: base.keepDays })}</p>
@@ -121,6 +123,7 @@ function GoBack({ area, base, version: { number, documents }, newest, refresh }:
       label={t('bases.back')}
       title={t('bases.back.title', { version: number })}
       confirm={t('bases.back.go')}
+      leave={t('bases.back.leave', { version: base.latest })}
       confirmLook="main"
       reasonLabel={null}
       onOpen={() => (before.current = base.latest)}
@@ -133,7 +136,7 @@ function GoBack({ area, base, version: { number, documents }, newest, refresh }:
       onDone={refresh}
       goesAway
     >
-      <p className="text-label">{t('bases.back.more', { version: number, count: documents, next: base.latest + 1 })}</p>
+      <p className="text-label">{t('bases.back.more', { version: number, count: documents ?? 0, next: base.latest + 1 })}</p>
       {waits && <p className="text-label">{t('bases.back.waits')}</p>}
     </ReasonDialog>
   )

@@ -1,7 +1,19 @@
 /** SPC-02 step 11, the browser side: subscribeProjectEvents on a fake EventSource. */
 import { describe, expect, test } from 'bun:test'
-import { AGENTS_AT_WORK_EVENT } from '@nexgile/platform-client'
-import { noteOwnRole, parseProjectEvent, projectEventsUrl, sharedProjectStreams, subscribeProjectEvents, tellProjectEvent, type EventSourceLike, type ProjectEvent, type ProjectEventsStatus } from '../events.ts'
+import { AGENTS_AT_WORK_EVENT, SPECS_EVENTS_READ_MS_MAX } from '@nexgile/platform-client'
+import {
+  noteOwnRole,
+  parseProjectEvent,
+  projectEventsUrl,
+  READ_BEFORE_MS,
+  sharedProjectStreams,
+  subscribeProjectEvents,
+  tellProjectEvent,
+  type EventSourceLike,
+  type ProjectEvent,
+  type ProjectEventsStatus,
+  type SubscribeProjectEventsOptions,
+} from '../events.ts'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
 const PROJECT = '01a2273d-97a2-7000-9e62-0000000000b1'
@@ -54,6 +66,9 @@ class FakeEventSource implements EventSourceLike {
   }
 }
 
+/** An address without the time since the page began to read, which has tests of its own. */
+const address = (es: FakeEventSource | undefined) => es?.url.replace(/[?&]readMs=[0-9]+$/, '')
+
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms))
 
 describe('subscribeProjectEvents', () => {
@@ -63,7 +78,7 @@ describe('subscribeProjectEvents', () => {
     const statuses: ProjectEventsStatus[] = []
     const sub = subscribeProjectEvents(ORG, PROJECT, (e) => seen.push(e), { EventSource: FakeEventSource, baseUrl: 'http://api.test/', onStatus: (s) => statuses.push(s) })
     const es = FakeEventSource.made[0] as FakeEventSource
-    expect(es.url).toBe(`http://api.test/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events`)
+    expect(address(es)).toBe(`http://api.test/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events`)
     expect(es.init).toEqual({ withCredentials: true })
     es.open()
     es.send(JSON.stringify(event('7')))
@@ -160,7 +175,7 @@ describe('subscribeProjectEvents', () => {
     noteOwnRole(project, 'viewer')
     const two = subscribeProjectEvents(ORG, project, () => undefined, { EventSource: FakeEventSource })
     const other = subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource })
-    expect(FakeEventSource.made.map((es) => es.url.replace(/^.*\/spec-projects\//, ''))).toEqual([`${project}/events?role=editor`, `${PROJECT}/events`])
+    expect(FakeEventSource.made.map((es) => address(es)?.replace(/^.*\/spec-projects\//, ''))).toEqual([`${project}/events?role=editor`, `${PROJECT}/events`])
     const first = FakeEventSource.made[0] as FakeEventSource
     first.open()
     first.send(JSON.stringify(event('7')))
@@ -168,6 +183,96 @@ describe('subscribeProjectEvents', () => {
     await tick(20)
     expect(FakeEventSource.made.at(-1)?.url).toEndWith(`${project}/events?lastEventId=7&role=viewer`)
     for (const sub of [one, two, other]) sub.close()
+  })
+})
+
+describe('what changes while the page is still loading (a work item stayed on the status of a moment before)', () => {
+  /** A subscriber with a clock of its own; `tab` can be hidden from the start. */
+  function page(over: Partial<SubscribeProjectEventsOptions> = {}) {
+    FakeEventSource.made = []
+    const clock = { ms: 5_000_000 }
+    const statuses: ProjectEventsStatus[] = []
+    const sub = subscribeProjectEvents(ORG, PROJECT, () => {}, {
+      EventSource: FakeEventSource,
+      now: () => clock.ms,
+      onStatus: (s) => statuses.push(s),
+      backoff: { minMs: 1, maxMs: 1 },
+      ...over,
+    })
+    return { clock, statuses, sub, query: () => new URL(FakeEventSource.made.at(-1)!.url, 'http://h').search, last: () => FakeEventSource.made.at(-1) as FakeEventSource }
+  }
+
+  test('a new stream names how long ago the page began to read; one that opens in time needs no second read', () => {
+    const p = page()
+    expect(p.query()).toBe(`?readMs=${READ_BEFORE_MS}`)
+    p.clock.ms += READ_BEFORE_MS
+    p.last().open()
+    expect(p.statuses).toEqual(['connecting', 'open'])
+    p.sub.close()
+  })
+
+  test('a request that waited longer than that for a free connection: the pages read once more, and only once', () => {
+    const p = page()
+    p.clock.ms += READ_BEFORE_MS + 1
+    p.last().open()
+    expect(p.statuses).toEqual(['connecting', 'reconnecting', 'open'])
+    p.clock.ms += 60_000
+    // the browser's own new connection: it says so itself
+    p.last().drop()
+    p.last().open()
+    expect(p.statuses).toEqual(['connecting', 'reconnecting', 'open', 'reconnecting', 'open'])
+    p.sub.close()
+  })
+
+  test('an error answer before the first event: the next stream names the whole time since the page began to read', async () => {
+    const p = page()
+    p.clock.ms += 2_500
+    p.last().fail()
+    await tick(20)
+    expect(FakeEventSource.made).toHaveLength(2)
+    expect(p.query()).toBe(`?readMs=${2_500 + READ_BEFORE_MS}`)
+    p.clock.ms += 5_000
+    p.last().open()
+    // said by the error answer and by the new request, and not a third time
+    expect(p.statuses).toEqual(['connecting', 'reconnecting', 'reconnecting', 'open'])
+    p.sub.close()
+  })
+
+  test('the time has a longest value, and a clock that was set back does not make it negative', async () => {
+    const late = page()
+    late.clock.ms += 3_600_000
+    late.last().fail()
+    await tick(20)
+    expect(late.query()).toBe(`?readMs=${SPECS_EVENTS_READ_MS_MAX}`)
+    late.sub.close()
+
+    const back = page()
+    back.clock.ms -= 3_600_000
+    back.last().fail()
+    await tick(20)
+    expect(back.query()).toBe(`?readMs=${READ_BEFORE_MS}`)
+    back.sub.close()
+  })
+
+  test('a stream that goes on from an event does not name it: what came after that event is sent anyway', async () => {
+    const p = page()
+    p.last().open()
+    p.last().send(JSON.stringify(event('41')))
+    p.last().fail()
+    await tick(20)
+    expect(p.query()).toBe('?lastEventId=41')
+    p.clock.ms += 5_000
+    p.last().open()
+    expect(p.statuses).toEqual(['connecting', 'open', 'reconnecting', 'reconnecting', 'open'])
+    p.sub.close()
+  })
+
+  test('the pages of one project share a stream whenever they began', () => {
+    const p = page()
+    const again = subscribeProjectEvents(ORG, PROJECT, () => {}, { EventSource: FakeEventSource, now: () => p.clock.ms + 700 })
+    expect(FakeEventSource.made).toHaveLength(1)
+    again.close()
+    p.sub.close()
   })
 })
 
@@ -219,7 +324,7 @@ describe('one stream per project on a page (SAG-09 follow-up: six open requests 
       subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, lastEventId: '5' }),
       subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, baseUrl: '/' }),
     ]
-    expect(FakeEventSource.made.map((e) => e.url)).toEqual([
+    expect(FakeEventSource.made.map(address)).toEqual([
       `/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events`,
       `/api/v1/orgs/${ORG}/spec-projects/${DOC}/events`,
       `http://api.test/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events`,
@@ -428,7 +533,7 @@ describe('a page that is online again, or whose computer woke up', () => {
     FakeEventSource.made[0]!.open()
     FakeEventSource.made[0]!.send(JSON.stringify(event('41')))
     back()
-    expect(FakeEventSource.made.map((s) => [s.closed, s.url.split('?')[1] ?? ''])).toEqual([[true, ''], [false, 'lastEventId=41']])
+    expect(FakeEventSource.made.map((s) => [s.closed, address(s)?.split('?')[1] ?? ''])).toEqual([[true, ''], [false, 'lastEventId=41']])
     FakeEventSource.made[1]!.open()
     expect(statuses).toEqual(['connecting', 'open', 'reconnecting', 'open'])
     sub.close()
@@ -560,15 +665,111 @@ describe('parseProjectEvent and projectEventsUrl', () => {
   test('the URL escapes its ids and only takes a decimal lastEventId', () => {
     expect(projectEventsUrl('', 'a/b', 'c', 'x')).toBe('/api/v1/orgs/a%2Fb/spec-projects/c/events')
     expect(projectEventsUrl('http://h', ORG, PROJECT, '12')).toBe(`http://h/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events?lastEventId=12`)
+    expect(projectEventsUrl('', ORG, PROJECT, null, 'viewer', 2_000)).toBe(`/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events?role=viewer&readMs=2000`)
+  })
+})
+
+describe('in a crowd (crowd.ts)', () => {
+  /** A clock whose timers a test runs by hand. */
+  const handClock = () => {
+    const waiting = new Set<() => void>()
+    return {
+      clock: { now: () => 0, random: () => 0.5, after: (_ms: number, run: () => void) => (waiting.add(run), () => void waiting.delete(run)) },
+      waiting,
+      run() {
+        for (const run of [...waiting]) {
+          waiting.delete(run)
+          run()
+        }
+      },
+    }
+  }
+  const crowded = (id: string, over: Partial<ProjectEvent> = {}) => JSON.stringify(event(id, { type: 'comment.changed', verb: 'specs.comment.created', objectType: 'comment', objectId: `thread-${id}`, pages: 50, ...over }))
+
+  test('an event that many pages hear is told later, one without a number at once', () => {
+    FakeEventSource.made = []
+    const { clock, waiting, run } = handClock()
+    const seen: string[] = []
+    const s = subscribeProjectEvents(ORG, PROJECT, (e) => seen.push(e.id), { EventSource: FakeEventSource, crowdClock: clock })
+    const es = FakeEventSource.made[0]!
+    es.open()
+    es.send(crowded('5'))
+    es.send(crowded('6'))
+    expect(seen).toEqual([])
+    expect(waiting.size).toBe(1)
+    run()
+    expect(seen).toEqual(['5', '6'])
+    es.send(crowded('7'))
+    es.send(JSON.stringify(event('8')))
+    expect(seen).toEqual(['5', '6', '7', '8'])
+    expect(waiting.size).toBe(0)
+    // a drop meanwhile goes on after the last one that came, told or not
+    es.send(crowded('9'))
+    es.fail()
+    s.close()
+    expect(waiting.size).toBe(0)
+    run()
+    expect(seen).toEqual(['5', '6', '7', '8'])
+  })
+
+  test('a subscriber that shows the very thing hears of it at once, and not once more with the others', () => {
+    FakeEventSource.made = []
+    const { clock, run } = handClock()
+    const comments: string[] = []
+    const page: string[] = []
+    const a = subscribeProjectEvents(ORG, PROJECT, (e) => page.push(e.id), { EventSource: FakeEventSource, crowdClock: clock })
+    const b = subscribeProjectEvents(ORG, PROJECT, (e) => comments.push(e.id), { EventSource: FakeEventSource, atOnce: (e) => e.documentId === DOC })
+    expect(FakeEventSource.made).toHaveLength(1)
+    const es = FakeEventSource.made[0]!
+    es.open()
+    es.send(crowded('5'))
+    es.send(crowded('6', { documentId: undefined }))
+    expect([comments, page]).toEqual([['5'], []])
+    run()
+    expect([comments, page]).toEqual([['5', '6'], ['5', '6']])
+    a.close()
+    b.close()
+  })
+
+  test('what agents do is told later too when many pages hear it', () => {
+    FakeEventSource.made = []
+    const { clock, run } = handClock()
+    let told = 0
+    class Named extends FakeEventSource {
+      listener: ((ev?: { data?: string }) => void) | null = null
+      addEventListener(type: string, listener: (ev?: { data?: string }) => void) {
+        if (type === AGENTS_AT_WORK_EVENT) this.listener = listener
+      }
+    }
+    const s = subscribeProjectEvents(ORG, PROJECT, () => {}, { EventSource: Named, crowdClock: clock, onAgentsAtWork: () => told++ })
+    const es = FakeEventSource.made[0] as Named
+    es.open()
+    // the server of today says nothing, the one before this change neither, and what cannot be read counts as nothing
+    es.listener?.({ data: '{}' })
+    es.listener?.()
+    es.listener?.({ data: 'x' })
+    es.listener?.({ data: 'null' })
+    expect(told).toBe(4)
+    es.listener?.({ data: '{"pages":50}' })
+    es.listener?.({ data: '{"pages":50}' })
+    expect(told).toBe(4)
+    run()
+    expect(told).toBe(5)
+    s.close()
+  })
+
+  test('a number of pages that is none is left out', () => {
+    for (const pages of [0, -1, 1.5, '50', null, Number.NaN]) expect(parseProjectEvent(JSON.stringify({ ...event('5'), pages }))).toEqual(event('5'))
+    expect(parseProjectEvent(JSON.stringify({ ...event('5'), pages: 50 }))).toEqual({ ...event('5'), pages: 50 })
   })
 })
 
 describe('what events.ts loads (SPC-16: the web Specs area imports it on every project page)', () => {
-  test('only its backoff and its coming back, never the co-editing provider or yjs', async () => {
+  test('only its backoff, its coming back and the pace of a crowd, never the co-editing provider or yjs', async () => {
     const source = await Bun.file(new URL('../events.ts', import.meta.url)).text()
     const imports = [...source.matchAll(/^import\s[^'"]*['"]([^'"]+)['"]/gm)].map(m => m[1])
-    expect(imports).toEqual(['./backoff.ts', './comes-back.ts'])
-    for (const one of imports) expect(await Bun.file(new URL(`../${one}`, import.meta.url)).text()).not.toMatch(/^import\s/m)
+    expect(imports).toEqual(['./backoff.ts', './comes-back.ts', './crowd.ts'])
+    for (const one of imports) expect(await Bun.file(new URL(`../${one}`, import.meta.url)).text()).not.toMatch(/^import\s(?!type\s)/m)
   })
 
   test('the provider still exports the same backoff', async () => {

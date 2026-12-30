@@ -372,6 +372,13 @@ describe('the themes list: filters and sorts by each field', () => {
 })
 
 describe('the feature and MCP', () => {
+  test('a project with more than a thousand themes: the newest ones are in the list, by number', async () => {
+    const p = await project()
+    await w.t.admin`insert into feedback_themes (id, org_id, project_id, number, title, status) select gen_random_uuid(), ${A}, ${p.id}, g, 'Theme ' || g, 'open' from generate_series(1, 1003) g`
+    const { items } = ThemeList.parse((await themesOf(P.editor, p)).body)
+    expect(items.map((t) => t.number)).toEqual(Array.from({ length: 1000 }, (_, i) => i + 4))
+  })
+
   test('the feature "Checkout" lists the themes set to it on its Connected tab (with how), for a Viewer too; a theme moved to another feature leaves it', async () => {
     const p = await project()
     const checkout = await feature(p, 'checkout', 'Checkout')

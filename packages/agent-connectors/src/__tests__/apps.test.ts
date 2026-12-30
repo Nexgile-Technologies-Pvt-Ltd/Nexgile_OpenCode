@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { withOwn } from '@nexgile/agent-spec/apps'
 import { checkData, type ObjectData } from '@nexgile/agent-spec/schema'
 import { appIds, APPS, readApp, readExamples } from '../../scripts/read.ts'
-import { guideOf, rightsTable } from '../../scripts/guide.ts'
+import { guideOf, listOfSystems, rightsTable, systemsTable } from '../../scripts/guide.ts'
 import { modulesOf, schemaFile, versionProblems, versionsOf } from '../../scripts/catalogue.ts'
 import { accountIn, ask, dayFrom, entryFrom, entryInEvent, eventsIn, isChosen, isMeant, listIn, loadApp, loadExamples, nameOfEntry, nextPage, ownFieldsIn, refusalIn, requestOf, shownExamples, startIn, SUMMARIES, timeOfEntry, valueAt, withCodes, withMade, withSettings } from '../index.ts'
 import ALL from '../catalogue/files/all.ts'
@@ -158,6 +158,34 @@ test('the guide of a system has the table of its rights, and it is of today', ()
     if (one) expect(readFileSync(one.path, 'utf8')).toBe(one.text)
   }
   expect(guideOf({ ...readApp('microsoft-365'), id: 'no-such-guide' })).toBeNull()
+})
+
+test('the page about ready connections counts the systems, their actions and their starts, and it is of today', () => {
+  const apps = appIds().map((id) => readApp(id))
+  const list = listOfSystems(apps)
+  expect(readFileSync(list.path, 'utf8') === list.text ? 'of today' : 'old: run "bun run catalogue" in packages/agent-connectors').toBe('of today')
+  // counted once more in another way: from the names of all versions that a release may use
+  const names = Object.keys(Object.assign({}, ...apps.map((app) => versionsOf({ ...app, older: {}, older_starts: {} }))) as Record<string, string>)
+  const starts = names.filter((name) => name.includes('/start:')).length
+  const [, systems, actions, reading, changing, begun] = /^(\d+) systems with (\d+) actions, of which (\d+) only read and (\d+) change something, and (\d+) starts\.$/m.exec(list.text)!.map(Number)
+  expect({ systems, actions, starts: begun }).toEqual({ systems: apps.length, actions: names.length - starts, starts })
+  expect(reading! + changing!).toBe(actions!)
+  // each system that has a guide leads to it, and a part of a page is there
+  for (const [, file, part] of list.text.matchAll(/^\| \[[^\]]+\]\(([\w-]+\.md)(?:#([\w-]+))?\)/gm)) {
+    const text = readFileSync(join(list.path, '..', file!), 'utf8')
+    if (part !== undefined) expect([...text.matchAll(/^## (.+)$/gm)].map((match) => match[1]!.trim().toLowerCase().replace(/[^\w -]/g, '').replaceAll(' ', '-'))).toContain(part)
+  }
+})
+
+test('the list of systems says it when a system was tried with a real account, and counts what changes something', () => {
+  const app = structuredClone(readApp('docusign'))
+  app.name = 'Zebra | Sign'
+  app.id = 'zebra'
+  app.tried_with = 'real_account'
+  const [first] = Object.keys(app.actions)
+  app.actions = { [first!]: app.actions[first!]! }
+  app.starts = {}
+  expect(systemsTable([app]).split('\n').at(-1)).toBe(`| Zebra \\| Sign | ${app.actions[first!]!.changes ? '0 | 1' : '1 | 0'} | 0 | A real account |`)
 })
 
 test('the table of rights says what a program needs, what only a person can have, and which field asks for more', () => {

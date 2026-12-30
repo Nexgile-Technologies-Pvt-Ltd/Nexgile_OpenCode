@@ -13,7 +13,7 @@ export type Talking = AgentPackage['agents'][string]
 /** `model`: of a draft, in which a part can be missing. */
 export const talkingIn = (model: Partial<Pick<AgentPackage, 'agents'>>): Talking[] => Object.values(model.agents ?? {}).filter((agent) => agent?.chat !== undefined)
 
-export function TalkInstead({ agents, tryPath, children }: { agents: readonly Talking[]; tryPath: string; /** More to do with them, behind "Try it". */ children?: ReactNode }) {
+export function TalkInstead({ agents, tryPath, children }: { agents: readonly Talking[]; /** Null: this organisation cannot try a talk yet (`studio.gaps.cht`), and the link would lead to a form without a chat. */ tryPath: string | null; /** More to do with them, behind "Try it". */ children?: ReactNode }) {
   const { t } = useTranslation()
   const names = agents.map(({ title }) => written(title)).join(', ')
   return (
@@ -21,7 +21,7 @@ export function TalkInstead({ agents, tryPath, children }: { agents: readonly Ta
       <h2 tabIndex={-1} dir="auto" className="text-label-lg font-semibold outline-none wrap-anywhere">{t('studio.canvas.talk.title', { names })}</h2>
       <p className="max-w-md text-label text-secondary">{t('studio.canvas.talk.about', { count: agents.length })}</p>
       <div className="flex flex-wrap items-center justify-center gap-2">
-        <ShellLink href={tryPath} className={PRIMARY_BUTTON_CLASS} data-talk-try="">{t('studio.canvas.talk.try')}</ShellLink>
+        {tryPath && <ShellLink href={tryPath} className={PRIMARY_BUTTON_CLASS} data-talk-try="">{t('studio.canvas.talk.try')}</ShellLink>}
         {children}
       </div>
     </EmptyState>

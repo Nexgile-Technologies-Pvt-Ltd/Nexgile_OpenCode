@@ -1,6 +1,7 @@
 /**
  * RUL-1 step 4: where the lines of a piece of evidence are after a push (pure). The words are what counts, not the line
- * numbers: spaces and line breaks never matter (code-evidence.ts).
+ * numbers: spaces and line breaks never matter (code-evidence.ts), and the numbers of a mainframe's cards are not in the lines it gets
+ * (file-text.ts).
  *
  * `followCode` compares the file before and after, line by line (`blockScript`, the diff of the versions page):
  *
@@ -14,6 +15,7 @@
  *
  * `addedPlaces` finds words that a push put into another file: the lines its diff added.
  */
+import { cardCode } from '@nexgile/shared/codebase-index/mainframe-code'
 import { CODE_EVIDENCE_MAX_CHARS, CODE_EVIDENCE_MAX_LINES, codeFinder, codeSigns, codeText, type CodeFinder, type CodeRange } from '@nexgile/spec-model/code-evidence'
 import { blockScript } from '../versions/compare.ts'
 
@@ -159,14 +161,21 @@ export function followCode(file: FileChange, words: string, at: CodeRange): Foll
 
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/
 
-/** Finds words in what a diff added: the lines of a file after the push that hold them, one of them new at least. */
-export function addedPlaces(patch: string): CodeFinder {
+/**
+ * Finds words in what a diff added to the file at `path`: the lines after the push that hold them, one of them new at least. The words are
+ * those of a file as it is kept (file-text.ts), and what a diff shows of a mainframe's program may be too little to say how its cards are
+ * read: its lines are looked through as they are too.
+ */
+export function addedPlaces(patch: string, path: string): CodeFinder {
   const hunks: Array<{ start: number; added: Set<number>; find: CodeFinder }> = []
   let start = 0
   let lines: string[] = []
   let added = new Set<number>()
   const close = () => {
-    if (added.size > 0) hunks.push({ start, added, find: codeFinder(lines) })
+    if (added.size > 0) {
+      const code = cardCode(path, lines).lines
+      for (const all of new Set([code, lines])) hunks.push({ start, added, find: codeFinder(all) })
+    }
     lines = []
     added = new Set()
   }

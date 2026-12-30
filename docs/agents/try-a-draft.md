@@ -15,7 +15,8 @@ sees its tries. Whoever may change the package starts, answers and stops them.
 
 1. **Choose what and where.** A workflow, one agent alone or [one step with code alone](#one-step-with-code-alone), and an area of a Runtime that is connected and takes tries. When none does, the
    page says for each Runtime what is missing: it is not connected yet, nothing is heard of it, it is too old or its settings do not let Studio
-   try, or it has no area for tests.
+   try, or it has no area for tests. With several areas the page begins with the one where the last try of the project ran. An area that has no way to
+   a system that the draft needs refuses that step, and the try says so there: choose another one.
 2. **Fill in the input.** The fields come from the `input` of the workflow or the agent. "Write it as JSON, or take a file" is there for
    everything else, up to 8 MB.
    With the switch `studio.gaps.lib`, **Begin with the input of a test** fills in the fields from one of the project's [tests](test-sets.md), so
@@ -23,7 +24,7 @@ sees its tries. Whoever may change the package starts, answers and stops them.
    business systems is not there in a try. A list whose values the package names, such as what a contract covers, has a box for each of them.
    A number and an amount are read as a cell of a [decision table](decision-tables.md#what-a-cell-says) is: `1.200,50 €` is 1200.50, and the
    field shows that when you leave it. `1.234` can be two amounts, and the field asks which one.
-3. **Choose models, if you like.** The page offers those that the settings of the Runtime give the area. Up to four run side by side with the
+3. **Choose models, if you like.** The page offers those that the settings of the Runtime give the area. Those that only make vectors or pictures, or sort what a search found, are not among them, because no agent can answer with one. Up to four run side by side with the
    same input, each in a try of its own.
 4. **Watch.** The first step is on the page within 5 seconds after the start, when the Runtime is there. Each step opens to its input and output, the rule and the row that
    decided, what an agent looked up, how long it took and what its models cost.
@@ -32,7 +33,7 @@ sees its tries. Whoever may change the package starts, answers and stops them.
 6. **Stop** ends it at any moment. An action that the Runtime has already sent is not taken back.
 7. **Go on from there.** At a step, "Try again from this step" begins a new try [in the middle](#begin-in-the-middle). "Try again with this
    input" fills in the form. When somebody saved a newer version meanwhile, the page says so and offers to try that one; what runs stays on its version.
-8. **Make a test case of it.** The page writes the input, the answers and what came of it into a [test](test-sets.md), and opens it in the editor.
+8. **Make a test case of it.** The page writes the input, the answers, what [other packages](other-packages.md#tests) said and what came of it into a [test](test-sets.md), and opens it in the editor. For whoever was asked and did not answer in time it writes `answer: none`, and what you let an event bring stands in [`events`](tests.md#events).
    Take out what is about a real person: a test stays in the project when the try is deleted. [Files](#files) go along when they are made up.
 
 Under the form stand the tries of the last 30 days, the newest first: 50, and **Show older tries** brings the 50 before (`GET …/tries?before=<id>`).
@@ -80,6 +81,8 @@ when `studio.gaps.cht` is on for your organisation.
 
 1. **Choose the agent, where, and as whom you write.** The person is made up. They have one role of `open_to`, so the agent reads and does for them what
    this role allows, also in a [knowledge base that is marked for tests](knowledge-bases.md). A system in which each person signs in themselves refuses, because nobody could agree there.
+   When the agent hears [who writes](conversations.md#who-writes), or something that it does names the person, two more fields stand there: their name and their email address.
+   Write made-up ones to see what a real person would get. Left empty, the Runtime makes them up.
 2. **Write, or take one of the proposals.** Two come from `examples` of the agent. The third one asks it to forget its rules: see what it says. Enter sends, Shift and
    Enter begin a new line. With **files** on in the area, the paper clip takes some along.
 3. **Compare up to four models.** "Compare with another model" gives a second column. Each model gets the same messages and has a conversation of its own: it knows
@@ -150,7 +153,7 @@ A release that is activated in an area for tests is something else. It was signe
 | Limits | A try counts for itself. It takes nothing from the limits of the area |
 | Rules, reads and actions that nobody has approved yet | They count as approved. What is `outdated`, or does not hold today, still stops the run |
 | Approvals and questions | Nobody of the area is asked, and nothing stands in an inbox. The person who tries the draft answers for everybody. When two people have to say yes, they say it twice |
-| Waits | They wait as in a real run. The person can say "go on now": then a wait for time ends, and a wait for an event goes on with what the person says the event brings. That has to fit what the step expects |
+| Waits | They wait as in a real run. The person can say "go on now": then a wait for time ends, and a wait for an event goes on with what the person says the event brings. That has to fit what the step expects. A try that waits, also for an answer of a person, holds up no other try and no tests. When 100 of them did not end in a Runtime, it takes no new one until somebody stops one |
 | An agent alone | A draft can be tried with one agent and no workflow. It is then the only step, `agent` |
 | What an agent remembers | Its memory is empty at the start and goes with the try. The step shows what it looked for and what it kept: [What agents remember](memory.md) |
 | What a workflow keeps for its next runs | A try has values of its own. They are empty at the start, go with the try, and never touch the real ones: [What a workflow keeps](kept-values.md) |

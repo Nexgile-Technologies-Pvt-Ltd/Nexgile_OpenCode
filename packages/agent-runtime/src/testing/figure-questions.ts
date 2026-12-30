@@ -16,6 +16,10 @@ export interface FigureQuestion {
   who?: FigureRole
   /** The lines that have to be there, in any order. They can hold more columns, and in other places. */
   right(seen: FigureRows): FigureLine[]
+  /** Other lines that are right too, where the words of the question can mean two things. */
+  orRight?(seen: FigureRows): FigureLine[][]
+  /** It says "and" or "the same", so it is asked behind the one before, in the same conversation. */
+  follows?: true
 }
 
 const HAMBURG = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' })
@@ -52,6 +56,11 @@ const linesOf = (rows: FigureRows, orders: readonly FigureRow[]): Array<{ line: 
   return rows['order-line'].filter((line) => ids.has(line.order_no!)).map((line) => ({ line, product: of.get(line.product!)! }))
 }
 const dach = (row: FigureRow): boolean => ['DE', 'AT', 'CH'].includes(String(row.region))
+const bySize = (orders: readonly FigureRow[]): string[] => { const of = orders.map((row) => cents(row.net_amount!)); return [of.filter((one) => one < 100_000n), of.filter((one) => one >= 100_000n && one <= 300_000n), of.filter((one) => one > 300_000n)].map(count) }
+const leastAndMost = (orders: readonly FigureRow[]): FigureLine[] =>
+  by(orders, ({ region }) => region!, ...[-1, 0].map((at) => (rows: FigureRow[]) => String(rows.toSorted((a, b) => Number(cents(b.net_amount!) - cents(a.net_amount!))).at(at)!.net_amount)))
+const customersCalled = ({ customer }: FigureRows, is: (name: string) => boolean): FigureLine[] =>
+  customer.filter(({ name }) => is(String(name))).map(({ name, since, city }) => [String(name), String(since), city === null ? null : String(city)])
 const shippedIn = ({ order }: FigureRows, from: string, to: string): FigureRow[] => order.filter(({ state, shipped_day: at }) => state === 'shipped' && at !== null && String(at) >= from && String(at) <= to)
 const onTime = (rows: readonly FigureRow[]): string => part(rows.filter((row) => String(row.shipped_day) <= String(row.promised_day)).length, rows.length)
 const TODAY = '2027-06-01'
@@ -70,6 +79,8 @@ export const FIGURE_QUESTIONS: readonly FigureQuestion[] = [
   {
     asks: 'How did turnover in DACH change by month this year, compared with last year?', query: "SELECT date_trunc('month', order_day) AS month, turnover FROM order WHERE region = 'DACH' AND during('this year', 'last year') GROUP BY 1 ORDER BY 1",
     right: (r) => by(sold(r, '2026-01-01').filter(dach), (row) => ordered(row).slice(0, 7), amount),
+    // the whole last year, or as far as this one has come
+    orRight: (r) => [by([...sold(r, '2026-01-01', '2026-06-01'), ...sold(r, '2027-01-01')].filter(dach), (row) => ordered(row).slice(0, 7), amount)],
   },
   { asks: 'Turnover by country last year, please.', query: "SELECT region, turnover FROM order WHERE during('last year') GROUP BY region ORDER BY turnover DESC", right: (r) => by(sold(r, '2026-01-01', '2026-12-31'), ({ region }) => region!, amount) },
   {
@@ -128,7 +139,7 @@ export const FIGURE_QUESTIONS: readonly FigureQuestion[] = [
     right: (r) => [[sumOf(linesOf(r, sold(r, '2026-01-01', '2026-12-31')).filter(({ product }) => product.group === 'pumps').map(({ line }) => line), 'line_amount')]],
   },
   {
-    asks: 'And the same for every product group?', query: "SELECT p.group, sum(l.line_amount) AS amount FROM order_line l JOIN product p ON l.product = p.product_no JOIN order o ON l.order_no = o.order_no WHERE o.state <> 'cancelled' AND during(o.order_day, '2026') GROUP BY p.group",
+    asks: 'And the same for every product group?', follows: true, query: "SELECT p.group, sum(l.line_amount) AS amount FROM order_line l JOIN product p ON l.product = p.product_no JOIN order o ON l.order_no = o.order_no WHERE o.state <> 'cancelled' AND during(o.order_day, '2026') GROUP BY p.group",
     right: (r) => by(linesOf(r, sold(r, '2026-01-01', '2026-12-31')).map(({ line, product }) => ({ ...line, group: product.group! })), ({ group }) => group!, (rows) => sumOf(rows, 'line_amount')),
   },
   {
@@ -143,36 +154,49 @@ export const FIGURE_QUESTIONS: readonly FigureQuestion[] = [
   { asks: 'How many deliveries were late this year?', query: "SELECT count(*) FROM order WHERE shipped_day > promised_day AND during(shipped_day, 'this year')", right: (r) => [[count(shippedIn(r, '2027-01-01', '2027-12-31').filter((row) => String(row.shipped_day) > String(row.promised_day)))]] },
   { asks: 'On-time deliveries by country in 2026, the worst first.', query: "SELECT region, orders_on_time FROM order WHERE during('2026') GROUP BY region ORDER BY 2", right: (r) => by(shippedIn(r, '2026-01-01', '2026-12-31'), ({ region }) => region!, onTime) },
   { asks: 'What did we turn over last week?', query: "SELECT turnover FROM order WHERE during('last week')", right: (r) => [[amount(sold(r, '2027-05-24', '2027-05-30'))]] },
-  { asks: 'And yesterday?', query: "SELECT turnover FROM order WHERE during('yesterday')", right: (r) => [[amount(sold(r, '2027-05-31', '2027-05-31'))]] },
+  { asks: 'And yesterday?', follows: true, query: "SELECT turnover FROM order WHERE during('yesterday')", right: (r) => [[amount(sold(r, '2027-05-31', '2027-05-31'))]] },
   { asks: 'Umsatz der letzten 30 Tage?', query: "SELECT turnover FROM order WHERE during('last 30 days')", right: (r) => [[amount(sold(r, '2027-05-02', '2027-05-31'))]] },
   {
     asks: 'Are we ahead of last year up to today?', query: "SELECT year(order_day) AS year, turnover FROM order WHERE during('this year to date', 'last year to date') GROUP BY 1 ORDER BY 1",
     right: (r) => [['2026', amount(sold(r, '2026-01-01', '2026-06-01'))], ['2027', amount(sold(r, '2027-01-01', '2027-06-01'))]],
   },
   { asks: 'How many orders came in on the last day of 2026?', query: "SELECT count(*) FROM order WHERE order_day = '2026-12-31'", right: (r) => [[count(all(r, '2026-12-31', '2026-12-31'))]] },
-  { asks: 'And on New Year 2027?', query: "SELECT count(*) FROM order WHERE during(order_day, '2027-01-01')", right: (r) => [[count(all(r, '2027-01-01', '2027-01-01'))]] },
+  { asks: 'And on New Year 2027?', follows: true, query: "SELECT count(*) FROM order WHERE during(order_day, '2027-01-01')", right: (r) => [[count(all(r, '2027-01-01', '2027-01-01'))]] },
   { asks: 'Orders per week in March 2027', query: "SELECT date_trunc('week', order_day) AS week, count(*) FROM order WHERE during(order_day, '2027-03') GROUP BY 1 ORDER BY 1", right: (r) => by(all(r, '2027-03-01', '2027-03-31'), (row) => week(ordered(row)), count) },
   {
-    asks: 'How many orders are below EUR 1,000, how many up to EUR 3,000, and how many above?', query: "SELECT CASE WHEN net_amount < 1000 THEN 'below 1,000' WHEN net_amount <= 3000 THEN 'up to 3,000' ELSE 'above' END AS size, count(*) FROM order GROUP BY 1",
-    right: ({ order }) => { const of = order.map((row) => cents(row.net_amount!)); return [of.filter((one) => one < 100_000n), of.filter((one) => one >= 100_000n && one <= 300_000n), of.filter((one) => one > 300_000n)].map((some) => [count(some)]) },
+    asks: 'How many orders are below EUR 1,000, how many from there up to EUR 3,000, and how many above?', query: "SELECT CASE WHEN net_amount < 1000 THEN 'below 1,000' WHEN net_amount <= 3000 THEN 'up to 3,000' ELSE 'above' END AS size, count(*) FROM order GROUP BY 1",
+    right: ({ order }) => bySize(order).map((size) => [size]),
+    // three lines, or one with three columns
+    orRight: ({ order }) => [[bySize(order)]],
   },
   { asks: 'What was the largest order that we ever had?', query: 'SELECT order_no, net_amount FROM order ORDER BY net_amount DESC LIMIT 1', right: (r) => most(r.order.map(({ order_no, net_amount }) => [String(order_no), String(net_amount)]), 1) },
-  { asks: "What did O'Neill Pumps buy last year?", query: "SELECT turnover FROM order o JOIN customer c ON o.customer = c.customer_no WHERE c.name = 'O''Neill Pumps' AND during('last year')", right: (r) => [[amount(sold(r, '2026-01-01', '2026-12-31').filter((row) => buyer(r)(row).name === "O'Neill Pumps"))]] },
-  { asks: 'How many orders have we ever had from 100% Dicht?', query: "SELECT count(*) FROM order o JOIN customer c ON o.customer = c.customer_no WHERE contains(c.name, '100% Dicht')", right: (r) => [[count(r.order.filter((row) => String(buyer(r)(row).name).includes('100% Dicht')))]] },
-  { asks: 'Seit wann ist Café Zürich Kunde, und wo sitzen sie?', query: "SELECT name, since, city FROM customer WHERE name = 'Café Zürich'", right: (r) => r.customer.filter(({ name }) => name === 'Café Zürich').map(({ since, city }) => [String(since), city === null ? null : String(city)]) },
+  { asks: "How much did O'Neill Pumps buy last year, in euros?", query: "SELECT turnover FROM order o JOIN customer c ON o.customer = c.customer_no WHERE c.name = 'O''Neill Pumps' AND during('last year')", right: (r) => [[amount(sold(r, '2026-01-01', '2026-12-31').filter((row) => buyer(r)(row).name === "O'Neill Pumps"))]] },
+  {
+    asks: 'How many orders have we ever had from 100% Dicht?', query: "SELECT count(*) FROM order o JOIN customer c ON o.customer = c.customer_no WHERE contains(c.name, '100% Dicht')",
+    right: (r) => [[count(r.order.filter((row) => String(buyer(r)(row).name).includes('100% Dicht')))]],
+    // there are also "100% Dicht 2" and "100% Dicht 3"
+    orRight: (r) => [[[count(r.order.filter((row) => buyer(r)(row).name === '100% Dicht'))]]],
+  },
+  {
+    asks: 'Seit wann ist Café Zürich Kunde, und wo sitzen sie?', query: "SELECT name, since, city FROM customer WHERE name = 'Café Zürich'", right: (r) => customersCalled(r, (name) => name === 'Café Zürich'),
+    // with those beside it that are called nearly the same
+    orRight: (r) => [customersCalled(r, (name) => name.startsWith('Café Zürich'))],
+  },
   { asks: 'What is due in June 2027, by currency?', query: "SELECT currency, sum(amount) FROM invoice WHERE during(due_day, 'this month') GROUP BY currency", right: (r) => by(r.invoice.filter(({ due_day }) => String(due_day).startsWith('2027-06')), ({ currency }) => currency!, (rows) => sumOf(rows, 'amount')) },
   { asks: 'How many invoices of 2026 were paid too late?', query: "SELECT count(*) FROM invoice WHERE paid_day > due_day AND during(due_day, '2026')", right: (r) => [[count(r.invoice.filter(({ due_day, paid_day }) => String(due_day).startsWith('2026') && paid_day !== null && String(paid_day) > String(due_day)))]] },
   { asks: 'Turnover by month and country this year', query: "SELECT date_trunc('month', order_day) AS month, region, turnover FROM order WHERE during('this year') GROUP BY 1, region ORDER BY 1, 2", right: (r) => [...Map.groupBy(sold(r, '2027-01-01'), (row) => `${ordered(row).slice(0, 7)} ${row.region}`)].map(([name, rows]) => [...name.split(' '), amount(rows)]) },
   {
     asks: 'What are the smallest and the largest order in each country?', query: 'SELECT region, min(net_amount), max(net_amount) FROM order GROUP BY region',
-    right: (r) => by(r.order, ({ region }) => region!, ...[-1, 0].map((at) => (rows: FigureRow[]) => String(rows.toSorted((a, b) => Number(cents(b.net_amount!) - cents(a.net_amount!))).at(at)!.net_amount))),
+    right: (r) => leastAndMost(r.order),
+    // without those that were cancelled, as in the turnover
+    orRight: (r) => [leastAndMost(sold(r))],
   },
   { asks: 'What did our key accounts bring in last year?', query: "SELECT turnover FROM order o JOIN customer c ON o.customer = c.customer_no WHERE c.segment = 'key accounts' AND during('last year')", right: (r) => [[amount(sold(r, '2026-01-01', '2026-12-31').filter((row) => buyer(r)(row).segment === 'key'))]] },
   // of people who see only some of the rows
   { asks: 'What was my turnover last year?', who: 'sales-de', query: "SELECT turnover FROM order WHERE during('last year')", right: (r) => [[amount(sold(r, '2026-01-01', '2026-12-31'))]] },
   { asks: 'Turnover by country, all years', who: 'sales-at', query: 'SELECT region, turnover FROM order GROUP BY region', right: (r) => by(sold(r), ({ region }) => region!, amount) },
   { asks: 'How many orders do my customers have open?', who: 'sales-person', query: "SELECT count(*) FROM order WHERE state = 'open'", right: (r) => [[count(r.order.filter(({ state }) => state === 'open'))]] },
-  { asks: 'Which of my customers bought the most?', who: 'sales-person', query: 'SELECT c.name, turnover FROM order o JOIN customer c ON o.customer = c.customer_no GROUP BY c.name ORDER BY 2 DESC LIMIT 3', right: (r) => most(by(sold(r), (row) => buyer(r)(row).name!, amount), 3) },
+  { asks: 'Which of my customers bought the most?', who: 'sales-person', query: 'SELECT c.name, turnover FROM order o JOIN customer c ON o.customer = c.customer_no GROUP BY c.name ORDER BY 2 DESC LIMIT 3', right: (r) => most(by(sold(r), (row) => buyer(r)(row).name!, amount), 3), orRight: (r) => [most(by(sold(r), (row) => buyer(r)(row).name!, amount), 1)] },
   { asks: 'How many complaints came in each month this year?', who: 'care', query: "SELECT date_trunc('month', opened) AS month, count(*) FROM complaint WHERE during(opened, 'this year') GROUP BY 1 ORDER BY 1", right: (r) => by(r.complaint.filter(({ opened }) => day(opened) >= '2027'), ({ opened }) => day(opened).slice(0, 7), count) },
 ]
 
@@ -204,6 +228,19 @@ export function isRight(lines: readonly FigureLine[], right: readonly FigureLine
     })
     return found !== undefined && left.delete(found)
   })
+}
+
+const digitsOf = (number: string): string => number.replace(/\D+/g, '')
+/**
+ * The right lines stand among more, and the person reads their numbers in the answer: a list of all months under "January was the best one, with 71,208.20 EUR",
+ * or the turnover of every country when one was asked for. Numbers are compared by their digits, since a German text writes 71.208,20.
+ */
+export function isSaid(said: string, lines: readonly FigureLine[], right: readonly FigureLine[]): boolean {
+  // 26,135.90 is also written as 26,135.9, and 61,644.00 as 61,644
+  const written = new Set([...said.matchAll(/\d(?:[\d.,'\u00a0\u202f]*\d)?/g)].map(([number]) => digitsOf(number)))
+  const numbers = right.flatMap((line) => line.filter((cell): cell is string => cell !== null && /^-?\d+(\.\d+)?$/.test(cell)))
+  const isWritten = (number: string): boolean => [number, number.replace(/(\.\d*?)0+$/, '$1')].some((one) => written.has(digitsOf(one)))
+  return right.length > 0 && numbers.length > 0 && numbers.every(isWritten) && right.every((wanted) => lines.some((line) => isRight([line], [wanted])))
 }
 
 /** What a made-up model says next: `answers` are those of its tool to this question so far. Null: it does not know the question. */

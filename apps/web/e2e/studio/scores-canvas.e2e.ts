@@ -236,7 +236,7 @@ test('a try that cannot be read disturbs nobody: the picture says what each step
   await test.step('a newer try takes the place of the one before, also for somebody else', async () => {
     const less = { ...ABOUT, output: value({ class: 'question', score: '0.60', scores: [{ class: 'question', score: '0.60' }, { class: 'order', score: '0.40' }, { class: 'other', score: '0' }], reason: 'It asks.' }) }
     await tryIt(page.request, org, project, runtime, [less])
-    await signInAs(page, EDITOR)
+    await signInAs(page, EDITOR, '/account')
     await page.goto(projectPath(org, project, { workflow: 'offer' }))
     await expect(card(page, 'about')).toContainText('Question 0.60 · Order 0.40 · Other 0')
     // the other steps did not come so far in this try

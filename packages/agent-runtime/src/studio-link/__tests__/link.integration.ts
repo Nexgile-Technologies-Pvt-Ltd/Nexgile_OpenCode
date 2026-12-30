@@ -133,7 +133,7 @@ test('without a pairing it calls nobody. Within seconds of one it asks, first sh
   expect(studio.asked[1]).toEqual({
     link: STUDIO_LINK_VERSION, version: '1.2.3', takes: ['releases'], health: { ready: false, parts: ['engine'], troubles: [{ code: 'connector.failed', count: 1 }] },
     areas: [{ id: 'finance', isTest: false, open: 1, active: [] }, { id: 'sales', isTest: true, open: 0, active: [] }],
-    releases: null, clockBehindMs: 0, busy: [], free: 16, heard: [], wait: true,
+    releases: null, clockBehindMs: 0, busy: [], waiting: [], free: 16, heard: [], wait: true,
   })
   expect(await heardJustNow()).toBe(true)
   // about one question in 25 seconds, and no more
@@ -475,6 +475,105 @@ test('stop is quick when nothing is at work, also while Studio is away or a ques
   const seen = studio.seen.length
   await pass(HOUR)
   expect(studio.seen.length).toBe(seen)
+})
+
+const last = () => {
+  const { busy, waiting = [], free } = studio.asked.at(-1)!
+  return { busy: busy.length, waiting: waiting.length, free }
+}
+const several = (count: number) => Array.from({ length: count }, () => studio.order(order()))
+
+test('orders that wait for a person take no place: sixteen of them, and the next one begins at once (FIN-5)', async () => {
+  await pair()
+  const work = runner()
+  const one = program({ runners: work.runners })
+  await pass(10 * SECOND)
+  const ids = several(17)
+  await pass(30 * SECOND)
+  expect(work.inputs.map(({ order: { id } }) => id)).toEqual(ids.slice(0, 16))
+  expect(last()).toEqual({ busy: 16, waiting: 0, free: 0 })
+  // the first one waits: no time passes, and the seventeenth is there
+  work.inputs[0]!.waits(true)
+  await settle()
+  expect(work.inputs.map(({ order: { id } }) => id)).toEqual(ids)
+  expect(last()).toEqual({ busy: 16, waiting: 1, free: 0 })
+  expect(studio.asked.at(-1)!.waiting).toEqual([ids[0]!])
+  for (const input of work.inputs) input.waits(true)
+  await settle()
+  expect(last()).toEqual({ busy: 0, waiting: 17, free: 16 })
+  // hours later they are still this program's, and none was given again
+  await pass(5 * HOUR)
+  expect(work.inputs).toHaveLength(17)
+  // what somebody says to one that waits is heard, and one that nobody waits for any more ends
+  studio.say(ids[3]!, { do: 'go_on', step: 'wait' })
+  await settle()
+  expect(work.inputs[3]!.said.take()).toEqual([{ number: 1, what: { do: 'go_on', step: 'wait' } }])
+  studio.stopOrder(ids[4]!)
+  await settle()
+  expect(work.inputs.map(({ stopped }) => stopped.aborted)).toEqual(ids.map((_, i) => i === 4))
+  // it goes on, answers, and is gone
+  work.inputs[3]!.waits(false)
+  work.end(ids[3]!, { output: null })
+  await pass(MINUTE)
+  expect(studio.answers.get(ids[3]!)).toEqual([{ result: { output: null } }])
+  expect(last()).toEqual({ busy: 0, waiting: 15, free: 16 })
+  expect(one.errors).toEqual([])
+})
+
+test('more wait than Studio takes beside the others: the rest take places. All go on at once: every one stays, and none is given twice (FIN-5)', async () => {
+  await pair()
+  const work = runner()
+  const one = program({ runners: work.runners })
+  await pass(10 * SECOND)
+  const ids: string[] = []
+  for (let i = 0; i < 9; i++) {
+    ids.push(...several(16))
+    await pass(MINUTE)
+    for (const input of work.inputs) input.waits(true)
+    await settle()
+  }
+  expect(work.inputs).toHaveLength(116)
+  expect(last()).toEqual({ busy: 16, waiting: 100, free: 0 })
+  for (const input of work.inputs) input.waits(false)
+  await pass(10 * MINUTE)
+  expect(last()).toEqual({ busy: 16, waiting: 100, free: 0 })
+  expect(work.inputs).toHaveLength(116)
+  for (const id of ids.slice(0, 101)) work.end(id, { output: null })
+  await settle()
+  await pass(MINUTE)
+  expect(studio.answers.size).toBe(101)
+  // fifteen are left, and one more has room
+  expect(last()).toEqual({ busy: 16, waiting: 0, free: 0 })
+  expect(one.errors).toEqual([])
+})
+
+test('a Studio from before this counts them all, and gets no question that it cannot read; after its update there is room at once (FIN-5)', async () => {
+  studio.takesWaiting = false
+  await pair()
+  const work = runner()
+  const one = program({ runners: work.runners })
+  await pass(10 * SECOND)
+  const ids = several(18)
+  await pass(MINUTE)
+  for (const input of work.inputs) input.waits(true)
+  await pass(HOUR)
+  expect(work.inputs.map(({ order: { id } }) => id)).toEqual(ids.slice(0, 16))
+  expect(last()).toEqual({ busy: 16, waiting: 0, free: 0 })
+  studio.takesWaiting = true
+  await pass(MINUTE)
+  expect(work.inputs.map(({ order: { id } }) => id)).toEqual(ids)
+  expect(last()).toEqual({ busy: 2, waiting: 16, free: 14 })
+  // and back again: what it had stays with it, and the question has no more than the old one reads
+  studio.does = 'away'
+  await pass(MINUTE)
+  studio.takesWaiting = false
+  studio.does = 'work'
+  await pass(MINUTE)
+  expect(last()).toEqual({ busy: 16, waiting: 2, free: 0 })
+  expect(studio.asked.at(-1)!.heard).toEqual([])
+  await pass(HOUR)
+  expect(work.inputs).toHaveLength(18)
+  expect(one.errors).toEqual([])
 })
 
 test('nobody waits for the order any more: its work ends, and nothing is answered', async () => {

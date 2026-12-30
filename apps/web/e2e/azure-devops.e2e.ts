@@ -268,7 +268,7 @@ test('Service hooks: what works says that they are missing; a password is made a
   await openPage(page, org)
   const mine = installation(page, own.organisation)
   const states = () => mine.locator('[data-connection-function]').evaluateAll(all => all.map(e => `${e.getAttribute('data-connection-function')} ${e.getAttribute('data-state')}`))
-  expect(await states()).toEqual(['clone works', 'push works', 'code works', 'pushes later', 'follow later', 'export works', 'drift webhook'])
+  await expect.poll(states).toEqual(['clone works', 'push works', 'code works', 'pushes later', 'follow later', 'export works', 'drift webhook'])
   await expect(mine).toContainText(words('functions.needsHooks'))
   await expect(mine).not.toContainText(/GitLab|merge request/i)
 

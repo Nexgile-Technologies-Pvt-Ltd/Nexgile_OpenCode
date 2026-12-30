@@ -3,6 +3,8 @@ import type { Locator, Page } from '@playwright/test'
 import { PROGRAM_LIBRARIES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { allowClipboard, pasted } from './support/clipboard.ts'
+import { fits } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
@@ -10,7 +12,6 @@ const dialog = (page: Page): Locator => page.getByRole('dialog')
 const card = (page: Page): Locator => main(page).getByRole('region', { name: 'Webhooks of the area', exact: true })
 const row = (page: Page, text: string): Locator => main(page).getByRole('listitem').filter({ hasText: text })
 const press = (page: Page, name: string): Promise<void> => main(page).getByRole('button', { name, exact: true }).click()
-const fits = async (page: Page): Promise<void> => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** No other test has added an address at this host. */
 const host = (name: string): string => `${name}-${crypto.randomUUID().slice(0, 8)}.acme.test`
 const open = (page: Page, bench: Bench, area: string, rest = ''): Promise<unknown> => page.goto(`${bench.address}/areas/${area}/programs${rest}`)
@@ -351,8 +352,8 @@ test('a hundred addresses and a thousand calls: each page is there in less than 
   await expect(card(page)).toContainText('No address fits.')
 })
 
-test('the libraries for programs: a run in each language with the names of this area, to copy, and what such a program needs', async ({ page, context, bench, browserName }) => {
-  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+test('the libraries for programs: a run in each language with the names of this area, to copy, and what such a program needs', async ({ page, context, bench }) => {
+  await allowClipboard(context)
   await bench.signInAs(context, 'Adam Admin', { buoy: ['administrator'] })
   await open(page, bench, 'buoy')
   const libraries = main(page).getByRole('region', { name: 'Libraries for your programs', exact: true })
@@ -372,7 +373,7 @@ test('the libraries for programs: a run in each language with the names of this 
     await expect(shown).toContainText('"letter-104"'.replaceAll('"', library === 'typescript' ? "'" : '"'))
     await libraries.getByRole('button', { name: 'Copy the example' }).press('Enter')
     await expect(saidIn(libraries)).toHaveText('The example is in the clipboard.')
-    if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(programExample(library, 'buoy').trimEnd())
+    expect(await pasted(page)).toBe(programExample(library, 'buoy').trimEnd())
     await way.focus()
   }
   expect(new URL(page.url()).search).toBe('?library=csharp')

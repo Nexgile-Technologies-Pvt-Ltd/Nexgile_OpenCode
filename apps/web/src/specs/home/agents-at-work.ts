@@ -15,7 +15,7 @@ import {
 } from '@nexgile/platform-client'
 import { workspacePath } from '../../cloud/agents/agents-model'
 import { relativeTime } from '../../cloud/agents/relative-time'
-import { dateTimeFormat, formatList, formatNumber, numberFormat } from '../../format'
+import { dateTimeFormat, formatList, formatLongDay, formatNumber, numberFormat } from '../../format'
 import { documentPath } from '../agent/chat/answer-changes'
 import { answerProblemKey } from '../agent/chat/model'
 import { jobErrorKey } from '../agent/model'
@@ -330,7 +330,7 @@ export function retryHref(work: AgentWork, place: HomePlace): string | null {
 
 const dayIn = (at: number, timeZone: string | undefined): string => dateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(at)
 
-/** "today at 16:00", "tomorrow at 09:00", "on Friday at 16:00", "on 16 January at 16:00", in the time zone of the person. */
+/** "today at 16:00", "tomorrow at 09:00", "on Friday at 16:00", "on 16 January at 16:00", with the year when it is another one, in the time zone of the person. */
 export function nextTimeWords(at: string, now: number, t: Translate, locale: string, timeZone?: string): string {
   const next = Date.parse(at)
   const time = dateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone }).format(next)
@@ -340,7 +340,7 @@ export function nextTimeWords(at: string, now: number, t: Translate, locale: str
   if (days <= 0) return t('specs.project.atWork.when.today', { time })
   if (days === 1) return t('specs.project.atWork.when.tomorrow', { time })
   if (days < 7) return t('specs.project.atWork.when.weekday', { day: dateTimeFormat(locale, { weekday: 'long', timeZone }).format(next), time })
-  return t('specs.project.atWork.when.date', { date: dateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone }).format(next), time })
+  return t('specs.project.atWork.when.date', { date: formatLongDay(at, dayIn(now, timeZone), { locale, timeZone }), time })
 }
 
 /** The line in place of the list: when the next automation starts. Null without one that is on. */

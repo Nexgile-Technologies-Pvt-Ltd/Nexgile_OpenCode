@@ -14,7 +14,8 @@ import { DecisionLine } from '../../inbox/pages/Said.tsx'
 import { SayNo } from '../../inbox/pages/SayNo.tsx'
 import { RuledRow, Values } from '../../inbox/pages/Values.tsx'
 import { isBlocked, type Send, useSend } from '../../inbox/use-send.ts'
-import { deedOf, limitWords, problemText, titleOfFiles, type Approval } from '../../inbox/words.ts'
+import { deedOf } from '../../inbox/own-question.ts'
+import { limitWords, refusedText, titleOfFiles, type Approval } from '../../inbox/words.ts'
 import type { Times } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, useTexts, type Shown } from '../../state/console.tsx'
@@ -180,7 +181,7 @@ function Open({ place, asked, view, known, sending: { state, send }, say, deed, 
       }
       const { outcome, problem } = taken
       if (outcome === 'taken') voice.say(done)
-      else say(outcome === 'late' ? t('inbox.late') : problem?.code === 'stopped' ? `${problemText(texts, problem.code)} ${visible(problem.message)}` : problemText(texts, problem?.code ?? 'answer_refused'))
+      else say(outcome === 'late' ? t('inbox.late') : refusedText(texts, problem))
       await known.refresh()
     })
   }

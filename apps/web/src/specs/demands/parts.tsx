@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Demand, DemandState, DocumentDemand, FoundRequirement, PlatformClient } from '@nexgile/platform-client'
+import { partHash } from '../contents/spec-tree'
 import { featurePath, isDocumentKind, specPath } from '../paths'
 import { ShellLink } from '../components/parts'
 import { KIND_KEYS, stateKey, type DemandKind } from './model'
@@ -45,11 +46,11 @@ type Place = Pick<FoundRequirement, 'documentKind' | 'title' | 'specSlug' | 'doc
 /** A heading of a feature document has a slug (`#payment-rules`), which says less than its words. */
 const placeWords = (anchor: string) => (anchor.startsWith('#') ? '' : ` ${anchor}`)
 
-/** The page of a requirement's document, at its heading when it is one. */
+/** The page of a requirement's document, at the requirement. */
 export function requirementPath(orgSlug: string, projectKey: string, r: Place): string | null {
-  if (r.specSlug !== null) return specPath(orgSlug, projectKey, r.specSlug, isDocumentKind(r.documentKind) ? r.documentKind : null)
+  if (r.specSlug !== null) return `${specPath(orgSlug, projectKey, r.specSlug, isDocumentKind(r.documentKind) ? r.documentKind : null)}${partHash(r.anchor)}`
   if (r.documentName === null) return null
-  return `${featurePath(orgSlug, projectKey, r.documentName)}${/^#[^~]+$/.test(r.anchor) ? `#${encodeURIComponent(r.anchor.slice(1))}` : ''}`
+  return `${featurePath(orgSlug, projectKey, r.documentName)}${partHash(r.anchor)}`
 }
 
 /** "Checkout 1.2: The system shall …", with a link to its document. */

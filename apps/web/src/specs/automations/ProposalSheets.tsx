@@ -17,6 +17,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatNumber } from '../../format'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
+import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PieceButton, usePiecePresses } from '../components/piece-actions'
 import { SheetLink, SideSheet, type SheetContent } from '../components/SideSheet'
@@ -25,7 +26,7 @@ import type { SheetRef } from '../components/sheet-address'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { AUTOMATIONS_REFRESH_MS, usdWords } from './model'
-import { allLines, ANSWER_KEYS, answerProblemKey, answersThere, canTry, decideProblem, EVENT_KEYS, placeLink, proposalOfSheet, proposalSheet, titleOf, TRY_HINDER_KEYS, TRY_REFRESH_MS, trySheet, type ProposalPlace, type Say } from './proposals-model'
+import { allLines, ANSWER_KEYS, answerProblemKey, answersThere, canTry, decideProblem, EVENT_KEYS, placeLink, proposalOfSheet, proposalSheet, titleOf, TRY_HINDER_KEYS, triedKey, TRY_REFRESH_MS, type ProposalPlace, type Say } from './proposals-model'
 import { ChangeLines, ProposalActs, ProposalWhy } from './ProposalParts'
 import type { Proposals, WholeProposal } from './use-proposals'
 
@@ -128,6 +129,7 @@ function TryPart({ proposal: p, acts, canDecide, orgId, projectId, at, now, clie
   const locale = i18n.language || 'en'
   const id = useId()
   const presses = usePiecePresses()
+  const isUnpriced = useWithoutPrice(projectId)
   const [state, setState] = useState<TryState>({ status: 'loading' })
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const newest = useRef(0)
@@ -193,7 +195,7 @@ function TryPart({ proposal: p, acts, canDecide, orgId, projectId, at, now, clie
                 ))}
               </ol>
             )}
-            <p className="text-label-sm" data-try-cost={view.maxCostUsd}>{t('specs.automations.learned.try.cost', { count, shown: n(count), most: usdWords(view.maxCostUsd) })}</p>
+            <p className="text-label-sm" data-try-cost={isUnpriced ? 'unknown' : view.maxCostUsd}>{isUnpriced ? <>{t('specs.automations.learned.try.count', { count, shown: n(count) })} <WithoutPrice of="cost" /></> : t('specs.automations.learned.try.cost', { count, shown: n(count), most: usdWords(view.maxCostUsd) })}</p>
             <div className="flex min-w-0 flex-wrap gap-2">
               <PieceButton action={{ label: t(last ? 'specs.automations.learned.try.again' : 'specs.automations.learned.try.start'), onPress: start }} presses={presses} main={!last} />
             </div>
@@ -228,7 +230,7 @@ function Answers({ id, run, kind, at, now }: { id: string; run: SkillTry; kind: 
     <section aria-labelledby={id} className="@container flex min-w-0 flex-col gap-3" data-try-answers={`${there}/${of}`}>
       <h3 id={id} tabIndex={-1} className={HEADING}>{t('specs.automations.learned.try.answers')}</h3>
       <p role="status" className="text-label-sm text-foreground/80">
-        {run.running ? t('specs.automations.learned.try.running', { there, of }) : t(run.startedBy ? 'specs.automations.learned.try.doneBy' : 'specs.automations.learned.try.done', { name: run.startedBy ?? '', when, cost: usdWords(run.costUsd) })}
+        {run.running ? t('specs.automations.learned.try.running', { there, of }) : t(triedKey(run), { name: run.startedBy ?? '', when, cost: usdWords(run.costUsd) })}
       </p>
       {run.outdated && <p className="text-label-sm font-medium" data-try-outdated="">{t('specs.automations.learned.try.outdated')}</p>}
       <ol className="flex min-w-0 flex-col gap-4">

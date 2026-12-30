@@ -446,7 +446,8 @@ const ELSEWHERE: Record<string, { ask: () => Call; reader: boolean }> = {
   'the texts that wait for a person': { ask: () => ['GET', inProject('/held-texts')], reader: true },
   'what is connected to a document': { ask: () => ['GET', inProject(`/connections?of=document:${place.requirements}&depth=3`)], reader: true },
   'what a document rests on': { ask: () => ['GET', `${org()}/documents/${place.requirements}/restricted-sources`], reader: false },
-  "the project's activity": { ask: () => ['GET', inProject('/activity?limit=100')], reader: false },
+  // #1865: it says what was done with the file, and which it is only to who may open it
+  "the project's activity": { ask: () => ['GET', inProject('/activity?limit=100')], reader: true },
   "the organisation's activity": { ask: () => ['GET', `${org()}/activity?limit=100`], reader: false },
   'the audit log': { ask: () => ['GET', `${org()}/audit-events?limit=100`], reader: false },
   'a search of the documents': { ask: () => ['GET', `${org()}/specs-search?q=${WORD}`], reader: false },
@@ -955,15 +956,17 @@ describe('what rests on a file elsewhere', () => {
       await tablesPart(ctx)
       return { files: names.filter((n) => n.startsWith('objects/')), notes, rows }
     }
+    // the recording of the plan was deleted: it is nobody's from then on, also before its bytes are gone
+    await w.t.admin`update knowledge_recordings set object_id = null, deleted_at = now() where org_id = ${A} and object_id is not null`
     const owners = await exported(P.owner)
     expect(owners.files.map((n) => n.split('-').at(-1))).toEqual(['Depot.md', 'Depots.md'])
-    expect(owners.notes).toEqual([expect.stringMatching(/^knowledge files not included: [345] /)])
+    expect(owners.notes).toEqual([expect.stringMatching(/^knowledge files not included: [3456] /)])
     expect(traces(owners.rows, ids)).toEqual([])
     expect(owners.rows).toContain('Depot.md')
     // an Editor cannot ask for one; the rule is the same for everyone
     const readers = await exported(P.editor)
     expect(readers.files.length).toBeGreaterThan(owners.files.length)
-    expect([readers.notes, readers.rows.includes('Falkensee')]).toEqual([[], true])
+    expect([readers.notes, readers.rows.includes('Falkensee')]).toEqual([[expect.stringMatching(/^knowledge files not included: [12] /)], true]) // the recording, and a file that waits
   })
 })
 

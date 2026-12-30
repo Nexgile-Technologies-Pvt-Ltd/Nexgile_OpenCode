@@ -210,12 +210,16 @@ describe('the examples', () => {
     return { counts: countsOf(results.values()), results, isRunning: false, error: null, again: () => {}, ...more }
   }
   type StudioRuleExampleRunState = 'right' | 'broken' | 'not_run'
-  const card = (examples: StudioRuleExample[], of: ExampleRuns, mayWrite = true) => whole(<ExamplesCard client={client} orgId={IDS.acme} list={{ examples, mayWrite }} runs={of} onChanged={() => {}} onKeep={async () => null} onTry={() => {}} onSay={() => {}} />)
+  const card = (examples: StudioRuleExample[], of: ExampleRuns, mayWrite = true, isBusy = false) => whole(<ExamplesCard client={client} orgId={IDS.acme} list={{ examples, mayWrite }} runs={of} isBusy={isBusy} onChanged={() => {}} onKeep={async () => null} onTry={() => {}} onSay={() => {}} />)
 
   test('one that is not right any more says what is wrong and why it matters', () => {
     has(card([kept(1, 'that date is no date of birth.'), kept(2)], runs(['broken', 'right'])), ['1 of 2', '“4 May” is hidden, and should not be: that date is no date of birth.', '“My order 1 of 4 May”', 'Run all', 'See all'], ['All of them are right'])
     has(card([kept(1)], runs(['broken'])), ['“4 May” is hidden, and should not be.'])
     has(card([kept(1), kept(2)], runs(['right', 'right'])), ['2 of 2', 'All of them are right with these rules.'])
+  })
+  test('while the page looks at a text, nobody can keep it: the press would do nothing', () => {
+    const keep = (isBusy: boolean) => /<button[^>]*data-rules-keep[^>]*>/.exec(card([], runs([]), true, isBusy))![0]
+    expect([keep(false).includes('disabled=""'), keep(true).includes('disabled=""')]).toEqual([false, true])
   })
   test('a run of an example that was changed since then counts for nothing here', () => {
     expect(card([{ ...kept(1), revision: 2 }], runs(['broken']))).not.toContain('data-rules-broken')

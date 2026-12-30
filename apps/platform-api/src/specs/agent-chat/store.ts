@@ -26,6 +26,8 @@ import { AGENT_CHAT_TASKS, AgentChatCodeRead, AgentChatTodo, RepositoryNotRead, 
 import { ApiError } from '../../http/errors.ts'
 import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
+import type { DraftedFrom } from './drafted-from.ts'
+import type { WithUndo } from './take-back.ts'
 import { helperJson, helpersColumn, type HelperRow } from './helpers.ts'
 import { referenceJson, storedReferencesOf, type StoredReference } from './references.ts'
 
@@ -129,6 +131,8 @@ export interface AgentChatMessageRow {
   failedSteps: number
   /** QAL-1: how many steps of a finished answer were to write something, when not one of them worked; 0 for any other answer. */
   nothingWritten: number
+  /** QAL-1: how many of them failed after the last one that worked, when one did: the end of what it was to write may be missing. */
+  lastWritesFailed: number
   /** LIV-3: the answer's helpers in their order (helpers.ts), and the `seq` of the last one that changed. */
   helpers: HelperRow[]
   helpersSeq: number | null
@@ -214,6 +218,10 @@ const messageColumns = (tx: OrgTx) =>
     case when step_count > 0 and status = 'done' then (select case when bool_and(s.state = 'failed') filter (where s.kind = 'write') and count(*) >= step_count
         then (count(*) filter (where s.kind = 'write'))::int else 0 end from spec_agent_chat_steps s
       where s.org_id = spec_agent_chat_messages.org_id and s.message_id = spec_agent_chat_messages.id) else 0 end as "nothingWritten",
+    case when step_count > 0 and status = 'done' then (select count(*)::int from spec_agent_chat_steps s
+      where s.org_id = spec_agent_chat_messages.org_id and s.message_id = spec_agent_chat_messages.id and s.kind = 'write' and s.state = 'failed'
+        and s.position > (select max(w.position) from spec_agent_chat_steps w
+          where w.org_id = s.org_id and w.message_id = s.message_id and w.kind = 'write' and w.state = 'done')) else 0 end as "lastWritesFailed",
     ${helpersColumn(tx)}, helpers_seq as "helpersSeq", is_summary as "isSummary", edited_at as "editedAt",
     created_at as "createdAt", finished_at as "finishedAt"`
 
@@ -465,9 +473,14 @@ export function chatJson(c: AgentChatRow): AgentChat {
 /**
  * An answer's proposals as the API and a person's export show them: a proposed document says how many sources it has
  * (`sourceCount`), without their quotes (TRC-1: proposals.ts `ProposalSource`), and a one-page summary what it is about.
+ * The keys of the words that a card was drafted from (drafted-from.ts), and what Take back needs (take-back.ts), are for the server.
  */
 export function shownProposals(proposals: readonly AgentChatProposal[]): AgentChatProposal[] {
   return proposals.map((p) => {
+    if (p.kind === 'work_items' || p.kind === 'work_item_changes' || p.kind === 'test_cases' || p.kind === 'contract') {
+      const { criteriaKeys: _keys, undo: _undo, ...shown } = p as typeof p & DraftedFrom & WithUndo
+      return shown
+    }
     if (p.kind !== 'document') return p
     const { sources: _sources, ...shown } = p as typeof p & { sources?: unknown }
     // PGE-7: what a summary was made from is kept for Create
@@ -515,8 +528,10 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.role === 'agent' && m.stepCount > 0 ? { stepCount: m.stepCount } : {}),
     ...(m.role === 'agent' && m.failedSteps > 0 ? { failedSteps: m.failedSteps } : {}),
     ...(m.role === 'agent' && m.nothingWritten > 0 && m.proposals.length === 0 && !changes?.length ? { nothingWritten: m.nothingWritten } : {}),
+    ...(m.role === 'agent' && m.lastWritesFailed > 0 ? { lastWritesFailed: m.lastWritesFailed } : {}),
     ...(m.role === 'agent' && m.helpers.length > 0 ? { helpers: m.helpers.map(helperJson) } : {}),
     ...(m.role === 'person' && m.delivery ? { delivery: m.delivery } : {}),
+    ...(m.role === 'person' && m.task ? { task: m.task } : {}),
     ...(m.role === 'person' && m.steeredInto ? { steeredInto: m.steeredInto } : {}),
     ...(m.role === 'person' && m.queuedAt ? { queuedAt: iso(m.queuedAt) } : {}),
     ...(m.planOnly ? { planOnly: true as const } : {}),

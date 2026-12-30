@@ -3,7 +3,7 @@
  * saw. When somebody saves a newer one, the draft is brought onto it as two people's changes are joined (`@nexgile/agent-spec/merge`). A
  * file in which both changed the same place leaves the draft: the project never loses what a person wrote.
  */
-import type { OrgTx } from '@nexgile/db'
+import { type OrgTx, wholeText } from '@nexgile/db'
 import type { Conflict } from '@nexgile/agent-spec/merge'
 import { STUDIO_PROJECT_LIMITS, type StudioDraft, type StudioDraftAccepted, type StudioDraftFile } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
@@ -145,7 +145,7 @@ function chosenOf(draft: DraftRow, files: readonly string[] | undefined): Set<st
 /** One line without control characters, as the sentence of a version is. */
 const sentence = (text: string): string => {
   const line = text.replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu, ' ').replace(/ +/g, ' ').trim()
-  return line.length <= STUDIO_PROJECT_LIMITS.message ? line : `${line.slice(0, STUDIO_PROJECT_LIMITS.message - 1).trimEnd()}…`.toWellFormed()
+  return line.length <= STUDIO_PROJECT_LIMITS.message ? line : wholeText(`${line.slice(0, STUDIO_PROJECT_LIMITS.message - 1).trimEnd()}…`)
 }
 
 /**

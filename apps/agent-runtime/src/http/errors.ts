@@ -1,6 +1,7 @@
 /** What a route answers when it cannot do what was asked: `{ "error": { "code", "message" } }`, or a page for whoever has opened the address in a browser (error-page.ts). */
 import type { BudgetStopTold } from '@nexgile/agent-runtime/budgets'
 import { CheckAway, MeaningsAway } from '@nexgile/agent-runtime/content-checks'
+import { asStoreError } from '@nexgile/agent-runtime/engine'
 import { keyNotHere } from '@nexgile/agent-runtime/keys'
 import { StoreError } from '@nexgile/agent-runtime/store'
 
@@ -41,12 +42,14 @@ export class HttpError extends Error {
 export const overBudget = (budget: BudgetStopTold): Pick<HttpError['more'], 'budget' | 'headers'> => ({ budget, headers: { 'retry-after': budget.isHeld ? '60' : new Date(budget.until).toUTCString() } })
 
 /** The answer to an error that a route threw. What is not ours is `internal`, without a word of its text. */
-export function httpError(err: unknown): HttpError {
-  if (err instanceof HttpError) return err
+export function httpError(thrown: unknown): HttpError {
+  if (thrown instanceof HttpError) return thrown
+  const err = asStoreError(thrown)
   if (err instanceof StoreError) {
     if (err.code === 'busy' || err.code === 'unreachable' || err.code === 'too_slow' || err.code === 'closed') return new HttpError('unavailable', `The Runtime cannot reach its ${err.objectStore === undefined ? 'database' : 'object store'} now. Try again in a moment.`, { headers: { 'retry-after': '5' } })
     if (err.code === 'login_refused' || err.code === 'certificate_refused') return new HttpError('unavailable', `The database ${err.code === 'login_refused' ? 'refuses the login of the Runtime, as after its password was changed' : 'shows a certificate that the Runtime does not trust'}. Nothing was done now. Try again when an operator has given it the new one.`, { headers: { 'retry-after': '5' } })
-    if (err.code === 'full') return new HttpError('unavailable', 'The disk of the database or of the object store is full. Nothing was changed.')
+    // more than one thing can be written for a request, so this does not say that nothing was
+    if (err.code === 'full') return new HttpError('unavailable', `The disk of the ${err.objectStore === undefined ? 'database' : 'object store'} of the Runtime is full, so this was not done, or not to its end. An operator makes room there. Then look at what holds, and do it again.`, { reason: 'disk_full' })
   }
   if (err instanceof CheckAway) return new HttpError('unavailable', `${err.message} Nothing was done. Try again in a moment.`, { headers: { 'retry-after': '15' }, reason: 'check_away' })
   if (err instanceof MeaningsAway) return new HttpError('unavailable', `${err.message} This area does not take a text that nobody has looked at, so nothing was done. Try again in a moment. If it stays so, an operator gives the Runtime more memory.`, { headers: { 'retry-after': '15' }, reason: 'names_not_possible' })

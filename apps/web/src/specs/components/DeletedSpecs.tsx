@@ -38,7 +38,7 @@ export function DeletedSpecsView({ items, more, restoringId, problem, notice, on
     <section aria-labelledby="deleted-specs-heading" className={`${SPECS_PANEL} flex min-w-0 flex-col`} data-deleted-specs="">
       <div className="flex flex-col gap-1 p-4 sm:px-5">
         <h2 id="deleted-specs-heading" className="text-label-lg font-semibold">{t('specs.deletedSpecs.title')}</h2>
-        <p className="text-label-sm text-muted-foreground">{t('specs.deletedSpecs.description')}</p>
+        <p className="text-label-sm text-muted-foreground">{t(items.length > 0 && items.every((item) => item.staysStored) ? 'specs.deletedSpecs.descriptionSigned' : 'specs.deletedSpecs.description')}</p>
         <p role="status" className="text-label-sm">{notice}</p>
       </div>
       {items.length > 0 && (
@@ -49,9 +49,10 @@ export function DeletedSpecsView({ items, more, restoringId, problem, notice, on
                 <span className="flex min-w-0 flex-1 basis-40 flex-col">
                   <span className="text-label font-medium [overflow-wrap:anywhere]" {...nameProps(thing.title, 200)} />
                   <span className="text-label-sm text-muted-foreground">{thing.of === 'spec' ? t('specs.deletedSpecs.spec') : thing.kind === 'contract' ? t('specs.deletedSpecs.contract', { spec: thing.specTitle }) : t(PROJECT_DOC_KIND_KEYS[thing.kind])}</span>
+                  {thing.staysStored && <span className="text-label-sm text-muted-foreground">{t('specs.deletedSpecs.staysStored')}</span>}
                 </span>
                 <time dateTime={thing.purgeAfter} className="text-label-sm text-muted-foreground">
-                  {t('specs.project.archived.deletesOn', { date: formatDate(thing.purgeAfter, i18n.language || 'en') ?? thing.purgeAfter })}
+                  {t(thing.staysStored ? 'specs.project.archived.restoreUntil' : 'specs.project.archived.deletesOn', { date: formatDate(thing.purgeAfter, i18n.language || 'en') ?? thing.purgeAfter })}
                 </time>
                 <SecondaryButton onClick={() => onRestore(thing)} disabled={restoringId !== null} aria-disabled={restoringId !== null} aria-label={t('specs.project.archived.restoreOf', { name: thing.title })} className="gap-2">
                   <RotateCcw aria-hidden="true" className="size-4 shrink-0" />
@@ -118,6 +119,8 @@ export function DeletedSpecs({ client, orgId, projectId, refreshKey, onRestored 
       const found = specsProblem(error)
       // `not_deleted`: restored meanwhile by someone else, which the new list shows
       if (found.key === SPECS_CONFLICT_KEYS.not_deleted) setNotice(t('specs.deletedSpecs.restored', { title: thing.title }))
+      // the page was open when its last day ended: the new list has no row that could say so
+      else if (found.gone) setNotice(t('specs.project.archived.gone', { name: thing.title }))
       else setProblem({ id: thing.id, problem: restoreProblem(thing, error, found) })
     } finally {
       setRestoringId(null)

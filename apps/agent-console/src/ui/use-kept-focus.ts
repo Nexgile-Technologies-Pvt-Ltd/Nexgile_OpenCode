@@ -19,13 +19,16 @@ export function useKeptFocus<Pressed extends HTMLElement>(disabled: boolean): Re
     }
     if (!had.current) return
     had.current = false
-    // the question to sign in again came meanwhile. When it goes, it gives the focus to nothing, but the browser says so only with its next frame
-    const above = document.activeElement?.closest('dialog')
+    // The question to sign in again came meanwhile. Nothing behind it takes the focus, so the button waits until it is gone. Then the focus goes to nothing, but the
+    // browser says so only with its next frame
+    const above = [...document.querySelectorAll('dialog')].filter((one) => !one.contains(button.current))
     const back = (): void => {
-      if (isNowhere() || above?.contains(document.activeElement)) button.current?.focus()
+      if (!isNowhere() && !above.some((one) => one.contains(document.activeElement))) return
+      button.current?.focus()
+      if (document.activeElement === button.current) return
+      for (const one of above) if (one.open) one.addEventListener('close', back, { once: true })
     }
-    if (above && !above.contains(button.current)) above.addEventListener('close', back, { once: true })
-    else back()
+    back()
   }, [disabled])
   useLayoutEffect(() => {
     const own = button.current

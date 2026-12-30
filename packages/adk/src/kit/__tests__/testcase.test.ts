@@ -168,6 +168,30 @@ describe('testCase', () => {
     expect(message({ rule: refundAllowed, madeFrom: { entry: 'rule:x', digest: DIGEST, test: DIGEST }, input: {}, expect: { state: 'done' } })).toBe('The test "t": "madeFrom" has no field "entry". Its fields are: digest, test.')
   })
 
+  test('an event for which the workflow waits: the step by its value or its name, what it brings, and when it comes', () => {
+    let news!: Step<unknown>
+    const waits = workflow('waits', { timeZone: 'UTC', case: { key: '${input.order}' }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { order: 'text' }, deadline: '9d' }, (w) => {
+      const came = w.wait('news', { event: 'parcel-came', key: w.input.order, deadline: '7d', output: { weight: 'integer', receipt: optional(file()) } })
+      news = came
+      w.wait('paid', { event: 'paid', key: w.input.order, deadline: '1d', output: {} })
+      return { weight: came.output.weight }
+    })
+    built([waits])
+    const receipt = { name: 'receipt.txt', text: 'Paid.' }
+    const made = built([
+      testCase('comes', { workflow: waits, input: { order: 'A-1' }, events: [{ step: news, brings: { weight: 3, receipt }, after: '2d' }, { step: 'paid' }], expect: { state: 'done' } }),
+      testCase('too-late', { workflow: waits, input: { order: 'A-1' }, events: [{ step: news, after: '8d' }], expect: { state: 'failed' } }),
+    ])
+    expect(made.package.tests).toMatchObject({ comes: { events: [{ step: 'news', brings: { weight: 3, receipt }, after: '2d' }, { step: 'paid' }] }, 'too-late': { events: [{ step: 'news', after: '8d' }] } })
+    expect(checkPackage(made.files).findings.filter(({ severity }) => severity === 'error')).toEqual([])
+    const input = { order: 'A-1' }
+    expect(message({ workflow: waits, input, events: [{ step: 'news', value: {} }], expect: { state: 'done' } })).toBe('The test "t": events[0] has no field "value". Its fields are: step, brings, after.')
+    // what the step does not know, and a step that does not wait for an event, are said at their place
+    const said = (events: object[]) => checkPackage(built([testCase('t', { workflow: waits, input, events, expect: { state: 'done' } } as never)]).files).findings.filter(({ severity }) => severity === 'error').map(({ file: at, path }) => [at, path.join('.')])
+    expect(said([{ step: 'news', brings: { weight: 3, colour: 'red' } }])).toEqual([['tests/t.yaml', 'events.0.brings.colour']])
+    expect(said([{ step: 'nobody' }])).toEqual([['tests/t.yaml', 'events.0.step']])
+  })
+
   test('fields in the words of the format, fields that are missing, and entries of the wrong kind', () => {
     expect(message({ workflow: refund, expect: { result: 'booked' } })).toBe('The test "t": "input" is missing. Every one of them has to be said, also when the answer is "none".')
     expect(message({ workflow: refund, input: INPUT })).toBe('The test "t": "expect" is missing. Every one of them has to be said, also when the answer is "none".')

@@ -4,6 +4,7 @@
  * One program holds a reading and saves each page by itself, so another one goes on where it has ended. Nothing of a reading stands in the base before its end: then everything
  * that is new comes with one change (`addChange`), in the transaction that ends the reading.
  */
+import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { JsonObject } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { BaseRow, MadeBy } from './knowledge-bases.ts'
@@ -80,6 +81,23 @@ export async function titlesOfSources(tx: AreaTx, ids: readonly string[]): Promi
   return new Map(rows.map(({ id, title }) => [id, title]))
 }
 
+export interface SourceOfDocument {
+  id: string
+  /** `website`, or the document system. */
+  kind: string
+  title: string
+  /** Of a document system: the names of its folders there. */
+  folder: string | null
+}
+/** Where these documents of bases come from, by their names. One whose source is deleted is not among them. */
+export async function whereDocumentsComeFrom(tx: AreaTx, documents: ReadonlyArray<{ name: string; source: string }>): Promise<Map<string, SourceOfDocument>> {
+  if (documents.length === 0) return new Map()
+  const rows = all(await sqlOf(tx)<SourceOfDocument & { name: string }>`
+    select o.name, s.id::text as id, s.kind, s.title, p.folder from jsonb_to_recordset(${JSON.stringify(documents.map(({ name, source }) => ({ name, source })))}::text::jsonb) as o (name text, source text)
+      join knowledge_sources s on s.area_id = ${tx.area} and s.id::text = o.source left join knowledge_source_pages p on p.area_id = s.area_id and p.source_id = s.id and p.address = o.name`)
+  return new Map(rows.map(({ name, ...source }) => [name, source]))
+}
+
 /** Those of a base, the oldest first. */
 export async function listSources(tx: AreaTx, base: string): Promise<SourceRow[]> {
   return all(await sqlOf(tx)<RawSource>`select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and s.base_id = ${base} order by s.made_at, s.id`).map(toSource)
@@ -100,6 +118,8 @@ export async function pauseSource(tx: AreaTx, id: string, by: string | null, nex
 
 /** With its readings and its report. Its documents stay, unless a change takes them out. */
 export async function deleteSource(tx: AreaTx, id: string): Promise<void> {
+  // the source before its reading, as whoever saves the last part of a list
+  await sqlOf(tx)`select 1 from knowledge_sources where area_id = ${tx.area} and id = ${id}::uuid for no key update`
   // whoever saves a page has this row first, and its new pages need the source
   await sqlOf(tx)`select 1 from knowledge_readings where area_id = ${tx.area} and source_id = ${id}::uuid and state = 'open' for update`
   await dropReadFiles(tx, id)
@@ -293,10 +313,10 @@ export async function letGoReadings(tx: AreaTx, holder: string, one: Pick<HeldRe
       and (${one === null} or (source_id = ${one?.source ?? null}::uuid and number = ${one?.number ?? null}::int))`
 }
 
-/** The site is left alone until then, and these pages are asked for once more: nobody knows whether they are gone, or only the line. */
-export async function restReading(tx: AreaTx, { source, number, holder }: HeldReading, until: Date, again: readonly string[]): Promise<void> {
+/** The site is left alone until then, and these pages are asked for once more: nobody knows whether they are gone, or only the line. `isCounted`: after some of these the reading is given up. */
+export async function restReading(tx: AreaTx, { source, number, holder }: HeldReading, until: Date, again: readonly string[], isCounted = true): Promise<void> {
   const sql = sqlOf(tx)
-  const rests = await sql`update knowledge_readings set held_by = null, held_until = ${until}, rests = rests + 1 where area_id = ${tx.area} and source_id = ${source}::uuid and number = ${number} and held_by = ${holder} and state = 'open' returning number`
+  const rests = await sql`update knowledge_readings set held_by = null, held_until = ${until}, rests = rests + ${isCounted ? 1 : 0} where area_id = ${tx.area} and source_id = ${source}::uuid and number = ${number} and held_by = ${holder} and state = 'open' returning number`
   if (rests.length > 0) await sql`update knowledge_source_pages set asked = null, said = null where area_id = ${tx.area} and source_id = ${source}::uuid and asked = ${number} and address = any(${words(tx, again)})`
 }
 
@@ -468,6 +488,9 @@ export interface FoundLink {
   depth: number
 }
 
+/** What stands on a page. A person can have erased it since its address was taken, and then nothing is kept that says it. */
+export const unlessLeftOut = (tx: AreaTx, value: SqlFragment, without: SqlFragment = partOf(tx)`null`): SqlFragment => partOf(tx)`case when left_out_by is null then ${value} else ${without} end`
+
 /**
  * What came of one page, with the addresses that it leads to. No more than `most` pages are asked for, and the reading says so when there were more. False: another program has
  * the reading now, or it is over.
@@ -485,8 +508,8 @@ export async function savePage(tx: AreaTx, held: HeldReading, address: string, p
   await sql`update knowledge_source_pages set asked = ${number}, said = ${said}, why = ${why}, status = ${status}, leads_to = ${leadsTo} where ${which}`
   if (text)
     await sql`
-      update knowledge_source_pages set title = ${text.title}, canonical = ${text.canonical}, digest = ${text.digest}, mark = ${text.mark}, etag = ${text.etag}, modified = ${text.modified}, changed_on = ${text.changedOn}, file_id = ${text.file},
-        marks = ${words(tx, text.marks)}, about = ${saveableJson(text.about)}::text::jsonb
+      update knowledge_source_pages set title = ${unlessLeftOut(tx, partOf(tx)`${text.title}::text`)}, canonical = ${text.canonical}, digest = ${text.digest}, mark = ${text.mark}, etag = ${text.etag}, modified = ${text.modified}, changed_on = ${text.changedOn}, file_id = ${text.file},
+        marks = ${unlessLeftOut(tx, words(tx, text.marks), partOf(tx)`'{}'`)}, about = ${unlessLeftOut(tx, partOf(tx)`${saveableJson(text.about)}::text::jsonb`)}
       where ${which}`
   // an answer of the site ends the row of those that it did not give
   if (said !== 'broken') await sql`update knowledge_readings set rests = 0 where area_id = ${tx.area} and source_id = ${source}::uuid and number = ${number} and rests > 0`

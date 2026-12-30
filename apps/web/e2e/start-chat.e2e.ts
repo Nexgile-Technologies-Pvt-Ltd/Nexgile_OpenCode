@@ -10,6 +10,7 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
+import { signInAs } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { asOwner, deleteWorkspaces, shareModel } from './support/workspace.ts'
@@ -89,10 +90,10 @@ test('nobody connected a repository or an AI model: the page says who can, and a
   await page.goto(`/o/${org.slug}/agents/open`)
   await repository(page).click()
   await expect(page.getByText(en('cloud.start.code.none'))).toBeVisible()
-  // Nor an AI model: said before anything starts, with the way to it
+  // Nor an AI model: said before anything starts, and connected right there (the next test)
   const noModel = page.locator('[data-no-model]')
   await expect(noModel).toContainText(en('cloud.start.noModel.title'))
-  await expect(noModel.getByRole('link', { name: en('cloud.start.noModel.connect') })).toHaveAttribute('href', `/o/${org.slug}/settings/ai#connect`)
+  await expect(noModel.getByRole('button', { name: en('cloud.start.noModel.connect'), exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: en('cloud.start.code.connect') })).toHaveAttribute('href', `/o/${org.slug}/settings/git`)
   await expectNoSeriousViolations(page)
 
@@ -114,6 +115,107 @@ test('nobody connected a repository or an AI model: the page says who can, and a
   await expect(viewer.locator('[data-no-model]')).toHaveCount(0)
   await expect(words(viewer)).toHaveCount(0)
   await context.close()
+})
+
+const WISH = 'Customers fill their basket on the phone on the train, and at the computer in the evening it is empty. I want whoever signs in to find the same basket on every device.'
+
+test('what stands in the box waits: over the settings, a reload and Home; the first AI model is connected without leaving it (QAL-1)', async ({ page, org, fakeGithub, fakeModel }) => {
+  const { account } = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
+  const files = chat(page).locator('[data-chat-file]')
+  const back = page.locator('[data-way-back]')
+  const connect = chat(page).getByRole('button', { name: en('cloud.start.noModel.connect'), exact: true })
+  const isWhole = async () => {
+    await expect(words(page)).toHaveText(WISH, { timeout: 30_000 })
+    await expect(files).toHaveText(['monday-talk.vtt'])
+    await expect(chat(page).getByRole('button', { name: en('cloud.cowork.direct.repositoryNow', { name: `${account}/hello-world` }) })).toBeVisible()
+  }
+  await page.goto(`/o/${org.slug}/agents/open`)
+  await words(page).fill(WISH)
+  await attach(page, note('monday-talk.vtt', 'WEBVTT\n\nRosa: the basket on the phone…'))
+  await repository(page).click()
+  await choice(page, `${account}/hello-world`).check()
+  await done(page).click()
+  await isWhole()
+
+  // to the AI settings, which are another document, and back by the line that says so
+  await page.goto(`/o/${org.slug}/settings/ai`)
+  await page.goto(`/o/${org.slug}/agents/open`)
+  await isWhole()
+  await page.reload()
+  await isWhole()
+  await chat(page).getByRole('button', { name: en('cloud.cowork.direct.clearRepo') }).click()
+  await chat(page).getByRole('button', { name: en('cloud.cowork.direct.models'), exact: true }).click()
+  await chat(page).getByRole('link', { name: en('cloud.cowork.direct.settingsAI') }).click()
+  await expect(back).toHaveText(en('specs.start.wayBack'), { timeout: 30_000 })
+  await expectNoSeriousViolations(page)
+  await back.click()
+  await expect(words(page)).toHaveText(WISH, { timeout: 30_000 })
+  await expect(files).toHaveText(['monday-talk.vtt'])
+
+  // sent, it is refused for want of a model, and stays in the box; the form opens over it, and Escape goes back to the button
+  await send(page).click()
+  await expect(chat(page).getByRole('alert')).toHaveText(en('cloud.cowork.direct.noModel'), { timeout: 30_000 })
+  await connect.focus()
+  await page.keyboard.press('Enter')
+  const form = page.locator('[data-settings-dialog="add-ai-connection"]')
+  const field = (name: string) => form.locator(`[data-ai-field="${name}"]`)
+  await expect(form).toBeVisible({ timeout: 30_000 })
+  await expectNoSeriousViolations(page)
+  await page.keyboard.press('Escape')
+  await expect(form).toHaveCount(0)
+  await expect(connect).toBeFocused()
+  await page.keyboard.press('Enter')
+  await field('preset').selectOption('custom')
+  await field('name').fill('Team model')
+  await field('baseUrl').fill(fakeModel.baseUrl)
+  await field('models').fill(fakeModel.model)
+  await field('apiKey').fill('e2e-fake-model-key')
+  await form.locator('[data-ai-connection-save]').click()
+  await expect(form).toHaveCount(0, { timeout: 30_000 })
+  await expect(chat(page).getByRole('alert')).toHaveCount(0)
+  await expect(chat(page).locator('[data-no-model]')).toHaveCount(0)
+  await expect(chat(page).locator('[data-answers-in-workspace]')).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents/open`))
+  await expect(words(page)).toHaveText(WISH)
+  await expect(files).toHaveText(['monday-talk.vtt'])
+  await expect(words(page)).toBeFocused()
+
+  // a new chat begins empty, and stays so
+  await page.locator('[data-workspace-app]').getByText('New', { exact: true }).first().click()
+  await expect(files).toHaveCount(0)
+  await expect(words(page)).toHaveText('')
+  await page.reload()
+  await expect(words(page)).toBeVisible({ timeout: 30_000 })
+  await expect(files).toHaveCount(0)
+  await expect(words(page)).toHaveText('')
+})
+
+test('a file that is too big for the storage of the tab is asked for again, and a sign-out takes the words away (QAL-1)', async ({ page, org }) => {
+  const lost = chat(page).locator('[data-chat-lost]')
+  // a session of its own: the sign-out below ends it, and the run's is the one of every other test
+  await signInAs(page, org.owner.email, `/o/${org.slug}/agents/open`, { fresh: true })
+  await words(page).fill('What does the film say?')
+  await attach(page, note('film.txt', 'a'.repeat(2_000_000)), note('small.txt', 'b'))
+  await expect(page.locator('[data-chat-file]')).toHaveCount(2)
+  await page.reload()
+  await expect(lost).toContainText(en('specs.start.documents.lost_other', { names: 'film.txt, small.txt' }), { timeout: 30_000 })
+  await expect(words(page)).toHaveText('What does the film say?')
+  await expectNoSeriousViolations(page)
+  await attach(page, note('small.txt', 'b'))
+  await expect(lost).toContainText(en('specs.start.documents.lost_one', { names: 'film.txt' }))
+  await lost.getByRole('button', { name: en('cloud.cowork.direct.withoutLost') }).click()
+  await expect(lost).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('[data-chat-file]')).toHaveText(['small.txt'], { timeout: 30_000 })
+  await expect(lost).toHaveCount(0)
+
+  // whoever signs in next in this tab begins with an empty box
+  const kept = () => page.evaluate(() => Object.keys(sessionStorage).filter(key => key.includes('.cowork.')).length)
+  expect(await kept()).toBe(2)
+  await page.locator('[data-org-switcher]').click()
+  await page.getByRole('menuitem', { name: en('web.signOut.action') }).click()
+  await expect(page.locator('[data-org-switcher]')).toHaveCount(0, { timeout: 30_000 })
+  expect(await kept()).toBe(0)
 })
 
 test.describe('from the box to the answer', () => {

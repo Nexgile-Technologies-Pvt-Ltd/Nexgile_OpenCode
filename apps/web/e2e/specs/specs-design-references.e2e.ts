@@ -1,7 +1,7 @@
 /**
  * SYNC-3: the Recommended automation **Check design references** (#743) on a project's Automations page:
  *
- * - It is listed right after Requirements and design in step (with the new screens that one is a line above, "Keep the design in
+ * - It is listed right after Requirements and design in step (that one is a line above, "Keep the design in
  *   step", LRN-1, and this one stays under Recommended), with its trigger (Design and System design documents,
  *   10 quiet minutes) and its skill, `check-design-references`. A Viewer reads it without Add; a person of another
  *   organisation sees no card of the project, and signed out the page goes to sign-in.
@@ -20,7 +20,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -30,7 +30,7 @@ const ENTRY = 'check-design-references'
 const NAME = 'Check design references'
 const BEFORE = 'requirements-and-design-in-step'
 /** Where Requirements and design in step stands on the page. */
-const BEFORE_AT = HAS_NEW_SCREENS ? '[data-automation-line="design"]' : `[data-recommended="${BEFORE}"]`
+const BEFORE_AT = '[data-automation-line="design"]'
 
 test('SYNC-3: the Recommended automation Check design references: listed after Requirements and design in step with its trigger; a Viewer reads it; an outsider and signed out see nothing; a double click on Add adds it once, off; 320 px; its kill switch hides it', async ({ browser, specsTeam }) => {
   test.setTimeout(300_000)
@@ -73,10 +73,8 @@ test('SYNC-3: the Recommended automation Check design references: listed after R
   const card = editor.locator(`[data-recommended="${ENTRY}"]`)
   await expect(card).toBeVisible({ timeout: 30_000 })
   const order = await editor.locator('[data-recommended-section] [data-recommended]').evaluateAll((els) => els.map((e) => e.getAttribute('data-recommended')))
-  if (HAS_NEW_SCREENS) {
-    expect(order).toContain(ENTRY)
-    expect(order, 'a line of the page is not recommended a second time').not.toContain(BEFORE)
-  } else expect(order.indexOf(ENTRY), order.join(', ')).toBe(order.indexOf(BEFORE) + 1)
+  expect(order).toContain(ENTRY)
+  expect(order, 'a line of the page is not recommended a second time').not.toContain(BEFORE)
   await expect(card.locator('[data-recommended-name]')).toHaveText(NAME)
   const trigger = card.locator('[data-recommended-trigger]')
   for (const k of kinds) await expect(trigger).toContainText(k)

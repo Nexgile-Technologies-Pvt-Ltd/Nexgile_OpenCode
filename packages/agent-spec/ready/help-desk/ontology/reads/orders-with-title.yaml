@@ -1,0 +1,32 @@
+id: orders-with-title
+title: The newest orders with a title
+description: Whether an order was made, for the check after it.
+object: device-order
+connection: desk
+call:
+  table: sc_request
+  columns: { id: sys_id, number: number, title: short_description, text: description }
+  where:
+    - { column: short_description, is: equals, value: "${input.title}" }
+  order: [{ column: opened_at, direction: down }]
+  limit: 20
+input:
+  type: object
+  properties:
+    title: { type: string, minLength: 1, maxLength: 160 }
+  required: [title]
+output:
+  type: array
+  maxItems: 20
+  items:
+    type: object
+    properties:
+      id: { type: string }
+      number: { type: string }
+      title: { type: string }
+      text: { type: string }
+    required: [id, number, title, text]
+state: approved
+source: { kind: service, ref: desk, place: sc_request }
+owner: role:it-lead
+valid: { from: 2026-01-01, until: null }

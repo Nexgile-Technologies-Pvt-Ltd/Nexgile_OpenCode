@@ -18,7 +18,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, OpenedAt, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, NAME_CURSOR_CHARS, noBidiControls, OpenedAt, Timestamp } from './common.ts'
 import { PROJECT_REPOSITORIES_MAX } from './specs.ts'
 
 export const PLATFORM_LIMITS = {
@@ -225,7 +225,7 @@ export const PlatformObjects = z.strictObject({
   items: z.array(PlatformObjectJson).max(100),
   /** How many match. */
   total: Count,
-  nextCursor: z.string().max(512).nullable(),
+  nextCursor: z.string().max(NAME_CURSOR_CHARS).nullable(),
 })
 export type PlatformObjects = z.infer<typeof PlatformObjects>
 
@@ -335,7 +335,7 @@ export const PlatformObjectsQuery = z.strictObject({
   since: z.enum(SINCE_BEFORE).optional(),
   outdated: z.literal('true').optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
-  cursor: z.string().min(1).max(512).optional(),
+  cursor: z.string().min(1).max(NAME_CURSOR_CHARS).optional(),
 })
 export type PlatformObjectsQuery = z.input<typeof PlatformObjectsQuery>
 

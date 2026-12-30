@@ -178,6 +178,7 @@ export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes>
             ...projectJson(i.project),
             archivedAt: i.project.archivedAt.toISOString(),
             purgeAfter: purgeDateOf(i.project.archivedAt).toISOString(),
+            ...(i.isSigned ? { staysStored: true as const } : {}),
             specsCount: i.specsCount,
             featuresCount: i.featuresCount,
           })),

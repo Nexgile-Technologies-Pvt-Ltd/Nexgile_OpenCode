@@ -69,6 +69,20 @@ const sameItem = (a: InboxItem, b: InboxItem) => a.readAt === b.readAt && JSON.s
 
 const byNewest = (a: InboxItem, b: InboxItem) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 
+const isOfComment = (item: InboxItem) => item.type.startsWith('specs.comment.')
+
+/** Whether the new message takes the place of an older one of the list, which then has to be read again. For comments: an unread one of the same thread. */
+const takesPlace = (items: readonly InboxItem[], item: InboxItem) =>
+  (RENEWED_TYPES.has(item.type) && items.some(other => other.id !== item.id && other.type === item.type && other.orgId === item.orgId)) ||
+  (isOfComment(item) && items.some(other => other.id !== item.id && isOfComment(other) && other.payload.threadId === item.payload.threadId))
+
+/** The list with the new item in its place; one that is older than the last item loaded belongs to a page that is not loaded yet. */
+function withItem(items: InboxItem[], item: InboxItem, hasMore: boolean): InboxItem[] {
+  const last = items[items.length - 1]
+  if (items.some(other => other.id === item.id) || (hasMore && last && byNewest(item, last) > 0)) return items
+  return [...items, item].sort(byNewest)
+}
+
 export function scopeKey(scope: InboxScope): string {
   return `${scope.orgId ?? '*'}:${scope.unreadOnly ? 'unread' : 'all'}`
 }
@@ -82,6 +96,12 @@ export class InboxStore {
   private countSeq = 0
   private countInFlight = false
   private countAgain = false
+  /** What came while the list was being read: its answer may have been written before. */
+  private readonly arrived = new Map<string, InboxItem>()
+  /** The platform told a count while the list was being read. */
+  private isTold = false
+  /** Changes of this store that the platform has not answered: until then its count is another one by right. */
+  private ownChanges = 0
   private readonly off: () => void
   private readonly now: () => Date
 
@@ -142,16 +162,33 @@ export class InboxStore {
         if (mine !== this.listSeq) return
         this.cursor = read.cursor
         const before = new Map(this.snap.items.map(item => [item.id, item]))
-        const items = read.items
+        const wasReady = this.snap.status === 'ready'
+        const hasMore = read.cursor !== null
+        let isReplaced = false
+        let items = read.items
           .filter(item => this.matches(item))
           .map(item => {
             const old = before.get(item.id)
             return old && sameItem(old, item) ? old : item
           })
           .sort(byNewest)
-        this.set({ status: 'ready', items, hasMore: read.cursor !== null, error: undefined })
+        for (const [id, item] of this.arrived) {
+          // one that is gone from the list since was archived here
+          const now = wasReady ? before.get(id) : item
+          if (!now || items.some(other => other.id === id)) continue
+          isReplaced ||= takesPlace(items, now)
+          items = withItem(items, now, hasMore)
+        }
+        this.arrived.clear()
+        this.set({ status: 'ready', items, hasMore, error: undefined })
+        this.loading = null
+        const { isTold } = this
+        this.isTold = false
+        if (isReplaced || (isTold && this.isOff())) void this.reload()
       } catch (error) {
         if (mine !== this.listSeq) return
+        this.arrived.clear()
+        this.isTold = false
         // A store that has items keeps them (the bell keeps its count while the platform is down)
         if (this.snap.status === 'ready') return
         this.set({ status: 'error', error })
@@ -185,14 +222,14 @@ export class InboxStore {
       return Promise.resolve()
     }
     this.countInFlight = true
-    const mine = ++this.countSeq
     return (async () => {
       try {
         do {
           this.countAgain = false
+          const mine = ++this.countSeq
           try {
             const { count } = await this.deps.client.call('me.notifications.unreadCount', { query: this.scope.orgId ? { orgId: this.scope.orgId } : {} })
-            if (mine === this.countSeq && !this.countAgain) this.set({ unread: count })
+            if (mine === this.countSeq && !this.countAgain) this.countIs(count)
           } catch {
             // The count stays as it was (stream down: no error shown)
           }
@@ -236,6 +273,7 @@ export class InboxStore {
     const before = this.snap
     const at = this.now().toISOString()
     this.applyRead(new Set(changed.map(item => item.id)), at)
+    this.ownChanges++
     try {
       const all = changed.map(item => item.id)
       for (let start = 0; start < all.length; start += READ_IDS_PER_CALL) {
@@ -243,8 +281,10 @@ export class InboxStore {
       }
       this.deps.center.publish({ kind: 'read', ids: all, orgId: null, at })
     } catch (error) {
-      this.set({ items: before.items, unread: before.unread })
+      this.restore(before)
       if (!quiet) this.deps.failed('read', error)
+    } finally {
+      this.ownChanges--
     }
   }
 
@@ -253,12 +293,15 @@ export class InboxStore {
     const before = this.snap
     const at = this.now().toISOString()
     this.set({ items: this.scope.unreadOnly ? [] : this.snap.items.map(item => (item.readAt === null ? { ...item, readAt: at } : item)), unread: 0 })
+    this.ownChanges++
     try {
       await this.deps.client.call('me.notifications.read', { body: { all: true, ...(this.scope.orgId ? { orgId: this.scope.orgId } : {}) } })
       this.deps.center.publish({ kind: 'read', ids: 'all', orgId: this.scope.orgId, at })
     } catch (error) {
-      this.set({ items: before.items, unread: before.unread })
+      this.restore(before)
       this.deps.failed('read', error)
+    } finally {
+      this.ownChanges--
     }
   }
 
@@ -267,12 +310,15 @@ export class InboxStore {
     if (!item) return
     const before = this.snap
     this.set({ items: this.snap.items.filter(candidate => candidate.id !== id), unread: item.readAt === null && this.snap.unread !== null ? Math.max(0, this.snap.unread - 1) : this.snap.unread })
+    this.ownChanges++
     try {
       await this.deps.client.call('me.notifications.archive', { params: { id } })
       this.deps.center.publish({ kind: 'archived', id })
     } catch (error) {
-      this.set({ items: before.items, unread: before.unread })
+      this.restore(before)
       this.deps.failed('archive', error)
+    } finally {
+      this.ownChanges--
     }
   }
 
@@ -289,23 +335,48 @@ export class InboxStore {
     return changed
   }
 
+  /**
+   * Whether the list cannot be what the platform counts: it shows more as unread (some were read on another device), or it is whole and
+   * shows fewer (some came after it was read and before the stream was open).
+   */
+  private isOff(): boolean {
+    const { items, unread, hasMore } = this.snap
+    if (unread === null) return false
+    const shown = items.filter(item => item.readAt === null).length
+    return shown > unread || (shown < unread && !hasMore && this.ownChanges === 0)
+  }
+
+  private countIs(count: number): void {
+    this.set({ unread: count })
+    if (this.snap.status === 'ready' && !this.loading && this.isOff()) void this.reload()
+  }
+
+  /** A change was refused: the list as it was before it, with what came meanwhile. */
+  private restore(before: InboxSnapshot): void {
+    const had = new Set(before.items.map(item => item.id))
+    const since = this.snap.items.filter(item => !had.has(item.id))
+    const more = since.filter(item => item.readAt === null).length
+    this.set({ items: [...before.items, ...since].sort(byNewest), unread: before.unread === null ? null : before.unread + more })
+  }
+
   private onCenter(event: CenterEvent): void {
     switch (event.kind) {
       case 'notification': {
-        if (this.snap.status !== 'ready' || !this.matches(event.item)) return
-        if (this.snap.items.some(item => item.id === event.item.id)) return
-        const items = [...this.snap.items, event.item].sort(byNewest)
-        // An item older than the last loaded one belongs to a page not loaded yet
-        const last = this.snap.items[this.snap.items.length - 1]
-        const kept = this.snap.hasMore && last && byNewest(event.item, last) > 0 ? this.snap.items : items
-        this.set({ items: kept, unread: event.item.readAt === null && this.snap.unread !== null ? this.snap.unread + 1 : this.snap.unread })
-        if (RENEWED_TYPES.has(event.item.type) && items.some(item => item.id !== event.item.id && item.type === event.item.type && item.orgId === event.item.orgId)) void this.reload()
+        if (!this.matches(event.item)) return
+        if (this.loading) this.arrived.set(event.item.id, event.item)
+        const { status, items, unread, hasMore } = this.snap
+        if (status !== 'ready' || items.some(item => item.id === event.item.id)) return
+        this.set({ items: withItem(items, event.item, hasMore), unread: event.item.readAt === null && unread !== null ? unread + 1 : unread })
+        if (takesPlace(items, event.item)) void this.reload()
         return
       }
       case 'unread':
         if (this.snap.status === 'idle') return
-        if (this.scope.orgId === null) this.set({ unread: event.count })
-        else void this.refreshCount()
+        this.isTold = this.loading !== null
+        if (this.scope.orgId !== null) return void this.refreshCount()
+        // newer than the answer of a question that is on its way
+        this.countSeq++
+        this.countIs(event.count)
         return
       case 'resync':
         if (this.snap.status !== 'idle') void this.reload()

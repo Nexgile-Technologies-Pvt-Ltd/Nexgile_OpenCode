@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 /**
  * The words of a search box whose search stands in the address (or in a store): it searches when the typing stops, and
@@ -18,7 +18,9 @@ export function useTypedSearch(asked: string, onSearch: (words: string) => void,
     known.current = asked.trim()
     setWords(asked)
   }, [asked])
-  useEffect(() => {
+  // A layout effect: while the next page is fetched, React keeps this one, hidden, and ends only the layout effects of it. A search of the page
+  // that the person has left would bring them back to it
+  useLayoutEffect(() => {
     if (words.trim() === known.current) return
     const timer = setTimeout(() => {
       known.current = words.trim()

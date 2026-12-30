@@ -385,7 +385,8 @@ describe.skipIf(!!skipReason)('the work item skill on the desktop engine against
     let skills: Array<{ slug: string; source: string }> = []
     while (performance.now() < end) {
       skills = await owner.invoke<Array<{ slug: string; source: string }>>('skills:get', wsId)
-      if (skills.some(s => s.slug === WORK_ITEM_SKILL_NAME)) break
+      // until the library is there, the one that comes with the runner stands in the list
+      if (skills.some(s => s.slug === WORK_ITEM_SKILL_NAME && s.source === 'org')) break
       await Bun.sleep(100)
     }
     expect(skills.filter(s => s.slug === WORK_ITEM_SKILL_NAME)).toEqual([expect.objectContaining({ slug: WORK_ITEM_SKILL_NAME, source: 'org' })])

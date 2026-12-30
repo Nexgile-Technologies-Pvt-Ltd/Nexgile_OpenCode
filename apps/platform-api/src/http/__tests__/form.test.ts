@@ -42,8 +42,9 @@ describe('a form with one file', () => {
     expect(await refusal(read(of(['package', one], ['message', one])))).toEqual(['validation_failed', 'body.message'])
     expect(await refusal(read(of(['package', one], ['base', '1'], ['base', '2'])))).toEqual(['validation_failed', 'body.base'])
     expect(await refusal(read(of(['package', one], ['message', 'a\0b'])))).toEqual(['validation_failed', 'body.message'])
-    const [bytes, type] = await bodyOf(of(['package', one], ['message', 'ab']))
-    const at = Buffer.from(bytes).indexOf('ab\r\n')
+    // the line between two fields ends with digits and the letters a to f, by chance, so the text has others
+    const [bytes, type] = await bodyOf(of(['package', one], ['message', 'xyz']))
+    const at = Buffer.from(bytes).indexOf('xyz\r\n')
     bytes[at] = 0xff
     expect(await refusal(readForm(bytes, type, 'package'))).toEqual(['validation_failed', 'body.message'])
   })

@@ -11,7 +11,7 @@ import { attachFilesToComment, ownLastComment, withAttachments } from '../../com
 import { AttachPicker, CommentAttachmentList, FILE_ACCEPT } from '../../comments/CommentAttachments'
 import { ThreadView } from '../../comments/ThreadView'
 import { ANA, BEN, comment, memoryDrafts, thread } from '../../comments/__tests__/fixtures'
-import { ItemAttachmentsView, type ItemAttachmentsViewProps } from '../../items/ItemAttachments'
+import { DeleteFile, ItemAttachmentsView, type ItemAttachmentsViewProps } from '../../items/ItemAttachments'
 import { AttachmentUploadError, type AttachmentUploadDeps } from '../../editor/attachments/upload'
 
 const ORG = '11111111-1111-4111-8111-111111111111'
@@ -157,6 +157,13 @@ describe("a work item's Attachments", () => {
     expect(text).toContain('Ana Author')
     expect(html).toContain('aria-label="Delete server.log"')
     expect(html).toContain('data-item-attach=""')
+  })
+
+  test('Delete asks first and says that the file cannot be brought back (#1865)', () => {
+    const ask = render(<DeleteFile name="server.log" busy={false} onDelete={() => {}} asks />)
+    expect(textOf(ask)).toBe('Delete server.log? This cannot be undone. Cancel Delete it')
+    expect(ask).toContain('role="group" aria-label="Delete server.log? This cannot be undone."')
+    expect(render(<DeleteFile name="server.log" busy={false} onDelete={() => {}} />)).not.toContain('data-item-attachment-delete-confirm')
   })
 
   test('a reader sees the files without Attach file or Delete', () => {

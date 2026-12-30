@@ -6,6 +6,7 @@ import type { ExprType, Json } from '@nexgile/agent-spec/expr'
 import { FOCUS_INSIDE } from '../changes/parts'
 import { valueWords } from '../tests/values'
 import { amountWords } from '../words'
+import { shortText } from '../../short-text'
 
 /** More of them would not be read here: the page of the next try has all. */
 const [MOST_ITEMS, MOST_COLUMNS] = [5, 24]
@@ -15,7 +16,7 @@ const ONE_LINE = 40
 
 type Item = Readonly<Record<string, Json>>
 const isItem = (value: Json | undefined): value is Item => typeof value === 'object' && value !== null && !Array.isArray(value)
-const short = (text: string): string => (text.length > LONGEST ? `${text.slice(0, LONGEST)}…` : text)
+const short = (text: string): string => shortText(text, LONGEST)
 
 /** The names of the columns: first those of the shape, then what else the items have. */
 export function columnsOf(type: ExprType | null, items: readonly Item[]): string[] {
@@ -47,7 +48,7 @@ export function Outcome({ name, now }: { name: string; now: ResultNow }) {
   if (!Array.isArray(value)) {
     const lines = isItem(value) ? Object.entries(value).map(([field, one]) => [field, cell(one, type?.kind === 'object' ? type.fields[field]?.type : undefined, value)] as const) : null
     return lines && lines.length > 0
-      ? <dl className={`${BOX} grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-3 gap-y-1 p-2`} data-outcome="group">{lines.map(([field, words]) => <div key={field} className="contents"><dt dir="auto" className="text-secondary wrap-anywhere">{field}</dt><dd dir="auto" className="whitespace-pre-wrap wrap-anywhere">{words}</dd></div>)}</dl>
+      ? <dl className={`${BOX} grid grid-cols-[minmax(min(7rem,45%),1fr)_minmax(0,2fr)] gap-x-3 gap-y-1 p-2`} data-outcome="group">{lines.map(([field, words]) => <div key={field} className="contents"><dt dir="auto" className="text-secondary wrap-anywhere">{field}</dt><dd dir="auto" className="whitespace-pre-wrap wrap-anywhere">{words}</dd></div>)}</dl>
       : <p dir="auto" className={`${BOX} p-2 whitespace-pre-wrap wrap-anywhere`} data-outcome="value">{cell(value, type ?? undefined)}</p>
   }
   const count = <p className="text-label-sm text-secondary" data-outcome-count={value.length}>{value.length > MOST_ITEMS ? t('studio.reshape.outcome.firstOf', { shown: MOST_ITEMS, count: value.length }) : t('studio.reshape.outcome.count', { count: value.length })}</p>

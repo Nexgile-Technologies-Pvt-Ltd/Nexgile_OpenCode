@@ -119,7 +119,7 @@ export function isBefore(version: string | null, release: string | null): boolea
 }
 
 /** `SHOP-12` → 12, so that a sentence names the items in their order. */
-const keyNumber = (key: string): number => Number(/(\d+)$/.exec(key)?.[1] ?? 0);
+const keyNumber = (key: string): number => Number(/(?<!\d)(\d+)$/.exec(key)?.[1] ?? 0);
 const listed = (keys: readonly string[]): string => (keys.length <= 1 ? (keys[0] ?? '') : `${keys.slice(0, -1).join(', ')} and ${keys.at(-1)}`);
 /** At most three keys by name, then how many more. */
 const named = (keys: readonly string[]): string => (keys.length <= 3 ? listed(keys) : `${keys.slice(0, 2).join(', ')} and ${keys.length - 2} more`);

@@ -149,6 +149,8 @@ interface Sending {
   page?: PageAsk
   files?: FilesOfCall
   how?: AskHow
+  /** The name of the address that it goes to: each of them counts its calls for itself. */
+  part?: string
   /** It goes to a place that keeps files for the system. */
   isStore?: boolean
   /** What a bad status means, for whoever has to hear of it too. */
@@ -191,7 +193,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     // some systems give the bytes of a file only to a request that names their word for it
     const namesType = Object.keys(request.headers ?? {}).some((name) => name.toLowerCase() === 'accept')
     const all = headersOf({ ...headers, ...(ready.type !== null && { 'content-type': ready.type }), ...(how.asFile !== undefined && !namesType && { accept: '*/*' }), ...(how.ifVersion !== undefined && { 'if-match': how.ifVersion }) })
-    const send = (more: Record<string, string> = {}, means?: Means) => sent(system, { method, url, headers: headersOf({ ...Object.fromEntries(all), ...more }), body: ready.body }, given.run, answer, { ...sending, isStore, ...(means && { means }) })
+    const send = (more: Record<string, string> = {}, means?: Means) => sent(system, { method, url, headers: headersOf({ ...Object.fromEntries(all), ...more }), body: ready.body }, given.run, answer, { ...sending, part: at, isStore, ...(means && { means }) })
     const { change_token: token } = system.settings.app
     return token === undefined || isStore || method === 'GET' || method === 'HEAD' ? send() : withToken(system, base, token, send)
   }
@@ -230,7 +232,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     }
   }
 
-  function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {}, isStore = false, means }: Sending): Promise<Answered> {
+  function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {}, isStore = false, means, part }: Sending): Promise<Answered> {
     const { refusals } = system.settings.app
     const isChange = !isRead && how.prepares !== true && request.method !== 'GET' && request.method !== 'HEAD'
     const take = async (response: Response, at: Date, secrets: readonly string[]): Promise<Answered> => {
@@ -261,7 +263,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       return { ...said, value, notes: status === 202 && isChange ? ['The system has taken the order and does the work later.', ...notes] : notes, file: null }
     }
     return system.ask(request, take, {
-      hasKey, ...(isRead && { isRead }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
+      ...(part !== undefined && { part }), hasKey, ...(isRead && { isRead }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
       ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
       means: means ?? ((body, status, headers, now) => meantBy(body, status, refusals, { isChange, headers, now })),
     })
@@ -283,7 +285,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     let at: PageAsk | { link: string } = {}
     for (let page = 1; ; page++) {
       const got: Answered = await ('link' in at
-        ? sent(system, { method: 'GET', url: linkIn(system, action.request!, at.link), headers: headersOf({ accept: 'application/json', ...system.settings.app.headers }), body: null }, given.run, answer, { isRead: true })
+        ? sent(system, { method: 'GET', url: linkIn(system, action.request!, at.link), headers: headersOf({ accept: 'application/json', ...system.settings.app.headers }), body: null }, given.run, answer, { part: action.request!.at ?? 'api', isRead: true })
         : asked(system, action.request!, given, answer, { page: both(sizeAsk, at), isRead: true }))
       first ??= got.at
       for (const note of got.notes) notes.add(note)
@@ -499,7 +501,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     if (!action) throw not('no_action', `This version of the Runtime does not know "${operation.action}" of ${app.name} in the version ${operation.version}.`)
     if (action.changes !== (kind === 'write')) throw not('bad_operation', `"${operation.action}" of ${app.name} ${action.changes ? 'changes something, and this is a read' : 'only reads, and this is an action'}.`)
     if (allowed.actions !== null && !allowed.actions.has(operation.action)) throw not('action_not_allowed', `The settings of the connection "${call.connection}" do not allow "${operation.action}".`)
-    const input = valuesOf(operation, action, call.input, badOf(kind))
+    const input = valuesOf(operation, action, call, badOf(kind))
     const problem = boundProblem(action, (Object.hasOwn(only, operation.action) && only[operation.action]) || {}, input, call.connection)
     if (problem !== null) throw not('value_not_allowed', problem)
     const own = await inName(system, action, input, call.connection)
@@ -664,13 +666,13 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     write: (call, signal) => run('write', call, signal),
 
     /** The files that stand in a field of the action with `format: file`. */
-    opens({ operation, input }) {
+    opens({ operation, input, person }) {
       const named = [ReadOperationSchema, WriteOperationSchema].map((schema) => schema.safeParse(operation)).find(({ success }) => success)?.data
       const app = named && Object.hasOwn(apps, named.app) ? apps[named.app]! : null
       const action = named && app ? actionIn(app, named) : null
       if (!named || !action) return []
       try {
-        return filePlaces(action.input, valuesOf(named, action, input, badOf('read'))).map(({ id }) => String(id))
+        return filePlaces(action.input, valuesOf(named, action, { input, person }, badOf('read'))).map(({ id }) => String(id))
       } catch (error) {
         // an input that cannot be sent is told by the call itself
         if (error instanceof CallFailure) return []
@@ -686,7 +688,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       const [from, to] = [asks.data, changes.data].map((one) => (app ? actionIn(app, one) : null))
       if (!from || !to || !(to.holds_version || referencesIn(to.request).some(([root, name]) => root === 'run' && name === 'version'))) return false
       try {
-        const [record, changed] = [recordOf(from, valuesOf(asks.data, from, read.input, badOf('read'))), recordOf(to, valuesOf(changes.data, to, write.input, badOf('write')))]
+        const [record, changed] = [recordOf(from, valuesOf(asks.data, from, read, badOf('read'))), recordOf(to, valuesOf(changes.data, to, write, badOf('write')))]
         return record !== null && record === changed
       } catch (error) {
         // one that cannot be made is told by the call itself
@@ -710,7 +712,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const action = app.id === operation.app ? actionIn(app, operation, fields) : null
         // only a mark of ours tells our work from the same work of somebody else
         if (!action?.look || call.attemptId === null) return nothing
-        const { system, input: given } = await inName(opened, action, valuesOf(operation, action, call.input, badOf('read')), call.connection)
+        const { system, input: given } = await inName(opened, action, valuesOf(operation, action, call, badOf('read')), call.connection)
         const input = withCodes(action.codes, given)
         const values = runOf(call)
         const { answer, mark } = action.look

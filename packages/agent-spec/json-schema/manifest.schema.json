@@ -175,7 +175,7 @@
                     "to_system"
                   ]
                 },
-                "description": "Where: \"input\" is what starts a case or what a person answers, \"from_outside\" what a system, a tool or a document gave, \"to_model\" what a model is about to read, and \"to_system\" what leaves the Runtime. All four when nothing is written."
+                "description": "Where, as for \"data\". All four when nothing is written."
               },
               "then": {
                 "type": "string",
@@ -227,7 +227,7 @@
                     "to_system"
                   ]
                 },
-                "description": "Where: \"input\" is what starts a case or what a person answers, \"from_outside\" what a system, a tool or a document gave, \"to_model\" what a model is about to read, and \"to_system\" what leaves the Runtime. \"to_system\" when nothing is written."
+                "description": "Where, as for \"data\". \"to_system\" when nothing is written."
               },
               "then": {
                 "type": "string",
@@ -290,7 +290,7 @@
                     "to_system"
                   ]
                 },
-                "description": "Where: \"input\" is what starts a case or what a person answers, \"from_outside\" what a system, a tool or a document gave, \"to_model\" what a model is about to read, and \"to_system\" what leaves the Runtime. All four when nothing is written."
+                "description": "Where, as for \"data\". All four when nothing is written."
               },
               "then": {
                 "type": "string",

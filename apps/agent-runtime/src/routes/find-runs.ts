@@ -197,6 +197,8 @@ export const findRunRoutes = [
       tags: z.array(z.string()),
     }),
     async handle({ runtime, area, caller, query }) {
+      // another copy of the Runtime may have changed the names of the cost centres a moment ago
+      await runtime.areaSettings.look()
       const titleOf = titlesIn(await packagesForTitles(runtime, area))
       return runtime.store.inArea(area, async (tx) => {
         const { finder } = await asking(tx, { runtime, caller, area, query })

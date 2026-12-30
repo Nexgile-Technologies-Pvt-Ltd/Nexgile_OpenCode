@@ -17,6 +17,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
+import { AtFoot, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -154,7 +155,7 @@ function Goals({ org, project, client }: { org: CurrentOrg; project: SpecProject
   }, [view])
   // after the rows that were decided about are gone, and their buttons with them
   useEffect(() => {
-    if (said && isFocusLost()) status.current?.focus()
+    if (said && isFocusLost()) status.current?.focus({ preventScroll: true })
   }, [said])
 
   const agentOn = useGoalsAgent(orgId)
@@ -236,11 +237,17 @@ function Goals({ org, project, client }: { org: CurrentOrg; project: SpecProject
             })}
           </ul>
         </nav>
-        <div ref={status} tabIndex={-1} className={said ? 'flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent' : 'sr-only'} data-goals-said="">
-          <p role="status" className="min-w-0 flex-1 basis-48">{said?.words ?? ''}</p>
-          {said?.undo && <SecondaryButton disabled={busy} onClick={() => void run(() => decide(said.undo!, 'specs.goals.said.reopen'))} data-goals-undo="">{t('specs.goals.act.undo')}</SecondaryButton>}
-        </div>
-        <SpecsProblemNotice problem={dialog ? null : problem} />
+        <AtFoot>
+          <SaidAtFoot
+            boxRef={status}
+            onDismiss={() => setSaid(null)}
+            actions={said?.undo && <SecondaryButton className="h-7 shrink-0 px-2 pointer-coarse:h-11" disabled={busy} onClick={() => void run(() => decide(said.undo!, 'specs.goals.said.reopen'))} data-goals-undo="">{t('specs.goals.act.undo')}</SecondaryButton>}
+            data-goals-said=""
+          >
+            {said?.words}
+          </SaidAtFoot>
+          {!dialog && problem && <RefusedAtFoot onDismiss={() => setProblem(null)}><SpecsProblemNotice problem={problem} /></RefusedAtFoot>}
+        </AtFoot>
         <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
           <p className="max-w-3xl min-w-0 flex-1 basis-64 text-label-sm text-foreground/70">
             {t(INTRO_KEYS[view])}

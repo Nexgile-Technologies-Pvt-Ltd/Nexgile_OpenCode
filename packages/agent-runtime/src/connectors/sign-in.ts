@@ -1,5 +1,6 @@
 /** How a connection of any kind signs in, whatever its settings look like: for whoever does not know the kinds, such as the access of a person. */
 import { createHash } from 'node:crypto'
+import { APPS } from '@nexgile/agent-connectors/all'
 import { CARD_PATH } from '@nexgile/agent-spec/a2a'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import type { ConnectionRow } from '../store/index.ts'
@@ -36,6 +37,10 @@ export function systemWithFields(settings: { app?: unknown }): { app: string; ch
   if (!open || !(open.app.fields_of ?? open.app.choices) || personSignInOf(settings) !== null) return null
   return { app: open.app.id, choices: Object.keys(open.app.choices ?? {}) }
 }
+
+/** What people read of a connection: "Google Workspace (team-mail)". A system that is no ready one has only the name of the connection. */
+export const calledTo = (connection: string, { app }: { app?: unknown }): string =>
+  typeof app === 'string' && Object.hasOwn(APPS, app) ? `${APPS[app]!.name} (${connection})` : connection
 
 /** What the connection needs and this access may not do, by the catalogue. Null: nothing, or nobody can say. */
 export function rightsLacking(settings: { app?: unknown }, granted: string | null): Lacking | null {

@@ -1,7 +1,7 @@
 /**
  * What the pull request views show, as data (SPC-12 step 8), so it is tested without a browser: how a pull request is
  * named on its Git host, the words of checks and reviews, which pull request a badge stands for, the note on a Done
- * item with an open pull request, the source of a history entry that a pull request made, and the words of a re-scan
+ * item whose pull requests say something else, the source of a history entry that a pull request made, and the words of a re-scan
  * refusal.
  *
  * Pull request titles, branches and logins are the Git host's data: the views write them as text (`nameProps`), never
@@ -67,13 +67,33 @@ export const isPullRequestHost = (value: unknown): value is PullRequestHost => (
 
 const isOpen = (ref: Pick<PullRequestRefView, 'state'>) => ref.state === 'open' || ref.state === 'draft'
 
-/** A Done item with a pull request still open or a draft: the page says so (the status rules never leave Done). */
-export function doneWithOpenPullRequest(status: WorkItemStatus, refs: readonly Pick<PullRequestRefView, 'state'>[]): boolean {
-  return status === 'done' && refs.some(isOpen)
+type Counted = Pick<PullRequestRefView, 'provider' | 'repo' | 'number' | 'state' | 'mergedAt' | 'takesBack'>
+
+/** The merged pull request that took the item's change out of the code, unless its work was merged again since (as `status-rules.ts` of the server counts them). */
+export function takenBackBy<R extends Pick<Counted, 'state' | 'mergedAt' | 'takesBack'>>(refs: readonly R[]): R | null {
+  const timeOf = (ref: R) => (ref.mergedAt ? Date.parse(ref.mergedAt) : 0)
+  let last: R | null = null
+  for (const ref of refs) if (ref.takesBack && ref.state === 'merged' && (!last || timeOf(ref) >= timeOf(last))) last = ref
+  return last && refs.some((ref) => !ref.takesBack && ref.state === 'merged' && timeOf(ref) > timeOf(last!)) ? null : last
+}
+
+/**
+ * What the page says of a Done item whose pull requests say something else: its change was taken out of the code again (`doneOnMerge` off, or a
+ * person said Done afterwards), a pull request that would do so is open, or one that does its work is still open.
+ */
+export function doneNote(status: WorkItemStatus, refs: readonly Counted[]): { key: 'specs.prs.doneTakenBack' | 'specs.prs.doneMayBeTakenBack'; pr: string } | { key: 'specs.prs.doneWithOpen' } | null {
+  if (status !== 'done') return null
+  const back = takenBackBy(refs)
+  if (back) return { key: 'specs.prs.doneTakenBack', pr: pullRequestName(back) }
+  if (refs.some((ref) => !ref.takesBack && isOpen(ref))) return { key: 'specs.prs.doneWithOpen' }
+  const open = refs.find((ref) => ref.takesBack && isOpen(ref))
+  return open ? { key: 'specs.prs.doneMayBeTakenBack', pr: pullRequestName(open) } : null
 }
 
 /** How much a pull request needs attention, for the badge: failing or changes asked first, then open, then the rest. */
 function weight(ref: PullRequestRefView): number {
+  // what would take the change back is not where the item's work goes on
+  if (ref.takesBack) return -1
   if (ref.staleSince) return 1
   if (isOpen(ref) && (ref.checks === 'failing' || ref.review === 'changes_requested')) return 5
   if (ref.state === 'open') return 4
@@ -98,10 +118,12 @@ export function badgeParts(refs: readonly PullRequestRefView[]): BadgeParts | nu
   if (refs.length === 0) return null
   let ref = refs[0]!
   for (const r of refs) if (weight(r) > weight(ref)) ref = r
+  const back = takenBackBy(refs)
+  if (back && !isOpen(ref)) ref = back
   return {
     ref,
     count: refs.length,
-    stateKey: ref.state ? STATE_KEYS[ref.state] : null,
+    stateKey: ref === back ? 'specs.prs.takenBack' : ref.state ? STATE_KEYS[ref.state] : null,
     checksKey: ref.checks && ref.checks !== 'none' && isOpen(ref) ? CHECKS_KEYS[ref.checks] : null,
     reviewKey: ref.review && ref.review !== 'none' && isOpen(ref) ? REVIEW_KEYS[ref.review] : null,
     stale: Boolean(ref.staleSince),

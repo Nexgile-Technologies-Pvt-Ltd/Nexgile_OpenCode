@@ -14,8 +14,8 @@ export interface MapFilters {
 }
 export const NO_FILTERS: MapFilters = { state: 'open', kind: null, risk: null, owner: null, source: null, search: '' }
 
-/** Beside an entry: several entries that are approved together, a file with drafts or with results of checks, a service or a database that is taken in, a number that is written, and who decided about how many. */
-export const MAP_PAGES = ['together', 'drafts', 'service', 'database', 'number', 'people'] as const
+/** Beside an entry: several entries that are approved together, a file with drafts or with results of checks, a service or a database that is taken in, which tables an agent asks, a number that is written, and who decided about how many. */
+export const MAP_PAGES = ['together', 'drafts', 'service', 'database', 'number', 'asking', 'people'] as const
 export type MapPage = (typeof MAP_PAGES)[number]
 
 /** What the list shows: every entry by its risk, or the tables and numbers that agents may be asked about (DAT-4). */

@@ -56,6 +56,7 @@ describe.skipIf(fixture.isMissing)('the drawer before its chat is there', () => 
 
   test('it did not come: the drawer says so, and Try again brings it, with the network back also without a press', () =>
     fixture.open(async (page) => {
+      await page.route((url) => url.pathname === '/', (route) => route.abort('internetdisconnected'))
       await page.locator('#agent').click()
       await drawer(page).locator('[role="status"]').first().waitFor()
       await answer(page, false)
@@ -70,5 +71,20 @@ describe.skipIf(fixture.isMissing)('the drawer before its chat is there', () => 
       await answer(page, true)
       await question(page).waitFor()
       expect(await notice.count()).toBe(0)
+    }), 30_000)
+
+  test('the site answers meanwhile: it is asked for once more without a word, and then the drawer offers to reload', () =>
+    fixture.open(async (page) => {
+      await page.locator('#agent').click()
+      await answer(page, false)
+      await page.waitForFunction(() => (window as unknown as Own).asked() === 2)
+      expect(await drawer(page).locator('[role="status"]').count()).toBeGreaterThan(0)
+      expect(await drawer(page).locator('[data-specs-problem], [data-part-new-build]').count()).toBe(0)
+      await answer(page, false)
+      const said = drawer(page).locator('[data-part-new-build]')
+      await said.waitFor()
+      expect(await said.innerText()).toContain('This part could not be loaded. Check your connection, then reload the page.')
+      expect(await said.getByRole('button').innerText()).toBe('Reload')
+      expect(await asked(page)).toBe(2)
     }), 30_000)
 })

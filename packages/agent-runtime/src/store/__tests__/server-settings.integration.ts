@@ -2,16 +2,17 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import * as store from '../index.ts'
+import { sqlOf } from '../internal.ts'
 import { createTestStore, type TestStore } from '../testing/index.ts'
 
-const SETTINGS = {
+const SETTINGS: Record<string, string> = {
   // the form of bytes before PostgreSQL 9.0, which old programs still ask for. Bun does not read it
   bytea_output: 'escape',
   datestyle: 'German, DMY',
   intervalstyle: 'sql_standard',
   timezone: 'Asia/Kathmandu',
   extra_float_digits: '0',
-  // the form of texts before PostgreSQL 9.1, in which a backslash in a query means something
+  // the form of texts before PostgreSQL 9.1, in which a backslash in a query means something. PostgreSQL 19 has it no more
   standard_conforming_strings: 'off',
   default_transaction_isolation: 'repeatable read',
   // for speed: the server confirms first, and writes to its disk a moment later
@@ -24,6 +25,8 @@ beforeAll(async () => {
   t = await createTestStore()
   const owner = new SQL(t.ownerUrl, { max: 1 })
   try {
+    const [server] = (await owner`select current_setting('server_version_num')::int / 10000 as major`) as Array<{ major: number }>
+    if (server!.major >= 19) delete SETTINGS.standard_conforming_strings
     for (const [name, value] of Object.entries(SETTINGS)) await owner.unsafe(`do $$ begin execute format('alter database %I set ${name} = %L', current_database(), '${value}'); end $$`)
   } finally {
     await owner.close()
@@ -60,6 +63,22 @@ test('bytes and times come back as they were written', async () => {
   expect(await customers.inArea('finance', (tx) => store.getPersonAccess(tx, 'mail', 'ada'))).toEqual(read as store.PersonAccessRow)
   // and as a store on a server without such settings reads them
   expect(await t.store.inArea('finance', (tx) => store.getPersonAccess(tx, 'mail', 'ada'))).toEqual(read as store.PersonAccessRow)
+})
+
+test('a server in a container with too little shared memory for the helpers of a large question is asked without helpers from then on', async () => {
+  const fresh = await store.openStore({ url: t.ownerUrl, objects: t.store.objects, allowOwner: true, connections: 2 })
+  const helpers = () => fresh.inArea('finance', async (tx) => ((await sqlOf(tx)`select current_setting('max_parallel_workers_per_gather') as most`) as Array<{ most: string }>)[0]!.most)
+  try {
+    expect(await helpers()).toBe('2')
+    const large = fresh.inArea('finance', (tx) => sqlOf(tx)`select pg_temp.never_there()`.then(null, () => {
+      throw Object.assign(new Error('could not resize shared memory segment "/PostgreSQL.1465700236" to 2097152 bytes: No space left on device'), { errno: '53100', code: 'ERR_POSTGRES_SERVER_ERROR' })
+    }))
+    // not "its disk is full": whoever made room there would wait for ever
+    expect(await large.then(null, (err: store.StoreError) => [err.code, err.message])).toEqual(['busy', 'The database server has too little shared memory, /dev/shm, for the helpers of a question (area). Nothing was written.'])
+    expect(await Promise.all([helpers(), helpers(), helpers()])).toEqual(['0', '0', '0'])
+  } finally {
+    await fresh.close()
+  }
 })
 
 test('so do they when the first work on a new connection failed', async () => {
@@ -157,8 +176,8 @@ test('while the database changes over, the machine that takes no changes any mor
         await tx`set transaction read write`
         await tx.unsafe(`do $$ begin execute format('alter database %I set default_transaction_read_only = ${to}', current_database()); end $$`)
       })
-      // it holds for new connections
-      await owner`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()`
+      // it holds for new connections. Those that lead to the machine of before stay there, and nobody ends them
+      if (to === 'on') await owner`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()`
     } finally {
       await owner.close()
     }
@@ -186,6 +205,12 @@ test('while the database changes over, the machine that takes no changes any mor
   } finally {
     await turn('off')
   }
-  await afterTheCut(write)
+  // it leaves the machine of before by itself
+  for (const began = performance.now(); ; await Bun.sleep(100)) {
+    const problem = await write().then(() => null, (err: unknown) => err)
+    if (problem === null) break
+    expect(problem).toMatchObject({ code: 'unreachable' })
+    expect(performance.now() - began).toBeLessThan(8_000)
+  }
   expect(await keyOf()).toBe('key-3')
 })

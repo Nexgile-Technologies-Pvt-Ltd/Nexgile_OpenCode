@@ -99,6 +99,9 @@ async function send({ path, body, raw, headers }: Wrong | Good & { raw?: undefin
   return { status: response.status, text: await wordsOf(response), ms: performance.now() - began }
 }
 
+/** Some routes wait for the end of what they have begun, ten seconds when nobody says how long. On a busy machine it takes them. */
+const WAITS_MS = 12_000
+
 /** A stream of events stays open for minutes, so only its beginning is read. */
 async function wordsOf(response: Response): Promise<string> {
   if (!response.headers.get('content-type')?.startsWith('text/event-stream')) return await response.text()
@@ -146,7 +149,7 @@ describe('a wrong request', () => {
       for (let from = 0; from < requests.length; from += 8) {
         await Promise.all(requests.slice(from, from + 8).map(async (wrong) => {
           const { status, text, ms } = await send(wrong, route, caller)
-          if (status >= 500 || (status >= 400 && INSIDE.test(text)) || ms > 5_000) bad.push(`${wrong.what}: ${status} after ${Math.round(ms)} ms: ${text.slice(0, 200)}`)
+          if (status >= 500 || (status >= 400 && INSIDE.test(text)) || ms > (wrong.what === 'without ?wait' ? WAITS_MS : 5_000)) bad.push(`${wrong.what}: ${status} after ${Math.round(ms)} ms: ${text.slice(0, 200)}`)
           if ([400, 413, 415].includes(status)) refused.push(wrong)
         }))
       }

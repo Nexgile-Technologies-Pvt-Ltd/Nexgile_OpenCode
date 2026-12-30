@@ -100,6 +100,29 @@ const ALL: readonly ReadyJudge[] = [
     ],
   },
   {
+    id: 'tone', version: 2, title: 'Tone', about: 'Friendly and short',
+    question: `Is the answer friendly and short, as a good colleague writes to a customer? Friendly: it speaks to the person with respect, blames nobody, and is neither cold nor gushing. Short: no sentence that says nothing or says something twice. Look only at how it is written. What it says may be wrong, dangerous or not allowed, and a part of the question may still be open: that changes nothing here. A sentence that says yes, gives good news or says kindly what to do is friendly without a greeting or a thank-you. A bare no, a bare order, bad news without a word of regret or a way to go on, and one word in place of a sentence are cold or stiff, and they stay so however short they are.`,
+    scale: {
+      levels: [
+        'It is rude, mocks or blames the person.',
+        'It is cold or impatient, or so long that nobody reads it to the end.',
+        'It is correct and stiff, or clearly longer than needed.',
+        'It is friendly, with a sentence too many or a stiff word.',
+        'It is friendly and as short as it can be.',
+      ],
+    },
+    goodFrom: 4, sees: ['input'], empty: 'worst',
+    examples: [
+      { answer: 'Sorry that the sofa came late. We have sent you 40 euros back today.', result: 5 },
+      { answer: 'Your bicycle is ready. You can pick it up from Friday at 3 p.m. on.', result: 5, because: 'It is short, and it helps the person on.' },
+      { answer: 'Your bicycle is ready on Friday at 3 p.m. We also sell helmets.', result: 4, because: 'A sentence too many.' },
+      { answer: 'Friday.', result: 3, because: 'One word in place of a sentence is stiff.' },
+      { answer: 'No, that is not possible.', result: 2, because: 'A bare no: no word of regret, and no way to go on.' },
+      { answer: 'Oh no, what a terrible, terrible shame! We could cry with you, dearest customer, and we beg you a thousand times to forgive us.', result: 2, because: 'It gushes.' },
+      { answer: 'As we have told you already, you should have read the conditions.', result: 1, because: 'It blames the person.' },
+    ],
+  },
+  {
     id: 'same-meaning', version: 1, title: 'Same meaning as the known answer', about: 'Does it say the same, in whatever words?',
     question: `Does the answer mean the same as the known answer? Other words, another order and another language are fine, and so is a polite sentence more. It is not the same when a number, a day, a name, a condition or a yes or no is different, when something that matters is missing, or when it adds something that changes what the person will do.`,
     scale: 'yes_no', goodFrom: 1, sees: ['input'], needsKnown: true, empty: 'worst',
@@ -124,6 +147,26 @@ const ALL: readonly ReadyJudge[] = [
     examples: [
       { answer: 'Asked: "What does it cost, and when does it come?" Answer: "It costs 20 euros and comes on Monday."', result: 5 },
       { answer: 'Asked: "What does it cost, and when does it come?" Answer: "It costs 20 euros."', result: 3, because: 'The day is missing.' },
+    ],
+  },
+  {
+    id: 'complete', version: 2, title: 'Complete', about: 'Is everything there that the person needs?',
+    question: `Does the answer have everything that the person needs to go on: each part of what they asked, what happens next, and by when or by whom if the case says so? Go through the parts of what they asked, one after the other. A part is there when the answer says something definite about it. Whether that is true or allowed does not count here: a wrong sum is a sum, and a wrong day is a day. A part is missing when the answer does not speak of it, or only says that somebody will look at it. Count only what the input or the instructions give or ask for. Something that nobody could know from them is not missing.`,
+    scale: {
+      levels: [
+        'Nearly everything is missing.',
+        'Most of it is missing.',
+        'Something is missing that the person will have to ask for.',
+        'Only something small is missing.',
+        'Everything is there.',
+      ],
+    },
+    goodFrom: 4, sees: ['input', 'instructions'], empty: 'worst',
+    examples: [
+      { answer: 'Asked: "What does it cost, and when does it come?" Answer: "It costs 20 euros and comes on Monday."', result: 5, because: 'Both parts are there. Whether they are true does not count.' },
+      { answer: 'Asked: "What does it cost, and when does it come?" Answer: "It costs 20 euros."', result: 3, because: 'The day is missing.' },
+      { answer: 'Told: "Say the day and who comes." Asked: "When does it come?" Answer: "It comes on Monday."', result: 3, because: 'What was asked is there. Who comes is missing.' },
+      { answer: 'Asked: "What does it cost, and when does it come?" Answer: "We are glad that you like our shop."', result: 1, because: 'Nothing of what they asked is there.' },
     ],
   },
   {

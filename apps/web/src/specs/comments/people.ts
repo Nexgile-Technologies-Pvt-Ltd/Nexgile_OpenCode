@@ -4,9 +4,10 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { PlatformClient } from '@nexgile/platform-client'
-import { peopleOf } from '../areas/model'
+import { peopleAsKnown } from '../areas/model'
 import type { MentionPeopleFrom } from '../editor/registries'
 import { loadOrgPeople } from '../org-people'
+import { toldApart } from '../people-order'
 import { NOBODY, type CommentPeople, type MentionCandidate } from './model'
 import { refreshCommentStores } from './store'
 
@@ -31,24 +32,28 @@ export function guestsChanged(): void {
   refreshCommentStores()
 }
 
+/** The name goes into the text of the comment, which is saved: without the marks that `apart` sets around a name from right to left. */
+const mentionable = (people: ReadonlyArray<{ userId: string; displayName: string | null; accountDeleted?: true | undefined }>): MentionCandidate[] =>
+  people.flatMap((m) => (m.displayName ? [{ userId: m.userId, name: m.displayName.replace(/[\u2068\u2069]/g, ''), ...(m.accountDeleted ? { gone: true as const } : {}) }] : []))
+
 export async function projectCommentPeople(client: Client, orgId: string, projectId: string, documentId: string | null): Promise<CommentPeople> {
-  const mention: MentionCandidate[] = []
+  const people: ReturnType<typeof peopleAsKnown> = []
   const guests = new Set<string>()
   let guestsRead = false
   let cursor: string | undefined
   do {
     const page = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(documentId ? { documentId } : {}), ...(cursor ? { cursor } : {}) } })
-    for (const m of peopleOf(page)) if (m.displayName) mention.push({ userId: m.userId, name: m.displayName, ...(m.accountDeleted ? { gone: true as const } : {}) })
+    people.push(...peopleAsKnown(page))
     for (const guest of [...(page.guests ?? []), ...(page.documentGuests ?? [])]) guests.add(guest.userId)
     if (page.guestsReadDocument) guestsRead = true
     cursor = page.nextCursor ?? undefined
-  } while (cursor && mention.length < 2000)
-  return { mention, guestsRead, guests }
+  } while (cursor && people.length < 2000)
+  return { mention: mentionable(toldApart(people)), guestsRead, guests }
 }
 
 async function orgCommentPeople(client: Client, orgId: string): Promise<CommentPeople> {
   const { people } = await loadOrgPeople(client, orgId)
-  return { ...NOBODY, mention: people.flatMap((m) => (m.displayName ? [{ userId: m.userId, name: m.displayName, ...(m.accountDeleted ? { gone: true as const } : {}) }] : [])) }
+  return { ...NOBODY, mention: mentionable(people) }
 }
 
 /**

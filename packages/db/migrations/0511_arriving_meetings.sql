@@ -27,7 +27,7 @@ alter table connected_system_people add column next_look_at timestamptz;
 alter table connected_system_people add column looked_at timestamptz;
 alter table connected_system_people add column look_problem text check (char_length(look_problem) <= 60);
 alter table connected_system_people add column told_at timestamptz;
-create index connected_system_people_look_idx on connected_system_people (next_look_at) where next_look_at is not null;
+-- connected_system_people_look_idx, for next_look_at: 0568 builds it, because the table is there already and people write to it meanwhile.
 
 create table meeting_choices (
   id uuid primary key,

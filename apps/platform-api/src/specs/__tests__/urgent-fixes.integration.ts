@@ -82,6 +82,7 @@ let w: OrgsWorld
 let c: TwoOrgContext
 let app: WorldApp
 let off: WorldApp
+let withoutAi: WorldApp
 let queue: JobQueue
 let env: UrgentFixesEnv
 let drift: DriftEnv
@@ -151,6 +152,9 @@ beforeAll(async () => {
   const killed = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.urgent_fixes', { enabled: false }]])), logger: w.deps.logger })
   await killed.start()
   off = w.app({ deps: { flags: killed } })
+  const aiOff = new FlagService({ env: 'test', source: staticFlagSource(new Map([['cloud.ai', { enabled: false }]])), logger: w.deps.logger })
+  await aiOff.start()
+  withoutAi = w.app({ deps: { gitTokens, flags: aiOff } })
   const azureOn = new FlagService({ env: 'test', source: staticFlagSource(new Map([['cloud.azure_devops', { enabled: true, percent: 100 }]])), logger: w.deps.logger })
   await azureOn.start()
   app = w.app({ deps: { gitTokens, flags: azureOn } })
@@ -267,8 +271,8 @@ async function recorded(projectId: string, body: Record<string, unknown>, who: P
   expect([res.status, res.body?.error ?? null]).toEqual([201, null])
   return UrgentFix.parse(res.body)
 }
-async function get(id: string, who: Person = P.editor): Promise<UrgentFix> {
-  const res = await app.call(who, 'GET', `${org()}/urgent-fixes/${id}`)
+async function get(id: string, who: Person = P.editor, via = app): Promise<UrgentFix> {
+  const res = await via.call(who, 'GET', `${org()}/urgent-fixes/${id}`)
   expect(res.status).toBe(200)
   return UrgentFix.parse(res.body)
 }
@@ -465,6 +469,8 @@ describe('a person records an urgent fix', () => {
     const unread = await get(fix.id)
     expect(unread).toMatchObject({ pullRequest: { number: missing, state: null }, draft: { state: 'failed', reason: 'pull_request_gone' } })
     expect(unread.allowed).toContain('draft')
+    // reading the pull request again needs no agent
+    expect((await get(fix.id, P.editor, withoutAi)).allowed).toContain('draft')
     // somebody asks again: still nothing there
     expect((await post(fix.id, 'draft', { version: 1 })).body.draft).toBeNull()
     await settle()
@@ -964,6 +970,8 @@ describe('after the merge the agent writes the draft', () => {
     expect(failed!.draft).toMatchObject({ state: 'failed', reason: 'no_verdict' })
     const fix = await get(failed!.id)
     expect(fix.allowed).toContain('draft')
+    // where no AI is used nobody is offered a draft of an agent; the rest is a person's to do
+    expect((await get(fix.id, P.editor, withoutAi)).allowed).toEqual(fix.allowed.filter((a) => a !== 'draft'))
     script = () => answer(NEW_LIMIT)
     const asked = await post(fix.id, 'draft', { version: fix.version })
     expect([asked.status, asked.body.draft.state]).toEqual([200, 'waiting'])

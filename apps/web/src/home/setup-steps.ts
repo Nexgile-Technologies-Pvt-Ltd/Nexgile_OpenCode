@@ -1,6 +1,7 @@
 /** What an owner or administrator may set up, and how far it is (docs/cloud/home.md). Without React. */
 import { SETUP_HANDOVER_COLLEAGUES, type OrgRole, type OrgSetup, type SetupHandover, type SetupHandoverStepName } from '@nexgile/platform-client'
-import { formatDate, formatMoney } from '../format'
+import { formatDate, formatDollars } from '../format'
+import { serverNow } from '../server-clock'
 import type { Words } from './waiting-words'
 
 export const SETUP_STEPS = ['ai', 'people', 'signIn', 'git', 'limits'] as const
@@ -54,16 +55,17 @@ function handedLine(handovers: readonly SetupHandover[], now: number): Words | n
 /** Whether one more colleague may get it. */
 export const hasRoom = (step: Pick<SetupStep, 'handovers'>, now: number): boolean => step.handovers.filter(one => isOpen(one, now)).length < SETUP_HANDOVER_COLLEAGUES
 
-const usd = (amount: number) => formatMoney(Math.round(amount * 100), 'USD')
+const usd = (amount: number) => formatDollars(amount)
 
 /**
  * The steps for this person. A personal space has nobody to invite and no company sign-in. A plan without a company sign-in
- * leaves that step out: nobody can finish it. Company sign-in is the owner's (`org.sso.manage`).
+ * leaves that step out: nobody can finish it. Company sign-in is the owner's (`org.sso.manage`). An organisation that uses no AI has
+ * decided about the model, and has no limits to look at.
  */
-export function setupSteps(setup: OrgSetup, { personal, role }: { personal: boolean; role: OrgRole }, now = Date.now()): SetupStep[] {
+export function setupSteps(setup: OrgSetup, { personal, role, usesAi }: { personal: boolean; role: OrgRole; usesAi: boolean }, now = serverNow()): SetupStep[] {
   const { people, git, limits } = setup
   const steps: (Omit<SetupStep, 'handStep' | 'handovers' | 'handed'> | null)[] = [
-    {
+    !usesAi ? { id: 'ai', name: 'web.home.setup.ai.name', page: 'ai', done: true, state: { key: 'web.home.setup.ai.unused' }, action: 'web.home.setup.change' } : {
       id: 'ai', name: 'web.home.setup.ai.name', page: 'ai', ...(setup.aiModel === 'own' ? {} : { part: '#connect' }), done: setup.aiModel !== 'none',
       state: { key: setup.aiModel === 'own' ? 'web.home.setup.ai.own' : setup.aiModel === 'starter' ? 'web.home.setup.ai.starter' : 'web.home.setup.ai.none' },
       action: setup.aiModel === 'own' ? 'web.home.setup.change' : setup.aiModel === 'starter' ? 'web.home.setup.ai.useOwn' : 'web.home.setup.ai.connect',
@@ -85,13 +87,13 @@ export function setupSteps(setup: OrgSetup, { personal, role }: { personal: bool
       state: git.connections > 0 ? { key: 'web.home.setup.git.repositories', values: { count: git.repositories } } : { key: 'web.home.setup.git.none' },
       action: git.connections > 0 ? 'web.home.setup.change' : 'web.home.setup.git.connect',
     },
-    {
-      id: 'limits', name: 'web.home.setup.limits.name', page: 'ai', done: limits.policySaved,
+    !usesAi ? null : {
+      id: 'limits', name: 'web.home.setup.limits.name', page: 'ai', done: limits.policySaved && !limits.withoutPrice,
       // a limit in dollars counts what a model costs: without a price it stops nothing, and saying "up to $5" would be wrong
       state: limits.withoutPrice
         ? { key: 'web.home.setup.limits.noPrice' }
         : { key: limits.policySaved ? 'web.home.setup.limits.saved' : 'web.home.setup.limits.defaults', values: { task: usd(limits.taskLimitUsd), day: usd(limits.dayLimitUsd) } },
-      action: limits.policySaved ? 'web.home.setup.change' : 'web.home.setup.limits.review',
+      action: limits.withoutPrice ? 'web.home.setup.limits.enterPrice' : limits.policySaved ? 'web.home.setup.change' : 'web.home.setup.limits.review',
     },
   ]
   return steps.filter(step => step !== null).map((step) => {

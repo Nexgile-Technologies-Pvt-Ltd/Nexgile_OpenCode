@@ -240,6 +240,7 @@ export async function gatewayWorld(options: { countsTrips?: boolean } = {}): Pro
       person: (area: string, person: string) => stored.person(area, person),
       accounts: (...args: Parameters<StoredFacts['accounts']>) => stored.accounts(...args),
       notUsable: (...args: Parameters<StoredFacts['notUsable']>) => stored.notUsable(...args),
+      talkers: (...args: Parameters<StoredFacts['talkers']>) => stored.talkers(...args),
       digestsOf: (...args: Parameters<StoredFacts['digestsOf']>) => stored.digestsOf(...args),
       documentReadsOf: (...args: Parameters<StoredFacts['documentReadsOf']>) => stored.documentReadsOf(...args),
       isForTests: (...args: Parameters<StoredFacts['isForTests']>) => stored.isForTests(...args),

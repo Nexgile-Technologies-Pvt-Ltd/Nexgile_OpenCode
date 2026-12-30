@@ -82,5 +82,6 @@ describe('a change', () => {
       { mistake: 'calls', ...rest, cases: { before: { good: 0, of: 2 }, after: { good: 2, of: 2 } }, others: both(7) },
     ])
     console.log(`four changes for ${cases} cases: ${w.model.calls - calls} calls of a model, ${w.model.heard - heard} tokens read, ${usd.toFixed(6)} USD`)
-  })
+    // four changes one after the other, each tried with all tests: on a machine with four cores and other work this takes three minutes
+  }, 400_000)
 })

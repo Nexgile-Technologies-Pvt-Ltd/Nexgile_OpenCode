@@ -19,6 +19,9 @@ import { actionKey, ACTIONS_OF, type GoalGroup, type LinkAction, type LinkRow } 
 export const LINK = 'rounded-sm font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const TICK = 'mt-0.5 size-4 shrink-0 accent-accent-solid'
 const SMALL = 'h-8 px-3 text-label-sm'
+/** What is done with the ticked ones of a list stands above it, and stays in sight while something is ticked: the list can be long. */
+const strip = (isChoosing: boolean) => `flex min-w-0 flex-wrap items-center gap-2 border-border px-4 py-2 sm:px-5 ${isChoosing ? 'sticky top-0 z-10 bg-raised shadow-elev-2' : 'bg-foreground/[0.03]'}`
+const clearOf = (isChoosing: boolean) => (isChoosing ? '**:scroll-mt-28' : '')
 
 /** Where the page is: what its links begin with. */
 export interface GoalsAt {
@@ -118,7 +121,7 @@ export function LinkGroup({ group, at, mayEdit, busy, ticked, onTick, onAct }: L
   return (
     <div className="flex min-w-0 flex-col" data-goal-group={number}>
       {actions.length > 0 && rows.length > 1 && (
-        <div className="flex min-w-0 flex-wrap items-center gap-2 border-y border-border bg-foreground/[0.03] px-4 py-2 sm:px-5" role="group" aria-label={t('specs.goals.groupLabel', { goal: goalId(number) })}>
+        <div className={`${strip(chosen.length > 0)} border-y`} role="group" aria-label={t('specs.goals.groupLabel', { goal: goalId(number) })}>
           <TickAll count={rows.length} chosen={chosen.length} busy={busy} onAll={(on) => onTick(rows.map((r) => r.link.id), on)} />
           {actions.map((action) => (
             <SecondaryButton key={action} className={SMALL} disabled={busy} onClick={() => onAct(action, meant)} data-goal-all={action} data-goal-count={meant.length}>
@@ -127,7 +130,7 @@ export function LinkGroup({ group, at, mayEdit, busy, ticked, onTick, onAct }: L
           ))}
         </div>
       )}
-      <ul className="flex min-w-0 flex-col divide-y divide-border" aria-label={t('specs.goals.requirementsOf', { goal: goalId(number) })}>
+      <ul className={`flex min-w-0 flex-col divide-y divide-border ${clearOf(chosen.length > 0)}`} aria-label={t('specs.goals.requirementsOf', { goal: goalId(number) })}>
         {rows.map((row) => {
           const { requirement: r, link } = row
           const name = nameOf(r)
@@ -171,12 +174,12 @@ export function WithoutGoal({ title, items, at, mayEdit, busy, ticked, onTick, o
     <section className={`${SPECS_PANEL} flex min-w-0 flex-col`} aria-labelledby={id} data-goals-without={items[0]!.specSlug}>
       <h3 id={id} className="px-4 py-3 text-label font-semibold wrap-anywhere sm:px-5" dir="auto">{title}</h3>
       {mayEdit && items.length > 1 && (
-        <div className="flex min-w-0 flex-wrap items-center gap-2 border-y border-border bg-foreground/[0.03] px-4 py-2 sm:px-5">
+        <div className={`${strip(chosen.length > 0)} border-y`}>
           <TickAll count={items.length} chosen={chosen.length} busy={busy} onAll={(on) => onTick(items.map((r) => r.key), on)} />
           {chosen.length > 0 && <SecondaryButton className={SMALL} disabled={busy} onClick={() => onLink(chosen)} data-goal-all="link" data-goal-count={chosen.length}>{t('specs.goals.act.linkMany', { count: chosen.length })}</SecondaryButton>}
         </div>
       )}
-      <ul className="flex min-w-0 flex-col divide-y divide-border border-t border-border" aria-labelledby={id}>
+      <ul className={`flex min-w-0 flex-col divide-y divide-border border-t border-border ${clearOf(chosen.length > 0)}`} aria-labelledby={id}>
         {items.map((r) => (
           <li key={r.key} className="flex min-w-0 gap-3 px-4 py-3 sm:px-5" data-goal-without={r.anchor}>
             {mayEdit && items.length > 1 && <input type="checkbox" className={TICK} checked={ticked.has(r.key)} disabled={busy} onChange={(event) => onTick([r.key], event.target.checked)} aria-label={t('specs.goals.tick', { name: nameOf(r) })} data-goal-tick="" />}
@@ -200,14 +203,14 @@ export function WorkRows({ items, at, mayEdit, busy, ticked, onTick, onDecide }:
   return (
     <div className={`${SPECS_PANEL} flex min-w-0 flex-col`} data-goal-work={items.length}>
       {mayEdit && items.length > 1 && (
-        <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border bg-foreground/[0.03] px-4 py-2 sm:px-5">
+        <div className={`${strip(chosen.length > 0)} border-b`}>
           <TickAll count={items.length} chosen={chosen.length} busy={busy} onAll={(on) => onTick(items.map((i) => i.id), on)} />
           {(['cancel', 'keep'] as const).map((action) => (
             <SecondaryButton key={action} className={SMALL} disabled={busy} onClick={() => onDecide(action, meant)} data-goal-work-all={action} data-goal-count={meant.length}>{t(`specs.goals.work.act.${action}${many}`, { count: meant.length })}</SecondaryButton>
           ))}
         </div>
       )}
-      <ul className="flex min-w-0 flex-col divide-y divide-border" aria-label={t('specs.goals.view.work')}>
+      <ul className={`flex min-w-0 flex-col divide-y divide-border ${clearOf(chosen.length > 0)}`} aria-label={t('specs.goals.view.work')}>
         {items.map((item) => (
           <li key={item.id} className="flex min-w-0 gap-3 px-4 py-3 sm:px-5" data-goal-work-item={item.key}>
             {mayEdit && items.length > 1 && <input type="checkbox" className={TICK} checked={ticked.has(item.id)} disabled={busy} onChange={(event) => onTick([item.id], event.target.checked)} aria-label={t('specs.goals.tick', { name: item.key })} data-goal-tick="" />}

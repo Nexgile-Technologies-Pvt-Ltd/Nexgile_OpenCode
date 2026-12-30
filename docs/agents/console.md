@@ -23,6 +23,7 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | Somebody may open pages of more than one kind | The list of pages has headings: **Work** for every day, **Knowledge and files** for what the agents know, **Set up** for what an administrator changes seldom. Whoever sees the pages of one kind only sees no heading |
 | The window is narrower than 768 pixels, as on a phone | The pages of the area stand behind the button **All pages**, beside the name of the page that is open. So each page begins at its top |
 | The person goes back to a list with the button of the browser | It is at the place where they were, and the keyboard is at the link through which they went |
+| Somebody is on a later page of a list, and others have meanwhile decided or deleted what stood there | The page says that nothing is on it, and leads to the beginning of the list. It says nothing about the whole list, such as that nothing waits |
 | The session ends while a page is open | A dialog. The person signs in in another tab, and the page goes on with what was written into it. When it is another person, it starts anew |
 | The Runtime does not answer | A notice since when. What is shown stays, with its age. The page asks again after 1 second, then more and more seldom up to 15 seconds, and at once when the person comes back to the tab |
 | The Runtime makes a mistake while it looks for what a page shows (an answer from 500 on) | One sentence with the number under which its log has more, and **Try again**. The page asks again by itself after 30 seconds too. Where somebody fills in a form, the form stays |
@@ -32,8 +33,11 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | Another version of the Runtime answers | A notice with **Load again**. Nothing is loaded anew without a click. The answers of the Runtime to a signed-in caller have their build in the header `x-runtime-build` |
 | The database came back from a backup | Over every page of an area whose actions wait: since when, what waits, and for the role `operator` the way to [open the area](restore.md#what-an-operator-does) (`src/shell/AfterRestore.tsx`) |
 | The browser forbids storage | The language and the last area last as long as the tab |
+| The browser translates the page, for somebody who reads neither English nor German | The page goes on working, and what changes on it is translated again (`@nexgile/ui/translated-page`). What the person writes is not translated |
+| Somebody pastes a text that is longer than its field | What fits stands in the field, and a notice says how many characters were left out |
+| Somebody pastes two lines or cells into a field of one line | They stay two words, with a blank between them |
 
-The address says which area and which page are open, `<address>/areas/<area>/<page>`, so each tab can have another area. Only the language and the last area are kept in the browser. The page shows what a person's roles allow; what they may do, the Runtime decides with each request.
+The address says which area and which page are open, `<address>/areas/<area>/<page>`, so each tab can have another area. Only the language and the last area are kept in the browser. A language that somebody has chosen also stands in the cookie `nexgile_console_language`, so that the few pages of the Runtime itself, such as the one on which an account is connected, speak it too. The page shows what a person's roles allow; what they may do, the Runtime decides with each request.
 
 ### Short tours
 
@@ -68,7 +72,7 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 - **Run it once more**: below each program that [an agent wrote](calculate.md#run-it-again). It runs again with the same files, and the page says whether the same comes out. The run stays as it is.
 - **Decision record**: a run that decided about a person has a link to a page for that person, in English and in German ([telemetry.md](telemetry.md#the-decision-record)). It shows for whoever may read it.
 - **How good was it?** With the part [`quality`](quality.md), the page of a run that is over asks everybody who sees it: a thumb up or down, and one line why. What the judges said about the run stands beside it. An operator [makes a test of the case](case-tests.md#in-the-console) there.
-- **Times** are those of the person's own time zone. Where a page is about what holds in an area, such as the last day of a certificate or a change of its settings, they are those of the area. When the clocks change during a run, each time says how far it is from UTC.
+- **Times** are those of the person's own time zone. Where a page is about what holds in an area, such as the last day of a certificate, the last test of a connection or a change of its settings, they are those of the area. When the clocks change during a run, each time says how far it is from UTC, and so does a moment in the hour that comes twice in autumn.
 - A long run shows its first 200 entries and its last 20, and more on request.
 
 ### Finding runs by everything
@@ -117,7 +121,7 @@ In an area with the part `runs`, the page of a run has **List** and **Picture** 
 
 | Part | What it says |
 | --- | --- |
-| The table | State, time, cost, model, the values with which they began, and the way. Beside them stand the step that took the most of the difference in time, how many more calls of models there were, and what is different at the step where they part. **More about both runs** has the rest, such as how long each tool took |
+| The table | State, time, cost, model, the values with which they began, and the way. Beside them stand the step that took the most of the difference in time, with the run in which it took longer, how many more calls of models there were, and what is different at the step where they part. **More about both runs** has the rest, such as how long each tool took |
 | First difference | The first step in the order of the workflow at which something is not the same: only one of the releases has it, only one of the runs came to it, a person was asked in one of them, it ended in another way, it was tried more often, another model answered, or other values came out. A step in a loop is named with its round. Another time alone is no difference |
 | Here they go different ways | The first step at which they part, when that is a later one |
 | Both pictures | A step that is different has the mark ≠, and one that only one release has says so. Branches to which neither of them came are left out; **Every step** shows them. A press on a step chooses it in both |
@@ -288,6 +292,8 @@ An email links to `inbox/<id>`, an approval or a question.
 **Who sees what.** Before the stand-in is asked, they see that something is coming, and no values. Data that was read with a person's own access is shown to that person and to auditors; for everybody else, also for operators, the page says whose access it was ([the rule](database.md#who-reads-what-was-read)). The Runtime leaves out what is hidden, and does not send it.
 
 **Text from outside.** Values and texts stand in a box that says "From outside, shown as text". Nothing in it becomes a link, a button or a format, signs that nobody sees are written out (`[U+202E]`), and nothing reaches out of the box over the page. A new part of the inbox puts such values into `OutsideBox` or `Quote` (`src/inbox/pages/Values.tsx`).
+
+**What the Runtime itself asks**, such as whether a card number may go to a model, or whether an action happened before a restore, has no package behind it. Its title, its sentences and the words of its form stand in the language of the reader, outside that box, also in the list, in a conversation and in the story of the run. What a system, a model or a check has said about it stays as it was said, in the box, with a line that says whose words they are. The record and the API keep the English words. [One place](approvals.md#a-question-of-the-runtime-itself) holds all of these questions.
 
 **What a value looks like.** Two different values never look the same, because a yes rests on what the page says. What the package knows about a field comes with the values (`inputFields`, `fields`):
 
@@ -495,14 +501,22 @@ An administrator presses **Give access** or **Change**, and chooses the person, 
 
 When two administrators change the same agent, the second is told and sees what the first wrote. Their own words stay in the form, and take the other's place only when they send them again.
 
+## A file in your spreadsheet
+
+The files that a person of the office opens are the list of files, the report of the cost of a month, the questions of a knowledge base and the results of a measurement, and a table that an agent shows. They have the words of the language in which you read the Console, and the signs of the region of your computer, which can be another one: a semicolon between two cells and `4,5` in Germany or France, a semicolon and `4.5` in Switzerland, a comma and `4.5` in the United States or the United Kingdom. The page goes by the language of your browser, because it cannot see the region. If everything stands in one column, your browser speaks another language than your spreadsheet: load the file there with **Data**, **From Text/CSV**.
+
+- A text that would run as a formula begins with `'`. In a file with semicolons one such as `1.2.0` does too, or a release would become the first of February 2000.
+- A spreadsheet takes the zeros in front of a number away: a cost centre `004711` stands there as 4711. To keep them, choose **Text** for that column when you load the file.
+- A program that asks a route for the file gets commas and `4.5`, and names of columns that never change. It can ask for the others with `separator`: `comma`, `semicolon` or `semicolon_point`.
+
 ## A new page
 
 1. Write `src/pages/<Name>.tsx`, a component that takes `ConsolePageProps` (`area` with the person's roles in it, `me`, and `rest`, the parts of the address after the page) and begins with `<Page title={…} known={…}>`.
 2. Add a line to `PAGES` in `src/pages/index.ts`: its `path`, its title, and in `needs` the route whose callers see it. Its code is loaded when somebody opens it.
 3. Put its texts into `src/i18n/locales/en.json` and `de.json`. A browser loads only the one that is read, so a unit test takes `textsOf` and `LOCALES` from `src/i18n/all.ts`, which has both. A text whose key ends with a word of the Runtime is found with `keyNamed`.
-   A start loads less than 200 KB, and the texts are a third of it. When only this page and a few others show the texts of its beginning (`budgets.…`, `runs.find.…`), add the beginning to `LATE` in `src/i18n/late.ts`, and write `withLateTexts(import(…), 'budgets')` in `PAGES`, with each beginning that the page shows: they then come with the page, and no others. The title (`budgets.title`) stays with the start. A large part of a page, such as the pages of a scan, can do the same for itself with `OpenPage` (`src/inbox/pages/GivenFiles.tsx`). `late.test.ts` follows the imports and says what is missing.
+   A start loads less than 200 KB, and the texts are a third of it. `bun run build` counts them with the compression of Bun, as the image of the Runtime does; Node's makes them up to 1 KB smaller. When only this page and a few others show the texts of its beginning (`budgets.…`, `runs.find.…`), add the beginning to `LATE` in `src/i18n/late.ts`, and write `withLateTexts(import(…), 'budgets')` in `PAGES`, with each beginning that the page shows: they then come with the page, and no others. The title (`budgets.title`) stays with the start. A large part of a page, such as the pages of a scan, can do the same for itself with `OpenPage` (`src/inbox/pages/GivenFiles.tsx`). `late.test.ts` follows the imports and says what is missing.
    Whatever says that the page still reads or could not has `data-not-yet`, as `Waiting`, `KnownPart` and `ErrorNotice` with `isPage` have it: a [short tour](tours.md#for-whoever-writes-one) waits for that. The first page of a larger part gets a tour of its own.
-4. Add a test in `e2e/`, with `expectAccessible(page)` on each state of the page. `bench.signInAs(context, 'Ada', { finance: ['auditor'] })` signs a person in.
+4. Add a test in `e2e/`, with `expectAccessible(page)` on each state of the page. `fits(page)` at 390 and 320 pixels says when something is beside the window, or when a box is so narrow that a word of it is broken (`e2e/support/fits.ts`; in Studio `expectNoSidewaysScroll`). `bench.signInAs(context, 'Ada', { finance: ['auditor'] })` signs a person in.
 5. Put each button that changes something into `e2e/support/buttons.ts`. `e2e/buttons.e2e.ts` presses all of them while the answer goes wrong, and fails when a request of the Console that changes something is not in this table.
 
 | Name | From | Use |
@@ -511,9 +525,10 @@ When two administrators change the same agent, the second is told and sees what 
 | `useConsole().client(id, input)` | `src/state/console.tsx` | One request, for what changes something. It throws `ApiError` when the Runtime says no, and `Unreachable` when no answer came. With `mayHaveHappened` in it, nobody knows whether the change was done: read what holds before you send it again |
 | `useTexts()` | `src/state/console.tsx` | `t(key, values)` and the `language` |
 | `useConsole().address.go(areaPath(area, 'inbox', id))`, `<Link to={…}>` | `src/state/address.ts`, `src/ui/Link.tsx` | To another page. An entry of a list needs a real link (`Link`), so that the keyboard finds it again after "back" |
-| `ListForm`, `ListField`, `ListPages`, `useIsLong` | `src/ui` | A search above a list and the ways to its other pages. What is asked stands in the address. The focus stays in the form after a search, and goes to the heading of the list with another page. `found` says how many entries the list shows then, and the form reads it out |
+| `ListForm`, `ListField`, `ListPages`, `useIsLong` | `src/ui` | A search above a list and the ways to its other pages. What is asked stands in the address. The focus stays in the form after a search, and goes to the heading of the list with another page. `found` says how many entries the list shows then, and the form reads it out. What an empty page says comes from `nothingOn` (`src/ui/empty-page.ts`), so that a page behind the first one says nothing about the whole list. The route asks for one entry more than it shows (`pageOf` of the store), so `next` is null when nothing follows |
 | `Question` in `Lingers` | `src/ui` | A button that asks once more, without a reason ([below](#what-is-read-out)) |
 | `<Said>`, `useHeard`, `useConsole().voice.say(text)` | `src/ui/Voice.tsx`, `src/state/voice.ts` | What a person hears who does not see the page ([below](#what-is-read-out)) |
+| `useKeptBar()` | `src/ui/use-kept-bar.ts` | For the `ref` of a bar that stays at the bottom of the window, with `data-kept-bar`. What the keyboard comes to is scrolled above the bar and is never behind it. Studio has the same in `apps/web/src/studio/kept-bar.ts` |
 | `Page`, `Button`, `ButtonLink`, `ReasonDialog`, `Notice`, `ErrorNotice`, `NoAnswer` | `src/ui` | The parts of a page. `Page` shows the heading, the age of old data, and what stands there without an answer |
 
 ### A new button that changes something
@@ -537,7 +552,7 @@ An answer can get lost, a request may never arrive, and a session can be over at
 
 ### What is read out
 
-The Console has one voice: a box with `role="status"` that stands in it from the first moment (`VoiceBox`). A box of a page's own is not enough. Firefox reads nothing out of a box that was hidden while it was empty, or that comes together with its sentence, and in each browser the screen reader breaks off when the keyboard goes to another place in the same moment, as it does after most buttons. So the voice waits until the keyboard has rested for a third of a second, and until no dialog is open.
+The Console has one voice: a box with `role="status"` that stands in it from the first moment (`VoiceBox`). A box of a page's own is not enough. Firefox reads nothing out of a box that was hidden while it was empty, or that comes together with its sentence, and in each browser the screen reader breaks off when the keyboard goes to another place in the same moment, as it does after most buttons. So the voice waits until the keyboard has rested for a third of a second, and until no dialog is open. It also waits as long as a page or a card says that it is loading (`Waiting`), and as long as an answer is on its way that a page asked for within a second after it changed something: over a slow line a page comes in steps, its code, a list and then the one entry, and with each the keyboard goes to another heading. Each step has five seconds. A `Waiting` with words of its own (`label`) stands for an answer that somebody asked for on the page, such as a search, and holds nothing back.
 
 | What | How |
 | --- | --- |

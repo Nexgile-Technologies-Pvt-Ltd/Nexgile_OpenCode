@@ -33,7 +33,7 @@ import { formatDate } from '../../format'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/lib/host-toast'
@@ -54,7 +54,6 @@ import { followChosenWords } from './chosen-words'
 import { placeOfSelection, SelectionBar } from './SelectionBar'
 import { SlashMenu } from './SlashMenu'
 import { TextMenu } from './TextMenu'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useTellsRights } from '../hooks/use-own-rights'
 import { useUnsavedInTab } from '../hooks/useUnsaved'
 import { DocumentBars } from './DocumentBars'
@@ -70,11 +69,12 @@ import { availableModes, defaultMode, editingWithheldBecause, isSaveShortcut, mo
 import { Outline } from './Outline'
 import { PresenceBar } from './PresenceBar'
 import { createAnnouncer, firstHeadingOf, nextAnnouncement, outlineOf, presentPeople, sectionAt, ANNOUNCE_EVERY_MS, type OutlineEntry, type PresentPerson } from './presence'
-import { useUnderTitle } from './under-title'
+import { useBeforePaint, useUnderTitle } from './under-title'
 import { eventsProjectOf, useSuggestModeController, type MentionPeopleFrom, type SpecDocumentContext, type SpecEditorMode } from './registries'
 import { revealRange } from './reveal'
 import { useSuggestionOfAddress } from '../suggestions/in-view'
 import { installSuggestionMarks } from '../suggestions/marks-view'
+import { CheckCard } from '../checks/CheckCard'
 import { CheckAtCaret } from '../checks/ChecksPanel'
 import { InsertEarsHost } from '../checks/InsertEarsMenu'
 import { AiBehaviorHost } from '../ai/AiBehaviorHost'
@@ -108,13 +108,13 @@ import { SidePanel, goToPanel, panelOutOfSight } from './SidePanel'
 import { SideSections } from './SideSections'
 import { frontMatterRefusalKey, isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
 import { UnsentChangesBanner } from './UnsentChangesBanner'
-import { useDocumentLang } from '../text-lang'
 import { WorkItemsInDocument } from '../items/CreateWorkItemsBar'
 import { useCollabDocument } from './useCollabDocument'
 import { RestoreNotice } from '../versions/RestoreNotice'
 import { useLinkedVersion } from '../versions/linked-version'
 import { setVersionView, useVersionView } from '../versions/store'
 import { VersionStage } from '../versions/VersionStage'
+import { useToldApart } from '../use-told-apart'
 import { useProjectVariants } from '../variants/project-variants'
 import { RuleVariantsHost } from '../variants/RuleVariantsHost'
 import { hasVariantTexts } from '../variants/kinds'
@@ -203,7 +203,6 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const { t, i18n } = useTranslation()
   const frame = useDocumentFrame()
   const { hasOutline } = useFrameTabs()
-  const isNew = useNewScreens()
   useTellsRights()
   const hasAgent = useHasAgent()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
@@ -267,8 +266,9 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the facts are compared by their key
   }, [factsKey, remembered, chosen])
 
-  // what the server last said this person may do; a change after the first answer reads the project again
-  const rights = collab.access === null ? null : `${collab.access}|${collab.readOnlyReason === 'rights_changed' || collab.readOnlyReason === 'role'}|${collab.status === 'denied'}`
+  // what the server last said this person may do; a change after the first answer reads the project again, and so does a
+  // first answer that refuses: the page was read a moment before, so the person was taken out in between
+  const rights = collab.access === null ? (denied ? 'refused' : null) : `${collab.access}|${collab.readOnlyReason === 'rights_changed' || collab.readOnlyReason === 'role'}|${collab.status === 'denied'}`
   const lastRights = useRef<string | null>(null)
   const rightsChanged = useRef(onRightsChanged)
   rightsChanged.current = onRightsChanged
@@ -284,7 +284,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     if (rights === null) return
     const before = lastRights.current
     lastRights.current = rights
-    if (before === null || before === rights) return
+    if (before === rights || (before === null && rights !== 'refused')) return
     if (holdReload) heldReload.current = true
     else rightsChanged.current?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a change of rights decides; holdReload is read as it is then
@@ -381,7 +381,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     ...(alone ? { alone: true } : {}),
     ...(props.onePage ? { onePage: true } : {}),
     ...(part ? { part: true } : {}),
-    ...(isNew && !hasAgent ? { withoutAgent: true } : {}),
+    ...(!hasAgent ? { withoutAgent: true } : {}),
     ...(mentionPeople ? { mentionPeople } : {}),
     ...(projectEvents ? { projectEvents: true } : {}),
   }
@@ -470,8 +470,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       onDiscardStale={() => collab.provider?.discardStale()}
     />
   )
-  // On the new screens the approval is a card for whoever may write here, and the bar says it to everybody
-  const isSaid = (frame !== null && (withheld !== null || shownReason === 'specs.editor.readOnly.locked')) || (guest && shownReason === 'specs.editor.readOnly.role')
+  // In the frame the approval is a card for whoever may write here, and the bar says it to everybody
+  const isSaid = (frame && (withheld !== null || shownReason === 'specs.editor.readOnly.locked')) || (guest && shownReason === 'specs.editor.readOnly.role')
   const quietReason = isSaid ? null : shownReason
   const readOnlyReason = quietReason && <span className="text-label-sm text-foreground/70" data-read-only-reason={withheld ?? collab.readOnlyReason ?? ''}>{t(quietReason)}</span>
   const approvedWords = record
@@ -672,17 +672,24 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
  * that wrote the name above the text, or took it away, while somebody types in that heading would move the line they are in.
  */
 function useFirstHeading(editor: Editor | null, onFirstHeading: SpecDocumentEditorProps['onFirstHeading']): void {
-  useEffect(() => {
+  useBeforePaint(() => {
     if (!editor || !onFirstHeading) return
+    let isGone = false
+    const heading = () => (editor.isDestroyed ? undefined : firstHeadingOf(editor.state.doc))
     const read = () => {
-      const words = editor.isDestroyed ? undefined : firstHeadingOf(editor.state.doc)
+      const words = heading()
       if (words === undefined) return
       editor.off('update', read)
-      onFirstHeading(words)
+      // The text has just come over the line. React would draw the page in a task of its own, and the browser the text before it
+      queueMicrotask(() => {
+        if (!isGone) flushSync(() => onFirstHeading(words))
+      })
     }
-    editor.on('update', read)
-    read()
+    const words = heading()
+    if (words === undefined) editor.on('update', read)
+    else onFirstHeading(words)
     return () => {
+      isGone = true
       editor.off('update', read)
     }
   }, [editor, onFirstHeading])
@@ -725,7 +732,9 @@ function Presence(props: PresenceProps) {
 
 /** PGE-1: the bar over the document. Who is alone here is not told so. */
 function BarWithPeople({ bar, ctx, ...of }: PresenceProps & { bar: DocumentBar; ctx: SpecDocumentContext }) {
-  const people = usePeopleHere(of)
+  const here = usePeopleHere(of)
+  const named = useToldApart(platform, ctx.orgId, ctx.shared ? null : { id: ctx.projectId, ...(ctx.guest ? { guest: true as const } : {}) }, useMemo(() => here.map(({ id, name }) => ({ userId: id, name })), [here]))
+  const people = useMemo(() => here.map((person, at) => (named[at]?.userId === person.id ? { ...person, name: named[at].name } : person)), [here, named])
   return (
     <div className="contents" data-presence={people.length}>
       <DocumentPageBar bar={bar} ctx={ctx} people={people.length > 1 ? people : []} />
@@ -891,6 +900,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
         doc,
         provider,
         user: { name: user.name, color: '#4b5563' },
+        selfId: user.id,
         documentId: ctx.documentId,
         // SPC-17: pasted, dropped and inserted images are uploaded; attachment images load once known to be this project's.
         // KB-3: a knowledge note holds text only (images are knowledge files of their own): pasted images are left out;
@@ -906,7 +916,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
           callbacks.current.onContentError()
         },
       }),
-    [doc, guest, kind, provider, t, user.name, ctx.documentId, ctx.orgId, ctx.projectId, ctx.shared],
+    [doc, guest, kind, provider, t, user.id, user.name, ctx.documentId, ctx.orgId, ctx.projectId, ctx.shared],
   )
   const attributes = useMemo(
     () => ({
@@ -923,7 +933,6 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
   // this component, and ProseMirror then draws the text from its own state: what the browser had just written (an input
   // method, a correction of the spelling, dictation) and ProseMirror had not read yet was gone.
   const editor = useEditor({ extensions, editable: false, editorProps: { attributes }, immediatelyRender: true, shouldRerenderOnTransaction: false }, [doc])
-  const lang = useDocumentLang(editor)
   const drawnAttributes = useRef(attributes)
   useEffect(() => {
     if (!editor || editor.isDestroyed || drawnAttributes.current === attributes) return
@@ -931,13 +940,26 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
     editor.view.setProps({ attributes })
   }, [editor, attributes])
 
-  useEffect(() => {
+  // Before the text of a copy on this device is drawn: what stands at its name is put into it, and the page reads whether it writes the name
+  useBeforePaint(() => {
     onEditor(editor)
     return () => onEditor(null)
   }, [editor, onEditor])
 
   const ready = synced || hasContent
   const wait = ready ? null : waitsFor
+  // The editor draws the text before this component hears that it is there. What stands for the text goes in that moment:
+  // it lies after the text, which would push it down the page first.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || !wait) return
+    const onText = () => {
+      if (!editor.isEmpty) for (const one of area.current?.querySelectorAll<HTMLElement>('[data-editor-loading], [data-editor-not-here]') ?? []) one.hidden = true
+    }
+    editor.on('transaction', onText)
+    return () => {
+      editor.off('transaction', onText)
+    }
+  }, [editor, wait])
   const suggesting = mode === 'suggesting' && suggest !== null && usable.includes('suggesting')
   const editable = !contentError && ready && ((mode === 'editing' && usable.includes('editing')) || suggesting)
   useEffect(() => {
@@ -973,11 +995,10 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
   // Comment highlights and markers, Ctrl+Alt+M and a `?thread=` link, in every mode (SPC-05)
   const allowedKey = ctx.allowed.join(',')
   const eventsProject = eventsProjectOf(ctx)
-  const kinds = useNewScreens()
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
-    return attachComments(editor, { client: platform, orgId: ctx.orgId, projectId: eventsProject, documentId: ctx.documentId, kind, allowed: allowedKey.split(','), t, mac: isMac, kinds })
-  }, [allowedKey, ctx.documentId, ctx.orgId, eventsProject, editor, kind, kinds, t])
+    return attachComments(editor, { client: platform, orgId: ctx.orgId, projectId: eventsProject, documentId: ctx.documentId, kind, allowed: allowedKey.split(','), t, mac: isMac })
+  }, [allowedKey, ctx.documentId, ctx.orgId, eventsProject, editor, kind, t])
 
   // `#<part>` of the tree beside the document (PGE-4), or of an Ask the agent citation (SAG-09): the document opens at that part
   // once its text arrives, and goes to another one without loading the page again
@@ -1061,7 +1082,8 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
       if (Date.now() - announcer.lastAt < ANNOUNCE_EVERY_MS || editor.isDestroyed) return
       const ystate = ySyncPluginKey.getState(editor.state) as { doc: Y.Doc; type: Y.XmlFragment; binding: { mapping: Map<unknown, unknown> } | null } | undefined
       if (!ystate?.binding) return
-      const outline = outlineOf(editor.state.doc)
+      // read for the caret of somebody else only: one's own moves with every key
+      let outline: readonly OutlineEntry[] | null = null
       const carets: Array<{ id: string; name: string; section: string | null }> = []
       for (const [clientId, state] of awareness.getStates()) {
         if (clientId === awareness.clientID) continue
@@ -1074,7 +1096,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
           pos = null
         }
         if (pos === null) continue
-        carets.push({ id: person.user.id, name: typeof person.user.name === 'string' ? person.user.name : '?', section: sectionAt(outline, pos) })
+        carets.push({ id: person.user.id, name: typeof person.user.name === 'string' ? person.user.name : '?', section: sectionAt((outline ??= outlineOf(editor.state.doc)), pos) })
       }
       const next = nextAnnouncement(announcer, carets, Date.now())
       if (next) onAnnounce(t('specs.editor.presence.editingIn', next))
@@ -1105,15 +1127,16 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
   }, [editor, synced])
 
   return (
-    <div ref={area} className={wait ? 'spec-editor relative min-h-72' : 'spec-editor relative'} aria-busy={wait === 'server'} data-editor-editable={editable} data-editor-ready={ready}>
-      <EditorContent editor={editor} lang={lang} />
-      {/* A page without a word looks like one that nobody wrote yet. This lies over the empty text, so that the text stands where it stays when it comes */}
-      {wait === 'server' && <LoadingRows rows={5} label={t('specs.project.spec.loading')} className="absolute inset-x-0 top-0" data-editor-loading="" />}
-      {wait === 'network' && <p className="absolute inset-x-0 top-0 text-label-sm text-muted-foreground" data-editor-not-here="">{t('specs.editor.status.notHere')}</p>}
+    <div ref={area} className={wait ? 'spec-editor spec-editor-waits relative min-h-[max(50vh,22rem)]' : 'spec-editor relative'} aria-busy={wait === 'server'} data-editor-editable={editable} data-editor-ready={ready}>
+      <EditorContent editor={editor} />
+      {/* A page without a word looks like one that nobody wrote yet. This lies over the empty line of the text, under the line of facts, so that the text stands where it stays when it comes */}
+      {wait === 'server' && <LoadingRows rows={5} label={t('specs.project.spec.loading')} className="absolute inset-x-0 -mt-8" data-editor-loading="" />}
+      {wait === 'network' && <p className="absolute inset-x-0 -mt-8 text-label-sm text-muted-foreground" data-editor-not-here="">{t('specs.editor.status.notHere')}</p>}
       {/* EDT-4: the table menu while the caret is in a table, in Editing only */}
       {!kindIsSource(kind) && <TableMenu editor={editor} area={area} enabled={editable && !suggesting} />}
       {isInFrame ? <SelectionBar ctx={ctx} place={place} chosenByPage={chosenByPage} /> : <SelectionMenu ctx={ctx} place={place} />}
       {isInFrame && <SlashMenu ctx={ctx} area={area} enabled={editable} />}
+      <CheckCard editor={editor} area={area} />
     </div>
   )
 }

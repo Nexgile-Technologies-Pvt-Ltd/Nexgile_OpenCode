@@ -50,7 +50,7 @@ function scalars(values: unknown[], what: string): Scalar[] {
   return values.map((value) => scalar(value, `An item of ${what}`))
 }
 
-export function questionOf(operation: Operation, { input, forPerson }: Pick<ToolCall, 'input' | 'forPerson'>): Pick<ReadRequest, 'question' | 'person' | 'limit'> {
+export function questionOf(operation: Operation, { input, forPerson, person: named }: Pick<ToolCall, 'input' | 'forPerson' | 'person'>): Pick<ReadRequest, 'question' | 'person' | 'limit'> {
   const person = personOf(operation, forPerson)
   const { limit } = operation
   if ('query' in operation) return { question: queryQuestion(operation, input, person?.id ?? null), person, limit }
@@ -59,7 +59,7 @@ export function questionOf(operation: Operation, { input, forPerson }: Pick<Tool
     const { column, is } = condition
     if (is === 'is_empty' || is === 'is_not_empty') return { column, is }
     const what = `The value for "${column}"`
-    const filled = fillFromInput(condition.value as SpecJson, input as SpecJson)
+    const filled = fillFromInput(condition.value as SpecJson, input as SpecJson, { person: named })
     // a condition without a value is never left out: that would give every row
     if (!filled.ok) throw refused('bad_input', `${what} is missing or no single value. ${filled.message}`)
     if (is === 'one_of') {

@@ -72,9 +72,9 @@ const newCode = (organization = 'Acme GmbH') => {
 const post = (program: Program, who: TestCaller | undefined, path: string, body: unknown) => call(program, who!, 'POST', `${PAGE}${path}`, body)
 const page = async (program: Program, who = olga) => (await call(program, who!, 'GET', PAGE)).body
 /** A release of the package `refund` that stands in the list of Studio. */
-async function published(version: string) {
-  const archive = await testRelease(signer, { version })
-  const read = await verifyRelease(archive, { keys: [signer.trust] })
+async function published(version: string, by = signer) {
+  const archive = await testRelease(by, { version })
+  const read = await verifyRelease(archive, { keys: [by.trust] })
   if (!read.ok) throw new Error(read.message)
   const { digest } = read.statement
   studio.files.set(digest, archive)
@@ -88,7 +88,7 @@ test('from nothing to a release that works, by pages alone, and taken back in ev
   studio.publish([await published('1.0.0')], KEYS)
 
   // as somebody copies it from a page
-  const connected = await post(here, olga, '/connection', { code: ` ${newCode().toLowerCase()} ` })
+  const connected = await post(here, olga, '/connection', { code: ` studio pair --code ${newCode().toLowerCase().replaceAll('-', ' ')} ` })
   expect([connected.status, connected.body.connection]).toEqual([200, { name: 'Plant Nürnberg', organization: 'Acme GmbH', connectedAt: expect.any(String), connectedBy: 'Olga', heardAt: null, refused: null, clockBehindMs: 0 }])
   await until('Studio has said with which key it signs', async () => (await page(there)).offered.length === 1)
   expect((await page(there)).offered).toEqual([{ id, name: '2027', publicKey: signer.trust.public_key, replacedAt: null }])
@@ -139,6 +139,46 @@ test('from nothing to a release that works, by pages alone, and taken back in ev
     })
   }
 }, 90_000)
+
+test('another key signs in Studio from now on: its releases wait until two people trust it, and the ones before go on', async () => {
+  const program = await start()
+  const next = await testKey('2028')
+  const before = await published('1.0.0')
+  studio.publish([before], KEYS)
+  await post(program, olga, '/connection', { code: newCode() })
+  const trust = async (name: string, { public_key: publicKey }: { public_key: string }) => {
+    const { body } = await post(program, olga, '/keys', { name, publicKey, ...WHY })
+    return (await post(program, adam, `/keys/requests/${body.requests[0].request}/agree`, WHY)).body
+  }
+  await trust('2027', signer.trust)
+  const list = async () => (await call(program, operator!, 'GET', `${PAGE}/releases`)).body
+  const install = (digest: string) => call(program, operator!, 'POST', `${PAGE}/releases/${digest}/install`)
+  await until('the first release is there', async () => (await list()).releases.length === 1)
+  const old = `/api/v1/areas/finance/releases/${(await install(before.digest)).body.release.id}`
+  expect(await call(program, operator!, 'POST', `${old}/activate`, { reason: 'First version' })).toMatchObject({ status: 200 })
+
+  const after = await published('2.0.0', next)
+  const replacedAt = new Date().toISOString()
+  studio.publish([before, after], [{ name: '2028', publicKey: next.trust.public_key, replacedAt: null }, { ...KEYS[0]!, replacedAt }])
+  await until('Studio has said it', async () => (await list()).connection.isSignerTrusted === false)
+  expect((await page(program)).offered).toEqual([{ id: expect.any(String), name: '2028', publicKey: next.trust.public_key, replacedAt: null }])
+  expect(await install(after.digest)).toMatchObject({ status: 400, body: { error: { reason: 'unknown_key' } } })
+  expect((await call(program, operator!, 'GET', old)).body).toMatchObject({ state: 'installed', isActive: true })
+  const both = await trust('2028', next.trust)
+  expect([both.offered, both.keys.slice(1).map(({ name, state }: { name: string; state: string }) => [name, state])]).toEqual([[], [['2027', 'active'], ['2028', 'active']]])
+  expect((await install(after.digest)).status).toBe(201)
+  expect((await call(program, operator!, 'GET', old)).body).toMatchObject({ state: 'installed', isActive: true })
+
+  // the old one is taken back. Somebody deletes that line, and starts the program again: it still does not count
+  await post(program, olga, `/keys/${id}/end`, WHY)
+  await until('its release is not trusted any more', async () => (await call(program, operator!, 'GET', old)).body.state === 'revoked')
+  await t.owner`delete from studio_trust where kind = 'key_ended'`
+  await program.stop()
+  programs = []
+  const later = await start()
+  expect((await page(later)).keys.slice(1)).toMatchObject([{ name: '2027', state: 'revoked', takenBack: null }, { name: '2028', state: 'revoked', takenBack: null }])
+  expect((await call(later, operator!, 'GET', old)).body.state).toBe('revoked')
+}, 60_000)
 
 describe('who may do it', () => {
   test('everybody with a role reads, and only a person who administers every area decides', async () => {
@@ -227,7 +267,7 @@ describe('without "studio.onPages"', () => {
     const program = await start()
     await post(program, olga, '/keys', { name: '2027', publicKey: signer.trust.public_key, ...WHY })
     await post(program, adam, '/keys/requests/1/agree', WHY)
-    const installed = await call(program, operator!, 'POST', '/api/v1/areas/finance/releases', await testRelease(signer, { version: '2.0.0' }))
+    const installed = await call(program, operator!, 'POST', '/api/v1/areas/finance/releases', await testRelease(signer, { version: '3.0.0' }))
     expect(installed.status).toBe(201)
     await program.stop()
 
@@ -239,7 +279,7 @@ describe('without "studio.onPages"', () => {
     }
     expect((await call(off, olga!, 'GET', '/api/v1/me')).body.areas[0].sees.studio).toBeUndefined()
     expect((await call(off, operator!, 'GET', `/api/v1/areas/finance/releases/${installed.body.release.id}`)).body).toMatchObject({ state: 'revoked', stateReason: 'The key "2027" was trusted on a page, and the settings do not allow that any more ("studio.onPages").', canBeOpened: true })
-    expect(await call(off, operator!, 'POST', '/api/v1/areas/finance/releases', await testRelease(signer, { version: '2.1.0' }))).toMatchObject({ status: 400, body: { error: { reason: 'unknown_key' } } })
+    expect(await call(off, operator!, 'POST', '/api/v1/areas/finance/releases', await testRelease(signer, { version: '3.1.0' }))).toMatchObject({ status: 400, body: { error: { reason: 'unknown_key' } } })
     await off.stop()
     const on = await start()
     expect((await call(on, operator!, 'GET', `/api/v1/areas/finance/releases/${installed.body.release.id}`)).body.state).toBe('installed')

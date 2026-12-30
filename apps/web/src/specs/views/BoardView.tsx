@@ -19,8 +19,6 @@ import {
   DragOverlay,
   pointerWithin,
   rectIntersection,
-  useSensor,
-  useSensors,
   type Announcements,
   type CollisionDetection,
   type DragEndEvent,
@@ -29,7 +27,7 @@ import {
 import type { MoveWorkItemBody, WorkItemListItem } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { BoardPointerSensor } from '../components/board-pointer'
+import { useBoardSensors } from '../components/board-pointer'
 import { sheetName } from '../components/sheet-address'
 import { itemSheet } from '../items/ItemLink'
 import { ITEM_TYPE_KEYS, PRIORITY_KEYS, setInJira, STATUS_KEYS } from '../items/model'
@@ -75,7 +73,6 @@ export interface BoardViewProps {
   /** `item.version` is the version the person saw: at the pickup of a drag, or when "Move to…" opened. */
   onMove(item: WorkItemListItem, to: MoveTarget, change: Partial<MoveWorkItemBody>, shown: Partial<WorkItemListItem>): void
   /** WRK-1: a card opens its item beside the board; `shown` is the key of the one that is open. */
-  opensSheet?: boolean
   shown?: string | null
 }
 
@@ -121,7 +118,7 @@ interface Pending {
 export function BoardView(props: BoardViewProps) {
   const { t } = useTranslation()
   const id = useId()
-  const { field, lanes, sections, lookups, opensSheet = false, shown = null } = props
+  const { field, lanes, sections, lookups, shown = null } = props
   const nameOf = useColumnName(field, lookups.people)
   const statusList = lookups.statuses
   const statuses = useMemo(() => statusChoices(statusList, t, { order: 'board' }), [statusList, t])
@@ -156,7 +153,7 @@ export function BoardView(props: BoardViewProps) {
     setFollow(null)
   }, [follow, pending, props.sections, props.saving])
   useShownInSight(regionRef, shown === null ? null : sheetName(itemSheet(shown)), allItems.some((i) => i.key === shown))
-  const sensors = useSensors(useSensor(BoardPointerSensor, { activationConstraint: { distance: 5 } }))
+  const sensors = useBoardSensors()
 
   const target = (column: BoardColumn, index: number): MoveTarget => ({ sectionId: column.id, value: column.value, name: column.name, index })
   const send = (item: WorkItemListItem, to: MoveTarget, change: Partial<MoveWorkItemBody>) => {
@@ -278,7 +275,6 @@ export function BoardView(props: BoardViewProps) {
                     onToggle={props.onToggleColumn}
                     onMoveTo={setMoving}
                     onLoadMore={props.onLoadMore}
-                    opensSheet={opensSheet}
                     shown={shown}
                   />
                 ))}
@@ -301,7 +297,7 @@ export function BoardView(props: BoardViewProps) {
       <DragOverlay dropAnimation={null}>
         {dragged ? (
           <div className="flex w-72 cursor-grabbing flex-col gap-1.5 rounded-md border border-accent bg-background p-2.5 shadow-elev-2" data-drag-overlay="">
-            <CardFace item={dragged} orgSlug={props.orgSlug} />
+            <CardFace item={dragged} orgSlug={props.orgSlug} isCopy />
           </div>
         ) : null}
       </DragOverlay>

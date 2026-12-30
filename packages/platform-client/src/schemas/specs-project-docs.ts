@@ -34,6 +34,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { PROJECT_DOC_NAME_PATTERN } from './names-in-addresses.ts'
 import { SKILL_DESCRIPTION_MAX_CHARS, SKILL_MAX_BYTES, SkillCategorySchema } from './specs-skills.ts'
 
 /** The kinds of the Product area (SPC-08): what the list returns. */
@@ -73,8 +74,6 @@ export const DesignDocFields = z.strictObject({
   featureId: Id.optional(),
 })
 
-/** The spec name rule (`@nexgile/spec-model/project-docs` `PROJECT_DOC_NAME_PATTERN`; a test keeps them equal). */
-export const PROJECT_DOC_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
 /** Names no new document gets, for Windows keeps them for devices (`@nexgile/spec-model/spec-names` `DEVICE_NAME_PATTERN`; a test keeps them equal). */
 export const PROJECT_DOC_DEVICE_NAME = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])$/
 export const NO_DEVICE_NAME = 'is a name that Windows keeps for a device: a repository with such a file cannot be checked out there'
@@ -198,10 +197,12 @@ export const DeletedDocument = z.strictObject({
   deletedAt: Timestamp,
   /** It is deleted for good after this moment. */
   purgeAfter: Timestamp,
+  /** SGN-11: an API contract that was signed: after `purgeAfter` nobody can bring it back, and it stays stored. */
+  staysStored: z.literal(true).optional(),
 })
 export const DeletedDocumentsPage = Page(DeletedDocument)
 
-export const RestoredDocument = DeletedDocument.omit({ specTitle: true, deletedAt: true, purgeAfter: true }).extend({
+export const RestoredDocument = DeletedDocument.omit({ specTitle: true, deletedAt: true, purgeAfter: true, staysStored: true }).extend({
   /** A feature: how many of the sub-features that moved up when it was deleted are below it again. */
   subFeatures: z.number().int().min(0),
 })

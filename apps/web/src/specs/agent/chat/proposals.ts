@@ -8,10 +8,11 @@
  */
 import { AGENT_CHAT_CONFIRMED_KINDS, testBugKey, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { contentsPath, designDocPath, featurePath, knowledgeFilePath, knowledgePath, projectDocPath, specContractPath, specPath, testCasePath, testsPath, themePath } from '../../paths'
+import { contentsPath, designDocPath, featurePath, knowledgeFilePath, projectDocPath, specContractPath, specPath, testCasePath, testsPath, themePath, workItemPath } from '../../paths'
 import { cardSentence, isChange } from '../../new-change/change-card'
 import type { ChatPlace } from './answer'
 import { countsLine, structureCounts } from './structure'
+import { formatList } from '../../../format'
 
 type T = (key: string, values?: Record<string, unknown>) => string
 
@@ -216,6 +217,13 @@ export function applyLabel(p: AgentChatProposal, t: T): string {
 
 /** What happened once the proposal was applied. */
 export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: T): string {
+  const done = doneLine(p, applied, t)
+  // what it is for says something else by now than what the agent read
+  const reworded = applied.reworded ?? []
+  return reworded.length > 0 ? `${done} ${t('specs.agent.chat.proposal.reworded', { count: reworded.length, ids: `${reworded.slice(0, 10).join(', ')}${reworded.length > 10 ? ', …' : ''}` })}` : done
+}
+
+function doneLine(p: AgentChatProposal, applied: AgentChatApplied, t: T): string {
   const suggested = () =>
     [
       applied.suggestionIds?.length ? t('specs.agent.chat.proposal.suggested', { count: applied.suggestionIds.length }) : '',
@@ -269,6 +277,47 @@ export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: 
   }
 }
 
+/** The pages of what the card's sentences name: the items and test cases that it made, those that were there already, and what stayed. */
+export function madeLinks(p: AgentChatProposal, place: ChatPlace): Map<string, string> {
+  const links = new Map<string, string>()
+  const item = (key: string) => links.set(key, workItemPath(place.orgSlug, place.projectKey, key))
+  const testCase = (number: number) => links.set(testCaseKey(number), testCasePath(place.orgSlug, place.projectKey, number))
+  for (const w of [...(p.applied?.workItems ?? []), ...(p.applied?.duplicates ?? [])]) item(w.key)
+  for (const c of p.applied?.testCases ?? []) testCase(c.number)
+  for (const s of 'takenBack' in p && !p.applied ? (p.takenBack?.stays ?? []) : []) {
+    if (p.kind === 'test_cases') testCase(Number(s.name.slice(s.name.lastIndexOf('-') + 1)))
+    else item(s.name)
+  }
+  return links
+}
+
+/** A sentence in parts, those that are one of the names with its address. A name inside a longer one (`NEX-1` in `NEX-12`) is none. */
+export function linkedParts(text: string, links: ReadonlyMap<string, string>): Array<{ text: string; href?: string }> {
+  if (links.size === 0) return [{ text }]
+  return text.split(/([\p{L}\p{N}]+-\d+)/u).flatMap((part) => {
+    const href = links.get(part)
+    return part === '' ? [] : [href ? { text: part, href } : { text: part }]
+  })
+}
+
+/** Whether what the card did can be taken back in one press: for a day, by those who could press its button. */
+export const mayTakeBack = (p: AgentChatProposal, now: number, testsWrite?: boolean | null): boolean =>
+  p.applied?.backUntil !== undefined && now < Date.parse(p.applied.backUntil) && !(p.kind === 'test_cases' && testsWrite === false)
+
+/** How many names of what stayed a sentence holds before "and 4 more". */
+const STAYS_NAMED = 10
+
+/** What Take back did, on a card that was not applied again since; null on any other. */
+export function takenBackLine(p: AgentChatProposal, t: T, locale: string): string | null {
+  const back = 'takenBack' in p && !p.applied ? p.takenBack : undefined
+  if (!back) return null
+  if (back.stays.length === 0) return t('specs.agent.chat.proposal.takenBack')
+  const named = back.stays.slice(0, STAYS_NAMED).map((s) => s.name)
+  const rest = back.stays.length - named.length
+  const names = formatList(rest > 0 ? [...named, t('specs.agent.chat.code.more', { count: rest })] : named, { locale })
+  return t(back.gone > 0 ? 'specs.agent.chat.proposal.takenBackSome' : 'specs.agent.chat.proposal.takenBackNone', { count: back.stays.length, names })
+}
+
 /** WI-2: the note before Apply changes, saying only what this plan does: phases, cancels, merges. */
 export function itemChangesNote(p: Extract<AgentChatProposal, { kind: 'work_item_changes' }>, t: T): string {
   const phases = p.changes.some((c) => c.phase !== undefined)
@@ -297,10 +346,9 @@ export function mayApply(p: AgentChatProposal, testsWrite: boolean | null | unde
 
 /**
  * Where the document, spec or note a `document` proposal created is (TST-2: the Draft test case made, or the project's
- * Draft cases when it made more; FB-3: the theme of a feedback change; DSI-1: the API contract), or null. `notesHavePages`: on the
- * new screens a note has its page in Knowledge; before them there is the list.
+ * Draft cases when it made more; FB-3: the theme of a feedback change; DSI-1: the API contract), or null.
  */
-export function createdHref(p: AgentChatProposal, place: ChatPlace | null, { notesHavePages = false } = {}): string | null {
+export function createdHref(p: AgentChatProposal, place: ChatPlace | null): string | null {
   if (p.kind === 'test_cases' && p.applied?.testCases?.length && place) {
     const made = p.applied.testCases
     return made.length === 1 ? testCasePath(place.orgSlug, place.projectKey, made[0]!.number) : testsPath(place.orgSlug, place.projectKey, '?status=draft')
@@ -325,7 +373,7 @@ export function createdHref(p: AgentChatProposal, place: ChatPlace | null, { not
     case 'system_design':
       return c.name ? designDocPath(place.orgSlug, place.projectKey, c.name) : null
     case 'note':
-      return notesHavePages ? knowledgeFilePath(place.orgSlug, place.projectKey, c.id) : knowledgePath(place.orgSlug, place.projectKey)
+      return knowledgeFilePath(place.orgSlug, place.projectKey, c.id)
     // GRN-1.2: a living feature document opens in the Features tab
     case 'feature':
       return c.name ? featurePath(place.orgSlug, place.projectKey, c.name) : null

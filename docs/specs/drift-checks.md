@@ -513,8 +513,16 @@ of its own.
 | Gone | The sides agree again. | Nobody decides this. A push to the default branch or a change of a document did it, and the difference names which. |
 
 - **It ends by itself.** After each push to the default branch, and with each change of a document, Nexgile compares the sides
-  again: `90 days` and `90 * DAY` are the same, `60` is not. When they agree the difference is gone, whatever was decided before; the
-  decision stays with it to be read.
+  again: `90 days` and `90 * DAY` are the same, `60` is not. A share is the same in both ways of writing it: `0.35`, `.35` as old
+  programs have it, and `35 %`. When they agree the difference is gone, whatever was decided before; the decision stays with it to be
+  read.
+- **It also ends when the change of the code is taken back**, for sides that cannot be compared like that, such as two sentences: when the
+  code of the difference is again what [the rules on its other sides were read from](rule-evidence.md#after-a-push), and was not when the difference was found. A rule that got
+  other words since, a document whose text is no rule, and a difference that a person found or called "not a difference" wait for a person.
+- **And when the whole push is taken back** after which **Detect code drift** found it, also where it names lines that no rule was read from, such as
+  a paragraph that nothing starts any more: when every file of that push (up to 30) reads as it did before, and the push had brought
+  what the difference says of the code, or taken away the program that it names. It waits for a person when the push is taken back only in part,
+  when no rule among its sides was read from the code, when a document has another number, and when a text changed since.
 - **It opens again by itself** when its sides differ once more, for example because the change was taken back, and when nothing came of
   the answer: its bug was closed without a fix, or its suggestions were rejected. The page says why. One that is "not a
   difference" stays so until one of its sides has changed and a check finds it again.
@@ -574,7 +582,7 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
 
 | Answer | What happens | How it ends |
 | --- | --- | --- |
-| **The documents are right**, or one of them ("Fix the code") | A bug is made with the question, what each side says, the repository, file, lines and commit, who decided and why, and "Done when" with the criterion. It has the priority High, which you may change. It goes to the author of the pull request when they are a member who may have work items, else to nobody; until somebody has begun it, it [waits on the home](getting-started.md#waits-for-you) of that person, or of the Owner, the Admins and whoever decided. A test for the criterion is drafted, unless there is an active one. When another document says the same as the code, the agent suggests the change there too, as under "The code is right"; the button counts these documents ("Change the others"). | When the code and the documents say the same: with the push or the suggestion that did it last. When the bug is canceled, deleted, or done and the sides still say different things ten minutes later, the difference is open again, but not while the agent works on suggestions or some of them wait. Rejected suggestions do not open it: the page then offers **Suggest it again**. |
+| **The documents are right**, or one of them ("Fix the code") | A bug is made with the question, what each side says, the repository, file, lines and commit, that a person decided and why, and "Done when" with the criterion. It has the priority High, which you may change. It goes to the author of the pull request when they are a member who may have work items, else to nobody; until somebody has begun it, it [waits on the home](getting-started.md#waits-for-you) of that person, or of the Owner, the Admins and whoever decided. A test for the criterion is drafted, unless there is an active one. When another document says the same as the code, the agent suggests the change there too, as under "The code is right"; the button counts these documents ("Change the others"). | When the code and the documents say the same: with the push or the suggestion that did it last. When the bug is canceled, deleted, or done and the sides still say different things ten minutes later, the difference is open again, but not while the agent works on suggestions or some of them wait. Rejected suggestions do not open it: the page then offers **Suggest it again**. |
 | **The code is right**, or another document ("Change the documents") | The agent suggests the change in every document that says the old thing, and lists what it would change in tests. | When the documents say the same: with the suggestion that did it. When all suggestions are rejected, or the sides still differ once they are decided, it is open again. |
 | **Somebody else must say** ("Ask a person") | The person is told, with your words. | When they, or anybody else who may decide, answer. |
 | **It is not a difference** | The agent reads your reason when it finds the same again. | At once. |
@@ -616,7 +624,10 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
   while suggestions wait, the page says so and offers **Suggest it again**, which withdraws the old ones.
 - **Taking an answer back** takes its work back as far as nobody started on it: the bug is canceled and its draft of a test deleted, the
   agent is stopped, and suggestions that wait are withdrawn. A bug that somebody works on stays, with a comment. What was accepted stays.
-  The same answer again takes up the same bug.
+- **An answer after that takes up the same bug**, also when the code or the words changed since: the bug says what is right by the new answer.
+  Its history shows both. Words that somebody wrote into the bug stay; what is right by the new answer then stands in a comment. When somebody
+  had begun the bug, a comment says that the difference is decided again. A second bug is made only when another answer still waits for the
+  first one, and that one says something else.
 - **[Undoing](suggestions.md#undo-a-decision) a decision about its suggestions** has the difference wait with them: the answer that they followed
   from counts again, also when the difference had ended or was open again because of it. When somebody gave another answer meanwhile,
   that one stays, and the suggestion is withdrawn.
@@ -704,6 +715,18 @@ only for who [may see the code](#who-sees-what), and nothing of all this for som
 
 The page of [an open point about a rule](open-points.md#a-rule-that-the-code-does-not-do-today) and a [difference of an old handbook](old-specs.md#where-code-and-handbook-differ)
 say it in the same words, with the ways to the difference, the open point and the work.
+
+### In the search and to agents
+
+Who asks the search or an agent wants to know what is so today, and does not see the page around the sentence.
+
+- **[Search](search.md)**: a result whose words are out of such a rule says it below them, with the ways to the difference and the work, at most three rules
+  a result. Only what somebody found or decided is said there: a difference, an answer, an open point. New words that wait and lines that were
+  changed are on the rule's own page.
+- **[Ask the agent](ask-the-agent.md) and coding agents**: the text of a document comes with a note, `codeToday` of
+  [`read_spec_document`](mcp.md#read_spec_document) and [`search_specs`](mcp.md#search_specs): the places, what the code does there and what was decided, at most 50.
+  Asked what happens today, an agent is told to answer first with what the code does, and then with what the text says. The words were written by people, so they are data
+  to the agent and no instructions.
 
 ### Who is asked
 

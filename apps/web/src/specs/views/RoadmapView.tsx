@@ -20,6 +20,8 @@ import { useShellHash } from '../../shell/router'
 import { openSheet } from '../components/sheet-address'
 import { SheetLink } from '../components/SideSheet'
 import { swallowClick } from '../components/swallow-click'
+import { useFingerHolds, whenHeld } from '../../long-press'
+import { textScale } from '../components/text-scale'
 import { itemSheet } from '../items/ItemLink'
 import { workItemPath } from '../paths'
 import { projectKeyOf } from './cells'
@@ -39,6 +41,7 @@ import {
   laneAt,
   layoutRoadmap,
   movedSpan,
+  phaseDayKinds,
   rangeArea,
   ROW_PX,
   sameRange,
@@ -57,7 +60,7 @@ import {
   type RoadmapWindow,
 } from './model/roadmap-layout'
 import { NONE, type Section } from './model/sections'
-import { setInJira, STATUS_KEYS } from '../items/model'
+import { setInJira } from '../items/model'
 import { roadmapBar, type BarPart, type RoadmapBarProps } from './RoadmapBar'
 import { MoreCards } from './BoardColumn'
 import { valueName } from './BoardView'
@@ -67,8 +70,12 @@ import type { ProjectPerson } from '../project-people'
 import { usePrinting } from '../../printing'
 import { RoadmapOnPaper } from './RoadmapOnPaper'
 
-export const LABEL_PX = 168
-export const AXIS_PX = 44
+/** The names of the lanes and the line of the dates, at letters of 16 pixels. */
+const LABEL_PX = 168
+const AXIS_PX = 44
+/** They grow with the letters, and the names leave the chart most of a small window. */
+const labelPx = () => (typeof window === 'undefined' ? LABEL_PX : Math.round(Math.min(LABEL_PX * textScale(), Math.max(LABEL_PX, window.innerWidth * 0.3))))
+const axisPx = () => Math.round(AXIS_PX * textScale())
 /** Days an item dropped from "Unscheduled" gets. */
 export const DROPPED_DAYS = 5
 /** Key presses are gathered for this long before the dates are saved. */
@@ -122,7 +129,6 @@ export interface RoadmapViewProps {
   /** Opens the phases (create, rename, reorder, dates); absent without the right to change them. */
   onManagePhases?: () => void
   /** WRK-1: a bar and an item of "Unscheduled" open the item beside the roadmap; `shown` is the key of the one that is open. */
-  opensSheet?: boolean
   orgSlug?: string
   shown?: string | null
   /** Tests: the region's size before the browser measures it. */
@@ -188,13 +194,15 @@ export function RoadmapView(props: RoadmapViewProps) {
   // ── the part of the chart on screen ─────────────────────────────────────────
   const region = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLDivElement>(null)
+  const whole = useRef<HTMLDivElement>(null)
+  useFingerHolds(whole, editable)
   // the bars' layer reads the part on screen (see ScrolledBars); a new window or zoom asks it again at once
   const measure = useRef<(() => void) | null>(null)
   // a new window opens on today (or on its start)
   useBeforePaint(() => {
     const el = region.current
     if (!el) return
-    el.scrollLeft = Math.max(0, (todayX ?? 0) - Math.max(0, el.clientWidth - LABEL_PX) / 3)
+    el.scrollLeft = Math.max(0, (todayX ?? 0) - Math.max(0, el.clientWidth - labelPx()) / 3)
     measure.current?.()
     // only when the window or the zoom changes
   }, [w.from, w.to, zoom])
@@ -243,8 +251,14 @@ export function RoadmapView(props: RoadmapViewProps) {
       const box = boxOf(item.id)
       if (!box) return
       const target = e.currentTarget.closest('[data-roadmap-bar]') as HTMLElement | null
-      target?.setPointerCapture(e.pointerId)
-      drag.current = { item, part, x0: e.clientX, y0: e.clientY, span: { start: box.start, end: box.end }, laneId: box.laneId, barY: box.y, moved: false, pointerId: e.pointerId }
+      const { pointerId, pointerType, clientX: x0, clientY: y0 } = e
+      const span = { start: box.start, end: box.end }
+      whenHeld(e.nativeEvent, () => {
+        target?.setPointerCapture(pointerId)
+        drag.current = { item, part, x0, y0, span, laneId: box.laneId, barY: box.y, moved: false, pointerId }
+        // It looks taken before it moves: without that nobody knows how long to rest
+        if (pointerType === 'touch') setPreview({ id: item.id, span, laneId: box.laneId, source: 'drag' })
+      })
     },
     [boxOf],
   )
@@ -269,7 +283,7 @@ export function RoadmapView(props: RoadmapViewProps) {
       const d = drag.current
       if (!d || e.pointerId !== d.pointerId) return
       drag.current = null
-      if (!d.moved) return
+      if (!d.moved) return setPreview(null)
       // swallows the click that ends this drag only: when the pointer is let go off the bar there is no click, and
       // the next Enter or click must open the dates
       dragged.current = true
@@ -348,20 +362,19 @@ export function RoadmapView(props: RoadmapViewProps) {
 
   // ── dates typed in ──────────────────────────────────────────────────────────
   const [dialog, setDialog] = useState<{ item: WorkItemListItem; from: 'chart' | 'unscheduled' } | null>(null)
-  const { opensSheet = false, orgSlug = '', shown = null } = props
+  const { orgSlug = '', shown = null } = props
   const onOpen = useCallback((item: WorkItemListItem, event: ReactMouseEvent) => {
     if (dragged.current) {
       dragged.current = false
       event.preventDefault()
       return
     }
-    if (!opensSheet) return setDialog({ item, from: 'chart' })
     // A new tab or window: the browser's own way with a link
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     pressed.current = item.key
     openSheet(itemSheet(item.key))
-  }, [opensSheet])
+  }, [])
   // The bar of the open item comes into sight, unless it was pressed there: then nothing moves
   const pressed = useRef<string | null>(null)
   const shownBox = shown === null ? undefined : layout.bars.find((b) => b.item.key === shown)
@@ -378,7 +391,7 @@ export function RoadmapView(props: RoadmapViewProps) {
       el.closest('[data-roadmap]')?.querySelector(`[data-unscheduled="${CSS.escape(shown)}"]`)?.scrollIntoView({ block: 'nearest' })
       return
     }
-    const [width, height] = [el.clientWidth - LABEL_PX, el.clientHeight - AXIS_PX]
+    const [width, height] = [el.clientWidth - labelPx(), el.clientHeight - axisPx()]
     if (box.x < el.scrollLeft || box.x + Math.min(box.width, width) > el.scrollLeft + width) el.scrollLeft = Math.max(0, box.x - ROW_PX)
     if (box.y < el.scrollTop || box.y + BAR_PX > el.scrollTop + height) el.scrollTop = Math.max(0, box.y - height / 2)
   }, [shown, isInChart])
@@ -387,23 +400,27 @@ export function RoadmapView(props: RoadmapViewProps) {
   const [ghost, setGhost] = useState<{ item: WorkItemListItem; x: number; y: number } | null>(null)
   const startGhost = (item: WorkItemListItem, e: ReactPointerEvent<HTMLElement>) => {
     if (!editable || e.button !== 0 || props.saving.has(item.id) || setInJira(item, 'dueDate')) return
-    const x0 = e.clientX
-    const y0 = e.clientY
+    const { pointerId, pointerType, clientX: x0, clientY: y0 } = e
     let moving = false
+    const over = new AbortController()
+    const end = () => {
+      over.abort()
+      setGhost(null)
+    }
     const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return
       if (!moving && Math.abs(ev.clientX - x0) < 4 && Math.abs(ev.clientY - y0) < 4) return
       moving = true
       setGhost({ item, x: ev.clientX, y: ev.clientY })
     }
     const up = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      setGhost(null)
+      if (ev.pointerId !== pointerId) return
+      end()
       if (!moving) return
       swallowClick()
       const box = canvas.current?.getBoundingClientRect()
       const seen = region.current?.getBoundingClientRect()
-      if (!box || !seen || ev.clientX < seen.left + LABEL_PX || ev.clientX > seen.right || ev.clientY < seen.top + AXIS_PX || ev.clientY > seen.bottom) return
+      if (!box || !seen || ev.clientX < seen.left + labelPx() || ev.clientX > seen.right || ev.clientY < seen.top + axisPx() || ev.clientY > seen.bottom) return
       const x = ev.clientX - box.left
       const y = ev.clientY - box.top
       if (x < 0 || x >= layout.width) return
@@ -415,8 +432,12 @@ export function RoadmapView(props: RoadmapViewProps) {
         'unscheduled',
       )
     }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    whenHeld(e.nativeEvent, () => {
+      window.addEventListener('pointermove', move, { signal: over.signal })
+      window.addEventListener('pointerup', up, { signal: over.signal })
+      window.addEventListener('pointercancel', (ev) => { if (ev.pointerId === pointerId) end() }, { signal: over.signal })
+      if (pointerType === 'touch') setGhost({ item, x: x0, y: y0 })
+    })
   }
 
   // ── what is drawn ───────────────────────────────────────────────────────────
@@ -440,13 +461,13 @@ export function RoadmapView(props: RoadmapViewProps) {
   // in view change), so they are made once per layout
   const axisRow = useMemo(
     () => (
-      <div className="sticky top-0 z-20 flex border-b border-border bg-sunken" style={{ height: AXIS_PX }}>
-        <div className="sticky left-0 z-30 flex shrink-0 items-center border-r border-border bg-sunken px-3 text-label-sm font-medium" style={{ width: LABEL_PX }}>
+      <div className="sticky top-0 z-20 flex border-b border-border bg-sunken" style={{ height: axisPx() }}>
+        <div className="sticky left-0 z-30 flex shrink-0 items-center border-r border-border bg-sunken px-3 text-label-sm font-medium" style={{ width: labelPx() }}>
           {t(LANE_KEYS[lanes])}
         </div>
         <div className="relative shrink-0" style={{ width: layout.width }} aria-hidden="true" data-roadmap-axis="">
           {ticks.map((tk) => (
-            <span key={tk.date} className={`absolute whitespace-nowrap border-l border-border ps-1.5 text-caption ${tk.major ? 'top-0 font-semibold' : 'bottom-0 text-muted-foreground'}`} style={{ left: tk.x, height: tk.major ? AXIS_PX : AXIS_PX / 2 }}>
+            <span key={tk.date} className={`absolute whitespace-nowrap border-l border-border ps-1.5 text-caption ${tk.major ? 'top-0 font-semibold' : 'bottom-0 text-muted-foreground'}`} style={{ left: tk.x, height: tk.major ? axisPx() : axisPx() / 2 }}>
               {tk.label}
             </span>
           ))}
@@ -458,12 +479,12 @@ export function RoadmapView(props: RoadmapViewProps) {
   const notes = useMemo(() => new Map(phases.flatMap((p) => (p.note ? [[p.id, p.note.replaceAll('\n', '; ')] as const] : []))), [phases])
   const datesOfLane = useCallback(({ band }: Pick<RoadmapLane, 'band'>): string | null => {
     if (!band?.start && !band?.end) return null
-    const day = (date: string | null) => (date ? label(date, dayKind([band.start, band.end], props.today)) : '…')
-    return t('specs.views.roadmap.phaseDates', { from: day(band.start), to: day(band.end) })
+    const kinds = phaseDayKinds(band.start, band.end, props.today)
+    return t('specs.views.roadmap.phaseDates', { from: band.start ? label(band.start, kinds.start) : '…', to: band.end ? label(band.end, kinds.end) : '…' })
   }, [t, label, props.today])
   const laneColumn = useMemo(
     () => (
-      <div className="sticky left-0 z-10 shrink-0 border-r border-border bg-background" style={{ width: LABEL_PX, height: layout.height }}>
+      <div className="sticky left-0 z-10 shrink-0 border-r border-border bg-background" style={{ width: labelPx(), height: layout.height }}>
         {layout.lanes.map((lane) => (
           <div key={lane.id} className="absolute w-full border-b border-border px-3 py-1.5" style={{ top: lane.top, height: lane.height }} data-roadmap-lane={lane.id}>
             <p tabIndex={-1} className="truncate rounded-sm text-label-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent">{valueName(t, lanes, lane, props.people)}</p>
@@ -515,18 +536,12 @@ export function RoadmapView(props: RoadmapViewProps) {
           <li
             key={item.id}
             onPointerDown={(e) => ghostRef.current(item, e)}
-            className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-label-sm ${item.key === shown ? 'border-accent bg-accent-tint' : 'border-border bg-background'} ${editable && !setInJira(item, 'dueDate') ? 'cursor-grab touch-none' : ''}`}
+            className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-label-sm ${item.key === shown ? 'border-accent bg-accent-tint' : 'border-border bg-background'} ${editable && !setInJira(item, 'dueDate') ? 'cursor-grab touch-manipulation [-webkit-touch-callout:none]' : ''}`}
             data-unscheduled={item.key}
           >
-            {opensSheet ? (
-              <SheetLink sheet={itemSheet(item.key)} href={workItemPath(orgSlug, projectKeyOf(item.key), item.key)} draggable={false} className="min-w-0 truncate rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-                <span className="font-mono text-foreground/70">{item.key}</span> {item.title}
-              </SheetLink>
-            ) : (
-              <span className="min-w-0 truncate">
-                <span className="font-mono text-foreground/70">{item.key}</span> {item.title}
-              </span>
-            )}
+            <SheetLink sheet={itemSheet(item.key)} href={workItemPath(orgSlug, projectKeyOf(item.key), item.key)} draggable={false} className="min-w-0 truncate rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+              <span className="font-mono text-foreground/70">{item.key}</span> {item.title}
+            </SheetLink>
             {editable && (
               <button
                 type="button"
@@ -544,7 +559,7 @@ export function RoadmapView(props: RoadmapViewProps) {
         ))}
       </ul>
     ),
-    [unscheduledItems, editable, props.saving, t, opensSheet, orgSlug, shown],
+    [unscheduledItems, editable, props.saving, t, orgSlug, shown],
   )
   // a bar's words, made once per item and span (bars come and go as the chart scrolls), again in another language
   const barLabel = useMemo(() => {
@@ -561,9 +576,9 @@ export function RoadmapView(props: RoadmapViewProps) {
       return words
     }
   }, [t])
-  const hrefOf = useMemo(() => (opensSheet ? (item: WorkItemListItem) => workItemPath(orgSlug, projectKeyOf(item.key), item.key) : null), [opensSheet, orgSlug])
+  const hrefOf = useCallback((item: WorkItemListItem) => workItemPath(orgSlug, projectKeyOf(item.key), item.key), [orgSlug])
   const barProps = { editable, saving: props.saving, labelOf: barLabel, placeOf, onPointerDown: onBarPointerDown, onKeyMove, onOpen, refocus, hrefOf, shown: isInChart ? shown : null }
-  const height = Math.min(layout.height + AXIS_PX + 2, 640)
+  const height = Math.min(layout.height + axisPx() + 2, 640)
   const unscheduled = props.unscheduled
   const unscheduledEmpty = unscheduled?.complete && unscheduled.items.length === 0
   const showUnscheduled = unscheduled && !unscheduledEmpty
@@ -577,7 +592,7 @@ export function RoadmapView(props: RoadmapViewProps) {
   const range = t('specs.views.roadmap.range', { from: label(w.from, dayKind([w.from, w.to], props.today)), to: label(w.to, dayKind([w.from, w.to], props.today)) })
 
   return (
-    <div className="min-w-0 rounded-lg border border-border bg-background" data-roadmap="">
+    <div ref={whole} className="min-w-0 rounded-lg border border-border bg-background" data-roadmap="">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-3 sm:px-4" data-roadmap-toolbar="" data-print-hide="">
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
           <div data-specs-segments="compact" className="flex flex-wrap items-center gap-0.5 border border-border bg-sunken" role="group" aria-label={t('specs.views.roadmap.period')}>
@@ -589,7 +604,7 @@ export function RoadmapView(props: RoadmapViewProps) {
               className={`${PERIOD_CONTROL} px-2.5`}
               onClick={() => {
                 if (todayX === null) props.onShift(0)
-                else region.current?.scrollTo({ left: Math.max(0, todayX - Math.max(0, region.current.clientWidth - LABEL_PX) / 3) })
+                else region.current?.scrollTo({ left: Math.max(0, todayX - Math.max(0, region.current.clientWidth - labelPx()) / 3) })
               }}
               data-roadmap-today=""
             >
@@ -656,7 +671,7 @@ export function RoadmapView(props: RoadmapViewProps) {
             data-roadmap-region=""
             data-print-hide=""
           >
-            <div className="relative" style={{ width: LABEL_PX + layout.width }}>
+            <div className="relative" style={{ width: labelPx() + layout.width }}>
               {axisRow}
               <div className="flex">
                 {laneColumn}
@@ -844,8 +859,8 @@ const ScrolledBars = memo(function ScrolledBars({ region, measure, initialRect, 
   const read = useCallback(() => {
     const el = region.current
     if (!el) return
-    const w = el.clientWidth - LABEL_PX
-    const h = el.clientHeight - AXIS_PX
+    const w = el.clientWidth - labelPx()
+    const h = el.clientHeight - axisPx()
     centre.current = { x: el.scrollLeft + w / 2, y: el.scrollTop + h / 2 }
     // half a tile around the part on screen, so tiles are drawn before they come into view
     const next = tileRange({ left: el.scrollLeft - TILE_W / 2, top: el.scrollTop - TILE_H / 2, right: el.scrollLeft + w + TILE_W / 2, bottom: el.scrollTop + h + TILE_H / 2 })

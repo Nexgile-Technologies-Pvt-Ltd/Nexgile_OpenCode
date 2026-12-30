@@ -1,4 +1,4 @@
-/** A table whose rows stand below each other on a phone, which is too narrow for columns. The roles say that it is a table all the same. */
+/** A table whose rows stand below each other where it is too narrow for columns, such as on a phone. The roles say that it is a table all the same. */
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 
 export interface Column {
@@ -10,14 +10,18 @@ export interface Column {
   className?: string
 }
 
-/** Of six columns or more, each would be too narrow for a time long before the screen is one of a phone. `box`: the rows stand below each other where the place of the table is too narrow. */
+/**
+ * Where the place of the table is too narrow for its columns, the rows stand below each other. The place counts and not the window: beside the
+ * navigation, or beside another part, it is much narrower. `few`: up to five columns. `many`: of six or more, each would be too narrow for a time
+ * long before that.
+ */
 const LOOKS = {
-  phone: {
-    table: 'max-sm:block', head: 'max-sm:sr-only', body: 'max-sm:block', name: 'sm:hidden',
-    row: 'max-sm:relative max-sm:block max-sm:px-4 max-sm:py-3 max-sm:first:border-t-0',
-    cell: 'sm:first:ps-4 sm:last:pe-4 max-sm:block max-sm:p-0 empty:max-sm:hidden',
+  few: {
+    table: '@max-xl:block', head: '@max-xl:sr-only', body: '@max-xl:block', name: '@xl:hidden',
+    row: '@max-xl:relative @max-xl:block @max-xl:px-4 @max-xl:py-3 @max-xl:first:border-t-0',
+    cell: '@xl:first:ps-4 @xl:last:pe-4 @max-xl:block @max-xl:p-0 empty:@max-xl:hidden',
   },
-  box: {
+  many: {
     table: '@max-4xl:block', head: '@max-4xl:sr-only', body: '@max-4xl:block', name: '@4xl:hidden',
     row: '@max-4xl:relative @max-4xl:block @max-4xl:px-4 @max-4xl:py-3 @max-4xl:first:border-t-0',
     cell: '@4xl:first:ps-4 @4xl:last:pe-4 @max-4xl:block @max-4xl:p-0 empty:@max-4xl:hidden',
@@ -25,12 +29,12 @@ const LOOKS = {
 } as const
 export type TableLook = keyof typeof LOOKS
 
-const Around = createContext<{ columns: readonly Column[]; look: TableLook }>({ columns: [], look: 'phone' })
+const Around = createContext<{ columns: readonly Column[]; look: TableLook }>({ columns: [], look: 'few' })
 
-export function Table({ label, columns, look = 'phone', children }: { label: string; columns: readonly Column[]; look?: TableLook; children: ReactNode }) {
+export function Table({ label, columns, look = 'few', children }: { label: string; columns: readonly Column[]; look?: TableLook; children: ReactNode }) {
   return (
     <Around.Provider value={useMemo(() => ({ columns, look }), [columns, look])}>
-      <div className={`overflow-hidden rounded-lg border bg-paper ${look === 'box' ? '@container' : ''}`}>
+      <div className="@container overflow-hidden rounded-lg border bg-paper">
         <table role="table" aria-label={label} className={`w-full border-collapse text-start text-label ${LOOKS[look].table}`}>
           <thead role="rowgroup" className={LOOKS[look].head}>
             <tr role="row" className="text-secondary">

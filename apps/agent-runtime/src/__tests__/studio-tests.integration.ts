@@ -247,7 +247,10 @@ valid: { from: 2026-01-01, until: null }
       return readsLetters(asked)
     }
     const look = setInterval(async () => (atWork = (await databases()).length), 100)
-    const [first, second] = [order(), order()]
+    // which of two packages comes first over the network is chance: the second is ordered while the first is at work
+    const first = order()
+    await until('the first is at work', () => atWork === 1)
+    const second = order()
     await until('both are taken', () => said('studio_order_taken').length === 2)
     await Promise.all([reportOf(first), reportOf(second)])
     clearInterval(look)
@@ -340,7 +343,8 @@ describe('there is no report, and the person in Studio reads why', () => {
       const { result, parts } = await reportOf(order())
       const problems = parts[0]!.cases.flatMap(({ runs }) => runs.flatMap(({ problem }) => problem ?? []))
       expect([result, problems.length > 0]).toEqual(['failed', true])
-      expect(new Set(problems.map(({ message }) => message))).toEqual(new Set(['The database server takes no more connections (a test of a package). This says nothing about the case. Run the tests again.']))
+      // the words in brackets say what wanted one: the test itself, or something that it was doing just then, such as reading the secrets
+      expect(new Set(problems.map(({ message }) => message?.replace(/ \([\w. ]+\)/, '')))).toEqual(new Set(['The database server takes no more connections. This says nothing about the case. Run the tests again.']))
     } finally {
       await postgres.unsafe(`alter role "${login}" connection limit -1`)
     }

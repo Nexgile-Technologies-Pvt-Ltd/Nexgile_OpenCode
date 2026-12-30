@@ -10,6 +10,7 @@ import type { ParityChanged, ParityItem, ParityItemDetail, ParityPlan, ParitySho
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
+import type { PageAnswer } from '../../settings/components/paged-list'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -17,6 +18,8 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { useTypedSearch } from '../../shell/use-typed-search'
+import { addSomebodyHref } from '../components/AddSomebody'
+import { AtFoot, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
@@ -170,7 +173,7 @@ export function PlanView({ org, project, client, exportClient, plan, enabled, qu
   const exporting = useAction()
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [done, setDone] = useState<Done | null>(null)
-  const statusLine = useRef<HTMLParagraphElement>(null)
+  const statusLine = useRef<HTMLDivElement>(null)
   const listTop = useRef<HTMLDivElement>(null)
 
   // ---- the address ----
@@ -181,12 +184,10 @@ export function PlanView({ org, project, client, exportClient, plan, enabled, qu
 
   // ---- the list ----
   const listKey = `parity:${plan.id}:${query.level}:${query.show ?? ''}:${query.q}`
-  const [total, setTotal] = useState<number | null>(null)
-  const [list, pages] = usePagedList<ParityItem>(listKey, async (cursor) => {
-    const page = await client.call('specs.parity.items', { params, query: { limit: PAGE, level: query.level, ...(query.show ? { show: query.show } : {}), ...(query.q ? { q: query.q } : {}), ...(cursor ? { cursor } : {}) } })
-    setTotal(page.total)
-    return page
-  })
+  const [list, pages] = usePagedList<ParityItem, PageAnswer<ParityItem> & { total: number }>(listKey, async (cursor) =>
+    client.call('specs.parity.items', { params, query: { limit: PAGE, level: query.level, ...(query.show ? { show: query.show } : {}), ...(query.q ? { q: query.q } : {}), ...(cursor ? { cursor } : {}) } }),
+  )
+  const total = list.page?.total ?? null
   const ticked = useTicked(listKey, list.items)
 
   // ---- the one that is open ----
@@ -299,25 +300,16 @@ export function PlanView({ org, project, client, exportClient, plan, enabled, qu
     setDialog({ kind: 'refuse', items, reason: '' })
   }
   const undo = (batchId: string) => void attempt(async () => settle('undo', await client.call('specs.parity.undo', { params, body: { batchId } })))
+  const refused = problem ?? exporting.problem
+  const refusedRead = () => {
+    clear()
+    exporting.clear()
+  }
   const doExport = () =>
     void exporting.run(async () => {
       const res = await exportClient.download('specs.parity.export', { params, query: spreadsheetQuery() })
       saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), `${project.key}-parity.csv`))
     })
-
-  const status = (
-    <div className="flex min-w-0 flex-col gap-2">
-      <div role="status" className="empty:hidden">
-        {done && (
-          <p ref={statusLine} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-parity-done={done.what}>
-            <span>{decidedNothing(done) ? t('specs.parity.done.nothingDecided') : t(DONE_KEYS[done.what], { count: done.count, formatted: formatNumber(done.count) })}</span>
-            {done.batchId && done.what !== 'undo' && <SecondaryButton className="h-7 gap-1.5 px-2" onClick={() => undo(done.batchId!)} disabled={busy} aria-disabled={busy} data-parity-undo=""><Undo2 aria-hidden="true" className="size-3.5 shrink-0" />{t('specs.parity.undo')}</SecondaryButton>}
-          </p>
-        )}
-      </div>
-      <SpecsProblemNotice problem={problem ?? exporting.problem} />
-    </div>
-  )
 
   // Back from the open one: to the row it was opened from
   const cameFrom = useRef<string | null>(null)
@@ -345,7 +337,6 @@ export function PlanView({ org, project, client, exportClient, plan, enabled, qu
           <PlanHead orgId={org.orgId} projectId={project.id} plan={plan} enabled={enabled} busy={busy} exporting={exporting.busy} onShow={show} onExport={doExport} onChange={() => setDialog({ kind: 'change' })} onDelete={() => setDialog({ kind: 'delete' })} />
           <AgentBar plan={plan} mayAsk={enabled && chat && writes && skills} onAsk={() => askToPair(org.orgId, project.id, plan)} onShow={show} />
           <Filters query={query} words={words} onLevel={(level) => go({ level })} onShow={(which) => go({ show: which })} onWords={setWords} />
-          {status}
           <div ref={listTop} tabIndex={-1} className="flex min-w-0 flex-col gap-3 focus-visible:outline-none">
             {total !== null && list.status === 'ready' && filtered && <p className="text-label-sm text-foreground/70" data-parity-total={total}>{t(query.level === 'rule' ? 'specs.parity.filter.foundRules' : 'specs.parity.filter.found', { count: total, formatted: formatNumber(total) })}</p>}
             {list.status === 'loading' && <SkeletonRows rows={4} label={t('specs.parity.loading')} />}
@@ -377,6 +368,7 @@ export function PlanView({ org, project, client, exportClient, plan, enabled, qu
           busy={busy}
           testsOn={testsOn}
           backHref={hrefWith({ item: null })}
+          membersHref={addSomebodyHref(org.slug, project)}
           previous={neighbour(neighbours.previous)}
           next={neighbour(neighbours.next)}
           parent={parentOf ? { href: hrefWith({ item: parentOf.id }), name: parentOf.name } : null}
@@ -384,7 +376,7 @@ export function PlanView({ org, project, client, exportClient, plan, enabled, qu
           onRefuseDrop={refuseDrop}
           onPair={() => setDialog({ kind: 'pair', item: detail })}
           onProof={() => setDialog({ kind: 'proof', item: detail })}
-          status={<>{status}{open?.problem && <SpecsProblemNotice problem={open.problem} />}</>}
+          status={open?.problem ? <SpecsProblemNotice problem={open.problem} /> : null}
         >
           {featureId && (rules.status !== 'ready' || rules.items.length > 0 || rules.error !== null) && (
             <section className="flex min-w-0 flex-col gap-3" aria-labelledby="parity-rules" data-parity-rules={detail.rules?.total ?? 0}>
@@ -398,10 +390,21 @@ export function PlanView({ org, project, client, exportClient, plan, enabled, qu
         </ItemDetailView>
       )}
 
+      <AtFoot>
+        <SaidAtFoot
+          boxRef={statusLine}
+          onDismiss={() => setDone(null)}
+          {...(done ? { 'data-parity-done': done.what } : {})}
+          actions={done?.batchId && done.what !== 'undo' && <SecondaryButton className="h-7 shrink-0 gap-1.5 px-2 pointer-coarse:h-11" onClick={() => undo(done.batchId!)} disabled={busy} aria-disabled={busy} data-parity-undo=""><Undo2 aria-hidden="true" className="size-3.5 shrink-0" />{t('specs.parity.undo')}</SecondaryButton>}
+        >
+          {done && (decidedNothing(done) ? t('specs.parity.done.nothingDecided') : t(DONE_KEYS[done.what], { count: done.count, formatted: formatNumber(done.count) }))}
+        </SaidAtFoot>
+        {refused && <RefusedAtFoot onDismiss={refusedRead}><SpecsProblemNotice problem={refused} /></RefusedAtFoot>}
+      </AtFoot>
       {dialog?.kind === 'change' && <PlanDialog orgId={org.orgId} project={project} client={client} plan={plan} onClose={() => setDialog(null)} onSaved={(saved) => { setDialog(null); onPlan(saved); refresh() }} />}
       {dialog?.kind === 'delete' && <DeletePlanDialog orgId={org.orgId} projectId={project.id} client={client} plan={plan} onClose={() => setDialog(null)} onDeleted={onDeleted} />}
       {(dialog?.kind === 'changed' || dialog?.kind === 'dropped' || dialog?.kind === 'refuse') && (
-        <ReasonDialog orgId={org.orgId} projectId={project.id} planId={plan.id} client={client} kind={dialog.kind} items={dialog.items} reason={dialog.reason} me={me} personal={org.personal} onClose={() => { setDialog(null); refresh() }} onDone={(answer) => settle(dialog.kind === 'changed' ? 'change' : dialog.kind === 'dropped' ? 'drop' : 'refuseDrop', answer)} />
+        <ReasonDialog orgId={org.orgId} projectId={project.id} planId={plan.id} client={client} kind={dialog.kind} items={dialog.items} reason={dialog.reason} me={me} personal={org.personal} agrees={plan.othersAgree} membersHref={addSomebodyHref(org.slug, project)} onClose={() => { setDialog(null); refresh() }} onDone={(answer) => settle(dialog.kind === 'changed' ? 'change' : dialog.kind === 'dropped' ? 'drop' : 'refuseDrop', answer)} />
       )}
       {dialog?.kind === 'pair' && <PairDialog orgId={org.orgId} projectId={project.id} client={client} plan={plan} item={dialog.item} onClose={() => { setDialog(null); refresh() }} onDone={(answer) => settle('pair', answer)} />}
       {dialog?.kind === 'proof' && <ProofDialog orgId={org.orgId} projectId={project.id} client={client} planId={plan.id} item={dialog.item} onClose={() => { setDialog(null); refresh() }} onDone={(answer) => settle('proof', answer)} />}

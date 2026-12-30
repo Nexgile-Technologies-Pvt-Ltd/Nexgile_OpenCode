@@ -45,6 +45,8 @@ export interface MemoryWorkflowsOptions {
   files?: MemoryCaseFiles['all']
   /** Files whose rows a step takes, written as CSV. */
   tables?: MemoryCaseFiles['tables']
+  /** Who the person of a run is. Left out: nobody is known here. */
+  people?: InterpreterServices['people']
   /** People can say something to an agent that plans its work: `workflows.talk`. Left out: nobody can, and the clock does not go on for it. */
   hearsPeople?: boolean
   /** Before a release is read, for one that cannot be read at the moment. */
@@ -149,6 +151,7 @@ export class MemoryWorkflows {
       clock: this.clock,
       ...(options.hearsPeople && { plans: this.talk }),
       ...(options.computers && { computers: options.computers }),
+      ...(options.people && { people: options.people }),
     }
     const { boxes } = options
     if (boxes) {

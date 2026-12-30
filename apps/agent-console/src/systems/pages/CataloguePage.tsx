@@ -6,6 +6,7 @@ import { addPath, connectionsPath, onePath } from '../../connections/address.ts'
 import { kindName } from '../../connections/kinds.ts'
 import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -117,7 +118,8 @@ export function CataloguePage({ apps, area, above }: { apps: readonly AppSummary
           ))}
         </ul>
       )}
-      {chosen && <SystemPanel key={chosen.id} heading={panel} area={area} app={chosen} connections={bySystem.get(chosen.id) ?? NONE} known={known} />}
+      {chosen && <SystemPanel key={chosen.id} heading={panel} area={area} app={chosen} connections={bySystem.get(chosen.id) ?? NONE} known={known} timeZone={known.data?.timeZone} />}
+      {chosen && <AreaClock timeZone={known.data?.timeZone} />}
     </Page>
   )
 }

@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { SpecsActivityEntry } from '../../specs/activity.ts'
+import { forgetMentions } from '../../specs/comments-privacy.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
@@ -332,6 +333,18 @@ describe('changing a case', () => {
     expect(all.some((r) => r.d.includes('secret words') || r.d.includes('Do step'))).toBe(false)
   })
 
+  test('a case takes 100 criteria with the longest ids, and the history names all of them', async () => {
+    const p = await project()
+    const refs = (part: string) => Array.from({ length: 100 }, (_, i) => `${p.specSlug}:${part}.${String(i).padStart(3, '0')}${'x'.repeat(26)}`)
+    const tc = (await create(P.editor, p, { title: 'Everything at once', steps: steps2, criteria: refs('1') })).body.testCase
+    expect(tc.criteria).toHaveLength(100)
+    const changed = await patch(P.editor, tc.id, { version: 1, criteria: refs('2') })
+    expect(changed.status).toBe(200)
+    const history = await call(P.viewer, 'GET', `${casePath(tc.id)}/history`)
+    const row = history.body.items.find((e: { field: string }) => e.field === 'criteria')
+    expect([row.old, row.new].map((names: string[]) => [...names].sort())).toEqual([refs('1'), refs('2')])
+  })
+
   test('labels by name (a new one joins the project, case-insensitive reuse), work items and criteria of the project only', async () => {
     const p = await project()
     const other = await project()
@@ -537,12 +550,12 @@ describe('bulk changes', () => {
     const cases = [await made(p), await made(p), await made(p)]
     const ids = cases.map((x) => x.id)
     const res = await call(P.editor, 'POST', `${casesPath(p)}/bulk`, { ids, status: 'active' })
-    expect([res.status, res.body]).toEqual([200, { changed: 3, deleted: 0 }])
+    expect([res.status, res.body]).toEqual([200, { changed: 3, deleted: 0, before: ids.map((id) => ({ id, version: 2, status: 'draft' })) }])
     for (const id of ids) expect((await events(id)).filter((e) => e.field === 'status').map((e) => [e.old, e.new])).toEqual([['draft', 'active']])
     const bulkAudit = (await auditRows(w.t.admin, A, 'specs.test_cases.bulk_updated')).filter((r) => r.details.projectId === p.id)
     expect(bulkAudit.map((r) => r.details)).toEqual([{ projectId: p.id, count: 3, changed: 3, fields: ['status'] }])
     // the same again changes nothing
-    expect((await call(P.editor, 'POST', `${casesPath(p)}/bulk`, { ids, status: 'active' })).body).toEqual({ changed: 0, deleted: 0 })
+    expect((await call(P.editor, 'POST', `${casesPath(p)}/bulk`, { ids, status: 'active' })).body).toEqual({ changed: 0, deleted: 0, before: [] })
     // one is deleted meanwhile: 404 naming it, and the other two keep their status
     expect((await call(P.admin, 'DELETE', casePath(ids[1]!))).status).toBe(200)
     const refused = await call(P.editor, 'POST', `${casesPath(p)}/bulk`, { ids, status: 'deprecated' })
@@ -568,13 +581,36 @@ describe('bulk changes', () => {
     expect(await told()).toEqual([[cases[1]!.key, 1], [cases[2]!.key, undefined]])
   })
 
+  test('Undo (#1865): with versions only the cases that nobody touched since change, and the others are named', async () => {
+    const p = await project()
+    const cases = [await made(p), await made(p), await made(p)]
+    const [a, b, c] = cases.map((x) => x.id) as [string, string, string]
+    const url = `${casesPath(p)}/bulk`
+    const { before } = (await call(P.editor, 'POST', url, { ids: [a, b, c], status: 'active' })).body
+    const versions = Object.fromEntries(before.map((x: { id: string; version: number }) => [x.id, x.version]))
+    // a colleague edits one and deletes another meanwhile
+    expect((await call(P.editor2, 'POST', url, { ids: [b], status: 'deprecated' })).body.changed).toBe(1)
+    expect((await call(P.admin, 'DELETE', casePath(c))).status).toBe(200)
+    const back = await call(P.editor, 'POST', url, { ids: [a, b, c], versions, status: 'draft' })
+    expect([back.status, back.body]).toEqual([200, { changed: 1, deleted: 0, before: [{ id: a, version: 3, status: 'active' }], kept: [b, c] }])
+    expect((await get(P.editor, a)).body.testCase.status).toBe('draft')
+    expect((await get(P.editor, b)).body.testCase.status).toBe('deprecated')
+    // pressed twice: nothing is taken back a second time
+    expect((await call(P.editor, 'POST', url, { ids: [a], versions: { [a]: 2 }, status: 'draft' })).body).toEqual({ changed: 0, deleted: 0, before: [], kept: [a] })
+    // a version for each case and no other; never with a delete; not for a person who only reads
+    for (const bad of [{ ids: [a, b], versions: { [a]: 3 }, status: 'draft' }, { ids: [a], versions: { [a]: 3, [b]: 3 }, status: 'draft' }, { ids: [a], versions: { [a]: 3 }, delete: true }]) {
+      expect(errorOf(await call(P.admin, 'POST', url, bad))).toEqual([400, 'validation_failed'])
+    }
+    expect(errorOf(await call(P.viewer, 'POST', url, { ids: [a], versions: { [a]: 3 }, status: 'draft' }))).toEqual([403, 'forbidden'])
+  })
+
   test('labels added and removed, a default assignee; delete needs an admin and goes alone', async () => {
     const p = await project()
     const a = await made(p, { labels: ['old'] })
     const b = await made(p)
     const ids = [a.id, b.id]
     const res = await call(P.editor, 'POST', `${casesPath(p)}/bulk`, { ids, labelsAdd: ['regression'], labelsRemove: ['OLD'], defaultAssigneeId: P.editor2.userId })
-    expect(res.body).toEqual({ changed: 2, deleted: 0 })
+    expect(res.body).toEqual({ changed: 2, deleted: 0, before: [{ id: a.id, version: 2, defaultAssigneeId: null, labels: ['old'] }, { id: b.id, version: 2, defaultAssigneeId: null, labels: [] }] })
     for (const id of ids) {
       const tc = (await get(P.editor, id)).body.testCase
       expect([tc.labels.map((l: { name: string }) => l.name), tc.defaultAssignee?.id]).toEqual([['regression'], P.editor2.userId])
@@ -784,6 +820,11 @@ describe('the discussion', () => {
     const commented = (await auditRows(w.t.admin, A, 'specs.test_case.commented')).filter((r) => r.details.caseId === tc.id)
     expect(commented.map((r) => r.details)).toEqual([{ projectId: p.id, caseId: tc.id, case: tc.key, commentId: posted.body.comment.id, source: 'person', body_chars: expect.any(Number), mentions: 2 }])
     expect(JSON.stringify(commented)).not.toContain('check step 2')
+    // when an account is deleted, its mention says "Deleted user"; the other one stays
+    const commentOf = async () => ((await w.t.admin`select body, mentions::text[] as mentions from test_comments where id = ${posted.body.comment.id}`) as Array<{ body: string; mentions: string[] }>)[0]
+    expect(await forgetMentions(w.t.db, P.editor2.userId)).toBe(1)
+    expect(await commentOf()).toEqual({ body: `Can @Deleted user and ${mention(P.viewer, 'Vic')} check step 2?`, mentions: [P.viewer.userId] })
+    expect(await forgetMentions(w.t.db, P.editor2.userId)).toBe(0)
     // someone without a role on the private project
     expect(errorOf(await call(P.commenter, 'POST', `${casePath(tc.id)}/comments`, { body: `Hey ${mention(P.stranger, 'S')}` }))).toEqual([422, 'mention_not_member'])
     // a credential

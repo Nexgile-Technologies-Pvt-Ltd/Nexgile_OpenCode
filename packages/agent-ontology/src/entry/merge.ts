@@ -7,6 +7,7 @@
  */
 import type { Source, Validity } from '@nexgile/agent-spec/schema'
 import type { EntryKind } from '../kinds.ts'
+import { clockOf, unanswered, withClock, withPeoplesWords } from './asked.ts'
 import { contentText, contentTextOrNull, textDigest } from './canonical.ts'
 import { changeContent, newEntry } from './change.ts'
 import { entryKey, keyOf, type Actor, type BusinessMap, type EntryContent, type EntryFields, type MapEntry, type Proposal } from './entry.ts'
@@ -25,17 +26,24 @@ export interface Find {
   open?: OpenPoint[]
 }
 
-/** What a person says once for everything that a machine found: who answers for it, and when it holds. A machine cannot know either. */
+/**
+ * What a person says once for everything that a machine found: who answers for it, when it holds, and by which clock a day begins in the
+ * tables that agents may ask. A machine cannot know any of them.
+ */
 export interface Standing {
   owner?: string
   valid?: Validity
+  time_zone?: string
 }
 
-/** The content with the owner and the days of `standing`, where it does not say them itself. The same content when nothing was missing. */
-export function withStanding<Of extends Standing>(content: Of, { owner, valid }: Standing): Of {
+/** The content with what `standing` says, where it does not say it itself. The same content when nothing was missing. */
+export function withStanding<Of extends EntryFields>(content: Of, { owner, valid, time_zone: clock }: Standing): Of {
   const fills: Standing = { ...(content.owner === undefined && owner !== undefined && { owner }), ...(content.valid === undefined && valid !== undefined && { valid }) }
-  return Object.keys(fills).length > 0 ? { ...content, ...fills } : content
+  return withClock(Object.keys(fills).length > 0 ? { ...content, ...fills } : content, clock)
 }
+
+/** What was found, with everything that only people can say and that stands in the entry already. */
+export const withKnown = (found: EntryContent, { owner, valid, ...known }: EntryContent): EntryContent => withStanding(withPeoplesWords(found, known), { owner, valid })
 
 export interface MergeReport {
   added: string[]
@@ -164,7 +172,8 @@ export async function mergeDrafts(existing: BusinessMap, found: readonly Find[],
     if (chosen && !chosen.has(index)) { if (!place) keys[index] = null; continue }
     const { content, open } = saysNow(one, idOf)
     if (!place) {
-      entries.push(withOpen({ ...newEntry(find.kind, withStanding(content, standing), by, at), origin, lastFound: text }, open))
+      const said = withStanding(content, standing)
+      entries.push(withOpen({ ...newEntry(find.kind, said, by, at), origin, lastFound: text }, unanswered(open, said)))
       report.added.push(entryKey(find.kind, id))
     } else if (place.list === 'removed') {
       const gone = removed[place.index]!
@@ -206,7 +215,7 @@ export async function compareDrafts(existing: BusinessMap, found: readonly Find[
     if (!place || place.list === 'removed') { result[index] = { becomes: place ? 'stayRemoved' : 'added', id: place ? existing.removed[place.index]!.id : id, before: null, ...said, with: place ? [] : more }; continue }
     const before = existing.entries[place.index]!
     const { how } = await joined(before, { ...said, text, origin }, by, at, {})
-    result[index] = { becomes: how, id, before, content: withStanding(said.content, before.content), open: said.open, with: how === 'unchanged' ? [] : more }
+    result[index] = { becomes: how, id, before, content: withKnown(said.content, before.content), open: said.open, with: how === 'unchanged' ? [] : more }
   }
   return result
 }
@@ -258,7 +267,7 @@ function withOpen<Of extends { open?: OpenPoint[] }>(entry: Of, open: OpenPoint[
   return (open.length > 0 ? { ...rest, open } : rest) as Of
 }
 
-const standingText = ({ owner, valid }: Standing): string => JSON.stringify([owner, valid?.from, valid?.until])
+const standingText = (content: EntryContent): string => JSON.stringify([content.owner, content.valid?.from, content.valid?.until, clockOf(content)])
 
 /** Its own draft, which no person has touched. An approved version may stand beside it. */
 const isUntouched = (entry: MapEntry): boolean => entry.writtenBy.kind === 'program' && (entry.state === 'draft' || entry.state === 'tested')
@@ -267,29 +276,30 @@ async function joined(entry: MapEntry, { content, open, text, origin }: { conten
   const isNews = entry.lastFound !== text
   const known = { ...entry, origin, lastFound: text }
   if (isUntouched(entry)) {
-    const stands = withStanding(withStanding(content, standing), entry.content)
-    // The same find again: only who answers for it can be other than before.
-    if (!isNews && standingText(stands) === standingText(entry.content)) return { entry: withOpen(entry, open), how: 'unchanged' }
+    // the clock of a table that has one stays: whoever takes over the next table may live by another one
+    const stands = withStanding(withStanding(withClock(content, clockOf(entry.content)), standing), entry.content)
+    // The same find again: only what a person says for all of them can be other than before.
+    if (!isNews && standingText(stands) === standingText(entry.content)) return { entry: withOpen(entry, unanswered(open, entry.content)), how: 'unchanged' }
     const changed = changeContent(known, stands, by, at)
     // The machine corrects itself, also in what it says about its own draft.
-    if (changed.ok) return { entry: withOpen(changed.entry, open), how: changed.entry === known ? 'unchanged' : 'updated' }
+    if (changed.ok) return { entry: withOpen(changed.entry, unanswered(open, stands)), how: changed.entry === known ? 'unchanged' : 'updated' }
   }
   if (!isNews) return { entry, how: 'unchanged' }
-  if (contentText(withStanding(content, entry.content)) === contentTextOrNull(entry.content)) return { entry: known, how: 'unchanged' }
-  const proposal = withOpen<Proposal>({ content, digest: await textDigest(contentText(content)), at }, open)
+  if (contentText(withKnown(content, entry.content)) === contentTextOrNull(entry.content)) return { entry: known, how: 'unchanged' }
+  const proposal = withOpen<Proposal>({ content, digest: await textDigest(contentText(content)), at }, unanswered(open, withKnown(content, entry.content)))
   const others = (entry.proposals ?? []).filter((one) => one.digest !== proposal.digest)
   return { entry: { ...known, proposals: [...others, proposal] }, how: 'proposed' }
 }
 
 /**
  * Takes a proposal: its content becomes the draft of this person, with what is still open about it. The other proposals stay. The entry
- * keeps its owner and its days when the proposal does not name others.
+ * keeps its owner and its days when the proposal does not name others, and what people have said about the questions that its table answers.
  */
 export function takeProposal(entry: MapEntry, digest: string, by: Actor, at: string): MapEntry | null {
   const proposal = entry.proposals?.find((one) => one.digest === digest)
   if (!proposal) return null
-  const changed = changeContent(dropProposal(entry, digest), withStanding(proposal.content, entry.content), by, at)
-  return changed.ok ? withOpen(changed.entry, proposal.open ?? []) : null
+  const changed = changeContent(dropProposal(entry, digest), withKnown(proposal.content, entry.content), by, at)
+  return changed.ok ? withOpen(changed.entry, unanswered(proposal.open ?? [], changed.entry.content)) : null
 }
 
 /** Turns a proposal down. It does not come back, unless the source says something new. */

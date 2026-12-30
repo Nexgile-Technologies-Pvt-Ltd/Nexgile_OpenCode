@@ -92,12 +92,7 @@ export function SpecDownload({ orgId, projectId, specId }: { orgId: string; proj
   )
 }
 
-/** The project's archive (`specs.archives.project`). */
-export function projectArchivePath(orgId: string, projectId: string): string {
-  return `/api/v1/orgs/${encodeURIComponent(orgId)}/spec-projects/${encodeURIComponent(projectId)}/archive.zip`
-}
-
-const choiceOf = (s: SpecRepoStatus): RepoChoice => ({ id: s.repositoryId, fullName: s.repository, defaultBranch: s.defaultBranch, removed: s.removed, specsRoot: s.specsRoot, provider: s.provider })
+const choiceOf = (s: SpecRepoStatus): RepoChoice => ({ id: s.repositoryId, fullName: s.repository, defaultBranch: s.defaultBranch, removed: s.removed, archived: s.archived, specsRoot: s.specsRoot, provider: s.provider })
 
 /** From which connection a repository is gone; GitHub's installation when no other is named. */
 const REMOVED_STATUS_KEYS: Readonly<Partial<Record<NonNullable<SpecRepoStatus['provider']>, string>>> = {
@@ -109,6 +104,8 @@ const REMOVED_STATUS_KEYS: Readonly<Partial<Record<NonNullable<SpecRepoStatus['p
 function Item({ item, onImport }: { item: StatusItem; onImport: ((importId: string | null) => void) | null }) {
   const { t } = useTranslation()
   switch (item.kind) {
+    case 'archived':
+      return <span data-repo-status="archived">{t('specs.repo.status.archived')}</span>
     case 'removed':
       return <span data-repo-status="removed">{t((item.provider && REMOVED_STATUS_KEYS[item.provider]) ?? 'specs.repo.status.removed')}</span>
     case 'neverSynced':
@@ -174,7 +171,7 @@ export function StatusRows({
               <Item key={i} item={item} onImport={importable ? (importId) => onImport(s.repositoryId, importId) : null} />
             ))}
             <span className="flex gap-1">
-              {mayExport && usable && (
+              {mayExport && usable && !s.archived && (
                 <SecondaryButton className="h-7 px-2" onClick={() => onExport(s.repositoryId)} data-repo-export={s.repository}>
                   {t('specs.repo.export.button')}
                 </SecondaryButton>
@@ -244,7 +241,7 @@ export function RepoSyncStatus({
   const choices = (statuses ?? []).map(choiceOf)
   const usable = (statuses ?? []).filter((s) => !s.removed && importsFrom(s.provider))
   const isInMenu = useInDocumentMenu('repositories', usable.flatMap((s): Array<Maybe<DocumentMenuEntry>> => [
-    mayExport && { id: `export-${s.repositoryId}`, group: 'repository', icon: FolderOutput, label: t('specs.frame.menu.export', { repository: s.repository }), data: { 'data-repo-export': s.repository }, onSelect: () => setDialog({ kind: 'export', repositoryId: s.repositoryId }) },
+    mayExport && !s.archived && { id: `export-${s.repositoryId}`, group: 'repository', icon: FolderOutput, label: t('specs.frame.menu.export', { repository: s.repository }), data: { 'data-repo-export': s.repository }, onSelect: () => setDialog({ kind: 'export', repositoryId: s.repositoryId }) },
     mayImport && { id: `import-${s.repositoryId}`, group: 'repository', icon: FolderInput, label: t('specs.frame.menu.import', { repository: s.repository }), data: { 'data-repo-import': s.repository }, onSelect: () => setDialog({ kind: 'import', repositoryId: s.repositoryId, importId: null }) },
   ]))
   useDocumentAlerts('repositories', !mayImport ? [] : usable.flatMap((s) => statusItems(s).flatMap((item) => item.kind !== 'changedThere' ? [] : [{

@@ -19,19 +19,20 @@ import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import { byTitle } from '../by-name'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { FoldedSearch, FoundCount, SEARCH_CHARS, useHasSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT } from '../components/specs-styles'
-import { SELECT } from '../demands/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
-import { useNewScreens } from '../hooks/useNewScreens'
+import { useWordsInAddress } from '../hooks/useInAddress'
 import { useOneAction } from '../hooks/useOneAction'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { placeHref, releasePath, releasesPath, scopePath, specPath } from '../paths'
 import { ChangeDialog, MoveDialog, ScopeSettingsDialog } from './dialogs'
-import { boardIn, COLUMN_KEYS, columnOf, columnsOf, namesOf, queryOf, scopeProblem, type BoardOf, type ScopeCard, type ScopeProblem } from './model'
+import { boardIn, COLUMN_KEYS, columnOf, columnsOf, foundOn, namesOf, queryOf, scopeProblem, type BoardOf, type ScopeCard, type ScopeProblem } from './model'
 import { ScopeColumns } from './ScopeBoard'
 import { CutPanel, PlanPanel, PlanToggle } from './ScopePlanPanel'
 
@@ -71,17 +72,17 @@ function usePlannedReleases(orgId: string, projectId: string, client: SpecsClien
 
 const valueOf = (of: BoardOf) => `${of.type}:${of.id}`
 
-/** Which board is open: the planned releases, then the specs. `quiet`: on the line above the board of the new screens. */
-export function BoardPicker({ of, title, releases, specs, quiet = false, onChoose }: { of: BoardOf | null; title: string | null; releases: readonly PlannedRelease[]; specs: ReadonlyArray<Pick<Spec, 'id' | 'title'>>; quiet?: boolean; onChoose(of: BoardOf): void }) {
+/** Which board is open: the planned releases, then the specs. It stands in the line above the board. */
+export function BoardPicker({ of, title, releases, specs, onChoose }: { of: BoardOf | null; title: string | null; releases: readonly PlannedRelease[]; specs: ReadonlyArray<Pick<Spec, 'id' | 'title'>>; onChoose(of: BoardOf): void }) {
   const { t } = useTranslation()
   const id = useId()
   const isListed = of === null || (of.type === 'spec' ? specs : releases).some((x) => x.id === of.id)
   return (
-    <div className={`flex min-w-0 items-center gap-2 ${quiet ? '' : 'flex-wrap'}`}>
-      <label htmlFor={id} className={`text-label-sm font-medium ${quiet ? 'max-sm:sr-only' : ''}`}>{t('specs.scope.of')}</label>
+    <div className="flex min-w-0 items-center gap-2">
+      <label htmlFor={id} className="text-label-sm font-medium max-sm:sr-only">{t('specs.scope.of')}</label>
       <select
         id={id}
-        className={quiet ? `${SPECS_FILTER_SELECT} max-w-full min-w-0 border-[color:var(--border-control)] sm:max-w-80 pointer-coarse:min-h-11` : SELECT}
+        className={`${SPECS_FILTER_SELECT} max-w-full min-w-0 border-[color:var(--border-control)] sm:max-w-80 pointer-coarse:min-h-11`}
         value={of ? valueOf(of) : ''}
         onChange={(event) => {
           const [type, chosen] = event.target.value.split(':') as [BoardOf['type'], string]
@@ -98,7 +99,7 @@ export function BoardPicker({ of, title, releases, specs, quiet = false, onChoos
         )}
         {specs.length > 0 && (
           <optgroup label={t('specs.scope.ofSpecs')}>
-            {specs.map((s) => <option key={s.id} value={`spec:${s.id}`}>{s.title}</option>)}
+            {byTitle(specs).map((s) => <option key={s.id} value={`spec:${s.id}`}>{s.title}</option>)}
           </optgroup>
         )}
       </select>
@@ -122,16 +123,18 @@ interface BoardProps {
   of: BoardOf
   /** Each board that was read, for what stands above it. */
   onBoard(board: ScopeBoard): void
-  /** The new screens: the days and the cut stand behind this button of the line above the board, and the settings in the page's menu. */
-  plan: { id: string; isOpen: boolean } | null
+  /** The days and the cut stand behind this button of the line above the board, and the settings in the page's menu. */
+  plan: { id: string; isOpen: boolean }
   isSetting: boolean
   onSetting(open: boolean): void
+  /** The cards with the words that are looked for; null: all. */
+  found: ReadonlySet<string> | null
 }
 
 const maySet = (board: ScopeBoard, project: SpecProjectDetail) => board.enabled && board.requirements.length > 0 && project.allowed.includes('project.manage')
 const mayChange = (board: ScopeBoard, project: SpecProjectDetail) => board.enabled && project.allowed.includes('document.edit')
 
-function Board({ org, project, client, of, onBoard, plan, isSetting, onSetting }: BoardProps) {
+function Board({ org, project, client, of, onBoard, plan, isSetting, onSetting, found }: BoardProps) {
   const { t } = useTranslation()
   const { orgId } = org
   const [state, setState] = useState<State>({ status: 'loading' })
@@ -292,26 +295,20 @@ function Board({ org, project, client, of, onBoard, plan, isSetting, onSetting }
   )
 
   return (
-    <div ref={area} className={`flex min-w-0 flex-col ${plan ? 'gap-3' : 'gap-4'}`} data-scope-board={`${board.of.type}:${board.of.id}`}>
+    <div ref={area} className="flex min-w-0 flex-col gap-3" data-scope-board={`${board.of.type}:${board.of.id}`}>
       <p className="sr-only" role="status" data-scope-said="">{said}</p>
       {!board.enabled && <Notice tone="info">{t('specs.scope.off')}</Notice>}
       {board.requirements.length === 0 ? (
         <ProjectEmpty icon={Scale} data-scope-empty="requirements"><p className="text-label-sm text-muted-foreground">{t(board.of.type === 'release' ? 'specs.scope.emptyRelease' : 'specs.scope.emptySpec')}</p></ProjectEmpty>
       ) : (
         <>
-          {!plan && planned}
           {/* closed it stays, with what somebody typed there and did not save */}
-          {plan && <div id={plan.id} hidden={!plan.isOpen} className="flex min-w-0 flex-col gap-3">{planned}</div>}
-          {!plan && (
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-              <p className="min-w-0 text-label-sm text-foreground/70">{t(editable ? 'specs.scope.hint' : 'specs.scope.hintRead')}</p>
-              {maySet(board, project) && <SecondaryButton onClick={() => onSetting(true)} data-scope-settings="">{t('specs.scope.settings.open')}</SecondaryButton>}
-            </div>
-          )}
+          <div id={plan.id} hidden={!plan.isOpen} className="flex min-w-0 flex-col gap-3">{planned}</div>
           <SpecsProblemNotice problem={problem} {...(problem?.retryable ? { onRetry: () => { setProblem(null); void load() } } : {})} />
           <ScopeColumns
             columns={columns}
             names={names}
+            found={found}
             editable={editable}
             saving={new Set([...moving].flatMap(([key, m]) => (m.since === null ? [key] : [])))}
             hrefOf={hrefOf}
@@ -339,7 +336,9 @@ function Board({ org, project, client, of, onBoard, plan, isSetting, onSetting }
         <ScopeSettingsDialog
           settings={board.settings}
           onSave={async (settings, before) => {
-            await saveSettings(settings, before, (next, expected) => client.call('specs.scope.setSettings', { params, body: { ...next, expected } }))
+            const saved = await saveSettings(settings, before, (next, expected) => client.call('specs.scope.setSettings', { params, body: { ...next, expected } }))
+            // at once, not only with the next answer: the dialog opened again shows what was saved
+            setState((now) => (now.status === 'ready' ? { status: 'ready', board: { ...now.board, settings: saved } } : now))
             onSetting(false)
             setSaid(t('specs.scope.said.settings'))
             void load()
@@ -357,7 +356,6 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
   const named = boardIn(useShellSearch())
   const { snapshot: specs, store } = useProjectSpecs(org.orgId, project.id, client)
   const releases = usePlannedReleases(org.orgId, project.id, client)
-  const isNew = useNewScreens()
   const [shown, setShown] = useState<{ of: string; board: ScopeBoard } | null>(null)
   const [isPlanOpen, setPlanOpen] = useState(false)
   const [isSetting, setSetting] = useState(false)
@@ -369,8 +367,11 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
   const at = of ? valueOf(of) : null
   const onBoard = useCallback((board: ScopeBoard) => at && setShown({ of: at, board }), [at])
   const board = shown !== null && shown.of === at ? shown.board : null
+  const [words, setWords] = useWordsInAddress()
+  const hasSearch = useHasSearch(board?.requirements.length ?? 0, words)
+  const found = useMemo(() => (board ? foundOn(board, words, t) : null), [board, words, t])
   const date = board?.plan.until ? formatDate(board.plan.until, { timeZone: 'UTC' }) : null
-  const picker = of && <BoardPicker of={of} title={board?.of.title ?? null} releases={releases.items ?? []} specs={specs.items} quiet={isNew} onChoose={(next) => navigateShell(scopePath(org.slug, project.key, next))} />
+  const picker = of && <BoardPicker of={of} title={board?.of.title ?? null} releases={releases.items ?? []} specs={specs.items} onChoose={(next) => navigateShell(scopePath(org.slug, project.key, next))} />
   // One of the two lists of the choice is missing: the page says which, or a person takes another board for theirs
   const missing = !isListed || !of ? null : releases.failed ? 'specs.scope.releasesMissing' : specs.status === 'error' && scopeProblem(specs.error).retryable ? 'specs.scope.specsMissing' : null
   const readAgain = () => {
@@ -390,22 +391,16 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
         ],
       }}
     >
-      <section className={`flex min-w-0 flex-col ${isNew ? 'gap-3' : 'gap-4'}`} aria-labelledby={`${id}-title`} data-scope="">
-        {isNew ? (
-          <h2 id={`${id}-title`} className="sr-only">{t('specs.scope.title')}</h2>
-        ) : (
-          <div className="specs-intro flex min-w-0 flex-col gap-1">
-            <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.scope.title')}</h2>
-            <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.scope.intro')}</p>
-          </div>
-        )}
-        {!isNew && picker}
-        {isNew && picker && (
+      <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`${id}-title`} data-scope="" data-wide="">
+        <h2 id={`${id}-title`} className="sr-only">{t('specs.scope.title')}</h2>
+        {picker && (
           <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3" data-scope-line-above="">
             {picker}
             {board !== null && board.requirements.length > 0 && <PlanToggle board={board} panel={`${id}-plan`} isOpen={isPlanOpen} onToggle={() => setPlanOpen((now) => !now)} />}
+            {board !== null && board.requirements.length > 0 && hasSearch && <FoldedSearch id={`${id}-q`} label={t('specs.scope.search')} placeholder={t('specs.scope.search')} value={words} maxLength={SEARCH_CHARS} onChange={(event) => setWords(event.target.value)} data-scope-search="" />}
+            <FoundCount found={found ? found.size : null} />
             {board !== null && board.requirements.length > 0 && (
-              <p className={`min-w-0 text-label-sm text-foreground/70 ${mayChange(board, project) ? 'max-lg:hidden' : ''}`} data-scope-hint="">{t(mayChange(board, project) ? 'specs.scope.hint' : 'specs.scope.hintRead')}</p>
+              <p className={`min-w-0 text-label-sm text-foreground/70 ${mayChange(board, project) ? (hasSearch ? 'max-[87rem]:hidden' : 'max-lg:hidden') : ''}`} data-scope-hint="">{t(mayChange(board, project) ? 'specs.scope.hint' : 'specs.scope.hintRead')}</p>
             )}
           </div>
         )}
@@ -416,7 +411,7 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
           </div>
         )}
         {of ? (
-          <Board key={at} org={org} project={project} client={client} of={of} onBoard={onBoard} plan={isNew ? { id: `${id}-plan`, isOpen: isPlanOpen } : null} isSetting={isSetting} onSetting={setSetting} />
+          <Board key={at} org={org} project={project} client={client} of={of} onBoard={onBoard} plan={{ id: `${id}-plan`, isOpen: isPlanOpen }} isSetting={isSetting} onSetting={setSetting} found={found} />
         ) : !isListed ? (
           <SkeletonRows rows={5} label={t('specs.scope.loading')} />
         ) : specs.status === 'error' ? (

@@ -47,7 +47,7 @@ export function studioAllRuntimesHandlers(deps: AppDeps): Handlers<typeof STUDIO
         }, { userId: by.userId, name: 'studio.all_runtimes.csv' })
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
-        return { body: allRuntimesCsv(page), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`runtimes ${page.from} ${page.to}`) }
+        return { body: allRuntimesCsv(page, query.separator), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`runtimes ${page.from} ${page.to}`) }
       },
     },
   }

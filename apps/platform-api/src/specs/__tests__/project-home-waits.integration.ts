@@ -48,7 +48,6 @@ beforeAll(async () => {
     await addMember(w, A, P[who], 'editor')
   }
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxDocumentsPerProject: 5000 }, now: () => w.clock.now }
-  await flag('specs.new_screens', true)
 }, 120_000)
 
 afterAll(async () => {
@@ -137,8 +136,9 @@ describe('the list', () => {
       ['approval', 'stops_others', 'review'],
       ['open_point', 'stops_others', 'decide'],
       ['refused_feedback', 'stops_others', 'decide'],
-      ['difference', 'differs', 'decide'],
       ['wrong_code', 'differs', 'begin'],
+      ['difference', 'differs', 'decide'],
+      ['reworded_item', 'differs', 'read'],
       ['chat_question', 'unfinished', 'answer'],
       ['page_alert', 'unfinished', 'draft_tests'],
       ['old_system', 'unfinished', 'go_on'],
@@ -157,6 +157,7 @@ describe('the list', () => {
     expect(of.late_items).toMatchObject({ title: 'Print the receipt', key: expect.stringMatching(/^WT\w+-\d+$/), waiting: 1, dueOn: dayAt(w.clock.now, -1), byAgent: false, person: null, since: `${dayAt(w.clock.now, 0)}T00:00:00.000Z` })
     expect(of.urgent_fix).toMatchObject({ title: 'The server was down', dueOn: dayAt(w.clock.now, -2), fixId: made.urgent_fix, key: null })
     expect(of.contract_clause).toMatchObject({ title: 'The shop hands over its data.', number: '2.4', dueOn: dayAt(w.clock.now, 13), delivery: 'not_started' })
+    expect(of.reworded_item).toMatchObject({ title: 'Keep the basket for thirty days', key: expect.stringMatching(/^WT\w+-\d+$/), criteria: ['1.1'], count: 1, dueOn: null, person: null, byAgent: false })
     expect(of.question_set).toMatchObject({ title: 'Before we build the basket', waiting: 1, setId: made.question_set })
     expect([of.rule_check.waiting, of.expert_question.waiting, of.expert_question.toRead, of.restricted_text.waiting]).toEqual([1, 2, 0, 1])
     expect(of.rule_sample).toMatchObject({ title: 'The old till', systemId: made.old_system, waiting: 3, byAgent: false, person: { name: expect.any(String) } })
@@ -588,17 +589,6 @@ describe('the list', () => {
 })
 
 describe('who gets what', () => {
-  test('while the new screens are off the home has no list, and is as it was', async () => {
-    const p = await newProject()
-    await oneOfEach(w.t.admin, forMia(p))
-    await flag('specs.new_screens', false)
-    const before = await homeOf(P.mia, p)
-    await flag('specs.new_screens', true)
-    const { waits, stages, agentsAtWork, ...after } = await homeOf(P.mia, p)
-    expect([before.waits, waits?.total, stages === undefined, before.agentsAtWork, agentsAtWork === undefined]).toEqual([undefined, ALL, false, undefined, false])
-    expect(after).toEqual(before)
-  })
-
   test('a guest of the project whom a difference waits for: that it is in the code, and not what the code says', async () => {
     const p = await newProject()
     const spec = await newSpec(p, 'Baskets')
@@ -705,6 +695,7 @@ describe('who gets what', () => {
     for (const who of [P.commenter, P.viewer]) expect(await read(who)).toEqual([])
 
     const of = new Map((await allOf(P.owner, p)).map((i) => [i.id, i]))
+    expect([nobodys, ruleOfNobody].map((id) => (of.get(`wrong_code:${id}`) as { priority?: string }).priority)).toEqual(['high', undefined])
     expect(of.get(`wrong_code:${nobodys}`)).toMatchObject({ title: 'The fee is 5 euros', since: ago(8).toISOString(), place: 'item', person: { name: expect.any(String) } })
     expect(of.get(`wrong_code:${ruleOfNobody}`)).toMatchObject({ title: 'A card is charged twice', key: expect.stringMatching(/^BUG-\d+$/), place: 'bug' })
     // a bug without a title is called after the first line of its text
@@ -896,6 +887,7 @@ describe('somebody was faster', () => {
     await w.t.admin`update open_points set state = 'dismissed', decided_at = now(), decided_by = ${e} where project_id = ${p} and state = 'proposed'`
     await w.t.admin`update drift_differences set state = 'code_wrong', decided_at = now(), decided_by = ${e} where id = ${made.difference}`
     await changeItem(P.editor, made.wrong_code, { status: 'in_progress' })
+    await changeItem(P.editor, made.reworded_item, { status: 'done' })
     await w.t.admin`update work_items set status = 'done' where project_id = ${p} and title = 'Print the receipt'`
     // an alert of a page has no name on it: it is gone because its cause is
     await w.t.admin`update spec_documents set criterion_ids = '{}' where kind = 'requirements' and spec_id in (select id from specs where project_id = ${p} and title = 'Count the stock')`

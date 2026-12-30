@@ -9,6 +9,7 @@
  * How a provider is spoken to, which models think and how much each may write is the catalog's too, the one that the
  * workspaces use (`@earendil-works/pi-ai`), so a model answers here as it does there.
  */
+import { wholeText } from '@nexgile/db'
 import type { Api, AssistantMessage, FetchFunction, Message, Model, ProviderStreams, Tool } from '@earendil-works/pi-ai'
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy'
 import { azureOpenAIResponsesApi } from '@earendil-works/pi-ai/api/azure-openai-responses.lazy'
@@ -229,7 +230,7 @@ export async function askModel(
       else if (event.type === 'error') last = event.error
       else if (event.type === 'text_delta' && event.delta && !isFull) {
         const room = MOST_CHARACTERS - size
-        const text = event.delta.length > room ? event.delta.slice(0, room).toWellFormed() : event.delta
+        const text = event.delta.length > room ? wholeText(event.delta.slice(0, room)) : event.delta
         size += text.length
         if (text) opts.onText(text)
         if (event.delta.length > room) {

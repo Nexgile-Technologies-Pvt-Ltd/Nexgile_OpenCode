@@ -10,7 +10,7 @@ to the cloud product and pull spec work items. It must stay browser-safe (see [B
 
 | Export | What it is |
 |---|---|
-| `ROUTES`, `RouteId`, `Routes` | The one route table (`src/routes.ts`), assembled from `src/schemas/<area>.ts`. |
+| `ROUTES`, `RouteId`, `Routes` | The one route table (`src/routes.ts`), assembled from `src/schemas/<area>.ts`. Studio's part of it is `src/studio-routes.ts`: the web app loads it alone for Studio's pages. |
 | `defineRoute`, `RouteDef`, `RouteScope`, `RouteIdempotency` | Declaring a route (`src/define.ts`). |
 | `Id`, `Timestamp`, `Slug`, `Email`, `Locale`, `PageQuery`, `Page(item)` | Common schemas (`src/schemas/common.ts`). |
 | `createPlatformClient`, `RouteInput`, `RouteOutput`, `createIdempotencyKey` | The fetch client (`src/client.ts`). |
@@ -153,7 +153,8 @@ and checks a SHA-256 of the route id, path parameters, query and body:
 
 1. Add or extend `src/schemas/<area>.ts`: `z.strictObject` schemas with a `.max()` on every string and array (use the
    common schemas), and `defineRoute({ id, method, path, params, query, body, response, status, auth, scope,
-   idempotency })`. Export the area's table and spread it into `ROUTES` in `src/routes.ts`.
+   idempotency })`. Export the area's table and spread it into `ROUTES` in `src/routes.ts`, or
+   into `STUDIO_AREA_ROUTES` in `src/studio-routes.ts` for a route of Studio.
 2. `bun test` here: `routes.test.ts` names any rule the route breaks. A real exception goes into
    `test/route-exemptions.ts` with its reason.
 3. In `apps/platform-api`, add the handler (`authz`, `rateLimit`, `audit`, `handle`) to `src/handlers.ts`; a route

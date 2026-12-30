@@ -56,8 +56,8 @@ export const StudioPersonPlace = z.strictObject({
 })
 export type StudioPersonPlace = z.infer<typeof StudioPersonPlace>
 
-/** `agent`: of a project, by its id in the package. `outside`: an agent that was built elsewhere. `skill`, and `tests`: a test set. */
-export const STUDIO_ANSWERS_FOR = ['agent', 'outside', 'skill', 'tests'] as const
+/** `agent`: of a project, by its id in the package. `outside`: an agent that was built elsewhere. `skill`, `table`: a decision table of the library, and `tests`: a test set. */
+export const STUDIO_ANSWERS_FOR = ['agent', 'outside', 'skill', 'table', 'tests'] as const
 export const StudioAnswersFor = z.strictObject({ kind: z.enum(STUDIO_ANSWERS_FOR), id: z.string(), name: z.string(), project: Named.nullable() })
 export type StudioAnswersFor = z.infer<typeof StudioAnswersFor>
 

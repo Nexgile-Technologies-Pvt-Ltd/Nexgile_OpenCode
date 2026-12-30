@@ -91,7 +91,7 @@ describe('a sentence that stands in no source', () => {
     const letter = await asked()
     const question = await letter.waits('question')
     const { body: view } = await ask('GET', `/questions/${question}`, undefined, anna)
-    expect(view).toMatchObject({ state: 'open', values: 'shown', role: 'approver', standIn: 'administrator', you: { may: true }, title: 'May the answer of "writer" go on? 1 of its 3 sentences has no source.' })
+    expect(view).toMatchObject({ state: 'open', values: 'shown', role: 'approver', standIn: 'administrator', you: { may: true }, title: 'May the answer of "Writes the answer" go on? 1 of its 3 sentences has no source.' })
     expect(view.sentences).toMatchObject({ step: 'write', claims: 3, held: 2, percent: 67, least: '0.8', below: 'person', became: 'asks', without: null })
     expect(partsOf(view.sentences)).toEqual([['nothing', 'Dear customer,'], ['held', 'your order 4711 is lost.'], ['held', 'You get EUR 129.00 back.'], ['none', 'The money is there within two days.'], ['nothing', 'Your service']])
     // the sentence about the money rests on two sources together

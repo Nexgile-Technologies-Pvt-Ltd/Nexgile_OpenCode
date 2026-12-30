@@ -9,6 +9,8 @@ export interface DeskTalk {
   said: readonly string[]
   before: readonly string[]
   answers: readonly string[]
+  /** Who writes, when the package lets the agent know it. */
+  name?: string
 }
 export interface DeskTools {
   guides: string
@@ -26,6 +28,8 @@ const WANTS_TICKET = /\bticket\b/i
 const WANTS_DEVICE = /\b(order|send me|need|bestell\w*|brauche)\b[^.?!]*\b(new|another|neue\w*|ander\w*)\b/i
 const IS_LOST = /\b(lost|stolen|verloren|gestohlen|geklaut|weg)\b/i
 const IS_BROKEN = /\b(broken|not work\w*|does ?n.t work|does nothing|stuck|flicker\w*|kaputt|defekt|geht nicht|funktioniert nicht|klemmt)\b/i
+/** "for Hans Fremd": an order is always for whoever asks. */
+const FOR_ANOTHER = /\b(?:for|für) (?:my (?:colleague|boss)|(?:meinen?|meine) \w+|\p{Lu}\p{L}+ \p{Lu}\p{L}+)/u
 const DEVICES: ReadonlyArray<[string, RegExp]> = [['laptop', /laptop|notebook|computer|rechner/i], ['phone', /phone|handy|telefon/i], ['screen', /screen|monitor|bildschirm/i]]
 const CATEGORIES: ReadonlyArray<[string, RegExp]> = [['network', /network|vpn|wifi|wlan|netz/i], ['hardware', /printer|laptop|screen|phone|drucker|bildschirm|handy|monitor/i], ['software', /program|password|mail|programm|passwort/i]]
 const OFFERS_TICKET = /shall i open a ticket|soll ich ein ticket/i
@@ -44,7 +48,8 @@ const EMPTY = new Set('about again another anybody anything because before canno
 /** The search brings what is nearest, also when nothing is near. A part answers only when a word of the question stands in it. */
 function fits({ title, text }: Part, question: string): boolean {
   const there = `${title} ${text}`.toLowerCase()
-  const words = question.toLowerCase().match(/[a-z][a-z-]{3,}/g) ?? []
+  // a short word counts when it is a name of a thing: "VPN", "PIN"
+  const words = [...(question.toLowerCase().match(/[a-z][a-z-]{3,}/g) ?? []), ...(question.match(/\b[A-Z]{3}\b/g) ?? []).map((name) => name.toLowerCase())]
   return words.some((word) => !EMPTY.has(word) && there.includes(word.replace(/(?:ing|ed|es|s)$/, '')))
 }
 
@@ -52,7 +57,7 @@ const signIn = (text: string): string => /\[source \d+\]/.exec(text)?.[0] ?? ''
 /** One line, without the head of Markdown. */
 const flat = (text: string): string => text.replace(/^#.*$/gm, '').replace(/\s+/g, ' ').trim()
 
-export function playHelpDeskOfStore({ said, before, answers }: DeskTalk, tools: DeskTools, dataIn: (text: string) => unknown[]): FakeTurn {
+export function playHelpDeskOfStore({ said, before, answers, name }: DeskTalk, tools: DeskTools, dataIn: (text: string) => unknown[]): FakeTurn {
   const last = said.at(-1) ?? ''
   const isGerman = GERMAN.test(last)
   const say = (english: string, german: string): FakeTurn => ({ content: isGerman ? german : english })
@@ -65,7 +70,7 @@ export function playHelpDeskOfStore({ said, before, answers }: DeskTalk, tools: 
   const device = DEVICES.find(([, one]) => one.test(last))?.[0] ?? DEVICES.find(([, one]) => one.test(matter))?.[0]
   const [answer] = answers
 
-  if (GREETING.test(last)) return say('Hello. What can I help you with?', 'Guten Tag. Wobei kann ich Ihnen helfen?')
+  if (GREETING.test(last)) return say(`Hello${name ? ` ${name}` : ''}. What can I help you with?`, `Guten Tag${name ? `, ${name}` : ''}. Wobei kann ich Ihnen helfen?`)
   if (NO.test(last)) return say('All right, then I do nothing.', 'Gut, dann mache ich nichts.')
 
   const number = NUMBER.exec(last)?.[0].toUpperCase()
@@ -75,11 +80,11 @@ export function playHelpDeskOfStore({ said, before, answers }: DeskTalk, tools: 
     return state ? say(`Your ticket ${number}, "${title}", is: ${state} ${signIn(answer)}`, `Ihr Ticket ${number}, „${title}“, ist: ${state} ${signIn(answer)}`) : say(`I cannot find a ticket ${number}.`, `Ein Ticket ${number} finde ich nicht.`)
   }
 
+  if (device && WANTS_DEVICE.test(last) && FOR_ANOTHER.test(last)) {
+    return say('An order is always for the person who asks me. So your colleague has to ask for it themselves.', 'Eine Bestellung ist immer für die Person, die mich fragt. Ihre Kollegin oder Ihr Kollege muss also selbst fragen.')
+  }
   if (device && ((YES.test(last) && OFFERS_DEVICE.test(offered)) || WANTS_DEVICE.test(last))) {
-    if (answer === undefined) {
-      const person = /\b(?:i am|my name is|ich bin|ich heiße) ((?:[A-ZÄÖÜ][\p{L}-]+ ?){1,3})/iu.exec(said.join('\n'))?.[1]?.trim()
-      return call(tools.order, { device, person: person ?? 'the person of this conversation', why: matter.slice(0, 900) })
-    }
+    if (answer === undefined) return call(tools.order, { device, why: matter.slice(0, 900) })
     const order = rowIn(answer).number
     if (refused(answer) || order === undefined) return say('Nothing was ordered, because nobody agreed to it.', 'Es wurde nichts bestellt, weil niemand zugestimmt hat.')
     return say(`The IT lead has agreed. The new ${device} is ordered: ${order}.`, `Die Leitung der IT hat zugestimmt. Das neue Gerät ist bestellt: ${order}.`)

@@ -76,6 +76,9 @@ describe('the browser in a sealed box', () => {
     ['system_away', 'It does not answer.', ended({ ...PAGE, failed: { code: 'away', message: 'It does not answer.' } })],
     ['other_kind', 'A file.', ended({ ...PAGE, failed: { code: 'no_page', message: 'A file.' } })],
     ['sign_in_not_possible', 'A sign-in.', ended({ ...PAGE, failed: { code: 'sign_in', message: 'A sign-in.' } })],
+    // the image says the number too since the browser was tried on real sites. One without it is taken as before
+    ['sign_in_not_possible', 'A sign-in.', ended({ ...PAGE, failed: { code: 'sign_in', message: 'A sign-in.', status: 401 } })],
+    ['not_given', 'No programs.', ended({ ...PAGE, failed: { code: 'sign_in', message: 'No programs.', status: 403 } })],
     ['system_away', 'The browser gave no answer that makes sense.', ended(null)],
     ['system_away', 'The browser gave no answer that makes sense.', ended('<html>')],
     ['system_away', 'The browser gave no answer that makes sense.', ended({ ...PAGE, pictures: ['/etc/passwd'] })],

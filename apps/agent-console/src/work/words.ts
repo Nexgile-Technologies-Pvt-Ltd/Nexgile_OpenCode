@@ -14,6 +14,7 @@ const HERE: Partial<Record<TextKey, TextKey>> = {
   'shell.away.more': 'work.shell.away.more',
   'shell.back': 'work.shell.back',
   'shell.error.badAddress': 'work.shell.error.badAddress',
+  'shell.error.diskFull': 'work.shell.error.diskFull',
   'shell.error.other': 'work.shell.error.other',
   'shell.error.tooLarge': 'work.shell.error.tooLarge',
   'shell.error.tooLargeOnTheWay': 'work.shell.error.tooLargeOnTheWay',

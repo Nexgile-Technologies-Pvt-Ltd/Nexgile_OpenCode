@@ -446,7 +446,7 @@ function namedImports(text: string): Map<string, string> {
   const note = (names: string, from: string) => {
     for (const n of names.matchAll(/[A-Za-z_$][\w$]*/g)) if (!/^(?:type|as|default)$/.test(n[0])) out.set(n[0], from)
   }
-  for (const m of text.matchAll(/\bimport\s+([^'"`;]{1,800}?)\s+from\s+["']([^"'\n]+)["']/g)) note(m[1]!, m[2]!)
+  for (const m of text.matchAll(/\bimport\s([^'"`;]{1,800}?)\sfrom\s+["']([^"'\n]+)["']/g)) note(m[1]!, m[2]!)
   for (const m of text.matchAll(/\b(?:const|let|var)\s+(\{[^{}]{1,800}\}|[A-Za-z_$][\w$]*)\s*=\s*require\(\s*["']([^"'\n]+)["']\s*\)/g)) note(m[1]!, m[2]!)
   return out
 }

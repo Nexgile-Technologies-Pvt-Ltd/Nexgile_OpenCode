@@ -1,5 +1,5 @@
 /**
- * The made-up shop of the plan's picture (docs/ui/t-map.webp of #1848), as a project writes it down: an overview with who uses it,
+ * The made-up shop of the plan's picture (the map of the system in #1848), as a project writes it down: an overview with who uses it,
  * its store and the card provider, a document for each part, and the pieces of the checkout. Only the texts: the browser tests of the
  * web app store them too.
  */

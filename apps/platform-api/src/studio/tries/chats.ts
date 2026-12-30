@@ -7,7 +7,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { StudioLinkAnswer, TryChat } from '@nexgile/agent-spec/studio-link'
-import { TRY_TOLD } from '@nexgile/agent-spec/studio-link'
+import { TRY_TOLD, writingModels } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_TRY_LIMITS as L, type StudioTryMessageFile, type StudioTryMessage, type StudioNewTry, type StudioTry, type StudioTryChat, type StudioTryChats } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
@@ -46,14 +46,14 @@ export async function sendMessage(env: TryEnv, tx: OrgTx, actor: StudioActor, pr
   const before = chat.after === undefined ? [] : await holdChat(tx, projectId, chat.after)
   const last = before.at(-1)
   if (last) checkGoesOn(before, last, body, chat.after!)
-  const roles = last ? (await readTry(env, tx, last.id))?.chat?.as.roles : chat.as?.roles
-  if (!roles) throw new ApiError('not_found', 'There is no such conversation.')
+  const played = last ? (await readTry(env, tx, last.id))?.chat?.as : chat.as
+  if (!played) throw new ApiError('not_found', 'There is no such conversation.')
 
   const runtime = await usableRuntime(tx, runtimeId)
   const said = runtime && 'areas' in runtime.said ? runtime.said.areas.find(({ id }) => id === area) : undefined
   // an older Runtime does not say it, and is refused for its age
   if (said?.isTest && !said.chat && runtime!.link! >= LINK_OF_CHAT) refuse('chat_not_taken', `In the area "${area}" nobody can talk with an agent. Whoever runs the Runtime can add "chat" to "features" of the area in its settings.`)
-  const missing = said?.isTest ? models.find((role) => role !== null && !said.models?.some((model) => model.role === role)) : undefined
+  const missing = said?.isTest ? models.find((role) => role !== null && !writingModels(said.models ?? []).some((model) => model.role === role)) : undefined
   if (missing) refuse('model_unknown', `This area has no model "${missing}". Its administrator names the models in the settings of the Runtime.`)
 
   const files = await forOrder(tx, projectId, chat.files, { runtimeId, area })
@@ -64,7 +64,7 @@ export async function sendMessage(env: TryEnv, tx: OrgTx, actor: StudioActor, pr
     const after = before.findLast((row) => row.model === model && row.changes > 0)?.id
     const { orderId } = await makeOrder(env, tx, actor, {
       do: 'try', runtimeId, area, projectId, version, start: { agent: start.id }, input: {}, ...(model !== null && { model }),
-      chat: { text: chat.text, ...(files && { files }), ...(after !== undefined && { after }), as: { roles } },
+      chat: { text: chat.text, ...(files && { files }), ...(after !== undefined && { after }), as: played },
     })
     ids.push(orderId)
     const isFirst = ids.length === 1
@@ -177,7 +177,7 @@ export async function readChat(env: TryEnv, tx: OrgTx, projectId: string, chatId
   }
   const groups = Map.groupBy(rows, ({ groupId }) => groupId)
   return {
-    id: chatId, agent: first!.startId, runtime: { id: rows.at(-1)!.runtimeId, name: rows.at(-1)!.runtimeName }, area: first!.area, models: [...new Set(rows.map(({ model }) => model))], as: { roles: last.as.roles },
+    id: chatId, agent: first!.startId, runtime: { id: rows.at(-1)!.runtimeId, name: rows.at(-1)!.runtimeName }, area: first!.area, models: [...new Set(rows.map(({ model }) => model))], as: last.as,
     turns: await Promise.all([...groups].map(async ([group, tries]) => {
       const { text, files } = (await readTry(env, tx, tries[0]!.id))!.chat!
       return { group, turn: tries[0]!.chatTurn!, text, files: filesOfMessage(files), tries: await Promise.all(tries.map(async (row) => ({ try: tryJson(row), look: await lookOf(row) }))) }

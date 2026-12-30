@@ -169,6 +169,25 @@ describe('with the switch on', () => {
     expect(await good(as('eddie', 'DELETE', `${settings}/rebuild`))).toMatchObject({ rebuild: null, settings: { length: 200 } })
   })
 
+  test('documents that an older version of the Runtime has read are counted for those who change the base, and one request has them read again (part of #1979)', async () => {
+    const base = await newBase()
+    const [one, settings] = [`${BASES}/${base}`, `${BASES}/${base}/settings`]
+    await good(send(base, 'limits', 'The refund is 80 euros for a night in one of our houses.'))
+    await good(send(base, 'office', 'The office opens at eight.'))
+    expect([(await good(as('eddie', 'GET', one))).readBefore, (await good(as('eddie', 'GET', settings))).readBefore]).toEqual([0, 0])
+    expect(await good(as('eddie', 'POST', `${settings}/rebuild`))).toMatchObject({ rebuild: null, readBefore: 0 })
+    // as an older version has left them: of one it had made other parts, of the other the same ones
+    await t.owner`update search_documents d set reading = 1, digest = case when d.name = 'limits' then 'older' else d.digest end from knowledge_bases b where b.id = ${base} and d.area_id = b.area_id and d.shelf_id = b.shelf_id`
+    expect([(await good(as('eddie', 'GET', one))).readBefore, (await good(as('ada', 'GET', settings))).readBefore]).toEqual([2, 2])
+    expect((await good(as('eddie', 'GET', BASES))).bases.find(({ id }: any) => id === base).readBefore).toBe(2)
+    expect([(await good(as('sven', 'GET', one))).readBefore, (await good(as('sven', 'GET', settings))).readBefore]).toEqual([null, null])
+    expect(await as('sven', 'POST', `${settings}/rebuild`)).toMatchObject({ status: 403 })
+    expect((await good(as('eddie', 'POST', `${settings}/rebuild`))).rebuild).toMatchObject({ what: 'read_again', by: { name: 'Eddie' }, documents: 2 })
+    await until('all are read', async () => (await good(as('eddie', 'GET', settings))).rebuild === null)
+    expect(await good(as('eddie', 'GET', one))).toMatchObject({ readBefore: 0, inUse: 3, latest: 3 })
+    expect((await good(as('eddie', 'GET', `${one}/versions`))).versions[0]).toMatchObject({ number: 3, what: 'read_again', changed: 1, added: 0, removed: 0, documents: 2, named: [{ name: 'limits', what: 'changed' }], by: { name: 'Eddie' } })
+  })
+
   test('whoever may change it tries other settings on one search, and nothing of them is kept (KBS-4)', async () => {
     const base = await newBase()
     await good(send(base, 'limits', 'The refund is 80 euros for a night in one of our houses, and whoever wants it writes a letter.'))
@@ -512,5 +531,35 @@ describe('with the switch off', () => {
     await startWith()
     expect((await toldBy(run)).texts).toEqual(['The refund is 80 euros.'])
     expect((await ask('refund')).texts).toEqual(['The refund is 80 euros.'])
+  })
+})
+
+describe('with a model for the agents of the area', () => {
+  beforeAll(() => startWith(['knowledge'], (text) => `${text}models:\n  exchangeRates: { EUR: "1.10" }\n  connections:\n    own: { kind: openai-compatible, address: "http://127.0.0.1:9/v1", key: none }\n  areas:\n    finance: { main: { connection: own, model: made-up, prices: { input: "3.00", output: "15.00" } } }\n`).then(() => {}))
+
+  test('people may write to an agent, and may not search in its base: the release and the agent say whom it finds nothing for (#2087)', async () => {
+    const base = `asked-${++count}`
+    const { release, missingBases } = await install({ base, access: 'person', openTo: ['clerk', 'visitor'], name: 'advice' })
+    // whoever makes the base hears at once who will need the right
+    expect(missingBases).toEqual([{ base, connections: ['papers'], why: 'not_there', roles: ['clerk', 'visitor'] }])
+    expect((await activate(release.id)).body.error.reason).toBe('missing_bases')
+
+    await good(as('ada', 'POST', BASES, { id: base, title: 'Advice', owner: 'finance-head', searchers: ['clerk'], agents: ['*'] }), 201)
+    const shut = [{ base, connections: ['papers'], why: 'not_for_them', roles: ['visitor'] }]
+    expect((await good(as('olga', 'GET', `${AREA}/releases/${release.id}`))).missingBases).toEqual(shut)
+    // it stops nobody: some may know that it is meant like this
+    expect((await good(activate(release.id))).missingBases).toEqual(shut)
+    const agent = async () => (await good(as('olga', 'GET', `${AREA}/agents/advice/advisor`))).agent
+    expect(await agent()).toMatchObject({ problems: expect.arrayContaining(['base_closed']), closedBases: [{ base, roles: ['visitor'] }] })
+    const listed = (await good(as('olga', 'GET', `${AREA}/agents`))).agents.find((one: any) => one.package === 'advice')
+    expect(listed).toMatchObject({ problems: expect.arrayContaining(['base_closed']), closedBases: [{ base, roles: ['visitor'] }] })
+
+    await good(as('ada', 'PATCH', `${BASES}/${base}`, { searchers: ['clerk', 'visitor'] }))
+    expect(await good(as('olga', 'GET', `${AREA}/releases/${release.id}`))).not.toHaveProperty('missingBases')
+    expect((await agent()).problems).not.toContain('base_closed')
+    expect(await agent()).not.toHaveProperty('closedBases')
+    // it asks as itself in another release: the rights of the people do not count, so nothing is said of them
+    await good(as('ada', 'PATCH', `${BASES}/${base}`, { searchers: [] }))
+    expect((await install({ base, access: 'itself', openTo: ['clerk', 'visitor'], name: 'advice-of-all' })).missingBases).toBeUndefined()
   })
 })

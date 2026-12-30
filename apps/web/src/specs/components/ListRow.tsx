@@ -59,7 +59,7 @@ export const hasMenu = (row: RowWords): boolean => row.href !== undefined || (ro
 
 const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent'
 /** What a row shows only while somebody is at it. A finger is never "at" a row, so there it always shows. */
-const QUIET = 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100'
+const QUIET = 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100 finger:opacity-100'
 const LINE = 'my-1.5 h-px bg-border'
 
 /** The whole name for the pointer, only where it is cut. */
@@ -238,7 +238,7 @@ export const ListRow = memo(function ListRow({ row, isChosen, isChoosing = false
                 data-row-choose=""
               />
             )}
-            <span aria-hidden="true" className={`flex size-4 items-center justify-center text-secondary [&>svg]:size-4 pointer-coarse:opacity-100 ${isChosen === undefined ? '' : isChosen || isChoosing ? 'opacity-0' : 'group-focus-within/row:opacity-0 group-hover/row:opacity-0'}`}>{row.symbol}</span>
+            <span aria-hidden="true" className={`flex size-4 items-center justify-center text-secondary [&>svg]:size-4 pointer-coarse:opacity-100 ${isChosen === undefined ? '' : isChosen || isChoosing ? 'opacity-0' : 'group-focus-within/row:opacity-0 group-hover/row:opacity-0 finger:opacity-0'}`}>{row.symbol}</span>
           </span>
         )}
         <span className="flex min-w-0 flex-1 items-baseline gap-2">

@@ -17,7 +17,7 @@ import { sawWords } from '../automations/proposals-model'
 import { DELIVERY_KEYS, demandsHref, todayOf } from '../demands/model'
 import { STEP_KEYS } from '../old-system/model'
 import { NO_FILTERS, POINT_KIND_KEYS, pointFiltersSearch } from '../open-points/model'
-import { alertHref, askedApprovalPath, askPath, automationRunPath, differencePath, feedbackConnectPath, lateItemsPath, meetingPath, oldSystemStepPath, openPointPath, openPointsPath, projectPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, testBugPath, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
+import { alertHref, askedApprovalPath, askPath, assignBugPath, assignItemPath, automationRunPath, differencePath, feedbackConnectPath, lateItemsPath, meetingPath, oldSystemStepPath, openPointPath, openPointsPath, projectPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, testBugPath, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
 import { dayWords } from '../urgent/model'
 import { homeDocumentLabel, PHASE_DOCUMENT_KEYS, type HomePlace } from './home-model'
 
@@ -57,6 +57,7 @@ export const CHIP_KEYS: Readonly<Record<Exclude<ProjectWaitKind, 'page_alert'> |
   difference: 'specs.pieces.kind.differs',
   code_differs: 'specs.project.waits.chip.codeDiffers',
   wrong_code: 'specs.project.waits.chip.wrongCode',
+  reworded_item: 'specs.project.waits.chip.rewordedItem',
   chat_question: 'specs.project.waits.chip.chatQuestion',
   meeting: 'specs.project.waits.chip.meeting',
   old_system: 'specs.project.waits.chip.oldSystem',
@@ -73,6 +74,7 @@ const ALERT_KEYS: Readonly<Record<HomePageAlert, { chip: string; why: string }>>
   source_changed: { chip: 'specs.project.waits.chip.sourceChanged', why: 'specs.project.waits.sourcesChanged' },
   summary_behind: { chip: 'specs.project.waits.chip.sourceChanged', why: 'specs.summary.behind.title' },
   design_behind: { chip: 'specs.project.waits.chip.outOfDate', why: 'specs.featureDesigns.behindTitle' },
+  work_behind: { chip: 'specs.project.waits.chip.rewordedItem', why: 'specs.alerts.workBehind.title' },
   ready: { chip: 'specs.project.waits.chip.ready', why: 'specs.project.waits.nobodyAsked' },
 }
 
@@ -94,6 +96,7 @@ export const KIND_KEYS: Readonly<Record<ProjectWaitKind, string>> = {
   refused_feedback: 'specs.project.waits.kind.refusedFeedback',
   difference: 'specs.project.waits.kind.difference',
   wrong_code: 'specs.project.waits.kind.wrongCode',
+  reworded_item: 'specs.project.waits.kind.rewordedItem',
   chat_question: 'specs.project.waits.kind.chatQuestion',
   meeting: 'specs.project.waits.kind.meeting',
   page_alert: 'specs.project.waits.kind.pageAlert',
@@ -108,7 +111,7 @@ export type ChipTone = 'urgent' | 'approve' | 'differs' | 'proposed' | 'plain'
 /** What a line's chip shows: what is wrong with a passage has the look it has everywhere (UIK-3). */
 export type WaitChip = { finding: FindingKind } | { key: string; tone: ChipTone }
 
-const TONES: Readonly<Partial<Record<ProjectWaitKind, ChipTone>>> = { urgent_fix: 'urgent', late_items: 'urgent', blocked_item: 'urgent', refused_feedback: 'urgent', approval: 'approve', difference: 'differs', wrong_code: 'differs', meeting: 'proposed', suggestion: 'proposed', proposed_point: 'proposed', status_proposal: 'proposed', skill_proposal: 'proposed' }
+const TONES: Readonly<Partial<Record<ProjectWaitKind, ChipTone>>> = { urgent_fix: 'urgent', late_items: 'urgent', blocked_item: 'urgent', refused_feedback: 'urgent', approval: 'approve', difference: 'differs', wrong_code: 'differs', reworded_item: 'differs', meeting: 'proposed', suggestion: 'proposed', proposed_point: 'proposed', status_proposal: 'proposed', skill_proposal: 'proposed' }
 
 export function chipOf(wait: ProjectWait): WaitChip {
   if (wait.kind === 'comment' && wait.finding) return { finding: wait.finding }
@@ -131,6 +134,7 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
     case 'comment':
       return threadHref(pathOf(wait.document), wait.threadId)
     case 'blocked_item':
+    case 'reworded_item':
       return workItemPath(orgSlug, projectKey, wait.key)
     case 'automation_call':
       return automationRunPath(orgSlug, projectKey, wait.runId)
@@ -155,7 +159,7 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
     case 'difference':
       return differencePath(orgSlug, projectKey, wait.number)
     case 'wrong_code':
-      return wait.place === 'item' ? workItemPath(orgSlug, projectKey, wait.key) : testBugPath(orgSlug, projectKey, Number(wait.key.slice(wait.key.indexOf('-') + 1)))
+      return wait.place === 'item' ? (wait.action === 'assign' ? assignItemPath(orgSlug, projectKey, wait.key) : workItemPath(orgSlug, projectKey, wait.key)) : (wait.action === 'assign' ? assignBugPath : testBugPath)(orgSlug, projectKey, Number(wait.key.slice(wait.key.indexOf('-') + 1)))
     case 'chat_question':
       return askPath(orgSlug, projectKey, wait.chatId)
     case 'meeting':
@@ -195,6 +199,7 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
       return homeDocumentLabel(wait.document)
     case 'urgent_fix':
     case 'blocked_item':
+    case 'reworded_item':
     case 'wrong_code':
     case 'status_proposal':
       return [wait.key, apart(wait.title ?? '')].filter(Boolean).join(' ')
@@ -238,7 +243,7 @@ const LEARNED_KEYS: Readonly<Record<SkillProposalKind, string>> = {
 
 const SIDE_KEYS = { requirement: 'specs.project.waits.side.requirement', design: 'specs.project.waits.side.design', code: 'specs.project.waits.side.code' } as const
 
-const IS_WORK: ReadonlySet<ProjectWaitKind> = new Set(['late_items', 'blocked_item', 'wrong_code'])
+const IS_WORK: ReadonlySet<ProjectWaitKind> = new Set(['late_items', 'blocked_item', 'wrong_code', 'reworded_item'])
 
 /** Why it waits, who asked and since when, in short parts. `late`: its last day is over. */
 export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale: string): Array<{ text: string; late?: boolean }> {
@@ -277,6 +282,8 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
         { text: wait.byAgent ? t('specs.project.waits.blockedAgent', { when }) : name ? t('specs.project.waits.blockedBy', { name, when }) : t('specs.project.waits.blocked', { when }) },
         ...due,
       ]
+    case 'reworded_item':
+      return [{ text: t('specs.project.waits.reworded', { count: wait.count, ids: wait.criteria.slice(0, 3).join(', ') + (wait.count > 3 ? ', …' : '') }) }, { text: when }, ...due]
     case 'automation_call':
       return [
         { text: t(wait.test ? 'specs.project.attention.automationCallTest' : 'specs.project.attention.automationCall', { action: toolWords(wait.tool, (k) => t(k)), when }) },
@@ -314,6 +321,7 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
     }
     case 'wrong_code':
       return [
+        ...(wait.priority === 'high' || wait.priority === 'urgent' ? [{ text: t(wait.priority === 'high' ? 'specs.project.waits.wrongCode.high' : 'specs.project.waits.wrongCode.urgent') }] : []),
         { text: t(wait.isMine ? 'specs.project.waits.wrongCode.mine' : 'specs.project.waits.wrongCode.nobodys') },
         { text: name ? t('specs.project.waits.wrongCode.decidedBy', { name, when }) : t('specs.project.waits.wrongCode.decided', { when }) },
         ...due,
@@ -325,7 +333,7 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
     case 'page_alert':
       return [{ text: t(ALERT_KEYS[wait.alert].why, { count: wait.count }) }, { text: when }]
     case 'old_system':
-      return [{ text: t('specs.project.waits.oldSystemStep', { step: t(STEP_KEYS[wait.step]) }) }]
+      return [{ text: wait.differences ? t('specs.project.waits.oldSystemDifferences', { count: wait.differences, number: formatNumber(wait.differences) }) : t('specs.project.waits.oldSystemStep', { step: t(STEP_KEYS[wait.step]) }) }]
     case 'suggestion':
       return [{ text: t(wait.byAgent ? 'specs.project.waits.proposedAgent' : name ? 'specs.project.waits.proposedBy' : 'specs.project.waits.proposed', { count: wait.pending, name, when }) }]
     case 'status_proposal':

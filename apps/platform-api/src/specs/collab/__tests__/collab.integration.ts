@@ -14,14 +14,16 @@ import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
 import * as Y from 'yjs'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { writeProjectFeed } from '../../../audit/project-feed.ts'
 import type { SpecsCollabConfig } from '../../../config.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
-import { recordSpecsEvent } from '../../activity.ts'
+import { recordSpecsEvent, tellKnowledgeChanged } from '../../activity.ts'
 import { createContract, deleteContract } from '../../contracts/store.ts'
 import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../store.ts'
 import { createProjectDoc, deleteProjectDoc } from '../../project-docs.ts'
 import { applyServerChange, notifyRightsChanged, startCollab, writeDocumentVersion, type CollabService } from '../index.ts'
+import { ProjectEventStreams, retryMs } from '../events.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from '../materialize.ts'
 import { compactDocument, loadDocument, loadDocumentInTx, readStoredAfter, storeUpdates } from '../persistence.ts'
 import { registerCollabRightsHooks } from '../rights.ts'
@@ -941,6 +943,92 @@ describe('two instances (M3: fan-out, presence, server changes, rights)', () => 
     expect(Date.now() - started).toBeLessThan(2000)
   })
 
+  describe('what changed since the ticket was given', () => {
+    /** Somebody new in the organisation, with a role in the project. */
+    const newPerson = async (name: string, role: 'viewer' | 'commenter' | 'editor' = 'editor'): Promise<Person> => {
+      const person = await w.signIn(`col-${name}-${Bun.randomUUIDv7().slice(-12)}@a.test`)
+      await addMember(w, A, person, 'editor')
+      await inProject((tx) => putMember(tx, sctx, ownerActor, projectId, person.userId, role))
+      return person
+    }
+    const inProject = <T>(change: (tx: OrgTx) => Promise<T>) => w.t.db.withOrg(A, change, { userId: P.owner.userId })
+    const connect = (who: Person, t: CollabTicket, documentId: string, base = wsBase, cookie: string | undefined = who.cookie) => raw(socketUrl(t, documentId, base), { origin: ORIGIN, ...(cookie ? { cookie } : {}) })
+
+    test('taken out of the project, or of the organisation: 4403 on both instances, without a word of the document', async () => {
+      const doc = docs[12]!
+      const [one, two] = [await newPerson('out-project'), await newPerson('out-org')]
+      const given = [await ticketFor(one, doc.id), await ticketFor(one, doc.id), await ticketFor(two, doc.id)] as const
+      await inProject((tx) => removeMember(tx, sctx, ownerActor, projectId, one.userId))
+      expect((await w.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/members/${two.userId}`)).status).toBe(204)
+      // long enough for the check of the open connections to be over: these come after it
+      await tick(400)
+      for (const r of [connect(one, given[0], doc.id), connect(one, given[1], doc.id, wsBase2), connect(two, given[2], doc.id)]) {
+        expect((await r.closed).code).toBe(CLOSE.accessLost)
+        expect(r.syncFrames).toBe(0)
+        expect(r.access).toEqual([])
+      }
+    })
+
+    test('another role: an editor who only views now writes nothing, and a viewer who edits now writes', async () => {
+      const doc = docs[12]!
+      const [less, more] = [await newPerson('less'), await newPerson('more', 'viewer')]
+      const [ofLess, ofMore] = [await ticketFor(less, doc.id), await ticketFor(more, doc.id)]
+      expect([ofLess.access, ofMore.access]).toEqual(['write', 'read'])
+      await inProject(async (tx) => {
+        await putMember(tx, sctx, ownerActor, projectId, less.userId, 'viewer')
+        await putMember(tx, sctx, ownerActor, projectId, more.userId, 'editor')
+      })
+      await tick(400)
+      const [a, b] = [connect(less, ofLess, doc.id), connect(more, ofMore, doc.id)]
+      await until(() => a.syncFrames > 0 && b.syncFrames > 0, 'synced')
+      expect(a.access).toEqual(['read-only:role'])
+      expect(b.access).toEqual(['write:granted'])
+      const before = await newestUpdateId(doc.id)
+      append(a.doc, doc.kind, 'Written by somebody who only views now.')
+      a.send(syncMsg(2, Y.encodeStateAsUpdate(a.doc)))
+      // refused, and told why once more
+      await until(() => a.access.length === 2, 'refused')
+      expect(a.access).toEqual(['read-only:role', 'read-only:role'])
+      expect(await newestUpdateId(doc.id)).toBe(before)
+      append(b.doc, doc.kind, 'Written by somebody who edits now.')
+      b.send(syncMsg(2, Y.encodeStateAsUpdate(b.doc)))
+      await until(async () => (await newestUpdateId(doc.id)) !== before, 'stored')
+      await until(() => md(a.doc, doc.kind).includes('Written by somebody who edits now.'), 'the reader reads along')
+      expect(await storedMarkdown(doc.id, doc.kind)).not.toContain('Written by somebody who only views now.')
+      a.ws.close()
+      b.ws.close()
+    })
+
+    test('signed out: a ticket opens nothing any more, also without the cookie that went with the session', async () => {
+      const doc = docs[12]!
+      const who = await newPerson('signed-out')
+      const given = [await ticketFor(who, doc.id), await ticketFor(who, doc.id)] as const
+      expect((await w.call(who, 'POST', '/api/v1/auth/sign-out')).status).toBe(200)
+      await tick(100)
+      for (const r of [connect(who, given[0], doc.id), raw(socketUrl(given[1], doc.id), { origin: ORIGIN })]) {
+        expect((await r.closed).code).toBe(CLOSE.ticket)
+        expect(r.syncFrames).toBe(0)
+      }
+    })
+
+    test('taken out at the very moment they come in, 20 rounds: nobody stays connected', async () => {
+      const doc = docs[12]!
+      const who = await newPerson('at-once')
+      for (let round = 0; round < 20; round++) {
+        await inProject((tx) => putMember(tx, sctx, ownerActor, projectId, who.userId, 'editor'))
+        await tick(200)
+        const t = await ticketFor(who, doc.id)
+        const r = connect(who, t, doc.id, round % 2 ? wsBase2 : wsBase)
+        await tick(round % 10)
+        const removed = inProject((tx) => removeMember(tx, sctx, ownerActor, projectId, who.userId))
+        expect({ round, code: (await r.closed).code }).toEqual({ round, code: CLOSE.accessLost })
+        await removed
+        // the limit on tickets counts per minute
+        w.clock.now += 5000
+      }
+    }, 60_000)
+  })
+
   test('both instances storing at once for 20 rounds: one order of ids, both rooms, the database and the Markdown copy agree', async () => {
     const doc = docs[13]!
     const a = provider(P.e1, doc.id, doc.kind)
@@ -1103,6 +1191,121 @@ describe('the project event stream (M3)', () => {
     await r.close()
   })
 
+  test('?readMs=: a new stream begins with what changed since the page began to read, and with nothing older', async () => {
+    const doc = docs[10]!
+    await serverLine(doc.id, 'A line that the page has read.')
+    const older = await newestActivity()
+    // the clock of the rows is the database's: this one was written a minute ago
+    await w.t.admin`update spec_activity set at = now() - interval '61 seconds' where project_id = ${projectId} and id <= ${older}::bigint and at > now() - interval '61 seconds'`
+    await serverLine(doc.id, 'A line from while the page was loading.')
+    const expected = (await activityAfter(older)).map((r) => r.id)
+    expect(expected.length).toBeGreaterThanOrEqual(1)
+
+    /** Of the documents: what has no row of its own is another test's. */
+    const heard = (...streams: EventStream[]) => streams.map((s) => s.events.filter((e) => e.type === 'document.changed').map((e) => e.id))
+    const said = await openEvents(P.viewer, { query: '?readMs=2000' })
+    const longest = await openEvents(P.viewer, { query: '?readMs=60000' })
+    const silent = await openEvents(P.editor)
+    const zero = await openEvents(P.editor, { query: '?readMs=0' })
+    await until(() => heard(said, longest).every((ids) => ids.length >= expected.length), 'what changed in between', 3000)
+    await until(() => silent.text.includes(': connected') && zero.text.includes(': connected'), 'the others connected')
+    await tick(200)
+    expect(heard(said, longest, silent, zero)).toEqual([expected, expected, [], []])
+
+    // from here on each of them hears the same, once
+    await serverLine(doc.id, 'A line for everybody.')
+    const all = (await activityAfter(older)).map((r) => r.id)
+    const next = all.slice(expected.length)
+    await until(() => heard(said)[0]!.length >= all.length && heard(silent)[0]!.length >= next.length, 'the next change', 3000)
+    await tick(100)
+    expect(heard(said, longest, silent, zero)).toEqual([all, all, next, next])
+
+    // with an event to go on from, that one counts
+    const resumed = await openEvents(P.commenter, { query: `?lastEventId=${all.at(-1)}&readMs=60000` })
+    await until(() => resumed.text.includes(': connected'), 'connected')
+    await tick(200)
+    expect(resumed.events).toEqual([])
+    for (const s of [said, longest, silent, zero, resumed]) await s.close()
+  })
+
+  test('?readMs=: a change that commits after the stream has opened is sent once, whenever it began', async () => {
+    const wrote = Promise.withResolvers<string>()
+    const gate = Promise.withResolvers<void>()
+    const done = w.t.db.withOrg(A, async (tx) => {
+      wrote.resolve((await recordSpecsEvent(tx, sctx, { projectId, ...ownerActor, actorUserId: ownerActor.userId, verb: 'specs.document.changed', objectType: 'spec_document', objectId: docs[0]!.id, data: { project_id: projectId, revision: 1, size_bytes: 1, previous_size_bytes: 1 } })).id)
+      await gate.promise
+    })
+    done.catch(wrote.reject)
+    const id = await wrote.promise
+    const s = await openEvents(P.viewer, { query: '?readMs=2000' })
+    await until(() => s.text.includes(': connected'), 'connected')
+    gate.resolve()
+    await done
+    await until(() => s.events.some((e) => e.id === id), 'the change that was still being written', 3000)
+    await tick(200)
+    expect(s.events.filter((e) => e.id === id)).toHaveLength(1)
+    await s.close()
+  })
+
+  test('?readMs=: what has no row is told to a stream that opens a moment later, and only to whom it belongs', async () => {
+    const own = (s: EventStream) => s.text.split('\n\n').filter((m) => m.startsWith('event: agents-at-work\n')).length
+    const files = (s: EventStream) => s.events.filter((e) => e.type === 'knowledge_file.changed').length
+    const told = (...streams: EventStream[]) => streams.map((s) => [own(s), files(s)])
+    // the instance listens, and what other tests told is long ago
+    const first = await openEvents(P.editor)
+    await until(() => first.text.includes(': connected'), 'connected')
+    await tick(2_200)
+    const before = await openEvents(P.editor, { query: '?readMs=2000' })
+    await tick(200)
+    expect(told(before)).toEqual([[0, 0]])
+
+    await w.t.admin`select pg_notify('agents_at_work', ${`${projectId}:${P.viewer.userId}`})`
+    await w.t.db.withOrg(A, (tx) => tellKnowledgeChanged(tx, projectId))
+    await until(() => files(before) === 1, 'the open stream')
+    const viewer = await openEvents(P.viewer, { query: '?readMs=2000' })
+    const commenter = await openEvents(P.commenter, { query: '?readMs=2000' })
+    const silent = await openEvents(P.commenter)
+    await until(() => files(viewer) === 1 && files(commenter) === 1, 'the hint of a moment ago', 1_500)
+    await until(() => silent.text.includes(': connected'), 'connected')
+    await tick(200)
+    expect(told(viewer, commenter, silent)).toEqual([[1, 1], [0, 1], [0, 0]])
+
+    await w.t.admin`select pg_notify('agents_at_work', ${projectId})`
+    await until(() => own(before) === 1, 'the open stream')
+    const later = await openEvents(P.commenter, { query: '?readMs=2000' })
+    await until(() => own(later) === 1, 'the agents of a moment ago', 1_500)
+    for (const s of [first, before, viewer, commenter, silent, later]) await s.close()
+  }, 15_000)
+
+  test('?readMs=: an instance that has only just begun to listen says what it cannot know', async () => {
+    const streams = new ProjectEventStreams({ db: w.t.db, logger: app.deps.logger })
+    const read = async (input: { readMs?: number }) => {
+      const stream = await w.t.db.withOrg(A, (tx) => streams.open(tx, { projectId, userId: P.viewer.userId, after: null, ...input }))
+      const reader = stream.getReader()
+      const s = { text: '' }
+      void (async () => {
+        for (let part = await reader.read(); !part.done; part = await reader.read()) s.text += new TextDecoder().decode(part.value)
+      })()
+      return s
+    }
+    try {
+      const silent = await read({})
+      const said = await read({ readMs: 60_000 })
+      await until(() => ['event: agents-at-work', 'knowledge_file.changed', 'feedback_item.changed'].every((one) => said.text.includes(one)), 'everything that may have come')
+      await tick(200)
+      expect(silent.text).toBe('retry: 3000\n: connected\n\n')
+    } finally {
+      await streams.close()
+    }
+  })
+
+  test('?readMs= is a whole number of at most a minute', async () => {
+    for (const readMs of ['-1', '1.5', '60001', 'x']) {
+      const r = await openEvents(P.viewer, { query: `?readMs=${readMs}` })
+      expect([readMs, r.status]).toEqual([readMs, 400])
+    }
+  })
+
   test('two changes at the same moment: the one with the lower id, which commits last, still reaches every stream, once', async () => {
     const change = (tx: OrgTx, documentId: string) =>
       recordSpecsEvent(tx, sctx, { projectId, ...ownerActor, actorUserId: ownerActor.userId, verb: 'specs.document.changed', objectType: 'spec_document', objectId: documentId, data: { project_id: projectId, revision: 1, size_bytes: 1, previous_size_bytes: 1 } })
@@ -1199,6 +1402,63 @@ describe('the project event stream (M3)', () => {
     await tick(100)
     expect(later.events.filter((e) => e.documentId === gone!.id || e.documentId === kept!.id)).toEqual([])
     await later.close()
+  })
+
+  test('with more than five pages open, a change says how many hear it: not to who made it, except of text that is typed, and not to one person about themselves', async () => {
+    const change = (verb: 'specs.document.changed' | 'specs.spec.updated', who: Person) => w.t.db.withOrg(A, (tx) => verb === 'specs.document.changed'
+      ? recordSpecsEvent(tx, sctx, { projectId, source: 'person', actorUserId: who.userId, verb, objectType: 'spec_document', objectId: docs[3]!.id, data: { project_id: projectId, revision: 1, size_bytes: 1, previous_size_bytes: 1 } })
+      : recordSpecsEvent(tx, sctx, { projectId, source: 'person', actorUserId: who.userId, verb, objectType: 'spec', objectId: archiveSpecId, data: { project_id: projectId, fields: ['title'] } }))
+    const pagesOf = async (s: EventStream, id: string) => {
+      await until(() => s.events.some((e) => e.id === id), `event ${id}`, 3000)
+      const e = s.events.find((x) => x.id === id)!
+      return 'pages' in e ? e.pages : 'nothing said'
+    }
+    const signals = (s: EventStream) => s.text.split('\n\n').filter((m) => m.startsWith('event: agents-at-work\n')).map((m) => m.split('data: ')[1])
+    const open = [await openEvents(P.viewer), await openEvents(P.editor), await openEvents(P.e1), await openEvents(P.e2), await openEvents(P.e3)]
+    const [viewer, editor] = open as [EventStream, EventStream]
+    await until(() => open.every((s) => s.text.includes(': connected')), 'connected')
+    // five of them: nobody waits for anybody
+    const few = await change('specs.spec.updated', P.editor)
+    for (const s of open) expect(await pagesOf(s, few.id)).toBe('nothing said')
+
+    open.push(await openEvents(P.commenter))
+    await until(() => open[5]!.text.includes(': connected'), 'connected')
+    const many = await change('specs.spec.updated', P.editor)
+    for (const s of open) expect(await pagesOf(s, many.id)).toBe(s === editor ? 'nothing said' : 6)
+    const typed = await change('specs.document.changed', P.editor)
+    for (const s of open) expect(await pagesOf(s, typed.id)).toBe(6)
+    // what has no row of its own
+    await w.t.db.withOrg(A, (tx) => tellKnowledgeChanged(tx, projectId))
+    await until(() => open.every((s) => s.events.some((e) => e.type === 'knowledge_file.changed')), 'the knowledge')
+    expect(open.map((s) => s.events.find((e) => e.type === 'knowledge_file.changed')!.pages)).toEqual(Array(6).fill(6))
+    // a file that the editor renamed has a row and is told without its id: to their own page as their own change
+    const hints = (s: EventStream) => s.events.filter((e) => e.type === 'knowledge_file.changed')
+    const file = crypto.randomUUID()
+    await w.t.db.withOrg(A, (tx) => writeProjectFeed(tx, A, { projectId, verb: 'specs.knowledge.file_renamed' }, { actor: { type: 'user', id: P.editor.userId }, target: { type: 'knowledge_file', id: file }, details: { project_id: projectId } }))
+    await until(() => open.every((s) => hints(s).length === 2), 'the renamed file')
+    expect(open.map((s) => hints(s)[1]!.pages ?? 'nothing said')).toEqual(open.map((s) => (s === editor ? 'nothing said' : 6)))
+    expect(open.some((s) => s.text.includes(file))).toBe(false)
+    // what agents do: for everybody, and in the viewer's own chat
+    const were = open.map((s) => signals(s).length)
+    await w.t.admin`select pg_notify('agents_at_work', ${projectId})`
+    await until(() => open.every((s, i) => signals(s).length > were[i]!), 'agents at work')
+    expect(open.map((s) => signals(s).at(-1))).toEqual(Array(6).fill('{"pages":6}'))
+    await w.t.admin`select pg_notify('agents_at_work', ${`${projectId}:${P.viewer.userId}`})`
+    await until(() => signals(viewer).length > were[0]! + 1, 'their own chat')
+    expect(signals(viewer).at(-1)).toBe('{}')
+    await tick(100)
+    expect(signals(editor).length).toBe(were[1]! + 1)
+    // one goes, and they are few again
+    await open[5]!.close()
+    const fewer = await change('specs.spec.updated', P.editor)
+    for (const s of open.slice(0, 5)) expect(await pagesOf(s, fewer.id)).toBe('nothing said')
+    for (const s of open) await s.close()
+  })
+
+  test('the streams of a crowd come back at different moments after a restart, those of a few after three seconds', () => {
+    expect([0, 1, 5].map((n) => retryMs(n, () => 1))).toEqual([3000, 3000, 3000])
+    expect([0, 0.5, 1].map((chance) => retryMs(50, () => chance))).toEqual([3000, 5000, 7000])
+    expect(retryMs(5000, () => 1)).toBe(8000)
   })
 
   test('the 6th stream of a person and project answers 429; signed out 401; another organisation 404; not in the project 404', async () => {

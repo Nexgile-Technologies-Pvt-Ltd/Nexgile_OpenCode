@@ -54,7 +54,7 @@ export function difference(number: number, of: DataRule | null, over: Partial<Da
     amount: number % 2 === 0 ? 1200.5 : null,
     rule: of?.id ?? null,
     area: of?.area ?? null,
-    today: { text: of?.text ?? null, code: (of?.code ?? []).map(({ test: _, ...l }) => l), changed: false },
+    today: { text: of?.text ?? null, code: (of?.code ?? []).map(({ test: _, ...l }) => l), changed: false, other: of?.codeToday.some((c) => c.right === null) ?? false },
     handbook: [{ file: 'Handbook 1998.docx', heading: ['Premiums'], page: 13, quote: '=30 days' }],
     leftOut: false,
     decision: null,

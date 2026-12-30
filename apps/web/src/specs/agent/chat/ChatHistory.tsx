@@ -24,6 +24,7 @@ import { formatDate, formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { useKeptRoom } from '../../components/kept-room'
+import { inLetters, textScale } from '../../components/text-scale'
 import type { AgentProblem } from '../model'
 import { chatGroups, chatMark, chatRows, type ChatGroup, type ChatMark } from './history'
 
@@ -82,6 +83,7 @@ const ACTION_WORDS: Record<ChatAction, string> = {
   download: 'specs.agent.chat.menu.download',
 }
 
+/** At letters of 16 pixels. */
 const MENU_WIDTH = 192
 
 export interface ChatMenuProps {
@@ -115,9 +117,10 @@ export function ChatMenu({ chat, canDownload, onAction, extraItems = [], place }
   const show = (focus: 'first' | 'last') => {
     const at = button.current?.getBoundingClientRect()
     if (!at) return
-    const height = items.length * 36 + 8
+    const letters = textScale()
+    const [height, width] = [(items.length * 36 + 8) * letters, MENU_WIDTH * letters]
     const up = at.bottom + height > window.innerHeight && at.top > height
-    const left = Math.max(8, Math.min(at.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8))
+    const left = Math.max(8, Math.min(at.right - width, window.innerWidth - width - 8))
     setOpen({ top: up ? at.top - 4 : at.bottom + 4, left, up, button: { top: at.top, left: at.left } })
     focusWhenOpen.current = focus
   }
@@ -211,7 +214,7 @@ export function ChatMenu({ chat, canDownload, onAction, extraItems = [], place }
           role="menu"
           aria-label={t('specs.agent.chat.menu.label', { title })}
           onKeyDown={onMenuKey}
-          style={{ position: 'fixed', top: open.top, left: open.left, width: MENU_WIDTH, transform: open.up ? 'translateY(-100%)' : undefined }}
+          style={{ position: 'fixed', top: open.top, left: open.left, width: inLetters(MENU_WIDTH), transform: open.up ? 'translateY(-100%)' : undefined }}
           className="z-dropdown flex flex-col rounded-md border border-border bg-background p-1 text-label-sm shadow-elev-2"
           data-chat-menu={chat.id}
         >

@@ -10,7 +10,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { useTranslation } from 'react-i18next'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { ChevronRight, type LucideIcon } from 'lucide-react'
-import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
 import { RowMenu, useRowMenu, type RowAction } from '../components/ListRow'
 import { useListInPage } from '../components/long-list'
@@ -227,7 +226,7 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
     end: endDrag,
   }
 
-  const ends = useMemo(() => endsApart(rows.map(({ node }) => node.title)), [rows])
+  const ends = useMemo(() => endsApart(rows.map(({ node }) => node.inShort?.title ?? node.title)), [rows])
   const draw = (row: R, index: number, place?: { ref(element: HTMLLIElement | null): void; start: number }) => (
     <Row
       key={row.key}
@@ -238,7 +237,7 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
       isCurrent={row.key === currentKey}
       isPlace={row.key === placeKey}
       look={lookOf(row)}
-      end={ends.get(row.node.title)}
+      end={row.node.inShort?.end || ends.get(row.node.inShort?.title ?? row.node.title)}
       drop={drop?.key === row.key ? drop.zone : null}
       actions={actionsOf(row)}
       isMovable={isMovable(row)}
@@ -288,13 +287,14 @@ function Row<R extends TreeLine>({ row, index, place, isTabStop, isCurrent, isPl
   const hasActions = actions.length > 0
   const { menu, beside, onContextMenu } = useRowMenu(!hasActions)
   const { icon: Icon, title = node.title, number, words, mark } = look
+  const shown = node.inShort ? node.inShort.title + node.inShort.end : title
   const name = (
     <>
       {number !== undefined && <><span className="tree-number">{number}</span>{' '}</>}
-      {end !== undefined && title.endsWith(end) ? (
-        <span dir="auto" className="tree-name-parts"><span>{title.slice(0, -end.length)}</span><span>{end}</span></span>
+      {end !== undefined && shown.endsWith(end) ? (
+        <span dir="auto" className="tree-name-parts"><span>{shown.slice(0, -end.length)}</span><span>{end}</span></span>
       ) : (
-        <span dir="auto">{title}</span>
+        <span dir="auto">{shown}</span>
       )}
     </>
   )

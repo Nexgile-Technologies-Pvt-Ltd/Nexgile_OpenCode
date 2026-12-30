@@ -25,7 +25,7 @@ const ORG: HomeViewProps['org'] = { orgId: IDS.acme, slug: 'acme', name: 'Acme',
 function render(props: Partial<HomeViewProps> = {}): string {
   return renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
-      <HomeView person={{ id: IDS.user, displayName: 'Olivia Owner' }} org={ORG} products={{ specs: true, studio: true }} home={home()} setup={null} now={NOW} {...props} />
+      <HomeView person={{ id: IDS.user, displayName: 'Olivia Owner' }} org={ORG} products={{ specs: true, studio: true, ai: true }} home={home()} setup={null} now={NOW} {...props} />
     </I18nextProvider>,
   )
 }
@@ -118,8 +118,17 @@ describe('the page', () => {
     expect(render()).toContain(en['web.home.picture.specs.question'])
     expect(render({ home: home({ recent: RECENT }) })).not.toContain(en['web.home.picture.specs.question'])
   })
+  test('an organisation that uses no AI: no Cowork, nothing of a model or of what agents may spend, and the box begins a spec', () => {
+    const html = render({ products: { specs: true, studio: false, ai: false } })
+    expect(html).not.toContain('/agents')
+    expect(html).toContain('/o/acme/specs/start')
+    const facts = html.slice(html.indexOf('data-home-facts'))
+    expect(facts).toContain('repositor')
+    for (const key of ['web.home.facts.noModel', 'web.home.facts.model', 'web.home.facts.noPrice'] as const) expect(facts).not.toContain(en[key])
+    expect(facts).not.toContain('$')
+  })
   test('the products that are off are not offered', () => {
-    const html = render({ products: { specs: false, studio: false } })
+    const html = render({ products: { specs: false, studio: false, ai: true } })
     expect(html).toContain('/o/acme/agents/open')
     expect(html).not.toContain('/specs/start')
     expect(html).not.toContain('/studio/start')
@@ -195,7 +204,7 @@ describe('the first week of somebody who was invited', () => {
 })
 
 describe('the setup list', () => {
-  const steps = (part: Parameters<typeof setup>[0] = {}, who: Partial<Parameters<typeof setupSteps>[1]> = {}) => setupSteps(setup(part), { personal: false, role: 'owner', ...who })
+  const steps = (part: Parameters<typeof setup>[0] = {}, who: Partial<Parameters<typeof setupSteps>[1]> = {}) => setupSteps(setup(part), { personal: false, role: 'owner', usesAi: true, ...who })
   test('five steps for the owner of a company, in one order', () => {
     expect(steps().map(step => [step.id, step.done])).toEqual([['ai', false], ['people', false], ['signIn', false], ['git', false], ['limits', false]])
     expect(steps({ aiModel: 'starter', people: { members: 1, invited: 2 }, signIn: 'on', git: { connections: 1, repositories: 0 }, limits: { policySaved: true, taskLimitUsd: 5, dayLimitUsd: 200, withoutPrice: false } }).every(step => step.done)).toBe(true)
@@ -206,10 +215,18 @@ describe('the setup list', () => {
     expect(ids({ signIn: 'not_in_plan' })).toEqual(['ai', 'people', 'git', 'limits'])
     expect(ids({}, { personal: true })).toEqual(['ai', 'git', 'limits'])
   })
+  test('an organisation that uses no AI has decided that: nothing is left to connect, and there are no limits of agents to look at', () => {
+    const none = (part: Parameters<typeof steps>[0] = {}) => steps(part, { usesAi: false })
+    expect(none().map(step => [step.id, step.done])).toEqual([['ai', true], ['people', false], ['signIn', false], ['git', false]])
+    // a connection that it kept changes nothing about it
+    for (const aiModel of ['none', 'own'] as const) expect([say(none({ aiModel })[0]!.state), i18n.t(none({ aiModel })[0]!.action), none({ aiModel })[0]!.part]).toEqual(['This organisation uses no AI.', 'Change', undefined])
+  })
   test('what each says', () => {
     const said = (part: Parameters<typeof setup>[0], step: string) => { const one = steps(part).find(({ id: name }) => name === step)!; return [say(one.state), i18n.t(one.action)] }
     expect(said({}, 'ai')).toEqual(['No agent can answer without one.', 'Connect'])
     expect(said({ aiModel: 'starter' }, 'ai')).toEqual(['The starter model is on, with a daily limit.', 'Use your own'])
+    // whether it answers is not known here: a key can be saved that could not be tried (QAL-1)
+    expect(said({ aiModel: 'own' }, 'ai')).toEqual(['Your own connection is in use.', 'Change'])
     // the button that says Connect leads to the form, not to a page of settings that has it somewhere
     expect((['none', 'starter', 'own'] as const).map((aiModel) => steps({ aiModel })[0]!.part)).toEqual(['#connect', '#connect', undefined])
     expect(said({ people: { members: 4, invited: 1 } }, 'people')).toEqual(['One invitation is on its way.', 'Invite'])
@@ -219,12 +236,16 @@ describe('the setup list', () => {
     expect(said({}, 'limits')).toEqual(['Safe defaults are on: up to $5.00 a task and $200.00 a day.', 'Review'])
     // a limit in dollars stops nothing while the model has no price, and the step does not say that it does
     const noPrice = { taskLimitUsd: 5, dayLimitUsd: 200, withoutPrice: true }
-    for (const policySaved of [false, true]) expect(said({ limits: { policySaved, ...noPrice } }, 'limits')[0]).toBe('Nobody entered a price for the AI model yet, so no limit in dollars stops a task. You enter the price at the model.')
+    for (const policySaved of [false, true]) {
+      expect(said({ limits: { policySaved, ...noPrice } }, 'limits')).toEqual(['No price for the AI model yet, so no limit in dollars.', 'Enter the price'])
+      // and has no tick beside such words (QAL-1)
+      expect(steps({ limits: { policySaved, ...noPrice } }).at(-1)!.done).toBe(false)
+    }
   })
   test('a step that a colleague has says who and until when; it can be handed over only where there are colleagues', () => {
     const handover = { id: id(70), step: 'git' as const, email: 'it@acme.test', createdAt: ago(5), expiresAt: '2026-12-30T10:00:00.000Z', acceptedAt: null, finishedAt: null, note: null }
     const at = Date.parse('2026-12-28T10:00:00.000Z')
-    const git = (handovers: OrgSetup['handovers'], part = {}, now = at) => setupSteps({ ...setup(), handovers, ...part }, { personal: false, role: 'owner' }, now).find(step => step.id === 'git')!
+    const git = (handovers: OrgSetup['handovers'], part = {}, now = at) => setupSteps({ ...setup(), handovers, ...part }, { personal: false, role: 'owner', usesAi: true }, now).find(step => step.id === 'git')!
     const line = (...handovers: OrgSetup['handovers']) => say(git(handovers).handed!)
     const opened = { ...handover, acceptedAt: ago(5) }
     expect(line(handover)).toBe('it@acme.test has the link until Dec 30, 2026.')

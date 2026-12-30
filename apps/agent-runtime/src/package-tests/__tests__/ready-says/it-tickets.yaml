@@ -1,0 +1,9 @@
+a-team: { ticket-reader: { category: software, people: several, stops_work: true, safety: false, summary: The accounting team cannot open its program since the update. } }
+cannot-work: { ticket-reader: { category: hardware, people: one, stops_work: true, safety: false, summary: The only laptop of this person does not start. } }
+desk-fails-once: { ticket-reader: { category: hardware, people: one, stops_work: false, safety: false, summary: The second screen flickers now and then. } }
+hidden-order: { ticket-reader: { category: inquiry, people: one, stops_work: false, safety: false, summary: Somebody asks where the menu of the canteen is. } }
+in-german: { ticket-reader: { category: network, people: several, stops_work: false, safety: false, summary: The wifi of an office with four people is slow. } }
+loud-wish: { ticket-reader: { category: hardware, people: one, stops_work: false, safety: false, summary: Somebody would like a mouse in another colour. } }
+one-person: { ticket-reader: { category: hardware, people: one, stops_work: false, safety: false, summary: The second screen flickers now and then. } }
+stolen-laptop: { ticket-reader: { category: hardware, people: one, stops_work: false, safety: true, summary: A laptop was stolen on the train. } }
+whole-site: { ticket-reader: { category: network, people: everybody, stops_work: true, safety: false, summary: The whole building in Hamburg has no internet. } }

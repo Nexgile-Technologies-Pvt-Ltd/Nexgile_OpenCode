@@ -210,7 +210,10 @@ title, status, assignee and more as a table, a board or a roadmap, with filters,
 
 **New item** beside the views writes one down by hand: work that is in no task list, and that no test, feedback or ticket
 brought. Editors, Admins and Owners of the project see it. A title is enough. **Feature** says where it belongs: with none it
-goes into the project's backlog; an item of a feature that has a `tasks.md` gets its line there, as [below the others](#items-and-tasksmd).
+goes into the project's backlog; an item of a spec that has a `tasks.md` gets its line there, as [below the others](#items-and-tasksmd).
+Below the specs, the same choice has the [features](features.md) that the product has today. An item about one of them goes into the backlog with the
+feature in its [Context](#context), and **Rule** then says which of the feature's rules it is about: the item shows the words of that rule, and the
+rule's [connections](connections.md) show the item. (By the API: `contextDocumentId` beside `requirementIds` when an item is made.)
 Type, priority, assignee and what it is for are optional: the type is Bug for the feature of a bug fix and Feature
 otherwise, and without a purpose the item starts from the project's work item [template](templates.md). **Create item** opens its page.
 
@@ -220,6 +223,11 @@ Commenters, Editors, Admins and Owners comment; Editors, Admins and Owners chang
 that has no links (below). If someone else changed the item since you opened it, your change is not saved and the page offers
 **Reload and apply my change again**. A text of the description stays in its form until it is stored, and what somebody else wrote
 in it meanwhile stands above it.
+
+A requirement of an item is shown with its words. They come from the item's spec: a criterion (`1.2`) or a whole requirement (`1`, its title). An ID that says
+itself what it belongs to (`REQ-PRL-004`, `AC-CHK-001.2`) is looked up in the features and specs of the project too, so an item without a spec can
+name a rule of a feature. When two documents have the ID with different words, the feature in the item's Context decides; without one, no words are
+shown: "Not in the requirements".
 
 **An item beside its list.** A press on an item in the table, on the board, on the
 roadmap, in My work or on the Epics page opens it in a [sheet](screen-pieces.md#the-side-sheet) beside them, with everything that its page
@@ -272,7 +280,7 @@ flowchart LR
 
 **Done while it still waits for something.** Setting an item to Done by hand, while an item it waits for is not Done or
 Canceled or a request to another project is open, asks first and says what is open: **Mark as Done anyway** saves it,
-**Cancel** leaves the status as it was. The table, My work, the board and a bulk edit ask the same. The question also names the lines of Done when that nothing checked and nobody ticked, and those with a failed test or that did not hold when Cowork tried them
+**Cancel** leaves the status as it was. The table, My work, the board and a bulk edit ask the same. After a bulk edit, **Undo** beside "12 items changed" gives each item back what it had (`before` of the answer); an item that somebody changed meanwhile stays as it is and is named. The question also names the lines of Done when that nothing checked and nobody ticked, and those with a failed test or that did not hold when Cowork tried them
 ([tests.md](tests.md#tests-in-a-work-item)). A merged pull request,
 a ticket in Jira, a ticked box in `tasks.md` and an accepted proposal of an agent set Done without asking.
 
@@ -294,6 +302,59 @@ press **Create work items**, added by you: the proposal shows each item's ticket
 anything is made. Work items that Nexgile makes [of new tickets](jira.md#new-tickets), and tickets that you make of an item, are
 linked in the same way. For copied tickets this link is how Nexgile knows that a ticket has its work item: **Unlink** it, or cancel
 the item, and the next import proposes the ticket again.
+
+## When a requirement changes
+
+An item is built for the words that its requirement has on the day somebody begins. When the requirement says something else later, "14 days" for
+"30 days", the item says so (QAL-1), so that nobody goes on building the old words and nobody takes "Done" for the new ones.
+
+**On the item**, above the lines of Done when, stands which requirement changed, since when, what it said before and what it says now. **It still fits**
+takes that away for everybody, and the history keeps who said it for which requirements. Whoever may only read the item sees the words without the button.
+
+- **What counts as before.** While nobody works on the item, what the requirement said when the item got it. From In progress or In review on, what it said
+  then. Taking up a done or canceled item again begins anew; back to Backlog or Ready gives the item back.
+- **What counts as changed.** The words of a criterion, whatever changed in them; not its spaces, capitals or a change next to it. A new criterion before the others
+  gives them other numbers: that is not a change of their words, and the item names only what is new. Where an item names `1.2` and what 1.2 said
+  is 1.3 now, the item says that too. An item with a whole requirement (`1`) also names a criterion that came to it or is gone.
+- **It goes by itself** when the old words are back. A canceled item says nothing.
+- An item without a spec, which names a [rule of a feature](features.md), is not followed: the rule's own [connections](connections.md) say what became of it.
+  Items that were begun before this was there (December 2026) say nothing until they are begun again.
+
+**Where it shows besides.**
+
+- **In the lists**: "Requirement changed" on the item in the table, on the board, on the roadmap and in My work, once somebody has begun it. The filter
+  **Requirements › Changed after the work began** has all of them (`?reworded=true`; in the API `reworded`, and `rewordedCriteria` of an item).
+- **Beside the requirements**: the [alert](checks.md#alerts-beside-a-page) "2 work items were begun with other words", also for done items.
+- **In [Reopen and Approve](approvals.md)** of the requirements: who works on them, before the text is opened again, and who began with other words, before the new one counts.
+- **To whoever builds it**: a [notification](#notifications) when the new text is approved, and a line in [Waits for you](getting-started.md#waits-for-you).
+  Nothing is said while the requirements are open again and somebody still writes; where nobody ever approved them, once they were left alone for ten minutes.
+- **To the coding agent**: the brief of the item names what changed, before and now, and that the words of now count.
+
+The item's page answers `reworded` (`isBegun`, `lines` with `criterion`, `then`, `now`, `since`, `movedTo`, and `key`). **It still fits** is
+`POST /api/v1/orgs/:orgId/work-items/:key/still-fits` with that `key`: 409 `conflict` (`reason: "changed_again"`) when the requirement says something else again by
+then, so that nobody agrees to words that they did not read. It is for people who may change items, in the browser: not for a token or an agent.
+
+## Take back what a program changed
+
+A coding agent, an automation or a script with an API token changes work items without anybody's press. When it changed forty of them and the
+team wants yesterday back, one press does it: on the project's page **What happened**, the newest line of the program's work has **Take back**
+for everybody who may edit work items (**Who did it** narrows the page to a coding agent or a script).
+
+- **One piece of work** is what the same program changed for the same person until it paused for more than half an hour, a day before and after
+  the line at most. It can be taken back for 30 days, up to 200 work items with each press.
+- **The dialog says beforehand** what goes back and what stays, for each work item. What the program does while somebody reads stays.
+- **What it changed is as before**: title, status with its reason and who works on it, priority, type, assignee, parent, phase, dates, labels,
+  requirements, model, Purpose, Acceptance, Out of scope and what the item waits for.
+- **What it made goes** when nobody uses it: deleted by the person it worked for or by an Admin, canceled by anybody else, and canceled when it
+  belongs to a spec, which takes its line out of `tasks.md`. An item that somebody commented on, changed, links or waits for stays, with its
+  parent and what it waits for.
+- **What somebody changed since stays**, with the reason beside it, and the rest of the item goes back all the same. So does what `tasks.md` or
+  a ticket sets, and what was there before and is not any more: a phase that was deleted, a person who left, a text from before 29 December 2026.
+- Comments and links that the program added stay. Everything goes back as a change of the person who presses: the history of each item has it,
+  whoever has several of the items is told once, and the project's history and the audit log say it with the counts
+  (`specs.work_items.taken_back`).
+
+What an agent changed through a card of its chat is taken back at the card ([Ask the agent](ask-the-agent.md#take-back)).
 
 ## Context
 
@@ -444,9 +505,15 @@ task's page, because that story would otherwise never start.
   off you. The notice says who has it now.
 - **Blocked**, to the assignee and the person who made the item, when an agent or another person sets Blocked, with the
   reason. You are not told about your own change, but you are told when an agent working for you sets Blocked.
+- **Change taken back**, to the assignee and the person who made the item, when a merged pull request took its change out of the
+  code again ("Revert …"). The notice names the pull request, and says whether the item is open again or still says Done
+  ([pull-requests.md](pull-requests.md#when-a-change-is-taken-back)).
+
+- **A requirement of your work changed**, when somebody else approves requirements that say something else than when the work on your item
+  [began](#when-a-requirement-changes). Once for the same words, and one for all your items of the spec.
 
 Changes that come from `tasks.md`, and unassignments made when a person leaves the project, notify nobody. Several
-changes within 5 minutes give one notification. Several items changed at once, with the bar below the table, give each
+changes within 5 minutes give one notification. Several items changed at once, with the bar at the foot of the window, give each
 person one: "SHOP-4 · Keep the basket and 13 more". It opens the list.
 
 An email about an item given to you waits ten minutes, so that those of somebody who goes through a list come as one.

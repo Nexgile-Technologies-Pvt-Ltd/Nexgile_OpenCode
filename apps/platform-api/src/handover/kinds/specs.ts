@@ -1,11 +1,14 @@
 /** A project and its specs: who owns the project, who wrote most of a spec or feature, who approves, whose view it is. */
 import type { OrgTx } from '@nexgile/db'
 import type { ApprovalPolicy, HandoverRefusal, SpecPhase } from '@nexgile/platform-client'
+import { shortSteps } from '@nexgile/spec-model/approval-steps'
 import { ApiError } from '../../http/errors.ts'
 import { hasAccount } from '../../modules/identity/has-account.ts'
 import { eventActor, recordSpecsEvent } from '../../specs/activity.ts'
 import { policyOf } from '../../specs/approval-policy.ts'
-import { mayApprove, updatePolicyOf } from '../../specs/approvals.ts'
+import { mayApprove, projectPeople, updatePolicyOf } from '../../specs/approvals.ts'
+import { roleMayApprove } from '../../specs/approver-rules.ts'
+import { givenBy, verdictsOf, type DecisionRule } from '../../specs/change-requests/store.ts'
 import { notifyRightsChanged } from '../../specs/collab/rights.ts'
 import { uuidArray } from '../../specs/work-items/rules.ts'
 import { canLookAfter, columnKind, NONE, textArray, totalOf, unowned, type Fragment, type OwnedKind, type Thing } from '../kind.ts'
@@ -186,6 +189,59 @@ export async function tried(change: () => Promise<unknown>): Promise<boolean> {
   }
 }
 
+// ── change requests that wait for them ───────────────────────────────────────
+
+/** Who decided in the request, or is asked in a step of it that is not complete, is in the rule that it was sent with; the template names people for the next one. */
+const changeRequest: OwnedKind = (() => {
+  /** Of `r`, it waits for `who`: named in a step, and they have not decided yet. */
+  const waitsFor = (tx: OrgTx, who: Fragment) => tx.fragment`r.state = 'in_review' and p.archived_at is null and strpos(r.policy::text, ${who}) > 0
+    and not exists (select 1 from change_request_decisions d where d.org_id = r.org_id and d.request_id = r.id and coalesce(d.for_user_id, d.user_id)::text = ${who})`
+  const from = (tx: OrgTx) => tx.fragment`change_requests r join spec_projects p on p.org_id = r.org_id and p.id = r.project_id`
+  const columns = (tx: OrgTx) => tx.fragment`r.id::text as id, r.project_id::text as "projectId", r.title, 'CR-' || r.number as ref`
+  return {
+    kind: 'change_request',
+    covers: [],
+    // as in an approval step: whoever only reads or comments decides nothing
+    needs: 'editor',
+    nobody: false,
+    async owned(tx, { userId, scope, limit }) {
+      return totalOf(
+        await tx.named('handover.owned')<Thing & { total: number }>`
+          select ${columns(tx)}, jsonb_build_object('personId', ${userId}::text) as detail, count(*) over ()::int as total from ${from(tx)}
+          where r.org_id = ${tx.orgId} ${inScope(tx, tx.fragment`r.project_id`, scope.projectId)} and ${waitsFor(tx, tx.fragment`${userId}::text`)}
+          order by r.number, r.id limit ${limit}`,
+      )
+    },
+    async left(tx, rows) {
+      const known = rows.filter((r) => typeof r.detail?.personId === 'string')
+      return tx.named('handover.left')<Thing>`
+        select ${columns(tx)}, jsonb_build_object('personId', n.who) as detail
+        from unnest(${uuidArray(known.map((r) => r.objectId))}::uuid[], ${textArray(known.map((r) => String(r.detail!.personId)))}::text[]) as n (id, who)
+        join ${from(tx)} on r.org_id = ${tx.orgId} and r.id = n.id
+        where ${waitsFor(tx, tx.fragment`n.who`)} and not ${canLookAfter(tx, tx.fragment`n.who::uuid`, { project: tx.fragment`r.project_id`, need: 'editor' })}
+        order by r.number, r.id`
+    },
+    // the request goes on where it is: what was decided stays, and nobody has to send it again
+    async give(tx, _env, g) {
+      const stayed = new Map<string, HandoverRefusal>()
+      for (const t of g.things) {
+        const who = String(t.detail!.personId)
+        const [row] = await tx.named('handover.rule')<{ projectId: string; rule: DecisionRule }>`select project_id::text as "projectId", policy as rule from change_requests where org_id = ${tx.orgId} and id = ${t.id} and state = 'in_review' for no key update`
+        if (!row) continue
+        const steps = row.rule.steps.map((s) => (s.approvers.includes(who) ? { ...s, approvers: [...new Set(s.approvers.map((id) => (id === who ? g.to! : id)))] } : s))
+        // It has to be possible to decide it still, also once the others who left are replaced: not with somebody who is in the step already
+        // and whose word it needs beside this one, nor with somebody who is needed in another step, or gave their word there
+        const people = await projectPeople(tx, row.projectId)
+        const given = givenBy((await verdictsOf(tx, [t.id])).get(t.id) ?? [])
+        const inStep = (s: DecisionRule['steps'][number]) => [...s.approvers, ...people.filter((p) => roleMayApprove(s, p.userId, p.role)).map((p) => p.userId)]
+        if (shortSteps(steps, inStep, { allowSamePerson: row.rule.allowSamePerson, given }).length > 0) stayed.set(t.id, 'refused')
+        else await tx.named('handover.rule_give')`update change_requests set policy = ${JSON.stringify({ ...row.rule, steps })}::text::jsonb where org_id = ${tx.orgId} and id = ${t.id}`
+      }
+      return stayed
+    },
+  }
+})()
+
 // ── review requests ─────────────────────────────────────────────────────────
 
 const reviewRequest: OwnedKind = (() => {
@@ -321,4 +377,4 @@ const savedView = columnKind({
   title: (tx) => tx.fragment`x.name`,
 })
 
-export const SPEC_KINDS: readonly OwnedKind[] = [project, authored('spec'), authored('feature'), authored('design'), approvalStep, reviewRequest, securityContact, requestContact, savedView]
+export const SPEC_KINDS: readonly OwnedKind[] = [project, authored('spec'), authored('feature'), authored('design'), approvalStep, changeRequest, reviewRequest, securityContact, requestContact, savedView]

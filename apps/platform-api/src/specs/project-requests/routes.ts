@@ -91,7 +91,9 @@ export function projectRequestHandlers(deps: AppDeps): Handlers<typeof SPECS_PRO
           where p.org_id = ${tx.orgId} and p.id <> ${params.projectId} and p.archived_at is null and p.kind not in ('org_knowledge', 'private') and ${takesRequests(tx)}
             and position(lower(${query.q ?? ''}) in lower(p.name)) > 0
           order by lower(p.name), p.id limit ${max + 1}`
-        return { items: rows.slice(0, max), more: rows.length > max }
+        const items = rows.slice(0, max)
+        const keys = await visibleProjectKeys(tx, actorOf(ctx).userId, items.map((p) => p.id))
+        return { items: items.map((p) => ({ ...p, ...(keys.has(p.id) ? { key: keys.get(p.id)! } : {}) })), more: rows.length > max }
       },
     },
 

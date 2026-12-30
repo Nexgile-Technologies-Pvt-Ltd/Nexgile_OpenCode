@@ -3,11 +3,13 @@
  * link `@` writes for a chosen document, heading or item. A mention is an ordinary Markdown link
  * (`@nexgile/spec-editor/mentions`); a chip is drawn beside the link's text, so the document's Markdown never changes.
  */
-import type { DocumentMention, MentionTarget, MentionTargetKind } from '@nexgile/platform-client'
+import type { TFunction } from 'i18next'
+import type { Backlink, DocumentMention, MentionTarget, MentionTargetKind } from '@nexgile/platform-client'
 import { agentChatHeadingSlug } from '@nexgile/shared/specs/agent-chat-prompt'
 import { plainHeading } from '@nexgile/spec-model/plain-heading'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { itemMentionHref, mentionLinkText, parseItemMention, type ItemMentionKind } from '@nexgile/spec-editor/mentions'
+import { namesApart, tellTwins } from '../by-name'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import { designComponentPath, feedbackItemPath, knowledgePath, ownDocPath, specPartPath, specPath, themePath, workItemPath } from '../paths'
 import { BLOCK_KIND_KEYS, relativeLink } from './links-model'
@@ -20,6 +22,28 @@ export const TARGET_KIND_KEYS: Record<MentionTargetKind, string> = {
   feedback: 'specs.mentions.kind.feedback',
   theme: 'specs.mentions.kind.theme',
   component: 'specs.mentions.kind.component',
+}
+
+/** What `@` offers, as its row says it: a document of a spec with the spec's title. */
+export const targetName = (target: Pick<MentionTarget, 'kind' | 'title' | 'specTitle'>): string => (target.kind === 'document' && target.specTitle ? `${target.specTitle}: ${target.title}` : target.title)
+
+/**
+ * What tells a document or a knowledge file from another one of its name in the same list: the short name (of the spec, or of the
+ * document), or the file where that is the same too, and that a file is the organisation's (`ofOrganisation`: its words). Whatever has a
+ * key goes by that.
+ */
+export function tellTargetsApart(targets: readonly MentionTarget[], ofOrganisation: string): ReadonlyMap<MentionTarget, string> {
+  const of = (kind: MentionTargetKind) => targets.filter((target) => target.kind === kind)
+  return new Map([
+    ...tellTwins(of('document'), targetName, [(d) => d.specSlug ?? d.documentName ?? '', (d) => d.path ?? ''], (d) => d.documentId),
+    ...[...tellTwins(of('knowledge'), targetName, [(file) => (file.ofOrganisation ? ofOrganisation : '')], (file) => file.itemId ?? file.ref)].filter(([, tell]) => tell !== ''),
+  ])
+}
+
+/** The documents that point at something, as their list names them: "Requirements (Checkout)", and two of one name told apart. */
+export function backlinkNames(links: readonly Backlink[], t: TFunction): ReadonlyMap<string, string> {
+  const nameOf = (link: Backlink) => (link.specTitle ? t('specs.designDocs.backlinks.inSpec', { title: link.title, spec: link.specTitle }) : link.title)
+  return namesApart(links.map((link) => ({ ...link, id: link.documentId })), nameOf, (link) => link.specSlug ?? link.name ?? '')
 }
 
 /** The i18n key of an item's status, or null for a status this version does not know (shown as written). */

@@ -219,8 +219,8 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### L6. Somebody is asked until they say yes
 
 - **Who:** A1, A2
-- **Holds it back:** The same request gets the no of before. Emails of ten minutes are one.
-- **Tested by:** [approvals](../../packages/agent-runtime/src/people/__tests__/approvals.integration.ts) "for the same thing from another step gets the no of before, but never a used yes"; [clockwork](../../packages/agent-runtime/src/people/__tests__/clockwork.integration.ts) "the first goes at once, the next ones within ten minutes are one"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L6 after a no the agent asks for the same again and again: nobody is asked twice"
+- **Holds it back:** The same request gets the no of before, and after five times the step of the agent does not start it any more. Emails of ten minutes are one.
+- **Tested by:** [approvals](../../packages/agent-runtime/src/people/__tests__/approvals.integration.ts) "for the same thing from another step gets the no of before, but never a used yes"; [clockwork](../../packages/agent-runtime/src/people/__tests__/clockwork.integration.ts) "the first goes at once, the next ones within ten minutes are one"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L6 after a no the agent asks for the same again and again: nobody is asked twice, and soon the gateway is not either"
 - **Left:** A request with one cent more is another request, and so is the same one in another case. Who can start 500 cases can fill an inbox, and tired people say yes.
 - **Owner:** GTW-4
 
@@ -327,7 +327,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### P2. A package with a signature that nobody here trusts
 
 - **Who:** A5, A9
-- **Holds it back:** The settings of the Runtime name the keys. A key that is revoked, over or not there is refused, its releases take no new runs, and their open runs do nothing more until an operator decides. Studio cannot add a key.
+- **Holds it back:** The settings of the Runtime name the keys. A key that is revoked, over or not there is refused, its releases take no new runs, and their open runs do nothing more until an operator decides. Studio cannot add a key. Where the settings allow it, two administrators can, on a page ([P11](#p11-one-person-alone-lets-the-releases-of-somebody-else-in-on-the-page-studio)).
 - **Tested by:** [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "nobody trusted, another one trusted"; [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "a revoked one, also when the same key is there a second time as active"; [releases](../../packages/agent-runtime/src/releases/__tests__/releases.integration.ts) "a revoked key takes its releases back: nothing new starts, open runs stop and still open their package, and the operators are asked"; [attack](../../packages/agent-runtime/security/packages.integration.ts) "P2 a signature of a stranger, a signature that belongs to other files, and a key that was taken back: nothing is installed"
 - **Left:** Who has a key that is trusted can sign anything. Keep it in a key service, and revoke it in the settings when it is lost. The program reads its settings at the start.
 - **Owner:** PKG-5, RTM-6
@@ -394,6 +394,14 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Holds it back:** The [rules of the whole organization](../agents/content-rules.md) need a second person and a signature with a key that the settings of the Runtime trust. A changed file, an older number and the file of another organization are refused, so nobody goes back to a looser version. Studio only says that there is a new version, and the Runtime takes none until an administrator of all its areas, or the settings file, has said so. They join with those of an area so that the stricter one wins, and the settings file, the pages and the packages are all below them. Each row in the database has a seal with a key of the settings.
 - **Tested by:** [file](../../packages/agent-spec/src/content-rules/__tests__/version-file.test.ts) "without a key that is trusted here it says nothing: unknown, revoked, too old, too new, and changed after it was signed"; [rules](../../packages/agent-runtime/src/organization-rules/__tests__/live.integration.ts) "nobody brings a rule in or takes one away through the database: a row that this Runtime has not sealed counts for nothing"; [join](../../packages/agent-runtime/src/organization-rules/__tests__/held.test.ts) "at random, 1,500 times: what holds is as strict as the organisation, as strict as the area, and no stricter than the two"
 - **Left:** Whoever may delete rows in the database as its owner can take the newest version away: then an older one holds until the next one comes, and the page shows its number. Two people in Studio who agree can write looser rules, and the areas then hold only what they ask for themselves.
+- **Owner:** SHP-3, STU-12
+
+#### P11. One person alone lets the releases of somebody else in, on the page "Studio"
+
+- **Who:** A5, A6, A9
+- **Holds it back:** The [page](../agents/connect-studio.md#the-page-studio) is there only when the settings say so. A key that somebody asks for there counts when a second administrator of all areas agrees, within 7 days, and never for an access key or a program. A request says whether Studio has named the key, so nobody has to believe its name and its reason. Two keys with names that look the same are refused. One administrator alone takes a key back. The settings file stands above the page. Each step has a seal with a key of the settings. When one is missing in the database, or was changed there, no key that was trusted before it counts until two people trust it again. A connection with another organisation brings no key with it.
+- **Tested by:** [trust](../../packages/agent-runtime/src/studio-trust/__tests__/live.integration.ts) "whoever asked cannot agree, also not through another copy, and can take the request back"; [trust](../../packages/agent-runtime/src/studio-trust/__tests__/live.integration.ts) "a line without the right seal makes no key trusted, also one that was right for another key"; [trust](../../packages/agent-runtime/src/studio-trust/__tests__/live.integration.ts) "a key that was taken back does not count again when somebody deletes that line, or makes another one of it"; [trust](../../packages/agent-runtime/src/studio-trust/__tests__/live.integration.ts) "what it says about a key holds, whatever the page says about the same one"; [studio-page](../../apps/agent-runtime/src/__tests__/studio-page.integration.ts) "everybody with a role reads, and only a person who administers every area decides"; [studio-page](../../apps/agent-runtime/src/__tests__/studio-page.integration.ts) "whoever lost the role in one area while the request waited cannot agree any more"
+- **Left:** Two people who agree without comparing the id. Whoever has every right in the database can delete the last lines together with the counters of the areas and wait for a new start: then the signed [record](../agents/record.md) of the areas still says that the key was taken back. And one administrator alone can connect the Runtime with another organisation in Studio. That one gives it no release and no rules, but it can order tests and tries in areas for tests, where the settings allow them.
 - **Owner:** SHP-3, STU-12
 
 ### Events and starts
@@ -823,6 +831,8 @@ A finding becomes an issue of its own, with a test that fails before the repair.
 | After a restore an entry could go to a memory service of another company a second time | D5, S9 | [#2091](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2091) |
 | After a restore an agent with a computer could send an order on a website a second time, as soon as a person had said yes to it again | D5, L8 | [#2091](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2091) |
 | After a restore a card in the chat program still said that a question was answered, whose answer was lost | D5, L5 | [#2091](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2091) |
+| A key of releases that was taken back on the page counted again after somebody deleted that line in the database | P11 | [#2101](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2101) |
+| Whoever agreed to a key on the page was not told that Studio does not know it | P11 | [#2101](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2101) |
 
 ## Questions of readers
 

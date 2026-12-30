@@ -88,8 +88,8 @@ export function wordFile({ body, parts = {}, files = {} }: WordParts): Uint8Arra
   }
   for (const [name, inside] of Object.entries(all)) packed[`word/${name}.xml`] = xml(partKind(name).root, inside)
   for (const [path, content] of Object.entries(files)) packed[path] = typeof content === 'string' ? strToU8(content) : content
-  // a fixed time, so that the same document gives the same bytes
-  return zipSync(packed, { mtime: new Date('2026-01-01T00:00:00Z') })
+  // a fixed time, so that the same document gives the same bytes; without a zone, because a zip holds the time of the machine
+  return zipSync(packed, { mtime: '2026-01-01T00:00:00' })
 }
 
 /** One level of a list in `numbering.xml`: its format, and the text around its counts (`%1.%2`). */

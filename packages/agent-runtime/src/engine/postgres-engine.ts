@@ -104,6 +104,8 @@ export class PostgresEngine implements DurableEngine {
   private readonly executions = new Map<string, Execution>()
   /** Runs that are at work here, from the first line to the last, each with its place in the memory. */
   private readonly atHome = new Map<string, Place>()
+  /** The runs that are being given back at this moment, so that they begin once more. */
+  private readonly givenBack = new Map<string, Promise<unknown>>()
   private readonly starting = new Map<string, Promise<unknown>>()
   private readonly closing = new AbortController()
   private readonly connections: Connections
@@ -191,6 +193,7 @@ export class PostgresEngine implements DurableEngine {
         this.notice({ kind: 'run_let_go', runId, code })
         this.waits.leave(runId)
       },
+      onStands: (runId, needs, says) => this.notice({ kind: 'run_stands_still', runId, needs, says }),
       onGrown: (runId, bytes) => {
         const place = this.atHome.get(runId)
         if (place) this.room.grow(place, bytes)
@@ -259,6 +262,7 @@ export class PostgresEngine implements DurableEngine {
     this.clockWasBefore = Date.now() - performance.now()
     await DBOS.launch()
     for (const name of this.programs.keys()) await DBOS.registerQueue(queueOf(name), { onConflict: 'never_update' })
+    await this.tables.lookAtStanding(this.settings.clock.now())
     this.aside.start()
   }
 
@@ -544,7 +548,17 @@ export class PostgresEngine implements DurableEngine {
    */
   private async beginAgain(): Promise<void> {
     await this.planQueuesAgain()
-    for (const runId of await this.tables.heldBut(this.settings.workerId, [...this.atHome.keys()], this.settings.deadAfterMs)) await this.outside(() => DBOS.resumeWorkflow(runId))
+    for (const runId of await this.tables.heldBut(this.settings.workerId, [...this.atHome.keys()], this.settings.deadAfterMs)) {
+      // On a computer that was held up, a run of this list was only about to begin, and has begun by now
+      if (this.atHome.has(runId) || DBOSExecutor.globalInstance?.systemDatabase.checkForRunningWorkflow(runId)) continue
+      const again = this.outside(() => DBOS.resumeWorkflow(runId))
+      this.givenBack.set(runId, again.catch(() => {}))
+      try {
+        await again
+      } finally {
+        this.givenBack.delete(runId)
+      }
+    }
   }
 
   /**
@@ -562,6 +576,8 @@ export class PostgresEngine implements DurableEngine {
   /** The one workflow of the library: finds the program and what it did already, and lets it go on. */
   private async run(input: RunInput): Promise<KeptValue> {
     const runId = DBOS.workflowID!
+    // What begins while the run is given back does not hold it any more. It has to know that before its first step
+    if (this.givenBack.has(runId)) await this.givenBack.get(runId)
     const here = this.room.place(input.startedAt)
     this.atHome.set(runId, here)
     const isGone = () => {
@@ -636,12 +652,12 @@ export class PostgresEngine implements DurableEngine {
     // Somebody canceled it, and the process stopped before the library knew
     if (await this.patiently(() => this.tables.isCanceled(runId))) await this.outside(() => DBOS.cancelWorkflow(runId))
     const program = await this.program(runId, input.program)
-    const [records, retries] = await Promise.all([this.patiently(() => this.records(runId)), this.tables.retries(runId)])
+    const [records, retries, stands] = await Promise.all([this.patiently(() => this.records(runId)), this.tables.retries(runId), this.tables.standsStill(runId)])
     await this.recordRetry(runId, retries, records)
     const history = new History(records, retries)
     // New steps get the numbers after the last one that is written down. When the run was here before, the library has counted them
     if (isFirst) for (let id = 0; id < history.nextId; id++) DBOS.reserveStep()
-    const execution = new Execution(runId, retries.length, input.startedAt, history, this.tools)
+    const execution = new Execution(runId, retries.length, input.startedAt, history, this.tools, stands)
     const bytes = records.reduce((sum, { kept }) => sum + ('error' in kept ? 0 : sizeOf(kept)), sizeOf(input.input))
     if (!this.room.enter(here, bytes, execution)) throw new MadeRoom()
     this.executions.set(runId, execution)

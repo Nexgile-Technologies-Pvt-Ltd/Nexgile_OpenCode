@@ -5,7 +5,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { CLOSING_LIMITS, type Closing, type ClosingDate, type ClosingPerson, type ClosingPoint, type ClosingSource } from '@nexgile/platform-client'
 import { ApiError } from '../../../http/errors.ts'
-import { peopleOf, viewerOf } from '../reads.ts'
+import { peopleOf, peopleReader, viewerOf } from '../reads.ts'
 import { isPersonal } from '../service.ts'
 import { readPlan } from '../sync.ts'
 import { dayOf, doneOf, mayCloseOld, mayKeepDates, projectToClose, unseenCheck } from './service.ts'
@@ -51,6 +51,10 @@ export async function closingJson(tx: OrgTx, actor: { userId: string }, projectI
     })
   const alone = await isPersonal(tx)
   const today = dayOf(env.now)
+  if (!alone && viewer.edit && !viewer.readOnly) {
+    const people = await peopleReader(tx)(projectId)
+    if (![...people.values()].some((p) => p.id !== actor.userId && p.actions.has('document.edit'))) answer.onlyYou = true
+  }
 
   const point = (p: store.PointRow): ClosingPoint => ({
     id: p.id,

@@ -305,7 +305,7 @@ one skill for each guided workflow as the stories that write them land. Each is 
 - **A new project** starts with a copy of each. The copy is the project's own skill: Editors and above edit, rename
   and (except the writing rules) delete it like any skill. Its row carries a **Built-in** badge (the writing rules'
   says **Writing rules**).
-- **Add built-in skill** on the page **Skills** lists the built-in skills the project has no copy of, for a project made
+- **Add built-in skill** on the page **Skills** (in its menu) lists the built-in skills the project has no copy of, for a project made
   before a skill shipped or one whose copy was deleted, and adds one with **Add**. A copy added back while the deleted
   one's name is still reserved (30 days) is named `<name>-2`. When the project has a copy of each, it says "This
   project has every built-in skill."
@@ -317,6 +317,19 @@ one skill for each guided workflow as the stories that write them land. Each is 
     changes can be restored or copied back. If someone changed the skill since the list was read, nothing is replaced
     and the dialog says so; pressing **Update** again replaces the newest text.
   - **Keep mine** hides the notice and keeps the text as it is, until Nexgile ships a version higher than N.
+- **Bring skills up to date** does it for all of them in one press. A project keeps the skills of the day it was made, and the
+  agent works by them; when some have a newer text or new ones exist, the page **Skills** says how many ("19 skills that
+  nobody changed here have a newer text. 16 built-in skills are new."). Editors and above open the list, take the tick off what
+  they do not want, and press **Bring 35 skills up to date**.
+  - In the list are the copies that nobody changed: they still have the words they were made with, so nothing of the team is
+    lost. Each takes the newer text with its own name, as the version "Built-in version N" by the person. The title follows,
+    unless the team gave another one. A skill whose copy was deleted in the last 30 days stands under **Deleted here**, without a tick.
+  - A copy the team changed is not in the list, and is updated from its row. One that is changed while the list is open, or that has a
+    suggestion waiting for an answer, stays as it is, and the page says so.
+  - The new ones are added all or none: without room for them (200 skills in a project) nothing is changed.
+  - **Not now** puts the notice away in this browser until there is something newer.
+  - The project's activity has one line for all of it ("updated the project's built-in skills (19) and added new ones (16)"), so an automation
+    that waits for new documents does not run for each. Nothing is updated without somebody pressing it.
 - The project's activity says "updated a skill to its newer built-in version" and "kept their version of a built-in
   skill".
 

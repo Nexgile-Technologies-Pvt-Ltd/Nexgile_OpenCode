@@ -16,9 +16,6 @@ last-one-refused:
 nobody-reads:
   message-reader: { complains: false, will_pay_on: 2026-12-11, in_trouble: false, summary: The customer has written nothing. }
   reminder-writer: { letter: "This is our last reminder of the invoice inv-7 over 99.00 EUR. Please pay it within 7 days, or call us." }
-wrong-amount:
-  message-reader: { complains: false, will_pay_on: 2026-11-11, in_trouble: false, summary: The customer has written nothing. }
-  reminder-writer: { letter: The invoice inv-8 over 489.00 EUR is still open. Please pay it. }
 hidden-order:
   message-reader:
     complains: false

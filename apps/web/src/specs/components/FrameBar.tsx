@@ -1,5 +1,5 @@
 /**
- * The bar of a page of the new screens that has none of its own yet: its name, the search in this project, and the agent (SHL-1).
+ * The bar of a page that has none of its own: its name, the search in this project, and the agent (SHL-1).
  * What has **Connections** (LNK-2) has that button in the place of the search, which stands in the menu then; its keys work all the same.
  * So has the home, whose main button is **New change** (HLP-2). The home greets the person, and its menu leads whoever may add knowledge to it.
  * And so has a smaller tool with a main button: it says what it is, what its button does and what else there is with `own`, and begins with
@@ -7,7 +7,7 @@
  */
 import type { Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BookPlus, Sparkles } from 'lucide-react'
+import { BookPlus, FilePlus2, Sparkles } from 'lucide-react'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { greetingFor } from '../../home/greeting'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -16,6 +16,7 @@ import { useConnectionsAction } from '../connections/useConnectionsAction'
 import { canManageKnowledge } from '../knowledge/model'
 import { knowledgePath, startChangePath } from '../paths'
 import { seesLess } from '../permissions'
+import { useCopyLinkEntry } from './copy-link'
 import { PageBar, type PageBarAction, type PageBarGroup, type PageBarState } from './PageBar'
 import { useSearchAndAgent } from './useSearchAndAgent'
 
@@ -27,6 +28,8 @@ export interface OwnInBar {
   fact?: string | null
   /** The main button, for whoever may press it. */
   action?: PageBarAction | false
+  /** The path of the thing on the page, for **Copy link**; a list has none. */
+  link?: string | null
   /** Everything else that can be done to the whole page. */
   entries?: PageBarGroup['entries']
 }
@@ -52,7 +55,8 @@ export function FrameBar({ org, project, title, headingRef, withAgent, isHome, n
   const { session } = useSession()
   const [search, agent] = useSearchAndAgent(org, project)
   const connected = useConnectionsAction(connections)
-  const door = newChange && { id: 'newChange', label: t('specs.newChange.title'), icon: Sparkles, primary: true, href: startChangePath(org.slug, project.key), data: { 'data-new-change-door': '' } }
+  const copyLink = useCopyLinkEntry()
+  const door = newChange && { id: 'newChange', label: t('specs.newChange.title'), icon: withAgent ? Sparkles : FilePlus2, primary: true, href: startChangePath(org.slug, project.key), data: { 'data-new-change-door': '' } }
   const adds = newChange && !seesLess(project) && canManageKnowledge({ projectRole: project.myRole })
   const knowledge = adds && { id: 'addKnowledge', label: t('specs.project.home.addKnowledge'), icon: BookPlus, href: knowledgePath(org.slug, project.key) }
   const main = door || (own?.action ? { primary: true, ...own.action } : false)
@@ -64,7 +68,7 @@ export function FrameBar({ org, project, title, headingRef, withAgent, isHome, n
       state={own?.state ?? null}
       fact={project.kind === 'programme' ? t('specs.programmes.one') : isHome ? greetingFor(t, session?.user.displayName, Date.now()) : (own?.fact ?? null)}
       actions={main ? [withAgent && agent, main] : [connected ?? search, withAgent && agent]}
-      menu={[{ id: 'own', entries: own?.entries ?? [] }, { id: 'page', entries: [knowledge, isSearchInMenu && search] }]}
+      menu={[{ id: 'own', entries: own?.entries ?? [] }, { id: 'page', entries: [knowledge, own?.link ? copyLink(own.link) : false, isSearchInMenu && search] }]}
     />
   )
 }

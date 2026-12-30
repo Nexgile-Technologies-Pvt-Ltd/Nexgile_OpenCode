@@ -1,8 +1,9 @@
 /**
  * The Members tab of a project's settings (SPC-16 step 5). Everyone who can see the project sees its members and
  * their roles; people allowed `members.manage` (project owners and admins) change roles, remove people and add
- * people of the organisation with the type-ahead; only an owner gives or takes the owner role. The last owner is the
- * server's to keep: demoting or removing them answers 409 `last_owner`, shown as its sentence, and nothing changes.
+ * people of the organisation with the type-ahead; only an owner gives or takes the owner role. The only owner keeps the
+ * role, and their row says why. When two owners step down at the same moment, the server keeps one: 409 `last_owner`,
+ * shown as its sentence, and nothing changes.
  *
  * Organisation owners and admins (at least Admin on every project) and the view-only role (at most Viewer) are
  * labelled, since their project role follows from the organisation (SPC-01). "Invite someone who is not in the
@@ -22,6 +23,7 @@ import { SettingsTable, type SettingsColumn } from '../../settings/components/Se
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { formatDate } from '../../settings/format'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { holdsWords } from '../../shell/find-words'
 import { useSession } from '../../shell/session'
 import { useFlag } from '../../shell/flags'
 import { DeputiesBlock } from '../deputies/DeputiesBlock'
@@ -29,14 +31,18 @@ import { DEPUTIES_FLAG } from '../deputies/model'
 import { LeftBehindBlock, LeftBehindPanel, useLeftBehind } from '../handover/LeftBehind'
 import { HANDOVER_FLAG } from '../handover/model'
 import { PassOnDialog } from '../handover/PassOnDialog'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WhoLeaves } from '../knowledge/private/WhoLeaves'
-import { loadOrgPeople, matchPeople, personLabel, type OrgPeople } from '../org-people'
+import { loadOrgPeople, matchPeople, nobodyToChoose, personLabel, type OrgPeople } from '../org-people'
+import { inOrderOfNames } from '../people-order'
 import { orgMembersInvitePath } from '../paths'
-import { addableRoles, canInviteToOrg, memberControls, membersDescription, onlyViews, orgRoleNote, projectAllows, type OrgRoleNote } from '../permissions'
+import { addableRoles, canInviteToOrg, isOnlyOwner, memberControls, membersDescription, onlyViews, orgRoleNote, projectAllows, type OrgRoleNote } from '../permissions'
 import { codeOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { SEARCH_FROM } from './ListSearch'
 import { ROLE_KEYS, ShellLink, SpecsProblemNotice } from './parts'
+import { NobodyToChoose } from './PersonPicker'
 import { changedAccess } from './SavedMeanwhile'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
 import { RoleHelp, RoleSelect } from './RoleSelect'
@@ -60,17 +66,29 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
   const [members, memberList] = usePagedList<SpecProjectMember>(`members:${org.orgId}:${project.id}`, cursor =>
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
+  // Everybody, a page after the other: the search finds each of them, and who is here already is not offered as somebody to add
+  const isMoreToRead = members.status === 'ready' && members.hasMore && !members.loadingMore && members.error === null
+  useEffect(() => {
+    if (isMoreToRead) void memberList.loadMore()
+  }, [isMoreToRead, memberList])
   const [people, setPeople] = useState<People>({ status: 'loading' })
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [changing, setChanging] = useState<string | null>(null)
   const [removing, setRemoving] = useState<SpecProjectMember | null>(null)
+  /** Nobody else is in the organisation: nothing can be given to anybody, and nobody can stand in. */
+  const isAlone = people.status === 'ready' && nobodyToChoose(people.value, new Set([userId])) === 'alone'
   const mayPassOn = useFlag(HANDOVER_FLAG, org.orgId) && manage && !org.personal
   const left = useLeftBehind(client, org.orgId, project.id, mayPassOn)
   const [passing, setPassing] = useState<SpecProjectMember | null>(null)
   const deputies = useFlag(DEPUTIES_FLAG, org.orgId) && manage && !org.personal
   // What a deputy may do follows from their role here, so each change of a role reads the deputies again
   const [roleChanges, setRoleChanges] = useState(0)
+  useChangedSettings(org.orgId, project.id, ['specs.member.', 'specs.handover.'], () => {
+    void memberList.refresh()
+    left.refresh()
+    setRoleChanges(count => count + 1)
+  })
 
   // The organisation's people: their organisation role (the labels) and the type-ahead
   useEffect(() => {
@@ -87,6 +105,8 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
 
   const orgRoles = useMemo(() => new Map((people.status === 'ready' ? people.value.people : []).map(p => [p.userId, p])), [people])
   const unnamed = t('specs.members.unnamed')
+  /** What the server refuses (`last_owner`) is not offered, once everybody is read: with fewer it could be another one. */
+  const isLastOwner = (m: SpecProjectMember) => members.status === 'ready' && !members.hasMore && isOnlyOwner(m, members.items, userOf => orgRoles.get(userOf)?.role)
   const nameOf = (m: Pick<SpecProjectMember, 'userId' | 'displayName'>) => m.displayName || orgRoles.get(m.userId)?.email || unnamed
   /** Somebody was taken out of the project, whichever way. */
   function gone(member: SpecProjectMember) {
@@ -109,7 +129,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
     setProblem(found)
     setNotice(null)
     if (found.notAllowed) onProjectChanged()
-    if (found.gone || isChanged) void memberList.refresh()
+    if (found.gone || isChanged || codeOf(error) === 'last_owner') void memberList.refresh()
   }
 
   /** What happened, and that somebody with the organisation's view-only role still only looks at the project. */
@@ -165,6 +185,14 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
       cell: (m) => {
         const controls = memberControls(project, m)
         if (controls.roleOptions.length === 0 || isFixed(m) || m.accountDeleted) return <span data-member-role={m.role}>{t(ROLE_KEYS[m.role])}</span>
+        if (isLastOwner(m)) {
+          return (
+            <span className="flex min-w-0 flex-col">
+              <span data-member-role={m.role}>{t(ROLE_KEYS[m.role])}</span>
+              <span className="text-foreground/70" data-only-owner="">{t('specs.members.onlyOwner')}</span>
+            </span>
+          )
+        }
         return (
           <div className="flex min-w-0 flex-col gap-1">
             <span aria-hidden="true" className="hidden text-muted-foreground @max-[34rem]:block">{t('specs.members.columnRole')}</span>
@@ -185,11 +213,12 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
       header: <span className="sr-only">{t('specs.members.columnActions')}</span>,
       className: 'text-right',
       cell: (m) => {
-        const canRemove = memberControls(project, m).canRemove && !isFixed(m)
-        if (!canRemove && !mayPassOn) return null
+        const canRemove = memberControls(project, m).canRemove && !isFixed(m) && !isLastOwner(m)
+        const canPassOn = mayPassOn && !isAlone
+        if (!canRemove && !canPassOn) return null
         return (
           <span className="inline-flex flex-wrap justify-end gap-2">
-            {mayPassOn && (
+            {canPassOn && (
               <SecondaryButton onClick={() => setPassing(m)} aria-label={t('specs.handover.passOnOf', { name: nameOf(m) })} data-pass-on="">
                 {t('specs.handover.passOn')}
               </SecondaryButton>
@@ -205,6 +234,13 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
     },
   ]
 
+  // once there, it stays: somebody who is taken out while words are looked for does not take the field away
+  const [hasSearch, setHasSearch] = useState(false)
+  useEffect(() => {
+    if (members.items.length >= SEARCH_FROM) setHasSearch(true)
+  }, [members.items.length])
+  // whoever looks for one of fifty knows the name, not when they came (that is a column)
+  const byName = useMemo(() => ({ ...members, items: inOrderOfNames(members.items) }), [members])
   const memberIds = useMemo(() => new Set(members.items.map(m => m.userId)), [members.items])
 
   return (
@@ -246,10 +282,11 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
         name="project-members"
         caption={t('specs.members.caption', { project: project.name })}
         columns={columns}
-        snapshot={members}
+        snapshot={byName}
         rowKey={m => m.userId}
         rowLabel={m => `${nameOf(m)}, ${t(ROLE_KEYS[m.role])}`}
         emptyText={t('specs.members.empty')}
+        {...(hasSearch ? { filter: { label: t('specs.members.search'), match: (m: SpecProjectMember, text: string) => holdsWords(text, nameOf(m), orgRoles.get(m.userId)?.email ?? '', t(ROLE_KEYS[m.role])) } } : {})}
         onLoadMore={() => void memberList.loadMore()}
         onRetry={() => void (members.status === 'error' ? memberList.load() : memberList.loadMore())}
       />
@@ -257,7 +294,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
         <section aria-labelledby={`${id}-deputies`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`} data-project-deputies="">
           <h3 id={`${id}-deputies`} className="text-label font-semibold">{t('specs.deputies.title')}</h3>
           <p className="text-label-sm text-foreground/70">{t('specs.deputies.descriptionProject')}</p>
-          <DeputiesBlock client={client} orgId={org.orgId} me={{ userId, displayName: session.user.displayName }} scope={{ kind: 'project', project }} roleChanges={roleChanges} />
+          <DeputiesBlock client={client} orgId={org.orgId} me={{ userId, displayName: session.user.displayName }} scope={{ kind: 'project', project }} roleChanges={roleChanges} isAlone={isAlone} />
         </section>
       )}
       {passing && (
@@ -322,6 +359,7 @@ export function AddMember({ people, exclude, roles, onAdd }: { people: People; e
   const input = useRef<HTMLInputElement>(null)
   const unnamed = t('specs.members.unnamed')
   const matches = useMemo(() => matchPeople(people.status === 'ready' ? people.value.people : [], exclude, query), [people, exclude, query])
+  const nobody = people.status === 'ready' && chosen === null ? nobodyToChoose(people.value, exclude) : null
   const expanded = open && query.trim() !== '' && chosen === null
 
   function choose(person: Member) {
@@ -395,7 +433,7 @@ export function AddMember({ people, exclude, roles, onAdd }: { people: People; e
             data-person-input=""
           />
           <p id={`${id}-person-hint`} className="text-label-sm text-foreground/70">
-            {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : t('specs.members.personHint')}
+            {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : nobody ? <NobodyToChoose why={nobody} noLink /> : t('specs.members.personHint')}
           </p>
           <ul
             id={`${id}-listbox`}

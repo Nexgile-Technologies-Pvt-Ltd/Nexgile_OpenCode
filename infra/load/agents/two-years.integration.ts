@@ -19,6 +19,7 @@ const PLACES = ALL_PLACES.filter((place) => place !== 'line')
 
 let company: Company
 let world: Installation
+/** At six in the morning (UTC) of the day after today: what ends with a day must not end sooner because somebody runs this test in the evening. */
 let start: number
 /** How many days have gone by. */
 let now = 0
@@ -31,9 +32,11 @@ const files = (last: number, version: string) =>
 
 beforeAll(async () => {
   company = openCompany()
-  start = Date.now()
+  start = new Date(Date.now() + DAY).setUTCHours(6, 0, 0, 0)
   const connections = `      ledger: { kind: http, settings: { url: "${company.url}/ledger", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }\n      own: { kind: worker }\n`
   world = await Installation.open({ programs: 2, movesClock: true, mails: true, files: files(380, '1.0.0'), around: { connections, modelUrl: `${company.url}/model/v1`, env: {} } })
+  await world.forward((start - world.now()) / DAY)
+  await world.signInAgain()
 }, 120_000)
 afterAll(async () => {
   await world?.close()
@@ -78,9 +81,9 @@ const troubles = async (which = ''): Promise<Trouble[]> => (await said('GET', `/
 /** The entries with this code that are not over, also those that somebody has noted. */
 const stand = async (code: string) => (await troubles('?withNoted=true')).filter((one) => one.code === code)
 
-/** So many days after the start. Everybody signs in again, and the program that starts the runs uses its key. */
+/** So many days after the start, at the same time of the day, also when some hours went by in `soon`. Everybody signs in again, and the program that starts the runs uses its key. */
 async function goTo(count: number): Promise<void> {
-  await world.forward(count - now)
+  await world.forward((start + count * DAY - world.now()) / DAY)
   now = count
   await world.signInAgain()
   await world.call('program', 'GET', '/runs?limit=1')
@@ -187,6 +190,8 @@ test('whoever does what they read loses no case in two years', async () => {
   await goTo(380)
   await cases.begin('night', PLACES, 2)
   await cases.settle(['night'])
+  // what rests for two seconds goes on by itself, and a day must not go by while it pays: that action would have taken a day
+  await until('nobody at work', async () => (await world.owner`select 1 from run_steps where state = 'running' and kind = 'action' or state = 'waiting' and step = 'rest'`).length === 0)
   await world.release(files(1100, '1.0.1'), '1.0.1')
   await goTo(381)
   // one of them waits for a worker of the company, which nobody has started

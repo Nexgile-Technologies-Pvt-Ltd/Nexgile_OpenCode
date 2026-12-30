@@ -6,6 +6,7 @@ import { SCOPE_LIMITS, type RequirementDecision, type ScopeBoard, type ScopeEffo
 import { plainRuleText } from '@nexgile/spec-model/feature-rules'
 import { scopeMoves, scopeSums, type ScopeItem, type ScopeMove, type ScopeSums } from '@nexgile/spec-model/scope'
 import { codeOf } from '../../shell/errors'
+import { holdsWords } from '../../shell/find-words'
 import { typedNumber } from '../../format'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -129,6 +130,24 @@ export function namesOf(board: Pick<ScopeBoard, 'requirements' | 'elsewhere' | '
     ...board.elsewhere.map((e) => [e.key, called(e.anchor, e.title, e.specTitle)] as const),
     ...board.requirements.map((r) => [r.key, called(r.anchor, r.title, many ? (specs.get(r.specId) ?? null) : null)] as const),
   ])
+}
+
+/** The requirements whose cards hold every word of `query`, by key: their number, title, document and who said it. Null while nothing is looked for. */
+export function foundOn(board: Pick<ScopeBoard, 'requirements' | 'elsewhere' | 'specs'>, query: string, t: Translate): ReadonlySet<string> | null {
+  if (query.trim() === '') return null
+  const names = namesOf(board, t)
+  const holds = (r: ScopeRequirement) => {
+    const name = names.get(r.key)
+    return holdsWords(query, r.anchor, name?.name ?? '', name?.title ?? '', name?.spec ?? '', r.saidBy ?? '')
+  }
+  return new Set(board.requirements.filter(holds).map((r) => r.key))
+}
+
+/** What a column shows of its cards while something is looked for; the line stays where it falls. */
+export function columnFound({ cards, above, apart }: Pick<ScopeColumnView, 'cards' | 'above' | 'apart'>, found: ReadonlySet<string> | null): Pick<ScopeColumnView, 'cards' | 'above' | 'apart'> {
+  if (!found) return { cards, above, apart }
+  const isFound = (card: ScopeCard) => found.has(card.requirement.key)
+  return { cards: cards.filter(isFound), above: cards.slice(0, above).filter(isFound).length, apart: apart.filter(isFound) }
 }
 
 // ---- the forms ----

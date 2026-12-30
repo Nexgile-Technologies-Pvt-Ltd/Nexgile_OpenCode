@@ -17,7 +17,7 @@
  * 3. A `restore` version of the result: the version's text, and what somebody typed in the moment since.
  * 4. Activity `specs.version.restored` with event type `document.restored` (the project event stream).
  *
- * Restore of a spec to a point in time: each document whose latest version at or before `at` differs from its text
+ * Restore of a spec to a point in time: each document whose latest version of a text written by `at` differs from its text
  * takes that version, all or none. The checks of step 1 run for every document first, in one transaction (an approved
  * document or a stale revision refuses the whole request with 409, `details.documents` listing them); a change that
  * fails, or a text that is not its version's, applies every "Before restore" text back, after a version of the text as it
@@ -341,11 +341,15 @@ interface PlanItem {
   summary: DocumentVersionSummary | null
 }
 
-/** Each live document of the spec with its latest version at or before `at`. */
+/**
+ * Each live document of the spec with the text it had at `at`: the latest version whose text was written by then. An automatic version is saved
+ * minutes after its last word, so by the time it was saved a text of just before `at` would count as later (#1865). A version of before
+ * migration 0561, and a text that never changed since it came, count by when they were saved.
+ */
 async function plan(tx: OrgTx, specId: string, at: Date, viewer: string | null = null): Promise<PlanItem[]> {
   const rows = await tx.named('specs.versions.restore_to.plan')<{ documentId: string; versionId: string | null }>`
     select d.id as "documentId", (
-      select v.id from spec_document_versions v where v.org_id = d.org_id and v.document_id = d.id and v.created_at <= ${at}
+      select v.id from spec_document_versions v where v.org_id = d.org_id and v.document_id = d.id and least(v.text_at, v.created_at) <= ${at}
       order by v.created_at desc, v.id desc limit 1
     ) as "versionId"
     from spec_documents d join specs s on s.id = d.spec_id and s.org_id = d.org_id

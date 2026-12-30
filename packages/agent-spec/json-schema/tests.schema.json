@@ -103,6 +103,18 @@
                 "description": "A role, such as \"role:finance-lead\". The settings of the area say who has it."
               },
               "description": "Their roles, when a policy asks for them."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "What they are called, where the package says something of the person (\"${run.person.name}\", \"from_person\", \"knows\" of a chat). Without it, the account."
+            },
+            "email": {
+              "type": "string",
+              "maxLength": 254,
+              "pattern": "^[^\\s@]{1,64}@[^\\s@.]+(\\.[^\\s@.]+)+$",
+              "description": "Their email address, where the package says something of the person. Without it, the account."
             }
           },
           "required": [
@@ -414,6 +426,42 @@
             "additionalProperties": false
           },
           "description": "What people answer."
+        },
+        "events": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "step": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64,
+                "description": "The step that waits for the event. Also one in a workflow that this one starts."
+              },
+              "brings": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                  "maxLength": 64
+                },
+                "additionalProperties": {},
+                "description": "What the event brings, as the \"output\" of the step says it. For a file, its name and its text, as in an answer."
+              },
+              "after": {
+                "type": "string",
+                "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                "description": "How long it takes until the event comes, counted from the moment when the step begins to wait. Without it, the event comes at once. With more than the deadline of the step, it comes too late, and needs no \"brings\"."
+              }
+            },
+            "required": [
+              "step"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The events for which the workflow waits. One that is not named here does not come: the test waits until the deadline of the step, which then fails."
         },
         "faults": {
           "minItems": 1,

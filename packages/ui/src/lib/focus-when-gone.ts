@@ -2,8 +2,8 @@
  * The focus after what had it is gone: a form that its answer takes the place of, an entry that is taken away, a link to another view. A
  * browser gives the focus to nothing then. A screen reader starts at the top of the page again, and the keys of a panel do nothing any more.
  *
- * Inside `root` it goes to what is at that place now: the next entry of a list, the heading of what came there, or else the heading above
- * the place. Tab goes on from there, so where that heading is far away, such as above a long list, it is what stands before the place. A page
+ * Inside `root` it goes to what is at that place now: the next entry of a list, the heading of what came there, what went wrong, or else the
+ * heading above the place. Tab goes on from there, so where that heading is far away, such as above a long list, it is what stands before the place. A page
  * that moves the focus itself is faster, and so is a person who presses a key or a button: both are left alone.
  */
 import { focusSoon, isFocusLost, standInFor } from './focus-soon'
@@ -11,12 +11,14 @@ import { focusSoon, isFocusLost, standInFor } from './focus-soon'
 /** Time for the page to put the focus somewhere itself. */
 const OWN_MS = 100
 const HEADING = ':is(h1, h2, h3, h4, h5, h6)'
+/** What went wrong. A screen reader says it at once, and stops when the focus goes somewhere else. */
+const WRONG = '[role="alert"]'
 const TAKES_FOCUS = ':is(a[href], button, input, select, textarea, summary, [tabindex]):not(:disabled, [tabindex="-1"])'
 /** On what stands there while a view loads: its heading comes. */
 const LOADS = '[data-view-loads]'
 /** So many things to press between a heading and the place are not far. */
 const NEAR = 10
-/** On a heading that has the focus instead of something that is gone. */
+/** On a heading, or on what went wrong, that has the focus instead of something that is gone. */
 export const STAND_IN = 'data-stand-in'
 
 /** Something that had the focus, or what it stood in: where it was in its parent. */
@@ -58,7 +60,7 @@ function insteadOf(places: readonly Place[], area: Element): HTMLElement | null 
   }
   if (firstIn(inPlace, LOADS)) return null
   // Several headings: the page says with a `tabindex` which one gets the focus
-  const came = inPlace === after ? null : firstIn(inPlace, `${HEADING}[tabindex="-1"]`) ?? firstIn(inPlace, HEADING)
+  const came = inPlace === after ? null : firstIn(inPlace, `${HEADING}[tabindex="-1"]`) ?? firstIn(inPlace, `${WRONG}:not(:empty)`) ?? firstIn(inPlace, HEADING)
   if (came) return came
   const above = [...area.querySelectorAll<HTMLElement>(`${HEADING}, ${TAKES_FOCUS}`)].filter((one) => isBefore(one, place) && isShown(one))
   const heading = above.findLastIndex((one) => one.matches(HEADING))
@@ -94,7 +96,7 @@ export function keepFocusIn(root: HTMLElement): () => void {
     if (!at || !isFocusLost()) return null
     if (at.element.isConnected) return isShown(at.element) && !at.element.matches(':disabled') ? at.element : null
     const instead = insteadOf(at.places, at.area)
-    if (instead?.matches(HEADING)) {
+    if (instead?.matches(`${HEADING}, ${WRONG}`)) {
       if (!instead.hasAttribute('tabindex')) instead.tabIndex = -1
       instead.setAttribute(STAND_IN, '')
       instead.addEventListener('blur', () => instead.removeAttribute(STAND_IN), { once: true })

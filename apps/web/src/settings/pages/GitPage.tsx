@@ -103,6 +103,7 @@ export default function GitPage() {
   const org = useCurrentOrg()
   const { canManage } = gitControls(org.role)
   const handed = org.handedStep !== undefined
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const wayBack = useWayBack(org.slug)
   const [returned] = useState(() => installReturnOf(window.location.search))
   const [installations, setInstallations] = useState<GitInstallation[] | null>(null)
@@ -118,6 +119,13 @@ export default function GitPage() {
   const [connecting, setConnecting] = useState<{ host: DialogHost; replacing?: GitInstallation } | null>(null)
   const [saved, setSaved] = useState<(HostConnected & { host: DialogHost; replaced: boolean }) | null>(null)
   const [hooksOf, setHooksOf] = useState<{ host: HooksHost; installation: GitInstallation } | null>(null)
+  // with the first connection the page of the start goes, and with it the button that opened the window: the same one in the heading gets the focus
+  const goesOnAt = useRef<DialogHost | null>(null)
+  useEffect(() => {
+    if (connecting || goesOnAt.current === null) return
+    document.querySelector<HTMLElement>(`[data-host-connect="${goesOnAt.current}"]`)?.focus()
+    goesOnAt.current = null
+  }, [connecting])
 
   // Said once: a reload of the page does not repeat the banner or the error
   useEffect(() => {
@@ -282,7 +290,7 @@ export default function GitPage() {
       {!handed && installations && installations.length > 0 && hasRoute('specs.repositoryTemplates.list') && <RepositoryTemplatesPanel key={installations.length} />}
 
       {/* BRN-4: whose access the agent reads with */}
-      {!handed && hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} />}
+      {!handed && usesAi && hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} />}
 
       {connecting && (
         <Connect
@@ -293,6 +301,7 @@ export default function GitPage() {
             const { installation } = result
             setInstallations(items => (items?.some(i => i.id === installation.id) ? items.map(i => (i.id === installation.id ? installation : i)) : [...(items ?? []), installation]))
             setSaved({ ...result, host: connecting.host, replaced: connecting.replacing !== undefined })
+            if (isStart) goesOnAt.current = connecting.host
             setRemoved(null)
             setConnecting(null)
           }}

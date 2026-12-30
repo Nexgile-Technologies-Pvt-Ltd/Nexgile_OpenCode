@@ -134,6 +134,24 @@ describe('a workbook', () => {
     expect(found.notes).toEqual([{ code: 'words_left_out', from: 9, to: 10 }, { code: 'total_left_out', line: 7, text: 'Total' }])
   })
 
+  test('with a title that has several cells itself: the row over the values has the headings', () => {
+    const title = [row(1, [text('Use of electricity'), null, null, text('Corrected 5 April')]), row(2, [text('Back to contents'), text('See notes')])]
+    const body = [row(5, [text('A1'), text('Northtown'), amount(94.2), amount(27)]), row(6, [text('A2'), text('Southtown'), amount(198.1), amount(51)])]
+    const found = table(read([...title, row(4, [text('Code'), text('Area'), text('Sales'), text('Meters')]), ...body]))
+    expect(kinds(found)).toEqual({ code: 'text', area: 'text', sales: 'decimal', meters: 'whole' })
+    expect([found.rows.length, found.notes]).toEqual([2, []])
+
+    // the row that groups them goes with them, and one over all of them is a title
+    const grouped = (cells: ReadonlyArray<FileCell | null>, across: FileRow['across']) => table(read([...title, row(3, cells, across), row(4, [text('Code'), text('Area'), text('Sales'), text('Meters')]), ...body])).columns.map(({ heading }) => heading)
+    expect(grouped([null, null, text('Homes')], [{ column: 2, until: 3 }])).toEqual(['Code', 'Area', 'Homes Sales', 'Homes Meters'])
+    expect(grouped([text('Homes')], [{ column: 0, until: 3 }])).toEqual(['Code', 'Area', 'Sales', 'Meters'])
+  })
+
+  test('with few headings and a fuller row keeps them', () => {
+    const found = table(read([row(1, [text('Name'), text('Role')]), row(2, [text('Ann'), text('clerk')]), row(3, [text('Ben'), text('cook'), text('since May'), text('in Oslo')]), row(4, [text('Cleo'), text('cook')])]))
+    expect(found.columns.slice(0, 2).map(({ heading }) => heading)).toEqual(['Name', 'Role'])
+  })
+
   test('with an error in a cell has nothing there, and says where', () => {
     const found = table(read([row(1, [text('a'), text('b')]), row(2, [amount(1), { kind: 'error', name: '#DIV/0!' }]), row(3, [amount(2), amount(4)]), row(4, [amount(3), { kind: 'error', name: '#N/A' }])]))
     expect(found.rows).toEqual([['1', null], ['2', '4'], ['3', null]])

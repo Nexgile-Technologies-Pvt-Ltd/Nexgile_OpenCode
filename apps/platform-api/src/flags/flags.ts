@@ -12,6 +12,9 @@
  *    an organisation (how a flag that defaults off is turned on everywhere);
  * 7. otherwise `defaultOn`.
  *
+ * A flag whose definition says `needsAi` is on only while `cloud.ai` is on too, and `cloud.ai` is off for an organisation that said
+ * that it uses no AI (`FlagRulesSource.withoutAi`), whatever its rules say.
+ *
  * `FlagService` keeps the stored rules of every flag in memory and reads them again every 10 s (and at once when an
  * operator's change is announced on the `feature_flags` channel), so a change applies everywhere within 30 s even
  * with one missed read. When the store cannot be read, the last rules it read stay in use, so a kill switch that is
@@ -51,6 +54,11 @@ export interface FlagContext {
   userId?: string | null
 }
 
+/** The flag that every flag with `needsAi` hangs on. */
+export const AI_FLAG = 'cloud.ai' satisfies FlagKey
+
+const NOBODY: ReadonlySet<string> = new Set()
+
 /** How often each instance reads the stored rules again. */
 export const FLAG_REFRESH_MS = 10_000
 
@@ -79,6 +87,8 @@ export function evaluate(def: Pick<FlagDefinition, 'key' | 'defaultOn'>, rules: 
 
 /** Where the stored rules come from (the database in the service, a map in tests). */
 export interface FlagRulesSource {
+  /** The organisations that use no AI (Settings > AI). Read together with the rules; without it there are none. */
+  withoutAi?(): Promise<ReadonlySet<string>>
   /** Every stored row: key → rules as stored (checked here; a row that fails the schema is left out and logged). */
   load(): Promise<ReadonlyMap<string, unknown>>
   /** Calls `onChange` when an operator's change is announced; returns a function that stops listening. */
@@ -110,6 +120,7 @@ export interface FlagSnapshotState {
 export class FlagService {
   readonly env: FlagEnvironment
   private rules = new Map<string, FlagRules>()
+  private withoutAi: ReadonlySet<string> = new Set()
   private loadedAt: number | null = null
   private failing = false
   private refreshing: Promise<boolean> | null = null
@@ -145,9 +156,16 @@ export class FlagService {
     const def = this.definitions.get(key) ?? flagDefinition(key)
     if (!def) throw new Error(`Unknown feature flag: ${key}`)
     this.refreshIfStale()
-    const on = evaluate(def, this.rules.get(key), this.env, ctx)
+    const on = (key !== AI_FLAG && !def.needsAi) || this.usesAi(ctx) ? evaluate(def, this.rules.get(key), this.env, ctx) : false
     this.o.evaluations?.inc({ key, result: on ? 'on' : 'off' })
     return on
+  }
+
+  /** Whether an agent may work and a model be asked for `ctx`: its organisation did not say that it uses none, and `cloud.ai` is on. */
+  private usesAi(ctx: FlagContext): boolean {
+    if (ctx.orgId && this.withoutAi.has(ctx.orgId)) return false
+    const def = this.definitions.get(AI_FLAG)
+    return !def || evaluate(def, this.rules.get(AI_FLAG), this.env, ctx)
   }
 
   /** The first of `keys` that is off for `ctx`, or null when all are on. */
@@ -187,7 +205,7 @@ export class FlagService {
     this.lastAttempt = this.now()
     const run = (async () => {
       try {
-        const rows = await this.o.source.load()
+        const [rows, withoutAi] = await Promise.all([this.o.source.load(), this.o.source.withoutAi?.() ?? NOBODY])
         const next = new Map<string, FlagRules>()
         for (const [key, raw] of rows) {
           if (!this.definitions.has(key)) continue
@@ -200,6 +218,7 @@ export class FlagService {
         }
         this.noteKillSwitchChanges(next)
         this.rules = next
+        this.withoutAi = withoutAi
         this.loadedAt = this.now()
         if (this.failing) this.o.logger.info('Feature flags are read again', { event: 'flags_refresh_recovered' })
         this.failing = false
@@ -223,6 +242,12 @@ export class FlagService {
     return run
   }
 
+  /** What was announced is read, also when a read that began before it still runs: that one may not have seen it. */
+  private async reread(): Promise<void> {
+    if (this.refreshing) await this.refreshing
+    await this.refresh()
+  }
+
   private noteKillSwitchChanges(next: ReadonlyMap<string, FlagRules>): void {
     if (this.loadedAt === null) return
     for (const def of this.definitions.values()) {
@@ -242,7 +267,7 @@ export class FlagService {
     }
     if (this.o.source.listen && !this.unlisten) {
       try {
-        this.unlisten = await this.o.source.listen(() => void this.refresh())
+        this.unlisten = await this.o.source.listen(() => void this.reread())
       } catch (err) {
         this.o.logger.warn('Feature flag changes cannot be listened for; they apply at the next read', {
           event: 'flags_listen_failed',

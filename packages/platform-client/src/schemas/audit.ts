@@ -15,7 +15,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { ForSpreadsheet, Id, Page, PageQuery, Timestamp } from './common.ts'
 
 export const AUDIT_ACTOR_TYPES = ['user', 'api_token', 'runner', 'system', 'webhook', 'anonymous', 'operator'] as const
 export const AuditActorTypeSchema = z.enum(AUDIT_ACTOR_TYPES)
@@ -68,6 +68,8 @@ export const AuditExportBody = z.strictObject({
   from: AuditTime,
   to: AuditTime,
   filters: AuditExportFilters.optional(),
+  /** Of a CSV file. */
+  separator: ForSpreadsheet,
 })
 
 /** The content types of `audit.export`, by format. */

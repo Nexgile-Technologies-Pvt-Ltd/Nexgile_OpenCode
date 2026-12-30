@@ -13,7 +13,7 @@ const FORMS = [
   .map((form) => form.replace(/\.$/u, '')).sort((a, b) => b.length - a.length)
 
 /** Two names with the same key are the same name: only capital letters, spaces and signs around it are different. */
-export const keyOf = (name: string): string => comparable(name).replace(/^[\s"'„“”«»‚‘’([{]+|[\s"'„“”«»‚‘’)\]},;:!?]+$/gu, '').replace(/\.+$/u, '')
+export const keyOf = (name: string): string => comparable(name).replace(/^[\s"'„“”«»‚‘’([{]+|(?<![\s"'„“”«»‚‘’)\]},;:!?])[\s"'„“”«»‚‘’)\]},;:!?]+$/gu, '').replace(/(?<!\.)\.+$/u, '')
 
 /** Two names with the same one can mean the same thing: "Nordwerk GmbH" and "NORDWERK", "P-20" and "P 20", "Müller" and "Mueller". */
 export function looseOf(name: string): string {
@@ -23,7 +23,7 @@ export function looseOf(name: string): string {
     for (const form of FORMS) {
       const at = key.length - form.length
       if (at > 1 && key.endsWith(form) && /[\s,]/u.test(key[at - 1]!)) {
-        key = key.slice(0, at).replace(/[\s,&]+$/u, '')
+        key = key.slice(0, at).replace(/(?<![\s,&])[\s,&]+$/u, '')
         again = key.length > 1
         break
       }
@@ -33,6 +33,19 @@ export function looseOf(name: string): string {
   const bare = plain.replace(/[^\p{L}\p{N}]+/gu, '')
   // two numbers beside each other stay two: "4-11" is not "411"
   return bare === '' ? key : /\p{N}[^\p{L}\p{N}]+\p{N}/u.test(plain) ? plain.replace(/[^\p{L}\p{N}]+/gu, ' ').trim() : bare
+}
+
+/**
+ * "Unit U-3" and "U-3" are one unit, and a model writes now the one and now the other. A name without its kind has to be able to stand alone, so "Hall 3"
+ * stays as it is: a "3" stands in many questions that mean something else.
+ */
+export function withoutKind(name: string, { id, title }: { id: string; title: string }): string {
+  const lower = name.toLowerCase()
+  const word = [title, id].find((one) => lower.startsWith(`${one.toLowerCase()} `))
+  if (word === undefined) return name
+  const rest = name.slice(word.length).trim()
+  const signs = keyOf(rest).replace(/[^\p{L}\p{N}]+/gu, '')
+  return signs.length >= (/\p{L}/u.test(signs) ? 2 : 3) ? rest : name
 }
 
 export interface NameKeys {

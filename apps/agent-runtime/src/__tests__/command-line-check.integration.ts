@@ -38,7 +38,7 @@ test('Stockly: what is wrong is named, what passed is tested, and the rest of ea
   const before = command.files()
   const { exit, out, error } = await check(...STOCKLY)
   expect(exit).toBe(1)
-  expect(error).toMatch(/^\d+ entries checked: \d+ passed, \d+ failed, \d+ not known\.\nWhat is not known is not tested\. It stays a draft\.\n$/)
+  expect(error).toMatch(/^(?:\d+ of \d+ entries checked\.\n)*\d+ entries checked: \d+ passed, \d+ failed, \d+ not known\.\nWhat is not known is not tested\. It stays a draft\.\n$/)
   // one sentence for each thing that was planted, in the order of STOCKLY_WRONG
   const sentences = [
     // which of the three stands first is a matter of how the database sorts capital letters

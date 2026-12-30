@@ -18,7 +18,6 @@ import { isSafeHref } from '@nexgile/spec-editor/links'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { guidesAsLinks } from '@nexgile/shared/docs/guide-links'
 import { citedLinksAsCitations, codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
-import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { isListLine, listFrom, tableFrom, type LineList, type LineTable } from '../../comments/line-blocks'
 import { emphasisOf, parseCommentInline, readEntities, type CommentInline, type FileLinks } from '../../comments/read-markdown'
 import { knowledgeFilePath, knowledgeNotePath, ownDocPath, specPartPath, workItemPath } from '../../paths'
@@ -274,13 +273,18 @@ export function sentencesOf(text: string, done: boolean): string[] {
     .replace(/[#*`>_]+/g, ' ')
   const plain = readEntities(words).replace(/\s+/g, ' ').trim()
   const out: string[] = []
-  const re = /(?:[^.!?]|[.!?](?!\s|$))+[.!?]+(?=\s|$)/g
-  let end = 0
-  for (const m of plain.matchAll(re)) {
+  let [from, end] = [0, 0]
+  // only the ends are looked for: an expression for whole sentences stood still for seconds at a line of 3,000 dots
+  for (const { index } of plain.matchAll(/[.!?](?=\s|$)/g)) {
+    // a sign alone at the very start ends nothing
+    if (index === from) {
+      from = index + 1
+      continue
+    }
     // while streaming, a sentence at the very end may still go on ("1." of "1.5")
-    if (!done && m.index! + m[0].length === plain.length) break
-    out.push(m[0].trim())
-    end = m.index! + m[0].length
+    if (!done && index + 1 === plain.length) break
+    out.push(plain.slice(from, index + 1).trim())
+    from = end = index + 1
   }
   if (done && end < plain.length && plain.slice(end).trim()) out.push(plain.slice(end).trim())
   return out

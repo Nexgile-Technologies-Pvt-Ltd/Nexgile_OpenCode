@@ -134,7 +134,7 @@ const Connection = z.object({
   from: z.enum(['file', 'page']),
   /** `machine`: the Runtime signs in as who it is in the cloud, and no key is stored. `client`: as a program that the cloud knows. */
   signIn: z.enum(WAYS_IN),
-  /** The name that the cloud has for the Runtime. Null: it has none, or nobody has signed in since this program began. */
+  /** The name that the cloud has for the Runtime. Null: it has none, or nobody has tested the connection yet. */
   signsInAs: z.string().nullable(),
   /** `missing`: an administrator has to give it, and calls do not leave. `elsewhere`: the settings file names its place. */
   key: z.enum(KEY_STATES),
@@ -362,7 +362,7 @@ export const modelRoutes = [
     }),
     async handle({ runtime, area, caller }) {
       // another copy of the Runtime may have made a change a moment ago
-      await runtime.areaSettings.look()
+      await Promise.all([runtime.organizationRules.look(), runtime.areaSettings.look()])
       const [{ roles, connections, newOnes, ...found }, studio] = [await rolesOfArea(runtime, area), await studioForTests(runtime)]
       const names = await namesIn(runtime, area, [...new Set([...newOnes.map(({ by }) => by), ...connections.flatMap(({ change, waits }) => [change?.by ?? [], waits?.by ?? []].flat()), ...roles.flatMap(({ models, levels, setting, usedBy }) => [...usedBy.flatMap(({ tests }) => tests?.last?.askedBy ?? []), ...[...models, ...(levels ? [levels.easy, levels.hard, levels.decides] : [])].flatMap((one) => [one?.test?.byId ?? [], one?.price?.changed?.by ?? []].flat()), setting?.change?.by ?? [], setting?.waits?.by ?? []].flat())])])
       const said = <T extends { by: string }>(one: T | null | undefined) => (one ? { ...one, by: { id: one.by, name: names.get(one.by) ?? null } } : null)
@@ -427,7 +427,7 @@ export const modelRoutes = [
     }),
     async handle({ runtime, area }) {
       // another copy of the Runtime may have made a change a moment ago
-      await runtime.areaSettings.look()
+      await Promise.all([runtime.organizationRules.look(), runtime.areaSettings.look()])
       const { models, ...found } = await catalogueOf(runtime, area)
       const names = await namesIn(runtime, area, models.flatMap(({ price, usedIn, facts }) => [price?.changed?.by ?? [], ...usedIn.map((one) => one.price?.changed?.by ?? []), facts?.waits?.by ?? []].flat()))
       const by = (id: string) => ({ id, name: names.get(id) ?? null })

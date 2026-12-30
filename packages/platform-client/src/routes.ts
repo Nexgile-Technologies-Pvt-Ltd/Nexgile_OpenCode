@@ -1,6 +1,7 @@
 /**
  * ROUTES: the one route table of apps/platform-api, assembled from the schema files of each area.
  * Every endpoint issue adds its schema file under `schemas/` and its routes here (PLT-13 owns the route rules).
+ * The routes of Studio stand in `studio-routes.ts`, which the web app also loads alone.
  */
 import { ACTIVITY_ROUTES } from './schemas/activity.ts'
 import { AGENT_LIMITS_ROUTES } from './schemas/agent-limits.ts'
@@ -48,51 +49,7 @@ import { RELAY_ROUTES } from './schemas/relay.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
 import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
-import { STUDIO_ROUTES } from './schemas/studio.ts'
-import { STUDIO_ACCESS_ROUTES } from './schemas/studio-access.ts'
-import { STUDIO_ONE_PERSON_ROUTES } from './schemas/studio-one-person.ts'
-import { STUDIO_LOCK_ROUTES } from './schemas/studio-locks.ts'
-import { STUDIO_UNIT_ROUTES } from './schemas/studio-units.ts'
-import { STUDIO_UNIT_RULE_ROUTES } from './schemas/studio-unit-rules.ts'
-import { STUDIO_NOTE_ROUTES } from './schemas/studio-notes.ts'
-import { STUDIO_PACKAGES_ROUTES } from './schemas/studio-packages.ts'
-import { STUDIO_ASSISTANT_ROUTES } from './schemas/studio-assistant.ts'
-import { STUDIO_DOCUMENT_ROUTES } from './schemas/studio-documents.ts'
-import { STUDIO_AGENT_ROUTES } from './schemas/studio-agents.ts'
-import { STUDIO_ALL_RUNTIMES_ROUTES } from './schemas/studio-all-runtimes.ts'
-import { STUDIO_REGISTRY_ROUTES } from './schemas/studio-registry.ts'
-import { STUDIO_PIPELINE_ROUTES } from './schemas/studio-pipeline.ts'
-import { STUDIO_PROGRESS_ROUTES } from './schemas/studio-progress.ts'
-import { GIVEN_CHECKER_ROUTES, STUDIO_GIVEN_ROUTES } from './schemas/studio-given.ts'
-import { STUDIO_STORE_ROUTES } from './schemas/studio-store.ts'
-import { STUDIO_CONTENT_RULES_ROUTES } from './schemas/studio-content-rules.ts'
-import { STUDIO_RULE_SETS_ROUTES } from './schemas/studio-rule-sets.ts'
-import { STUDIO_RULE_TRY_ROUTES } from './schemas/studio-rule-tries.ts'
-import { STUDIO_CASE_TEST_ROUTES } from './schemas/studio-case-tests.ts'
-import { STUDIO_TREND_ROUTES } from './schemas/studio-test-trend.ts'
-import { STUDIO_CLASS_ROUTES } from './schemas/studio-classes.ts'
-import { STUDIO_JUDGE_ROUTES } from './schemas/studio-judges.ts'
-import { STUDIO_ROUND_ROUTES } from './schemas/studio-rounds.ts'
-import { STUDIO_IMPROVE_ROUTES } from './schemas/studio-improve.ts'
-import { STUDIO_SYSTEMS_ROUTES } from './schemas/studio-systems.ts'
-import { STUDIO_TRIAL_ROUTES, TRIAL_OPERATOR_ROUTES } from './schemas/studio-trials.ts'
-import { STUDIO_ANSWER_ROUTES } from './schemas/studio-answers.ts'
-import { STUDIO_TABLES_ROUTES } from './schemas/studio-tables.ts'
-import { STUDIO_DECISION_TABLE_ROUTES } from './schemas/studio-decision-tables.ts'
-import { STUDIO_TEXT_ROUTES } from './schemas/studio-texts.ts'
-import { STUDIO_SKILL_ROUTES } from './schemas/studio-skills.ts'
-import { STUDIO_GIT_ROUTES } from './schemas/studio-git.ts'
-import { STUDIO_MAP_ROUTES } from './schemas/studio-map.ts'
-import { STUDIO_LINK_ROUTES } from './schemas/studio-link.ts'
-import { STUDIO_PROJECT_ROUTES } from './schemas/studio-projects.ts'
-import { STUDIO_RUNTIME_ROUTES } from './schemas/studio-runtimes.ts'
-import { STUDIO_RELEASE_ROUTES } from './schemas/studio-releases.ts'
-import { STUDIO_TESTS_ROUTES } from './schemas/studio-tests.ts'
-import { STUDIO_TRIES_ROUTES } from './schemas/studio-tries.ts'
-import { STUDIO_TRY_FILE_ROUTES } from './schemas/studio-try-files.ts'
-import { STUDIO_TOUR_ROUTES } from './schemas/studio-tours.ts'
-import { STUDIO_TRY_PIN_ROUTES } from './schemas/studio-try-pins.ts'
-import { STUDIO_TRY_PLACE_ROUTES } from './schemas/studio-try-place.ts'
+import { STUDIO_AREA_ROUTES } from './studio-routes.ts'
 import { SPECS_ROUTES } from './schemas/specs.ts'
 import { SETUP_HANDOVER_ROUTES } from './schemas/setup-handovers.ts'
 import { SPECS_HOME_ROUTES } from './schemas/specs-home.ts'
@@ -196,6 +153,7 @@ import { SPECS_TRACKER_ROUTES } from './schemas/specs-trackers.ts'
 import { SPECS_REPO_ROUTES } from './schemas/specs-repo.ts'
 import { SPECS_PRS_ROUTES } from './schemas/specs-prs.ts'
 import { SPECS_VIEW_ROUTES } from './schemas/specs-views.ts'
+import { SPECS_PROGRAM_WORK_ROUTES } from './schemas/specs-program-work.ts'
 import { SPECS_ATTACHMENT_ROUTES } from './schemas/specs-attachments.ts'
 import { SPECS_KNOWLEDGE_ROUTES } from './schemas/specs-knowledge.ts'
 import { SKILLS_LIBRARY_ROUTES } from './skills-library.ts'
@@ -394,6 +352,7 @@ export const ROUTES = {
   ...SPECS_REPO_ROUTES,
   ...SPECS_PRS_ROUTES,
   ...SPECS_VIEW_ROUTES,
+  ...SPECS_PROGRAM_WORK_ROUTES,
   ...SPECS_ATTACHMENT_ROUTES,
   ...SPECS_KNOWLEDGE_ROUTES,
   ...KNOWLEDGE_CONNECTION_ROUTES,
@@ -425,53 +384,7 @@ export const ROUTES = {
   ...MODEL_WORDS_ROUTES,
   ...AGENT_LIMITS_ROUTES,
   ...DIRECTORY_ROUTES,
-  ...STUDIO_ROUTES,
-  ...STUDIO_ACCESS_ROUTES,
-  ...STUDIO_ONE_PERSON_ROUTES,
-  ...STUDIO_LOCK_ROUTES,
-  ...STUDIO_UNIT_ROUTES,
-  ...STUDIO_UNIT_RULE_ROUTES,
-  ...STUDIO_PIPELINE_ROUTES,
-  ...STUDIO_NOTE_ROUTES,
-  ...STUDIO_PACKAGES_ROUTES,
-  ...STUDIO_ASSISTANT_ROUTES,
-  ...STUDIO_DOCUMENT_ROUTES,
-  ...STUDIO_STORE_ROUTES,
-  ...STUDIO_GIVEN_ROUTES,
-  ...GIVEN_CHECKER_ROUTES,
-  ...STUDIO_TEXT_ROUTES,
-  ...STUDIO_SKILL_ROUTES,
-  ...STUDIO_AGENT_ROUTES,
-  ...STUDIO_REGISTRY_ROUTES,
-  ...STUDIO_ALL_RUNTIMES_ROUTES,
-  ...STUDIO_PROGRESS_ROUTES,
-  ...STUDIO_GIT_ROUTES,
-  ...STUDIO_CASE_TEST_ROUTES,
-  ...STUDIO_TREND_ROUTES,
-  ...STUDIO_JUDGE_ROUTES,
-  ...STUDIO_ROUND_ROUTES,
-  ...STUDIO_IMPROVE_ROUTES,
-  ...STUDIO_CLASS_ROUTES,
-  ...STUDIO_TRIAL_ROUTES,
-  ...TRIAL_OPERATOR_ROUTES,
-  ...STUDIO_CONTENT_RULES_ROUTES,
-  ...STUDIO_RULE_SETS_ROUTES,
-  ...STUDIO_RULE_TRY_ROUTES,
-  ...STUDIO_SYSTEMS_ROUTES,
-  ...STUDIO_TABLES_ROUTES,
-  ...STUDIO_ANSWER_ROUTES,
-  ...STUDIO_DECISION_TABLE_ROUTES,
-  ...STUDIO_MAP_ROUTES,
-  ...STUDIO_PROJECT_ROUTES,
-  ...STUDIO_RUNTIME_ROUTES,
-  ...STUDIO_LINK_ROUTES,
-  ...STUDIO_RELEASE_ROUTES,
-  ...STUDIO_TESTS_ROUTES,
-  ...STUDIO_TRIES_ROUTES,
-  ...STUDIO_TRY_FILE_ROUTES,
-  ...STUDIO_TOUR_ROUTES,
-  ...STUDIO_TRY_PIN_ROUTES,
-  ...STUDIO_TRY_PLACE_ROUTES,
+  ...STUDIO_AREA_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

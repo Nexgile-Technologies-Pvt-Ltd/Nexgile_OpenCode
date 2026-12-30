@@ -53,6 +53,12 @@ const mark = (more: Partial<QuestionView['marks'][number]>): QuestionView['marks
 describe('what somebody takes away', () => {
   const all = [known('How "much"?', [mark({ passage: 'The refund is 80 euros;\nno more, never.' }), mark({ name: 'old', passage: 'Nothing.', isRight: false })]), known('=1+1'), known('Who?', [mark({ isHidden: true })])]
 
+  test('has the sign of the region, whatever the language, and comes back all the same', () => {
+    const english = questionTable(all, 'en', 'semicolon')
+    expect(written(english)).toStartWith('\uFEFFQuestion;Document;Text;Right or wrong\r\n')
+    expect(readQuestionTable(english)).toEqual(readQuestionTable(questionTable(all, 'en')))
+    expect(written(questionTable(all, 'de', 'comma'))).toStartWith('\uFEFFFrage,Dokument,Textstelle,Richtig oder falsch\r\n')
+  })
   test.each(['en', 'de'] as const)('comes back as it was (%s)', (language) => {
     const bytes = questionTable(all, language)
     expect(written(bytes)).toStartWith(language === 'en' ? '\uFEFFQuestion,Document,Text,Right or wrong\r\n' : '\uFEFFFrage;Dokument;Textstelle;Richtig oder falsch\r\n')

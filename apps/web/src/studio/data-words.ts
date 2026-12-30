@@ -38,7 +38,7 @@ const typeWords: Phrase = (value, say) => {
 }
 /** Everything about a value except its type and what is inside it: how small and how large it may be, and what somebody wrote about it. */
 function detailWords(value: Json | undefined, say: Speaker): string {
-  const { title, description, nullable, minimum, maximum, minLength, maxLength, minItems, maxItems, currency_field, sent_as, types, max_bytes, database, column, ignore_changes, personal, also, agents_may, examples, value_words } = fieldsOf(value)
+  const { title, description, nullable, minimum, maximum, minLength, maxLength, minItems, maxItems, from_person, currency_field, sent_as, types, max_bytes, database, column, ignore_changes, personal, also, agents_may, examples, value_words } = fieldsOf(value)
   return sentences([
     ...boundWords([
       [minimum, v.bound, 'atLeast'], [maximum, v.bound, 'atMost'],
@@ -46,6 +46,7 @@ function detailWords(value: Json | undefined, say: Speaker): string {
       [minItems, v.count('items'), 'atLeast'], [maxItems, v.count('items'), 'atMost'],
       [max_bytes, v.bytes, 'atMost'],
     ], say),
+    from_person === undefined ? '' : say.t('studio.words.data.fromPerson', { field: v.word('ofPerson')(from_person, say) }),
     types === undefined ? '' : say.t('studio.words.data.fileTypes', { types: v.names(types, say) }),
     database === undefined ? '' : say.t('studio.words.data.database', { database: v.word('database')(database, say) }),
     nullable === true ? say.t('studio.words.data.nullable') : '',

@@ -308,6 +308,29 @@ describe('waiting until an application answers (CWK-4)', () => {
     expect(new Set(asked.map(([port, owner]) => `${port} ${owner}`))).toEqual(new Set([`${basePort} thread-app-shop`]))
   }, 20_000)
 
+  it('one that has just ended is not called running, although its end is told later than its port closes', async () => {
+    let tellsEnd = Number.POSITIVE_INFINITY
+    const info = { id: 'one', command: 'npm start', cwd: folder, startedAt: 1, running: true, exitCode: null as number | null }
+    const now = () => (Date.now() >= tellsEnd ? { ...info, running: false, exitCode: 7 } : info)
+    const slow = { list: async () => [now()], output: async () => ({ server: now(), text: 'Error: no payment provider' }), start: async () => ({ server: info, reused: false }), stop: async () => undefined }
+    let isOpen = true
+    let closed = 0
+    const apps = new ThreadApps({ host: () => slow as never, open: async () => (isOpen ? ({ destroy: () => { closed++ } }) as never : null), answers: async () => false })
+    await apps.start({ thread: { id: 'shop' }, threads: [], config: { environment: { runCommand: 'npm start', basePort } }, cwd: folder, env: {}, by: 'thread' })
+    const origin = `http://localhost:${basePort}`
+    // it answers: nobody waits, and the connection is not left open
+    const began = Date.now()
+    expect(await apps.settled('shop', origin)).toMatchObject({ running: true })
+    expect([Date.now() - began < 1_000, closed]).toEqual([true, 1])
+    isOpen = false
+    tellsEnd = Date.now() + 300
+    expect(await apps.settled('shop', origin)).toMatchObject({ running: false, exitCode: 7, output: 'Error: no payment provider' })
+    // one that hangs is still said to run, after the time for it
+    tellsEnd = Number.POSITIVE_INFINITY
+    expect(await apps.settled('shop', origin, 200)).toMatchObject({ running: true })
+    expect(await apps.settled('nobody', origin)).toBeUndefined()
+  }, 20_000)
+
   it('an answer that is no HTTP is none, and neither is silence', async () => {
     const { Duplex } = await import('node:stream')
     const answering = (text: string | null) => new Duplex({ read() {}, write(_chunk, _enc, done) { if (text !== null) this.push(text); done() } })

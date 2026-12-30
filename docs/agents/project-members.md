@@ -102,12 +102,12 @@ Owners and Admins open **Access to projects** and look under **One person** for 
 | --- | --- |
 | The projects that they see | Each with what they may do there and every reason for it: it is for everybody, their role, a place in a [unit](units.md), a group, or their own name in the list, with who gave it and when. What their role in the organisation does not allow stands beside it |
 | Groups and units | In which ones they are, and whether a unit would have no administrator without them |
-| What needs somebody else | Private projects that nobody else manages, and the agents, skills and tests for which they answer |
+| What needs somebody else | Private projects that nobody else manages, and the agents, skills, decision tables and tests for which they answer |
 | Keys | The [API tokens](../cloud/api-tokens.md) with which programs act as them, and when each was used last. Never the key |
 
 A private project is named here with its title, also when it is shut to the Owner or Admin who looks, as in the list of the projects that are shut to them. Nothing in it can be read, and to go in they still have to give a reason.
 
-**When somebody leaves**, the page has the steps in their order: give what needs somebody else to another person, then take them out of the organisation under Settings, Members. That ends their keys and every right in Studio at once. A role in a Runtime is not one of Studio: in the Console of each Runtime an administrator presses [Has left](console.md#people-and-keys).
+**When somebody leaves**, the page has the steps in their order: give what needs somebody else to another person, then take them out of the organisation under Settings, Members. That ends their keys and every right in Studio at once, and nobody answers any more for what is still theirs. A role in a Runtime is not one of Studio: in the Console of each Runtime an administrator presses [Has left](console.md#people-and-keys).
 
 ## The routes
 

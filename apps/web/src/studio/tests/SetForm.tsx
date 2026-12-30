@@ -53,6 +53,8 @@ export function SetForm({ client, params, heading, tests, set, onDone }: SetForm
     setWritten(written)
     keepUnsent(place, written)
   }
+  /** As it was when the form opened. The page may have read it again since. */
+  const [opened] = useState(set)
   const [isTouched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -74,7 +76,11 @@ export function SetForm({ client, params, heading, tests, set, onDone }: SetForm
     setBusy(true)
     setError(null)
     try {
-      if (set) return done(await client.call('studio.tests.updateSet', { params: { ...params, setId: set.id }, body: { title, ownerId: owner } }))
+      if (set) {
+        // only what the person changed: somebody else, or they themselves in another window, may have changed the other one meanwhile
+        const body = { ...(title.trim() !== opened?.title && { title }), ...(owner !== opened?.owner?.id && { ownerId: owner }) }
+        return done(Object.keys(body).length === 0 ? set : await client.call('studio.tests.updateSet', { params: { ...params, setId: set.id }, body }))
+      }
       const body = { title, tests: { kind: chosen!.kind, id: chosen!.id }, ownerId: owner }
       done(await once(body, (idempotencyKey) => client.call('studio.tests.createSet', { params, body }, { idempotencyKey })))
     } catch (caught) {

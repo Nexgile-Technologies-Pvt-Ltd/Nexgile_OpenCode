@@ -270,6 +270,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   suggestions: 'specs',
   versions: 'specs',
   views: 'specs',
+  // QAL: what tells two things of one name apart
+  sameName: 'specs',
   // Specs product: the new screens (#1848). The side sheet (UIK-2)
   sheet: 'specs',
   // Specs product: SAG epic.
@@ -560,6 +562,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.setup.handed.*': 'apps/web/src/home/setup-steps.ts',
   'web.notifications.inbox.stepDone.*': 'apps/web/src/notifications/catalogue.ts',
   'web.notifications.inbox.stepEnds.*': 'apps/web/src/notifications/catalogue.ts',
+  // Why an automation of a Specs project paused itself.
+  'web.notifications.inbox.automationPaused.*': 'apps/web/src/notifications/catalogue.ts',
   // PLT-12: the in-app title of each notification type (`titleKey(type)`), for WEB-15's inbox.
   'web.notifications.types.*': 'apps/platform-api/src/notifications/catalogue.ts',
   // PLT-12: the emails of each type, built from the type (`${P}.${type}.subject`) in the templates.

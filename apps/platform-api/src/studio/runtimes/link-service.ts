@@ -236,8 +236,10 @@ export class StudioLinkService {
   // ── a question ─────────────────────────────────────────────────────────────
 
   /** What the Runtime says of itself is kept, and it hears what is new, as soon as something is. */
-  async ask(me: SignedIn, ask: StudioLinkAsk, signal: AbortSignal): Promise<StudioLinkNews> {
+  async ask(me: SignedIn, asked: StudioLinkAsk, signal: AbortSignal): Promise<StudioLinkNews> {
     const at = new Date(this.deps.now())
+    // those that wait are its own like the others. Only their places are not counted, and the Runtime has done that in "free"
+    const ask = asked.waiting?.length ? { ...asked, busy: [...asked.busy, ...asked.waiting] } : asked
     await this.deps.db.withOrg(
       me.orgId,
       async (tx) => {
@@ -305,7 +307,7 @@ export class StudioLinkService {
                 where not exists (select 1 from studio_runtime_orders o where o.org_id = ${tx.orgId} and o.runtime_id = ${me.runtimeId} and o.id = id.id and o.state = 'taken')`
         // the first programs do not say what they have heard, and would be told the same again and again
         const [rules, contentRules] = [await this.newRules(tx, me, ask), await this.deps.contentRules?.news(tx, ask)]
-        return { orders: await this.take(tx, me, ask), stopped: stopped.map(({ id }) => id), ...(ask.heard && { said: await saidTo(this.deps, tx, me.runtimeId, ask) }), releases: await this.newList(tx, me, ask), ...(rules && { rules }), ...(contentRules !== undefined && { contentRules }) }
+        return { orders: await this.take(tx, me, ask), ...(ask.waiting && { waiting: L.waiting }), stopped: stopped.map(({ id }) => id), ...(ask.heard && { said: await saidTo(this.deps, tx, me.runtimeId, ask) }), releases: await this.newList(tx, me, ask), ...(rules && { rules }), ...(contentRules !== undefined && { contentRules }) }
       },
       { name: 'studio.link.look' },
     )

@@ -45,6 +45,7 @@ import { internalMetric, setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { platformClient } from './support/platform.ts'
+import { onDevelopmentServer } from './support/perf.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { CONNECTION_LOST, en } from './support/session-checks.ts'
 import { askedBy, cardState, gate, hasTools, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
@@ -179,7 +180,8 @@ test.describe('the connection', () => {
     await expect(screen.getByRole('button', { name: en('web.shell.retry') })).toBeFocused()
     await expectNoSeriousViolations(page)
     await holds(() => sockets.attempts, before, 30_000, 'the connection attempts after 4104')
-    expect(await reports(page)).toEqual([{ message: expect.stringContaining('protocol_violation'), tags: { area: 'workspace' } }])
+    // the built app keeps no list of its reports (`WORKSPACE_REPORTS_GLOBAL`): there the error screen above stands for it
+    if (await onDevelopmentServer(page)) expect(await reports(page)).toEqual([{ message: expect.stringContaining('protocol_violation'), tags: { area: 'workspace' } }])
 
     // Retry is a full page load, which connects again
     await screen.getByRole('button', { name: en('web.shell.retry') }).click()

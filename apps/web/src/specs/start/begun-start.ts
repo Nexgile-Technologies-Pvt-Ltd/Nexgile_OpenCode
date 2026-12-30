@@ -9,6 +9,7 @@
  */
 import type { ChatRepository } from '../../cloud/agents/repository-search'
 import { KEPT_TYPING_PREFIX } from '../../security/clear-browser-data'
+import { steadyStorage } from '../../shell/steady-storage'
 import type { Already } from './AlreadyThere'
 
 export interface BegunStart {
@@ -31,13 +32,6 @@ export interface KeptStart extends BegunStart {
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
-const safeStorage = (): Store | null => {
-  try {
-    return window.sessionStorage
-  } catch {
-    return null
-  }
-}
 const keyOf = (userId: string, orgId: string): string => `${KEPT_TYPING_PREFIX}${userId}.start.${orgId}`
 
 /** The files of the page that is left, as long as nobody reloads: `key` says whose they are. */
@@ -47,7 +41,7 @@ let held: { key: string; files: readonly File[] } | null = null
 const isEmpty = (begun: BegunStart, lost: readonly string[]): boolean =>
   begun.text.trim() === '' && begun.name === null && begun.files.length === 0 && lost.length === 0 && begun.already.length === 0 && begun.places.length === 0 && begun.asked.length === 0
 
-export function keepStart(userId: string, orgId: string, begun: BegunStart, lost: readonly string[] = [], storage: Store | null = safeStorage()): void {
+export function keepStart(userId: string, orgId: string, begun: BegunStart, lost: readonly string[] = [], storage: Store | null = steadyStorage('session')): void {
   if (userId === '') return
   const key = keyOf(userId, orgId)
   if (isEmpty(begun, lost)) return forgetStart(userId, orgId, storage)
@@ -60,7 +54,7 @@ export function keepStart(userId: string, orgId: string, begun: BegunStart, lost
   }
 }
 
-export function forgetStart(userId: string, orgId: string, storage: Store | null = safeStorage()): void {
+export function forgetStart(userId: string, orgId: string, storage: Store | null = steadyStorage('session')): void {
   const key = keyOf(userId, orgId)
   if (held?.key === key) held = null
   try {
@@ -80,7 +74,7 @@ function repositoryOf(value: unknown): ChatRepository | null | undefined {
     : undefined
 }
 
-export function readStart(userId: string, orgId: string, storage: Store | null = safeStorage()): KeptStart | null {
+export function readStart(userId: string, orgId: string, storage: Store | null = steadyStorage('session')): KeptStart | null {
   const key = keyOf(userId, orgId)
   try {
     const value: unknown = JSON.parse(storage?.getItem(key) ?? 'null')

@@ -16,7 +16,7 @@ import { deleteWorkspaces, shareModels } from '../support/workspace.ts'
 import { answerCloudRuns, cloudRunAnswer } from './support/cloud-run-answers.ts'
 import { connectModel } from './support/connect-model.ts'
 import { stepOf } from './support/run-thread.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const [BOX, NEW] = ['01a2bb6e-0000-7000-8000-00000000aa01', '01a2bb6e-0000-7000-8000-00000000aa02']
 const [SHOP, SITE] = ['01a2bb6e-0000-7000-8000-00000000bb01', '01a2bb6e-0000-7000-8000-00000000bb02']
@@ -33,7 +33,6 @@ const model = (page: Page) => dialog(page).locator('[data-run-model]')
 
 async function shop(team: SpecsTeam) {
   const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
-  await setNewScreens(team, true)
   const client = clientOf(team)
   const item = await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Keep the basket for sixty days', status: 'ready', description: { acceptance: ['A basket of last month is kept.'] } } })
   return { team, client, project, item, path: specsPaths.item(team.orgSlug, 'SHOP', item.key) }
@@ -158,6 +157,8 @@ async function answers(page: Page, all: Awaited<ReturnType<typeof shop>>): Promi
 async function madeOne(page: Page): Promise<string> {
   await start(page).click()
   await expect(page).toHaveURL((url) => url.pathname.endsWith(`/agents/w/${NEW}`) && url.searchParams.has('returnTo'))
+  // It is made up, so its page does not find it. Whoever leaves before that ends the network of WebKit on Linux, with the cookies (a fault of its libsoup)
+  await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible({ timeout: 30_000 })
   return new URL(page.url()).searchParams.get('returnTo')!
 }
 

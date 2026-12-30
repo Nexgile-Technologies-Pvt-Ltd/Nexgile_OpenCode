@@ -72,13 +72,16 @@ export async function lockExtraction(tx: OrgTx, documentId: string): Promise<voi
   await tx.named('specs.work_items.extract_lock')`select pg_advisory_xact_lock(hashtextextended(${`work_items_extract:${tx.orgId}:${documentId}`}, 0))`
 }
 
-/** The items this chat's cards made for the spec (null: for none), not Canceled: by `titleKey`, the first one's key. */
+/**
+ * The items this chat's cards made for the spec (null: for none), not Canceled: by `titleKey`, the first one's key. Of a card that was
+ * taken back, those that stayed because somebody worked on them: Create, pressed again, does not make them twice.
+ */
 export async function chatTitles(tx: OrgTx, projectId: string, chatId: string, specId: string | null): Promise<Map<string, string>> {
   const rows = await tx.named('specs.work_items.chat_made')<TitleRow>`
     select w.title, w.number, p.key as "projectKey"
     from spec_agent_chat_messages m
     cross join lateral jsonb_array_elements(case when jsonb_typeof(m.proposals) = 'array' then m.proposals else '[]' end) card
-    cross join lateral jsonb_array_elements(coalesce(card -> 'applied' -> 'workItems', '[]')) made
+    cross join lateral jsonb_array_elements(coalesce(card -> 'applied' -> 'workItems', '[]') || case when card ->> 'kind' = 'work_items' then coalesce(card -> 'takenBack' -> 'stays', '[]') else '[]' end) made
     join work_items w on w.id = (made ->> 'id')::uuid and w.org_id = m.org_id
     join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
     where m.org_id = ${tx.orgId} and m.chat_id = ${chatId} and w.project_id = ${projectId}

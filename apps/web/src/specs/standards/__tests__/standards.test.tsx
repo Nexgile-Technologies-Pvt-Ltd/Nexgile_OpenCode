@@ -13,6 +13,7 @@ import { DesignStandardsStore, resetDesignStandards } from '../design-store'
 import { asksForPanel, panelShown } from '../index'
 import { checkProblem, costOf, dayFault, designGroups, DAY_FAULT_KEYS, EXCEPTION_STATE_KEYS, failureKey, FILE_PROBLEM_KEYS, GROUP_KEYS, LEVEL_KEYS, latestUntil, proposedUntil, standardsProblem, standardsShown, VERDICT_KEYS, withKind } from '../model'
 import { ProjectStandardsView } from '../ProjectStandardsSettings'
+import { kindsWith, StandardsSettingsForm } from '../StandardsSettingsForm'
 import { StandardsView } from '../StandardsPage'
 import { StandardsPanelView } from '../StandardsPanel'
 
@@ -218,6 +219,14 @@ describe('the Standards page', () => {
     expect(textOf(cut)).toContain('and 1,240 more')
   })
 
+  test('QAL: the day\'s limit says what was spent, or that it stops nothing while nobody entered a price for the model', () => {
+    const form = (isUnpriced: boolean) => textOf(render(<StandardsSettingsForm client={{} as never} orgId={id(1)} standards={standards({ mayManage: true })} spentTodayUsd={isUnpriced ? 0 : 1.2} isUnpriced={isUnpriced} onSaved={noop} onChanged={noop} />))
+    expect(form(false)).toContain('$1.20')
+    expect(form(false)).not.toContain(en('specs.agent.price.noStop'))
+    expect(form(true)).toContain(en('specs.agent.price.noStop'))
+    expect(form(true)).not.toContain('$0.00')
+  })
+
   test('off, and without a file: each says what to do next', () => {
     expect(textOf(show(standards({ enabled: false })))).toContain(en('specs.standards.off'))
     expect(textOf(show(standards({ enabled: false, mayManage: true })))).toContain(en('specs.standards.offManage'))
@@ -403,5 +412,20 @@ describe('the AI provider refuses', () => {
     expect(refusals(await shown(design('failed', [], {}, { reason: 'turn_failed', checkedAt: minutesAgo(2) })))).toBe(1)
     expect(refusals(await shown(design('failed', [], {}, { reason: 'cost_limit', checkedAt: minutesAgo(2) })))).toBe(0)
     expect(refusals(await shown(design('running', [], {}, { reason: 'turn_failed', checkedAt: minutesAgo(2) })))).toBe(0)
+  })
+})
+
+describe('the kinds of project while two Admins change them', () => {
+  test('what a colleague saves stays, without what this person took out and with what they put in', () => {
+    expect(kindsWith(['Web app', 'Report', 'Library'], { out: ['Report'], put: ['Data pipeline'] })).toEqual(['Web app', 'Library', 'Data pipeline'])
+    // the colleague removed the same one, or added the same one in other letters: once is enough
+    expect(kindsWith(['Web app'], { out: ['Report'], put: ['WEB APP'] })).toEqual(['Web app'])
+    expect(kindsWith([], { out: [], put: [] })).toEqual([])
+  })
+
+  test('when the colleague filled the list, one more finds no place', () => {
+    const full = Array.from({ length: STANDARDS_API_LIMITS.kinds }, (_, n) => `Kind ${n}`)
+    expect(kindsWith(full, { out: [], put: ['One more'] })).toEqual(full)
+    expect(kindsWith(full, { out: ['Kind 0'], put: ['One more'] })).toEqual([...full.slice(1), 'One more'])
   })
 })

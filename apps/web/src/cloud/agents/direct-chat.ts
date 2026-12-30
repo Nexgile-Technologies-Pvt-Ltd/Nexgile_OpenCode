@@ -2,6 +2,7 @@ import { kindOf } from './chat-files'
 import type { ChatRepository } from './repository-search'
 import { chatStartProblem } from './chat-start'
 import type { AgentsProblem } from './agents-errors'
+import { keepDraft, readDraft } from './kept-draft'
 
 export type Scope = 'personal' | 'repository'
 export type Turn = {
@@ -27,6 +28,10 @@ interface Snapshot {
   error: AgentsProblem | null
   retryExecution?: boolean
   draft: Draft
+  /** The code that the chat is about, as the person chose it. */
+  repository: ChatRepository | null
+  /** The names of files that stood in the box before the page was loaded again, and that the browser did not keep. */
+  lost: readonly string[]
   storageFailed: boolean
 }
 
@@ -144,7 +149,7 @@ type Send = (input: { message: string; modelId?: string; turns: ReturnType<typeo
 
 /** Owned by the signed-in web tab so switching products never repeats a turn. */
 export class ChatBook {
-  private state: Snapshot = { selection: 0, threads: [], active: null, pending: null, error: null, draft: empty(), storageFailed: false }
+  private state: Snapshot = { selection: 0, threads: [], active: null, pending: null, error: null, draft: empty(), repository: null, lost: [], storageFailed: false }
   private listeners = new Set<() => void>()
   private controller?: AbortController
   private queued: Draft[] = []
@@ -153,6 +158,9 @@ export class ChatBook {
   focus?: () => void
 
   constructor(private owner: string, private send: Send) {
+    // What was not sent before this page was loaded: the way to the settings and back loads it twice
+    const kept = readDraft(owner)
+    if (kept) this.state = { ...this.state, draft: { text: kept.text, files: kept.files }, repository: kept.repository, lost: kept.lost }
     this.ready = history(owner).then(threads => {
       const active = this.selected ? null : this.remember()
       this.set({ threads: threads.sort((a, b) => b.updated - a.updated),
@@ -169,6 +177,10 @@ export class ChatBook {
 
   private set(change: Partial<Snapshot>) {
     this.state = { ...this.state, ...change }
+    if ('draft' in change || 'repository' in change || 'lost' in change) {
+      const { draft: { text, files }, repository, lost } = this.state
+      keepDraft(this.owner, { text, files, repository, lost })
+    }
     this.listeners.forEach(fn => fn())
   }
 
@@ -195,13 +207,21 @@ export class ChatBook {
     } catch { /* History remains available when tab storage is disabled. */ }
   }
 
-  edit(draft: Draft) { if (!this.controller) this.set({ draft, error: null, retryExecution: false }) }
+  edit(draft: Draft) {
+    if (this.controller) return
+    // Added once more: the page need not ask for it any longer
+    const lost = this.state.lost.filter(name => !draft.files.some(file => file.name === name))
+    this.set({ draft, lost, error: null, retryExecution: false })
+  }
+  chooseRepository(repository: ChatRepository | null) { if (!this.controller) this.set({ repository }) }
+  /** The person goes on without the files that the browser did not keep. */
+  letGo() { if (!this.controller) this.set({ lost: [] }) }
   chooseModel(modelId?: string) { if (!this.controller) this.set({ modelId, error: null }) }
   select(id: string | null) {
     if (this.controller) return
     this.selected = true
     this.remember(id)
-    this.set({ active: id, draft: empty(), error: null, selection: this.state.selection + 1 })
+    this.set({ active: id, draft: empty(), repository: null, lost: [], error: null, selection: this.state.selection + 1 })
     this.focus?.()
   }
 
@@ -228,7 +248,7 @@ export class ChatBook {
       turns: [...(current?.turns.slice(0, replace ? -1 : undefined) ?? []), turn],
     }
     this.remember(thread.id)
-    this.set({ threads: [thread, ...this.state.threads.filter(item => item.id !== thread.id)], active: thread.id, draft: empty(),
+    this.set({ threads: [thread, ...this.state.threads.filter(item => item.id !== thread.id)], active: thread.id, draft: empty(), lost: [],
       pending: turn.session && !turn.answer ? { text: turn.question, answer: '', execution: true, session: turn.session } : null })
     await history(this.owner, thread).catch(() => this.set({ storageFailed: true }))
   }
@@ -249,7 +269,7 @@ export class ChatBook {
       this.remember(null)
     }
     const ctrl = this.controller = new AbortController()
-    this.set({ draft, pending: { text: draft.text, answer: '' }, error: null, retryExecution: false, ...(fromHome && { active: null, selection: this.state.selection + 1 }) })
+    this.set({ draft, pending: { text: draft.text, answer: '' }, error: null, retryExecution: false, ...(fromHome && { active: null, repository: null, lost: [], selection: this.state.selection + 1 }) })
     try {
       await this.ready
       const message = await messageFor(draft)

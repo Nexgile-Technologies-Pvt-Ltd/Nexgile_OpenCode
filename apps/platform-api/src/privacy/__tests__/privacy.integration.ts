@@ -306,6 +306,30 @@ describe('an organisation that is restored and deleted again', () => {
     await settle(o.org.id, o.ws.id)
     expect(await stateOf(o.ws.id)).toBe('running')
   })
+
+  test('an organisation with 2,000 workspaces is deleted like a small one, with the volume of each', async () => {
+    const today = w.clock.now
+    const o = await populated('large')
+    const volume = (i: number) => `vol-large-${o.ws.id}-${i}-${'x'.repeat(120)}`
+    const more = Array.from({ length: 1_999 }, (_, i) => ({ id: Bun.randomUUIDv7(), name: `Workspace ${i}`, volume: volume(i) }))
+    for (const m of more) fake.volumes.set(m.volume, new Map())
+    await w.t.admin`
+      insert into workspaces
+      select (jsonb_populate_record(w, jsonb_build_object('id', m->>'id', 'name', m->>'name', 'volume_ref', m->>'volume', 'state', 'stopped', 'provider_ref', null))).*
+        from workspaces w, jsonb_array_elements(${JSON.stringify(more)}::text::jsonb) m where w.id = ${o.ws.id}`
+    const gone = await deleteOrg(o)
+    expect(gone.status).toBe(202)
+    expect((await request(gone.body.requestId)).targets.workspaces).toHaveLength(2_000)
+    expect(await runDueJobs('org.on_deleted', o.org.id)).toBe(1)
+    // The rows forget their volumes before the time is over; the request still knows them
+    await w.t.admin`update workspaces set volume_ref = null where org_id = ${o.org.id}`
+    w.clock.now = new Date(gone.body.hardDeleteAfter).getTime() + 60_000
+    expect(await sweepAt(w.clock.now, gone.body.requestId)).toMatchObject({ done: 1, failed: 0 })
+    expect((await request(gone.body.requestId)).steps.runners.result).toMatchObject({ workspaces: 2_000 })
+    expect(more.filter((m) => fake.volumes.has(m.volume))).toEqual([])
+    expect(await rowsOf(o.org.id)).toEqual({})
+    w.clock.now = today
+  }, 60_000)
 })
 
 describe('deleting and restoring an organisation', () => {

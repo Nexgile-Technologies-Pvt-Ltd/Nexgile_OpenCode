@@ -27,9 +27,6 @@
  *   loaded again when a runner's network change on the machine cut a module short (`../../support/load.ts`), with the
  *   page's own console guard (`guardOf`) told so. Every load of a Specs page goes through one of them or `openSpec`.
  *   A plain `page.goto` of the test's page or a member's is rescued too (`rescueCutLoads`), `settleMs` later.
- * - `setNewScreens(team, on)`: the new screens of plan #1848 (`useNewScreens()`) for the team's organisation alone. They are
- *   on for everyone (SHL-6), so a test of the screens of before says `false`.
- *   `NEXGILE_E2E_NEW_SCREENS=0` turns them off for every team of a run: the tests of a page hold on both.
  * - `specsPaths`: the Specs area's addresses (`apps/web/src/specs/paths.ts`, which the suite does not import: it is
  *   the app's code).
  * - `specsPrs` (SPC-12 step 9): pull requests on the fake GitHub, each change sending its signed webhook as GitHub
@@ -39,7 +36,6 @@
  */
 import type { APIRequestContext, Browser, BrowserContext, Locator, Page, Request } from '@playwright/test'
 import type { ApiTokenScope, CreateSpecProjectRequest, CreateSpecRequest, PlatformClient, Spec, SpecProjectDetail, SpecProjectMember, SpecsRole } from '@nexgile/platform-client'
-import { setFlag } from '../../support/admin.ts'
 import { expect, pageEnds, test as base, type FakeGithubHelpers, type TestOrg } from '../../support/fixtures.ts'
 import { ConsoleGuard } from '../../support/guards.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED, rescueCutLoads } from '../../support/load.ts'
@@ -155,7 +151,6 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
         if (me.id !== userId) throw new Error(`specsTeam: ${member.email} signed in as ${me.id}, accepted the invitation as ${userId}`)
         team.people[member.email] = person
       }
-      await setNewScreens(team, HAS_NEW_SCREENS)
       return team
     })
     for (const person of opened) await pageEnds(person.page)
@@ -172,7 +167,6 @@ export async function personalTeam(page: Page, consoleGuard: ConsoleGuard, signI
   const { user } = await me.call('me.get', {})
   const owner = { email, userId: user.id }
   const team: SpecsTeam = { org: { ...org, owner }, orgId: org.id, orgSlug: org.slug, owner: { ...owner, page, request: page.request, consoleGuard }, people: {} }
-  await setNewScreens(team, true)
   return team
 }
 
@@ -244,20 +238,8 @@ export async function apiTokenOf(team: Pick<SpecsTeam, 'orgId'>, email: string, 
   }
 }
 
-/** Whether the teams of this run begin with the new screens, as everybody does. */
-export const HAS_NEW_SCREENS = process.env.NEXGILE_E2E_NEW_SCREENS !== '0'
-
-/** What a sentence calls a document of a spec: the name on its tab on the new screens, its file before them. */
-export const documentCalled = (kind: 'requirements' | 'bugfix' | 'design' | 'tasks'): string => (HAS_NEW_SCREENS ? en(`specs.approvals.document.${kind}`) : `${kind}.md`)
-
-/** Switches the new screens on or off for the team's organisation, and waits until its people are told so. An open page follows within a minute, a loaded one at once. */
-export async function setNewScreens(team: SpecsTeam, isOn: boolean): Promise<void> {
-  const areOn = async () => (await clientOf(team).call('me.get', {})).productFlags?.[team.orgId]?.['specs.new_screens'] === true
-  // A flag names at most 1,000 organisations, so one that has what the test wants already is not added, and one that gets them back is taken off
-  if ((await areOn()) === isOn) return
-  await setFlag('specs.new_screens', ...(isOn ? ['--enabled', 'true', '--remove-deny-org', team.orgSlug] : ['--deny-org', team.orgSlug]))
-  await expect.poll(areOn, { timeout: 60_000 }).toBe(isOn)
-}
+/** What a sentence calls a document of a spec: the name on its tab. */
+export const documentCalled = (kind: 'requirements' | 'bugfix' | 'design' | 'tasks'): string => en(`specs.approvals.document.${kind}`)
 
 /** The people of a team whose pages have a console guard: the owner and the members. */
 export type GuardedTeam = Partial<Pick<SpecsTeam, 'owner' | 'people'>>
@@ -267,6 +249,12 @@ export function guardOf(team: GuardedTeam, page: Page): ConsoleGuard | undefined
   if (team.owner?.page === page) return team.owner.consoleGuard
   return Object.values(team.people ?? {}).find((person) => person.page === page)?.consoleGuard
 }
+
+/**
+ * New project asks whether its key is free, once the key has not changed for a third of a second: a free one answers 404, which browsers log.
+ * A test that makes a project in that page allows it, or it is red wherever the browser is slow.
+ */
+export const KEY_IS_FREE = /\/spec-projects\/by-key\/[A-Z0-9]+$/
 
 /**
  * How long a page of the Specs area may take to show. Nothing here is a promise about speed: on GitHub Firefox was still busy with a page's
@@ -302,8 +290,8 @@ export async function reloadShown(page: Page, team: GuardedTeam, ready: Locator)
 }
 
 /**
- * Opens a spec's page (its document `doc`, else the one it opens on) and waits until the spec shows (`openShown`). On the new screens the
- * agent stands beside the text until somebody chooses otherwise: here the comments do (`side-panel.ts`).
+ * Opens a spec's page (its document `doc`, else the one it opens on) and waits until the spec shows (`openShown`). The agent stands
+ * beside the text until somebody chooses otherwise: here the comments do (`side-panel.ts`).
  */
 export async function openSpec(page: Page, team: Pick<SpecsTeam, 'orgSlug'> & GuardedTeam, projectKey: string, specSlug: string, doc?: string): Promise<void> {
   await openShown(page, team, specsPaths.spec(team.orgSlug, projectKey, specSlug, doc), page.locator(`[data-spec-page="${specSlug}"]`))
@@ -311,7 +299,7 @@ export async function openSpec(page: Page, team: Pick<SpecsTeam, 'orgSlug'> & Gu
   await commentsBeside(page)
 }
 
-/** The search over the tree. On the new screens the tree of a document is folded in a narrow window: then the keys open it. */
+/** The search over the tree. The tree of a document is folded in a narrow window: then the keys open it. */
 export async function searchBox(page: Page): Promise<Locator> {
   const box = page.locator('[data-search-input]')
   if (!(await box.isVisible())) await page.keyboard.press('Control+Shift+F')

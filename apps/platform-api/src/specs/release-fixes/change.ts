@@ -66,7 +66,7 @@ const PLACE_LINES = 200
 const CHANGE_LINES = 4000
 
 /** A line without its spaces, and without a brace at either end: which line that stands on is a matter of style. */
-const bare = (line: string): string => line.replace(/\s+/g, '').replace(/^[{}]+|[{}]+$/g, '')
+const bare = (line: string): string => line.replace(/\s+/g, '').replace(/^[{}]+|(?<![{}])[{}]+$/g, '')
 const says = (line: string): boolean => /[\p{L}\p{N}]/u.test(line)
 
 /** A line as it is kept; null for one that says nothing (empty, or brackets only). */

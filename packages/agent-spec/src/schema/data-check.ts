@@ -11,7 +11,7 @@ import { compareDecimals } from './data.ts'
 import { openApiProblem } from '../openapi/index.ts'
 import { nameOfSign, nameWritten, strangeIn, written } from '../signs/index.ts'
 import { SQL_DATABASE_NAMES, sqlProblem } from '../sql/index.ts'
-import { characterCount, isBuiltInName } from './text.ts'
+import { characterCount, EMAIL_PATTERN, isBuiltInName, MOST_OF_EMAIL } from './text.ts'
 import { unknownDataField } from './unknown-field.ts'
 import { DECIMAL_PATTERN, dateProblem, decimalProblem, decimalSuggestion, momentProblem, TIME_PATTERN, timeOfDayProblem, type Json } from './values.ts'
 
@@ -58,7 +58,7 @@ function textProblemOf(schema: TextData, value: string): string | null {
     case 'time':
       return timeOfDayProblem(value)
     case 'email':
-      return value.length <= 254 && /^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/.test(value) ? null : 'This is not an email address.'
+      return value.length <= MOST_OF_EMAIL && EMAIL_PATTERN.test(value) ? null : 'This is not an email address.'
     case 'uri':
       return URL.canParse(value) ? null : 'This is not a full address, such as "https://acme.test/a".'
     case 'sql':
@@ -175,7 +175,7 @@ export function jsonSchemaOf(schema: DataSchema): { [key: string]: Json } {
   const { nullable, ...rest } = schema
   const result: { [key: string]: Json } = { ...(rest as unknown as { [key: string]: Json }), type: nullable ? [schema.type, 'null'] : schema.type }
   if (schema.type === 'string') {
-    for (const ours of ['currency', 'currency_field', 'sent_as', 'minimum', 'maximum', 'format', 'types', 'max_bytes', 'database']) delete result[ours]
+    for (const ours of ['currency', 'currency_field', 'sent_as', 'minimum', 'maximum', 'format', 'types', 'max_bytes', 'database', 'from_person']) delete result[ours]
     if (schema.format === 'decimal') result.pattern = DECIMAL_PATTERN.source
     // the format "time" of JSON Schema wants a time zone, and a time of day in a package has none
     else if (schema.format === 'time') result.pattern = TIME_PATTERN.source

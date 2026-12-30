@@ -4,7 +4,7 @@
  * checked in a browser (`e2e/specs/specs-change-request.e2e.ts`).
  */
 import { describe, expect, test } from 'bun:test'
-import { GuestChangeRequest, type ChangeRequest } from '@nexgile/platform-client'
+import { GuestChangeRequest, type ChangeRequest, type ChangeRequestDetail } from '@nexgile/platform-client'
 import { GuestChangeView } from '../../../guest/GuestChangePage'
 import { ChangeList } from '../../../guest/GuestHomePage'
 import { guestSlugOfPath } from '../../../guest/paths'
@@ -53,7 +53,7 @@ describe('the list', () => {
   })
 })
 
-describe('the states above the list of the new screens', () => {
+describe('the states above the list', () => {
   const counts = (over: Partial<Parameters<typeof statesToChoose>[0]> = {}) => ({ draft: 0, in_review: 0, decided: 0, done: 0, ...over })
 
   test('only those that leave some of the requests and not all', () => {
@@ -74,7 +74,7 @@ describe('what a request touches', () => {
     const text = textOf(markup)
     expect(text).toContain('2 requirements, 2 specs, 5 work items, 1 test case, 1 contract clause')
     expect(text).toContain('v1.0')
-    expect(text).toContain(en('specs.changes.effect.reopens', { files: 'requirements.md, design.md' }))
+    expect(text).toContain(en('specs.changes.effect.reopens', { files: 'Requirements, Design' }))
     expect(text).toContain(en('specs.changes.effect.notApproved'))
     // the words of a criterion where they are known; an effect kept before they were has none
     expect(text).toContain('1.2 WHEN a card is refused THE system SHALL say why')
@@ -115,6 +115,24 @@ describe('a request to read', () => {
     expect(steps).not.toContain('Finance')
     expect(textOf(view({ steps: [], outside: { id: id(20), name: 'Uma', domain: 'example.test' } }))).toContain('Uma')
   })
+  test('says when nobody is left who can decide it, and what the reader can do about it', () => {
+    const steps: ChangeRequest['steps'] = [{ id: 'b', name: '<i>Sponsor</i>', state: 'open', count: 0, required: 1 }]
+    const stuck = (over: Partial<ChangeRequestDetail>, r: Partial<ChangeRequest> = {}) => render(<RequestView detail={detail(sent({ steps, ...r }), over)} effect={null} at={PLACE} onRetryEffect={noop} />)
+    const here = { step: '<i>Sponsor</i>', people: 0, required: 1 }
+    const left = stuck({ stuck: [{ name: '<i>Sponsor</i>', people: 0, required: 1 }], allowed: ['take_back'] })
+    expect(left).toContain('data-change-stuck="1"')
+    expect(left).not.toContain('<i>')
+    for (const words of [en('specs.changes.stuck.step', here), en('specs.changes.stuck.do')]) expect(textOf(left)).toContain(words)
+    // who only reads cannot take it back
+    expect(textOf(stuck({ stuck: [{ name: 'Sponsor', people: 0, required: 1 }] }))).toContain(en('specs.changes.stuck.ask'))
+    expect(textOf(stuck({ stuck: [{ name: 'Sponsor', people: 2, required: 2 }] }))).toContain(en('specs.changes.stuck.shared', { step: 'Sponsor' }))
+    expect(textOf(stuck({ stuck: [{ name: null, people: 1, required: 2 }] }))).toContain(en('specs.changes.stuck.few', { people: 1, required: 2 }))
+    const outside = { steps: [], outside: { id: id(20), name: 'Uma', domain: 'example.test' } }
+    const guest = (allowed: ChangeRequestDetail['allowed']) => textOf(stuck({ stuck: [{ name: null, people: 0, required: 1 }], allowed }, outside))
+    for (const words of [en('specs.changes.stuck.outside', { name: 'Uma' }), en('specs.changes.stuck.doBack')]) expect(guest(['take_back'])).toContain(words)
+    expect(guest([])).toContain(en('specs.changes.stuck.askBack'))
+    expect(stuck({})).not.toContain('data-change-stuck')
+  })
   test("a draft of somebody else is words to read, with what it touches now, and no form", () => {
     const now: EffectState = { status: 'ready', value: { effect: FULL, differs: true } }
     const markup = read(request({ why: 'Buyers ask for it.', places: [{ documentId: CHECKOUT.id, anchor: '1', change: 'changed', words: 'Also after 14 days' }], documents: [CHECKOUT] }), now)
@@ -134,7 +152,7 @@ describe('a request to read', () => {
   test('accepted: what is still to reopen, and what was', () => {
     const decided: Partial<ChangeRequest> = { state: 'decided', decision: 'accepted', decidedAt: AT, verdicts: [verdict()] }
     const text = textOf(view(decided))
-    expect(text).toContain(en('specs.changes.made.toReopen', { files: 'requirements.md, design.md' }))
+    expect(text).toContain(en('specs.changes.made.toReopen', { files: 'Requirements, Design' }))
     expect(text).toContain('Worth it.')
     const reopened = view({ ...decided, reopens: [{ specId: id(1), slug: 'checkout', title: 'Checkout', phase: 'requirements', by: { id: id(12), name: null }, at: AT, approvedAgain: false }] })
     expect(reopened).not.toContain('data-change-to-reopen')
@@ -153,7 +171,7 @@ describe('a request to read', () => {
     const byHand = textOf(view({ ...done, doneBy: { id: id(11), name: 'Ann Owner' } }))
     expect(byHand).toContain('Ann Owner marked it as done')
     // nothing is left to do for it
-    expect(byHand).toContain(en('specs.changes.made.notReopened', { files: 'requirements.md, design.md' }))
+    expect(byHand).toContain(en('specs.changes.made.notReopened', { files: 'Requirements, Design' }))
     expect(byHand).not.toContain('still to reopen')
   })
   test('a step names itself beside the decision', () => {

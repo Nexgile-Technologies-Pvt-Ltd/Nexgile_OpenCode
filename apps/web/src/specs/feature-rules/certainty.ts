@@ -2,6 +2,7 @@
  * RUL-2: how far a rule can be relied on, as the pages say it: always a word and a symbol, never a colour alone. The
  * states and their numbers come from the server (`specs.featureRules.list`); nothing is worked out again here.
  */
+import { isOtherToday } from '@nexgile/platform-client'
 import type { FeatureRuleCertainty, FeatureRuleList, FeatureRuleView, RuleCertaintyCounts } from '@nexgile/platform-client'
 import { isMarked, rulesIn, type RuleCertainty } from '@nexgile/spec-model/rule-certainty'
 import type { Words } from './model'
@@ -26,7 +27,15 @@ export const CERTAINTY_WORDS: Readonly<Record<RuleCertainty, CertaintyWords>> = 
 /** A rule that was given other words after its code was read has evidence, but not for these words: "no evidence" would hide that somebody looked. */
 const REWORDED: CertaintyWords = { symbol: '○', word: 'specs.rules.certainty.reworded', sentence: 'specs.rules.certainty.rewordedSentence' }
 
-export const certaintyWordsOf = ({ state, evidence }: Pick<FeatureRuleCertainty, 'state' | 'evidence'>): CertaintyWords => (state === 'without_evidence' && evidence.earlierWording > 0 ? REWORDED : CERTAINTY_WORDS[state])
+/** QAL-2: it was read in the code, and the code does something else today: "read" beside such a rule was taken for "so it is". */
+const READ_EARLIER: CertaintyWords = { symbol: '○', word: 'specs.rules.certainty.readEarlier', sentence: 'specs.rules.certainty.readEarlierSentence' }
+
+/** `isOther`: whether the code does something else today, as far as the project knows (`isOtherRule`). */
+export const certaintyWordsOf = ({ state, evidence }: Pick<FeatureRuleCertainty, 'state' | 'evidence'>, isOther = false): CertaintyWords =>
+  state === 'without_evidence' && evidence.earlierWording > 0 ? REWORDED : state === 'read' && isOther ? READ_EARLIER : CERTAINTY_WORDS[state]
+
+/** Whether something is known that speaks against the rule being what the code does today: a difference, an answer that the code is wrong, new words that wait, changed lines. */
+export const isOtherRule = (rule: Pick<FeatureRuleView, 'codeToday' | 'codeWrong'>): boolean => (rule.codeToday ?? []).some(isOtherToday) || Boolean(rule.codeWrong)
 
 /** "42 rules: 30 read, 9 concluded, 3 confirmed", and how many were only seen on a screen (DBR-10) or have nothing to show, when there are any. */
 export const countsWords = (c: RuleCertaintyCounts): Words => ({

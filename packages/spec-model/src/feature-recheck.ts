@@ -12,6 +12,7 @@ import { CODE_EVIDENCE_MAX_LINES } from './code-evidence.ts';
 import { namedRuleLine, RULE_NAMES_PROMPT, ruleKey, ruleNamed, ruleNames, splitRuleRef, type FeatureRule, type FeatureRuleSection } from './feature-rules.ts';
 import { WEAKNESS_SHAPE, weaknessesOf, weaknessPrompt, type JobWeakness } from './job-weaknesses.ts';
 import { rulesWithValues } from './rule-values.ts';
+import { fencedBlocks } from './text-ends.ts';
 
 export const RECHECK_LANGUAGE = 'feature-recheck';
 
@@ -231,7 +232,7 @@ const list = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ?
 
 /** The last block tagged `feature-recheck` or `json` that holds an object of the right shape. */
 function answerObject(reply: string): Record<string, unknown> | null {
-  const blocks = [...reply.matchAll(/(`{3,}|~{3,})[ \t]*([\w-]*)[^\n]*\n([\s\S]*?)\n?[ \t]*\1/g)].filter((m) => m[2] === '' || m[2] === 'json' || m[2] === RECHECK_LANGUAGE).map((m) => m[3]!);
+  const blocks = fencedBlocks(reply).filter((b) => b.language === '' || b.language === 'json' || b.language === RECHECK_LANGUAGE).map((b) => b.body);
   if (blocks.length === 0) blocks.push(reply);
   for (const block of blocks.reverse()) {
     try {

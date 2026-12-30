@@ -10,15 +10,27 @@ import { defaultNameFor, presetTimeZone } from '../cloud/agents/new-workspace'
 /** A workspace is ready in a minute or two; somebody who comes back an hour later chooses again. */
 export const KEPT_FOR_MS = 60 * 60_000
 
-export function keepStart(storage: Pick<Storage, 'setItem'>, name: string, start: object, now: number): void {
-  storage.setItem(name, JSON.stringify({ ...start, at: now }))
+/** Where a start is kept; null in a browser that keeps nothing. */
+export function tabStorage(): Storage | null {
+  try {
+    return window.sessionStorage
+  } catch {
+    return null
+  }
+}
+
+/** In a browser that keeps nothing, or whose room is full, the address still brings the person back to the choice, and they press once more. */
+export function keepStart(storage: Pick<Storage, 'setItem'> | null, name: string, start: object, now: number): void {
+  try {
+    storage?.setItem(name, JSON.stringify({ ...start, at: now }))
+  } catch { /* the workspace is made already: nothing of it is a reason to stop here */ }
 }
 
 /** What was kept under `name`, and nothing that is old or no longer readable. The caller checks that it is about what the page shows. */
-export function keptStart(storage: Pick<Storage, 'getItem'>, name: string, now: number): Record<string, unknown> | null {
+export function keptStart(storage: Pick<Storage, 'getItem'> | null, name: string, now: number): Record<string, unknown> | null {
   let kept: unknown
   try {
-    kept = JSON.parse(storage.getItem(name) ?? 'null')
+    kept = JSON.parse(storage?.getItem(name) ?? 'null')
   } catch {
     return null
   }

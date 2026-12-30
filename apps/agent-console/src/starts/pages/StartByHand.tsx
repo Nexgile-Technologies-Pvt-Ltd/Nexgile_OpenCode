@@ -116,7 +116,7 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
     const places = placesOf(schema, draft, desk !== null)
     let hasRows = false
     const found = new Map<string, string>()
-    for (const { field, code = 'not_possible' } of fields) {
+    for (const { field, code = 'not_possible', message } of fields) {
       // the row of the file says it
       const key = sent.get(field)
       if (key !== undefined && code.startsWith('file_')) {
@@ -125,7 +125,7 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
         continue
       }
       const place = placeFor(places, { field, code })
-      if (place !== null && !found.has(place)) found.set(place, code === 'missing' || code === 'hidden' ? t(`starts.field.${code}`) : fieldProblem(texts, code, places.get(place)))
+      if (place !== null && !found.has(place)) found.set(place, code === 'missing' || code === 'hidden' ? t(`starts.field.${code}`) : fieldProblem(texts, code, places.get(place), message))
     }
     return [found, hasRows]
   }
@@ -168,7 +168,7 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
       {Object.keys(schema.properties).length === 0 && <p>{t('starts.form.nothing')}</p>}
       <InputFields schema={schema} draft={draft} onWrite={setDraft} problems={problems} isOff={isOff} forget={forget} desk={desk} />
       <p className="text-label">{t(words.real)}</p>
-      {(needsPerson || isInYourName || isInTheirName) && <InYourName title={t(words.person)} connections={needsPerson?.connections ?? []} limits={needsPerson?.limits ?? []} questions={needsPerson?.questions ?? []} />}
+      {(needsPerson || isInYourName || isInTheirName) && <InYourName title={t(words.person)} connections={needsPerson?.connections ?? []} limits={needsPerson?.limits ?? []} questions={needsPerson?.questions ?? []} named={needsPerson?.named ?? []} />}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button type="submit" look="main" disabled={isOff || isComing} aria-describedby={isComing ? waitsId : undefined}>
           {t(words.go)}
@@ -203,7 +203,7 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
 }
 
 /** Nothing acts with somebody's rights before they have read that it does. */
-function InYourName({ title, connections, limits, questions }: Required<NonNullable<Form['needsPerson']>> & { title: string }) {
+function InYourName({ title, connections, limits, questions, named }: Required<NonNullable<Form['needsPerson']>> & { title: string }) {
   const { t, language } = useTexts()
   const list = (all: ReadonlyArray<{ title: string }>): string => new Intl.ListFormat(language).format(all.map(({ title }) => t('runs.quoted', { text: visible(title) })))
   return (
@@ -211,6 +211,7 @@ function InYourName({ title, connections, limits, questions }: Required<NonNulla
       {connections.length > 0 && <p className="break-words">{t('starts.form.person.access', { names: list(connections) })}</p>}
       {limits.length > 0 && <p className="break-words">{t('starts.form.person.limits', { names: list(limits) })}</p>}
       {questions.length > 0 && <p className="break-words">{t('starts.form.person.questions', { names: list(questions) })}</p>}
+      {named.length > 0 && <p className="break-words">{t('starts.form.person.named', { names: list(named) })}</p>}
     </Notice>
   )
 }

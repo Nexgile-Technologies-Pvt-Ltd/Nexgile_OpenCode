@@ -30,8 +30,8 @@ import { countChecked } from '../rule-verdicts/marks.ts'
 import { openVerdicts } from '../rule-verdicts/store.ts'
 import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { SECOND_LOOK_FLAG } from '../second-look/store.ts'
-import { checkStep, compareStep, expertsStep, nextOf, nextOfWriting, publishStep, readStep, sortStep, unavailable, writeStep, type Next, type Steps } from './steps.ts'
-import { countRulesOf, featuresOf, filesByLanguage, freeRepositories, listSystems, namesOf, newestRunId, placesOf, repositoriesOf, rulesWaiting, secondLooks, sortsWith, spentOn, textsToAccept, type SystemRepository, type SystemRow } from './store.ts'
+import { checkStep, compareStep, expertsStep, nextOf, nextOfWriting, publishStep, readStep, sortStep, unavailable, writeStep, type ByHand, type Next, type Steps } from './steps.ts'
+import { countRulesOf, featuresOf, filesByLanguage, freeRepositories, hasEarlierRun, listSystems, namesOf, newestRunId, placesOf, repositoriesOf, rulesWaiting, secondLooks, sortsWith, spentOn, textsToAccept, type SystemRepository, type SystemRow } from './store.ts'
 
 export interface FactsEnv {
   now: () => number
@@ -112,6 +112,11 @@ async function read(env: FactsEnv, tx: OrgTx, system: SystemRow, isNextEnough: b
   const run = runId === null ? null : await readRun(tx, runId)
   const checkRunId = await newestRunId(tx, projectId, ids, 'check')
   const checkRun = checkRunId === null ? null : await readRun(tx, checkRunId)
+  const byHand: ByHand = {
+    write: (run?.state === 'planned' || run?.state === 'paused') && (await hasEarlierRun(tx, projectId, ids, run)),
+    // the steps say what a check may cost in the moment that they start it
+    check: checkRun?.state === 'planned' && checkRun.budgetUsd !== null,
+  }
   const plan = system.handbookId === null ? null : await readPlan(tx, system.handbookId, { projectId })
 
   const readCode = await one('read', async () => {
@@ -168,7 +173,7 @@ async function read(env: FactsEnv, tx: OrgTx, system: SystemRow, isNextEnough: b
   })
   const on = { sort: isOn(CODE_SORTS_FLAG), write: isOn(RECOVERY_FLAG) }
   if (isNextEnough && ids.length > 0) {
-    const next = nextOfWriting({ read: readCode, sort, write }, on)
+    const next = nextOfWriting({ read: readCode, sort, write }, on, byHand)
     if (next !== null && next !== 'later') return { next, steps: null }
   }
 
@@ -193,7 +198,7 @@ async function read(env: FactsEnv, tx: OrgTx, system: SystemRow, isNextEnough: b
       looks,
     })
   })
-  const compare = await one('compare', async () => compareStep({ isOn: isOn(OLD_SPECS_FLAG), plan: plan && { id: plan.id, name: plan.name, state: plan.state, pause: plan.pause, ...(await comparisonNumbers(tx, plan, { rulesOn: isOn(OLD_SPECS_FROM_CODE_FLAG) }, new Date(env.now()), withCode)) } }))
+  const compare = await one('compare', async () => compareStep({ isOn: isOn(OLD_SPECS_FLAG) && isOn('specs.agent_drafting'), plan: plan && { id: plan.id, name: plan.name, state: plan.state, pause: plan.pause, ...(await comparisonNumbers(tx, plan, { rulesOn: isOn(OLD_SPECS_FROM_CODE_FLAG) }, new Date(env.now()), withCode)) } }))
   const experts = await one('experts', async () => {
     const samples = isOn(RULE_SAMPLES_FLAG) ? await sampleHeads(tx, await samplesOf(tx, projectId, ids, 1)) : []
     return expertsStep({ isOn: isOn(RULE_CHECKS_FLAG), ...(await askedAbout(tx, projectId, new Set(await features()))), sample: samples[0] ?? null })
@@ -207,7 +212,7 @@ async function read(env: FactsEnv, tx: OrgTx, system: SystemRow, isNextEnough: b
   return {
     repositories,
     steps,
-    next: ids.length === 0 ? null : nextOf(steps, { ...on, check: isFree && isOn(RECOVERY_FLAG) && isOn(RULE_VERDICTS_FLAG), compare: isOn(OLD_SPECS_FLAG) }),
+    next: ids.length === 0 ? null : nextOf(steps, { ...on, check: isFree && isOn(RECOVERY_FLAG) && isOn(RULE_VERDICTS_FLAG), compare: isOn(OLD_SPECS_FLAG) && isOn('specs.agent_drafting') }, byHand),
     sorts,
     run,
     checkRun,

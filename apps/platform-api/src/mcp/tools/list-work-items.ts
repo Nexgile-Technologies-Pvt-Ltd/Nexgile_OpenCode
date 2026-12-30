@@ -4,7 +4,7 @@
  * Done or Canceled; `unassigned` and `anyone` widen it. Pages of 1 to 100 (default 50) with a cursor. WI-1:
  * `document` keeps the items whose Context links that document (the items Extract work items made from it before).
  * Each task of a story names it (the stories of at most `storySpecs` specs a page).
- * WI-2: each item names its phase and the keys of the items it waits for (when it has them), and with `project` the
+ * WI-2: each item names its phase and the keys of the items it waits for (when it has them; those that are finished stand apart), and with `project` the
  * answer lists the project's phases in their order, the current one marked (today in UTC), for the planning skills.
  * #1723: with `release`, the items a frozen release recorded, as they were then (`release-items.ts`).
  */
@@ -99,15 +99,19 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
       updatedAt: r.updatedAt.toISOString(),
       ...(r.phaseId && r.phaseName !== null ? { phase: { id: r.phaseId, name: r.phaseName } } : {}),
       ...(r.waitsFor.length > 0 ? { waitsFor: r.waitsFor } : {}),
+      ...(r.doneBefore.length > 0 ? { doneBefore: r.doneBefore } : {}),
       ...(r.startDate ? { startDate: r.startDate } : {}),
       ...(r.dueDate ? { dueDate: r.dueDate } : {}),
     }
   })
   // #1118: the dates stand in the text too, because an agent that reads only the text would say that an item has none
   const dates = (i: (typeof items)[number]) => `${i.startDate ? `, starts ${i.startDate}` : ''}${i.dueDate ? `, due ${i.dueDate}` : ''}`
-  const plan = (i: (typeof items)[number]) => `${i.phase ? `, phase ${i.phase.name}` : ''}${dates(i)}${i.waitsFor ? `, waits for ${i.waitsFor.join(', ')}` : ''}`
+  const plan = (i: (typeof items)[number]) => `${i.phase ? `, phase ${i.phase.name}` : ''}${dates(i)}${i.waitsFor ? `, waits for ${i.waitsFor.join(', ')}` : ''}${i.doneBefore ? `, after ${i.doneBefore.join(', ')} (finished)` : ''}`
   const lines = items.map((i) => `- **${i.key}** ${i.title} (${statusText(i)}${i.assignee ? `, ${i.assignee.name ?? 'assigned'}` : ', unassigned'}${plan(i)})`)
-  const head = items.length === 0 ? 'No work items match.' : `${items.length} work item${items.length === 1 ? '' : 's'}, newest change first:`
+  // without a status the finished ones are left out, and without an assignee everybody else's: an agent that is not told so says that there is no work
+  const open = input.status === undefined ? 'open ' : ''
+  const none = input.assignee === undefined ? `No ${open}work item is assigned to the person you work for. With assignee anyone or unassigned you see the others.` : `No ${open}work items match.`
+  const head = items.length === 0 ? none : `${items.length} ${open}work item${items.length === 1 ? '' : 's'}${input.assignee === undefined ? ' of the person you work for' : ''}, newest change first:`
   const more = page.nextCursor ? `\n\nMore items follow: call again with cursor ${page.nextCursor}.` : ''
   // WI-2: the project's phases, the current ones by today's date in UTC (as the views' "Current phase" without a time zone)
   const current = new Set(relativePhaseIds(phases.map((p) => ({ ...p, projectId: projectId ?? '' })), new Date(deps.app.now()).toISOString().slice(0, 10), ['current']))

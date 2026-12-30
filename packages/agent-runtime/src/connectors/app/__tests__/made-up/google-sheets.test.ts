@@ -165,9 +165,14 @@ test('more than sixty calls a minute are too many for one person, and a change t
   expect(outcomes.filter(({ kind }) => kind === 'done').length).toBe(60)
   expect(new Set(outcomes.map(({ code }) => code))).toEqual(new Set([undefined, 'too_many_calls']))
   expect(await w.ask('add-rows', { file, rows: [rowOf('x')] }, { timeoutMs: 3_000 })).toMatchObject({ kind: expect.stringMatching(/^(not_sent|refused)$/), code: 'too_many_calls' })
-  // the limit is one for each person
+  // the limit is one for each person, and one for the tables: neither another person nor a mail waits for it
   await w.tell('share_file', { file, with: 'eddie', role: 'reader' })
+  const crowd = Array.from({ length: 10 }, () => w.ask('list-tabs', { file }, { timeoutMs: 3_000 }))
+  const began = performance.now()
   expect((await w.ask('list-tabs', { file, person: EDDIE })).kind).toBe('done')
+  expect((await w.ask('find-labels', {})).kind).toBe('done')
+  expect(performance.now() - began).toBeLessThan(1_000)
+  await Promise.all(crowd)
   w.later(61_000)
   expect((await rowsOf()).length).toBe(2)
 }, 60_000)

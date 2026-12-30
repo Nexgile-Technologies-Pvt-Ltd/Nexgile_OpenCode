@@ -27,6 +27,14 @@ export const AREAS = {
   agents: 'List of all agents',
   journeys: 'Whole journeys',
   operation: 'Speed, load and faults',
+  talk: 'Talking with agents, and chat programs',
+  bases: 'Knowledge bases',
+  systems: 'Connections, MCP, databases',
+  content: 'Rules for contents, and laws',
+  programs: 'Studio and agents for programs',
+  units: 'Business units and shared things',
+  boxes: 'Files and the sealed box',
+  watching: 'Runs, quality and money',
 } as const
 export type Area = keyof typeof AREAS
 

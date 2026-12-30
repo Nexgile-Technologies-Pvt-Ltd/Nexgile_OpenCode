@@ -67,14 +67,14 @@ export async function viewRules(env: UnitsEnv, tx: OrgTx, by: UnitsActor, place:
   }
 }
 
-/** What somebody wrote, as it is kept: each list in one order, so that the same rules are the same set. */
+/** What somebody wrote, as it is kept: each list, and each rule in it, in one order, so that the same rules are the same set. The database has an order of its own. */
 function inOrder({ models, connections, monthUsd, approverOfUnit, content }: StudioUnitRuleSet): StudioUnitRuleSet {
   const byName = (list: readonly string[]) => list.toSorted((a, b) => (a < b ? -1 : 1))
   return {
     models: models && byName(models),
     connections: connections && ('only' in connections ? { only: byName(connections.only) } : { not: byName(connections.not) }),
     monthUsd: monthUsd && monthUsd.replace(/\.(\d)$/, '.$10').replace(/\.00$/, '').replace(/(\.\d)0$/, '$1'), approverOfUnit,
-    content: content.toSorted((a, b) => (`${a.place} ${a.kind}` < `${b.place} ${b.kind}` ? -1 : 1)),
+    content: content.map(({ kind, place, rule }) => ({ kind, place, rule })).toSorted((a, b) => (`${a.place} ${a.kind}` < `${b.place} ${b.kind}` ? -1 : 1)),
   }
 }
 const changedIn = (now: StudioUnitRuleSet, before: StudioUnitRuleSet): StudioUnitRuleField[] => STUDIO_UNIT_RULE_FIELDS.filter((field) => JSON.stringify(now[field]) !== JSON.stringify(before[field]))
@@ -112,7 +112,7 @@ export async function writeRules(env: UnitsEnv, tx: OrgTx, by: UnitsActor, place
   if (!writes) throw noUnitRight('studio.unit.manage', unit?.id ?? null, 'unit_right', unit ? 'You may not write rules for this unit. Whoever manages it can.' : 'Only Owners and Admins write what holds for the whole organisation.')
   const { layer } = writes
   const sets = await rulesOfLine(tx, unit?.path ?? [])
-  const [rules, before] = [inOrder(said), sets.find(isOf(unit, layer))?.rules ?? NOTHING]
+  const [rules, before] = [inOrder(said), inOrder(sets.find(isOf(unit, layer))?.rules ?? NOTHING)]
   const changed = changedIn(rules, before)
   if (changed.length === 0) return viewRules(env, tx, by, place)
   const number = await numberOfSet(tx, unit?.id ?? null, layer)

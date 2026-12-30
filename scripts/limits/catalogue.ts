@@ -272,6 +272,7 @@ import { WORK_ITEM_CONTRACTS_MAX, WORK_ITEM_CONTRACTS_MAX_BYTES } from '@nexgile
 import { PARTS_MAX } from '../../apps/platform-api/src/specs/frames/content.ts'
 import { ASK_EVERY_MS } from '../../apps/platform-api/src/specs/frames/store.ts'
 import { MAKING_AT_ONCE } from '../../apps/platform-api/src/trackers/send/making.ts'
+import { PROMPT_DOCUMENTS_MAX } from '../../apps/platform-api/src/specs/agent-chat/prompt-documents.ts'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
 import { JOBS_AT_ONCE } from '../../apps/platform-api/src/specs/code-sorts/work.ts'
 import { RULES_PER_RUN } from '../../apps/platform-api/src/specs/rule-verdicts/collect.ts'
@@ -305,7 +306,7 @@ import { TRIAL_REQUESTS } from '../../apps/platform-api/src/studio/hosted/door.t
 import { TRIAL_MODEL_BYTES, TRIAL_MODEL_CALLS } from '../../apps/platform-api/src/studio/hosted/models.ts'
 import { TRIAL_USUAL } from '../../apps/platform-api/src/studio/hosted/settings.ts'
 import { LINK_REQUESTS_PER_ADDRESS_MINUTE, LINK_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/studio/runtimes/link-routes.ts'
-import { OPEN_ORDERS, ORDER_DAYS } from '../../apps/platform-api/src/studio/runtimes/orders.ts'
+import { OPEN_ORDERS, OPEN_TRIES, ORDER_DAYS } from '../../apps/platform-api/src/studio/runtimes/orders.ts'
 import { IMPROVE_LIMITS } from '../../packages/agent-spec/src/improve/index.ts'
 import { STUDIO_LINK_LIMITS, TRY_LIMITS } from '../../packages/agent-spec/src/studio-link/index.ts'
 import { GIT_RELAY_API_BODY_BYTES, GIT_RELAY_PER_ADDRESS_MINUTE, GIT_RELAY_PER_WORKSPACE_MINUTE } from '../../apps/platform-api/src/relay/workspace-git.ts'
@@ -502,6 +503,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.workItems.pullRequests', 'SPC-12'],
   ['specs.workItems.groups', 'SPC-11'],
   ['specs.workItems.bulk', 'SPC-11'],
+  ['specs.programWork.*', 'QAL-1'],
   ['specs.workItems.move', 'SPC-11'],
   ['specs.workItems.export', 'WI-6'],
   ['specs.workItems.myWork', 'SPC-11'],
@@ -627,6 +629,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.skills.builtinList', 'SSK-3.1'],
   ['specs.skills.addBuiltin', 'SSK-3.1'],
   ['specs.skills.updateBuiltin', 'SSK-3.1'],
+  ['specs.skills.updateBuiltins', 'QAL'],
   ['specs.skills.keepBuiltin', 'SSK-3.1'],
   ['specs.skills.publish', 'SSK-4'],
   ['specs.skills.libraryList', 'SSK-4'],
@@ -1968,7 +1971,9 @@ function runtimeRows(): Limit[] {
     row('Requests of one Runtime', 'Runtime', num(LINK_REQUESTS_PER_MINUTE), '429 `rate_limited` with `Retry-After`; the Runtime goes on after it', '1 minute'),
     row('How far the clock of a Runtime may be from ours', 'request', duration(l.clockMs / 1000), '401 `unauthenticated` (`details.reason`: `clock`) with our time, which the Runtime goes by from then on'),
     row('Orders that a program of a Runtime works on at the same time', 'program', num(l.atOnce), 'the others wait'),
+    row('Tries beside them that wait for a person, a time or an event', 'program', num(l.waiting), 'the next ones take a place of those that work'),
     row('Orders of one Runtime that did not end', 'Runtime', num(OPEN_ORDERS), '409 `conflict` (`details.reason`: `too_many_orders`)'),
+    row('Tries that a Runtime works on and that did not end, beside these', 'Runtime', num(OPEN_TRIES), '409 `conflict` (`details.reason`: `too_many_orders`)'),
     row('An order with its input, and what comes back', 'order', `${bytes(l.orderBytes)} and ${bytes(l.resultBytes)}`, '422 `limit_reached` (`details.limit`: `studio_order_bytes`); 413 for the Runtime, which says that the result is too large'),
     row('What somebody typed into a try, and what came of it', 'order', duration(ORDER_DAYS * 86_400), 'it is deleted'),
     row('Releases in the list that a Runtime gets', 'organisation', num(l.releases), `nothing is refused: what was taken back is in it (the last ${num(LISTED_TAKEN_BACK)}), then the newest release of each package, then the newest of the others`),
@@ -2061,6 +2066,7 @@ function studioArea(): LimitArea {
       { what: 'Findings of the check in an answer about a draft', key: 'answer', limit: num(a.findings), window: '—', over: 'the answer counts all of them', owner: 'STU-3' },
       { what: 'Entries on one page of the list of a business map', key: 'page', limit: num(m.page), window: '—', over: '400 `validation_failed`; the page says where the next one begins', owner: 'ONT-6' },
       { what: 'Entries of a business map, without those that a person took out', key: 'project', limit: num(m.entries), window: '—', over: reached('studio_map_entries_per_project'), owner: 'ONT-6' },
+      { what: 'One entry that comes into a business map with a file or from a program', key: 'entry', limit: `${m.entryBytes / 1024 / 1024} MB`, window: '—', over: 'left out and counted in the answer (`notReadable`); the others come in', owner: 'ONT-6' },
       { what: 'Drafts in one import, and the guesses, questions and warnings of one of them', key: 'request', limit: `${num(m.entries)} and ${num(m.points)}`, window: '—', over: '400 `validation_failed`', owner: 'ONT-6' },
       { what: 'Entries that one click approves together', key: 'request', limit: num(m.together), window: '—', over: '400 `validation_failed`', owner: 'ONT-6' },
       { what: 'Characters of the reason or the note of a decision', key: 'decision', limit: num(m.note), window: '—', over: '400 `validation_failed`', owner: 'ONT-6' },
@@ -2480,7 +2486,7 @@ function testAgentRows(c: PlatformConfig): Limit[] {
       key: 'agent run',
       limit: withVariable(usd(a.runMaxCostUsd), 'SPECS_TEST_AGENT_RUN_MAX_COST_USD'),
       window: '—',
-      over: 'no execution starts once it is spent: the agent run ends `stopped` / `run_cost_limit` and the rest stays Untested',
+      over: 'no execution starts once it is spent, or once the day of the organisation\'s agents (`SPECS_AGENT_ORG_DAILY_COST_USD`) is: the agent run ends `stopped` / `run_cost_limit` and the rest stays Untested',
       owner: 'TST-4',
       variables: ['SPECS_TEST_AGENT_RUN_MAX_COST_USD'],
     },
@@ -2632,7 +2638,7 @@ function agentRows(c: PlatformConfig): Limit[] {
   return [
     row("An agent job's model cost", 'job', usd(a.jobMaxCostUsd), 'SPECS_AGENT_JOB_MAX_COST_USD', '—', 'the runner stops the turn; the job ends `failed` / `cost_limit`'),
     row('An agent job without an answer', 'job', duration(a.jobTimeoutMs / 1000), 'SPECS_AGENT_JOB_TIMEOUT_MS', '—', 'the job ends `failed` / `timeout` (or `lost` 60 s later when its instance restarted)'),
-    row('Cost of agent jobs (finished, plus the cap of each job not final)', 'organisation', usd(a.orgDailyCostUsd), 'SPECS_AGENT_ORG_DAILY_COST_USD', '1 day (UTC)', '402 `quota_exceeded` (`details.limitKey`: `specs.agent.daily_cost`)'),
+    row('Cost of agent jobs, answers, runs of test cases and walks through old programs (finished, plus the cap of each not final)', 'organisation', usd(a.orgDailyCostUsd), 'SPECS_AGENT_ORG_DAILY_COST_USD', '1 day (UTC)', '402 `quota_exceeded` (`details.limitKey`: `specs.agent.daily_cost`)'),
     row('Agent jobs running', 'organisation', num(a.orgConcurrentJobs), 'SPECS_AGENT_ORG_CONCURRENT_JOBS', 'at once', 'the next job stays `queued` and is looked at again 10 s later'),
     row('Agent jobs a person starts', 'person', num(a.personJobsPerHour), 'SPECS_AGENT_PERSON_JOBS_PER_HOUR', '1 h', "429 `rate_limited` with `Retry-After`; an automation's jobs do not count"),
     { what: 'Agent jobs not final', key: 'document', limit: '1', window: 'at once', over: '409 `job_running`, naming who started it', owner: 'SAG-01' },
@@ -2677,6 +2683,8 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'A question to Ask the agent', key: 'message', limit: `${num(AGENT_CHAT_LIMITS.messageChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SAG-09' },
     { what: 'Items a question to Ask the agent points at (the @ picker, Add to chat)', key: 'message', limit: num(AGENT_CHAT_LIMITS.referencesPerMessage), window: '—', over: '400 `validation_failed`', owner: 'AGT-4' },
     { what: 'Passages a question to Ask the agent adds (Add to chat), in all', key: 'message', limit: `${num(AGENT_CHAT_LIMITS.passageBytes)} bytes`, window: '—', over: '400 `validation_failed`', owner: 'AGT-4' },
+    { what: 'Documents of the project that a question to Ask the agent names to the agent', key: 'turn', limit: num(PROMPT_DOCUMENTS_MAX), window: '—', over: 'some of each kind; the agent is told how many are missing, and lists or searches them', owner: 'QAL' },
+    { what: 'Specs and documents on a page of `list_spec_documents`', key: 'page', limit: `${num(SPECS_MCP_LIMITS.documentsPageMax)} (${num(SPECS_MCP_LIMITS.documentsPageDefault)} unless asked)`, window: '—', over: 'the next page (`nextCursor`)', owner: 'QAL' },
     { what: "Text of a question's references and files in the agent's prompt, in all", key: 'turn', limit: `${num(AGENT_CHAT_PROMPT_SOURCE_CHARS)} characters`, window: '—', over: 'the longest are cut; the agent reads the rest with its tools', owner: 'AGT-4' },
     // AGT-4.2: files attached to a question
     { what: 'Files a question to Ask the agent sends', key: 'message', limit: num(AGENT_CHAT_LIMITS.attachmentsPerMessage), window: '—', over: '400 `validation_failed`', owner: 'AGT-4.2' },

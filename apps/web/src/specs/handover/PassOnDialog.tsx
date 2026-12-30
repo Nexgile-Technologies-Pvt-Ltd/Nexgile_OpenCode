@@ -19,6 +19,7 @@ import { useLoaded } from '../../settings/components/use-loaded'
 import type { SettingsProblem } from '../../settings/settings-errors'
 import { SkeletonRows } from '../components/parts'
 import { PersonInput, type PeopleLoad } from '../components/PersonPicker'
+import { dayWords } from '../deputies/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WhoLeaves } from '../knowledge/private/WhoLeaves'
 import { loadOrgPeople } from '../org-people'
@@ -250,13 +251,13 @@ export function PassOnForm({ groups, mode, name, people, exclude, all, choices, 
 }
 
 function GroupRow({ group, mode, name, people, exclude, choice, missing, busy, onChange }: { group: HandoverGroup; mode: HandoverMode; name: string; people: PeopleLoad; exclude: ReadonlySet<string>; choice: Choice<GroupTarget>; missing: boolean; busy: boolean; onChange(choice: Choice<GroupTarget>): void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const targets = groupTargetsOf(group, mode)
   const what = t(KIND_KEYS[group.kind], { count: group.count })
   const note = KIND_NOTE_KEYS[group.kind]
   const more = group.count - group.items.length
-  // a connection has no key of its own: what it leads to stands behind its name
-  const ref = (thing: HandoverThing) => (group.kind === 'connection' ? null : thing.ref)
+  // a connection has no key of its own: what it leads to stands behind its name, and the last day behind whom somebody stands in for
+  const ref = (thing: HandoverThing) => (group.kind === 'connection' || group.kind === 'deputy' ? null : thing.ref)
   const connectionOf = (thing: HandoverThing) => {
     const key = group.kind === 'connection' ? connectionKey(thing.ref) : null
     return key && t(key)
@@ -272,6 +273,7 @@ function GroupRow({ group, mode, name, people, exclude, choice, missing, busy, o
                 {ref(thing) && <span className="font-medium">{ref(thing)} </span>}
                 <span dir="auto">{thing.title ?? (ref(thing) ? '' : t('specs.handover.noTitle'))}</span>
                 {connectionOf(thing) && <span className="text-foreground/70"> · {connectionOf(thing)}</span>}
+                {group.kind === 'deputy' && thing.ref && <span className="text-foreground/70"> · {t('specs.handover.until', { until: dayWords(thing.ref, i18n.language) })}</span>}
                 {thing.project && !thing.ref?.startsWith(`${thing.project.key}-`) && <span className="text-foreground/70"> · {thing.project.key}</span>}
                 {thing.asked && <span className="block text-foreground/70">{t('specs.handover.askedAlready', { name: thing.asked.name ?? t('specs.handover.somebody') })}</span>}
               </li>

@@ -4,8 +4,8 @@
  */
 import { randomUUIDv7 } from 'bun'
 import type { Clock } from '../contracts/index.ts'
-import { OPERATOR_ROLE, peopleNamed } from '../people/index.ts'
-import { addNotices, addTrouble, type AreaTx, type FindingRow, holdEntryStates, listFindings, setLookMessage, settleTroubles, type SourceLookRow, tellFindings } from '../store/index.ts'
+import { missedOf, OPERATOR_ROLE, peopleNamed } from '../people/index.ts'
+import { addNotices, addTrouble, type AreaTx, type FindingRow, holdEntryStates, listFindings, listFindingsTold, setLookMessage, settleTroubles, type SourceLookRow, tellFindings, untellFindings } from '../store/index.ts'
 import { TELL_UNSEEN_AFTER_MS } from './decide.ts'
 import type { EntryInUse, OlderDays } from './entries.ts'
 import { reasonOfFinding, usersOf } from './words.ts'
@@ -14,11 +14,16 @@ import { reasonOfFinding, usersOf } from './words.ts'
 const MOST_NAMED = 10
 export const listed = (all: readonly string[]): string => `${all.slice(0, MOST_NAMED).join(' ')}${all.length > MOST_NAMED ? ` And ${all.length - MOST_NAMED} more.` : ''}`
 
-/** One email to each owner for everything that is new to them. Answers with how many entries they were told about. */
+/**
+ * One email to each owner for everything that is new to them. What was told to somebody who does not answer for it any more is new to whoever does
+ * now, and to the operators when nobody does. Answers with how many entries they were told about.
+ */
 export async function tellOwners(tx: AreaTx, clock: Pick<Clock, 'now'>): Promise<number> {
   await holdEntryStates(tx)
-  const news = await listFindings(tx, { states: ['asked', 'stopped'], notTold: true })
   const at = clock.now()
+  const stoppedNow = await listFindings(tx, { states: ['stopped'], notTold: true })
+  await untellFindings(tx, (await missedOf(tx, await listFindingsTold(tx))).flatMap(({ missed }) => missed))
+  const news = await listFindings(tx, { states: ['asked', 'stopped'], notTold: true })
   for (const [owner, findings] of Map.groupBy(news, (one) => one.owner)) {
     const people = await peopleNamed(tx, [owner])
     const messageId = people.length > 0 ? randomUUIDv7() : null
@@ -26,7 +31,7 @@ export async function tellOwners(tx: AreaTx, clock: Pick<Clock, 'now'>): Promise
     if (messageId !== null) await addNotices(tx, { about: 'map', id: messageId }, 'changed', people.map(({ id }) => id), at)
     else await addTrouble(tx, { code: 'map.nobody', about: { owner }, message: `Entries of the business map need their owner, and there is nobody here who is "${owner}". Give somebody the role, or have another owner written into the package. ${listed(findings.map(nameOf))}`, at })
   }
-  for (const stopped of Map.groupBy(news.filter(({ state }) => state === 'stopped'), ({ kind, source }) => `${kind} ${source}`).values()) {
+  for (const stopped of Map.groupBy(stoppedNow, ({ kind, source }) => `${kind} ${source}`).values()) {
     const { kind, source } = stopped[0]!
     await addTrouble(tx, { code: 'map.stopped', about: kind === 'dates' ? { kind } : { kind, source }, message: `${kind === 'dates' ? 'The last day of these entries of the business map is over, so they are not used until a new version of the package names a later one.' : 'Entries of the business map are not used until their owners have confirmed them.'} ${listed(stopped.map((one) => `${nameOf(one)} ${reasonOfFinding(one)}`))}`, at })
   }

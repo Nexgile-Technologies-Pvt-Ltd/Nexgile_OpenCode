@@ -36,12 +36,12 @@ export const copyElsewhere = (page: Page, text: string): Promise<void> => inAnot
   await box.press('ControlOrMeta+c')
 })
 
-/** What another program gets when the person pastes there. */
-export const pasteElsewhere = (page: Page): Promise<string> => inAnotherWindow(page, async (box) => {
-  const pasted = box.evaluate((element: HTMLTextAreaElement) => new Promise<string>((resolve) => {
-    element.addEventListener('paste', (event) => resolve(event.clipboardData!.getData('text/plain')), { once: true })
+/** What another program gets when the person pastes there: the text, or with `text/html` the table that a spreadsheet takes first. */
+export const pasteElsewhere = (page: Page, type: 'text/plain' | 'text/html' = 'text/plain'): Promise<string> => inAnotherWindow(page, async (box) => {
+  const pasted = box.evaluate((element: HTMLTextAreaElement, type) => new Promise<string>((resolve) => {
+    element.addEventListener('paste', (event) => resolve(event.clipboardData!.getData(type)), { once: true })
     element.dataset.isReady = ''
-  }))
+  }), type)
   await box.and(box.page().locator('[data-is-ready]')).press('ControlOrMeta+v')
   return pasted
 })

@@ -1,5 +1,5 @@
 /**
- * The one line at the top of a page of the new screens (UIK-1, docs/specs/screen-pieces.md): the name, the state, one short
+ * The one line at the top of a page (UIK-1, docs/specs/screen-pieces.md): the name, the state, one short
  * fact, the people here, at most two buttons, and a menu with three dots that holds everything else. It is 38 pixels high
  * at every width.
  *
@@ -24,6 +24,7 @@ import { initialsOf } from '../../initials'
 import { holdsWords } from '../../shell/find-words'
 import { navigateShell } from '../../shell/router'
 import { PlaceWordContext } from '../help/place-word'
+import { EverybodyHere } from './EverybodyHere'
 import { fitBar, mainFirst, wholeBar, type BarFit } from './page-bar-fit'
 import { RingAround } from './RingAround'
 import { textScale } from './text-scale'
@@ -42,6 +43,8 @@ export interface PageBarState {
 export interface PageBarPerson {
   id: string
   name: string
+  /** Whoever looks at the page: first in the list of everybody. */
+  self?: boolean
 }
 
 interface PressBase {
@@ -98,7 +101,7 @@ export interface PageBarProps {
   /** One short sentence without a full stop: what it is, which version, when it changed. */
   fact?: string | null
   people?: readonly PageBarPerson[]
-  /** What the people are here, for a screen reader and the menu; without it "People here". */
+  /** What the people are here, for a screen reader, the menu and the list of them all; without it "People here". */
   peopleLabel?: string
   actions?: PageBarActions
   menu?: readonly PageBarGroup[]
@@ -106,7 +109,7 @@ export interface PageBarProps {
   menuOpen?: MutableRefObject<boolean>
 }
 
-/** More faces than this are a number. */
+/** More faces than this are a number, and a press on it says who they all are. */
 export const PAGE_BAR_FACES = 3
 /** A menu with more entries than this can be searched. */
 export const PAGE_BAR_SEARCH_FROM = 12
@@ -182,7 +185,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
     fit.title === 'cut' && { id: 'title', words: title },
     state && fit.state === 'cut' && { id: 'state', words: state.label },
     fact && fit.fact !== 'whole' && { id: 'fact', words: fact },
-    people.length > 0 && (!fit.people || more > 0) && { id: 'people', words: `${label}: ${namesOf(people, i18n.language || 'en', count => t('specs.pageBar.morePeople', { count }))}` },
+    people.length > 0 && !fit.people && { id: 'people', words: `${label}: ${namesOf(people, i18n.language || 'en', count => t('specs.pageBar.morePeople', { count }))}` },
   ].filter(isThere)
 
   return (
@@ -206,9 +209,8 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
               </li>
             ))}
             {more > 0 && (
-              <li data-people-more={more} title={formatList(people.slice(PAGE_BAR_FACES, PAGE_BAR_FACES + NAMED_PEOPLE).map(p => p.name), { locale: i18n.language || 'en' })}>
-                <span aria-hidden="true">+{more > 99 ? 99 : more}</span>
-                <span className="sr-only">{t('specs.pageBar.morePeople', { count: more })}</span>
+              <li data-people-more={more}>
+                <EverybodyHere people={people} more={more} label={label} title={namesOf(people.slice(PAGE_BAR_FACES), i18n.language || 'en', count => t('specs.pageBar.morePeople', { count }))} />
               </li>
             )}
           </ul>

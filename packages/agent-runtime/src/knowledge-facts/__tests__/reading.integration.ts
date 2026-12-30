@@ -89,6 +89,21 @@ describe('A model that does not do what it is told', () => {
     expect((await approve(base)).map(({ from, to }) => `${from.name} ${to.name}`).sort()).toEqual(['P-2 U-2', 'P-3 U-3'])
   })
 
+  test('is asked once more when nothing of its answer can be read, and no third time, and what it cost is counted', async () => {
+    const base = await made(inUnits(3))
+    const asked: string[] = []
+    w.says.now = (request, place, signal) => {
+      const part = /Part (P-\d+) /u.exec((request.messages[0] as { text: string }).text)![1]!
+      asked.push(part)
+      const times = asked.filter((one) => one === part).length
+      return part === 'P-1' || (part === 'P-2' && times === 1) ? 'I have read the text.' : careful(request, place, signal)
+    }
+    await read(base)
+    w.says.now = careful
+    expect(asked.toSorted()).toEqual(['P-1', 'P-1', 'P-2', 'P-2', 'P-3'])
+    expect(await last(base)).toMatchObject({ state: 'done', documentsRead: 3, found: 2, unread: 1, calls: 5 })
+  })
+
   test('refuses one text: the others are read, and the reading says how many were not', async () => {
     const base = await made(inUnits(3))
     w.says.now = (request, place, signal) => ((request.messages[0] as { text: string }).text.includes('P-2 ') ? { fails: 'filtered' } : careful(request, place, signal))
@@ -202,6 +217,9 @@ describe('A reading', () => {
     expect(await code(w.facts.setMap(AREA, ROBOT, base, { kinds: map.kinds, links: map.links, trusted: [], version: 1 }))).toBe('person_only')
     expect(await code(w.facts.setMap(AREA, ROBOT, base, { kinds: map.kinds, links: map.links, trusted: ['hand'], version: 1 }))).toBe('done')
     expect(await code(w.facts.setMap(AREA, OLGA, base, { kinds: map.kinds, links: map.links, trusted: [], version: 1 }))).toBe('changed')
+    // the same request once more, because its answer got lost, is done already
+    expect(await code(w.facts.setMap(AREA, OLGA, base, { kinds: map.kinds, links: map.links, trusted: ['hand'], version: 1 }))).toBe('done')
+    expect((await w.facts.view(AREA, OLGA, base)).map.version).toBe(2)
     expect(await code(w.facts.setMap(AREA, OLGA, base, { kinds: map.kinds, links: map.links, trusted: [Bun.randomUUIDv7()], version: 2 }))).toBe('bad_kinds')
     expect(await code(w.facts.setMap(AREA, OLGA, base, { kinds: [], links: map.links, trusted: [], version: 2 }))).toBe('bad_kinds')
   })
@@ -284,7 +302,7 @@ describe('Facts that go in a circle or against each other', () => {
     const base = await made([...owners, { key: 'two', text: text('Supplier Alder belongs to supplier Esche.') }])
     await read(base)
     await approve(base)
-    const six = (links: number) => () => JSON.stringify({ start: 1, path: Array.from({ length: links }, () => ({ link: 'belongs_to' })), answer: 'supplier' })
+    const six = (links: number) => () => JSON.stringify({ start: 1, path: Array.from({ length: links }, () => ({ link: 'belongs_to', says: 'X belongs to Y' })), answer: 'supplier' })
     const names = async (links: number) => {
       w.says.now = six(links)
       const { cannot, answers } = await w.facts.ask(AREA, SVEN, base, `Who is ${links} above Alder?`)

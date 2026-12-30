@@ -2,17 +2,18 @@
  * Restore spec to a point in time (SPC-06 step 4): the person picks a time, the preview lists each document of the
  * spec with the version it would take (or why it stays: the same text, no version then), and Restore sends the
  * revisions of that preview, so a document changed meanwhile, or one approved, refuses the whole restore and nothing
- * changes. The spec's phase and approvals are not touched.
+ * changes. The spec's phase and approvals are not touched. Opened while an older version is shown, it begins with the
+ * moment of that version (#1865): what was typed until "Accept all" is a version that may stand in the same minute as
+ * the accepted text.
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { SpecRestorePreview, SpecRestoreResult } from '@nexgile/platform-client'
+import type { DocumentVersionSummary, SpecRestorePreview, SpecRestoreResult } from '@nexgile/platform-client'
 import { DangerButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { useDocumentNames } from '../hooks/useDocumentNames'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { isDocumentKind } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { useVersionTitle } from './parts'
@@ -27,9 +28,11 @@ export function localInputValue(at: Date): string {
 /**
  * The time to restore to, of a `datetime-local` value (read in the browser's time zone): the end of its minute, since
  * the history shows its versions by the minute, and 12:37 means the version of 12:37 too. `future`: that minute has not
- * come yet.
+ * come yet. While `value` is the minute of the version `shown`, it means the moment of that version, not the end of its minute.
  */
-export function restoreTimeOf(value: string, now: Date): { at: string } | 'none' | 'future' {
+export function restoreTimeOf(value: string, now: Date, shown?: string): { at: string } | 'none' | 'future' {
+  // the server keeps a finer time than it tells
+  if (shown !== undefined && value === localInputValue(new Date(shown))) return { at: new Date(Date.parse(shown) + 1).toISOString() }
   const start = new Date(value).setSeconds(0, 0)
   if (!Number.isFinite(start)) return 'none'
   return start > now.getTime() ? 'future' : { at: new Date(start + 59_999).toISOString() }
@@ -39,21 +42,23 @@ export interface SpecRestoreDialogProps {
   client: VersionsClient
   orgId: string
   specId: string
+  /** The older version that is shown in place of the editor, if one is. */
+  shown?: Pick<DocumentVersionSummary, 'createdAt'> | undefined
   onClose(): void
   onRestored(result: SpecRestoreResult): void
 }
 
-export function SpecRestoreDialog({ client, orgId, specId, onClose, onRestored }: SpecRestoreDialogProps) {
+export function SpecRestoreDialog({ client, orgId, specId, shown, onClose, onRestored }: SpecRestoreDialogProps) {
   const { t } = useTranslation()
   const documentName = useDocumentNames()
-  const isNew = useNewScreens()
   const id = useId()
   const titleOf = useVersionTitle()
-  const [when, setWhen] = useState(() => localInputValue(new Date(serverNow() - 60 * 60_000)))
+  const [when, setWhen] = useState(() => localInputValue(new Date(shown?.createdAt ?? serverNow() - 60 * 60_000)))
   const [preview, setPreview] = useState<SpecRestorePreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
-  const time = restoreTimeOf(when, new Date(serverNow()))
+  const time = restoreTimeOf(when, new Date(serverNow()), shown?.createdAt)
+  const isShown = shown !== undefined && when === localInputValue(new Date(shown.createdAt))
 
   async function showPreview() {
     if (typeof time === 'string' || busy) return
@@ -112,6 +117,7 @@ export function SpecRestoreDialog({ client, orgId, specId, onClose, onRestored }
         label={t('specs.versions.specRestore.at')}
         value={when}
         max={localInputValue(new Date(serverNow()))}
+        hint={t(isShown ? 'specs.versions.specRestore.atShown' : 'specs.versions.specRestore.atMinute')}
         error={time === 'future' ? t('specs.versions.specRestore.future') : undefined}
         onChange={(e) => {
           setWhen(e.target.value)
@@ -123,7 +129,7 @@ export function SpecRestoreDialog({ client, orgId, specId, onClose, onRestored }
         <ul className="flex flex-col gap-1 text-label-sm" data-spec-restore-list="">
           {preview.documents.map((d) => (
             <li key={d.documentId} className="flex flex-wrap items-baseline gap-x-2" data-spec-restore-document={d.documentKind} data-spec-restore-action={d.action}>
-              <span className={isNew ? 'font-medium' : 'font-mono'}>{d.documentName ?? (isDocumentKind(d.documentKind) ? documentName(d.documentKind) : `${d.documentKind}.md`)}</span>
+              <span className="font-medium">{d.documentName ?? (isDocumentKind(d.documentKind) ? documentName(d.documentKind) : `${d.documentKind}.md`)}</span>
               <span className="text-foreground/70">
                 {d.action === 'restore' && d.version
                   ? t('specs.versions.specRestore.takes', { name: titleOf(d.version) })

@@ -64,7 +64,10 @@ export function WaitRows({ waits, place, label, labelledBy, now, locale, isFirst
           <li key={wait.id} className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-1.5 py-3 @xl:grid-cols-[6.75rem_minmax(0,1fr)_auto] @xl:items-center" data-wait={wait.id} data-wait-kind={wait.kind} data-wait-weight={wait.weight}>
             <Chip wait={wait} />
             <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="min-w-0 text-left text-label font-semibold wrap-anywhere" data-wait-title="" {...nameProps(title, 300)} />
+              {/* who presses what it is about comes to the same place; the keyboard has the button alone */}
+              <ShellLink href={waitHref(wait, place)} tabIndex={-1} className="min-w-0 text-left text-label font-semibold wrap-anywhere underline-offset-4 hover:underline" onClick={(event) => plainClick(event) && onOpen(wait)} data-wait-title="">
+                <span {...nameProps(title, 300)} />
+              </ShellLink>
               <Details wait={wait} now={now} locale={locale} />
               {walks?.has(wait.id) && (
                 <ShellLink href={walks.get(wait.id)!} className={`${SPECS_LINK} w-fit text-label-sm text-accent max-sm:inline-flex max-sm:min-h-11 max-sm:items-center pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center`} data-wait-walk="">

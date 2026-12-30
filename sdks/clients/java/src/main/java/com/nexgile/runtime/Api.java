@@ -101,6 +101,7 @@ public final class Api {
         knowledge_bases.back POST /api/v1/areas/{area}/knowledge-bases/{base}/back
         knowledge_bases.settings GET /api/v1/areas/{area}/knowledge-bases/{base}/settings
         knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/settings
+        knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
         knowledge_bases.questions GET /api/v1/areas/{area}/knowledge-bases/{base}/questions
@@ -442,12 +443,23 @@ public final class Api {
 
     /**
      * Of {@code starts.form}.
-     * @param questions can be null
      */
-    public record StartFormNeedsPerson(List<StartFormNeedsPersonConnections> connections, List<StartFormNeedsPersonLimits> limits, List<StartFormNeedsPersonQuestions> questions) {
+    public record StartFormNeedsPersonNamed(String id, String title) {
+        static StartFormNeedsPersonNamed of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new StartFormNeedsPersonNamed(As.read(it, "id", As::text), As.read(it, "title", As::text));
+        }
+    }
+
+    /**
+     * Of {@code starts.form}.
+     * @param questions can be null
+     * @param named can be null
+     */
+    public record StartFormNeedsPerson(List<StartFormNeedsPersonConnections> connections, List<StartFormNeedsPersonLimits> limits, List<StartFormNeedsPersonQuestions> questions, List<StartFormNeedsPersonNamed> named) {
         static StartFormNeedsPerson of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new StartFormNeedsPerson(As.read(it, "connections", As.list(StartFormNeedsPersonConnections::of)), As.read(it, "limits", As.list(StartFormNeedsPersonLimits::of)), As.read(it, "questions", As.list(StartFormNeedsPersonQuestions::of)));
+            return new StartFormNeedsPerson(As.read(it, "connections", As.list(StartFormNeedsPersonConnections::of)), As.read(it, "limits", As.list(StartFormNeedsPersonLimits::of)), As.read(it, "questions", As.list(StartFormNeedsPersonQuestions::of)), As.read(it, "named", As.list(StartFormNeedsPersonNamed::of)));
         }
     }
 

@@ -251,9 +251,9 @@ function Correct({ params, kept, at, refresh }: ChangeProps) {
       if (error instanceof ApiError) {
         const places = placesOf(form, draft)
         const found = new Map<string, string>()
-        for (const { field, code = 'not_possible' } of error.fields) {
+        for (const { field, code = 'not_possible', message } of error.fields) {
           const place = placeFor(places, { field, code })
-          if (place !== null && !found.has(place)) found.set(place, code === 'kept_too_long' ? t('keeps.refused.tooLong') : fieldProblem(texts, code, places.get(place)))
+          if (place !== null && !found.has(place)) found.set(place, code === 'kept_too_long' ? t('keeps.refused.tooLong') : fieldProblem(texts, code, places.get(place), message))
         }
         setProblems(found)
       }

@@ -38,6 +38,8 @@ const textMark = (page: Page) => page.locator('[data-passage-mark]')
 const chips = (page: Page) => page.locator('[data-agent-chat] [data-chat-message="agent"] [data-citation="kb"]')
 
 async function press(target: Locator): Promise<void> {
+  // a button is off while the row's last change is still saved: a key pressed then does nothing
+  await expect(target).toBeEnabled()
   await target.focus()
   await target.press('Enter')
 }

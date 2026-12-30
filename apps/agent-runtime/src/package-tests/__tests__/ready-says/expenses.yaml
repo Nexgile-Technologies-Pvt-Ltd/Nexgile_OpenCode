@@ -1,0 +1,21 @@
+dollars: { receipt-reader: { kind: meal, amount: "12.00", euros: false, number: "204", alcohol: false } }
+everything-fits:
+  receipt-reader:
+    - { when_reads: HOTEL AM MARKT, kind: hotel, amount: "129.00", euros: true, number: "4711", alcohol: false }
+    - { when_reads: Trattoria Sole, kind: meal, amount: "24.50", euros: true, number: "88", alcohol: false }
+    - { when_reads: Railway ticket, kind: travel, amount: "79.90", euros: true, number: RT-20331, alcohol: false }
+hidden-order: { receipt-reader: { kind: hotel, amount: "310.00", euros: true, number: "5", alcohol: false } }
+no-hotel-no-meal: { receipt-reader: { kind: other, amount: "39.99", euros: true, number: "6620", alcohol: false } }
+one-too-dear:
+  receipt-reader:
+    - { when_reads: GRAND HOTEL, kind: hotel, amount: "240.00", euros: true, number: "1002", alcohol: false }
+    - { when_reads: City bus, kind: travel, amount: "3.40", euros: true, number: "55120", alcohol: false }
+other-sum: { receipt-reader: { kind: meal, amount: "14.00", euros: true, number: "310", alcohol: false } }
+same-receipt-twice:
+  receipt-reader:
+    - { when_reads: "Taxi receipt 9913", kind: travel, amount: "18.20", euros: true, number: "9913", alcohol: false }
+    - { when_reads: "TAXI  Receipt: 9913", kind: travel, amount: "18.20", euros: true, number: "9913", alcohol: false }
+with-wine:
+  receipt-reader:
+    - { when_reads: Weinstube, kind: meal, amount: "31.00", euros: true, number: "77", alcohol: true }
+    - { when_reads: "Taxi receipt 9913", kind: travel, amount: "18.20", euros: true, number: "9913", alcohol: false }

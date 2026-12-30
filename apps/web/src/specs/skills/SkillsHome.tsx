@@ -1,5 +1,5 @@
 /**
- * LRN-2: the skills of a project on the new screens (docs/specs/skills.md#how-often-a-skill-is-used), one line for each: what it does, how often
+ * LRN-2: the skills of a project (docs/specs/skills.md#how-often-a-skill-is-used), one line for each: what it does, how often
  * it was used this month, how people rated it, whether the project changed its copy, and everything that can be done with it. Above them the
  * three that are used most, and one that nobody uses though the project has work for it.
  *

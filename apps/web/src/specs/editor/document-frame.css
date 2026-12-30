@@ -115,7 +115,7 @@
 /* What folds a part away comes when the person points at the part or works in it: it is no part of what they read. A finger
    points at nothing, and what lies over the text always shows how it goes away. */
 @media (hover: hover) and (pointer: fine) {
-  :is(.frame-tree, .frame-panel)[data-place=beside]:not(:hover, :focus-within) > .frame-head > .frame-button { opacity: 0; }
+  :root:not([data-finger]) :is(.frame-tree, .frame-panel)[data-place=beside]:not(:hover, :focus-within) > .frame-head > .frame-button { opacity: 0; }
 }
 
 .frame-button {
@@ -691,8 +691,6 @@
 
 /* A phone has no room for a third line under the text: the filters share one */
 .document-frame[data-phone] .frame-foot {
-  & [data-review-filters] { flex-wrap: nowrap; & > * { min-width: 0; flex: 1 1 0; } }
-  & [data-review-filters] select { min-width: 0; flex: 1 1 0; text-overflow: ellipsis; }
 }
 
 /* ── at the text ──────────────────────────────────────────────────────────── */
@@ -1067,8 +1065,8 @@
   &:hover { background: var(--fill-hover); color: var(--foreground); }
   &:dir(rtl) > svg { rotate: 180deg; }
   li[aria-expanded=true] > & > svg { rotate: 90deg; }
-  li:is(:hover, :focus-visible, :focus-within) > & { opacity: 1; }
-  li:is(:hover, :focus-visible, :focus-within) > & + .tree-icon { opacity: 0; }
+  li:is(:hover, :focus-visible, :focus-within) > &, [data-finger] & { opacity: 1; }
+  li:is(:hover, :focus-visible, :focus-within) > & + .tree-icon, [data-finger] & + .tree-icon { opacity: 0; }
 
   @media (pointer: coarse) {
     position: relative;
@@ -1163,6 +1161,7 @@
   opacity: 0;
 
   li:is(:hover, :focus-visible, :focus-within) > &,
+  [data-finger] &,
   &:has(button[data-state=open]) { width: auto; overflow: visible; opacity: 1; }
   @media (pointer: coarse) { width: auto; overflow: visible; opacity: 1; }
 }

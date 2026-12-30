@@ -42,12 +42,28 @@ describe('the order', () => {
       { id: 'comment:1', weight: weighed('comment', { isFlag: true }).weight, since: at(1) },
       { id: 'difference:pages', weight: differs, since: at(2), sides: [{ kind: 'requirement' as const, value: null }, { kind: 'design' as const, value: null }] },
       { id: 'difference:code', weight: differs, since: at(9), sides: [{ kind: 'requirement' as const, value: null }, { kind: 'code' as const, value: null }] },
+      { id: 'reworded_item:1', weight: weighed('reworded_item').weight, since: at(11) },
       { id: 'approval:1', weight: weighed('approval').weight, since: at(10) },
     ]
-    expect(inOrder(entries).map((e) => e.id)).toEqual(['approval:1', 'difference:code', 'difference:pages', 'comment:1', 'chat_question:1', ...HOME_PAGE_ALERTS.map((kind) => `page_alert:${kind}`), 'old_system:1', 'suggestion:1'])
-    expect(HOME_PAGE_ALERTS.map((kind) => [weighedAlert(kind).weight, weighedAlert(kind).action])).toEqual([['unfinished', 'read'], ['unfinished', 'draft_tests'], ['unfinished', 'read'], ['unfinished', 'read'], ['unfinished', 'read'], ['unfinished', 'ask_approval']])
+    expect(inOrder(entries).map((e) => e.id)).toEqual(['approval:1', 'difference:code', 'difference:pages', 'comment:1', 'reworded_item:1', 'chat_question:1', ...HOME_PAGE_ALERTS.map((kind) => `page_alert:${kind}`), 'old_system:1', 'suggestion:1'])
+    expect(HOME_PAGE_ALERTS.map((kind) => [weighedAlert(kind).weight, weighedAlert(kind).action])).toEqual([['unfinished', 'read'], ['unfinished', 'draft_tests'], ['unfinished', 'read'], ['unfinished', 'read'], ['unfinished', 'read'], ['unfinished', 'read'], ['unfinished', 'ask_approval']])
     // the same order as the cards beside the page
-    expect(HOME_PAGE_ALERTS.map((kind) => PAGE_ALERT_KINDS.indexOf(kind))).toEqual([3, 4, 5, 6, 7, 8])
+    expect(HOME_PAGE_ALERTS.map((kind) => PAGE_ALERT_KINDS.indexOf(kind))).toEqual([3, 4, 5, 6, 7, 8, 9])
+  })
+
+  test('QAL-2: of what says two things, code that is wrong and has the priority High comes first, however new it is; the other wrong code stands among the differences', () => {
+    const weight = weighed('wrong_code').weight
+    const wrong = (id: string, minute: number, priority?: 'urgent' | 'high' | 'medium' | 'low') => ({ id: `wrong_code:${id}`, weight, isMine: false, since: at(minute), ...(priority ? { priority } : {}) })
+    const entries = [
+      wrong('low', 1, 'low'),
+      wrong('none', 2),
+      { id: 'difference:code', weight: weighed('difference').weight, since: at(3), sides: [{ kind: 'code' as const, value: null }] },
+      wrong('medium', 4, 'medium'),
+      { id: 'comment:1', weight: weighed('comment', { isFlag: true }).weight, since: at(0) },
+      wrong('high', 9, 'high'),
+      wrong('older', 8, 'high'),
+    ]
+    expect(inOrder(entries).map((e) => e.id)).toEqual(['wrong_code:older', 'wrong_code:high', 'wrong_code:low', 'wrong_code:none', 'difference:code', 'wrong_code:medium', 'comment:1'])
   })
 
   test('what makes one entry another than its kind', () => {

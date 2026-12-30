@@ -234,11 +234,11 @@ describe('quoting words of an item in a theme', () => {
       const answer = await quote(P.editor, theme.id, { itemId: item.id, ...at(body, words) })
       expect({ words, status: answer.status, text: answer.body.quote?.text }).toEqual({ words, status: 201, text: words })
     }
-    // half an emoji is not the item's text
+    // half an emoji is not the item's text, alone or before its next word
     const emoji = body.indexOf('💥')
     const half = await quote(P.editor, theme.id, { itemId: item.id, text: body.slice(emoji, emoji + 1), start: emoji, end: emoji + 1 })
     expect([half.status, half.body.error?.details?.rule]).toEqual([422, 'not_in_item'])
-    const otherHalf = await quote(P.editor, theme.id, { itemId: item.id, text: body.slice(emoji + 1, emoji + 3), start: emoji + 1, end: emoji + 3 })
+    const otherHalf = await quote(P.editor, theme.id, { itemId: item.id, text: body.slice(emoji + 1, emoji + 7), start: emoji + 1, end: emoji + 7 })
     expect([otherHalf.status, otherHalf.body.error?.details?.rule]).toEqual([422, 'not_in_item'])
     const got = (await itemOf(P.editor, item.id)).body.item as { body: string; quotes: Array<{ text: string; start: number; end: number }> }
     for (const q of got.quotes) expect(got.body.slice(q.start, q.end)).toBe(q.text)

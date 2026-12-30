@@ -68,6 +68,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { ExternalLinkTitle, ExternalUrl, Id, noBidiControls, Page, Timestamp, withoutBidiControls } from './common.ts'
 import { Sha256Hex } from './file-transfers.ts'
+import { FEEDBACK_KEY_PATTERN, THEME_KEY_PATTERN } from './names-in-addresses.ts'
 import { SpecTypeSchema } from './specs.ts'
 import { LabelName, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WorkItemLabel } from './specs-work-items.ts'
 import { ATTACHMENT_REFUSALS, ATTACHMENT_STATUSES, AttachmentMediaType, AttachmentName, NewAttachmentName } from './specs-attachments.ts'
@@ -150,9 +151,6 @@ export const FEEDBACK_QUOTE_LIMITS = {
 export const THEME_SORTS = ['number', 'quotes', 'items', 'priority', 'type', 'feature', 'assignee', 'labels'] as const
 export type ThemeSort = (typeof THEME_SORTS)[number]
 
-/** The keys people read: `FB-12`, `THM-3`. */
-export const FEEDBACK_KEY_PATTERN = /^FB-[1-9][0-9]{0,8}$/
-export const THEME_KEY_PATTERN = /^THM-[1-9][0-9]{0,8}$/
 export const feedbackKey = (number: number): string => `FB-${number}`
 export const themeKey = (number: number): string => `THM-${number}`
 

@@ -396,6 +396,32 @@ describe.each(HOSTS)('%s', (_name, connect) => {
     await forgetWaiting()
   })
 
+  test("the host's Revert button: its opening moves nothing, its merge ends Done, by the title and by the number", async () => {
+    const text = { gitlab: 'This reverts merge request !N', azure_devops: 'Reverts !N', bitbucket: 'Reverts pull request #N' } as Record<string, string>
+    for (const isNamed of [true, false]) {
+      const key = await anItem(project)
+      const number = repo.requests.open({ branch: branch('lockout'), title: isNamed ? `${key} Lock the account` : 'Lock the account' })
+      if (!isNamed) expect((await app.call(P.editor, 'POST', `${org()}/work-items/${key}/links`, { kind: 'pull_request', url: repo.addressOf(number) })).status).toBe(201)
+      await tell(number, 'opened')
+      await settle()
+      repo.requests.merge(number)
+      await tell(number, 'merged')
+      await settle()
+      expect(await shown(key)).toMatchObject({ status: 'done', state: 'merged' })
+      w.clock.now += 60_000
+      const back = repo.requests.open({ branch: branch('revert-1a2b3c4d'), title: `Revert "${isNamed ? `${key} ` : ''}Lock the account"`, body: isNamed ? '' : text[repo.provider]!.replace('N', String(number)) })
+      await tell(back, 'opened')
+      await settle()
+      expect((await item(key)).status).toBe('done')
+      expect((await linksOf(key)).map((l) => [l.ref.number, l.ref.takesBack ?? false])).toEqual([[number, false], [back, true]])
+      repo.requests.merge(back)
+      await tell(back, 'merged')
+      await settle()
+      expect((await item(key)).status).toBe('in_progress')
+    }
+    await forgetWaiting()
+  })
+
   test('one that names no item is read once and not asked for its checks; a key added later links it', async () => {
     const number = repo.requests.open({ branch: branch('chore'), title: 'Tidy up' })
     await tell(number, 'opened')
@@ -489,6 +515,37 @@ describe.each(HOSTS)('%s', (_name, connect) => {
     await settle()
     expect(await shown(fresh)).toMatchObject({ state: 'closed' })
     // nothing is left to read: a look asks for the two lists only
+    await w.t.admin`delete from jobs where kind = ${LOOK_JOB}`
+    await lookSweep(env)
+    expect((await run(LOOK_JOB)).filter(Boolean)).toEqual([])
+    const queued = (await w.t.admin`select count(*)::int as n from jobs where kind = ${READ_JOB} and status = 'queued' and payload->>'repositoryId' = ${quiet.gitRepositoryId} and payload->>'trigger' = 'look'`) as Array<{ n: number }>
+    expect(queued[0]!.n).toBe(0)
+  })
+
+  test('without a webhook, one that only its number says: the look finds what takes back a pull request that was linked by hand, open and merged', async () => {
+    const quiet = await connect()
+    const known = await aProject(quiet)
+    const key = await anItem(known, 'Linked by hand')
+    const number = quiet.requests.open({ branch: branch('lockout'), title: 'Lock the account' })
+    expect((await app.call(P.editor, 'POST', `${org()}/work-items/${key}/links`, { kind: 'pull_request', url: quiet.addressOf(number) })).status).toBe(201)
+    await settle()
+    quiet.requests.merge(number)
+    const lookNow = async () => {
+      w.clock.now += 60_000
+      await w.t.admin`delete from jobs where kind = ${LOOK_JOB}`
+      expect((await lookSweep(env)).looks).toBeGreaterThanOrEqual(1)
+      await settle()
+    }
+    await lookNow()
+    expect(await shown(key)).toMatchObject({ status: 'done', state: 'merged' })
+    const back = quiet.requests.open({ branch: branch('revert-1a2b3c4d'), title: 'Revert "Lock the account"', body: `Reverts ${quiet.provider === 'gitlab' || quiet.provider === 'azure_devops' ? '!' : 'pull request #'}${number}` })
+    await lookNow()
+    expect((await linksOf(key)).map((l) => [l.ref.number, l.ref.takesBack ?? false])).toEqual([[number, false], [back, true]])
+    expect((await item(key)).status).toBe('done')
+    quiet.requests.merge(back)
+    await lookNow()
+    expect((await item(key)).status).toBe('in_progress')
+    // nothing is left to read
     await w.t.admin`delete from jobs where kind = ${LOOK_JOB}`
     await lookSweep(env)
     expect((await run(LOOK_JOB)).filter(Boolean)).toEqual([])

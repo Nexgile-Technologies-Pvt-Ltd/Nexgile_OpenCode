@@ -20,6 +20,7 @@ function withCertificate(app: Record<string, any>, as: 'client' | 'grant'): Reco
   app.sign_in.certificate = { token_url: 'https://todoist.com/oauth/token', as, algorithm: 'RS256' }
   return app.sign_in.certificate
 }
+const forAccount = (app: Record<string, any>): Record<string, any> => Object.assign(withCertificate(app, 'grant'), { account: { title: { en: 'Account', de: 'Konto' }, example: 'mia' } })
 /** An app that somebody has installed over there. */
 function withInstalled(app: Record<string, any>): Record<string, any> {
   return (app.sign_in.certificate = {
@@ -244,6 +245,12 @@ const REFUSED: Array<[string, Change, string]> = [
   ['an installed app without the place of its access', (a) => { delete withInstalled(a).answer }, 'where a "bearer" finds its token'],
   ['an installed app whose address has no account', (a) => { withInstalled(a).token_url = 'https://todoist.com/tokens' }, 'has the account in it'],
   ['an installed app without an account', (a) => { delete withInstalled(a).account }, 'so say with "account" what it is called'],
+  ['an installed app that says where its key is made', (a) => { withInstalled(a).makes_key = 'Generate' }, 'The system of a "bearer" makes the key anyway'],
+  ['a key that the system makes, with a certificate in the token', (a) => { Object.assign(withCertificate(a, 'client'), { makes_key: 'Generate RSA', certificate_as: 'x5c' }) }, 'has no certificate that a token could name'],
+  ['a program that works as itself, and a user who agrees', (a) => { withCertificate(a, 'client').agree = 'https://todoist.com/agree?client={client}' }, 'Only the account of a "grant" agrees'],
+  ['a page to agree on that does not say to which program', (a) => { forAccount(a).agree = 'https://todoist.com/agree' }, 'write {client} where its id stands'],
+  ['a page to agree on for the site of nobody', (a) => { forAccount(a).agree = 'https://${settings.site}.todoist.com/agree?client={client}' }, '"settings" has no field "site".'],
+  ['a page to agree on without encryption', (a) => { forAccount(a).agree = 'http://todoist.com/agree?client={client}' }, 'Write a full address that begins with "https:".'],
   ['an installed app that asks for a scope', (a) => { withInstalled(a).scope = 'all' }, 'A "bearer" says only who the app is'],
   ['a pattern of an account that is none', (a) => { withInstalled(a).account.pattern = '([' }, 'This is no pattern.'],
   ['an account in the address of another way', (a) => { withCertificate(a, 'client').token_url = 'https://todoist.com/${account}/tokens' }, 'No other one has.'],
@@ -262,6 +269,7 @@ const TAKEN: Array<[string, Change]> = [
   ['mailboxes beside the own one, and rights with other names for a program', (a) => { withMailboxes(a) }],
   ['a right that depends on a field', (a) => { a.actions['read-task'].right_with = { task: ['data:read', 'data:delete'] } }],
   ['a certificate of a program that works as itself', (a) => { withCertificate(a, 'client') }],
+  ['a key that the system makes, for a user who agrees', (a) => { Object.assign(forAccount(a), { makes_key: 'Generate RSA', agree: 'https://todoist.com/agree?client={client}&back={callback}' }) }],
   ['a certificate for one account', (a) => { withCertificate(a, 'grant').account = { title: { en: 'Account', de: 'Konto' }, example: 'mia' } }],
   ['a scope that stands in what is signed', (a) => { Object.assign(withCertificate(a, 'client'), { scope: 'data:read', scope_in: 'token' }) }],
   ['a question beside the one for the account', (a) => { a.account.also = { method: 'GET', path: '/tasks' } }],

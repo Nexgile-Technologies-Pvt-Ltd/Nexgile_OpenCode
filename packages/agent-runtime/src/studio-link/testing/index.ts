@@ -7,7 +7,7 @@ import { createHash, createPublicKey, verify } from 'node:crypto'
 import type { GroupsProgress, ImproveProgress } from '@nexgile/agent-spec/improve'
 import { packPackage } from '@nexgile/agent-spec/release'
 import type { RoundProgress } from '@nexgile/agent-spec/simulate'
-import { type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, takesOrder, type TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_LIMITS, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, takesOrder, TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 
@@ -86,6 +86,8 @@ export class MadeUpStudio {
   does: 'work' | 'away' | number | ((request: SeenRequest) => Response | null) = 'work'
   /** Questions that stay open for longer than this are cut by something on the way. */
   cutsAfterMs = Number.POSITIVE_INFINITY
+  /** False: a Studio from before orders that wait stood beside those that work. */
+  takesWaiting = true
   /** How far its clock is ahead of the test's. */
   aheadMs = 0
   /** Lines of numbers that it has room for on one day. */
@@ -256,6 +258,8 @@ export class MadeUpStudio {
       const told = JSON.parse(body) as TryProgress | RoundProgress | GroupsProgress | ImproveProgress
       if (isTaken && 'talks' in told) this.rounds.set(name!, [...(this.rounds.get(name!) ?? []), told])
       else if (isTaken && ('groups' in told || 'improve' in told)) this.improving.set(name!, [...(this.improving.get(name!) ?? []), told])
+      // the real one refuses what it cannot read, and then the whole try is over
+      else if (!TryProgress.safeParse(told).success) return refuse(400, 'validation_failed')
       else if (isTaken) this.progress.set(name!, [...(this.progress.get(name!) ?? []), told as TryProgress])
       return new Response(null, { status: 204 })
     }
@@ -285,27 +289,29 @@ export class MadeUpStudio {
     const line = AbortSignal.any([...(signal ? [signal] : [])])
     const since = this.clock.now().getTime()
     const cutAt = since + this.cutsAfterMs
+    // one from before `waiting` reads past it
+    const named = [...ask.busy, ...(this.takesWaiting ? (ask.waiting ?? []) : [])]
     try {
-      for (const id of ask.busy) {
+      for (const id of named) {
         const order = this.waiting.get(id)
         if (order?.takenUntil) order.takenUntil = this.clock.now().getTime() + LEASE_MS
       }
       for (;;) {
         if (!this.keys.has(runtimeId)) return refuse(401, 'unauthenticated', { reason: 'runtime_unknown' })
         const now = this.clock.now().getTime()
-        const stopped = ask.busy.filter((id) => !this.waiting.get(id)?.takenUntil)
+        const stopped = named.filter((id) => !this.waiting.get(id)?.takenUntil)
         const orders: StudioLinkOrder[] = []
         for (const one of this.waiting.values()) {
-          if (orders.length >= ask.free || ask.busy.includes(one.order.id) || !takesOrder(ask.takes, one.order.do)) continue
+          if (orders.length >= ask.free || named.includes(one.order.id) || !takesOrder(ask.takes, one.order.do)) continue
           if (one.takenUntil !== null && one.takenUntil >= now) continue
           Object.assign(one, { takenUntil: now + LEASE_MS, tries: one.tries + 1 })
           orders.push(one.tries > 1 ? this.goingOn(one.order) : one.order)
         }
         const releases = ask.takes.includes('releases') && ask.releases !== this.releases.digest && !(ask.releases === null && this.releases.releases.length === 0 && !this.releases.keys?.length) ? this.releases : null
         const rules = ask.takes.includes('rules') && this.rules !== null && ask.rules !== this.rules.digest ? this.rules : null
-        const said = ask.busy.flatMap((order) => (this.saying.get(order) ?? []).flatMap((what, index) => (index + 1 > (ask.heard?.find((one) => one.order === order)?.number ?? 0) ? [{ order, number: index + 1, what }] : [])))
+        const said = named.flatMap((order) => (this.saying.get(order) ?? []).flatMap((what, index) => (index + 1 > (ask.heard?.find((one) => one.order === order)?.number ?? 0) ? [{ order, number: index + 1, what }] : [])))
         const contentRules = ask.contentRules && this.contentRules && ask.contentRules.heard !== this.contentRules.digest ? this.contentRules : null
-        if (orders.length + stopped.length + said.length > 0 || releases || rules || contentRules || !ask.wait || now >= since + WAIT_MS) return Response.json({ orders, stopped, said, releases, ...(rules && { rules }), ...(contentRules && { contentRules }) })
+        if (orders.length + stopped.length + said.length > 0 || releases || rules || contentRules || !ask.wait || now >= since + WAIT_MS) return Response.json({ orders, ...(this.takesWaiting && ask.waiting && { waiting: STUDIO_LINK_LIMITS.waiting }), stopped, said, releases, ...(rules && { rules }), ...(contentRules && { contentRules }) })
         const until = new Date(Math.min(since + WAIT_MS, cutAt))
         await this.clock.waitUntil(until, AbortSignal.any([this.news.signal, line])).catch(() => {})
         line.throwIfAborted()

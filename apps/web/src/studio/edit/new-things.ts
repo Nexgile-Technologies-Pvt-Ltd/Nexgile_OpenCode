@@ -4,6 +4,7 @@
  */
 import { idFrom, type Command, type NewStep } from '@nexgile/agent-spec/edit'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
+import { GROUP_OF_PART, type GroupsOn } from '@nexgile/agent-spec/new-parts'
 import { filePath, isScriptLanguage, PACKAGE_PARTS, PART_NAMES, partOfPath, type Json, type PartName, type ScriptLanguage, type StepKind } from '@nexgile/agent-spec/schema'
 import { newFile } from '@nexgile/agent-spec/starters'
 
@@ -29,9 +30,11 @@ export const isNamed = (part: PartName): boolean => PACKAGE_PARTS[part].after !=
  * and a file of a skill belongs to its skill.
  */
 export const LISTED_PARTS: readonly PartName[] = PART_NAMES.filter((part) => part !== 'notes' && part !== 'skillFiles')
-/** Those of a project. A script belongs to a step that runs it, so where such steps are not offered, only a project that has one lists its kind. The same holds for a template. */
-export const partsListed = (files: PackageFiles, { hasScripts, hasFiles }: { hasScripts: boolean; hasFiles: boolean }): PartName[] =>
-  LISTED_PARTS.filter((part) => (part === 'templates' ? hasFiles : hasScripts || !isScriptLanguage(part)) || idsOf(files, part).length > 0)
+const isOffered = (part: PartName, on: GroupsOn): boolean => !Object.hasOwn(GROUP_OF_PART, part) || on.has(GROUP_OF_PART[part as keyof typeof GROUP_OF_PART])
+/** Those of a project. Where the switch of a kind is off, only a project that has one already lists it. */
+export const partsListed = (files: PackageFiles, on: GroupsOn): PartName[] => LISTED_PARTS.filter((part) => isOffered(part, on) || idsOf(files, part).length > 0)
+/** Whether a skill may get a file of its own: as above, a project that has one goes on with it. */
+export const takesSkillFiles = (files: PackageFiles, on: GroupsOn): boolean => isOffered('skillFiles', on) || idsOf(files, 'skillFiles').length > 0
 
 /** The name of a template from the name of its file: "Claim letter.DOCX" becomes "claim-letter.docx". */
 export function templateName(file: string, taken: ReadonlySet<string> = new Set()): string {

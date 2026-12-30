@@ -59,7 +59,7 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
-import { firstPlace, liftChildren } from './feature-tree.ts'
+import { lastPlace, liftChildren } from './feature-tree.ts'
 import { formerNames, lastCalled, namesArray } from './former-names.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { followDeletedDocuments } from './demands/link-rows.ts'
@@ -472,7 +472,7 @@ export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   if (!doc) throw nameTaken(input.name, input.kind)
   // DOC-2.1: a new feature goes last at the top of the feature tree
   if (input.kind === 'feature') {
-    await tx.named('specs.project_docs.feature_place')`update spec_documents set position = ${await firstPlace(tx, projectId)} where org_id = ${tx.orgId} and id = ${doc.id}`
+    await tx.named('specs.project_docs.feature_place')`update spec_documents set position = ${await lastPlace(tx, projectId, doc.id)} where org_id = ${tx.orgId} and id = ${doc.id}`
     if (input.markdown !== undefined) await rebuildDocumentLinks(tx, doc.id)
   }
   if (place) {

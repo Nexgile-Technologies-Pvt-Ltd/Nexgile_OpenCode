@@ -12,6 +12,8 @@ case "$(uname -m)" in
   *) echo "gVisor has no program for $(uname -m)." >&2; exit 1 ;;
 esac
 
+command -v zstd > /dev/null || { echo "Install zstd first, such as with \"apt-get install zstd\": the archive of gVisor needs it." >&2; exit 1; }
+
 folder="$(mktemp -d)"
 trap 'rm -rf "$folder"' EXIT
 curl -fsSL --retry 3 -o "$folder/gvisor.tar.zstd" "https://storage.googleapis.com/gvisor/releases/release/$version/$arch/gvisor.tar.zstd"

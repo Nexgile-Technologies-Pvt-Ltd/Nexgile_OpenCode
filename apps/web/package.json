@@ -12,7 +12,7 @@
     "build:frames": "bun run frames/build.ts",
     "build": "NODE_OPTIONS=--max-old-space-size=8192 vite build",
     "preview": "vite preview",
-    "typecheck": "NODE_OPTIONS=--max-old-space-size=12288 tsc --noEmit",
+    "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit",
     "lint": "eslint src/ frames/ e2e/",
     "test:e2e:dev-runner": "playwright test --config e2e/dev-runner/playwright.config.ts",
     "test:by-ear": "bun ../agent-console/scripts/by-ear.ts --config ../web/e2e/by-ear/playwright.config.ts"
@@ -59,7 +59,7 @@
     "acorn": "8.19.2",
     "i18next": "^26.0.3",
     "i18next-browser-languagedetector": "^8.2.1",
-    "jotai": "^2.16.0",
+    "jotai": "^3.1.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-i18next": "^17.0.2",

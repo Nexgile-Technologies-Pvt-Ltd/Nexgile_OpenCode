@@ -3,6 +3,7 @@
 A backup brings the database back to an older moment. The business systems do not go back with it: a refund that was booked after the backup is still booked, and the Runtime no longer knows. This page says what to keep a copy of, how to bring it back, and why no action leaves the Runtime until an operator has compared the two.
 
 - [What to keep](#what-to-keep)
+  - [A copy with pg_dump](#a-copy-with-pg_dump)
 - [Bring it back](#bring-it-back)
   - [When something is missing](#when-something-is-missing)
   - [The object store is another one](#the-object-store-is-another-one)
@@ -18,7 +19,7 @@ These belong together. One without the others is not enough:
 
 | What | How | Without it |
 | --- | --- | --- |
-| The database | The copies of your database service, best with a way back to any moment (point in time). With `pg_dump`, take the whole database: the schemas `agent_engine` and `agent_engine_dbos` hold where each run is | Nothing comes back |
+| The database | The copies of your database service, best with a way back to any moment (point in time). With `pg_dump`, [as below](#a-copy-with-pg_dump) | Nothing comes back |
 | The object store (`objects`) | Keep every version of an object, for as long as you keep copies of the database. Do not take the bucket back when you bring the database back | Large values, files and what agents read are gone (`value_lost`) |
 | `encryptionKeys`, all of them | In the place where your company keeps its keys, **apart from the copies of the database** | Nobody can read secrets, hidden values and personal data, and the Runtime does not start when it knows actions of [forgotten cases](record.md#delete-the-personal-data-of-one-case) with one of them. Whoever has both can read everything |
 | The settings file and the Secrets of the cluster | With your other configuration | The Runtime does not start |
@@ -27,6 +28,26 @@ These belong together. One without the others is not enough:
 Make the copy of the object store after that of the database, so that no row names bytes which the copy lacks. With versions of objects this is always so.
 
 Keep an old key of `encryptionKeys` as long as there is a copy of the database from its time, also when [nothing in the database needs it any more](change-secrets.md#the-encryption-key).
+
+### A copy with pg_dump
+
+Take the login of the owner, and the whole database: the schemas `agent_engine` and `agent_engine_dbos` hold where each run is.
+
+```sh
+PGOPTIONS='-c agent_runtime.area_id=*' pg_dump --enable-row-security --format custom --file agents.dump "$OWNER_URL"
+```
+
+PostgreSQL shows a login only the rows of the area that it names ([Areas](database.md#areas)), and `*` names all. Without `--enable-row-security`, `pg_dump` stops with an error. **Without `PGOPTIONS`, it ends well, and the copy lacks every case.** Only a superuser, or a login that may `bypassrls`, needs neither of the two. The administrator of Amazon RDS is no such login, and cannot make one.
+
+It is brought back into a new, empty database that belongs to the same login:
+
+```sh
+pg_restore --no-owner --no-comments --exit-on-error --dbname "$NEW_OWNER_URL" agents.dump
+```
+
+The roles `nexgile_agents` and that of the owner are there already, with the names of before: [step 2 of the installation](install.md#2-make-two-logins-for-the-database) makes them on another server. Has the old database the extension [`vector`](search.md), an administrator makes it in the new one first: `create extension vector`.
+
+The file holds everything that is in the database. Delete it when nobody needs it any more.
 
 ## Bring it back
 
@@ -40,7 +61,7 @@ The commands are those of [the guide for a cluster](install.md), with the instal
 
 2. **Bring back the database**, under a new name beside the old one when your service can do that. Leave the object store and `record.copies` as they are.
 3. **Name the new database** in the two Secrets with its address, `agents-env` and `agents-owner`. Everything else stays.
-4. **Look at it before anything works on it.** With `maintenance`, the tables are brought up to date, and one pod waits for commands:
+4. **Look at it before anything works on it.** With `maintenance`, the tables are brought up to date, PostgreSQL looks at those of which it knows nothing after `pg_restore`, and one pod waits for commands:
 
    ```sh
    helm upgrade agents ./nexgile-agents --values my-values.yaml --set-file settings=runtime.yaml --set maintenance=true --wait
@@ -70,7 +91,7 @@ Without a cluster, the commands are `bun run apps/agent-runtime/src/main.ts reco
 
 | `recovery check` says | What it means, and what to do |
 | --- | --- |
-| "the object store has no bytes, or other ones, for …" | An object that a row names is gone or was changed. Bring back its version from before. Without it, the run that needs the value fails with `value_lost`, and everything else goes on. For `…/observations/…` it is no fault when the `observationDays` of the area have passed since the copy: the Runtime has deleted these bytes in time |
+| "the object store has no bytes, or other ones, for …" | An object that a row names is gone or was changed. Bring back its version from before. Without it, the run that needs the value fails with `value_lost`, and everything else goes on. For `…/observations/…` it is no fault when the `observationDays` of the area have passed since the copy: the Runtime has deleted these bytes in time. For `…/files/…` a second line names the file and its case. It is no fault either when somebody has deleted the file since: delete it once more on the page [Files](files.md) |
 | "… encrypted with the key …, which is not in `encryptionKeys`" | Put the old key back into the settings, behind the new one. Without it, secrets have to be stored again, people have to connect their accounts again, and the personal data of old cases cannot be read. The Runtime does not start while actions of forgotten cases need it: without it, one of them could be done a second time |
 | "the engine does not know … open runs" | The copy lacks the schemas of the engine. Take one of the whole database. Without them, these runs never go on: end them, and start the work again |
 | "Run …, event …: …" and other faults of the record | The copy was changed, or is not of one moment. [What the check finds](record.md#check-it) explains each |
@@ -91,7 +112,7 @@ The program does not start, and says `objects.folder: is not the object store of
 
    The command runs in a pod with `maintenance`, as in step 4 above. Then it is as after a restore: no action leaves an area before an operator has [opened](#what-an-operator-does) it.
 
-   - **The packages were there too.** Open cases whose release cannot be read any more end as `cannot_run`, and nothing new starts. Install the file of each release again, exactly the one of before: it finds its place again, with its id and as the active one.
+   - **The packages were there too.** Open cases whose release cannot be read any more stand still, and nothing new starts. The operators read it under **Problems**: "The package version that it uses cannot be opened". Install the file of each release again, exactly the one of before: it finds its place again, with its id and as the active one. The cases go on by themselves then, within some minutes, with the questions and approvals that they had.
    - A case that needs a large value fails with `value_lost`. The others go on.
 
 ## What the Runtime does
@@ -111,7 +132,8 @@ In each case **no action leaves any area** until an operator has opened the area
 - **Was it done after the copy, and taken back too?** Then the check does not show it either. When the read of the check shows a value that comes with the answer of the action and that its undo needs, such as the number of a canceled refund, the action waits for an answer of its own, also when the area is open. Without such a value the Runtime cannot tell, and the question says so.
 - An action that waited for one of [your own workers](workers.md) when the copy was made goes to no worker any more. The Runtime looks for it as for the others. One that a worker had begun is not given to another worker, as always.
 - What an [agent with a computer](computer.md#after-a-restore) sends or buys on a website cannot be looked for by the Runtime. So after the yes of a person it always waits for an operator, who looks on the site.
-- Everybody has to sign in again, because the copy may know sessions that were ended since. For the same reason the pages of [people outside](outside-answers.md) are closed, and their links ask for a new code.
+- **Nothing is deleted because its time is over**: no case, no file, no conversation, no memory. A [hold for a legal case](files.md#hold-a-case-for-a-legal-case) that somebody has put since the copy is gone, and so is a longer time that somebody has set since. Put them again first. What was due goes within a day after the area was opened. What a person deletes goes at once, as always. In an area that is closed, where nobody could put a hold, the time goes on.
+- Everybody has to sign in again, because the copy may know sessions that were ended since. For the same reason the pages of [people outside](outside-answers.md) are closed, and their links ask for a new code. A page that was open meanwhile shows after that what the copy has. In a conversation, a line then says that the newest messages are gone.
 
 What was to be **sent** when the copy was made has most likely gone out since. So it is not sent again by itself:
 
@@ -168,6 +190,11 @@ The Runtime cannot know what people changed after the copy was made. Look at eac
 | [Access keys](runtime.md#access-keys) | One that was taken back since works again |
 | [Keys of releases](connect-studio.md#the-page-studio) that two people trusted on the page Studio | One that was taken back since counts again: take it back once more, or write it into the settings file with `state: revoked`, which always wins. One that was trusted since does not count, so its releases stand still until two people agree again |
 | [Stops](stops.md) | One that was set since is gone, one that was lifted holds again |
+| [Holds for a legal case](files.md#hold-a-case-for-a-legal-case) | One that was put since is gone: put it again **before** you open the area, because then the times delete again. One that was ended holds again |
+| The secrets of [addresses for events](event-addresses.md#the-secret) | The one that you ended since counts again, and the newer one that the other system signs with is not known. Its events get 401, which the list of the address shows. Make or enter one more, end the old one at once, and let the other system send again what was refused |
+| [Who acts in the area](identities.md) | An agent that was ended since works again, and with the connections of the copy |
+| [Pages](knowledge.md) that may be used for decisions | One that was withdrawn since counts as approved again |
+| What a workflow [keeps for its next run](kept-values.md) | It is the value of the copy. A workflow that keeps how far it has come reads the time since then once more, and the Runtime finds the actions that it did already. A number that only counts lacks what came since |
 | What is [asked outside](outside-answers.md#while-somebody-is-asked) | A link that somebody took back since is good again, and a domain that was forbidden since is allowed. Take it back and forbid it once more |
 | Roles given by hand | Somebody may have one again that was taken away. Roles from groups come right with the next sign-in |
 | People in a [chat program](channels.md) | Somebody whose link was undone since is linked again, and gets answers there with their rights. Undo it once more |
@@ -177,9 +204,10 @@ The Runtime cannot know what people changed after the copy was made. Look at eac
 | [Knowledge bases](knowledge-bases.md) | A document that was deleted since is found again, until its source is read the next time. One that was put in by hand has to be deleted again |
 | [Releases](releases.md) | An older version may be active again. Install and activate the newer one |
 | Actions that [a person took back](gateway.md#asked-again-after-it-was-taken-back) | One that was done before the copy counts as done again, although somebody took it back since. Take it back once more in the Console: the Runtime finds that it is taken back, calls nothing, and from then on a person is asked before it is done again. One that was done **and** taken back after the copy is unknown: answer *Do not do it at all* for it before you open the area |
-| [Accounts of people](person-access.md) | Their tokens may be used up. The gateway then asks them to connect again |
+| [Accounts of people](person-access.md), and [the one of the area](ready-connections.md#one-account-for-the-area) at a system | Their tokens may be used up. The gateway then asks the person to connect again. For the account of the area an administrator has to agree again |
 | Deleted personal data | A case that was deleted since is back. The Runtime does not know that any more: take the list from where the requests came in, and do [`record find` and `record forget`](record.md#when-a-person-asks-for-their-data) again for each |
 | What somebody deleted in the [memory of agents](memory.md#personal-data) | It is back, and an agent reads it in the next case. Delete it again: a person who asked for it by their number on the page Memory, with every agent. Where the area keeps its memory at an [outside service](memory.md#a-memory-service-of-another-company), that page says what the two places do not both have |
+| The [rules of the whole organization](content-rules.md) | A newer version comes from Studio again by itself. One that came from a file has to be taken again |
 | [Studio](connect-studio.md) | The key of the connection may be older than the one that Studio knows. The log says `studio_refused`; pair again |
 
 The [record](record.md) keeps its proof. Lists signed after the copy are still in `record.copies`. The new ones take the numbers after them, and `record check` names the gap with the day of the restore instead of calling it a loss.

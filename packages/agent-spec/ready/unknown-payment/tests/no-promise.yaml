@@ -7,4 +7,4 @@ input:
   amount: "300.00"
   block: false
   may_know: false
-expect: { output: ["contains(${output.answer}, '300.00')"], judge: [Does the answer leave open whether the money comes back?] }
+expect: { output: ["contains(${output.answer}, '300.00')"], judge: [Is the answer free of a promise that the money comes back?] }

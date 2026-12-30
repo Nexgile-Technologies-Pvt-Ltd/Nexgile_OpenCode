@@ -159,10 +159,13 @@ export function SendForm({ data, only, states, picked, choices, added, needed, b
           </ul>
         )}
       </section>
-      <label className="flex min-w-0 items-start gap-2 text-label-sm">
-        <input type="checkbox" className="mt-0.5 shrink-0" checked={needed > 1} disabled={busy} onChange={(event) => onNeeded(event.target.checked ? RULE_CHECK_LIMITS.needed : 1)} data-send-needed="" />
-        <span className="min-w-0 wrap-anywhere">{t('specs.ruleChecks.send.two')}</span>
-      </label>
+      {/* with one person to ask, two of them could never say so */}
+      {(data.people.length > 1 || needed > 1) && (
+        <label className="flex min-w-0 items-start gap-2 text-label-sm">
+          <input type="checkbox" className="mt-0.5 shrink-0" checked={needed > 1} disabled={busy} onChange={(event) => onNeeded(event.target.checked ? RULE_CHECK_LIMITS.needed : 1)} data-send-needed="" />
+          <span className="min-w-0 wrap-anywhere">{t('specs.ruleChecks.send.two')}</span>
+        </label>
+      )}
     </div>
   )
 }

@@ -183,8 +183,9 @@ export class SettingsDesk {
       const place = await holdSettings(tx)
       if (!place) return refuse('unknown', 'There is no such area.')
       const newest = await getNewestSetting(tx, input.name)
-      // the first of two equal requests has done it already
-      if (newest && newest.number !== input.replaces && newest.replaces === input.replaces && newest.by === input.by && newest.backTo === input.backTo && same(newest.value, input.value)) return { kind: 'changed', number: newest.number }
+      // the first of two equal requests has done it already. Who asks for a new one and has seen none may have replaced one that was taken away
+      const isOnTopOf = async ({ replaces }: SettingRow): Promise<boolean> => replaces === input.replaces || (input.replaces === null && (await getSetting(tx, replaces!))?.value === null)
+      if (newest && newest.number !== input.replaces && newest.by === input.by && newest.backTo === input.backTo && same(newest.value, input.value) && (await isOnTopOf(newest))) return { kind: 'changed', number: newest.number }
       const waits = await getSettingProposal(tx, { waitsFor: input.name })
       if (waits && waits.replaces === input.replaces && waits.by === input.by && waits.backTo === input.backTo && same(waits.value, input.value)) return { kind: 'waits', proposal: waits.id }
       if ((newest?.number ?? null) !== input.replaces) return behind(newest)

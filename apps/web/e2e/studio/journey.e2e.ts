@@ -193,6 +193,8 @@ async function journey({ olivia, org, browser, company, step }: { olivia: Page; 
   const field = (id: string) => page.locator(`[data-input-field="${id}"]`)
   await step('Adam, expert', 'tries the draft with a letter, and says yes himself, in the finance system for tests', async () => {
     await goTo(adam, 'try')
+    // the area "support" is there for tests too, and has no way to the finance system
+    await adam.choose(page.locator('[data-try-where]'), 'Berlin, area try-out')
     await adam.write(field('letterId'), 'try-1')
     await adam.write(field('customerId'), 'cus-1004')
     await adam.write(field('letter'), words.letters.large.replace('inv-1', 'inv-1012'))
@@ -204,6 +206,9 @@ async function journey({ olivia, org, browser, company, step }: { olivia: Page; 
     const amounts = (refunds: Array<{ invoiceId: string; amount: string }>) => refunds.filter(({ invoiceId }) => invoiceId === 'inv-1012').map(({ amount }) => amount)
     expect(amounts(await company.tried())).toEqual(['500.01'])
     expect(amounts((await company.books()).refunds)).toEqual([])
+    // the next one begins where this one ran
+    await goTo(adam, 'try')
+    await expect(page.locator('[data-try-where] option:checked')).toHaveText('Berlin, area try-out')
   })
 
   await step('Adam, expert', 'makes tests out of the refunds that people decided last year', async () => {
@@ -236,8 +241,12 @@ async function journey({ olivia, org, browser, company, step }: { olivia: Page; 
   })
 
   const release = () => page.locator('article[data-release]')
-  const askForRelease = async () => {
+  const askForRelease = async ({ isFirst }: { isFirst: boolean }) => {
     await goTo(adam, 'releases')
+    const where = page.locator('[data-run-tests]').getByRole('combobox')
+    // from the second time on they run where they ran before
+    if (isFirst) await adam.choose(where, 'Berlin, area try-out')
+    await expect(where.locator('option:checked')).toHaveText('Berlin, area try-out')
     await adam.press(page.locator('[data-run-tests]').getByRole('button'))
     // each case runs three times in the Runtime, from the second version on also with the version before
     await expect(page.locator('[data-test-report="passed"]')).toBeVisible({ timeout: 120_000 })
@@ -255,7 +264,7 @@ async function journey({ olivia, org, browser, company, step }: { olivia: Page; 
     await expect(boss.locator('article[data-release]')).toHaveAttribute('data-state', 'published')
   }
 
-  await step('Adam, expert', 'lets the tests run and asks for a release', askForRelease)
+  await step('Adam, expert', 'lets the tests run and asks for a release', () => askForRelease({ isFirst: true }))
   await step('Olivia, second person', 'reads what the release does and what its tests say, approves it and signs it', approveAndSign)
   // whoever asked sees it without doing anything, and "it waits for a second person" is gone
   await expect(release()).toHaveAttribute('data-state', 'published', { timeout: 30_000 })
@@ -425,7 +434,7 @@ async function journey({ olivia, org, browser, company, step }: { olivia: Page; 
     }
     expect(await stateOf('action', 'book-refund')).toBe('approved')
   })
-  await step('Adam, expert', 'lets the tests run beside the old version, and asks for the next release', askForRelease)
+  await step('Adam, expert', 'lets the tests run beside the old version, and asks for the next release', () => askForRelease({ isFirst: false }))
   await step('Olivia, second person', 'reads what is different, approves it and signs it', approveAndSign)
   await step('Mia, operator', 'takes the new version out of Studio and activates it', () => install('1.1.0'))
 

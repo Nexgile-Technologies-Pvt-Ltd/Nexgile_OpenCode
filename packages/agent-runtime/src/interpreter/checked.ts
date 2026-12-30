@@ -5,7 +5,7 @@
 import { decidingSteps } from '@nexgile/agent-spec/changes'
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { orderOfResults } from '@nexgile/agent-spec/data-step'
-import type { CheckedExpression } from '@nexgile/agent-spec/expr'
+import { type CheckedExpression, isOfRunPerson } from '@nexgile/agent-spec/expr'
 import { judgeOf } from '@nexgile/agent-spec/judges'
 import type { CheckedPlace } from '@nexgile/agent-spec/places'
 import { checkPlace, placesOfWorkflow } from '@nexgile/agent-spec/places'
@@ -29,6 +29,18 @@ export type Part<Form extends CheckedPlace['form'] = CheckedPlace['form']> = Omi
   input: boolean
   /** Whether it reads what earlier runs have kept. */
   kept: boolean
+  /** Whether it reads who the person of the run is. */
+  person: boolean
+}
+
+const speaksOfPerson = (written: unknown): boolean => /\brun\.person\b/.test(JSON.stringify(written) ?? '')
+/** Also a helper of it, and theirs: with one of its rules, or with what fills one of its templates. */
+function agentNamesPerson(pkg: AgentPackage, id: string | null | undefined, seen = new Set<string>()): boolean {
+  const agent = id === null || id === undefined || seen.has(id) || !Object.hasOwn(pkg.agents, id) ? null : pkg.agents[id]!
+  if (!agent) return false
+  seen.add(id!)
+  const rules = agent.tools.flatMap((tool) => (tool.startsWith('rule:') ? [pkg.rules[tool.slice('rule:'.length)]] : []))
+  return speaksOfPerson([rules, agent.write_files?.templates ?? []]) || (agent.team?.helpers ?? []).some((helper) => helper.package === undefined && agentNamesPerson(pkg, helper.agent, seen))
 }
 
 export class CheckedWorkflow {
@@ -44,6 +56,8 @@ export class CheckedWorkflow {
   private deciding: ReadonlySet<string> | null = null
   /** The names of the kept values that the run has to know from its beginning. */
   readonly keptNames: ReadonlySet<string>
+  /** Whether the run has to know who its person is: a step, a rule or a template says something of them. What only the calls of systems say, the gateway looks up. */
+  readonly namesPerson: boolean
 
   constructor(
     readonly pkg: AgentPackage,
@@ -85,9 +99,10 @@ export class CheckedWorkflow {
       const steps = references.flatMap(({ reference }) => (reference.root === 'steps' && reference.step !== own ? [reference.step] : []))
       const names = references.flatMap(({ reference }) => (reference.root === 'kept' ? [reference.name] : []))
       for (const name of names) keptNames.add(name)
-      this.parts.set(keyOf(place.path), { ...checked, kept: names.length > 0, steps: [...new Set(steps)], item: references.some(({ reference }) => reference.root === 'item'), input: references.some(({ reference }) => reference.root === 'input') })
+      this.parts.set(keyOf(place.path), { ...checked, kept: names.length > 0, person: references.some(({ reference }) => reference.root === 'run' && isOfRunPerson(reference.field)), steps: [...new Set(steps)], item: references.some(({ reference }) => reference.root === 'item'), input: references.some(({ reference }) => reference.root === 'input') })
     }
     this.keptNames = keptNames
+    this.namesPerson = [...this.parts.values()].some(({ person }) => person) || [...this.rules.keys()].some((id) => speaksOfPerson(pkg.rules[id])) || [...this.paths.keys()].some((step) => agentNamesPerson(pkg, agentOfStep(step)))
   }
 
   /** The part of a step, such as its `with`; null when the file has none there. */

@@ -44,10 +44,10 @@ describe('the query of a question', () => {
     const written = write("select region, turnover from order where region <> 'FR' group by region order by 2 desc limit 3", { roles: ['sales-person'] })
     expect(textOf(written)).toBe([
       'select r."region" as "region", (coalesce(sum(r."net_amount"), 0))::text as "sum_net_amount"', 'from (', '  select case when btrim(t0."ctry_cd"::text) <> \'\' then t0."ctry_cd" end as "region", t0."net_amt"::numeric as "net_amount"', '  from "trade"."orders" t0',
-      '  where lower(t0."rep_mail") = lower({0})', '    and (t0."ctry_cd" is null or not (t0."ctry_cd" = {1})) and (t0."st" is null or not (t0."st" = {2}))'.replace(/^( {4}and )(.*)$/, '$1($2)'), ') r', 'group by r."region"',
+      `  where (lower(t0."rep_mail") = lower({0}) or lower('I') <> 'i' and lower(t0."rep_mail" collate "C") = lower({1} collate "C"))`, '    and (t0."ctry_cd" is null or not (t0."ctry_cd" = {2})) and (t0."st" is null or not (t0."st" = {3}))'.replace(/^( {4}and )(.*)$/, '$1($2)'), ') r', 'group by r."region"',
       'order by coalesce(sum(r."net_amount"), 0) desc, case when r."region" is null then 1 else 0 end, r."region"', 'limit 4',
     ].join('\n'))
-    expect(written.values).toEqual(['mia@acme.test', 'FR', 'cancelled'])
+    expect(written.values).toEqual(['mia@acme.test', 'mia@acme.test', 'FR', 'cancelled'])
     expect(written.names).toEqual(['region', 'sum_net_amount'])
   })
 

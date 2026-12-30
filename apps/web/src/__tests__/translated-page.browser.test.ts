@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser } from '@playwright/test'
-import { translate } from '../../e2e/support/translator'
+import { translate } from '@nexgile/ui/translator'
 
 async function launch(): Promise<Browser | string> {
   if (process.platform === 'win32') return "Playwright's Chromium launch never connects under Bun on Windows"
@@ -27,7 +27,7 @@ if (typeof browser === 'string') console.warn(`[translated-page.browser.test] sk
 const APP = `
 import { createElement as h, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { installTranslatedPage } from ${JSON.stringify(join(import.meta.dir, '../translated-page.ts'))}
+import { installTranslatedPage } from ${JSON.stringify(join(import.meta.dir, '../../../../packages/ui/src/lib/translated-page.ts'))}
 if (location.hash !== '#without') installTranslatedPage()
 function App() {
   const [n, set] = useState(1)

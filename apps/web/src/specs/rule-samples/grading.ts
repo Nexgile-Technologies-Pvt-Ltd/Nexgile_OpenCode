@@ -22,6 +22,8 @@ export interface GradingSnapshot {
   /** `sending`: an answer is on its way; `kept`: it waits for a connection. */
   status: 'reading' | 'ready' | 'sending' | 'kept'
   kept: KeptAnswer | null
+  /** The answer that waits is in the browser, and not only in this page. */
+  isStored: boolean
   problem: SampleProblem | null
   last: LastGrade | null
 }
@@ -41,13 +43,11 @@ export class GradingStore {
   private snap: GradingSnapshot
   private running = false
   private isOpen = true
-  /** The answer that waits is in the browser, and not only in this page. */
-  private isStored = true
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly o: GradingOptions) {
     const kept = readKept(o.userId, o.params.sampleId, o.storage)
-    this.snap = { rule: null, waits: null, status: kept ? 'kept' : 'reading', kept, problem: null, last: null }
+    this.snap = { rule: null, waits: null, status: kept ? 'kept' : 'reading', kept, isStored: true, problem: null, last: null }
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -81,12 +81,27 @@ export class GradingStore {
     }
   }
 
+  /**
+   * Somebody changed the text or the code of the rule that is on the screen: it is read again behind what the person sees. Only the same
+   * rule takes its place, and nothing does once they answered; a read that fails leaves what is there.
+   */
+  again = async (): Promise<void> => {
+    const shown = this.snap.rule
+    if (this.running || shown === null) return
+    try {
+      const { next } = await this.o.client.call('specs.ruleSamples.next', { params: this.o.params })
+      if (next?.id === shown.id && this.snap.rule === shown && !this.running) this.set({ rule: next })
+    } catch {
+      // the answer says what is wrong
+    }
+  }
+
   grade = (rule: RuleToGrade, body: GradeRuleBody): Promise<void> => this.send({ sampleId: this.o.params.sampleId, ruleId: rule.id, text: rule.text, body }, rule)
 
   /** Sends the answer that is kept, or asks for the next rule again. */
   tryAgain = (): Promise<void> => {
     // another tab may have sent it; one that no storage took is only here
-    const kept = this.isStored ? readKept(this.o.userId, this.o.params.sampleId, this.o.storage) : this.snap.kept
+    const kept = this.snap.isStored ? readKept(this.o.userId, this.o.params.sampleId, this.o.storage) : this.snap.kept
     if (kept) return this.send(kept, null)
     if (this.snap.kept) this.set({ kept: null, status: 'reading' })
     return this.next()
@@ -113,8 +128,8 @@ export class GradingStore {
     } catch (error) {
       if (isOffline(error)) {
         // also when the page is gone: the next one sends it
-        this.isStored = writeKept(userId, params.sampleId, answer, storage)
-        this.set({ kept: answer, status: 'kept' })
+        const isStored = writeKept(userId, params.sampleId, answer, storage)
+        this.set({ kept: answer, isStored, status: 'kept' })
         return
       }
       writeKept(userId, params.sampleId, null, storage)

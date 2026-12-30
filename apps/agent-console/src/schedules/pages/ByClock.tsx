@@ -9,6 +9,7 @@ import { toldSentence } from '../../runs/budget.ts'
 import { Box } from '../../starts/pages/Box.tsx'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
@@ -64,7 +65,7 @@ export function ByClock({ area, me, tabs }: { area: AreaOfMe; me: { id: string }
   }
   const isSearched = asked.search !== '' || asked.state !== ''
   const isLong = useIsLong(isSearched || (data?.count ?? 0) > FEW)
-  const nothing = t(isSearched || asked.after !== '' ? 'schedules.nothing' : mayChange ? 'schedules.none' : 'schedules.none.see')
+  const nothing = nothingOn(t, asked.after, t(isSearched ? 'schedules.nothing' : mayChange ? 'schedules.none' : 'schedules.none.see'))
   return (
     <Page
       title={t('starts.title')}

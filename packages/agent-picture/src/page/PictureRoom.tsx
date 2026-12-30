@@ -5,11 +5,11 @@
  * It draws the frames, the lanes and the lines of the arrangement. What stands on them is what the page gives: a step that can be changed in
  * Studio, or one of a run with its state.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import type { Arrangement, PlacedLane, Point } from '../arrange.ts'
 import type { PictureLane } from '../picture.ts'
 import { LANE } from '../size.ts'
-import { clampZoom, MOVES, nextZoom, pixel, rem, type Move } from '../view-model.ts'
+import { clampZoom, MOVES, nextZoom, paperZoom, pixel, rem, type Move } from '../view-model.ts'
 import { linePath } from './shapes.ts'
 import { boxStyle, clamp } from './style.ts'
 
@@ -47,6 +47,10 @@ export function PictureRoom({ id, label, keys, arrangement, size, zoom, onZoom, 
   const sheet = useRef<HTMLDivElement>(null)
   const { start, steps, lanes, lines } = arrangement
   const { width, height } = size ?? arrangement
+  // Who has larger letters has a larger picture, and the sheet is the same
+  const [letters, setLetters] = useState(1)
+  useLayoutEffect(() => setLetters(pixel()), [])
+  const onPaper = paperZoom({ width: width * letters, height: height * letters })
 
   // What was under the pointer stays there when the size changes. Without a pointer it is the step that the person is on, as far as it was in
   // view, or the middle.
@@ -206,8 +210,12 @@ export function PictureRoom({ id, label, keys, arrangement, size, zoom, onZoom, 
       data-placing={onPlace ? '' : undefined}
     >
       <p id={hint} className="sr-only">{keys}</p>
-      <div className="relative mx-auto" style={{ width: rem(width * zoom), height: rem(height * zoom) }}>
-        <div ref={sheet} className="absolute start-0 top-0 origin-top-left" data-canvas-sheet="" dir="ltr" style={{ width: rem(width), height: rem(height), transform: `scale(${zoom})`, left: 0 }}>
+      <div
+        className="relative mx-auto print:w-(--paper-width)! print:h-(--paper-height)!"
+        style={{ width: rem(width * zoom), height: rem(height * zoom), '--paper-width': rem(width * onPaper), '--paper-height': rem(height * onPaper), '--paper-zoom': onPaper } as CSSProperties}
+      >
+        {/* On paper `zoom` and not `transform`: with that a browser would cut the picture into sheets first and make each piece smaller then */}
+        <div ref={sheet} className="absolute start-0 top-0 origin-top-left print:transform-none! print:[zoom:var(--paper-zoom)]" data-canvas-sheet="" dir="ltr" style={{ width: rem(width), height: rem(height), transform: `scale(${zoom})`, left: 0 }}>
           {/* Below its head, which is the card of the step */}
           {steps.map(({ step, frame, y, height: head }) => frame && (
             <div key={step.key} aria-hidden="true" className={`absolute rounded-b-xl border border-t-0 bg-[color-mix(in_srgb,var(--fg-base)_3%,transparent)] ${step.known === 'each' || step.known === 'repeat' ? 'border-dashed' : ''} border-[color:var(--border-control)]`} style={{ ...boxStyle(frame), top: rem(y + head), height: rem(frame.y + frame.height - y - head) }} data-frame={step.id} />

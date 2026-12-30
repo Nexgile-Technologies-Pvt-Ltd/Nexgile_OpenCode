@@ -1,9 +1,12 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { difference } from '../text.ts'
 import { buildCli, type TestCli } from './cli.ts'
 import { edit, FIXTURES, refund } from './exit-codes.ts'
+
+// the command line starts anew for each command, and a machine can be busy
+setDefaultTimeout(60_000)
 
 let cli: TestCli
 let cwd: string

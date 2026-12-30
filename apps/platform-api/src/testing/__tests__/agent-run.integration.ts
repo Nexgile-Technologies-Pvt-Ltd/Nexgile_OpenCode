@@ -29,7 +29,7 @@ import { firstTimes, whileDbAway } from '../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../audit/sink.ts'
-import type { SpecsTestAgentConfig } from '../../config.ts'
+import type { RunnersConfig, SpecsTestAgentConfig } from '../../config.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../modules/oauth/internal-agent.ts'
@@ -39,6 +39,7 @@ import { WorkspaceUnavailableError } from '../../modules/runners/errors.ts'
 import { createRunnerServices, type RunnerServices } from '../../modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../modules/runners/providers/fake.ts'
 import { TESTS_AGENT_OFF } from '../../mcp/test-turn.ts'
+import { agentDayCost } from '../../specs/agent-jobs/limits.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { BLOCKED_COMMENTS, configureTestAgent, EXECUTION_JOB, nextLook, registerTestAgentJobs, testAgentWaitsIdle, WATCHDOG_JOB, type TestAgentEnv } from '../agent-run.ts'
 import { testsJobEnv } from '../routes.ts'
@@ -57,6 +58,8 @@ let A = ''
 let B = ''
 let sctx: SpecsContext
 let runners: RunnerServices
+/** The limits of the plan and of the service: a test may change them. */
+let runnersConfig: RunnersConfig
 let runner: FakeRunnerCalls
 let queue: JobQueue
 let env: TestAgentEnv
@@ -372,8 +375,10 @@ beforeAll(async () => {
   })
   runner.onCall('specs:releaseTestExecutionEvidence', () => ({ released: true }))
   runner.onCall('specs:closeTestRun', () => ({ closed: true }))
+  // each project of this file has a workspace of its own, and they run beside each other
+  runnersConfig = { ...w.config.runners, maxWorkspaces: 1_000, maxRunning: 1_000, maxRunningRunners: 1_000 }
   runners = createRunnerServices({
-    config: w.config,
+    config: { ...w.config, runners: runnersConfig },
     db: w.t.db,
     logger: w.deps.logger,
     metrics: w.deps.metrics,
@@ -387,6 +392,7 @@ beforeAll(async () => {
   env = {
     db: w.t.db,
     config: cfg,
+    orgDailyCostUsd: w.config.specsAgent.orgDailyCostUsd,
     now: () => w.clock.now,
     logger: w.deps.logger,
     flagEnabled: (key, ctx) => w.deps.flags.isEnabled(key, ctx),
@@ -470,7 +476,7 @@ describe('starting an agent run', () => {
     expect(ok.status).toBe(201)
     // by default: every Untested execution editor2 may record (not the one given to the editor), by case number
     expect(ok.body.agentRun.executionIds).toEqual([executions[1]!.id])
-    expect(ok.body.agentRun).toMatchObject({ status: 'queued', browserEnvironment: 'staging', done: 0, currentExecutionId: null, costUsd: 0, maxCostUsd: cfg.runMaxCostUsd, errorCode: null })
+    expect(ok.body.agentRun).toMatchObject({ status: 'queued', browserEnvironment: 'staging', done: 0, currentExecutionId: null, costUsd: 0, maxCostUsd: Math.min(cfg.executionMaxCostUsd, cfg.runMaxCostUsd), errorCode: null })
     expect(ok.body.agentRun.startedBy.id).toBe(P.editor2.userId)
     expect(((await w.t.admin`select notes from test_agent_runs where id = ${ok.body.agentRun.id}`) as Array<{ notes: string }>)[0]!.notes).toBe('😀'.repeat(4000))
     // the run's owner may stop what editor2 started
@@ -510,7 +516,8 @@ describe('starting an agent run', () => {
     expect(errorOf(await call(P.outsider, 'POST', agentPath(run.id, B), { environmentUrl: ENV_URL }))).toEqual([404, 'not_found'])
     const viewer = await call(P.viewer, 'GET', agentPath(run.id))
     expect(viewer.body).toEqual({ agentRun: null, mayStart: false, mayStop: false })
-    expect((await call(P.editor, 'GET', agentPath(run.id))).body).toEqual({ agentRun: null, mayStart: true, mayStop: false })
+    // who may start it reads what it costs at most
+    expect((await call(P.editor, 'GET', agentPath(run.id))).body).toEqual({ agentRun: null, mayStart: true, mayStop: false, mostUsd: { perCase: cfg.executionMaxCostUsd, run: cfg.runMaxCostUsd } })
     await setFlag('specs.tests_agent', false)
     try {
       const off = await start(P.editor, run.id)
@@ -957,6 +964,29 @@ describe("a turn's token", () => {
     expect(await agentRow(agent.id)).toMatchObject({ status: 'finished' })
   })
 
+  test('a password that the case itself says is refused in the comment and in a bug, however it is put; the same without it is taken', async () => {
+    const { run, executions } = await aRun(1)
+    const said = ['hunter2', 'staging'].join('-')
+    await w.t.admin`update test_executions set case_preconditions = ${`The admin password is ${said}.`} where id = ${executions[0]!.id}`
+    const execution = executions[0]!.id
+    const comment = 'No account was chosen for this run, and the preconditions hold a password, which I may not type.'
+    plan = () => ({
+      before: async (client) => {
+        await callTool(client, 'record_test_result', { execution, result: 'blocked', comment: `The preconditions give the admin password as plain text ("${said}"), which I am not allowed to type.` }, 'quoted')
+        await callTool(client, 'file_bug', { execution, title: 'Sign-in needs a code', description: `Signed in as admin with ${said}` }, 'quoted-bug')
+        await callTool(client, 'file_bug', { execution, title: `${said} is refused`, description: 'Broken' }, 'quoted-title')
+      },
+      record: { result: 'blocked', comment },
+      files: [screenshot()],
+    })
+    await started(P.editor, run.id)
+    await drive()
+    const by = (id: string) => answers.filter((a) => a.executionId === id).at(-1)?.answer
+    for (const id of ['quoted', 'quoted-bug', 'quoted-title']) expect([id, codeOf(by(id)), textOf(by(id)).includes(said)]).toEqual([id, 'secret_found', false])
+    expect(await getExec(execution)).toMatchObject({ result: 'blocked', comment })
+    expect(await w.t.admin`select id from test_bugs where org_id = ${A} and execution_id = ${execution}`).toHaveLength(0)
+  })
+
   test('a call once the agent run was stopped is refused', async () => {
     configureTestAgent({ ...env, waitPollMs: 1_000 })
     const { run, executions } = await aRun(2)
@@ -1011,9 +1041,140 @@ describe('limits', () => {
     expect(await agentRow(agent.id)).toMatchObject({ status: 'stopped', errorCode: 'run_cost_limit', position: 1 })
     expect((await Promise.all(executions.map((e) => getExec(e.id)))).map((e) => e.result)).toEqual(['pass', 'untested', 'untested'])
   })
-})
+
+  // what the organisation's agents may cost in a day: a run of test cases counts in it, and keeps to it
+  const spentToday = () => w.t.db.withOrg(A, async (tx) => (await agentDayCost(tx, A, w.clock.now)))
+  const dayLimit = (usd: number | null) =>
+    w.t.db.withOrg(A, (tx) => tx.named('test.day_limit')`insert into org_agent_limits (org_id, specs_day_usd, updated_at) values (${A}, ${usd}, now()) on conflict (org_id) do update set specs_day_usd = excluded.specs_day_usd, version = org_agent_limits.version + 1`)
+  /** Something else of the organisation that runs now and holds `usd`; the answer ends it. */
+  const somethingHolds = async (usd: number) => {
+    const id = Bun.randomUUIDv7()
+    await w.t.admin`insert into agent_jobs (id, org_id, project_id, kind, status, base_versions, max_cost_usd) values (${id}, ${A}, ${main.id}, 'draft', 'running', '[]', ${usd})`
+    return () => w.t.admin`delete from agent_jobs where id = ${id}`
+  }
+
+  test("the day's limit: what a run cost counts, a case that runs holds its cap, and a run between two cases holds nothing", async () => {
+    const before = await spentToday()
+    const { run } = await aRun(2)
+    const agent = await started(P.editor, run.id)
+    // waiting for its first case
+    expect(await spentToday()).toEqual(before)
+    let end = () => {}
+    plan = (req) => ((end = () => finishTurn(req.runId, { kind: 'done', costUsd: 0.4 })), { finish: null })
+    await runQueued()
+    await until(async () => (await agentRow(agent.id)).current !== null && turns.has(agent.id), 'the first case')
+    const during = await spentToday()
+    expect([during.spentUsd - before.spentUsd, during.heldUsd - before.heldUsd].map((n) => Math.round(n * 1e4) / 1e4)).toEqual([1, 1])
+    await until(() => (end(), turns.get(agent.id)?.finished === true), 'the end of the first case')
+    await settle()
+    const between = await spentToday()
+    expect([Math.round((between.spentUsd - before.spentUsd) * 1e4) / 1e4, between.heldUsd]).toEqual([0.4, before.heldUsd])
+    expect((await call(P.editor, 'POST', `${agentPath(run.id)}/stop`)).status).toBe(200)
+    expect(Math.round(((await spentToday()).spentUsd - before.spentUsd) * 1e4) / 1e4).toBe(0.4)
+    // yesterday's is not today's
+    await w.t.admin`update test_agent_runs set finished_at = finished_at - interval '1 day' where id = ${agent.id}`
+    expect(await spentToday()).toEqual(before)
+  })
+
+  test("the day's limit: no run starts without room for one case, and the refusal says who can change it", async () => {
+    const { run } = await aRun(1)
+    const { spentUsd } = await spentToday()
+    try {
+      await dayLimit(spentUsd + 0.99)
+      const refused = await start(P.editor, run.id)
+      expect(errorOf(refused)).toEqual([402, 'quota_exceeded'])
+      expect(refused.body.error.details).toMatchObject({ limitKey: 'specs.agent.daily_cost', raisable: true })
+      expect(refused.body.error.details.held).toBeUndefined()
+      expect(await w.t.admin`select id from test_agent_runs where run_id = ${run.id}`).toHaveLength(0)
+      // exactly one case fits; while something else holds it, whoever starts is told to come back
+      await dayLimit(spentUsd + 1)
+      const over = await somethingHolds(0.5)
+      const later = await start(P.editor, run.id)
+      expect([...errorOf(later), later.body.error.details.held]).toEqual([402, 'quota_exceeded', true])
+      await over()
+      plan = () => ({ record: { result: 'pass' }, finish: { kind: 'done', costUsd: 0.2 } })
+      const agent = await started(P.editor, run.id)
+      await drive()
+      expect(await agentRow(agent.id)).toMatchObject({ status: 'finished' })
+    } finally {
+      await dayLimit(null)
+    }
+  })
+
+  test("the day's limit is reached between two cases: the run stops there, below its own limit, and the rest stays Untested", async () => {
+    const { run, executions } = await aRun(3)
+    const { spentUsd } = await spentToday()
+    try {
+      await dayLimit(spentUsd + 1.5)
+      plan = () => ({ record: { result: 'pass' }, finish: { kind: 'done', costUsd: 0.6 } })
+      const agent = await started(P.editor, run.id)
+      await drive()
+      const row = await agentRow(agent.id)
+      expect(row).toMatchObject({ status: 'stopped', errorCode: 'run_cost_limit', position: 1, costUsd: 0.6 })
+      expect(row.costUsd).toBeLessThan(cfg.runMaxCostUsd)
+      expect((await Promise.all(executions.map((e) => getExec(e.id)))).map((e) => e.result)).toEqual(['pass', 'untested', 'untested'])
+    } finally {
+      await dayLimit(null)
+    }
+  })
+
+  test('while only work that goes on holds the rest of the day, the run waits a minute and goes on; two that wait do not keep each other waiting', async () => {
+    const other = await project()
+    const [one, two] = [await aRun(1), await aRun(1, { p: other })]
+    // the test moves the clock by minutes: not over the end of the day
+    if (w.clock.now % 86_400_000 > 86_400_000 - 600_000) w.clock.now += 600_000
+    const { spentUsd } = await spentToday()
+    const due = () => w.t.admin`update jobs set run_at = now() - interval '1 second' where kind = ${EXECUTION_JOB} and status = 'queued' and run_at > now()`
+    try {
+      await dayLimit(spentUsd + 1.2)
+      plan = () => ({ record: { result: 'pass' }, finish: { kind: 'done', costUsd: 0.1 } })
+      const agents = [await started(P.editor, one.run.id), await started(P.editor, two.run.id)]
+      const over = await somethingHolds(1)
+      const asked = requests.length
+      expect((await runQueued()).filter(Boolean)).toEqual([])
+      await settle()
+      expect(requests.length).toBe(asked)
+      for (const a of agents) expect(await agentRow(a.id)).toMatchObject({ status: 'queued', errorCode: null, position: 0, current: null })
+      // not before the minute is over
+      expect(await runQueued()).toEqual([])
+      w.clock.now += 61_000
+      await due()
+      expect((await runQueued()).filter(Boolean)).toEqual([])
+      expect(requests.length).toBe(asked)
+      // the other work ends: one of the two goes on, then the other
+      await over()
+      for (let i = 0; i < 3; i++) {
+        w.clock.now += 61_000
+        await due()
+        await drive()
+      }
+      for (const a of agents) expect(await agentRow(a.id)).toMatchObject({ status: 'finished', costUsd: 0.1 })
+    } finally {
+      await dayLimit(null)
+    }
+  })
+
+  test('a run that waits for room can be stopped, and its job does nothing then', async () => {
+    const { run } = await aRun(1)
+    const { spentUsd } = await spentToday()
+    try {
+      await dayLimit(spentUsd + 1)
+      const agent = await started(P.editor, run.id)
+      const over = await somethingHolds(1)
+      await runQueued()
+      expect((await call(P.editor, 'POST', `${agentPath(run.id)}/stop`)).status).toBe(200)
+      await over()
+      await w.t.admin`update jobs set run_at = now() - interval '1 second' where kind = ${EXECUTION_JOB} and payload->>'agentRunId' = ${agent.id} and status = 'queued'`
+      const asked = requests.length
+      expect((await runQueued()).filter(Boolean)).toEqual([])
+      expect([requests.length, (await agentRow(agent.id)).status]).toEqual([asked, 'stopped'])
+    } finally {
+      await dayLimit(null)
+    }
+  })
 
 // ── Stop ────────────────────────────────────────────────────────────────────
+})
 
 describe('Stop', () => {
   test('stops the running turn; the executions it had not reached stay Untested; who may stop it', async () => {
@@ -1179,6 +1340,24 @@ describe("the runner's failures", () => {
       expect(await agentRow(agent.id)).toMatchObject({ status: 'failed', errorCode })
       expect((await getExec(executions[0]!.id)).result).toBe('untested')
     }
+  })
+
+  test('the first agent run of a project while as many workspaces run as the plan allows: it waits for its next try, and goes on once one has stopped', async () => {
+    const { maxRunning } = runnersConfig
+    const { run, executions } = await aRun(1, { p: await project() })
+    plan = () => ({ record: { result: 'pass' }, finish: { kind: 'done', costUsd: 0.1 } })
+    const agent = await started(P.editor, run.id)
+    try {
+      runnersConfig.maxRunning = 0
+      expect((await runQueued())[0]).toMatchObject({ code: 'quota_exceeded', details: { limitKey: 'runners.running.max' } })
+      expect(await agentRow(agent.id)).toMatchObject({ status: 'running', errorCode: null, position: 0 })
+    } finally {
+      runnersConfig.maxRunning = maxRunning
+    }
+    await w.t.admin`update jobs set run_at = now() - interval '1 second' where kind = ${EXECUTION_JOB} and payload->>'agentRunId' = ${agent.id}`
+    await drive()
+    expect(await agentRow(agent.id)).toMatchObject({ status: 'finished', costUsd: 0.1 })
+    expect((await getExec(executions[0]!.id)).result).toBe('pass')
   })
 
   test('#1288: a database that does not answer for a moment ends no turn; the result is recorded, its cost once, and the run goes on', async () => {

@@ -151,6 +151,7 @@ const AS_OWNER: Record<string, string> = {
   open_comment_threads: 'how many threads of these documents are open, those for members only counted too, for an approval of a document that the route read first as the person',
   guest_agent_use: 'how much a guest has used the agent, asked by the agent for the person who asks it',
   spec_projects_shut_to: 'the ids and keys of the private projects that a person has no role on, not even on a part: for the list of their notifications',
+  spec_documents_shared_with: 'the ids of the documents that are shared with a person: for the list of their notifications',
   // projects of Studio that only some people see (ORG-1), which are no projects of Specs
   studio_project_rights: 'the decision itself: which projects of Studio a person has a right on, and which, by id',
   studio_project_right: 'the same for one project, for the check before each request',

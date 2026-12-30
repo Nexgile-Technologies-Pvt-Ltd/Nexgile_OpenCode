@@ -5,11 +5,11 @@
  */
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { actionOf, appOf } from '@nexgile/agent-spec/apps'
-import type { CheckedExpression, CheckedTemplate, CheckedValue } from '@nexgile/agent-spec/expr'
+import type { CheckedExpression, CheckedTemplate, CheckedValue, RunPersonField } from '@nexgile/agent-spec/expr'
 import { checkPlace, type Place, placesOfAction } from '@nexgile/agent-spec/places'
 import {
   type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
-  isAppCall, type ToolKind, toolOf, useOf, walkSteps,
+  isAppCall, personFieldsOf, personIn, personNeededBy, type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
 import { baseAccount, createStandIn, KNOWLEDGE } from '../connectors/knowledge/index.ts'
 import { createOwnDocuments, OWN_DOCUMENTS, type OwnIndex } from '../connectors/own-documents/index.ts'
@@ -30,8 +30,19 @@ interface Tool {
   connection: { name: string; kind: ConnectionKind; access: 'person' | 'itself'; /** Of a ready connection: which system of the catalogue. */ app?: string; /** Of the web: the sites that the package allows. */ sites?: string[] }
   /** What the connector gets as `operation`. */
   operation: JsonObject
+  /** What it says of the person for whom the run works. Null: nothing, and then nobody looks who that is. */
+  person: OfPerson | null
   /** Itself and what it rests on: each of them has to be approved and valid. */
   entries: Entry[]
+}
+
+export interface OfPerson {
+  /** The fields of the input that are the person. The gateway writes them in, and nobody else. */
+  fields: ReturnType<typeof personFieldsOf>
+  /** What its call tells the system, or the read with which an action is looked at. */
+  named: RunPersonField[]
+  /** Without one of these, it is not done. */
+  needed: RunPersonField[]
 }
 
 /** An entry of the business map with what the package says about it. */
@@ -251,6 +262,7 @@ export class PreparedRelease {
       inTries: this.standIn(read.connection),
       asks: asksOf(read, this.pkg, (kind, name) => this.entry(kind, name, this.pkg[({ object: 'objects', link: 'links', number: 'numbers' } as const)[kind]][name] ?? null)),
       operation: operationFor(connection, read.call as Read['call'] & JsonObject),
+      person: ofPersonIn(read),
       entries: [this.entry('read', id, read), ...(read.object === undefined ? [] : [this.entry('object', read.object, own(this.pkg.objects, read.object))])],
     }
   }
@@ -278,6 +290,7 @@ export class PreparedRelease {
       connection: this.connection(action.connection),
       // where the key goes is a part of how the system is called, and the connector puts it there
       operation: { ...operationFor(this.connection(action.connection), action.call as JsonObject), key_sent_as: action.key_sent_as },
+      person: ofPersonIn(action, look),
       entries: [this.entry('action', id, action), this.entry('object', action.object, own(this.pkg.objects, action.object)), this.entry('read', look.id, own(this.pkg.reads, look.id))],
       key: action.key.map((_, index) => at(`key.${index}`, 'template')),
       takesKey: takesKey(action, this.connection(action.connection)),
@@ -295,6 +308,15 @@ export class PreparedRelease {
 
 /** A ready connection has to hear which system the package means: two systems can have an action of the same name. The web hears which sites it allows. */
 export const operationFor = ({ app, sites }: Pick<Tool['connection'], 'app' | 'sites'>, call: JsonObject): JsonObject => (app === undefined && sites === undefined ? call : { ...call, ...(app !== undefined && { app }), ...(sites && { sites }) })
+
+/** `look`: the read with which an action is looked at. It names the person as well, and what it cannot show nobody would know. */
+function ofPersonIn(tool: Read | Action, look?: Pick<PreparedRead, 'person'>): OfPerson | null {
+  const [fields, itself] = 'key' in tool ? [personFieldsOf(tool.input), personNeededBy(tool)] : [[], personIn(tool.call)]
+  const ofLook = look?.person?.named ?? []
+  // an approval, a check or the words of an email can speak of the person too, and do without them
+  if (fields.length + ofLook.length === 0 && !/\brun\.person\b/.test(JSON.stringify(tool))) return null
+  return { fields, named: [...new Set([...personIn(tool.call), ...ofLook])], needed: [...new Set([...itself, ...ofLook])] }
+}
 
 /** The system can tell a repeat by our key. A function of a worker always gets it, and one attempt is one call of it. Of a ready connection the catalogue knows it. */
 function takesKey({ call, key_sent_as }: Action, connection: Tool['connection']): boolean {

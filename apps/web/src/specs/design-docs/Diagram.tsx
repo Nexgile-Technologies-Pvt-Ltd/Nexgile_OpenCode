@@ -79,7 +79,7 @@ export function Diagram({ source, withText = true, draw = drawDiagram }: Diagram
             className="absolute inset-0 cursor-zoom-in rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent print:hidden"
             data-diagram-open=""
           >
-            <span aria-hidden="true" className="absolute end-1 top-1 rounded-md border border-border bg-background p-1 text-secondary opacity-0 group-hover/drawing:opacity-100 group-focus-within/drawing:opacity-100 pointer-coarse:opacity-100">
+            <span aria-hidden="true" className="absolute end-1 top-1 rounded-md border border-border bg-background p-1 text-secondary opacity-0 group-hover/drawing:opacity-100 group-focus-within/drawing:opacity-100 pointer-coarse:opacity-100 finger:opacity-100">
               <Maximize2 className="size-3.5" />
             </span>
           </button>

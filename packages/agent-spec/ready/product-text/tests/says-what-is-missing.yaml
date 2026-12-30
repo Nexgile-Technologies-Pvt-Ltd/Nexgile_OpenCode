@@ -1,0 +1,12 @@
+id: says-what-is-missing
+title: What a buyer wants to know and nobody has said stands beside the text, and not in it
+workflow: product-text
+input:
+  textId: t-12
+  product: Desk Fuge
+  for: Small rooms
+  language: English
+  facts: [{ name: Width, value: "80 cm" }, { name: Depth, value: "50 cm" }, { name: Colour, value: white }]
+answers:
+  - { step: ask-reader, by: "role:shop-team", value: { decision: "yes" }, after: 1h }
+expect: { result: ready, output: ["len(${output.missing}) > 0"] }

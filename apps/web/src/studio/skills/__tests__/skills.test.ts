@@ -7,6 +7,7 @@ import { PlatformApiError, STUDIO_SKILL_MARKED, STUDIO_SKILL_NOTICES, type Platf
 import { matchStudioRoute, studioNewSkillPath, studioSkillPath, studioSkillsPath } from '../../paths'
 import { readSkills } from '../reading'
 import { areSame, filesOf, givenBy, isKept, newFile, pathFault, placeFor, textWith, wordsIn, type FormFile } from '../skill-form'
+import { sharingChange, type Sharing } from '../sharing'
 import { fits, holds, markedCodes, noticeGroups, noticeWords, noteWords, ownerName, skillProblem, sourceWords, titleFrom } from '../skill-words'
 import { askedFor, candidatesOfFile, candidatesOfRepository, choiceFault, firstChoice, type Candidate } from '../taking-in'
 
@@ -189,5 +190,23 @@ describe('the form', () => {
     const bytes = new Uint8Array([0, 1, 255])
     expect(bytesOfWords(newFile([], 'a.bin', wordsOf(bytes)).content!)).toEqual(bytes)
     expect(newFile([], 'a.bin', wordsOf(bytes)).sizeBytes).toBe(3)
+  })
+})
+
+describe('"Who may use it"', () => {
+  const opened: Sharing = { audience: 'projects', projects: ['a', 'b'], proposed: null }
+  test('sends only what the person changed: the rest may be another by now', () => {
+    expect(sharingChange(opened, opened, ['a', 'b', 'c'])).toEqual({})
+    expect(sharingChange(opened, { ...opened, audience: 'everybody' }, [])).toEqual({ audience: 'everybody' })
+    expect(sharingChange(opened, { ...opened, audience: 'everybody', proposed: 'always' }, [])).toEqual({ audience: 'everybody', proposed: 'always' })
+    const all: Sharing = { audience: 'everybody', projects: [], proposed: 'always' }
+    expect(sharingChange(all, { ...all, proposed: null }, [])).toEqual({ proposed: null })
+    // the page takes the proposal away together with the audience, and the server does the same
+    expect(sharingChange(all, { ...all, audience: 'projects', projects: ['a'] }, [])).toEqual({ audience: 'projects', projects: ['a'] })
+  })
+  test('puts what was added and taken out into the list of this moment, with what another window added to it', () => {
+    expect(sharingChange(opened, { ...opened, projects: ['b', 'd'] }, ['a', 'b', 'c'])).toEqual({ projects: ['b', 'c', 'd'] })
+    // somebody else did the same already
+    expect(sharingChange(opened, { ...opened, projects: ['b', 'd'] }, ['b', 'd'])).toEqual({ projects: ['b', 'd'] })
   })
 })

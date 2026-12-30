@@ -111,6 +111,7 @@ describe('the routes', () => {
       ['specs.agentChats.read', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/read', 204],
       ['specs.agentChats.export', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/export.md', 200],
       ['specs.agentChats.apply', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply', 200],
+      ['specs.agentChats.takeBack', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/take-back', 200],
       ['specs.agentChats.steps', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/steps', 200],
       ['specs.agentChats.helper', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/helpers/:helperId', 200],
       ['specs.agentChats.stopHelper', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/helpers/:helperId/stop', 200],

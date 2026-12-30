@@ -21,20 +21,28 @@ export interface SuggestControllerDeps {
   target?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null
 }
 
-/** The sentence of a change that cannot be suggested. */
-export const REFUSAL_KEYS: Readonly<Record<SuggestRefusal | 'formattingHere' | 'pastedHere' | 'tickHere' | 'tickTask' | 'drop', string>> = {
+type Refusal = SuggestRefusal | 'drop'
+
+/** The sentence of a change that cannot be suggested, with what to do instead: switch to Editing. */
+export const REFUSAL_KEYS: Readonly<Record<Refusal, string>> = {
   formatting: 'specs.suggestions.refused.formatting',
-  /** For a person who has no Editing mode in this document. */
-  formattingHere: 'specs.suggestions.refused.formattingHere',
   tick: 'specs.suggestions.refused.tick',
-  tickHere: 'specs.suggestions.refused.tickHere',
-  /** In the tasks of a spec, whose boxes follow the work items. */
-  tickTask: 'specs.suggestions.refused.tickTask',
   structure: 'specs.suggestions.refused.structure',
   pasted: 'specs.suggestions.refused.pasted',
-  pastedHere: 'specs.suggestions.refused.pastedHere',
   code: 'specs.suggestions.refused.code',
   drop: 'specs.suggestions.refused.drop',
+}
+
+/** The same for a person who has no Editing mode in this document: say it in a comment. */
+export const REFUSAL_KEYS_HERE: Readonly<Record<Refusal | 'tickTask', string>> = {
+  ...REFUSAL_KEYS,
+  formatting: 'specs.suggestions.refused.formattingHere',
+  tick: 'specs.suggestions.refused.tickHere',
+  /** In the tasks of a spec, whose boxes follow the work items. */
+  tickTask: 'specs.suggestions.refused.tickTask',
+  structure: 'specs.suggestions.refused.structureHere',
+  pasted: 'specs.suggestions.refused.pastedHere',
+  code: 'specs.suggestions.refused.codeHere',
 }
 
 export const UNREGISTERED_STORAGE_PREFIX = 'nexgile.specs.suggest.unregistered.'
@@ -76,9 +84,7 @@ export function createSuggestModeController(deps: SuggestControllerDeps): Sugges
   return {
     enable(editor, ctx) {
       active.get(editor)?.()
-      const isHere = ctx.access !== 'write'
-      const refuse = (reason: SuggestRefusal | 'drop') =>
-        ctx.notify(REFUSAL_KEYS[reason === 'formatting' && isHere ? 'formattingHere' : reason === 'pasted' && isHere ? 'pastedHere' : reason === 'tick' && isHere ? (ctx.kind === 'tasks' ? 'tickTask' : 'tickHere') : reason])
+      const refuse = (reason: Refusal) => ctx.notify(ctx.access === 'write' ? REFUSAL_KEYS[reason] : REFUSAL_KEYS_HERE[reason === 'tick' && ctx.kind === 'tasks' ? 'tickTask' : reason])
       let off: () => void
       if (ctx.access === 'write') {
         const registrar = registrarFor(ctx)
@@ -90,6 +96,9 @@ export function createSuggestModeController(deps: SuggestControllerDeps): Sugges
         })
         off = installSuggestWriter(editor, { mine, onNew: (s) => registrar.add(s), onRefused: refuse })
       } else {
+        // what they suggested before they opened this page is theirs to correct
+        const records = suggestionRecordsFor(deps.client, ctx.orgId, ctx.documentId)
+        void records.refresh()
         const options: SuggestRemoteOptions = {
           api: {
             create: (body, idempotencyKey) => deps.client.call('specs.suggestions.create', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, body }, { idempotencyKey }),
@@ -97,6 +106,10 @@ export function createSuggestModeController(deps: SuggestControllerDeps): Sugges
           },
           anchor: (state, from, to) => collabAnchor(ctx.kind, state, from, to),
           t: ctx.t,
+          isOwn: (id) => {
+            const s = records.get(id)
+            return s?.source === 'person' && s.authorUserId === ctx.userId
+          },
           onRefused: refuse,
           onNotUndone: ctx.notify,
           target,

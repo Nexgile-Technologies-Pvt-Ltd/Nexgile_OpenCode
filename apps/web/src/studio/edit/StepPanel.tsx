@@ -56,7 +56,7 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
   const used = step.known === 'action' ? step.value.action : step.known === 'read' ? step.value.read : null
   const tool = typeof used === 'string' ? used : null
   const reshapes = step.known === 'data' && tries !== null
-  const starts = step.known === 'workflow' && (editing.hasOthers || isOfOther(step))
+  const starts = step.known === 'workflow' && (editing.groupsOn.has('flw') || isOfOther(step))
   /** A finger and the keyboard see no title, so the page says it when somebody presses. */
   const [asked, setAsked] = useState<{ id: unknown; name: 'up' | 'down' } | null>(null)
   const why = asked && asked.id === step.id && !(asked.name === 'up' ? up : down) ? t(`studio.edit.step.${asked.name}Not`) : null

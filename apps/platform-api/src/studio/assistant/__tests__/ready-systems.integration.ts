@@ -94,6 +94,14 @@ describe('looking in the ready connections', () => {
     expect((result as { shown: string[] }).shown.toSorted()).toEqual([...actions, ...starts].map(({ id }) => `todoist/${id}`).toSorted())
   })
 
+  test('a sentence that means the whole system gets all that it does, and first what fits the sentence', async () => {
+    const id = await world.project(withConnections(tasksOf('ours')))
+    const { shown } = (await look(id, { find: 'remind me to pay the invoice on Friday' })).result as { shown: string[] }
+    expect(shown[0]).toBe('todoist/make-task')
+    const { actions, starts } = SUMMARIES.find((one) => one.id === 'todoist')!
+    expect(shown.filter((name) => name.startsWith('todoist/')).toSorted()).toEqual([...actions, ...starts].map((one) => `todoist/${one.id}`).toSorted())
+  })
+
   test('nothing fits: it says what to do then', async () => {
     const { isError, result, text } = await look(await world.project(), { find: 'Zylinderkopfdichtung' })
     expect([isError, result]).toEqual([false, { total: 0, shown: [] }])

@@ -18,6 +18,8 @@ setDefaultTimeout(600_000)
 const KILLS = Number(process.env.KILLS ?? 6)
 /** How long the database is away. Tried once with 30 seconds too. */
 const AWAY_MS = Number(process.env.AWAY_MS ?? 5_000)
+/** How often it is away for a moment after that. */
+const OFTEN = Number(process.env.OFTEN ?? 8)
 const model = startScriptedModel()
 let t: TestInstallation
 let settings = ''
@@ -144,14 +146,24 @@ test(`letters come in and somebody says yes, and the program is killed at a rand
   await allOnce(runs, kept)
 }, 120_000 + KILLS * 20_000)
 
-test('the database goes away in the middle, and a second program works on the same: each fact waits once and is kept once', async () => {
+test('the database goes away in the middle, once for long and then often for a moment, a program is killed while it waits, and a second one works on the same: each fact waits once and is kept once', async () => {
   const second = await startProcess(t, settings)
   const away = async () => {
     await Bun.sleep(1_000)
-    await line.fault('not_reachable')
-    await Bun.sleep(AWAY_MS)
-    await line.fault('none')
-    await Bun.sleep(2_000)
+    // each time another moment of some runs is hit: whatever a run asks just then waits, and none of them fails (#1865)
+    for (const [n, ms] of [AWAY_MS, ...Array.from({ length: OFTEN }, () => 200 + Math.random() * 1_000)].entries()) {
+      await line.fault('not_reachable')
+      await Bun.sleep(ms)
+      // now and then the program is killed while it waits: the next one reads at once what this one could not
+      const gone = n % 3 === 2 ? now : null
+      if (gone) {
+        now = null
+        await killProcess(gone)
+      }
+      await line.fault('none')
+      if (gone) now = await startProcess(t, settings)
+      await Bun.sleep(700 + Math.random() * 1_300)
+    }
   }
   const { runs, kept } = await lettersWhile(away())
   await killProcess(second)

@@ -9,7 +9,7 @@
  *   heading becomes a suggestion on the page; nothing of its text changes before a person accepts it.
  *
  * Only from an Ask the agent answer (chat-only), in the chat's project; a new one by a person who may make documents there, an update by one
- * who may suggest changes. Kill switch `specs.one_page_summaries`, and the new screens. Nothing of a page goes into a log line.
+ * who may suggest changes. Kill switch `specs.one_page_summaries`. Nothing of a page goes into a log line.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { OnePageAbout } from '@nexgile/platform-client'

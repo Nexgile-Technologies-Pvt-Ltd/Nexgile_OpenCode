@@ -10,7 +10,7 @@ import { describe, expect, test } from 'bun:test'
 import { TEST_ACCOUNTS_FILE_STATES, type TestAccountsFile, type TestAccountsFileAnswer } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { matchSpecsRoute } from '../../paths'
-import { accountsNotReady, checkSecretInput, FILE_STATE_KEYS, FileView, MissingKey, secretKeysOfFile, testAccountsProblem, unnamedKeySentence, withoutApproval } from '../TestAccountsSettings'
+import { accountsNotReady, checkSecretInput, FILE_STATE_KEYS, FileView, MissingKey, secretKeysOfFile, testAccountsProblem, unnamedKeySentence, withApproval, withoutApproval } from '../TestAccountsSettings'
 
 const DIGEST = 'ab'.repeat(32)
 const FILE: TestAccountsFile = {
@@ -168,6 +168,19 @@ describe('the file as the tab shows it', () => {
     expect(TEST_ACCOUNTS_FILE_STATES.filter((state) => withoutApproval(answer(state)).state === 'not_approved')).toEqual(TEST_ACCOUNTS_FILE_STATES.filter((state) => ['approved', 'not_approved', 'changed'].includes(state)))
     expect(withoutApproval(answer('missing', null)).state).toBe('missing')
     expect(view(withoutApproval(answer('changed')))).toContain('data-test-accounts-approve')
+  })
+
+  test('an approval that somebody else gave or took back changes where the file read here stands', () => {
+    const given = (digest: string) => ({ digest, approvedBy: null, approvedAt: '2026-12-29T10:00:00.000Z' })
+    const read = { ...answer('not_approved'), approval: null }
+    expect(withApproval(read, given(DIGEST))).toMatchObject({ state: 'approved', approval: { digest: DIGEST } })
+    // they approved the file as it was before, or as it is since
+    expect(withApproval(read, given('cd'.repeat(32))).state).toBe('changed')
+    expect(withApproval({ ...read, state: 'approved', approval: given(DIGEST) }, null)).toMatchObject({ state: 'not_approved', approval: null })
+    expect(withApproval({ state: 'missing', file: null, approval: null }, given(DIGEST)).state).toBe('missing')
+    // nothing new
+    const still = { ...read, state: 'approved' as const, approval: given(DIGEST) }
+    expect(withApproval(still, given(DIGEST))).toEqual(still)
   })
 
   test('someone who may not manage sees the file and no Approve; while approving the button says so and is disabled', () => {

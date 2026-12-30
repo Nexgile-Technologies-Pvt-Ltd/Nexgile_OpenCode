@@ -29,7 +29,11 @@ text, and works on an approved document too.
   answer in. In a wide window it stands beside its line and goes with it, and the open tab (Agent, Comments, Connections or History) stays.
   Without that room it opens in the tab **Comments**. Escape closes it and gives the keyboard back to the marker. A press on a comment in the
   tab shows its place in the text.
-- The highlight follows the words while anyone types before or inside them. Resolved threads show no highlight.
+- The highlight follows the words while anyone types before or inside them, and when the line with them is moved. Resolved threads show no highlight, except
+  one that you open from the list or a link, while you read it.
+- When somebody answers a comment by changing its words, the comment stays there: "why 15 minutes?" stands on "5 minutes" then. The thread
+  shows the words of now and says "The text has changed since this comment. It was:" with the old ones; in the list it says
+  "Text changed". A Word or PDF file made with the comments says the same.
 - When the commented words are deleted, or were a suggestion's new text and the suggestion is rejected, the thread
   says "The text this comment was on was removed" with the words it was on. It stays in the list and can still be resolved. If the words come back (an undo), so does the highlight.
 
@@ -39,9 +43,14 @@ It is one of the four tabs of every document, and holds the suggestions too. The
 
 - Threads are listed in the order their text appears in the document; whole-document threads, and threads whose text
   was removed, come after, oldest first.
+- Resolved threads are in the order of the text too, and say "Text changed" where the answer was written into it: so you find later why it
+  says 5 minutes. Open one, and its place is marked in the text.
 - Filters: **Open**, **Resolved**, **Mine** (open threads you started or wrote in) and **Mentions me** (open threads
   that mention you), each with its count.
 - A dot marks a thread someone else wrote in since you last opened it. Opening the thread clears it, on every device.
+- In the thread, "New since you last looked" stands above the first comment that is new to you.
+- A thread of more than eight comments opens with its first comment and the last ones: from the one before the first that is new to you, and
+  at least four. "Show 55 earlier replies" shows the others.
 - Opening a thread scrolls the document to its text, which is drawn stronger while the thread is open.
 - **Members only** marks a thread that no [guest](guests.md) reads.
 - Everyone who has the document open sees new threads, replies and changes within a moment, without reloading.
@@ -50,7 +59,8 @@ It is one of the four tabs of every document, and holds the suggestions too. The
 
 - **Reply** adds a comment at the end; comments stay in the order they arrived.
 - Type `@` and the start of a name to mention a project member, or a [guest](guests.md) who may open the document (their
-  mail domain stands beside their name): arrow keys move in the list, Enter or Tab picks. A mentioned person must be able
+  mail domain stands beside their name): arrow keys move in the list, Enter or Tab picks. The list shows eight people, by
+  name, and says when more match; `zoe` finds Zoë. A mentioned person must be able
   to read the document; a comment can mention at most 10 people.
 - **Edit** your own comment for 7 days after you wrote it ("(edited)" shows after a change). **Delete** your own comment
   at any time: it shows as "Comment deleted" and its text is removed for good. Project Editors, Admins and Owners can
@@ -105,7 +115,8 @@ It is one of the four tabs of every document, and holds the suggestions too. The
 | MCP | a coding agent connected over MCP, for the person who connected it |
 | API | a program using a person's API token |
 
-- A comment whose author's account was deleted shows "Deleted user"; the comment stays with the organisation.
+- A comment whose author's account was deleted shows "Deleted user"; the comment stays with the organisation. A mention of that person in
+  the comments of others says "@Deleted user" from then on.
 
 ## The kind of a comment
 
@@ -325,7 +336,11 @@ members only.
 
 - You are told (in the inbox, and by email unless you turned it off) when someone mentions you, replies in a thread you
   wrote in, or resolves a thread you started. Nobody is told about their own comment.
-- At most one notification per person per thread every 5 minutes: three mentions in quick succession are one.
+- At most one notification per person per thread every 5 minutes: three mentions in quick succession are one. There is a new one within
+  that time when you have read the one before, and when a comment mentions you and the one before did not.
+- A thread has one line in your inbox, the newest. A comment that mentions you keeps its own line until you read it.
+- A comment in the thread that you have open tells you nothing else: you see it there. While you write your answer, the box stays where you see it.
+- The link of a notification goes to the thread also when the document is open already.
 - Editing a comment to add a mention tells only the people newly mentioned.
 - Notifications and emails name the document, never the comment's text. Their link opens the thread.
 
@@ -349,7 +364,8 @@ members only.
 - A comment with personal data, such as an email address or an IBAN, says so under the box before it is posted. By the
   organisation's rules it may be posted as it is, gets the values hidden, or is refused
   ([personal-data.md](personal-data.md)).
-- Your draft is kept in the tab until it is posted, so a failed post (shown with **Retry**) loses nothing.
+- Your draft is kept in the tab until it is posted, so a failed post (shown with **Retry**) loses nothing. A tab that you duplicated has the
+  same draft; once you post it in one of them, the other empties its box, as long as the same words stand in it.
 
 ## Privacy
 

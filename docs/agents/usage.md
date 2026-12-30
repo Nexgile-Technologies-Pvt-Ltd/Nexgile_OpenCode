@@ -80,7 +80,7 @@ Together they cost 7.10. When the credit check calls a third package, that stand
 
 ## The file
 
-**Save as CSV** on the page gives the report as it stands there, in the language of the page. In English the file has a comma between the cells and a point in a number, in German a semicolon and a decimal comma, so a spreadsheet opens it with numbers in it. There is no line with the total. A name that a spreadsheet would take for a formula begins with `'`.
+**Save as CSV** on the page gives the report as it stands there, in the language of the page. Between the cells and in the numbers stand the signs of the region of your computer, so [your spreadsheet](console.md#a-file-in-your-spreadsheet) opens it with numbers in it: `4,5` and semicolons in Germany or France, `4.5` and commas in the United States. There is no line with the total. A name that a spreadsheet would take for a formula begins with `'`.
 
 ## For finance programs
 
@@ -97,8 +97,9 @@ curl -H "Authorization: Bearer nxc_…" \
 | `by` | `agent` (as without it), `package`, `workflow`, `release`, `model`, `person`, `cost_centre`, `day`, or `all`: a line for each of these at once, without the day |
 | `format` | `json` (as without it) or `csv` |
 | `language` | Only for a file that a person opens: `en` or `de`. Leave it out for a program |
+| `separator` | What stands between two cells: `comma`, `semicolon` (and `4,5`) or `semicolon_point` (and `4.5`). Without it a comma, and in a file in German a semicolon |
 
-Without `language` the names of the columns never change: `month`, the ones of the grouping such as `payer_kind`, `payer_id`, `payer`, `cost_centre` or `agent`, and then `runs`, `model_calls`, `model_calls_without_price`, `tokens_in`, `tokens_cached`, `tokens_out`, `tool_calls`, `cost_usd`. A report by `package` has `cost_usd_for_others` and `cost_usd_in_others` behind them, which are in no sum. A new column comes at the end. The file is UTF-8, with a comma, a point, and quotation marks as RFC 4180 has them.
+Without `language` the names of the columns never change: `month`, the ones of the grouping such as `payer_kind`, `payer_id`, `payer`, `cost_centre` or `agent`, and then `runs`, `model_calls`, `model_calls_without_price`, `tokens_in`, `tokens_cached`, `tokens_out`, `tool_calls`, `cost_usd`. A report by `package` has `cost_usd_for_others` and `cost_usd_in_others` behind them, which are in no sum. A new column comes at the end. The file is UTF-8, with a comma and a point unless `separator` says otherwise, and quotation marks as RFC 4180 has them.
 
 The month that runs is not over: `isOver` in the JSON says so. Fetch a month from its first day after on, and once more on the third: a call that began at midnight can be written down a moment later.
 

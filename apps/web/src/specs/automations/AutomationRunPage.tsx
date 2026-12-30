@@ -5,7 +5,7 @@
  * task's thread and work item, or the code the webhook's endpoint answered. Read again every 5 seconds while it is
  * going. Nothing here shows a prompt, a webhook body or a header.
  *
- * On the new screens (SHL-6) its status, when it was and the way to its automation stand in the page's bar (`AutomationRunBar`).
+ * Its status (SHL-6), when it was and the way to its automation stand in the page's bar (`AutomationRunBar`).
  *
  * AUTO-1.3: an agent prompt run also shows its calls that waited for a person (Approve and Reject for the person it
  * runs as and the project's Admins and Owners) and its conversation, which the person it ran as reads here and
@@ -26,16 +26,18 @@ import { ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../compo
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL, SPECS_SECTION } from '../components/specs-styles'
 import { allRepositories } from '../every-page'
-import { useNewScreens } from '../hooks/useNewScreens'
+import { useAnswerOrder } from '../hooks/answer-order'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { openThreadHref, RUN_STATUS_KEYS as CLOUD_RUN_STATUS_KEYS } from '../items/cloud-run-model'
 import { WithProject } from '../pages/ProjectHomePage'
-import { automationPath, isDocumentKind, productPath, specPath, workItemPath } from '../paths'
+import { isDocumentKind, productPath, projectPath, specPath, workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { dayOf } from '../versions/history-model'
+import { searchOfActivity } from '../versions/timeline-model'
 import { PendingCalls, RunConversation, type PendingCallsProps, type RunChat, type RunConversationProps } from './AgentRunParts'
 import { AutomationRunBar } from './AutomationBar'
-import { actionWords, agentChatOf, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedRecordLink, firedTriggerNumber, firedWords, pendingCallProblem, permissionLines, runDuration, runIsGoing, runReasonWords, runTime, triggersOf, triggerWords, usdWords, webhookWaits } from './model'
-import { PauseBanner, RunReason, RunStatusBadge, TestRunBadge } from './parts'
+import { actionWords, agentChatOf, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedRecordLink, firedTriggerNumber, firedWords, pendingCallProblem, permissionLines, runCostWords, runDuration, runIsGoing, runReasonWords, runTime, triggersOf, triggerWords, webhookWaits } from './model'
+import { PauseBanner, RunReason, TestRunBadge } from './parts'
 
 /** Where an agent job's document opens: its spec on that document, the product documents for steering, or null. */
 export function jobDocumentHref(orgSlug: string, projectKey: string, job: Pick<AgentJob, 'target'>, specSlug: string | null): string | null {
@@ -65,8 +67,6 @@ export interface RunDetailViewProps {
   /** AUTO-1.3: an agent prompt run's calls that waited for a person, and its conversation (null for another run). */
   calls?: PendingCallsProps | null
   conversation?: RunConversationProps | null
-  /** The page has its bar (new screens), which says the status and holds the way back. */
-  hasBar?: boolean
 }
 
 function Line({ label, children, field }: { label: string; children: ReactNode; field: string }) {
@@ -78,7 +78,7 @@ function Line({ label, children, field }: { label: string; children: ReactNode; 
   )
 }
 
-export function RunDetailView({ orgSlug, projectKey, programme = false, run, automation, orgPause, work, repositories, calls, conversation, hasBar = false }: RunDetailViewProps) {
+export function RunDetailView({ orgSlug, projectKey, programme = false, run, automation, orgPause, work, repositories, calls, conversation }: RunDetailViewProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const deleted = t('specs.automations.person.deleted')
@@ -92,18 +92,15 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
   const duration = runDuration(run)
   const cloudHref = work.cloudRun ? openThreadHref(orgSlug, work.cloudRun) : null
   const jobHref = work.job ? jobDocumentHref(orgSlug, projectKey, work.job, work.specSlug) : null
+  // what it changed without a press is in the history of the project, where a person can take it back (#1865)
+  const day = run.startedAt ? dayOf(run.startedAt) : null
+  const historyHref = day && automation.action.type !== 'webhook' ? `${projectPath(orgSlug, projectKey)}/history${searchOfActivity({ by: 'automation', since: day, until: run.finishedAt ? dayOf(run.finishedAt) : day })}` : null
   const waitsToSend = webhookWaits(run, automation.action, serverNow())
   return (
     <section className="flex flex-col gap-4" data-automation-run-page={run.id}>
-      {!hasBar && (
-        <ShellLink href={automationPath(orgSlug, projectKey, automation.id)} className="self-start text-label-sm text-accent hover:text-foreground" data-run-back="">
-          {t('specs.automations.run.back', { name: automation.name })}
-        </ShellLink>
-      )}
       <PauseBanner pause={orgPause} orgSlug={orgSlug} />
-      {(!hasBar || run.test || runReasonWords(run) !== null) && (
-        <div className={`flex flex-wrap items-center gap-2 ${hasBar ? 'text-label-sm' : ''}`}>
-          {!hasBar && <RunStatusBadge status={run.status} />}
+      {(run.test || runReasonWords(run) !== null) && (
+        <div className="flex flex-wrap items-center gap-2 text-label-sm">
           {run.test && <TestRunBadge />}
           <RunReason run={run} />
         </div>
@@ -142,8 +139,15 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
           {duration && <span className="text-foreground/70"> · {t('specs.automations.run.took', { duration })}</span>}
         </Line>
         <Line label={t('specs.automations.run.cost')} field="cost">
-          {run.costUsd === null ? '—' : usdWords(run.costUsd)}
+          {runCostWords(run, t('specs.agent.price.notKnown')) ?? '—'}
         </Line>
+        {historyHref && (
+          <Line label={t('specs.automations.run.changed')} field="changed">
+            <ShellLink href={historyHref} className="underline underline-offset-2" data-run-history-link="">
+              {t('specs.automations.run.changedLink')}
+            </ShellLink>
+          </Line>
+        )}
         {run.agentJobId && (
           <Line label={t('specs.automations.run.agentJob')} field="agent-job">
             <span className="flex flex-wrap items-center gap-2">
@@ -223,7 +227,6 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
   const { t } = useTranslation()
   const { session } = useSession()
   const me = session?.user.id ?? null
-  const isNewLook = useNewScreens()
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [work, setWork] = useState<RunWork>(NO_WORK)
   const [chat, setChat] = useState<RunChat>({ status: 'loading' })
@@ -232,22 +235,28 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
   // a decision is sent once, also on a double click (the buttons are disabled only once React renders)
   const decidingRef = useRef(false)
 
+  const chatOrder = useAnswerOrder()
   const loadChat = useCallback(
     async (chatId: string) => {
+      const counts = chatOrder.ask()
       try {
         const detail = await client.call('specs.agentChats.get', { params: { orgId: org.orgId, chatId } })
-        setChat({ status: 'ready', messages: detail.messages })
+        if (counts()) setChat({ status: 'ready', messages: detail.messages })
       } catch (error) {
+        if (!counts()) return
         // deleted by its owner (a chat that is not theirs answers 404 too)
         setChat(codeOf(error) === 'not_found' ? { status: 'gone' } : { status: 'error', problem: specsProblem(error) })
       }
     },
-    [client, org.orgId],
+    [chatOrder, client, org.orgId],
   )
 
+  const order = useAnswerOrder()
   const load = useCallback(async () => {
+    const counts = order.ask()
     try {
       const answer = await client.call('specs.automations.run', { params: { orgId: org.orgId, runId } })
+      if (!counts()) return
       if (answer.automation.projectId !== project.id) throw Object.assign(new Error('not found'), { status: 404, code: 'not_found' })
       setLoaded({ status: 'ready', ...answer })
       // AUTO-1.3: the conversation, for the person it ran as only (chats are personal)
@@ -272,11 +281,13 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
           // the run is gone or not readable
         }
       }
-      setWork(next)
+      if (counts()) setWork(next)
     } catch (error) {
-      setLoaded({ status: 'error', error })
+      if (!counts()) return
+      // what is on the screen stays when only a later read fails, and the next one asks again
+      setLoaded((l) => (l.status === 'ready' && specsProblem(error).retryable ? l : { status: 'error', error }))
     }
-  }, [client, org.orgId, project.id, runId, me, loadChat])
+  }, [client, order, org.orgId, project.id, runId, me, loadChat])
 
   useEffect(() => {
     void load()
@@ -289,6 +300,7 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
     setCallProblem(null)
     try {
       const answer = await op()
+      order.changed()
       setLoaded((l) => (l.status === 'ready' ? { ...l, run: answer.run, pendingCalls: l.pendingCalls.map((c) => (c.id === callId ? answer.pendingCall : c)) } : l))
     } catch (error) {
       setCallProblem({ callId, problem: pendingCallProblem(error) })
@@ -330,7 +342,7 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
       project={project}
       current="automations"
       title={title}
-      bar={isNewLook && (
+      bar={(
         <AutomationRunBar
           org={org}
           project={project}
@@ -353,7 +365,6 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
           orgPause={loaded.orgPause}
           repositories={repositories}
           work={work}
-          hasBar={isNewLook}
           calls={
             loaded.automation.action.type === 'agent_prompt' || loaded.pendingCalls.length > 0
               ? {

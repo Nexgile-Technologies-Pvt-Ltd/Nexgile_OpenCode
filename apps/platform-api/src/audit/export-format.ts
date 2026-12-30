@@ -10,11 +10,12 @@
  *
  * CSV: a line of column names, then one line per event; every cell goes through `csvCell` (a cell starting with
  * `=`, `+`, `-`, `@`, tab or CR gets a leading `'`). The `details` cell is the details as JSON with the same guard on
- * every string inside it, so a value such as `=HYPERLINK(…)` reads `'=HYPERLINK(…)` in the cell. CSV is for
+ * every string inside it, so a value such as `=HYPERLINK(…)` reads `'=HYPERLINK(…)` in the cell. The page asks for the
+ * separator of the person's spreadsheet (`separator`), and the file then begins with the mark by which Excel knows UTF-8. CSV is for
  * spreadsheets; JSON Lines is the format that proves anything.
  */
 import { AUDIT_GENESIS_HASH, chainedLine } from '@nexgile/shared/audit/chain'
-import { csvCell } from '@nexgile/shared/audit/csv'
+import { CSV_BEGIN, csvCell, csvLines, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import type { AuditExportScope, AuditPlatformEventRecord, AuditPlatformExportFooter, AuditPlatformExportHeader } from '@nexgile/shared/audit/types'
 import { sortKeysDeep, type ChainRow } from './canonical.ts'
 
@@ -115,7 +116,10 @@ export const CSV_COLUMNS = [
   'chain_hash',
 ] as const
 
-export const CSV_HEADER_LINE = `${CSV_COLUMNS.join(',')}\n`
+const csvLine = (cells: readonly unknown[], separator?: CsvSeparator): string => (separator ? csvLines([cells], separator) : `${cells.map(csvCell).join(',')}\n`)
+
+/** `separator`: the file is for the spreadsheet of a person. Without one it is for programs. */
+export const csvHeaderLine = (separator?: CsvSeparator): string => (separator ? CSV_BEGIN : '') + csvLine(CSV_COLUMNS, separator)
 
 const FORMULA_START = /^[=+\-@\t\r]/
 
@@ -130,7 +134,7 @@ export function guardFormulaStrings(value: unknown, depth = 0): unknown {
 }
 
 /** One CSV line (with its newline) for the `n`th event of the file. */
-export function csvEventLine(n: number, row: ExportRow): string {
+export function csvEventLine(n: number, row: ExportRow, separator?: CsvSeparator): string {
   const cells: Record<(typeof CSV_COLUMNS)[number], unknown> = {
     seq: n,
     timestamp: row.ts,
@@ -148,7 +152,7 @@ export function csvEventLine(n: number, row: ExportRow): string {
     chain_seq: Number(row.seq_text),
     chain_hash: row.hash,
   }
-  return `${CSV_COLUMNS.map((c) => csvCell(cells[c])).join(',')}\n`
+  return csvLine(CSV_COLUMNS.map((column) => cells[column]), separator)
 }
 
 /** `audit-<slug>-<from>-<to>.<ext>` with the UTC dates of the range (`audit-acme-2026-11-01-2026-11-29.jsonl`). */

@@ -4,9 +4,14 @@
  * filters; the query is cut at the API's 200 characters; results group by kind in their ranked order.
  */
 import { describe, expect, test } from 'bun:test'
+import { setupI18n } from '@nexgile/shared/i18n'
+import type { SpecsSearchNamed } from '@nexgile/platform-client'
 import { i18n } from '../../__tests__/fixtures'
-import { FILTER_CHIPS, FILTER_SYNTAX, groupResults, hasOnlyFilters, queryFilters, queryWords, resultPlace, resultTitle, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from '../model'
+import { FILTER_CHIPS, FILTER_SYNTAX, groupResults, hasOnlyFilters, queryFilters, namedTells, queryWords, resultPlace, resultTells, resultTitle, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from '../model'
 import { commentResult, documentResult, itemResult, testCaseResult } from './fixtures'
+
+setupI18n()
+const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 describe('filter words', () => {
   test('a chip adds its word, and takes it away again in any spelling the API reads as it', () => {
@@ -109,5 +114,22 @@ describe('results', () => {
     // a document of the project has no spec
     expect(resultTitle(t, documentResult({ documentKind: 'feature', specSlug: undefined, specTitle: undefined, title: 'Sign-in' }))).toBe('Sign-in')
     expect(resultTitle(t, itemResult())).toBe('Lock the account after five failures')
+  })
+
+  test('two of one name: a document by the short name of its spec or its own, also in the title of a comment on it; one document twice is one', () => {
+    const t = i18n.getFixedT('en')
+    const feature = (n: number, documentName: string, over = {}) => documentResult({ documentId: ID(n), documentKind: 'feature', specSlug: undefined, specTitle: undefined, documentName, title: 'Basket', ...over })
+    const found = [feature(1, 'basket'), feature(2, 'basket-2'), feature(2, 'basket-2', { headingPath: 'Rules' }), feature(3, 'basket', { projectKey: 'TILL' }), feature(4, 'till', { title: 'Till' }), documentResult({ documentId: ID(5) }), commentResult({ documentId: ID(6), documentKind: 'requirements', specSlug: 'sign-in-2' }), itemResult(), itemResult()]
+    const tells = resultTells(found)
+    expect(found.map((result) => resultTitle(t, result, tells.get(result)))).toEqual([
+      'Basket (basket)', 'Basket (basket-2)', 'Basket (basket-2)', 'Basket', 'Till', 'Sign in: Requirements (sign-in)', 'Comment on Sign in: Requirements (sign-in-2)', 'Lock the account after five failures', 'Lock the account after five failures',
+    ])
+  })
+
+  test('two things of one kind and one name go by the day they were changed; whatever has a key, another kind or another project needs none', () => {
+    const t = i18n.getFixedT('en')
+    const thing = (n: number, over: Partial<SpecsSearchNamed>): SpecsSearchNamed => ({ kind: 'test_run', objectId: ID(n), projectId: ID(99), projectKey: 'SHOP', key: null, title: 'Before the release', exact: true, url: '/o/a', updatedAt: '2026-12-01T10:00:00.000Z', ...over })
+    const things = [thing(1, {}), thing(2, { updatedAt: '2026-12-05T10:00:00.000Z' }), thing(3, { kind: 'question_set' }), thing(4, { projectKey: 'TILL' }), thing(5, { kind: 'theme', key: 'THM-1' }), thing(6, { kind: 'theme', key: 'THM-2' }), thing(7, { kind: 'project', projectKey: 'SHOP' }), thing(8, { kind: 'project', projectKey: 'SHOP' })]
+    expect([...namedTells(things, t)].map(([{ objectId }, tell]) => [objectId, tell])).toEqual([[ID(1), 'changed Dec 1, 2026'], [ID(2), 'changed Dec 5, 2026']])
   })
 })

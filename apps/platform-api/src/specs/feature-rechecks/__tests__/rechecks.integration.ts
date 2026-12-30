@@ -50,6 +50,7 @@ import { sharedTrees } from '../../design-docs/link-check.ts'
 import { treeReadDeps } from '../../design-docs/routes.ts'
 import { rebuildDocumentLinks } from '../../design-docs/store.ts'
 import { registerTreeReadJobs, TREE_READ_JOB } from '../../design-docs/tree-store.ts'
+import { forgetNameInReasons } from '../../rule-checks/privacy.ts'
 import { ruleChecksEnv, startRuleChecks } from '../../rule-checks/service.ts'
 import { codeCheckEnv } from '../../rule-evidence/env.ts'
 import { EVIDENCE_PUSH_JOB, registerEvidencePushes, registerEvidencePushJobs } from '../../rule-evidence/pushes.ts'
@@ -78,6 +79,8 @@ let gitlab: FakeGitLab
 let w: OrgsWorld
 let app: WorldApp
 let off: WorldApp
+/** The organisation uses no AI. */
+let withoutAi: WorldApp
 let deps: AppDeps
 let queue: JobQueue
 let collab: CollabService
@@ -216,6 +219,9 @@ beforeAll(async () => {
   const killed = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.feature_rechecks', { enabled: false }]])), logger: w.deps.logger })
   await killed.start()
   off = w.app({ deps: { gitTokens, flags: killed } })
+  const aiOff = new FlagService({ env: 'test', source: staticFlagSource(new Map([['cloud.ai', { enabled: false }]])), logger: w.deps.logger })
+  await aiOff.start()
+  withoutAi = w.app({ deps: { gitTokens, flags: aiOff } })
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 10_000 }, now: () => w.clock.now }
   queue = createJobQueue(w.t.db)
   await shareAiConnection(app, P.owner, A)
@@ -453,7 +459,9 @@ describe.each([...HOSTS])('what changed on %s', (host) => {
     })
     const r = await look(s)
     expect(verdicts(r)).toEqual(['unchanged', 'moved', 'moved', 'changed 0/1/0', 'gone 0/0/1', 'unknown no_code'])
-    expect(r).toMatchObject({ state: 'ready', spentUsd: 0, allowed: ['start'] })
+    expect(r).toMatchObject({ state: 'ready', spentUsd: 0, allowed: ['start'], estimate: { features: 1 } })
+    // where no AI is used the comparison is there as well, for people to read: nobody is offered an agent and what it would cost
+    expect(await latest(s, P.editor, withoutAi)).toMatchObject({ enabled: true, mayLook: true, recheck: { id: r.id, state: 'ready', allowed: [], estimate: null } })
     expect(r.items.map((i) => [i.settled, i.state])).toEqual([[true, null], [true, null], [true, null], [false, 'waiting'], [false, null], [false, null]])
     // the names and commits a person sees
     expect(r.items[3]).toMatchObject({ feature: { id: other.id }, commits: [{ repository: host === 'github' ? GITHUB : GITLAB, from: first, to: head }], evidence: { found: 1, lost: 1 } })
@@ -788,6 +796,47 @@ test('the prompt: what changed and nothing else; findings become suggestions, wi
   expect((await latest(s)).recheck!.items[0]!.findings.map((x) => x.suggestion!.status)).toEqual(['accepted', 'accepted', 'accepted'])
 })
 
+test('QAL-1: words of an earlier reading that nobody accepted yet: newer ones take their place, the same ones stay, and none stay for code that is back', async () => {
+  const s = await scene()
+  const path = `${s.dir}/refund.ts`
+  await commit('github', { [path]: code('x') })
+  const f = await aFeature(s, { rules: [...RULES, `A ${SECRET} is printed on paper.`], links: `#[[folder:${s.dir}]]` })
+  await evidence(f.id, f.ref(1), path, 3)
+  const words = (limit: number) => RULES[0].replace('500', String(limit))
+  /** A push, and what the agent says after it: of the first rule the limit, of the third that it is gone. */
+  const read = async (limit: number, o: { more?: string; third?: 'gone' | 'right' } = {}) => {
+    await push('github', { [path]: `${code('x', limit)}${o.more ?? ''}` })
+    script = () => answer({ rules: [{ rule: 1, ...(limit === 500 ? { verdict: 'right' } : { verdict: 'changed', text: words(limit), why: `The limit is ${limit}.`, code: { path, from: 3, to: 3 } }) }, { rule: 2, verdict: 'right' }, { rule: 3, ...(o.third === 'gone' ? { verdict: 'gone', why: 'Nothing prints any more.' } : { verdict: 'right' }) }] })
+    return (await start(s, await look(s))).items[0]!
+  }
+  const waiting = async () => (await suggestionsOf(f.id)).filter((x) => x.status === 'pending').map((x) => [x.before, x.after])
+  // the rules are confirmed by somebody, who is asked about new words
+  const checks = `${org()}/spec-projects/${s.projectId}/rule-checks`
+  expect((await app.call(P.editor, 'POST', checks, { areas: [{ documentId: f.id, personIds: [P.anna.userId] }] })).status).toBe(200)
+  const queue = async () => MyRuleChecks.parse((await app.call(P.anna, 'GET', `${checks}/mine`)).body).items
+  for (const c of await queue()) expect((await app.call(P.anna, 'PUT', `${checks}/${c.id}/answer`, { answer: 'right', text: c.rule.text })).status).toBe(200)
+  const asked = async () => (await queue()).map((c) => [c.rule.text, c.proposal!.text])
+
+  const paper = `A ${SECRET} is printed on paper.`
+  const first = await read(700, { third: 'gone' })
+  expect(await asked()).toEqual([[RULES[0], words(700)], [paper, null]])
+  expect(await waiting()).toEqual([['500', '700'], [`${f.ref(3)}: ${paper}`, 'Removed: Nothing prints any more.']])
+  // the limit changes once more, the paper does not
+  const second = await read(800, { third: 'gone' })
+  expect(await waiting()).toEqual([[`${f.ref(3)}: ${paper}`, 'Removed: Nothing prints any more.'], ['500', '800']])
+  expect(second).toMatchObject({ settled: true, findings: [{ verdict: 'changed', after: words(800), suggestion: { status: 'pending' }, asked: [{ id: P.anna.userId }] }, { verdict: 'gone', suggestion: { id: first.findings[1]!.suggestion!.id, status: 'pending' } }] })
+  expect(await asked()).toEqual([[RULES[0], words(800)], [paper, null]])
+  // the paper is back, and something else changes: the words that wait for the limit are right as they are
+  const third = await read(800, { more: 'export const other = 1\n' })
+  expect(await waiting()).toEqual([['500', '800']])
+  expect(third).toMatchObject({ settled: true, findings: [{ verdict: 'changed', suggestion: { id: second.findings[0]!.suggestion!.id, status: 'pending' }, asked: [{ id: P.anna.userId }] }] })
+  expect(await asked()).toEqual([[RULES[0], words(800)]])
+  // and the push is taken back
+  expect(await read(500)).toMatchObject({ settled: true, findings: [] })
+  expect([await waiting(), await asked()]).toEqual([[], []])
+  expect(await textOf(f.id)).toContain(`${f.ref(1)}: ${RULES[0]}`)
+})
+
 test('a weakness in what changed goes to the security contacts alone, and into no suggestion', async () => {
   const s = await scene()
   const path = `${s.dir}/refund.ts`
@@ -981,6 +1030,16 @@ test('a confirmed rule changes only when a person says so, and who confirmed it 
   const notes = (await Promise.all(features.map((f) => suggestionsOf(f.id)))).map(([x]) => x!.note)
   const date = new Date(w.clock.now).toISOString().slice(0, 10)
   expect(notes[0]).toBe(`Confirmed by Anna Arndt on ${date}: “${RULES[0]}” The code changed since.\nThe limit is 700.`)
+  // when her account is deleted, her name goes out of the reasons, also where somebody else is called the same
+  const [editor] = await w.t.admin<{ name: string }[]>`select display_name as name from users where id = ${P.editor.userId}`
+  await w.t.admin`update users set display_name = 'Anna Arndt' where id = ${P.editor.userId}`
+  try {
+    expect(await forgetNameInReasons(w.t.db, P.editor.userId)).toBe(0)
+    expect(await forgetNameInReasons(w.t.db, P.anna.userId)).toBeGreaterThanOrEqual(3)
+  } finally {
+    await w.t.admin`update users set display_name = ${editor!.name} where id = ${P.editor.userId}`
+  }
+  expect((await Promise.all(features.map((f) => suggestionsOf(f.id)))).map(([x]) => x!.note)).toEqual(notes.map((x) => x!.replace('Anna Arndt', 'someone who has left')))
   // the rules are what Anna said they are, until a person decides
   for (const f of features) expect(await certainty(f)).toEqual([[true, RULES[0]], [true, RULES[1]]])
 

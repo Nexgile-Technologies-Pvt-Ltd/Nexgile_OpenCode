@@ -71,6 +71,60 @@ describe('a table that is written and read again', () => {
   })
 })
 
+/** Found by running 7,700 cases of made-up tables with the engines of Drools (KIE 8.44) and Camunda (7.24), which are not here. */
+describe('a table that another program calculates', () => {
+  const sides = (input: Record<string, object>, output: Record<string, object>) => ({ input: { type: 'object', properties: input, required: Object.keys(input) } as ObjectData, output: { type: 'object', properties: output, required: Object.keys(output) } as ObjectData })
+  const yes = { type: 'boolean' }
+  const small = (title: string, input: Record<string, object> = { country: { type: 'string', title: 'Land <des> "Kunden" & Co' } }): Rule => ruleOf({ title, ...sides(input, { ok: yes }), table: { rows: [{ id: 'a', when: {}, then: { ok: true } }] } })
+
+  test.each([
+    ['Refund for a night', 'Refund for a night'], ['Discount (2027)', 'Discount 2027'], ['Größe "XL" & <mehr>', 'Größe XL mehr'], ['2027 limits', '_2027 limits'], ['Limit: country, city', 'Limit country city'],
+    ['for all guests', '_for all guests'], ['Forms', 'Forms'], ['in time', '_in time'], ['not', '_not'], ['nothing', 'nothing'], ['Who approves – by amount?', 'Who approves - by amount?'], ['It’s late', "It's late"],
+    ['مرحبا بكم', 'مرحبا بكم'], ['日本 100 %', '日本 100'], ['🙂', '🙂'], ['(§)', 'Rule'], ['-1', '_-1'], ['country', 'country rule'],
+  ])('its name has only the signs that a name may have, and the title stands beside it: %s', (title, name) => {
+    const text = writeDmn(small(title)).text
+    const decision = (readXml(text) as Extract<ReturnType<typeof readXml>, { ok: true }>).root.children.find((one) => one.name === 'decision')!
+    expect([attributeOf(decision, 'name'), attributeOf(decision, 'label'), attributeOf(decision.children.find((one) => one.name === 'variable')!, 'name')]).toEqual([name, title, name])
+    expect(only(text).title).toBe(title)
+  })
+
+  test('somebody gives the decision another name there: that is its title, and not the one that Studio wrote', () => {
+    const { text } = writeDmn(small('Discount (2027)'))
+    expect(only(text.replaceAll('"Discount 2027"', '"Discount of next year"')).title).toBe('Discount of next year')
+  })
+
+  test('what a field is called in an expression is the name of its input, also where that is a word of FEEL', () => {
+    const rule = small('Limit', { country: { type: 'string', title: 'Land <des> "Kunden" & Co' }, for: { type: 'string', title: 'For whom' } })
+    const { text } = writeDmn(rule)
+    expect(text).toContain('<inputData id="data_country" name="country" label="Land &lt;des&gt; &quot;Kunden&quot; &amp; Co">\n    <variable name="country"')
+    expect(text).toContain('name="_for" label="For whom">\n    <variable name="_for"')
+    expect(text).toContain('<text>_for</text></inputExpression>')
+    expect(only(text).draft.columns).toEqual(columnsOf(rule) as never)
+  })
+
+  test('"not yes" is "no": Camunda finds no row for not(true)', () => {
+    const rule = (isNew: object, required: string[]) => ruleOf({ input: { type: 'object', properties: { isNew }, required } as ObjectData, output: sides({}, { ok: yes }).output, table: { rows: [{ id: 'a', when: { isNew: { expr: '${input.isNew} != true' } }, then: { ok: true } }] } })
+    const cell = (made: Rule) => /<inputEntry><text>(.*?)<\/text>/.exec(writeDmn(made).text)![1]
+    expect(cell(rule(yes, ['isNew']))).toBe('false')
+    // here it is not the same: there may be no answer at all
+    expect(cell(rule(yes, []))).toBe('not(true)')
+    expect(cell(rule({ ...yes, nullable: true }, ['isNew']))).toBe('not(true)')
+    expect(only(writeDmn(rule(yes, [])).text).draft.rows[0]!.cells[0]).toBe('!= yes')
+  })
+
+  test('the sum of no rows is 0 there too, and Studio does not take it for an answer that somebody gave', () => {
+    const rule = (more: object) => ruleOf({ ...sides({ country: { type: 'string' } }, { points: { type: 'integer' } }), table: { fits: 'sum', rows: [{ id: 'a', when: { country: 'DE' }, then: { points: 5 } }], ...more } })
+    const { text } = writeDmn(rule({}))
+    expect(text).toMatch(/<defaultOutputEntry><extensionElements><nexgile:nothing [^>]*\/><\/extensionElements><text>0<\/text><\/defaultOutputEntry>/)
+    expect(tableOf(only(text)).table).toEqual(rule({}).table!)
+    // somebody wrote another number there, or the 0 is ours
+    expect(tableOf(only(text.replace('<text>0</text></defaultOutputEntry>', '<text>3</text></defaultOutputEntry>'))).table).toMatchObject({ otherwise: { points: 3 } })
+    expect(tableOf(only(writeDmn(rule({ otherwise: { points: 0 } })).text)).table).toMatchObject({ otherwise: { points: 0 } })
+    // others give nothing where no row counts, as we do
+    for (const fits of ['count', 'list', 'one']) expect(writeDmn(ruleOf({ ...sides({ country: { type: 'string' } }, fits === 'list' ? { all: { type: 'array', items: { type: 'integer' } } } : { n: { type: 'integer' } }), table: { fits: fits as 'one', rows: [{ id: 'a', when: {}, then: fits === 'count' ? {} : fits === 'list' ? { all: 1 } : { n: 1 } }] } })).text).not.toContain('defaultOutputEntry')
+  })
+})
+
 describe('a table of another program', () => {
   test('as Camunda writes it: DMN 1.1 with labels, numbers as double, and results in another language', () => {
     const { title, draft, notes, id } = only(`<?xml version="1.0" encoding="UTF-8"?>

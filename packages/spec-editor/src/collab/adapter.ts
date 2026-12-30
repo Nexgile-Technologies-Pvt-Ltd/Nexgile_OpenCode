@@ -22,6 +22,7 @@ import {
 } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
 import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
+import { endOfWord, isWordChar, replacedIn, standsInItsSentence, startOfWord } from './replaced-text.ts'
 import { stagesBetween, stagesOfSteps } from './stages.ts'
 import { kindIsSource, type SpecDocumentKind } from '../kinds.ts'
 import { specSchema } from '../schema.ts'
@@ -62,6 +63,15 @@ export interface SpecQuote {
   exact: string
   prefix: string
   suffix: string
+}
+
+export interface PlacedComment {
+  from: number
+  to: number
+  /** What stands there now, where it is not what the comment was written for. */
+  textNow: string | null
+  /** The words went to another place: they were found there again, and the anchor's own positions do not lead to it. */
+  isMoved: boolean
 }
 
 export type ValidateUpdateResult =
@@ -110,6 +120,12 @@ export interface CollabDocAdapter {
    * than the letters that the old and the new ones share, which is enough to show a comment and too little to replace.
    */
   passagesNow(doc: CollabDoc, kind: SpecDocumentKind, anchors: readonly SpecAnchor[]): Array<{ from: number; to: number } | null>
+  /**
+   * Where each comment is about: its words, wherever they stand now, or what somebody wrote in their place (`textNow`), so that a question stays at
+   * its line when the answer changes the line. Null when the words, or the line with them, were deleted. Similar words elsewhere are
+   * no place for it: the ones it was on have to be recognised by their whole sentence.
+   */
+  commentPlaces(doc: CollabDoc, kind: SpecDocumentKind, anchors: readonly SpecAnchor[]): Array<PlacedComment | null>
   /**
    * RVW-4: whether the document has got the text yet that each anchor was made on, also where that is deleted since. A page that opens reads
    * its text in parts: until then nothing can be said of a passage, neither that it changed nor that it went.
@@ -378,7 +394,6 @@ function findMovedQuote(t: DocText, quote: SpecQuote): { from: number; to: numbe
 }
 
 const NO_QUOTE: SpecQuote = { exact: '', prefix: '', suffix: '' }
-const isWordChar = (char: string | undefined): boolean => char !== undefined && /[\p{L}\p{M}\p{N}_]/u.test(char)
 const withoutEdges = (text: string): string => text.replace(/^\n+|\n+$/g, '')
 
 /** Whether the words of `quote` stand at `from`..`to`, in one of the readings of the text, on their own as they did. */
@@ -780,14 +795,73 @@ function endOfChanged(text: string, after: number, suffix: string): number {
   return endOfWord(text, after)
 }
 
-function startOfWord(text: string, at: number): number {
-  while (at > 0 && isWordChar(text[at]) && isWordChar(text[at - 1])) at--
-  return at
+/** `commentPlaces`. */
+function commentPlacesOf(doc: CollabDoc, kind: SpecDocumentKind, anchors: readonly SpecAnchor[]): Array<PlacedComment | null> {
+  if (anchors.length === 0) return []
+  const fragment = fragmentOf(doc)
+  const { doc: pm, mapping } = readDoc(doc, kind)
+  const texts = textsOf(pm)
+  const t = texts.all
+  return anchors.map((anchor) => {
+    const { quote } = anchor
+    checkQuote(quote)
+    const [start, end] = [livePlace(doc, fragment, mapping, anchor.start), livePlace(doc, fragment, mapping, anchor.end)]
+    const own = start !== null && end !== null && start <= end && end <= pm.content.size ? { from: start, to: end } : null
+    const stands = { textNow: null, isMoved: false }
+    if (own && own.from < own.to && (quote.exact === '' || saysQuote(texts, own, quote))) return { ...own, ...stands }
+    const line = own && linesAt(pm, t, own)
+    const now = line && replacedIn(line.text, line, quote)
+    const inPlace = (): PlacedComment | null => {
+      const at = now && now.from < now.to ? rangeAt(t, line!.at + now.from, now.to - now.from) : undefined
+      return at ? { ...at, textNow: saysQuote(texts, at, quote) ? null : line!.text.slice(now!.from, now!.to), isMoved: false } : null
+    }
+    if (own && own.from < own.to) return inPlace() ?? { ...own, textNow: pm.textBetween(own.from, own.to, '\n'), isMoved: false }
+    if (now?.isSure && now.from < now.to) return inPlace()
+    const found = findQuoteIn(texts, quote)
+    const elsewhere = { textNow: null, isMoved: true }
+    if (found.count === 1) return { from: found.from!, to: found.to!, ...elsewhere }
+    const moved = found.count === 0 ? findMovedQuote(t, quote) : undefined
+    if (moved) {
+      const at = indexAt(t, moved.from)
+      const isTheOnlyOne = quote.exact.length >= MOVED_QUOTE_UNIQUE && t.text.indexOf(quote.exact) === t.text.lastIndexOf(quote.exact)
+      if (isTheOnlyOne || standsInItsSentence(t.text, at, at + quote.exact.length, quote)) return { ...moved, ...elsewhere }
+    }
+    return now?.isSure ? null : inPlace()
+  })
 }
 
-function endOfWord(text: string, at: number): number {
-  while (at < text.length && isWordChar(text[at - 1]) && isWordChar(text[at])) at++
-  return at
+/**
+ * A relative position as a place in a text that is still there. In a text that is gone it is no place: the page of whoever deleted it could
+ * still tell where that was, for the undo, and every other page could not.
+ */
+function livePlace(doc: CollabDoc, fragment: Y.XmlFragment, mapping: ProsemirrorMapping, json: unknown): number | null {
+  try {
+    const relative = Y.createRelativePositionFromJSON(json)
+    const type = Y.createAbsolutePositionFromRelativePosition(relative, doc)?.type
+    if (!type || (type !== fragment && type._item?.deleted !== false)) return null
+    return relativePositionToAbsolutePosition(doc, fragment, relative, mapping)
+  } catch {
+    // a position from another document, or no relative position
+    return null
+  }
+}
+
+/** The text of the lines that `from`..`to` reaches into, where it begins in `t`, and the range in it; null outside of a text. */
+function linesAt(pm: ProseMirrorNode, t: DocText, { from, to }: { from: number; to: number }): { text: string; at: number; from: number; to: number } | null {
+  const [$from, $to] = [pm.resolve(from), pm.resolve(to)]
+  if (!$from.parent.isTextblock || !$to.parent.isTextblock || $from.parent.content.size === 0) return null
+  const block = indexAt(t, $from.start())
+  const behind = (place: number, first: number) => {
+    let k = first
+    while (k < t.pos.length && t.pos[k] !== -1 && t.pos[k]! < place) k++
+    return k
+  }
+  const last = $to.start() === $from.start() ? block : indexAt(t, $to.start())
+  const [first, after, end] = [behind(from, block), behind(to, last), behind($to.end(), last)]
+  // a line break in the block, and the lines of a file
+  const at = first > block ? Math.max(block, t.text.lastIndexOf('\n', first - 1) + 1) : block
+  const next = t.text.indexOf('\n', after)
+  return { text: t.text.slice(at, next === -1 ? end : Math.min(next, end)), at, from: first - at, to: after - at }
 }
 
 /** `hasArrived`: Yjs numbers what each client wrote, and has all of it up to a number. A place that names no text is there with the first text. */
@@ -925,6 +999,10 @@ export const yjsAdapter: CollabDocAdapter = {
 
   passagesNow(doc, kind, anchors) {
     return passagesOf(doc, kind, anchors)
+  },
+
+  commentPlaces(doc, kind, anchors) {
+    return commentPlacesOf(doc, kind, anchors)
   },
 
   hasArrived(doc, anchors) {

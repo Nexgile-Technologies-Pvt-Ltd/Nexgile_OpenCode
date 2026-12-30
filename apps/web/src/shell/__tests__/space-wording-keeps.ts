@@ -63,6 +63,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
 
   // A step of an organisation's setup, handed to a colleague: a personal space has nobody to hand one to
   'web.notifications.email.setup.step_received.body_git': 'team',
+  'web.notifications.email.setup.step_received.body_git_noAi': 'team',
   'web.notifications.email.setup.step_received.body_limits': 'team',
   'web.notifications.email.setup.step_received.body_sign_in': 'team',
   'web.notifications.email.setup.step_received.subject_git': 'team',
@@ -213,6 +214,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.areas.sees.hint': 'team',
   // SGN-9: nobody else to pass things on to
   'specs.handover.leaving': 'team',
+  'web.shell.notMember.description': 'team',
   'specs.handover.stayed.notOrgAdmin': 'team',
   'specs.handover.stayed.roleTooLow': 'team',
   // HLP-3: the only member of a personal space may make everything, so nobody is told who else can
@@ -260,6 +262,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.members.addTitle': 'team',
   'specs.members.descriptionProgrammeReadOnly': 'team',
   'specs.members.invite': 'team',
+  'specs.members.nobodyLeft': 'team',
   'specs.members.onlyViews': 'team',
   'specs.members.orgAdmin': 'team',
   'specs.members.orgViewer': 'team',
@@ -267,6 +270,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.members.peopleLoading': 'team',
   'specs.members.removeDescription': 'team',
   'specs.members.truncated': 'team',
+  'specs.parity.decide.secondOnlyYou': 'team',
+  'specs.project.closedToRole.editors': 'team',
+  'specs.project.closedToRole.managers': 'team',
   'specs.project.errors.notOrgMember': 'team',
   'specs.project.form.visibilityOrganisation': 'team',
   'specs.project.form.visibilityOrganisationHint': 'team',
@@ -492,6 +498,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.projectRequests.settings.owners': 'team',
   'specs.projectRequests.settings.personHint': 'team',
   'specs.projectRequests.settings.readOnly': 'team',
+  // SCP-3: a personal space has one person, so nobody who was to decide has left it
+  'specs.changes.stuck.ask': 'team',
+  'specs.changes.stuck.do': 'team',
   // IMP-5: a personal space has one person, who may change the date and the settings
   'specs.newCode.notices.readOnly': 'team',
   'specs.urgentFixes.edit.dateFixed': 'team',
@@ -510,6 +519,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
 
   // Emails a personal space never gets: an invitation, a new member, its own deletion, single sign-on
   'web.notifications.email.invitation.received.body': 'organisations',
+  'web.notifications.email.invitation.received.body_noAi': 'organisations',
   'web.notifications.email.invitation.received.body_viewer': 'organisations',
   'web.notifications.email.invitation.received.subject': 'organisations',
   'web.notifications.email.invitation.received.subject_anonymous': 'organisations',

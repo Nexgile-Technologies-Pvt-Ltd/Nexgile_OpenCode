@@ -4,6 +4,7 @@ import { MemoryTabs } from '../../kept/pages/MemoryTabs.tsx'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { LinkButton } from '../../ui/Link.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -59,6 +60,7 @@ export function WaitingPage({ area: ofPerson }: { area: AreaOfMe }) {
             <>
               {data.count === 0 || data.proposals.length === 0 ? <Notice>{nothing}</Notice> : <p className="mb-2 text-label font-medium">{t('memories.waits.count', { count: data.count })}</p>}
               <ProposalList area={area} timeZone={data.timeZone} proposals={data.proposals} as={asOf(ofPerson)} at={known.at} refresh={() => Promise.all([known.refresh(), ...(Object.keys(query).length > 0 ? [all.refresh()] : [])])} />
+              {data.proposals.length > 0 && <AreaClock timeZone={data.timeZone} />}
               <ListPages
                 label={t('memories.waits.pages')}
                 back={after ? { text: t('memory.newest'), go: () => go({ agent }) } : null}

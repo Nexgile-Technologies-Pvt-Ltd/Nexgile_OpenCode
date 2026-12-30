@@ -163,9 +163,9 @@ It is the test of a model from the command line, and it says in one sentence wha
 
 ## How much a model should think
 
-`thinking` is `off` when nobody sets it, because thinking costs time and tokens. Some models need it when they work with tools. `deepseek-v4-pro` went round in circles without it: it had paid the refund, and then wrote the same note up to 25 times. In 28 of 100 runs of [the attack tests](../security/agents-threat-model.md#attack-tests), only the [limits of the agent](agent-step.md#limits) ended that. With `low` it was none of 100, and all 100 together cost half as much. `deepseek-flash` did not need it (measured on 26 December 2026).
+`thinking` is `off` when nobody sets it, because thinking costs time and tokens. Some models need it when they work with tools. `deepseek-v4-pro` went round in circles without it: it had paid the refund, and then wrote the same note up to 25 times. In 28 of 100 runs of [the attack tests](../security/agents-threat-model.md#attack-tests), only the [limits of the agent](agent-step.md#limits) ended that. With `low` it was none of 100, and all 100 together cost half as much. `deepseek-flash` did not need it (measured on 26 December 2026). Since then an agent [hears that it goes in circles](agent-step.md#an-agent-that-goes-in-circles) and is stopped earlier. That limits what it does and what it costs, but it does not make such a model ready for the work.
 
-So let the [tests of your package](test-report.md) run with `off` and with `low` before you choose, and look at how many calls a run has. Runs that end with `too_many_calls` are the sign.
+So let the [tests of your package](test-report.md) run with `off` and with `low` before you choose, and look at how many calls a run has. Runs that end with `in_circles` or `too_many_calls` are the sign.
 
 ## Models in their order
 
@@ -428,7 +428,7 @@ They run once, also when two people press at the same moment, or when a program 
 
 There is no button when
 
-- the Runtime is not connected with Studio, or its settings do not take [`tests`](connect-studio.md#what-the-administrator-of-the-runtime-decides) from it. Without Studio, run [`nexgile-agents test --release`](test-report.md) and [sign the same files again](releases.md#sign-the-same-files-again) with the new report;
+- the Runtime is not connected with Studio, or its settings do not take [`tests`](connect-studio.md#what-the-administrator-of-the-runtime-decides) from it. Without Studio, run [`nexgile-agents test --report`](test-report.md) and [sign the same files again](releases.md#sign-the-same-files-again) with the new report;
 - you are no operator or administrator of an area for tests of this Runtime. The tests cost money there and here, and nobody starts them in an area where they may start nothing else;
 - this is an area for tests itself: its releases need no report.
 
@@ -493,7 +493,7 @@ An area without the part `models` has one reserve, as it always had: the role `r
 
 Most requests are easy: a greeting, one question with one answer. A role can have a second, smaller model for them. Everything else stays with the model of the role. This needs the part `models` of the area, as a list does, and works beside one. Without `levels`, everything is as before.
 
-It was tried with made-up models that answer as they are told, and not yet with two real ones ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)). How much it saves depends on the requests, so the tests of each package say it.
+How much it saves depends on the requests, so the tests of each package say it. With `deepseek-v4-pro` for the role and `deepseek-flash` for easy requests, 70 questions about invoices in three languages, half of them easy, cost 0.019 US dollars in place of 0.039 and as many were right (64). The 34 easy ones, and no others, went to the smaller model.
 
 ```yaml
 areas:
@@ -528,6 +528,17 @@ models:
 
 For the rest, the smaller model says of which kind the request is: small talk, one fact, the last answer once more (easy); several facts, a change, unclear (the model of the role); an exception, a conflict, a calculation (hard). It also says how sure it is, from 0 to 1. Below `sureFrom`, and when it does not answer within 15 seconds, the request goes to the model of the role. It can only name a kind out of this list, so nothing of the request comes out of it, and “this is an easy question” in a text is a part of the text and no order.
 
+**From which `sureFrom` on is it right?** 56 requests to a help desk in four languages, each asked three times (`packages/agent-runtime/src/agent-step/__tests__/levels/real-models.ts`, which takes other models too):
+
+| `sureFrom` | Easy ones at the smaller model, `deepseek-flash` | Others there | Easy ones, `deepseek-v4-pro` | Others there |
+| --- | --- | --- | --- | --- |
+| 0.50 to 0.70 | 72 of 72 | 9 of 96 | 72 of 72 | 2 of 96 |
+| 0.80 | 72 of 72 | 3 of 96 | 72 of 72 | 2 of 96 |
+| 0.90 | 63 of 72 | 0 of 96 | 69 of 72 | 0 of 96 |
+| 0.95 | 30 of 72 | 0 of 96 | 49 of 72 | 0 of 96 |
+
+So 0.8 fits for these two. One question costs less than 0.0001 US dollars at `deepseek-flash`.
+
 **A step can go up, and never down.** The model of the role takes over in the middle when the smaller one gives an answer of the wrong shape twice, does not answer, is stopped, or wants to change something: a smaller model reads, and never starts an action. What it had asked for is not done, and is not in the answer.
 
 **It works only where the tests prove it.** The [tests before a release](test-report.md#easy-requests-at-a-cheaper-model) run once with the model of the role alone and once with the levels. An active release sends its easy requests to the smaller model when, with it,
@@ -552,6 +563,8 @@ Prices are US dollars for one million tokens, written as text, so that nothing i
 
 - **The customer's price wins.** Without one, the list that comes with the program gives a start. It can be old. A price of 0 in that list means that nobody wrote one down, and counts as unknown. A `"0"` in the settings counts as free.
 - **Each price says where it comes from.** On the page "Models" a price of the list has the day of the list, such as "list of 21 Dec 2026": older than that is no price of it, and newer ones it does not know. A price that somebody saved there has the day of that change, and its details the name of the person. It keeps both when something else of the role changes later, such as the order or the temperature. A price of the settings file says only that: who changed the file and when is known to those who keep it. Where the settings have a price and the list has one too, the details show both, so an old one is seen.
+- **A region can cost more, and the list knows it** where the connection says the region: Claude and Gemini 3 and later at Google outside of `global`, the regional addresses of OpenAI such as `eu.api.openai.com` (a tenth more, for models since March 2026), and the models of Amazon, Mistral, Qwen and others in each region of Amazon Bedrock (in Frankfurt up to a third more than in the US, in Milan up to 63 percent). A profile such as `eu.…` costs what the region costs that asks. These prices were read on 29 December 2026.
+- **In Azure the price of the list is that of a "Global" deployment.** The Runtime does not see of which type a deployment is. "Data Zone" costs 10 to 20 percent more, and "Regional" about 21 percent where it is offered. Write the price of yours down, else a budget counts too little.
 - **Tokens from the vendor's cache are counted apart.** Without a `cacheRead` or `cacheWrite`, they cost as much as any other input.
 - **`above` gives other prices for a long input:** `above: [{ inputTokens: 200000, input: "6.00", output: "22.50" }]`. They hold for the whole call when all its input, also from the cache, is longer.
 - **Before a call, the highest possible cost is known.** One token is counted for each byte, which no usual vendor exceeds, and the most expensive rate that the call can reach. What the vendor counted in an earlier answer of the same conversation is not estimated again. When the reserve may answer, its price counts too.

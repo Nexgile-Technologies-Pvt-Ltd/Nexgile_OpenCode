@@ -3,6 +3,7 @@
  * without a word of the case.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { tellNotRightAgain } from '@nexgile/agent-runtime/quality'
 import { listAreaEvents } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addPerson, call } from './callers.ts'
@@ -85,6 +86,36 @@ describe('an answer that was not right', () => {
     expect((await listed(lena)).entries).toEqual([])
     await mark(dora, await ask(dora), { good: false, wrong: 'time' })
     expect(await notices()).toHaveLength(4)
+  })
+
+  test('an owner who says it of an answer of their own has it in the list, and gets no email about it', async () => {
+    await mark(lena, await ask(lena), { good: false, wrong: 'number' })
+    expect((await listed(lena)).entries).toHaveLength(2)
+    expect(await notices()).toEqual([])
+  })
+
+  test('its owner leaves before they have looked at it: whoever follows them hears it, and nobody twice', async () => {
+    const again = () => program.runtime.store.inArea('finance', (tx) => tellNotRightAgain(tx, program.runtime.clock.now()))
+    const troubles = async () => (await t.owner`select about ->> 'owner' as owner, times from troubles where code = 'map.nobody' order by 1`) as Array<{ owner: string; times: number }>
+    const run = await ask(dora)
+    await mark(dora, run, { good: false, wrong: 'time' })
+    await again()
+    expect(await notices()).toHaveLength(2)
+    await t.owner`update area_roles set role = 'was-' || role where person_id = ${lena.who.id} and role in ('finance-head', 'sales-head')`
+    try {
+      for (let round = 0; round < 2; round++) await again()
+      expect([(await notices()).length, await troubles()]).toEqual([2, [{ owner: 'finance-head', times: 1 }, { owner: 'sales-head', times: 1 }]])
+      // a second answer while nobody is there is one more time that somebody was missing
+      await mark(olaf, await ask(olaf), { good: false, wrong: 'time' })
+      const nora = await asker(() => program, 'Nora', ['finance-head'], { email: 'nora@acme.test' })
+      for (let round = 0; round < 2; round++) await again()
+      expect((await notices()).filter(({ person }) => person !== lena.who.id)).toEqual([{ person: nora.who.id, about: 'map', kind: 'not_right' }])
+      expect((await listed(nora)).entries[0]).toMatchObject({ entry: { kind: 'number', id: 'turnover' }, times: { time: 2 }, mayEnd: true })
+      await t.owner`delete from area_roles where person_id = ${nora.who.id}`
+    } finally {
+      await t.owner`update area_roles set role = substr(role, 5) where person_id = ${lena.who.id} and role like 'was-%'`
+      await t.owner`delete from troubles where code = 'map.nobody'`
+    }
   })
 
   test('many who say it at the same moment write one email', async () => {

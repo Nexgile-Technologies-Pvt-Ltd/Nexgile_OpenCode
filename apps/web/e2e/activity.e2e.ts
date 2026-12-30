@@ -155,6 +155,8 @@ test.describe('a finished thread', () => {
       await expect.poll(async () => {
         await page.reload()
         await expect(page.getByRole('heading', { level: 1, name: en('web.settings.activity.title') })).toBeVisible()
+        // The rows come after the heading: on a machine under load an answer counted at once was always 0
+        await finished.first().waitFor({ timeout: 5_000 }).catch(() => {})
         return finished.count()
       }, { timeout: 60_000, intervals: [2_000] }).toBe(1)
       // RUN-08's thread events name no person, so the actor reads as the runner; once an event names the person who

@@ -546,7 +546,7 @@ export const DifferenceOverview = z.strictObject({
   atWork: z.array(DifferencesAtWork).max(L.atWork),
   /** Whether the reader can answer several together: that the designs follow the code, and that items are made. */
   may: z.strictObject({ changeDesigns: z.boolean(), makeItems: z.boolean() }),
-  /** What the agent's changes for one design cost about, in US dollars: from the last ones of the organisation, else an estimate. */
+  /** What the agent's changes for one design cost about, in US dollars: from the last ones of the organisation, else an estimate; 0: nobody entered a price for its model, so nobody knows. */
   costPerDesignUsd: z.number().min(0),
 })
 export type DifferenceOverview = z.infer<typeof DifferenceOverview>
@@ -606,6 +606,8 @@ export const DifferenceChecksCost = z.strictObject({
   basis: z.enum(['runs', 'estimate']).nullable(),
   /** What switching on the check after a merge costs once: it reads these documents first. Null: none links any code yet. */
   first: z.strictObject({ documents: z.number().int().min(1), usd: z.number().min(0) }).nullable(),
+  /** Nobody entered a price for the agent's model, so nothing says what a check costs. Present only then. */
+  withoutPrice: z.literal(true).optional(),
 })
 export type DifferenceChecksCost = z.infer<typeof DifferenceChecksCost>
 

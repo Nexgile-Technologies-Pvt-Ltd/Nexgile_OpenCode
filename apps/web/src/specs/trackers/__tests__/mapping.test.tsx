@@ -102,10 +102,10 @@ describe('the words and rules', () => {
       const found = mappingProblem(new PlatformApiError({ status, code: code as never, message: 'no', details } as never))
       return [en(found.key, found.values), found.field ?? null]
     }
-    expect(problem(409, 'conflict', { reason: 'name_taken' })).toEqual(['Somebody else made a set with this name. Choose another name.', 'name'])
+    expect(problem(409, 'conflict', { reason: 'name_taken' })).toEqual(['There is a set with this name already. Choose another name.', 'name'])
     expect(problem(409, 'limit_reached', { limit: 'tracker_mapping_sets_per_org', max: 100 })).toEqual([expect.stringMatching(/^There are \d+ sets, which is the most\. Delete one first\.$/), 'name'])
     expect(problem(400, 'validation_failed', [{ path: 'mapping.fields.estimate', message: 'is not an own field that is copied' }])).toEqual(['One of these own fields is not copied any more. Load the page again and choose another.', null])
-    expect(problem(409, 'version_conflict')).toEqual([expect.stringMatching(/^Somebody else saved this since you opened it, so nothing of yours is saved yet\./), null])
+    expect(problem(409, 'version_conflict')).toEqual([expect.stringMatching(/^This was saved again since you opened it, so nothing of yours is saved yet\./), null])
     expect(mappingProblem(new PlatformApiError({ status: 404, code: 'not_found', message: 'no' } as never)).gone).toBe(true)
     expect(mappingProblem(new PlatformApiError({ status: 403, code: 'forbidden', message: 'no' } as never)).notAllowed).toBe(true)
   })

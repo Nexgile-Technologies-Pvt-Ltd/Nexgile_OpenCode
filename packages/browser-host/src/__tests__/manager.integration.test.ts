@@ -306,6 +306,8 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
       await manager.evaluate(id, `location.href = ${JSON.stringify(address)}`)
       await waitFor(() => (shown().url === address ? true : null))
       expect(shown().isLoading).toBe(true)
+      // The address is there before the first words: on a busy machine nothing had come yet that could stay
+      expect(await manager.evaluate(id, 'new Promise(done => { const look = () => document.querySelector("h1") ? done(true) : setTimeout(look, 20); look() })')).toBe(true)
       manager.stop(id)
       expect(await waitFor(() => (shown().isLoading ? null : shown().url))).toBe(address)
       expect(await manager.evaluate(id, 'document.querySelector("h1").textContent')).toBe('Slow')

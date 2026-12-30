@@ -1,5 +1,5 @@
 id: official-knows-better
-title: The official sees that nothing is missing
+title: The official has looked at the drawing and sees that nothing is missing
 workflow: application
 input:
   applicationId: a-106
@@ -7,8 +7,8 @@ input:
   today: 2026-11-20
   papers:
     - { name: Form, text: Street party in the Ulmenweg. Signed by hand. }
-    - { name: Drawing, text: A drawing of the Ulmenweg with tables and a way for the fire engine. }
-    - { name: Letter of the insurance, text: We confirm that the party in the Ulmenweg is insured on the back of this page. }
+    - { name: Drawing, text: (This page is a picture. Nothing in it could be read.) }
+    - { name: Letter of the insurance, text: We confirm that the party in the Ulmenweg is insured on 12 December 2026. }
 answers:
   - { step: ask-official, by: "role:official", value: { decision: complete }, after: 5h }
 expect: { result: complete }

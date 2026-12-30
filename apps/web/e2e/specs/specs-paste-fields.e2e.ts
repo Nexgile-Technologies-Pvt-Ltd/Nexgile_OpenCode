@@ -13,16 +13,30 @@ import { stack } from '../support/stack.ts'
 import { CLIPS } from './support/clipboards.ts'
 import { connectModel } from './support/connect-model.ts'
 import { editorSpec, openDocument, seedDocument, selectText } from './support/spec-editor.ts'
-import { clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const HTML = '<p>Rules of <b>today</b>, see <a href="https://example.com/contract">the contract</a>:</p><ol><li>One basket</li><li>Kept 21 days</li></ol><table><tr><th>Field</th><th>Rule</th></tr><tr><td>Amount</td><td>more than 0</td></tr></table>'
 const PLAIN = 'Rules of today, see the contract:\n1.\tOne basket\n2.\tKept 21 days\nField\tRule\nAmount\tmore than 0'
 const MARKDOWN = 'Rules of **today**, see [the contract](https://example.com/contract):\n\n1. One basket\n2. Kept 21 days\n\n| Field | Rule |\n| --- | --- |\n| Amount | more than 0 |'
 
-/** Puts it on the clipboard of the browser, as another program does. */
-const copy = (page: Page, html: string, text: string) =>
-  page.evaluate(([html, text]) => navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html!], { type: 'text/html' }), 'text/plain': new Blob([text!], { type: 'text/plain' }) })]), [html, text])
+/** Puts it on the clipboard of the browser, as another site does when somebody copies there. */
+async function copy(page: Page, html: string, text: string): Promise<void> {
+  const other = await page.context().newPage()
+  await other.setContent('<p>Something to copy</p>')
+  await other.evaluate(([html, text]) => {
+    getSelection()!.selectAllChildren(document.body)
+    document.addEventListener('copy', (event) => {
+      event.preventDefault()
+      event.clipboardData!.setData('text/html', html!)
+      event.clipboardData!.setData('text/plain', text!)
+      document.body.dataset.copied = ''
+    })
+  }, [html, text])
+  await other.keyboard.press('ControlOrMeta+c')
+  await expect(other.locator('body[data-copied]')).toBeAttached()
+  await other.close()
+}
 /** A paste whose clipboard also has a file, which no page may put there itself; whether the page took it over from the browser. */
 const pasteWith = (field: Locator, data: Record<string, string>, file: { name: string; type: string }) =>
   field.evaluate((box, [data, file]) => {
@@ -30,7 +44,10 @@ const pasteWith = (field: Locator, data: Record<string, string>, file: { name: s
     for (const [type, text] of Object.entries(data)) clipboardData.setData(type, text)
     clipboardData.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))], file.name, { type: file.type }))
     ;(box as HTMLElement).focus()
-    return !box.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }))
+    // Firefox drops what the event is given: see `pasteHtml`
+    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData })
+    if (event.clipboardData !== clipboardData) Object.defineProperty(event, 'clipboardData', { value: clipboardData })
+    return !box.dispatchEvent(event)
   }, [data, file] as const)
 
 test('a comment and the parts of a work item keep the links, lists and tables that are pasted, and one Undo takes them out', async ({ browser, specsTeam }) => {
@@ -38,7 +55,6 @@ test('a comment and the parts of a work item keep the links, lists and tables th
   const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'PF')
   await seedDocument(team, target.documents.requirements!, '# Requirements\n\nA basket is kept.\n')
   const { page } = team.people[EDITOR]!
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
 
   await openDocument(page, team, target, 'requirements')
   await selectText(page, 'basket')
@@ -46,7 +62,7 @@ test('a comment and the parts of a work item keep the links, lists and tables th
   const box = page.locator('[data-new-comment] [data-comment-input]')
   await expect(box).toBeFocused()
   await copy(page, HTML, PLAIN)
-  await box.fill('Look at this: ')
+  await box.pressSequentially('Look at this: ')
   await box.press('ControlOrMeta+v')
   await expect(box).toHaveValue(`Look at this: ${MARKDOWN}`)
   await box.press('ControlOrMeta+z')
@@ -89,7 +105,6 @@ test('a comment and the parts of a work item keep the links, lists and tables th
 
 test('text of a word processor beside a picture of itself is text, in a new change and on the start page; a screenshot is a file', async ({ page, browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   await connectModel(team)
   await createProject(team, { name: 'The shop', key: 'SHOP', visibility: 'organisation' })
   const picture = { name: 'image.png', type: 'image/png' }

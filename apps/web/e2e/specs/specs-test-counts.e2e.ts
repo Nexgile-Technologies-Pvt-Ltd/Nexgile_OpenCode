@@ -173,20 +173,19 @@ test('the count leads to the cases of its criterion, by mouse and by keyboard; t
   await expect(countOf(editor, '1.2')).toHaveText(nTests(1), { timeout: 15_000 })
 })
 
-test('with the kill switch specs.tests off no count shows; on again they are back', async ({ browser, specsTeam, consoleGuard }) => {
+test('with the kill switch specs.tests off no count shows; on again they are back', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const target = await setUp(team)
   await clientOf(team).call('specs.testCases.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Lockout', steps: STEPS, status: 'active', criteria: [`${target.spec.slug}:2.1`] } })
   const owner = team.owner.page
-  // the browser logs the refused read (403 feature_disabled) itself
-  consoleGuard.allow(/\/test-criteria\?specId=/)
   await setFlag('specs.tests', '--deny-org', team.orgSlug)
   try {
-    const refused = owner.waitForResponse(response => response.url().includes('/test-criteria?specId='))
+    // what is switched off is not asked for: the page knows it, so nothing is refused, and it shows no count for a while after
+    const asked: string[] = []
+    owner.on('request', (request) => void (request.url().includes('/test-criteria?specId=') && asked.push(request.url())))
     await openDocument(owner, team, target, 'requirements')
-    // the page asked once the checks had placed the criteria, was refused, and shows no count for a while after
-    expect((await refused).status()).toBe(403)
-    await holds(() => counts(owner).count(), 0, 1_500, 'the counts shown with specs.tests off')
+    await holds(() => counts(owner).count(), 0, 3_000, 'the counts shown with specs.tests off')
+    expect(asked).toEqual([])
   } finally {
     await setFlag('specs.tests', '--remove-deny-org', team.orgSlug)
   }

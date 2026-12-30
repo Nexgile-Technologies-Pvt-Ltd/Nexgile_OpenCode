@@ -22,7 +22,7 @@ class TooMany extends Error {}
 
 const LOCKED: StudioProblem = { key: 'studio.documents.errors.needs_password' }
 const NOT_READ: StudioProblem = { key: 'studio.documents.errors.convert_error' }
-const problemOf = (why: WhyNotOpened): StudioProblem => (why === 'password' ? LOCKED : why === 'too_large' ? { key: 'studio.documents.errors.too_large' } : NOT_READ)
+const problemOf = (why: WhyNotOpened): StudioProblem => (why === 'password' ? LOCKED : why === 'too_large' ? { key: 'studio.documents.errors.too_large' } : why === 'archive_names' || why === 'archive_size' || why === 'archive_depth' ? { key: `studio.documents.errors.${why}` } : NOT_READ)
 
 /** By its name, as for a file that is chosen: the service looks at the bytes. An archive that is a file of a program is no archive for us. */
 function kindOf(types: DocumentTypes, bytes: Uint8Array, name: string): string {

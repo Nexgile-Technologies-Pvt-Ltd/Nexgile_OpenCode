@@ -175,7 +175,7 @@ function Picture({ bars, nameOf, ends, label, lines, lineText, column, behind, t
 }
 
 const LINES = {
-  half: { ink: 'text-foreground-40', dash: undefined },
+  half: { ink: 'text-secondary', dash: undefined },
   p95: { ink: 'text-accent-solid', dash: undefined },
   p99: { ink: 'text-accent-solid', dash: '3 3' },
 } as const

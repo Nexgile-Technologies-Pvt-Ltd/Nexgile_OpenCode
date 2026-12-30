@@ -17,6 +17,9 @@ export const BIDI_CONTROLS_MESSAGE = 'must not contain bidirectional control cha
 export const noBidiControls = (value: string): boolean => !BIDI_CONTROLS.test(value)
 /** A name without them, for one that nobody typed: a file's own, a cell of an import, a customer's words. */
 export const withoutBidiControls = (value: string): string => value.replace(/[\u202A-\u202E\u2066-\u2069]/g, '')
+/** For names: a line break or an escape sign in one breaks lists, mails and files that hold it. */
+export const isOneLine = (value: string): boolean => !/\p{Cc}/u.test(value)
+export const ONE_LINE_MESSAGE = 'must be one line, without control characters'
 
 export const Id = z.uuid()
 
@@ -39,6 +42,8 @@ export const Locale = z.string().regex(/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}
  */
 export const SpreadsheetQuery = z.strictObject({ separator: z.enum(['comma', 'semicolon', 'semicolon_point']).default('comma') })
 export type SpreadsheetSeparator = z.infer<typeof SpreadsheetQuery>['separator']
+/** For a file that programs read as well: left out, it is written for them, with commas and without the mark by which Excel knows UTF-8. */
+export const ForSpreadsheet = SpreadsheetQuery.shape.separator.unwrap().optional()
 
 /** What a table is sent as that a person or a script brings: a CSV file in the characters its program writes, or an Excel workbook. */
 export const TABLE_FILE_CONTENT_TYPES = ['text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'] as const
@@ -48,6 +53,12 @@ export const TABLE_FILE_CONTENT_TYPES = ['text/csv', 'application/vnd.openxmlfor
  */
 export const TABLE_FILE_FAULTS = ['unreadable', 'old_excel', 'locked', 'too_large'] as const
 export type TableFileReason = (typeof TABLE_FILE_FAULTS)[number]
+
+/**
+ * The longest `nextCursor` of a list that is ordered by a name or a path: it holds the last one of the page. A name of 255 signs takes 1,100
+ * characters there in Japanese, and more with numbers, which are ordered by their value; a path has up to 4,096.
+ */
+export const NAME_CURSOR_CHARS = 8_192
 
 /** `?limit=&cursor=` of every list route: 1 to 100 items (25 by default) and the `nextCursor` of the previous page. */
 export const PageQuery = z.strictObject({
@@ -77,7 +88,8 @@ export type PageQuery = z.input<typeof PageQuery>
 
 /**
  * WI-7: an address outside Nexgile that a person links an item to (a ticket, a support case, a design file): `https`
- * only, with a host and without a user name or password, no spaces or control characters, at most 2048 characters.
+ * only, with a host and without a user name or password, no spaces or control characters, at most 2048 characters as it is stored
+ * (`normalizeExternalUrl`), where a sign outside of ASCII takes up to nine.
  * The server stores it and never fetches it. `http:`, `javascript:` and every other scheme are refused.
  */
 export function isExternalUrl(value: string): boolean {
@@ -88,14 +100,12 @@ export function isExternalUrl(value: string): boolean {
   } catch {
     return false
   }
-  return url.protocol === 'https:' && url.hostname !== '' && url.username === '' && url.password === ''
+  return url.protocol === 'https:' && url.hostname !== '' && url.username === '' && url.password === '' && url.href.length <= EXTERNAL_URL_MAX
 }
 
 /** The form an external address is stored in (`new URL(...).href`: the host in lower case, the default port dropped), or null when it is not one. */
 export function normalizeExternalUrl(value: string): string | null {
-  if (!isExternalUrl(value)) return null
-  const href = new URL(value).href
-  return href.length <= EXTERNAL_URL_MAX ? href : null
+  return isExternalUrl(value) ? new URL(value).href : null
 }
 
 /** The host an external link is shown with (`example.atlassian.net`), or null for an address that is not one. */

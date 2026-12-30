@@ -99,9 +99,11 @@ export async function readReadyConnections(env: ToolsEnv, turn: StudioTurnRef, {
       text: asked.map(({ name, ready }) => (ready ? inFull(ready, connections, day) : `${name}: no system does this. Take a name that this tool gave you with "find".`)).join('\n\n'),
     }
   }
-  // who looks for a system by its name wants to know what it does
   const hits = search.find(find!, { most: FOUND * 2, connected: connections.to })
-  const names = [...new Set(hits.flatMap(({ app, id }, at) => (id !== null ? [`${app}/${id}`] : at === 0 ? namesOf(SUMMARIES.find((one) => one.id === app)!) : [])))]
+  const fits = hits.flatMap(({ app, id }) => (id !== null ? [`${app}/${id}`] : []))
+  // who looks for a system by its name wants to know all that it does, and what fits the rest of the sentence stands first there too
+  const system = hits[0]?.id === null ? namesOf(SUMMARIES.find((one) => one.id === hits[0]!.app)!) : []
+  const names = [...new Set([...fits.filter((name) => system.includes(name)), ...system, ...fits])]
   const shown = names.slice(0, FOUND)
   const text = [
     `What fits, the best one first:\n${list(shown.map((name) => lineOf(readyOf(name)!, connections)))}`,

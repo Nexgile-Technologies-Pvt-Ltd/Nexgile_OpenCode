@@ -18,7 +18,7 @@
  *   (`spreadKeys`). A move to where the feature already is changes nothing. It changes neither the text nor
  *   `updated_at` (the Recently edited view is about edits), and records `specs.project_document.moved` (ids, the level
  *   and whether keys were spread), which the project's event stream passes to every open page.
- * - A new feature goes last at the top (`firstPlace`); a deleted feature's sub-features move up to where it was, under
+ * - A new feature goes last at the top (`lastPlace`); a deleted feature's sub-features move up to where it was, under
  *   its parent and in their order (`liftChildren`, project-docs.ts), so no live feature is left under a deleted one.
  * - Unread threads: open comment threads of the document where someone else wrote a comment (not deleted) since the
  *   person last opened the thread (`spec_comment_reads`), as the comments panel counts them; a spec's are those of its
@@ -34,6 +34,7 @@ import { notifyRightsChanged } from './collab/rights.ts'
 import { pendingSuggestions } from './pending-suggestions.ts'
 import { retiringFeatures } from './retirement/store.ts'
 import { getProject, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
+import { uuidArray } from './work-items/rules.ts'
 
 export { keysBetween, SPREAD_AFTER_CHARS }
 
@@ -334,14 +335,23 @@ export async function moveFeature(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
   return { projectId, place: { id: documentId, parentId, position: keys.get(documentId)!, level } }
 }
 
-/** A new feature's key: after the last one at the top (the caller holds the project's lock). */
-export async function firstPlace(tx: OrgTx, projectId: string): Promise<string> {
+/**
+ * The key of a feature that goes last at the top, after every other feature there. When the last key grew too long (about 240 features
+ * added one after the other), the keys at the top are spread again. The caller holds the project's lock.
+ */
+export async function lastPlace(tx: OrgTx, projectId: string, documentId: string): Promise<string> {
   const [last] = await tx.named('specs.feature_tree.last')<{ position: string | null }>`
     select max(position) as position from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null and parent_id is null`
-  const after = last?.position && isOrderKey(last.position) ? last.position : null
-  const key = keyBetween(after, null)
-  return key.length <= SPREAD_AFTER_CHARS ? key : keyBetween(null, null)
+    where org_id = ${tx.orgId} and project_id = ${projectId} and id <> ${documentId} and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null and parent_id is null`
+  const key = keyBetween(last?.position ?? null, null)
+  if (key.length <= SPREAD_AFTER_CHARS) return key
+  const there = arrangeFeatures(await liveFeatures(tx, projectId)).filter((f) => f.treeParentId === null && f.id !== documentId)
+  const keys = spreadKeys(there.length + 1)
+  await tx.named('specs.feature_tree.respread_top')`
+    update spec_documents d set position = v.k
+    from unnest(${uuidArray(there.map((f) => f.id))}::uuid[], ${`{${keys.slice(0, -1).join(',')}}`}::text[]) as v(id, k)
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.id = v.id`
+  return keys.at(-1)!
 }
 
 /**
@@ -404,7 +414,7 @@ export async function putBack(tx: OrgTx, projectId: string, documentId: string):
   const parent = doc.parentId === null ? undefined : arranged.find((f) => f.id === doc.parentId)
   const isBelow = parent !== undefined && parent.level < FEATURE_TREE_MAX_DEPTH
   if (doc.parentId !== null && !isBelow) {
-    await tx.named('specs.feature_tree.put_at_top')`update spec_documents set parent_id = null, position = ${await firstPlace(tx, projectId)} where org_id = ${tx.orgId} and id = ${documentId}`
+    await tx.named('specs.feature_tree.put_at_top')`update spec_documents set parent_id = null, position = ${await lastPlace(tx, projectId, documentId)} where org_id = ${tx.orgId} and id = ${documentId}`
   }
   const room = FEATURE_TREE_MAX_DEPTH - (isBelow ? parent.level + 1 : 1)
   const lifted = await tx.named('specs.feature_tree.lifted_from')<{ id: string }>`

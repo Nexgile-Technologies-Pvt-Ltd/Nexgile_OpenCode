@@ -3,13 +3,14 @@
  * here the matrix of docs/specs/roles.md) and PLT-04's `ROLE_ACTIONS`; the server still decides every request.
  */
 import { describe, expect, test } from 'bun:test'
-import { SPECS_ROLES, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
+import { SPECS_ROLES, type OrgRole, type Spec, type SpecsRole } from '@nexgile/platform-client'
 import { RoleHelp } from '../components/RoleSelect'
-import { ProjectFrame } from '../components/ProjectFrame'
-import { contentWords, SpecsHomeView } from '../pages/SpecsHomePage'
-import { SpecList } from '../pages/SpecsSection'
-import { addableRoles, canCreateProject, canInviteToOrg, memberControls, onlyViews, orgRoleNote, projectAllows, visibleSettingsTabs } from '../permissions'
-import { ALLOWED, en, listItem, project, ready, render, spec, textOf } from './fixtures'
+import { PlaceEmpty } from '../help/PlaceEmpty'
+import { contentWords, projectsOnHome, PROJECTS_SHOWN, SpecsHomeView } from '../pages/SpecsHomePage'
+import { newChangeInBar, SpecList } from '../pages/SpecsSection'
+import { SETTINGS_TABS } from '../paths'
+import { addableRoles, canCreateProject, canInviteToOrg, isOnlyOwner, memberControls, onlyViews, orgRoleNote, projectAllows, settingsOpenedBy, visibleSettingsTabs } from '../permissions'
+import { ALLOWED, en, i18n, listItem, project, ready, render, spec, textOf } from './fixtures'
 import { SETTINGS_TABS_BY_ROLE } from './settings-tabs'
 
 const ORG_ROLES: OrgRole[] = ['owner', 'admin', 'editor', 'viewer']
@@ -46,6 +47,24 @@ describe('project roles', () => {
     expect(Object.fromEntries(SPECS_ROLES.map(r => [r, visibleSettingsTabs(rights(r))]))).toEqual(SETTINGS_TABS_BY_ROLE)
   })
 
+  test('the address of a tab that is not theirs: whose role opens it, for a member of the project only', () => {
+    const closedTo = (role: SpecsRole, more: object = {}): Record<string, string> => Object.fromEntries(SETTINGS_TABS.flatMap((tab): [string, string][] => {
+      const by = visibleSettingsTabs({ ...rights(role), ...more }).includes(tab) ? null : settingsOpenedBy({ ...rights(role), ...more }, tab)
+      return by ? [[tab, by]] : []
+    }))
+    const MANAGED = { general: 'managers', parts: 'managers', guests: 'managers', 'pull-requests': 'managers', 'design-categories': 'managers', 'test-accounts': 'managers', programmes: 'managers' }
+    expect(closedTo('owner')).toEqual({})
+    expect(closedTo('admin')).toEqual({})
+    expect(closedTo('editor')).toEqual(MANAGED)
+    expect(closedTo('viewer')).toEqual({ ...MANAGED, 'feedback-form': 'editors' })
+    // a programme has no parts and is in no other programme
+    const { parts: _parts, programmes: _programmes, ...ofProgramme } = MANAGED
+    expect(closedTo('editor', { kind: 'programme' })).toEqual(ofProgramme)
+    // who works on a part of the project, and a guest of the organisation, are not told what else there is
+    expect(closedTo('viewer', { guest: true })).toEqual({})
+    expect(closedTo('editor', { areas: [] })).toEqual({})
+  })
+
   test('member rows: role controls with members.manage; only an owner touches the owner role', () => {
     expect(memberControls(rights('owner'), { role: 'owner' })).toEqual({ roleOptions: [...SPECS_ROLES], canRemove: true })
     expect(memberControls(rights('owner'), { role: 'viewer' }).roleOptions).toContain('owner')
@@ -54,6 +73,22 @@ describe('project roles', () => {
     for (const role of ['editor', 'commenter', 'viewer'] as const) {
       for (const target of SPECS_ROLES) expect(memberControls(rights(role), { role: target })).toEqual({ roleOptions: [], canRemove: false })
     }
+  })
+
+  test('the only owner, as the server counts them: a deleted account does not count, nor somebody who only views things in the organisation', () => {
+    const [olivia, adam, vic] = [{ userId: 'olivia', role: 'owner' }, { userId: 'adam', role: 'admin' }, { userId: 'vic', role: 'owner' }] as const
+    const roles = new Map<string, OrgRole>([['olivia', 'owner'], ['adam', 'admin'], ['vic', 'viewer']])
+    const only = (member: Parameters<typeof isOnlyOwner>[0], members: Parameters<typeof isOnlyOwner>[1]) => isOnlyOwner(member, members, (id) => roles.get(id))
+    expect(only(olivia, [olivia, adam])).toBe(true)
+    expect(only(adam, [olivia, adam])).toBe(false)
+    expect(only(olivia, [olivia, { ...adam, role: 'owner' }])).toBe(false)
+    expect(only(olivia, [olivia, { ...adam, role: 'owner', accountDeleted: true }])).toBe(true)
+    expect(only(olivia, [olivia, vic])).toBe(true)
+    // one who only views is not the last beside one who may do more, and is beside nobody else
+    expect(only(vic, [olivia, vic])).toBe(false)
+    expect(only(vic, [vic, adam])).toBe(true)
+    // whose role in the organisation is not known counts: the server says no when it is so
+    expect(isOnlyOwner(olivia, [olivia, vic], () => undefined)).toBe(false)
   })
 
   test('Add member offers the roles the person may give', () => {
@@ -89,46 +124,66 @@ describe('what the pages show', () => {
     expect(textOf(html)).toContain('1 spec')
     expect(html).toContain('href="/o/acme-dev/specs/NC"')
     expect(html).toContain('data-projects-list="" data-ready=""')
+    // two projects are seen at a glance
+    expect(html).not.toContain('data-projects-find')
+    expect(html).not.toContain('data-projects-all')
+  })
+
+  test('Specs home with many projects: a search, the first ten, and one press for all; the pages of the organisation are not under a list without an end', () => {
+    const many = Array.from({ length: 60 }, (_, i) => listItem({ id: `p${i}`, key: `P${i}X`, name: i === 57 ? 'Warehouse Élan' : `Shop ${i}`, description: i === 31 ? 'Everything about pagers' : null, lastActivityAt: new Date(Date.parse('2026-12-01T00:00:00Z') - i * 60_000).toISOString() }))
+    const home = (count: number) => render(<SpecsHomeView orgSlug="acme-dev" orgName="Acme Dev" mayCreate snapshot={ready(many.slice(0, count))} now={now} onRetry={() => {}} />)
+    const rows = (html: string) => (html.match(/data-project-row=/g) ?? []).length
+    const html = home(60)
+    expect(rows(html)).toBe(PROJECTS_SHOWN)
+    expect(html).toContain('data-projects-find')
+    expect(textOf(html)).toContain('Show all 60 projects')
+    // one or two more are no reason for a button
+    expect([rows(home(12)), home(12).includes('data-projects-all'), rows(home(13)), home(13).includes('data-projects-all')]).toEqual([12, false, PROJECTS_SHOWN, true])
+    const keys = (q: string, show: '' | 'all' = '') => projectsOnHome(many, { q, show }).map((p) => p.key)
+    expect(keys('', 'all')).toHaveLength(60)
+    expect([keys('elan ware'), keys('PAGER'), keys('p44x'), keys('quokka')]).toEqual([['P57X'], ['P31X'], ['P44X'], []])
   })
 
   test('the project home: New spec only with spec.create', () => {
     for (const role of SPECS_ROLES) {
-      const html = render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={ready([spec()])} now={now} mayCreate={projectAllows(rights(role), 'spec.create')} onNewSpec={() => {}} onRetry={() => {}} />)
-      expect({ role, button: html.includes('data-new-spec') }).toEqual({ role, button: ['owner', 'admin', 'editor'].includes(role) })
+      const inBar = (hasSpecs: boolean) => newChangeInBar(i18n.t, { mayCreate: projectAllows(rights(role), 'spec.create'), hasSpecs, href: '/o/acme-dev/specs/NEX/new' })
+      expect({ role, button: Boolean(inBar(true)) }).toEqual({ role, button: ['owner', 'admin', 'editor'].includes(role) })
+      // without a spec the ways to the first one stand in the empty place
+      expect(inBar(false)).toBeFalsy()
     }
   })
 
   test('the spec list: title, type, flow, the phase in words, and data-ready once complete', () => {
-    const html = render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={ready([spec()])} now={now} mayCreate onNewSpec={() => {}} onRetry={() => {}} />)
+    const html = render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={ready([spec()])} now={now} onRetry={() => {}} />)
     const text = textOf(html)
     expect(text).toContain('Dark mode toggle')
     expect(text).toContain('Feature')
     expect(text).toContain('Requirements-First')
-    expect(text).toContain('Waiting for requirements.md approval')
+    expect(text).toContain('Waiting for Requirements approval')
     expect(html).toContain('href="/o/acme-dev/specs/NEX/s/dark-mode-toggle"')
     expect(html).toContain('data-spec-list="" data-ready=""')
-    const partial = render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={ready([spec()], { complete: false })} now={now} mayCreate onNewSpec={() => {}} onRetry={() => {}} />)
+    const partial = render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={ready([spec()], { complete: false })} now={now} onRetry={() => {}} />)
     expect(partial).not.toContain('data-ready')
   })
 
   test('the empty spec list says whether the person can create one', () => {
-    const creator = textOf(render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={ready([])} now={now} mayCreate onNewSpec={() => {}} onRetry={() => {}} />))
-    expect(creator).toContain(en('specs.project.specs.emptyTitle'))
-    expect(creator).toContain(en('specs.project.specs.emptyCreate'))
-    const reader = textOf(render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={ready([])} now={now} mayCreate={false} onNewSpec={() => {}} onRetry={() => {}} />))
-    expect(reader).toContain(en('specs.project.specs.emptyReadOnly'))
+    const list = (snapshot: ReturnType<typeof ready<Spec>>, mayMake = true) =>
+      render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={snapshot} now={now} onRetry={() => {}} whenEmpty={<PlaceEmpty place="specs" mayMake={mayMake} ways={[mayMake && { label: 'Write it', onPress: () => {} }]} />} />)
+    expect(textOf(list(ready([])))).toContain(en('specs.help.empty.requirements.heading'))
+    expect(textOf(list(ready([])))).toContain('Write it')
+    expect(textOf(list(ready([])))).not.toContain(en('specs.help.empty.who'))
+    expect(textOf(list(ready([]), false))).toContain(en('specs.help.empty.who'))
+    expect(textOf(list(ready([]), false))).not.toContain('Write it')
+    expect(list(ready([]))).not.toContain('data-spec-list=""')
+    // nothing says that there is no spec while they are read, or beside one
+    for (const other of [ready<Spec>([], { status: 'loading' }), ready([spec()])]) expect(textOf(list(other))).not.toContain(en('specs.help.empty.requirements.heading'))
   })
 
   test('an error shows the API sentence with Retry', () => {
     const failed = { status: 'error' as const, items: [], complete: false, error: { status: 503, code: 'unavailable' }, truncated: false }
-    const html = render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={failed} now={now} mayCreate onNewSpec={() => {}} onRetry={() => {}} />)
+    const html = render(<SpecList orgSlug="acme-dev" projectKey="NEX" snapshot={failed} now={now} onRetry={() => {}} />)
     expect(textOf(html)).toContain(en('specs.project.errors.unavailable'))
     expect(textOf(html)).toContain('Retry')
-  })
-
-  test("the project's Settings tab opens the first tab the person may see", () => {
-    expect(render(<ProjectFrame orgSlug="acme-dev" project={project({ myRole: 'owner' })} current="specs"><p /></ProjectFrame>)).toContain('href="/o/acme-dev/specs/NEX/settings/general"')
-    expect(render(<ProjectFrame orgSlug="acme-dev" project={project({ myRole: 'commenter' })} current="specs"><p /></ProjectFrame>)).toContain('href="/o/acme-dev/specs/NEX/settings/members"')
   })
 
   test('About roles lists each role in plain words, and the organisation rule', () => {

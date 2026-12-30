@@ -15,7 +15,7 @@ const head = (over: Partial<ParityPlan> = {}, enabled = true) => render(createEl
 const table = (items: ParityItem[], over: Partial<Parameters<typeof ItemsTable>[0]> = {}) =>
   render(createElement(ItemsTable, { level: items[0]!.level, list: { items, status: 'ready', error: null, hasMore: false, loadingMore: false }, plan: plan(), caption: 'Plan', ticked: [], busy: false, hrefOf: (i: ParityItem) => `?item=${i.id}`, onTick: nothing, onAct: nothing, onRefuseDrop: nothing, ...over }))
 const open = (over: Partial<ParityItemDetail> = {}, props: Partial<Parameters<typeof ItemDetailView>[0]> = {}) =>
-  render(createElement(ItemDetailView, { orgSlug: 'acme', projectKey: 'NEW', plan: plan(), item: detail(over), documents: new Map([[uid(10), 'vouchers'], [uid(20), 'gift-codes']]), busy: false, testsOn: true, backHref: '?', previous: null, next: null, parent: null, onAct: nothing, onRefuseDrop: nothing, onPair: nothing, onProof: nothing, ...props }))
+  render(createElement(ItemDetailView, { orgSlug: 'acme', projectKey: 'NEW', plan: plan(), item: detail(over), documents: new Map([[uid(10), 'vouchers'], [uid(20), 'gift-codes']]), busy: false, testsOn: true, backHref: '?', membersHref: '/members', previous: null, next: null, parent: null, onAct: nothing, onRefuseDrop: nothing, onPair: nothing, onProof: nothing, ...props }))
 const acts = (html: string) => [...html.matchAll(/data-parity-act="(\w+)"/g)].map((m) => m[1])
 const EVIL = '<img src=x onerror=alert(1)>'
 
@@ -183,6 +183,12 @@ describe('one feature or rule', () => {
     expect(asked(OLIVIA)).toContain('Waits for Olivia Owner, or an owner or admin of the project.')
     expect(asked(null)).toContain('Waits for an owner or admin of the project.')
     expect(asked(null)).toContain('Proposed: Dropped')
+    // nobody there can answer: it says that, and where somebody is added, in place of a person who will not come
+    const stuck = open({ waiting: true, nobodyAgrees: true, decision: decided({ state: 'dropped', reason: 'Nobody used it', second: OLIVIA }) })
+    expect(textOf(stuck)).toContain('Waits for a second person, and nobody else can read both projects yet. Add somebody to the project')
+    expect(textOf(stuck)).not.toContain('Waits for Olivia Owner')
+    expect(stuck).toContain('href="/members"')
+    expect(open({ waiting: true, nobodyAgrees: true, decision: decided({ state: 'dropped' }) }, { membersHref: null })).not.toContain('Add somebody')
     const agreed = textOf(open({ state: 'dropped', decision: decided({ state: 'dropped', reason: 'Nobody used it', by: EDDIE, agreedBy: null, agreedAt: AT }) }))
     expect(agreed).toContain('Unnamed member agreed')
   })

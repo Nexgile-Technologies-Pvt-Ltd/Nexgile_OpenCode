@@ -2,7 +2,7 @@
  * The fields of a value as the package has them: in its order, with the names that it gives them, and with what their texts mean. The database keeps an object without
  * the order of its fields, and a person reads `Invoice, Amount, Reason` more easily than what is left.
  */
-import type { Json } from '@nexgile/agent-runtime/contracts'
+import type { ApprovalRequest, Json } from '@nexgile/agent-runtime/contracts'
 import type { AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import { asRead } from '@nexgile/agent-spec/signs'
 import { z } from 'zod'
@@ -32,6 +32,8 @@ export const Fields = z.object({
   titles: z.record(z.string(), z.string()),
   /** Those whose text is not to be read as it stands. */
   forms: z.record(z.string(), Form),
+  /** Those that the Runtime has written in because they are the person for whom the run works, with the name of that person. */
+  people: z.record(z.string(), z.string()).optional(),
 })
 export type Fields = z.input<typeof Fields>
 
@@ -56,6 +58,10 @@ export function fieldsOf(schema: DataSchema | undefined): Fields {
   if (schema) walk(schema, [])
   return { titles: Object.fromEntries(titles), forms: Object.fromEntries(forms) }
 }
+
+/** The same for what somebody is asked to approve: it says which of them are the person for whom the run works. */
+export const fieldsOfRequest = (schema: DataSchema | undefined, { person }: Pick<ApprovalRequest, 'person'>): Fields =>
+  ({ ...fieldsOf(schema), ...(person && { people: Object.fromEntries(person.fields.map((name) => [name, person.name])) }) })
 
 /** What a system was asked and what it answered, as the package of the run describes both. */
 export function readable(pack: AgentPackage | null, { source: { kind, id }, question, data }: { source: { kind: string; id: string }; question?: unknown; data?: unknown }): { question: Json; data: Json; questionFields: Fields; fields: Fields } {

@@ -38,7 +38,7 @@ export function asksForMeaning(query: string, match: 'all' | 'any'): boolean {
   const rest = usualForms(query).replace(TOKEN, (token) => (codes.includes(token.toLowerCase()) ? ' ' : token))
   if (!/\p{L}{2}|[\p{Script=Han}\p{Script=Thai}]/u.test(rest)) return false
   if (match === 'any') return true
-  if (/"[^"]*[\p{L}\p{N}][^"]*"/u.test(usualForms(query))) return false
+  if (/"[^"\p{L}\p{N}]*[\p{L}\p{N}][^"]*"/u.test(usualForms(query))) return false
   return readQuestion(query).groups.every((g) => g.not.length === 0 && g.not_runs.length === 0)
 }
 

@@ -10,6 +10,7 @@ import { API_ROUTES, type RouteId } from '../src/api/routes.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { heardOn, listen, type Heard } from './support/heard.ts'
 import { BUTTONS, isOf, type Opened, type PressedButton } from './support/buttons.ts'
+import { settled } from './support/settled.ts'
 
 const SOURCES = resolve(import.meta.dirname, '../src')
 const TEXTS = JSON.parse(readFileSync(join(SOURCES, 'i18n/locales/en.json'), 'utf8')) as Record<string, string>
@@ -76,6 +77,14 @@ async function expectHeard(page: Page, hears: RegExp): Promise<void> {
   expect(heard.slice(heard.findIndex(({ text }) => hears.test(text)) + 1).filter(({ by }) => by === 'focus')).toEqual([])
 }
 
+/** What went wrong is read out at once, and a focus that goes somewhere else after it would cut it off. */
+async function expectWrongHeard(page: Page, says: readonly string[]): Promise<void> {
+  const heard = await heardOn(page)
+  const at = heard.findLastIndex(({ by, text }) => by === 'alert' && says.some((key) => text.includes(TEXTS[key]!)))
+  expect(at, JSON.stringify(heard)).toBeGreaterThan(-1)
+  expect(heard.slice(at + 1).filter(({ by }) => by === 'focus')).toEqual([])
+}
+
 /** It was done, once, and the page shows it and nothing that says otherwise. */
 async function expectDone({ page, shows, count, before, endsSession, hears }: Wrong & { before: number }): Promise<void> {
   await shows()
@@ -94,6 +103,8 @@ async function expectSecondPress(wrong: Wrong & { before: number }, says: readon
   expect(await count()).toBe(before)
   if (written) await expect(written()).toHaveValue(words!)
   await expect.poll(() => hasKeyboard(page)).toBe(true)
+  // behind the question to sign in, a screen reader reads it when that is gone, after the focus (`e2e/by-ear/stories.e2e.ts`)
+  if (says === NOT_DONE) await expectWrongHeard(page, says)
   await press()
   await expectDone(wrong)
   expect(sent()).toBe(2)
@@ -146,6 +157,74 @@ for (const [name, button] of Object.entries(BUTTONS)) {
   })
 }
 
+test('a reason that never arrived, and that the person deletes again, is not taken as said', async ({ bench, context }) => {
+  const { page, repair, written, words, press, count, shows, hears } = await pressed(BUTTONS['why an answer in a conversation was not good']!, 'gone', bench, context)
+  await expect.poll(() => saysOneOf(page, NOT_KNOWN)).not.toEqual([])
+  repair()
+  await expect.poll(() => saysOneOf(page, NOT_DONE)).toHaveLength(1)
+  await written!().fill('')
+  // the person comes back from another window after half a minute, and the record says the same as the empty field
+  const looks = page.waitForResponse((one) => isOf('quality.run', one.request().method(), one.url()))
+  await page.clock.setSystemTime(Date.now() + 31_000)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await looks
+  await settled(page)
+  await expect(written!()).toBeVisible()
+  expect((await heardOn(page)).filter(({ text }) => hears!.test(text))).toEqual([])
+  await written!().fill(words!)
+  await press()
+  await shows()
+  expect(await count()).toBe(1)
+})
+
+// Its code, the list and the entry come one after the other, or the card asks the Runtime what holds now, and with each the keyboard goes to another place
+for (const name of ['a database that is kept', 'yes on a card in a conversation', 'the answer to a question in a conversation'] as const) {
+  test(`over a slow line, what became of it is read out when all has come: ${name}`, async ({ bench, context }) => {
+    await listen(context)
+    const button = BUTTONS[name]!
+    const opened = await button.open(bench, context)
+    let isSent = false
+    await opened.page.route(/\/api\/|\/assets\/[^/]*\.js$/, async (route) => {
+      isSent ||= isOf(button.route, route.request().method(), route.request().url())
+      if (isSent) await new Promise((done) => setTimeout(done, 450))
+      return route.fallback()
+    })
+    const before = await opened.count()
+    await opened.button().press('Enter')
+    await opened.shows()
+    expect(await opened.count()).toBe(before + 1)
+    await expectHeard(opened.page, button.hears!)
+  })
+}
+
+test('the keyboard is on the button again when the question to sign in goes and the button comes back in the same moment', async ({ bench, context }) => {
+  const button = BUTTONS['a release that is retired']!
+  // the page hears that the session is over, and the rest of the answer comes when the question is gone, before the browser has drawn that
+  await context.addInitScript(() => {
+    const [ask, gone] = [globalThis.fetch, new Promise((done) => document.addEventListener('close', ({ target }) => (target as Element).getAttribute('aria-labelledby') === 'signed-out' && done(null), true))]
+    globalThis.fetch = (async (...asked: Parameters<typeof fetch>) => {
+      const answer = await ask(...asked)
+      if (answer.status !== 401 || (asked[1]?.method ?? 'GET') === 'GET') return answer
+      const words = await answer.text()
+      return Object.assign(new Response(null, answer), { json: () => gone.then(() => JSON.parse(words)), text: () => gone.then(() => words) })
+    }) as typeof fetch
+  })
+  const { page, button: its } = await button.open(bench, context)
+  let isOver = false
+  await page.route(/\/api\//, (route) => {
+    isOver ||= isOf(button.route, route.request().method(), route.request().url())
+    return isOver ? route.fulfill(SIGNED_OUT) : route.fallback()
+  })
+  await its().press('Enter')
+  const question = page.getByRole('dialog', { name: 'You are signed out' })
+  await expect(question).toBeVisible()
+  await expect(its()).toBeDisabled()
+  await page.unroute(/\/api\//)
+  await expect(question).toBeHidden({ timeout: 40_000 })
+  await expect(its()).toBeEnabled()
+  await expect(its()).toBeFocused()
+})
+
 test('on a phone, the button of a dialog stays under the finger while it is sent: a second tap must not hit "Go back"', async ({ bench, context }) => {
   const wrong = await pressed(BUTTONS['a release that is retired']!, 'slow', bench, context, { width: 360, height: 740 })
   const place = wrong.place!
@@ -161,8 +240,8 @@ test('on a phone, the button of a dialog stays under the finger while it is sent
 })
 
 test('each request of the Console that changes something has its button here', () => {
-  // a search whose text is too long for an address, what a link is good for and an entry of a long list, which stand in no address, what a server offers, what became of an action, and whether a program of an agent comes out the same. mcp.e2e.ts, other-agents.e2e.ts, kept-values.e2e.ts, repeat.e2e.ts and calculate.e2e.ts break those answers
-  const CHANGES_NOTHING: readonly string[] = ['event_addresses.look', 'knowledge_bases.search', 'actions.look', 'pages.find', 'outside_page.look', 'kept.look', 'mcp_servers.look', 'mcp_servers.look_again', 'mcp_servers.for_package', 'other_agents.look', 'other_agents.look_again', 'other_agents.for_package', 'runs.program_again', 'schedules.look']
+  // a search whose text is too long for an address, what a link is good for and an entry of a long list, which stand in no address, what a server offers, what became of an action, whether a program of an agent comes out the same, and a question to the facts of documents. mcp.e2e.ts, other-agents.e2e.ts, kept-values.e2e.ts, repeat.e2e.ts, calculate.e2e.ts and knowledge-facts-corners.e2e.ts break those answers
+  const CHANGES_NOTHING: readonly string[] = ['event_addresses.look', 'knowledge_bases.search', 'actions.look', 'pages.find', 'outside_page.look', 'kept.look', 'knowledge_facts.ask', 'mcp_servers.look', 'mcp_servers.look_again', 'mcp_servers.for_package', 'other_agents.look', 'other_agents.look_again', 'other_agents.for_package', 'runs.program_again', 'schedules.look']
   // a file goes on by itself after each of these faults, without a press. start-with-file.e2e.ts and knowledge-base-files.e2e.ts break it at each place.
   // Where somebody is in a short tour is kept without a word, and nothing is lost when it is not: tours.e2e.ts
   const BY_ITSELF: readonly string[] = ['files.begin', 'files.go_on', 'files.drop', 'knowledge_bases.begin_file', 'knowledge_bases.go_on_with_file', 'knowledge_bases.drop_file', 'my_tours.keep']

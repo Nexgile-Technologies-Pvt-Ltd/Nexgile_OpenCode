@@ -53,6 +53,8 @@ export function keepNoticesInView(body: HTMLElement): () => void {
     // Two frames: a form gives the field that is wrong the focus in the first one
     frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
+        // Frames are slow on a busy computer: whoever types by now, or went on to another field, is left alone
+        if (!pressed || (field && !sent)) return
         const focused = document.activeElement
         if (body.contains(focused) && focused?.matches(WRONG)) return
         if (field?.isConnected && field.matches(WRONG)) {

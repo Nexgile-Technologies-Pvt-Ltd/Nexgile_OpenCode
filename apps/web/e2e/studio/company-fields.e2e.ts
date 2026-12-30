@@ -232,7 +232,8 @@ test.describe('with a Runtime', () => {
       await expect(page.locator('[data-own-work]').getByText(en('studio.map.questions.work.waiting', { runtime: 'Berlin' }))).toBeVisible()
       await expect(look(page, 'fields')).toBeDisabled()
       await page.locator('[data-own-stop]').click()
-      await expect(page.locator('[data-own-work]').getByText(en('studio.map.questions.work.stopped'))).toBeVisible()
+      // the focus has it: on its way to the heading it would cut the sentence off
+      await expect(page.locator('[data-own-work]').getByText(en('studio.map.questions.work.stopped'))).toBeFocused()
       // What came before is still there
       await expect(page.locator('[data-own-list="input"]')).toBeVisible()
       await expect(look(page, 'fields')).toBeEnabled()

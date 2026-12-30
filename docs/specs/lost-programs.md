@@ -73,8 +73,9 @@ limit, and notes what it could not reach and what the screens do not answer. It 
 are made and changed on that system**. A picture is kept with every screen and every value it records: of the page that showed it,
 also when the browser had gone on before the agent wrote it down.
 
-- One session at a time in a project. It lasts up to 14 minutes and up to the cost shown while it works; start it again and it goes
-  on with what is still open. The same person starts at most 20 in an hour.
+- One session at a time in a project. It lasts up to 14 minutes and costs up to the amount that stands beside its button before the start (5 USD, or what
+  is left of [what the organisation's agents may cost in a day](../cloud/organisation-ai.md#what-agents-may-spend), in which it counts);
+  start it again and it goes on with what is still open. The same person starts at most 20 in an hour.
 - It has four tools and nothing else ([mcp.md](mcp.md#read_program)): no files, no code, no other project.
 - **It stops at the real system.** When the browser is about to show a page or a frame at an address that is marked, the page is not
   shown and the session ends. When a button leads there, set it aside: the next session leaves it alone. Two things this does not cover: a test system that forwards a request to the real one by itself

@@ -20,6 +20,7 @@ import { InJira } from '../items/ticket'
 import { specPath, workItemPath } from '../paths'
 import { pullRequestNumber } from '../prs/model'
 import type { CellEdit, TableColumnId } from './model/columns'
+import { RewordedMark } from './RewordedMark'
 
 export type ItemChange = Omit<UpdateWorkItemBody, 'version'>
 
@@ -51,7 +52,6 @@ export interface CellActions {
   /** Blocked asks why first; `statusId` is the Blocked status of the project's own that was picked (WI-4). */
   onBlock(item: WorkItemListItem, statusId?: string): void
   /** UIK-2: the key and the title open the item beside the list (Ctrl or Cmd: its page in a new tab). */
-  opensSheet?: boolean
 }
 
 export const CellActionsContext = createContext<CellActions>({ orgSlug: '', lookups: NO_LOOKUPS, editable: new Set(), saving: new Set(), onEdit: () => {}, onBlock: () => {} })
@@ -122,9 +122,9 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
 }
 
 function ItemLink({ item, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { item: WorkItemListItem; children: ReactNode }) {
-  const { orgSlug, opensSheet } = useContext(CellActionsContext)
+  const { orgSlug } = useContext(CellActionsContext)
   const page = { ...rest, href: workItemPath(orgSlug, projectKeyOf(item.key), item.key), tabIndex: -1 }
-  return opensSheet ? <SheetLink {...page} sheet={{ kind: 'item', id: item.key }} /> : <ShellLink {...page} />
+  return <SheetLink {...page} sheet={{ kind: 'item', id: item.key }} />
 }
 
 function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem }) {
@@ -143,9 +143,12 @@ function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem
     case 'title':
       // the title is what people press to open an item; cut short by its column, it is whole in the tooltip
       return (
-        <ItemLink item={item} className="block truncate text-left font-medium underline-offset-2 hover:underline" title={item.title ?? undefined} dir="auto" data-work-item-title="">
-          {shortName(item.title ?? '', 200)}
-        </ItemLink>
+        <span className="flex min-w-0 items-center gap-2">
+          <ItemLink item={item} className="block min-w-0 truncate text-left font-medium underline-offset-2 hover:underline" title={item.title ?? undefined} dir="auto" data-work-item-title="">
+            {shortName(item.title ?? '', 200)}
+          </ItemLink>
+          {item.rewordedCriteria?.length && item.status !== 'canceled' ? <RewordedMark criteria={item.rewordedCriteria} className="shrink-0 rounded-sm bg-info-tint px-1.5 text-label-sm text-info" /> : null}
+        </span>
       )
     case 'status': {
       const status = item.status

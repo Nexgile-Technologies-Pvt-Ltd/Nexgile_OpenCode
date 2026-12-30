@@ -10,17 +10,18 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path'
 import { API } from './people.ts'
 import { AREAS, Failed, type Result, type Scenario } from './scenario.ts'
-import { cleanUp, ROOT } from './studio.ts'
+import { cleanUp, deleteProjects, ROOT } from './studio.ts'
 
 const FOLDER = join(ROOT, 'docs/test-scenarios/studio')
 const AT_ONCE = Number(process.env.NEXGILE_SCENARIOS_AT_ONCE ?? 4)
 const MINUTES = 4.7
 
-export async function scenarios(): Promise<Scenario[]> {
-  const all: Scenario[] = []
-  for (const name of readdirSync(join(import.meta.dir, 'scenarios')).filter(name => name.endsWith('.ts')).sort()) all.push(...((await import(`./scenarios/${name}`)) as { default: Scenario[] }).default)
+/** The scenarios of each file. Those of one file may share a project, those of two files do not. */
+export async function files(): Promise<Scenario[][]> {
+  const all: Scenario[][] = []
+  for (const name of readdirSync(join(import.meta.dir, 'scenarios')).filter(name => name.endsWith('.ts')).sort()) all.push(((await import(`./scenarios/${name}`)) as { default: Scenario[] }).default)
   const ids = new Set<string>()
-  for (const { id } of all) {
+  for (const { id } of all.flat()) {
     if (ids.has(id)) throw new Error(`two scenarios are called ${id}`)
     ids.add(id)
   }
@@ -48,28 +49,34 @@ async function play(scenario: Scenario): Promise<Result> {
 
 if (import.meta.main) {
   const wanted = process.argv.slice(2)
-  const all = await scenarios()
-  const chosen = wanted.length === 0 ? all : all.filter(({ id }) => wanted.some(start => id.startsWith(start)))
+  const byFile = await files()
+  const all = byFile.flat()
   // the service starts again by itself when somebody saves one of its files
   for (let i = 0; (await fetch(`${API}/readyz`).catch(() => null))?.status !== 200; i++) {
     if (i === 60) throw new Error(`${API} does not answer: start the stack first (docs/test-scenarios/studio/README.md)`)
     await Bun.sleep(1_000)
   }
   const results = new Map<string, Result>()
-  const waiting = [...chosen]
-  await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+  const player = async (waiting: Scenario[]) => {
     for (let next = waiting.shift(); next; next = waiting.shift()) {
       const result = await play(next)
       results.set(next.id, result)
       console.log(`${result.status === 'pass' ? 'ok  ' : result.status === 'fail' ? 'FAIL' : 'skip'} ${next.id} ${next.title} (${result.ms} ms)${result.status === 'pass' ? '' : `\n       ${result.actual}`}`)
     }
-  }))
+  }
+  for (const file of byFile) {
+    const waiting = file.filter(({ id }) => wanted.length === 0 || wanted.some(start => id.startsWith(start)))
+    if (waiting.length === 0) continue
+    await Promise.all(Array.from({ length: AT_ONCE }, () => player(waiting)))
+    await deleteProjects()
+  }
   await cleanUp()
   mkdirSync(FOLDER, { recursive: true })
   const file = join(FOLDER, 'results.json')
   const before = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { results: Result[] }).results : []
   const known = new Map(before.map(result => [result.id, result]))
-  for (const [id, result] of results) known.set(id, result)
+  // what could not run on this machine says nothing about what was seen on another one: that stays, with its date
+  for (const [id, result] of results) if (result.status !== 'not run' || !known.has(id)) known.set(id, result)
   const rows = all.map(({ run: _run, needs: _needs, ...words }) => words)
   writeFileSync(file, `${JSON.stringify({ areas: AREAS, scenarios: rows, results: all.flatMap(({ id }) => known.get(id) ?? []) }, null, 1)}\n`)
   const count = (status: Result['status']) => [...results.values()].filter(result => result.status === status).length

@@ -72,6 +72,15 @@ export function loadCut(error: unknown): boolean {
   return error instanceof Error && (error.message.includes(NETWORK_CHANGED) || error.message.includes(CONNECTION_GONE) || error.message.includes('interrupted by another navigation to "chrome-error://'))
 }
 
+/**
+ * Whether a load was interrupted by one of the same address. After a load that was cut short Chromium loads the page
+ * again by itself, as soon as the network is still, and that load may come into ours: it says nothing about the app.
+ */
+function interruptedByItself(error: unknown): boolean {
+  const [, ours, other] = (error instanceof Error && /Navigation to "([^"]+)" is interrupted by another navigation to "([^"]+)"/.exec(error.message)) || []
+  return ours !== undefined && ours === other
+}
+
 export interface GotoReadyOptions {
   /** Further loads after the first, when a load was cut short (default 2). */
   reloads?: number
@@ -91,6 +100,8 @@ export async function gotoReady(page: Page, url: string, ready: () => Promise<un
   const log = options.log ?? ((line: string) => console.log(line))
   const cut: string[] = []
   let moduleCut = false
+  /** Loads that Chromium's own one took the place of: they do not count, and are few. */
+  let itself = 0
   const onFailed = (request: Request) => {
     if (!wasCut(request)) return
     cut.push(request.url())
@@ -109,6 +120,11 @@ export async function gotoReady(page: Page, url: string, ready: () => Promise<un
         // Without one of its modules the page may show the shell's "This page could not be loaded", which has a heading too
         if (!moduleCut || load >= reloads) return
       } catch (error) {
+        if (load > 0 && itself < 2 && interruptedByItself(error)) {
+          itself++
+          load--
+          continue
+        }
         documentCut = loadCut(error)
         if ((!documentCut && cut.length === 0) || load >= reloads) throw error
       }

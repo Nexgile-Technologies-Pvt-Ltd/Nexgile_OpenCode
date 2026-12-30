@@ -14,7 +14,8 @@
  * leaves the rules of the text that no person has confirmed. **Send for checking** (RUL-3) asks the people who know, and
  * **Why?** beside a rule that rests on lines of code (DBR-3.2) why these are as they are (RuleWhy.tsx).
  * RUL-4: a rule that looks wrong becomes an open point, and says what was decided about it (RuleDecision.tsx).
- * QAL-2: a rule whose code is said to be wrong names the work item that changes it (RuleCodeWrong.tsx).
+ * QAL-2: a rule whose code is said to be wrong names the work item that changes it (RuleCodeWrong.tsx), and one that a check found to differ
+ * from its code, which nobody has decided yet, says what the code does, with the way to the question (CodeTodayNote.tsx).
  * RUL-6: **Second look** has an agent read the code once more and compares (second-look/).
  * RUL-8: the test cases of each rule, and what the runs on the old system showed (RuleTests.tsx).
  * OLD-3: what an agent said that read the rule beside its code (RuleCode.tsx).
@@ -24,26 +25,23 @@ import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { FeatureRuleChange, FeatureRuleList, FeatureRuleView, RuleSpec } from '@nexgile/platform-client'
+import type { CodeToday, FeatureRuleChange, FeatureRuleList, FeatureRuleView, RuleSpec } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { nameProps } from '../../shell/display'
-import { codeOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { SecondaryButton } from '../../pages/page-parts'
+import { CodeTodayNote } from '../components/CodeTodayNote'
 import { ShellLink } from '../components/parts'
 import { uncoverText } from '../editor/document-frame'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { projectKeyOfPage } from '../features/ChangesPanel'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { RuleHandbook, type RuleHandbookSource } from '../old-specs/RuleHandbook'
 import { specPath } from '../paths'
 import { SendRules } from '../rule-checks/SendRules'
 import { SecondLookLink } from '../second-look/SecondLookLink'
-import { specsProblem } from '../specs-errors'
-import { countsWords, markedCounts, notConfirmed, wordsOfTheCode } from './certainty'
+import { isOtherRule, countsWords, markedCounts, notConfirmed, wordsOfTheCode } from './certainty'
 import { changeStateKey, FILTER_KEYS, filterCounts, filterRules, ruleLabel, RULE_FILTERS, type RuleFilter } from './model'
 import { NumberRules } from './NumberRules'
 import { ConfirmProblem, ConfirmRuleButton, mayConfirmRules, RuleCertaintyState, useConfirmRule, type ConfirmState } from './RuleCertainty'
@@ -51,6 +49,7 @@ import { hasDecisionAction, RuleDecisionAction, RuleDecisionState, useRuleDecisi
 import { codeCounts, RuleCodeState } from './RuleCode'
 import { RuleCodeWrong } from './RuleCodeWrong'
 import { codeWrongOf } from './decision-mark'
+import { RulesError } from './RulesError'
 import { RuleTestsState, testedCounts } from './RuleTests'
 import { hasWhy, useRuleWhy, useWhyPanelId, WhyAnswer, WhyButton, type WhyProps } from './RuleWhy'
 import { rulesChanged } from './rule-list'
@@ -58,21 +57,6 @@ import { useSelectedRule } from './selected-rule'
 import { useQuietRead, type ReadState } from './useQuietRead'
 
 export const RULE_FIELD_CLASS = 'w-full min-w-0 rounded-md border border-border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-70'
-
-/** The sentence of a failed read or change; the kill switch has its own. */
-export function rulesProblemKey(error: unknown): string {
-  return codeOf(error) === 'feature_disabled' ? 'specs.rules.turnedOff' : specsProblem(error).key
-}
-
-export function RulesError({ error, onRetry }: { error: unknown; onRetry(): void }) {
-  const { t } = useTranslation()
-  return (
-    <div className="flex flex-col items-start gap-2 text-label-sm" role="alert" data-rules-error="">
-      <p>{t(rulesProblemKey(error))}</p>
-      {codeOf(error) !== 'feature_disabled' && <SecondaryButton onClick={onRetry}>{t('specs.rules.retry')}</SecondaryButton>}
-    </div>
-  )
-}
 
 type HrefOf = (spec: Pick<RuleSpec, 'slug'>) => string | null
 
@@ -114,6 +98,9 @@ export interface ConfirmProps {
   onPress(rule: FeatureRuleView): void
 }
 
+/** What nothing else in the tab says: the other reasons have lines of their own (what was decided, the check beside the code, the changed lines). */
+const isAsked = (c: CodeToday): boolean => c.why === 'undecided'
+
 function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, place, why, handbook, hrefOf, date, onShow }: { rule: FeatureRuleView; filter: RuleFilter; selected: boolean; marked: boolean; tested: boolean; confirm: ConfirmProps | null; decisions: RuleDecisions | null; place: DecisionPlace | null; why: WhyProps | null; handbook: RuleHandbookSource | null; hrefOf: HrefOf; date(iso: string): string; onShow(ruleId: string): void }) {
   const { t } = useTranslation()
   // "What is live today" is the text as it holds: what is planned is left out
@@ -150,11 +137,12 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
           ))}
         </>
       )}
-      {rule.certainty && ofTheCode === null && <RuleCertaintyState certainty={rule.certainty} marked={marked} date={date} />}
+      {rule.certainty && ofTheCode === null && <RuleCertaintyState certainty={rule.certainty} marked={marked} isOther={isOtherRule(rule)} date={date} />}
       {rule.inText && rule.codeCheck && <RuleCodeState check={rule.codeCheck} place={place} date={date} />}
       {rule.inText && place && handbook && <RuleHandbook rule={rule} name={ruleLabel(rule, 60)} source={handbook} at={place} />}
       {rule.decision && <RuleDecisionState decision={rule.decision} text={rule.text} place={place} date={date} />}
       {wrong && <RuleCodeWrong wrong={wrong} place={place} date={date} />}
+      {rule.codeToday && <CodeTodayNote today={rule.codeToday.filter(isAsked)} at={place} />}
       {rule.inText && rule.tests && <RuleTestsState ruleId={rule.id} tests={rule.tests} marked={tested} place={place} date={date} />}
       {rule.inText && ((rule.certainty && (marked || confirm)) || plans || rule.decision || wrong || hasDecisionAction(rule, decisions) || mayAsk) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -209,7 +197,7 @@ export interface RulesListProps {
   place?: DecisionPlace | null
   /** DBR-3.2: what the presses of **Why?** need; null for people the document is only shared with, and while it is off. */
   why?: WhyProps | null
-  /** OLD-4: from where what an old handbook says of a rule is read; null for people the document is only shared with, and before the new screens. */
+  /** OLD-4: from where what an old handbook says of a rule is read; null for people the document is only shared with. */
   handbook?: RuleHandbookSource | null
   /** Go to the rule's line in the text. */
   onShow(ruleId: string): void
@@ -302,7 +290,6 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
   const mayConfirm = mayConfirmRules(ctx)
   const [ruleWhyOn, evidenceOn] = [useFlag('specs.rule_why', orgId), useFlag('specs.rule_evidence', orgId)]
   const whyOn = ruleWhyOn && evidenceOn
-  const isNew = useNewScreens()
   const changed = useCallback(async () => {
     rulesChanged(documentId)
     await reload(true)
@@ -364,7 +351,7 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
         decisions={decisions}
         place={org && key ? { orgSlug: org.slug, projectKey: key } : null}
         why={whyOn && ctx.shared !== true ? { client, ctx, price: state.status === 'ready' ? state.value.whyPrice : undefined } : null}
-        handbook={isNew && ctx.shared !== true ? { client, orgId, projectId: ctx.projectId } : null}
+        handbook={ctx.shared !== true ? { client, orgId, projectId: ctx.projectId } : null}
         onShow={showInText}
         onRetry={() => void reload(false)}
       />

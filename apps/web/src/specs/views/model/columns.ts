@@ -31,7 +31,7 @@ export interface ColumnDef {
 
 export const COLUMNS: Readonly<Record<TableColumnId, ColumnDef>> = {
   key: { id: 'key', labelKey: 'specs.views.columns.key', fields: [], sort: 'key', width: 110, fixed: true },
-  title: { id: 'title', labelKey: 'specs.views.columns.title', fields: ['title'], sort: 'title', width: 320, fixed: true },
+  title: { id: 'title', labelKey: 'specs.views.columns.title', fields: ['title', 'rewordedCriteria'], sort: 'title', width: 320, fixed: true },
   status: { id: 'status', labelKey: 'specs.views.columns.status', fields: ['status', 'blockedReason'], sort: 'status', group: 'status', edit: 'status', width: 150 },
   priority: { id: 'priority', labelKey: 'specs.views.columns.priority', fields: ['priority'], sort: 'priority', group: 'priority', edit: 'priority', width: 120 },
   type: { id: 'type', labelKey: 'specs.views.columns.type', fields: ['type'], group: 'type', edit: 'type', width: 110 },

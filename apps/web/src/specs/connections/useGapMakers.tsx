@@ -11,7 +11,7 @@ import { navigateShell } from '../../shell/router'
 import { needsSetup, useAgentReadiness } from '../agent/readiness'
 import { documentLabel, referenceKey } from '../agent/chat/references'
 import { closeSheet } from '../components/sheet-address'
-import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { NewWorkItemDialog } from '../items/NewWorkItem'
 import { projectAllows } from '../permissions'
 import { useProjectPeople } from '../project-people'
@@ -141,13 +141,13 @@ interface FormProps extends At {
 
 function ItemForm({ org, project, client, spec, anchor, title, onClose, onMade }: FormProps & { spec: Spec; anchor: string }) {
   const { assignees } = useProjectPeople(client, org.orgId, project)
-  const { snapshot } = useProjectSpecs(org.orgId, project.id, client)
+  const specs = useSpecsByName(org.orgId, project.id, client)
   return (
     <NewWorkItemDialog
       org={org}
       project={project}
       client={client}
-      features={[spec, ...snapshot.items.filter((one) => one.id !== spec.id)]}
+      features={[spec, ...specs.filter((one) => one.id !== spec.id)]}
       assignees={assignees}
       first={{ specId: spec.id, title: cut(title, WORK_ITEM_LIMITS.titleChars), requirement: { specId: spec.id, id: anchor } }}
       onClose={onClose}

@@ -22,7 +22,7 @@ import { plainDay, plainNumber, readCell, type Writing } from '../make-tests/pas
 import type { DataSchema, ListData } from '../schema/data.ts'
 import { checkData } from '../schema/data-check.ts'
 import type { Cell, Range } from '../schema/rules.ts'
-import { asSeen, withoutStrange } from '../signs/index.ts'
+import { asSeen, asTyped, withoutStrange } from '../signs/index.ts'
 import { lineOf } from './axes.ts'
 
 export type { Writing } from '../make-tests/past/read-cell.ts'
@@ -74,6 +74,9 @@ function insideOf(text: string): string | null {
   return [...inside].some((sign) => sign === text[0] || sign === text.at(-1)) ? null : inside.trim()
 }
 
+/** Whole numbers and amounts. */
+export const isOfNumbers = (schema: DataSchema): boolean => schema.type === 'integer' || (schema.type === 'string' && schema.format === 'decimal')
+
 /** `value` of a field that is no list. The text is trimmed and not empty. */
 function readValue(text: string, schema: DataSchema, writing: Partial<Writing>): Read<Scalar> {
   const inside = insideOf(text)
@@ -87,7 +90,7 @@ function readValue(text: string, schema: DataSchema, writing: Partial<Writing>):
   if (schema.type === 'string' && schema.format === 'date-time' && !/(?:Z|UTC|GMT|[+-]\d{2}:?\d{2}|:\d{2}\s?[+-]\d{2})$/i.test(plain) && /\d:\d{2}|\s\d{1,2}\.\d{2}(?!\d)/.test(plain)) return wrong(`Say the time zone of ${shown(plain)} too: "Z" at its end for UTC, or "+01:00".`)
   // a moment in the form of the files is taken as it stands, with its parts of a second
   if (schema.type === 'string' && schema.format === 'date-time' && checkData({ type: 'string', format: 'date-time' }, plain).length === 0) return fitting(plain, schema)
-  const isNumber = schema.type === 'integer' || (schema.type === 'string' && schema.format === 'decimal')
+  const isNumber = isOfNumbers(schema)
   // digits behind the point have no place in a whole number, so these three are a part of it
   if (schema.type === 'integer' && THREE_BEHIND.test(plain)) return fitting(Number(plain.replace(/[.,]/, '')), schema)
   if (isNumber && /^[+-]?0[.,]\d+$/.test(plain)) return finished(readCell(plain, schema, { decimal: plain.includes(',') ? ',' : '.', days: 'ymd' }), schema)
@@ -184,16 +187,19 @@ function listOf(text: string, schema: DataSchema): string[] {
 
 /** Straight quotation marks where a value begins: in them every sign counts. */
 const EXACT = /(?<=^|[\s,;([])"(?:[^"]|"")*"/g
-/** The text of a cell as a person sees it. In a number and a day, Word's hyphen that never ends a line is a hyphen. */
+/** A day as Japanese, Chinese and Korean write it, and as their spreadsheets show it. */
+const DAY_IN_WORDS = /(\d{4}) ?[年년] ?(\d{1,2}) ?[月월] ?(\d{1,2}) ?[日일]/g
+const onLine = (text: string): string => asTyped(text).replace(/[\u2010\u2011]/g, '-').replace(DAY_IN_WORDS, (_, year: string, month: string, day: string) => `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`)
+/** The text of a cell as a person sees it. In a number and a day, Word's hyphen that never ends a line is a hyphen, and `１２` is 12. */
 function plainOf(text: string, schema: DataSchema): string {
-  const seen = (part: string): string => (isOnLine(schema) ? asSeen(part).replace(/[\u2010\u2011]/g, '-') : asSeen(part))
+  const seen = (part: string): string => (isOnLine(schema) ? onLine(asSeen(part)) : asSeen(part))
   let [plain, at] = ['', 0]
   for (const { 0: exact, index } of text.matchAll(EXACT)) [plain, at] = [plain + seen(text.slice(at, index)) + exact, index + exact.length]
   return (plain + seen(text.slice(at))).trim()
 }
 const isOnLine = (schema: DataSchema): boolean => lineOf(schema.type === 'array' ? schema.items : schema) !== null
 
-const ANY = new Set(['any', '*', '-', '–', '—'])
+const ANY = new Set(['any', '*', '-', '–', '—', '－'])
 const NOT = /^not\s*\(([\s\S]*)\)$/i
 const NOT_EQUAL = /^(?:!=|<>|≠)\s*([\s\S]+)$/
 

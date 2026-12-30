@@ -13,6 +13,8 @@ export interface Part {
   next: number | null
   /** Files that were not read yet. */
   waiting: number
+  /** So many entries the whole list has. */
+  total: number
 }
 
 export interface Paged<S extends Part, I> {
@@ -37,6 +39,38 @@ export function joinedBy<I>(before: readonly I[], next: readonly I[], keyOf: (it
   return [...before, ...next.filter((one) => !there.has(keyOf(one)))]
 }
 
+/** So often it begins again when the list changes while it is read. After that it goes on with what there is. */
+const BEGINS = 3
+
+/**
+ * Reads on until there are `most` entries. A page begins at a number: when the list has become shorter or longer since the page before, an entry can have moved over
+ * the border, and nobody would see it. So the list is read from its beginning then.
+ */
+export async function readOnFrom<S, I>(
+  so: { said: S; items: readonly I[] }, most: number,
+  { ask, itemsOf, keyOf, nextOf, totalOf }: { ask(after: number): Promise<S>; itemsOf(said: S): readonly I[]; keyOf(item: I): string; nextOf(said: S): number | null; totalOf(said: S): number },
+): Promise<{ said: S; items: readonly I[] }> {
+  let { said, items } = so
+  for (let begins = 0; items.length < most; ) {
+    const next = nextOf(said)
+    if (next === null) break
+    const page = await ask(next)
+    if (totalOf(page) !== totalOf(said) && begins < BEGINS) {
+      begins++
+      said = await ask(0)
+      items = itemsOf(said)
+    } else {
+      items = joinedBy(items, itemsOf(page), keyOf)
+      said = page
+    }
+  }
+  return { said, items }
+}
+
+/** While files are still read, the list grows by itself, and no page behind the first one is asked for. */
+const nextOf = ({ next, waiting }: Part): number | null => (waiting === 0 ? next : null)
+const totalOf = ({ total }: Part): number => total
+
 /** `ask` gives one page: keep it with `useCallback`. Another one stops the one before. `itemsOf` and `keyOf` never change. `name`: under which the page keeps how much there was. */
 export function usePaged<S extends Part, I>(name: string, ask: (after: number, signal: AbortSignal) => Promise<S>, itemsOf: (said: S) => readonly I[], keyOf: (item: I) => string): Paged<S, I> {
   const [state, setState] = useState<Pick<Paged<S, I>, 'said' | 'items' | 'error' | 'reading' | 'readingMore'>>({ said: null, items: [], error: null, reading: true, readingMore: false })
@@ -60,12 +94,8 @@ export function usePaged<S extends Part, I>(name: string, ask: (after: number, s
     void (async () => {
       try {
         for (let turns = 0; turns < TURNS; turns++) {
-          let said = await ask(0, now.signal)
-          let items = [...itemsOf(said)]
-          while (!now.signal.aborted && said.waiting === 0 && said.next !== null && items.length < least) {
-            said = await ask(said.next, now.signal)
-            items = joinedBy(items, itemsOf(said), keyOf)
-          }
+          const first = await ask(0, now.signal)
+          const { said, items } = await readOnFrom<S, I>({ said: first, items: itemsOf(first) }, least, { ask: (after) => ask(after, now.signal), itemsOf, keyOf, nextOf, totalOf })
           if (now.signal.aborted) return
           const isAll = said.waiting === 0 || turns === TURNS - 1
           setState({ said, items, error: null, reading: !isAll && !quiet, readingMore: false })
@@ -79,23 +109,17 @@ export function usePaged<S extends Part, I>(name: string, ask: (after: number, s
   }, [ask, itemsOf, keyOf, turn])
 
   const readOn = useCallback(async (most: number): Promise<readonly I[] | null> => {
-    let { said, items } = state
-    if (!said || state.reading || state.readingMore) return null
+    if (!state.said || state.reading || state.readingMore) return null
     // A silent reading would bring as many as there were before
     stop.current?.abort()
     const now = new AbortController()
     stop.current = now
     setState((before) => ({ ...before, error: null, readingMore: true }))
     try {
-      while (said.next !== null && items.length < most) {
-        const page = await ask(said.next, now.signal)
-        if (now.signal.aborted) return null
-        items = joinedBy(items, itemsOf(page), keyOf)
-        said = page
-      }
-      const [last, all] = [said, items]
-      setState((before) => ({ ...before, said: last, items: all, readingMore: false }))
-      return all
+      const { said, items } = await readOnFrom<S, I>({ said: state.said, items: state.items }, most, { ask: (after) => ask(after, now.signal), itemsOf, keyOf, nextOf: ({ next }) => next, totalOf })
+      if (now.signal.aborted) return null
+      setState((before) => ({ ...before, said, items, readingMore: false }))
+      return items
     } catch (error) {
       if (!now.signal.aborted) setState((before) => ({ ...before, error, readingMore: false }))
       return null

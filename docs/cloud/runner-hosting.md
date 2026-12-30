@@ -457,7 +457,8 @@ The objects above leave out runner-hosts' two NetworkPolicies (`nexgile-runner` 
 They also leave out the admission policy of [Cluster access](#cluster-access); `scripts/__tests__/runner-provider-policy.test.ts`
 renders it and, with `NEXGILE_K8S_TESTS=1` and `kubectl` pointing at a scratch kind cluster, applies it with the Role
 and ClusterRoles above and checks each refusal and admission as platform-api's service account (its 39 cluster cases
-passed on node image v1.37.0, 11 December 2026). With `NEXGILE_ENV=development` the binding does not read its RuntimeClass, so
+passed on node image v1.37.0, 11 December 2026). It removes the namespaces `nexgile-runners` and
+`nexgile-platform-api` at its end: apply step 3 again before the contract suites below. With `NEXGILE_ENV=development` the binding does not read its RuntimeClass, so
 kind needs no ClusterRole for it. The binding of the namespace's pod-security policy is above; the policy is
 `runner-pod-security.yaml.tftpl` with `${policy}` as `nexgile-runner-pod-security` and `${namespace}` as
 `nexgile-runners` (below).

@@ -5,7 +5,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import { TryResult, TrySaid, TryStep, type TryAsk } from '@nexgile/agent-spec/studio-link'
 import { StudioRuntime, StudioTestRuntime, StudioTry, StudioTryLook } from '@nexgile/platform-client'
 import { IDS } from '../../../shell/__tests__/fake-fetch'
-import type { SaidToTry, SeenTry } from '../try-store'
+import type { SaidToTry, SeenTry } from '../seen'
 
 const example = (name: string) => {
   const folder = join(import.meta.dirname, '../../../../../../packages/agent-spec/fixtures/v1', name)

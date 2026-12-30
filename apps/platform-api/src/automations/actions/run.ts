@@ -25,7 +25,8 @@
  *   of its answers'). While the person's own answer streams in the chat, the next turn waits for it.
  *
  * A refusal of SAG-01 or HND-02 ends the run (`refusalEnd`): `quota_exceeded` (and `rate_limited`) skips it with the
- * limit key as its code and counts towards `failing`, `feature_disabled` and `run_as_no_access` skip it (the latter
+ * limit key as its code and counts towards `failing` (but where only the agent's other work holds the rest of the day's cost, the run
+ * stays queued and tries again every minute for half an hour), `feature_disabled` and `run_as_no_access` skip it (the latter
  * pauses the automation), `forbidden` skips it `not_permitted`, an input the action cannot have fails it
  * `invalid_action`, anything else fails it with that code. Before acting, a queued run is skipped when the switches are
  * off, the organisation paused, the automation paused, or its run-as person no longer has access to the project.
@@ -45,19 +46,21 @@ import type { StartCloudTaskInput } from '../../handoff/start-cloud-task.ts'
 import { isFinal, readRun as readCloudRun, type RunRow as CloudRunRow } from '../../handoff/store.ts'
 import { isApiError, type ApiError } from '../../http/errors.ts'
 import type { SpecsActivityEntry } from '../../specs/activity.ts'
+import { DAILY_COST_HELD } from '../../specs/agent-jobs/limits.ts'
 import type { CreateAgentJobInput } from '../../specs/agent-jobs/service.ts'
 import { readJob, type AgentJobRow } from '../../specs/agent-jobs/store.ts'
 import { copyNames, shippedSkills } from '../../specs/builtin-skills.ts'
 import { projectRoleOf } from '../authz.ts'
-import { endRun, knowledgeFileReadable, type AutomationsEnv } from '../service.ts'
+import { endRun, knowledgeFileReadable, tellOfWaitingCalls, type AutomationsEnv } from '../service.ts'
 import type { AgentChatTurnStart, AutomationTurnInput } from '../../specs/agent-chat/service.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
 import { AGENT_FEEDBACK_WRITE_TOOLS, agentPromptMessage } from '../agent-prompt.ts'
 import { beginLearning, learnsSkills, READING_SHARE, secondAnswer } from '../../specs/skill-learning/runs.ts'
 import { recordUses } from '../../specs/skill-uses/record.ts'
 import { keepsNotes, notesForRun } from '../notes.ts'
-import { APPROVING_STALE_MS, closeOpenCalls, continuationMessage, failStaleApprovals, OPEN_CALL_STATUSES, runCalls } from '../pending-calls.ts'
+import { APPROVING_STALE_MS, closeOpenCalls, continuationMessage, failStaleApprovals, OPEN_CALL_STATUSES, runCalls, stillWaiting } from '../pending-calls.ts'
 import {
+  addStoppedCost,
   cloudRunOfRun,
   firedTrigger,
   lockRun,
@@ -75,7 +78,7 @@ import {
 } from '../store.ts'
 import { documentFacts, specDocumentKinds, steeringDocumentOf, workItemFacts } from '../triggers/store.ts'
 import type { AutomationRunEnv } from './env.ts'
-import { enqueueStop, enqueueWatchdog, enqueueWebhookRetry, WAITING_LOOK_EVERY_MS } from './queue.ts'
+import { enqueueRunLater, enqueueStop, enqueueWatchdog, enqueueWebhookRetry, HELD_MAX_MS, WAITING_LOOK_EVERY_MS } from './queue.ts'
 import {
   secretNames,
   sendWebhook,
@@ -108,7 +111,9 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 
 
 /** How a refusal of SAG-01's `createAgentJob` or HND-02's `startCloudTask` ends a run. Pure. */
 export function refusalEnd(err: Pick<ApiError, 'code' | 'details'>): RunEnd {
-  const limitKey = str((err.details as { limitKey?: unknown } | undefined)?.limitKey)
+  const details = err.details as { limitKey?: unknown; held?: unknown } | undefined
+  // "held": the day has room again when other work of the agent has ended, which is not what "today's limit is reached" says
+  const limitKey = details?.held === true ? DAILY_COST_HELD : str(details?.limitKey)
   const skipped = (skippedReason: AutomationSkipReason, errorCode: string | null = null): RunEnd => ({ status: 'skipped', skippedReason, errorCode })
   switch (err.code) {
     case 'quota_exceeded':
@@ -126,6 +131,8 @@ export function refusalEnd(err: Pick<ApiError, 'code' | 'details'>): RunEnd {
     case 'invalid_action':
     case 'not_found':
       return { status: 'failed', errorCode: 'invalid_action' }
+    case 'conflict':
+      return { status: 'failed', errorCode: (err.details as { reason?: unknown } | undefined)?.reason === 'repository_archived' ? 'repository_archived' : err.code }
     default:
       return { status: 'failed', errorCode: err.code }
   }
@@ -306,6 +313,7 @@ async function agentTurnInput(tx: OrgTx, env: AutomationsEnv, automation: Automa
     tools: runAgentTools(p.agentTools ?? {}, env.flagEnabled?.('specs.feedback_agent', tx.orgId) !== false),
     skill: a.skill ? { name: a.skill, body: skill?.body ?? null } : null,
     notes: await notesForRun(tx, automation.id, mayNote(env, run)),
+    waiting: run.test ? [] : await stillWaiting(tx, run),
     knowledgeFile: a.knowledgeFileId ? { id: a.knowledgeFileId, readable: await knowledgeFileReadable(tx, env, runAs, automation.projectId, a.knowledgeFileId) } : null,
   })
   const input = {
@@ -428,17 +436,23 @@ async function claimRun(tx: OrgTx, env: AutomationRunEnv, runId: string, attempt
   return webhookClaim(tx, env, started, automation)
 }
 
-/** Ends a run as a refusal says (the run is still queued, or running for a cloud task that was refused). */
+/** Ends a run as a refusal says (the run is still queued, or running for a cloud task that was refused), or lets it wait for others. */
 async function recordRefusal(env: AutomationRunEnv, orgId: string, runId: string, err: ApiError): Promise<void> {
   const end = refusalEnd(err)
-  await env.db.withOrg(
+  const waits = await env.db.withOrg(
     orgId,
     async (tx) => {
       const run = await lockRun(tx, runId)
+      if (run?.status === 'queued' && end.errorCode === DAILY_COST_HELD && env.now() - run.createdAt.getTime() < HELD_MAX_MS) {
+        await enqueueRunLater(tx, run.id, env.now())
+        return true
+      }
       if (run && (run.status === 'queued' || run.status === 'running')) await endRun(tx, env, run, end)
+      return false
     },
     { name: 'automations.run_refused' },
   )
+  if (waits) return env.log.info('Automation run waits for the rest of the day\'s agent cost', { event: 'automations.run_held', run_id: runId })
   env.log.info('Automation action refused', { event: 'automations.action_refused', run_id: runId, code: err.code, status: end.status })
 }
 
@@ -650,6 +664,7 @@ async function waitingRun(tx: OrgTx, env: AutomationRunEnv, run: RunRow, automat
       await endRun(tx, env, run, { status: 'canceled', errorCode: 'approval_expired' })
       return { status: 'canceled' }
     }
+    await tellOfWaitingCalls(tx, env, automation, run, open.filter((c) => c.status === 'pending'))
     const staleAt = Math.min(...open.filter((c) => c.status === 'approving').map((c) => (c.decidedAt?.getTime() ?? nowMs) + APPROVING_STALE_MS))
     await enqueueWatchdog(tx, run.id, nowMs, Math.max(1000, Math.min(WAITING_LOOK_EVERY_MS, first - nowMs, staleAt - nowMs)))
     return { status: 'approval' }
@@ -687,8 +702,8 @@ async function waitingRun(tx: OrgTx, env: AutomationRunEnv, run: RunRow, automat
     })
   } catch (err) {
     if (!isApiError(err)) throw err
-    // the person's own answer streams in the chat: the next turn waits for it
-    if (err.code === 'turn_in_progress') {
+    // the person's own answer streams in the chat, or other work holds the rest of the day's cost: the next turn waits for it
+    if (err.code === 'turn_in_progress' || refusalEnd(err).errorCode === DAILY_COST_HELD) {
       await enqueueWatchdog(tx, run.id, nowMs)
       return { status: 'approval' }
     }
@@ -794,6 +809,19 @@ export async function runStopJob(
   const cloudRun = cloudRunId ? await env.actions.stopCloudRun(orgId, cloudRunId) : false
   // AUTO-1: the answer of an agent_prompt run's chat ends `canceled`, and its runner is told
   const agentTurn = p.agentChatMessageId ? await env.actions.cancelAgentTurn(orgId, p.agentChatMessageId) : false
+  // The run ended first, so what its work had cost until now is not in it yet (an agent job writes its own: `keepJobUsage`)
+  if (cloudRun || agentTurn) {
+    await env.db.withOrg(
+      orgId,
+      async (tx) => {
+        const spentUsd = cloudRun && cloudRunId ? (await readCloudRun(tx, cloudRunId))?.spentUsd : null
+        const answerUsd = agentTurn && p.agentChatMessageId ? (await readMessage(tx, p.agentChatMessageId))?.costUsd : null
+        const costUsd = addCost(spentUsd ?? null, answerUsd)
+        if (costUsd) await addStoppedCost(tx, p.runId, costUsd)
+      },
+      { name: 'automations.stopped_cost' },
+    )
+  }
   return { agentJob, cloudRun, agentTurn }
 }
 

@@ -3,6 +3,7 @@
  * when it is called, so the host can be made before the page has loaded, and in tests.
  */
 import { toast } from '@/lib/host-toast'
+import { insertAsStep } from '@nexgile/ui/one-step'
 import type { BroadcastChannelLike, HostToast, NotificationApi, WebPage } from './methods/types'
 
 /**
@@ -86,7 +87,7 @@ export function browserPage(): WebPage {
     },
     execCommand: (command, value) => {
       try {
-        return document.execCommand(command, false, value)
+        return command === 'insertText' ? insertAsStep(value ?? '') : document.execCommand(command, false, value)
       } catch {
         return false
       }

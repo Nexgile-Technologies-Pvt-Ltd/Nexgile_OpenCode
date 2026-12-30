@@ -3,7 +3,8 @@
  * SPC-16's `specsTeam`): Eddie works in the shop, changes to the warehouse while pages of the shop are open, and sees nothing of the
  * shop from then on but what the two projects share.
  *
- * - The open document, board, item, file and home of the shop close by themselves, and say "Page not found".
+ * - The open document, board, item, file and home of the shop close by themselves, and say "Page not found", with the menu of the project,
+ *   also where the text is told first.
  * - The two projects are connected: a shared requirement, a request, one repository, a programme, and a text with links to the shop.
  *   On the pages of the warehouse and of the organisation, no answer of the service and no word of a page tells of the shop's own words.
  * - The inbox has no line of the shop, and has them again when Eddie comes back.
@@ -98,15 +99,18 @@ test('somebody changes from one team to the other while pages are open: they clo
   let [asked, read] = [0, 0]
   let at = ''
   const { page } = eddie
-  page.on('response', (answer) => {
-    const { pathname } = new URL(answer.url())
-    if (!pathname.startsWith('/api/') || /stream|events/.test(pathname)) return
+  // read on its way to the page: a browser does not always give the text of an answer afterwards, WebKit one in ten times
+  await page.route(/\/api\//, async (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (/stream|events/.test(pathname)) return route.continue()
     const of = at
     asked += 1
-    looks.push(answer.text().then((text) => {
+    const answer = route.fetch().then(async (response) => ({ response, body: await response.text() }))
+    looks.push(answer.then(({ body }) => {
       read += 1
-      if (text.includes(SECRET)) told.push(`${of}: ${pathname}`)
+      if (body.includes(SECRET)) told.push(`${of}: ${pathname}`)
     }, () => undefined))
+    await answer.then(({ response }) => route.fulfill({ response }), () => route.abort()).catch(() => undefined)
   })
   for (const path of [org, `${org}/search?q=${SECRET}`, `${org}/search?q=basket`, `/o/${team.orgSlug}/home`, ofWare, `${ofWare}/tools`, `${ofWare}/requirements`, `${ofWare}/s/${ware.spec}/requirements`, `${ofWare}/s/${ware.spec}/impact`, `${ofWare}/items`, `${ofWare}/requests`, `${ofWare}/knowledge`, specsPaths.project(team.orgSlug, 'WIN'), '/inbox']) {
     at = path
@@ -116,7 +120,7 @@ test('somebody changes from one team to the other while pages are open: they clo
     // the page of the search says what he searched for himself
     if (path.includes(SECRET)) await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '0')
     else if (words.includes(SECRET)) told.push(`${path}: the page`)
-    // before the page is left: it takes its answers along. The browser now and then never gives the text of one
+    // before the page is left: it takes what was not answered yet along
     let isRead = false
     void Promise.all(looks).then(() => { isRead = true })
     await expect.poll(() => isRead, { timeout: 3_000 }).toBe(true).catch(() => undefined)
@@ -139,4 +143,83 @@ test('somebody changes from one team to the other while pages are open: they clo
   await addProjectMember(team, shop.id, EDDIE, 'viewer')
   await openInbox(page, team)
   await expect(page.getByText(shop.item)).toBeVisible()
+})
+
+test('the text of a document says that it is gone before the project does: the menu, the name and the way back of the project go with it', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const shop = await createProject(team, { name: 'Storefront', key: 'SHOP' })
+  await addProjectMember(team, shop.id, EDDIE, 'editor')
+  const spec = await createSpec(team, shop.id, { name: 'Saved basket', type: 'feature' })
+  await seedDocument(team, spec.documents.find((d) => d.kind === 'requirements')!.id, '# Requirements\n\nA basket is kept.\n')
+  const { page, consoleGuard } = team.people[EDDIE]!
+  consoleGuard.allow(/status of 404/)
+  // from then on neither the connection of the text nor that of the project says that he is out: the page reads its document again, as after any change
+  let isSilent = false
+  await page.route(/\/spec-projects\/[^/]+\/events(\?|$)/, (route) => (isSilent ? route.fulfill({ contentType: 'text/event-stream', body: ': still here\n\n' }) : route.continue()))
+  await page.routeWebSocket(/\/collab/, (socket) => {
+    const server = socket.connectToServer()
+    server.onMessage((message) => { if (!isSilent) socket.send(message) })
+    server.onClose((code, reason) => { if (!isSilent) void socket.close({ code, reason }) })
+  })
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/s/${spec.slug}/requirements`, editorContent(page))
+  await expect(editorContent(page)).toContainText('A basket is kept.')
+  await expect(page.locator('nav[data-project-menu]')).toBeVisible()
+  isSilent = true
+  await clientOf(team).call('specs.members.remove', { params: { orgId: team.orgId, projectId: shop.id, userId: team.people[EDDIE]!.userId } })
+  await expect(notFound(page)).toBeVisible(CLOSES)
+  await expect(page.locator('[data-was-open]')).toBeVisible()
+  await expect(page.locator('nav[data-project-menu], [data-page-home]')).toHaveCount(0)
+  await expect(page.locator('body')).not.toContainText('Storefront')
+})
+
+test('taken out while the text is still opening: not one word of it comes, and the page says that it is not there', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const shop = await createProject(team, { name: 'Storefront', key: 'SHOP' })
+  const spec = await createSpec(team, shop.id, { name: 'Saved basket', type: 'feature' })
+  await seedDocument(team, spec.documents.find((d) => d.kind === 'requirements')!.id, '# Requirements\n\nA basket is kept.\n')
+  const { page, consoleGuard } = team.people[EDDIE]!
+  consoleGuard.allow(/status of 404/)
+  // the project says nothing: only the text itself can tell him
+  await page.route(/\/spec-projects\/[^/]+\/events(\?|$)/, (route) => route.fulfill({ contentType: 'text/event-stream', body: ': still here\n\n' }))
+  const removed = () => clientOf(team).call('specs.members.remove', { params: { orgId: team.orgId, projectId: shop.id, userId: team.people[EDDIE]!.userId } })
+  const address = `${specsPaths.project(team.orgSlug, 'SHOP')}/s/${spec.slug}/requirements`
+  // the browser's own connection, not one that the test stands in for: that one passes on what the page says a moment later, when the server
+  // may have closed already
+  let opened = 0
+  let sent = 0
+  page.on('websocket', (socket) => {
+    if (!socket.url().includes('/collab')) return
+    opened += 1
+    socket.on('framereceived', () => { sent += 1 })
+  })
+  /** When he is taken out: once he has his ticket, or before he gets it. */
+  let leaves: 'with a ticket' | 'without one' = 'with a ticket'
+  const answers: number[] = []
+  await page.route(/\/collab-ticket$/, async (route) => {
+    const isFirst = answers.length === 0
+    if (isFirst && leaves === 'without one') await removed()
+    const response = await route.fetch()
+    answers.push(response.status())
+    if (isFirst && leaves === 'with a ticket') await removed()
+    await route.fulfill({ response })
+  })
+
+  await test.step('he has his ticket, and is taken out before the connection opens', async () => {
+    await addProjectMember(team, shop.id, EDDIE, 'editor')
+    await page.goto(address)
+    await expect(notFound(page)).toBeVisible(CLOSES)
+    expect(answers[0]).toBe(201)
+    expect([opened, sent]).toEqual([1, 0])
+    await expect(page.locator('body')).not.toContainText('A basket is kept.')
+  })
+  await test.step('he is taken out before he gets one', async () => {
+    leaves = 'without one'
+    answers.length = 0
+    await addProjectMember(team, shop.id, EDDIE, 'editor')
+    await page.goto(address)
+    await expect(notFound(page)).toBeVisible(CLOSES)
+    expect(answers[0]).toBe(404)
+    expect([opened, sent]).toEqual([1, 0])
+    await expect(page.locator('body')).not.toContainText('A basket is kept.')
+  })
 })

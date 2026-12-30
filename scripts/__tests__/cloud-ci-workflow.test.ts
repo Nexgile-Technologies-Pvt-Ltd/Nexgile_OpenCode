@@ -179,6 +179,11 @@ describe('cloud-ci.yml', () => {
     }
     const all = include.flatMap(projectsOf)
     expect(new Set(all).size, 'no project runs in two browsers').toBe(all.length)
+    // the trials of Studio (`studio/hosted.e2e.ts`) open the pages of a real Runtime: without them each is a 404
+    const steps = jobs.stack!.steps!
+    const console_ = steps.findIndex((s) => s.run === 'bun run --cwd apps/agent-console build')
+    expect(console_).toBeGreaterThan(-1)
+    expect(console_).toBeLessThan(steps.findIndex((s) => s.name === 'Stack suite, @smoke'))
     expect(jobs.stack!.steps!.find((s) => s.name?.startsWith('Upload'))?.with?.name).toBe('web-e2e-stack-${{ matrix.browser }}-${{ matrix.shard }}-${{ github.run_attempt }}')
     expect(jobs['dev-runner']!.steps!.map((s) => s.run ?? '')).toContain('bun run test:e2e:web:dev-runner')
   })

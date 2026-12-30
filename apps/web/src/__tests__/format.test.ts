@@ -19,6 +19,7 @@ import {
   formatDateTimeRange,
   formatDay,
   formatList,
+  formatDollars,
   formatMoney,
   formatNumber,
   formatPercent,
@@ -221,6 +222,20 @@ describe('formatNumber and formatMoney', () => {
   it('shows a currency Intl refuses as the amount and its code', () => {
     expect(formatMoney(2000, 'not-a-currency', { locale: 'en' })).toBe('20.00 not-a-currency')
     expect(currencyDigits('not-a-currency')).toBe(2)
+  })
+})
+
+describe('formatDollars', () => {
+  const dollars = (amount: number, options = {}) => formatDollars(amount, { locale: 'en', ...options }).replace(/\u00a0/g, ' ')
+  it('cents from a cent on, and below it as many digits as say something: work that cost something never reads as nothing', () => {
+    expect([0, 0.00001, 0.0042, 0.0099, 0.01, 0.0123, 0.995, 1.2, 1234.5].map((n) => dollars(n))).toEqual(['$0.00', '$0.0001', '$0.0042', '$0.0099', '$0.01', '$0.01', '$1.00', '$1.20', '$1,234.50'])
+  })
+  it('a whole amount without its cents where the place is small', () => {
+    expect([0, 5, 20, 1.4, 0.0042].map((n) => dollars(n, { short: true }))).toEqual(['$0', '$5', '$20', '$1.40', '$0.0042'])
+  })
+  it('in the way of the language', () => {
+    expect(dollars(1234.5, { locale: 'de' })).toBe('1.234,50 $')
+    expect(dollars(0.0042, { locale: 'de' })).toBe('0,0042 $')
   })
 })
 

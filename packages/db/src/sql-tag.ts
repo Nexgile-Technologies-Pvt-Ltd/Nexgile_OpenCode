@@ -6,6 +6,7 @@
  */
 import type { SQL } from 'bun'
 import { mapDbError } from './errors.ts'
+import { wholeJson, wholeValue } from './whole-text.ts'
 
 export type Row = Record<string, unknown>
 
@@ -51,13 +52,19 @@ export interface QueryWatch {
   answered(): void
 }
 
+const TO_JSON = /^::(?:text::)?jsonb?\b/
+
+/** A value as it is bound: no text in it ends with half of an emoji (whole-text.ts), also in a JSON text that the query casts (`${JSON.stringify(v)}::text::jsonb`). */
+const storableAt = (strings: TemplateStringsArray, i: number, value: unknown): unknown =>
+  typeof value === 'string' && TO_JSON.test(strings[i + 1] as string) ? wholeJson(value) : wholeValue(value)
+
 /** Wrap a Bun connection or transaction in a named tag. */
 export function createSqlTag(raw: SQL, name: string, observer?: QueryObserver, watch?: QueryWatch): SqlTag {
   if (!QUERY_NAME.test(name)) throw new TypeError(`db: query name must match ${QUERY_NAME}: ${JSON.stringify(name)}`)
   const tag = (first: unknown, ...rest: unknown[]): unknown => {
     if (isTemplateStrings(first)) {
       const started = performance.now()
-      const query = (raw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => Promise<QueryResult>)(first, ...rest)
+      const query = (raw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => Promise<QueryResult>)(first, ...rest.map((value, i) => storableAt(first, i, value)))
       watch?.asked()
       return Promise.resolve(query).then(
         (rows) => {
@@ -77,7 +84,7 @@ export function createSqlTag(raw: SQL, name: string, observer?: QueryObserver, w
     }
     if (first === null || typeof first !== 'object') throw new TypeError('db: the helper form takes an object, an array of rows or a list')
     for (const c of rest) if (typeof c !== 'string') throw new TypeError('db: helper column names must be strings')
-    return (raw as unknown as (h: object, ...c: string[]) => SqlFragment)(first as object, ...(rest as string[]))
+    return (raw as unknown as (h: object, ...c: string[]) => SqlFragment)(wholeValue(first) as object, ...(rest as string[]))
   }
   return tag as SqlTag
 }
@@ -91,6 +98,6 @@ export function createSqlTag(raw: SQL, name: string, observer?: QueryObserver, w
 export function createFragmentTag(raw: SQL): FragmentTag {
   return ((first: unknown, ...values: unknown[]) => {
     if (!isTemplateStrings(first)) throw new TypeError('db: a fragment is a tagged template (tx.fragment`...`)')
-    return (raw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => SqlFragment)(first, ...values)
+    return (raw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => SqlFragment)(first, ...values.map((value, i) => storableAt(first, i, value)))
   }) as FragmentTag
 }

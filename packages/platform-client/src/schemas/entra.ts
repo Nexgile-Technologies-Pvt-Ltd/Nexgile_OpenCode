@@ -20,4 +20,9 @@ export const EntraTenant = z
   .max(ENTRA_LIMITS.tenantChars)
   .regex(/^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)$/i, 'a tenant id or a domain name')
 export const EntraSecret = z.string().regex(/^[\x21-\x7e]+$/, 'printable characters without spaces').min(8).max(ENTRA_LIMITS.secretChars)
-export const EntraPem = z.string().min(1).max(ENTRA_LIMITS.pemChars)
+/** In bytes too: what a tool writes before the certificate (the name of its owner) is text of any language. */
+export const EntraPem = z
+  .string()
+  .min(1)
+  .max(ENTRA_LIMITS.pemChars)
+  .refine((pem) => new TextEncoder().encode(pem).length <= ENTRA_LIMITS.pemChars, { message: `must be at most ${ENTRA_LIMITS.pemChars} bytes` })

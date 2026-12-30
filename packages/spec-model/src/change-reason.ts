@@ -11,6 +11,7 @@
  */
 import { quoteIndex, quoteProblem } from './quote-find.ts';
 import { escapeUntrustedData, untrustedAttr } from './untrusted.ts';
+import { ownLineBlocks } from './text-ends.ts';
 
 /** The tag of the fenced block an answer is in. */
 export const CHANGE_REASON_LANGUAGE = 'change-reason';
@@ -40,7 +41,7 @@ export const NAME_LEFT_OUT = '[name]';
 const ANNOTATIONS = /^(?:override|deprecated|param|returns?|throws|see|since|todo|link|media|import|types?|author|test|before|after|bean|autowired|entity|table|column|inject|component|transactional|nullable|nonnull)$/i;
 const PEOPLE_LINE = /^[ \t]*[A-Za-z][A-Za-z-]*-by:.*(?:\n|$)/gim;
 const AUTHOR_TAG = /(@author\b[: \t]*)[^\n*]+/gi;
-const MAIL = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const MAIL = /(?<![\w.%+-])[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const HANDLE = /(?<![\w./@])@([A-Za-z0-9](?:[\w.-]*[A-Za-z0-9_])?)(?![\w/(])/g;
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -87,7 +88,7 @@ export function ticketRefs(text: string): TicketRef[] {
   const found = new Map<string, TicketRef>();
   for (const m of text.matchAll(/(?<![\p{L}\p{N}_/#-])([A-Z][A-Z0-9_]{0,19})-([1-9]\d{0,6})(?![\p{L}\p{N}_]|-\d)|(?<![\p{L}\p{N}_/&#])([#!])([1-9]\d{0,8})(?![\p{L}\p{N}_])/gu)) {
     if (m[1]) {
-      const prefix = m[1].replace(/\d+$/, '');
+      const prefix = m[1].replace(/(?<!\d)\d+$/, '');
       if (m[1].length < 2 || NO_TICKETS.has(m[1]) || NO_TICKETS.has(prefix)) continue;
       const key = `${m[1]}-${m[2]}`;
       if (!found.has(key)) found.set(key, { kind: 'key', key });
@@ -238,7 +239,7 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /** The last fenced block (or the whole reply) that holds an answer. */
 function answerObject(reply: string): Record<string, unknown> | null {
-  const blocks = [...reply.matchAll(/^[ \t]*(`{3,}|~{3,})[ \t]*([\w-]*)[^\n]*\n([\s\S]*?)\n[ \t]*\1[ \t]*$/gm)].filter((m) => m[2] === '' || m[2] === 'json' || m[2] === CHANGE_REASON_LANGUAGE).map((m) => m[3]!);
+  const blocks = ownLineBlocks(reply).filter((b) => b.language === '' || b.language === 'json' || b.language === CHANGE_REASON_LANGUAGE).map((b) => b.body);
   for (const block of [...blocks.reverse(), reply]) {
     try {
       const v: unknown = JSON.parse(block.trim());
@@ -281,7 +282,7 @@ export function commentsInDifference(difference: string): string {
     const row = /^[ +-]\s*\d+\| ?(.*)$/.exec(line);
     if (!row || line.startsWith('-')) continue;
     const said = /(?:^|\s)(?:\/\/+|--+|#+|\/\*+|<!--+|REM\b)\s*(\S.*)$/.exec(row[1]!)?.[1] ?? /^\s*\*+\s+(\S.*)$/.exec(row[1]!)?.[1];
-    const words = said?.replace(/\s*(?:\*+\/|-->)\s*$/, '').trim();
+    const words = said?.replace(/(?:(?<!\s)\s+)?(?:(?<!\*)\*+\/|-->)\s*$/, '').trim();
     if (words && /\p{L}{2}/u.test(words)) out.push(words);
   }
   return out.join('\n');

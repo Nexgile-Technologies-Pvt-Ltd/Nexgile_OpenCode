@@ -37,6 +37,11 @@ describe('cards', () => {
     ['over two lines, in a text of JSON', JSON.stringify({ letter: '4006 7346\n9252 3202' }), '4006 7346\\n9252 3202'],
     ['over two lines, in JSON that stands in JSON', JSON.stringify(JSON.stringify('4006 7346\r\n9252 3202')), '4006 7346\\\\r\\\\n9252 3202'],
     ['with characters by their numbers, as JSON may write them', '"4006\\u00a07346\\u00A09252 320\\u0032"', '4006\\u00a07346\\u00A09252 320\\u0032'],
+    ['with strokes', '4006/7346/9252/3202', '4006/7346/9252/3202'],
+    ['with lines under it', '4006_7346_9252_3202', '4006_7346_9252_3202'],
+    ['in groups of its own', '4006 73469252 3202', '4006 73469252 3202'],
+    ['right behind its word', `Visa${CARD}`, CARD],
+    ['in the name of a file', `card_${CARD}`, CARD],
     ['escaped in Markdown', '4006\\-7346\\-9252\\-3202', '4006\\-7346\\-9252\\-3202'],
   ])('%s', (_, text, written) => {
     expect(found(text)).toEqual([['card', written, CARD]])
@@ -51,6 +56,7 @@ describe('cards', () => {
     ['a number with 20 digits', '40067346925232020000'],
     ['a longer code', 'ORD-4006734692523202'],
     ['a part of a word', 'x4006734692523202'],
+    ['a part of another word', 'discard4006734692523202 and ID_4006734692523202'],
     ['a decimal number', '0.4006734692523202 and 4006734692523202.55'],
     ['a decimal comma', '0,4006734692523202'],
     ['a decimal comma in a sentence', 'Der Faktor ist -0,4006734692523202, gerundet 0,4.'],
@@ -77,6 +83,8 @@ describe('bank accounts', () => {
     ['over two lines', 'DE59 6474 3673\n4820 9907 88\nBIC NEXGDEFFXXX', 'DE59 6474 3673\n4820 9907 88'],
     ['right behind its name', `IBAN${IBAN}`, IBAN],
     ['before another word', `${IBAN} Nina Albers`, IBAN],
+    ['before its bank', `DE59 6474 3673 4820 9907 88BIC NEXGDEFFXXX`, 'DE59 6474 3673 4820 9907 88'],
+    ...['.', '_', '/', '  ', '\t', ' - '].map((gap) => [`with ${JSON.stringify(gap)} between its groups`, `Pay to ${['DE59', '6474', '3673', '4820', '9907', '88'].join(gap)}, please`, ['DE59', '6474', '3673', '4820', '9907', '88'].join(gap)]),
   ])('%s', (_, text, written) => {
     expect(found(text)).toEqual([['iban', written, IBAN]])
   })
@@ -118,6 +126,14 @@ describe('email addresses and phone numbers', () => {
     expect(kinds('logo@2x.png, pkg@1.2.3.patch, a @ b, @handle, ssh://deploy@host.example')).toEqual([])
   })
 
+  test.each([
+    'https://desk.example/?email={ada%40post.example}&page=2', 'Write to {ada (at) post.example}, please', '{ada[at]post[dot]example}', '{ada (at) post (dot) example}', '{ada.lind {at} post.example}'.replace('{at}', '(at)'), 'It is {ada at post dot example}.', '{ada @ post.example}', '{"ada lind"@post.example}',
+  ])('an address as somebody writes it who does not want a program to find it: %s', (text) => {
+    const written = /\{(.+)\}/.exec(text)![1]!
+    expect(found(text.replace(/[{}]/g, ''))).toEqual([['email', written, written.replace('%40', '@')]])
+  })
+  test.each(['We met at the dot com fair.', 'Look at this dot com bubble.', 'He looked at it. Dot was there.', 'The value (at) 5 % is high.', '12 pieces @ 4.99 each', 'Meet @ noon.', 'Look @ this. Now go.', '100%40 discount', 'He writes at home [at] night.', 'logo @ 2x.png'])('and none: %s', (text) => expect(kinds(text)).toEqual([]))
+
   test.each(['+49 30 1234567', '0049 171 1234567', '(212) 555-0142', '+34 612 345 678', '+1 212 555 0142'])('%s', (phone) => {
     expect(found(`Ruf an: ${phone}, danke`)).toEqual([['phone', phone, phone]])
   })
@@ -136,6 +152,20 @@ describe('email addresses and phone numbers', () => {
     'Sie erreichen mich unter 0221 4710815.', 'Ich bin tagsüber unter 0221/471 08 15 erreichbar, sonst unter 0171 4710815.', 'Rufen Sie mich bitte unter 0221 4710815 zurück.', 'Ruft unter der Nummer 0221 4710815 an.',
     'You can reach me on 020 7946 0991.', 'Please ring us at 020 7946 0991.',
   ])('one behind words that say how to reach somebody: %s', (text) => expect(kinds(text)).toContain('phone'))
+  test.each([
+    'Tél. {01 23 45 67 89}', 'Telefonnr.: {0431 1234567}', 'Tel. Nr. {0431 1234567}', 'Festnetz: {0431 1234567}', 'Mob.: {0171 1234567}', 'Mobiltelefon {0171 1234567}', 'T: {0431 1234567}', 'M {0171 1234567}', 'Ph: {020 7946 0123}', 'My number is {020 7946 0123}', 'Meine Nummer ist {0171 1234567}', 'Telefoonnummer: {020 123 4567}', 'cellulare {347 123 4567}',
+    'telefon: {22 123 45 67}', 'Natel {079 123 45 67}', 'Contact number: {020 7946 0123}', 'Text me at {07700 900123}', 'SMS an {0171 1234567}', '"phoneNumber":"{04311234567}"', 'phone={04311234567}', 'Tel. {(0 43 1) 12 34 567}', 'Tel. {0 431 1234567}', 'Call {1-800-555-0123}', 'Telefon: {4711815}', 'Telefon:\n{0431 1234567}',
+    '| Name | Telefon |\n| --- | --- |\n| Reed | {0431 1234567} |', 'name;mobile\nReed;{0171 1234567}\n', 'name,work phone,city\nReed,{4311234567},Kiel\n',
+  ])('one behind its word, in many languages and forms: %s', (text) => {
+    const written = /\{(.+)\}/s.exec(text)![1]!
+    expect(found(text.replace(/[{}]/g, ''))).toEqual([['phone', written, written]])
+  })
+  test('with an entity of a page', () => expect(found('<a>ada&#64;post.example</a>')).toEqual([['email', 'ada&#64;post.example', 'ada@post.example']]))
+  test('two of them behind one word', () => expect(found('Tel. 0431 1234567 oder 0171 1234567, Auftrag 0221 4710815').map(([, written]) => written)).toEqual(['0431 1234567', '0171 1234567']))
+  test.each([
+    'Tel Aviv, 2026-05-04: we met 12 customers.', 'Please call 2 times before 14:30 on 4 May 2026.', 'The Handy 12 Pro has 256 GB.', 'Our phone 15 128 256 is sold out.', 'The mobile app has 12 000 000 downloads.', 'Mobile: 1 000 000 visits in 2026', 'Telefon: 14.05.2026', 'Telefon 2024 2025 2026', 'Fax 1 2 3 4 5 6 7', 'Cell 12 34 56 78 of the table',
+    'Call 12345678 of the log failed.', 'GSM 850/900/1800/1900', 'T: 20.5 °C, H: 55 %', 'My number 12345678 is the number of the order.', 'phone=true&count=1234567', 'Telefon 1.234.567,00 EUR', 'phone 1,234,567.00', 'name;phone model\nReed;4311234567\n', 'name;order\nReed;0431 1234567\n',
+  ])('and none: %s', (text) => expect(kinds(text)).toEqual([]))
   test.each(['Der Auftrag 0221 4710815 ist fertig.', 'Unter 0221 4710815 steht das Buch im Regal.', 'We reach 2125550142 people.', 'Der Beruf hat die Kennziffer 0221 4710815.'])('and none without such words: %s', (text) => expect(kinds(text)).toEqual([]))
 })
 
@@ -185,8 +215,22 @@ describe('a text as a person reads it', () => {
     }
   })
 
-  test('a number that is no character stays', () => {
-    expect(readingOf('&#0; &#xD800; &#9999999; &amp; &').read).toBe('&#0; &#xD800; &#9999999; &amp; &')
+  test('a number that is no character stays, and a name that no letter has, and the sign of a tag', () => {
+    expect(readingOf('&#0; &#xD800; &#9999999; &qacute; &lt;b&gt; &').read).toBe('&#0; &#xD800; &#9999999; &qacute; &lt;b&gt; &')
+  })
+
+  test.each([
+    ['the names of letters in a page', 'M&uuml;ller, Garc&iacute;a, &Scaron;ime, &Aring;sa, Stra&szlig;e, &Oslash;re, &#321;&oacute;d&#x17A;, O&rsquo;Neil &amp; Co', 'Müller, García, Šime, Åsa, Straße, Øre, Łódź, O’Neil & Co'],
+    ['an address', 'https://acme.test/?q=M%C3%BCller%20%26%20S%c3%b6hne&mail=ada%40post.example&x=%E2%82%AC5', 'https://acme.test/?q=Müller & Söhne&mail=ada@post.example&x=€5'],
+    ['no address: plain letters and digits, bytes that are no character, and a question to a database', "50% off, 5 %20, A%41, x%C3%28, x%ED%A0%80, like '%2012%', '%C3%BC'", "50% off, 5 %20, A%41, x%C3(, x%ED%A0%80, like '%2012%', '%C3%BC'"],
+  ])('%s', (_, text, read) => {
+    const reading = readingOf(text)
+    expect(reading.read).toBe(read)
+    // each character of it has its place in the text
+    for (let at = 0; at < read.length; at++) {
+      const written = text.slice(reading.startOf(at), reading.endOf(at + 1))
+      expect(readingOf(`x${written}`).read).toBe(`x${read[at]}`)
+    }
   })
 })
 

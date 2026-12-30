@@ -142,6 +142,18 @@ describe('a connection from a page', () => {
     for (const model of ['one', 'two', 'three']) expect(await ask('identity', model)).toMatchObject({ problem: null })
     expect(await card('identity')).toMatchObject({ signIn: 'machine', signsInAs: 'agents-finance', key: 'none', good: 3 })
     expect([await kept('identity'), await eventsOf('identity')]).toEqual([0, []])
+    // another copy of the Runtime has made no test. It knows the name too, and does without it while nobody can sign in
+    const another = await start()
+    azure.identities[0]!.name = 'agents-anew'
+    expect([(await card('identity', another)).signsInAs, (await card('identity')).signsInAs]).toEqual(['agents-anew', 'agents-finance'])
+    azure.identities[0]!.name = 'agents-finance'
+    await another.stop()
+    const third = await start()
+    azure.service.fault = { status: 429 }
+    expect((await card('identity', third)).signsInAs).toBeNull()
+    azure.service.fault = 'none'
+    expect((await card('identity', third)).signsInAs).toBe('agents-finance')
+    await third.stop()
     expect(sent(vendors).every((header) => String(header).startsWith('Bearer '))).toBe(true)
     // a right that is missing: the sentence names the identity and the right, and the models with a problem come first
     azure.identities[0]!.roles = []

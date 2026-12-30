@@ -60,6 +60,21 @@ describe('the sentences of an answer, held against what was read', () => {
     expect((await held('We are sorry that you had to wait.', ['1 | - | it is only sorry | nothing'])).claims).toMatchObject([{ is: 'nothing' }])
   })
 
+  test('a request with a number is held when the number stands where the model says, without a second question', async () => {
+    const please = 'Please look at order 4711 once more.'
+    const right = await held(please, ['1 | 4 | order 4711, a request | nothing'])
+    expect(right.claims).toMatchObject([{ is: 'held', by: [4], missing: [] }])
+    expect(right.asked).toBe(1)
+    // a number of a case is only found in one place, and that passage is added
+    expect((await held(please, ['1 | 1 | a request | nothing'])).claims).toMatchObject([{ is: 'held', by: [1, 4] }])
+    // the number stands in another passage than the one that is named, or in none
+    const lamps: ReadSource = { title: 'Lamps', parts: [{ place: '', text: 'A lamp can be sent back for 14 days.' }] }
+    const other = await held('Please write to us within 14 days.', ['1 | 1 | a request | nothing'], [rules, lamps])
+    expect(other.claims).toMatchObject([{ is: 'none' }])
+    expect(other.asked).toBe(2)
+    expect((await held('Please look at order 4712 once more.', [])).claims).toMatchObject([{ is: 'none', missing: ['4712'] }])
+  })
+
   test('nothing was read: every sentence that claims something has no source, and nobody is asked', async () => {
     const { claims, questions } = await held('It is all paid. Thank you for your letter.', ['1 | 1 | x | yes'], [])
     expect(claims.map(({ is }) => is)).toEqual(['none', 'nothing'])

@@ -1,0 +1,16 @@
+id: what-speaks-against-7aa85f8eb4
+title: "what-speaks-against: person true, company true, court true, draft true, has_text true, on the first day"
+description: The row "court" decides. This is the first day on which the rule holds.
+rule: what-speaks-against
+made_from:
+  entry: rule:what-speaks-against
+  digest: sha256:5ec28a0c5f79493cd5799ca0e404b22daa80f566f5190485adeed15ea3ec1503
+  test: sha256:025856bfb9328184df9349e90cb97e1ed61c65ea30e5985c40111ef8515268ad
+at: 2026-01-01T12:00:00Z
+input: { person: true, company: true, court: true, draft: true, has_text: true }
+expect:
+  state: done
+  output:
+    - ${output.lawyer} == true
+    - ${output.others_first} == false
+    - ${output.why} == 'It is about a case in court that is still open.'

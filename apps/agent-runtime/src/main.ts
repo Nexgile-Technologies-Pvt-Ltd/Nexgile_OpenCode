@@ -186,7 +186,7 @@ export async function main(args: string[], output: Output, env: Record<string, s
       const { ownerUrl } = settings.database
       if (!ownerUrl) throw new SettingsError([{ field: 'database.ownerUrl', message: 'is missing: only the owner of the database can change its tables. The variable NEXGILE_AGENTS_DATABASE_OWNER_URL can hold it too' }])
       if (onlyIndexes) return (await buildIndexes(ownerUrl, output, untilStopped())) ? 0 : 1
-      const applied = await migrateDatabase(ownerUrl, settings.database.url, { onNote: (note, { left }) => left && output.out(`${note[0]!.toUpperCase()}${note.slice(1)}`), onWait: () => output.err('The tables are not up to date yet. It is still at it, or another program changes them at the same moment.'), onAgain: (note) => output.err(`${note}.`) })
+      const applied = await migrateDatabase(ownerUrl, settings.database.url, { onNote: (note, { left }) => left && output.out(`${note[0]!.toUpperCase()}${note.slice(1)}`), onWait: () => output.err('The tables are not up to date yet. It is still at it, or another program changes them at the same moment.'), onAgain: (note) => output.err(`${note}.`), onLetters: (problem) => output.err(problem), onCounted: (tables, problem) => (problem === null ? output.out(`PostgreSQL has looked at ${tables} ${tables === 1 ? 'table' : 'tables'} of which it knew nothing, as after a move to a newer version. Now it finds rows there quickly.`) : output.err(`PostgreSQL could not look at all tables, so it may be slow for some time. Run "analyze" in the database as its owner. ${problem}`)) })
       output.out(applied.length === 0 ? 'The tables are up to date.' : `Brought up to date: ${applied.join(', ')}`)
       return 0
     }
@@ -210,7 +210,7 @@ export async function main(args: string[], output: Output, env: Record<string, s
     }
     if (err instanceof StoreError) {
       output.err(err.message)
-      return ['wrong_login', 'wrong_encryption', 'shared_connections'].includes(err.code) ? 2 : 1
+      return ['wrong_login', 'wrong_encryption', 'shared_connections', 'wrong_letters'].includes(err.code) ? 2 : 1
     }
     throw err
   }

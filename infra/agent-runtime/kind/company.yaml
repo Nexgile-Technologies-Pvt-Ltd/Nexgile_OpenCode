@@ -16,10 +16,11 @@ spec:
     spec:
       enableServiceLinks: false
       terminationGracePeriodSeconds: 1
-      securityContext: { runAsUser: 999, runAsGroup: 999, fsGroup: 999 }
+      securityContext: { runAsNonRoot: true, runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: database
           image: registry.acme.test/postgres:test
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
           args: [-c, ssl=on, -c, ssl_cert_file=/tls/tls.crt, -c, ssl_key_file=/tls/tls.key]
           env:
             - { name: PGDATA, value: /var/lib/postgresql/data/rows }
@@ -27,11 +28,13 @@ spec:
           readinessProbe: { exec: { command: [pg_isready, -h, 127.0.0.1, -d, nexgile_agents] }, periodSeconds: 2, failureThreshold: 30 }
           volumeMounts:
             - { name: rows, mountPath: /var/lib/postgresql/data }
+            - { name: socket, mountPath: /var/run/postgresql }
             - { name: tls, mountPath: /tls }
             - { name: keys, mountPath: /keys }
             - { name: start, mountPath: /docker-entrypoint-initdb.d }
       volumes:
         - { name: rows, emptyDir: {} }
+        - { name: socket, emptyDir: {} }
         - { name: tls, secret: { secretName: tls, defaultMode: 0440 } }
         - { name: keys, secret: { secretName: database, defaultMode: 0440 } }
         - { name: start, configMap: { name: database } }
@@ -52,17 +55,21 @@ spec:
       # Kubernetes would give it the variable S3_PORT, which it takes for a setting of its own
       enableServiceLinks: false
       terminationGracePeriodSeconds: 1
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: s3
           image: registry.acme.test/seaweedfs:test
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
           args: [mini, -s3.config=/config/s3.json, -s3.cert.file=/tls/tls.crt, -s3.key.file=/tls/tls.key, -master.telemetry=false]
           readinessProbe: { tcpSocket: { port: 8333 }, periodSeconds: 2, failureThreshold: 60 }
           volumeMounts:
             - { name: rows, mountPath: /data }
+            - { name: scratch, mountPath: /tmp }
             - { name: tls, mountPath: /tls }
             - { name: config, mountPath: /config }
       volumes:
         - { name: rows, emptyDir: {} }
+        - { name: scratch, emptyDir: {} }
         - { name: tls, secret: { secretName: tls } }
         - { name: config, secret: { secretName: s3 } }
 ---
@@ -83,10 +90,11 @@ spec:
     spec:
       enableServiceLinks: false
       terminationGracePeriodSeconds: 1
-      securityContext: { fsGroup: 10001 }
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: company
           image: registry.acme.test/company:test
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
           command: [bun, doors.ts]
           env: &addresses
             - { name: COMPANY_RUNTIME, value: "https://company.acme.svc.cluster.local:8450" }
@@ -96,10 +104,12 @@ spec:
             - { name: NODE_EXTRA_CA_CERTS, value: /tls/ca.crt }
           readinessProbe: { tcpSocket: { port: 8453 }, periodSeconds: 1, failureThreshold: 60 }
           volumeMounts: &keys
+            - { name: scratch, mountPath: /tmp }
             - { name: tls, mountPath: /tls }
             - { name: runtime, mountPath: /keys/runtime }
             - { name: company, mountPath: /keys/company }
       volumes:
+        - { name: scratch, emptyDir: {} }
         - { name: tls, secret: { secretName: tls } }
         - { name: runtime, secret: { secretName: company, items: [{ key: sign-in-secret, path: sign-in-secret }] } }
         - { name: company, secret: { secretName: company, items: [{ key: release.key, path: release.key }] } }

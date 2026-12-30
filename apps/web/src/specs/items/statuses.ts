@@ -269,3 +269,86 @@ export function removedStatuses(draft: StatusDraft, list: WorkItemStatusList, t:
     .rows.filter((r) => !kept.has(r.key))
     .map((r) => ({ key: r.key, name: r.name, itemCount: r.itemCount, to: draft.rows.find((d) => d.category === r.category)?.name.trim() ?? null }))
 }
+
+/** A draft joined with what somebody else saved: `both` are the names that the two of them changed, as the other one wrote them. */
+export interface JoinedDraft {
+  draft: StatusDraft
+  both: { was: string; theirs: string }[]
+}
+
+/**
+ * Somebody else saved the statuses (`now`) while this person changed the ones read before (`before`): the list as it is now, with
+ * what this person did done again. A name that both changed is this person's. A status that the other one removed is gone; one that
+ * this person removed stays only where it may not go any more (it is the default now, or the last of its category). The order of a
+ * category is this person's where they moved something in it, else the other one's. `earlier`: the names of both that this person was
+ * told of when somebody saved before; one stands on while it is still so.
+ */
+export function draftOfBoth(draft: StatusDraft, before: WorkItemStatusList, now: WorkItemStatusList, t: T, earlier: JoinedDraft['both'] = []): JoinedDraft {
+  const was = draftOf(before, t).rows
+  const theirs = draftOf(now, t).rows
+  const lower = (name: string) => name.trim().toLowerCase()
+  const both: JoinedDraft['both'] = []
+  // which row of the list read before a row is now: by its key, and where one side has the built-in statuses, whose rows have no id, by its name
+  const wasOf = new Map<string, StatusDraftRow>()
+  for (const r of theirs) {
+    const same = was.filter((w) => w.category === r.category)
+    const found = before.custom === now.custom ? same.find((w) => w.key === r.key) : same.find((w) => lower(w.name) === lower(r.name))
+    if (found) wasOf.set(r.key, found)
+  }
+  // the first save of a project's own statuses gave each built-in one a name: what is left of a category is its built-in status
+  if (!before.custom && now.custom) {
+    for (const w of was) {
+      if ([...wasOf.values()].includes(w)) continue
+      const first = theirs.find((r) => r.category === w.category && !wasOf.has(r.key))
+      if (first) wasOf.set(first.key, w)
+    }
+  }
+  const nowOf = new Map([...wasOf].map(([key, w]) => [w.key, key]))
+  const mine = new Map(draft.rows.map((r) => [r.key, r]))
+  const isNew = (r: StatusDraftRow) => !was.some((w) => w.key === r.key)
+
+  const myDefault = draft.rows.find((r) => r.isDefault)
+  const moved = myDefault && !was.find((w) => w.key === myDefault.key)?.isDefault ? (isNew(myDefault) ? myDefault.key : nowOf.get(myDefault.key)) : undefined
+  const defaultKey = moved ?? theirs.find((r) => r.isDefault)?.key
+
+  const rows: StatusDraftRow[] = []
+  for (const category of WORK_ITEM_STATUSES) {
+    const there = theirs.filter((r) => r.category === category)
+    const own = draft.rows.filter((r) => r.category === category)
+    const isRemoved = (r: StatusDraftRow) => {
+      const w = wasOf.get(r.key)
+      return w !== undefined && !mine.has(w.key) && r.key !== defaultKey
+    }
+    const left = there.filter((r) => !isRemoved(r))
+    const kept = (left.length > 0 || own.some(isNew) ? left : there).map((r): StatusDraftRow => {
+      const w = wasOf.get(r.key)
+      const m = w && mine.get(w.key)
+      if (!w || !m || m.name.trim() === w.name.trim() || m.name.trim() === r.name.trim()) return r
+      if (r.name !== w.name) both.push({ was: w.name, theirs: r.name })
+      return { ...r, name: m.name }
+    })
+    const added = own.filter(isNew)
+    const wasKeys = was.filter((w) => w.category === category && mine.has(w.key)).map((w) => w.key)
+    const myKeys = own.filter((r) => !isNew(r)).map((r) => r.key)
+    // one of the two orders, and what only the other one has behind the row that it follows there
+    const isMoved = wasKeys.join() !== myKeys.join()
+    const myOrder = own.map((r) => (isNew(r) ? r.key : nowOf.get(r.key))).filter((key): key is string => key !== undefined)
+    const byKey = new Map([...kept, ...added].map((r) => [r.key, r]))
+    const [first, second] = isMoved ? [myOrder, kept.map((r) => r.key)] : [kept.map((r) => r.key), myOrder]
+    const order = first.filter((key) => byKey.has(key))
+    for (const [i, key] of second.entries()) {
+      if (!byKey.has(key) || order.includes(key)) continue
+      const after = second.slice(0, i).findLast((k) => order.includes(k))
+      let at = after === undefined ? 0 : order.indexOf(after) + 1
+      while (at < order.length && !second.includes(order[at]!)) at++
+      order.splice(at, 0, key)
+    }
+    rows.push(...order.map((key) => byKey.get(key)!))
+  }
+  const isStill = ({ theirs: name }: JoinedDraft['both'][number]) => {
+    const there = theirs.find((r) => r.name === name)
+    const here = there && rows.find((r) => r.key === there.key)
+    return here !== undefined && here.name.trim() !== name && !both.some((one) => one.theirs === name)
+  }
+  return { draft: { revision: now.revision, rows: rows.map((r) => ({ ...r, isDefault: r.key === defaultKey })) }, both: [...earlier.filter(isStill), ...both] }
+}

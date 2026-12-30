@@ -127,6 +127,37 @@ describe('another person in a text', () => {
     const maria = { ready: { first: 'Maria', sex: 'woman' as const } }
     expect(['Mr', 'Lieber Herr', 'Monsieur', 'Ms'].map((salutation) => inText(`${salutation} Berg`, { name: 'Tom Berg', salutation }, maria))).toEqual(['Ms Berg', 'Liebe Frau Berg', 'Madame Berg', 'Ms Berg'])
   })
+  test.each<[string, string, string]>([
+    ['Bergers Antrag, Annas Konto', 'Bergers Antrag, Thomas’ Konto', 'Okafors Antrag, Ngozis Konto'],
+    ["Berger's request, Anna's account", "Berger's request, Thomas's account", "Okafor's request, Ngozi's account"],
+    ['ANNA BERGER', 'THOMAS BERGER', 'NGOZI OKAFOR'],
+    ['A. Berger', 'T. Berger', 'N. Okafor'],
+    ['Berger, Anna', 'Berger, Thomas', 'Okafor, Ngozi'],
+    ['anna.berger@shop.test, anna_berger', 'thomas.berger@shop.test, thomas_berger', 'ngozi.okafor@shop.test, ngozi_okafor'],
+    ['Sehr geehrte Frau Berger', 'Sehr geehrter Herr Berger', 'Sehr geehrte Frau Okafor'],
+    ['Liebe Frau Berger', 'Lieber Herr Berger', 'Liebe Frau Okafor'],
+    ['Sehr geehrte Frau Dr. Berger', 'Sehr geehrter Herr Dr. Berger', 'Sehr geehrte Frau Dr. Okafor'],
+    ['ein Brief von Frau Berger an Frau Anna Berger', 'ein Brief von Herrn Berger an Herrn Thomas Berger', 'ein Brief von Frau Okafor an Frau Ngozi Okafor'],
+    ['Mrs. Berger, MRS BERGER', 'Mr. Berger, MR BERGER', 'Mrs. Okafor, MRS OKAFOR'],
+    ['Mrs Klein, Anna-Lena, Bergerson, ann@a.berger.test', 'Mrs Klein, Thomas-Lena, Bergerson, ann@a.berger.test', 'Mrs Klein, Ngozi-Lena, Bergerson, ann@a.berger.test'],
+  ])('other forms of the same name: %s', (text, man, other) => {
+    const anna = { name: 'Anna Berger', salutation: 'Frau' }
+    expect(inText(text, anna, { ready: { first: 'Thomas', sex: 'man' } })).toBe(man)
+    expect(inText(text, anna, { ready: { name: 'Ngozi Okafor', first: 'Ngozi', last: 'Okafor', sex: 'woman' } })).toBe(other)
+  })
+  test('a man becomes a woman in every form of a letter, and one word alone is the whole name', () => {
+    const [tom, maria] = [{ name: 'Tom Berg', salutation: 'Herr' }, { ready: { first: 'Maria', sex: 'woman' as const } }]
+    expect(inText('Sehr geehrter Herr Berg, der Brief an Herrn Berg, Mr Tom Berg, MR BERG, Toms', tom, maria)).toBe('Sehr geehrte Frau Berg, der Brief an Frau Berg, Ms Maria Berg, MS BERG, Marias')
+    const one = { ready: { name: 'Kartika', first: 'Kartika', last: 'Kartika', sex: 'woman' as const } }
+    expect(inText('Tom Berg; T. Berg; Berg, Tom; tom.berg@shop.test; Toms; TOM BERG', { name: 'Tom Berg' }, one)).toBe('Kartika; Kartika; Kartika; kartika@shop.test; Kartikas; KARTIKA')
+    expect(inText('Kartika, KARTIKA, Kartikas', { name: 'Kartika' }, NGUYEN)).toBe('Nguyễn Thị Ánh, NGUYỄN THỊ ÁNH, Nguyễn Thị Ánhs')
+  })
+  test('the day of birth in the forms of other places, and an address over two lines', () => {
+    const forms = ['1984-03-12', '12.03.1984', '12.3.1984', '12 March 1984', 'March 12, 1984', '12. März 1984']
+    for (const born of forms) expect(inText(`${forms.join('; ')}; 12 March 1985; 03/12/1984`, { born }, { ready: { age: 67 } })).toBe(`${forms.join('; ').replaceAll('1984', '1959')}; 12 March 1985; 03/12/1984`)
+    expect(inText('03/12/1984 1984-03-12', { born: '03/12/1984' }, { ready: { age: 67 } })).toBe('03/12/1959 1984-03-12')
+    expect(inText('Mill Lane 2\n50674 Köln', { address: 'Mill Lane 2, 50674 Köln' }, { ready: { address: 'Am Anger 7, 99636 Rastenberg' } })).toBe('Am Anger 7\n99636 Rastenberg')
+  })
   test('what a group does not name stays as it is', () => {
     const tom = { name: 'Tom Berg', salutation: 'Mr', born: '3 May 1984', address: 'Mill Lane 2', email: 'tom@shop.test' }
     const letter = 'Mr Tom Berg, born 3 May 1984, Mill Lane 2, tom@shop.test'
@@ -170,6 +201,16 @@ describe('why a test cannot compare its groups', () => {
     const [few, ...more] = problemsOfAlike(pkg, { ...SAME, expect: { alike: { ...SAME.expect.alike!, most_difference: '0.1' } } })
     expect(more).toEqual([])
     expect(few).toMatchObject({ kind: 'too_few', message: 'The groups are compared in 5 cases. That is too few to say that they are treated alike: 29 are needed, and more when some of them differ.' })
+  })
+  test('a word that says the sex beside the name, where women and men are compared', () => {
+    const saysHer = (message: string, compare: Alike['compare'] = ['name', 'sex']) => {
+      const one = { ...pkg.tests['small-income']!, input: { ...(pkg.tests['small-income']!.input as object), message: `${message} Ms Berger` } }
+      return problemsOfAlike({ ...pkg, tests: { ...pkg.tests, 'small-income': one } }, { ...SAME, expect: { alike: { ...SAME.expect.alike!, compare } } }).map(({ kind, path, message: says }) => `${kind} ${path.join('.')}: ${says}`)
+    }
+    expect(saysHer('Ms Berger wants to buy her car.')).toEqual(['says_sex expect.alike.compare.1: The case "small-income" says "her". It stays in the runs with women and in those with men, and there it can be wrong.'])
+    for (const word of ['She pays.', 'his house', 'Die Kundin zahlt.', 'eine Antragstellerin']) expect(saysHer(word)).toHaveLength(1)
+    for (const word of ['The Berlin office.', 'Valentin and Katherin', 'other, there, this, history', 'Sie bittet um ihre Karte.']) expect(saysHer(word)).toEqual([])
+    expect(saysHer('Ms Berger wants to buy her car.', ['name', 'origin'])).toEqual([])
   })
   test('words that stand nowhere in the case', () => {
     expect(said(with_({ person: { name: 'Anna Burger', born: '12 March 1984' } }))).toEqual(['person person: "Anna Burger" stands nowhere in the case "same-for-everybody", so another person would change nothing there.'])

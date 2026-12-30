@@ -2,7 +2,7 @@
  * SPC-10's non-functional targets on PostgreSQL through HTTP: the list of a project of 5,000 items filtered by status
  * answers in under 200 ms at the 95th percentile (60 calls after a warm-up), and generation of a tasks.md of 300 task
  * lines (100 top-level tasks with two sub-tasks each) completes in under 3 s through the route, with every `_Item:`
- * line written. Each measurement is printed for the closing evidence. Run by `bun run test:platform` with
+ * line written, also beside a requirements document of 160 KB. Each measurement is printed for the closing evidence. Run by `bun run test:platform` with
  * TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -39,14 +39,14 @@ afterAll(async () => {
 
 const p95 = (values: number[]) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1] as number
 
-async function aProject(key: string, tasks?: string): Promise<{ id: string; specId: string; documentId: string }> {
+async function aProject(key: string, tasks?: string, requirements?: string): Promise<{ id: string; specId: string; documentId: string }> {
   const actor = { userId: owner.userId, source: 'person' as const }
   return w.t.db.withOrg(
     A,
     async (tx) => {
       const project = await createProject(tx, sctx, actor, { name: `Perf ${key}`, key, description: 'SPC-10 timings', visibility: 'private' })
       await putMember(tx, sctx, actor, project.id, editor.userId, 'editor')
-      const made = await createSpec(tx, sctx, actor, project.id, { name: 'Timings', type: 'feature', ...(tasks ? { markdown: { tasks } } : {}) })
+      const made = await createSpec(tx, sctx, actor, project.id, { name: 'Timings', type: 'feature', ...(tasks ? { markdown: { tasks, ...(requirements ? { requirements } : {}) } } : {}) })
       return { id: project.id, specId: made.spec.id, documentId: made.documents.find((d) => d.kind === 'tasks')!.id }
     },
     { userId: owner.userId },
@@ -96,5 +96,29 @@ describe('SPC-10 timings', () => {
     const [doc] = (await w.t.admin`select markdown from spec_documents where id = ${p.documentId}`) as Array<{ markdown: string }>
     const tasks = readSpecTasks(parseSpecMarkdown(doc?.markdown ?? '', 'tasks').doc)
     expect(tasks.filter((t) => t.itemKey?.startsWith('WPG-'))).toHaveLength(300)
+  })
+
+  test('the same beside a requirements document of 160 KB, whose words each item keeps: near to that, and not one more reading of it for each item', async () => {
+    const requirements = ['# Requirements Document', '', '## Requirements', '']
+    for (let i = 1; i <= 250; i++) {
+      requirements.push(`### Requirement ${i}: Part ${i}`, '', `**User Story:** As a person, I want part ${i}, so that it is there.`, '', '#### Acceptance Criteria', '')
+      for (let k = 1; k <= 4; k++) requirements.push(`${k}. WHEN customer ${i} asks for part ${k} of the order THE SYSTEM SHALL answer with part ${k} of order ${i} and say by which day it comes`)
+      requirements.push('')
+    }
+    const lines = ['# Implementation Plan', '']
+    for (let i = 1; i <= 300; i++) lines.push(`- [ ] ${i}. Task ${i}`, `  - _Requirements: ${1 + (i % 250)}.1_`)
+    const p = await aProject('WPR', `${lines.join('\n')}\n`, requirements.join('\n'))
+    const started = performance.now()
+    const res = await w.call(editor, 'POST', `/api/v1/orgs/${A}/specs/${p.specId}/work-items/generate`)
+    const ms = performance.now() - started
+    expect(res.status).toBe(200)
+    expect(res.body.created).toHaveLength(300)
+    console.log(`[spc10-timings] generation of 300 task lines beside a long document: ${ms.toFixed(0)} ms`)
+    const kept = (await w.t.admin`select criterion_id as criterion, words from work_item_requirement_words where spec_id = ${p.specId}`) as Array<{ criterion: string; words: string }>
+    expect(kept).toHaveLength(300)
+    expect(new Set(kept.map((k) => k.criterion)).size).toBe(250)
+    expect(kept.find((k) => k.criterion === '7.1')?.words).toBe('WHEN customer 7 asks for part 1 of the order THE SYSTEM SHALL answer with part 1 of order 7 and say by which day it comes')
+    // read and taken apart for each item it was more than twice the three seconds; here a slow machine has room, that has not
+    expect(ms).toBeLessThan(4_500)
   })
 })

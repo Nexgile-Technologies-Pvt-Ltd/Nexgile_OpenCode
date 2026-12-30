@@ -122,6 +122,8 @@ interface GivenStepRow {
   title: string | null
   step: 'allowed' | 'sent' | 'taken_back' | 'reported'
   at: Date
+  /** What a report is about (`STUDIO_GIVEN_REPORTS`), as the person chose. */
+  kind: string | null
   words: string | null
   answer: string | null
 }
@@ -359,10 +361,10 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
         org_id,
         (tx) => tx.named('studio.export_given')<GivenStepRow>`
           select ${tx.orgId}::uuid as org_id, s.* from (
-            select null::uuid as given_id, null::int as number, null::text as title, 'allowed' as step, allowed_at as at, null::text as words, null::text as answer from studio_giving where org_id = ${tx.orgId} and allowed_by = ${ctx.userId}
-            union all select given_id, number, title, 'sent', sent_at, note, null from studio_given_versions where org_id = ${tx.orgId} and sent_by = ${ctx.userId}
-            union all select id, null, null, 'taken_back', ended_at, end_reason, null from studio_given_projects where org_id = ${tx.orgId} and ended_as = 'maker' and ended_by = ${ctx.userId}
-            union all select given_id, number, title, 'reported', reported_at, words, nullif(answer, '') from studio_given_reports where org_id = ${tx.orgId} and reported_by = ${ctx.userId}) s
+            select null::uuid as given_id, null::int as number, null::text as title, 'allowed' as step, allowed_at as at, null::text as kind, null::text as words, null::text as answer from studio_giving where org_id = ${tx.orgId} and allowed_by = ${ctx.userId}
+            union all select given_id, number, title, 'sent', sent_at, null, note, null from studio_given_versions where org_id = ${tx.orgId} and sent_by = ${ctx.userId}
+            union all select id, null, null, 'taken_back', ended_at, null, end_reason, null from studio_given_projects where org_id = ${tx.orgId} and ended_as = 'maker' and ended_by = ${ctx.userId}
+            union all select given_id, number, title, 'reported', reported_at, kind, words, nullif(answer, '') from studio_given_reports where org_id = ${tx.orgId} and reported_by = ${ctx.userId}) s
           order by s.at, s.given_id, s.number, s.step`,
         { name: 'studio.export', userId: ctx.userId },
       )),
@@ -414,7 +416,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   ctx.count('studioStore', store.length)
   ctx.archive.addRedactedJson(
     'studio-given.json',
-    given.map((r) => ({ orgId: r.org_id, givenId: r.given_id, number: r.number, title: r.title, step: r.step, at: new Date(r.at).toISOString(), words: r.words, answer: r.answer })),
+    given.map((r) => ({ orgId: r.org_id, givenId: r.given_id, number: r.number, title: r.title, step: r.step, at: new Date(r.at).toISOString(), kind: r.kind, words: r.words, answer: r.answer })),
   )
   ctx.count('studioGiven', given.length)
   ctx.archive.addRedactedJson(
@@ -469,9 +471,9 @@ async function chatsOf(tx: OrgTx, userId: string): Promise<Array<Record<string, 
     const texts = await readDocumentTexts(tx, documents)
     all.push({
       id: chat.id, orgId: chat.org_id, projectId: chat.project_id, project: chat.project, title: chat.title, createdAt: chat.created_at.toISOString(), updatedAt: chat.updated_at.toISOString(),
-      messages: (await listMessages(tx, chat.id)).filter(({ role }) => !isShut || role === 'person').map(({ id, role, status, text, questions, answers, note, model, costUsd, createdAt }) => ({ id, role, status, text, questions, answers, note, model, costUsd, createdAt: createdAt.toISOString() })),
+      messages: (await listMessages(tx, chat.id)).filter(({ role }) => !isShut || role === 'person').map(({ id, role, status, text, questions, proposals, answers, note, model, costUsd, createdAt }) => ({ id, role, status, text, questions, proposals, answers, note, model, costUsd, createdAt: createdAt.toISOString() })),
       documents: documents.map(({ name, messageId }, index) => ({ name, messageId, text: texts[index] })),
-      draft: draft && draft.files.length > 0 ? { baseVersion: draft.baseVersion, summary: draft.summary, files: draft.files.map(([path, content]) => ({ path, content })) } : null,
+      draft: draft && draft.files.length > 0 ? { baseVersion: draft.baseVersion, summary: draft.summary, testsBecause: draft.testsBecause, files: draft.files.map(([path, content]) => ({ path, content })) } : null,
     })
   }
   return all

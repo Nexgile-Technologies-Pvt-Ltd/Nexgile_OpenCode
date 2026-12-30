@@ -12,7 +12,7 @@ import { join, relative } from 'node:path'
 import { filesOfReady, READY_IDS } from '@nexgile/agent-spec/app-store'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { verifyRelease } from '@nexgile/agent-spec/release'
-import { examplesOf, trialOf } from '@nexgile/agent-spec/trial'
+import { examplesOf, TRIAL_APPS, trialOf } from '@nexgile/agent-spec/trial'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { testKey, type TestKey, testRelease, type TestReleaseOptions } from '@nexgile/agent-runtime/releases/testing'
 import { sha256 } from '@nexgile/agent-runtime/store'
@@ -168,6 +168,14 @@ describe('one release', () => {
       await db.close()
     }
   }, 30_000)
+
+  test('each ready connection that a trial has made up answers, with the sign-in that it has over there', async () => {
+    const files = new Map(await filesOfReady('leave-request'))
+    files.set('connections.yaml', new TextEncoder().encode(JSON.stringify({ connections: Object.fromEntries(TRIAL_APPS.map((app) => [app, { title: app, kind: 'app', app, access: 'itself' }])) })))
+    const answer = await send(await publish({ files, version: '2.9.0' }))
+    expect(answer).toMatchObject({ ok: true })
+    if (answer.ok) expect(answer.systems.map(({ name, ok }) => [name, ok]).sort()).toEqual(TRIAL_APPS.map((app) => [app, true]))
+  }, 60_000)
 
   test('a system that is not made up is left out, and the release is active without it', async () => {
     const files = new Map(await filesOfReady('leave-request'))

@@ -131,6 +131,11 @@ describe('with the switch on', () => {
     expect([out.status, out.headers.get('content-type'), out.headers.get('content-disposition')]).toEqual([200, 'application/octet-stream', expect.stringContaining(`${base}-questions.csv`)])
     const other = await newBase(RULES)
     expect(await good(as('eddie', 'POST', `${BASES}/${other}/questions/file`, table(out.body as string)))).toMatchObject({ questions: 3, rows: 4, problems: [] })
+    // as a spreadsheet of France takes it, and it comes in again just the same
+    const paris = await as('eddie', 'GET', `${file}?language=en&separator=semicolon`)
+    expect(String(paris.body)).toMatch(/^\ufeff?\w[^,\n]*;/)
+    expect(await good(as('eddie', 'POST', `${BASES}/${await newBase(RULES)}/questions/file`, table(paris.body as string)))).toMatchObject({ questions: 3, rows: 4, problems: [] })
+    expect((await as('eddie', 'GET', `${file}?separator=tab`)).status).toBe(400)
 
     const measurement = await measured(base)
     expect(measurement).toMatchObject({ state: 'done', questions: 3, ways: [{ numbers: { counted: 2, notMarked: 1, gone: 0 } }, {}, {}] })
@@ -308,6 +313,13 @@ describe('with the switch on', () => {
     for (const one of questions) await good(as('eddie', 'POST', `${BASES}/${base}/questions`, one), 201)
     const { number } = await measured(base)
     const { questions: rows } = await good(as('eddie', 'GET', `${BASES}/${base}/measurements/${number}?limit=100`))
+    // both lists have fifty on a page. They end here, and do not lead to an empty page
+    for (const list of ['questions', `measurements/${number}`]) {
+      expect(await good(as('eddie', 'GET', `${BASES}/${base}/${list}`))).toMatchObject({ count: 50, next: null, questions: { length: 50 } })
+      const { questions: page, next } = await good(as('eddie', 'GET', `${BASES}/${base}/${list}?limit=49`))
+      expect((await good(as('eddie', 'GET', `${BASES}/${base}/${list}?limit=49&after=${next}`))).questions).toHaveLength(1)
+      expect(page).toHaveLength(49)
+    }
     await activated({ base, by: null, limit: null })
     const differ: unknown[] = []
     for (const { question } of questions) {
@@ -338,6 +350,16 @@ describe('with the switch on', () => {
     expect(Object.keys(named)).toEqual([events.find(({ type }: any) => type === 'action.asked').tool.id])
     expect((await searches({ base: closed }))[1]).toEqual({})
     expect((await searches({}))[1]).toEqual({})
+  })
+
+  test('a search that says who asks is shown with them, as the list of people has them today (FIN-7)', async () => {
+    const base = await newBase(RULES)
+    await activated({ base, access: 'person', search: '${input.question} for ${run.person.name}' })
+    const { runId } = await good(as('olga', 'POST', `${AREA}/workflows/ask/runs`, { inMyName: true, input: { number: `r-${++count}`, question: 'What is the refund' } }), 201)
+    await until('the case is over', async () => isOver((await as('olga', 'GET', `${AREA}/runs/${runId}`)).body))
+    const event = (await good(as('olga', 'GET', `${AREA}/runs/${runId}/events`))).events.map((one: any) => one.event).find(({ type }: any) => type === 'action.done')
+    const { name } = (await as('olga', 'GET', '/api/v1/me')).body
+    expect(await good(as('olga', 'GET', `${AREA}/runs/${runId}/searches/${event.receipt}`))).toMatchObject({ question: `What is the refund for ${name}` })
   })
 
   test('a search in the documents of a package is no search in a base, and a condition of the case is named', async () => {

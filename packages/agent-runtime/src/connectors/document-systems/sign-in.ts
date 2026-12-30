@@ -6,7 +6,7 @@
  *   https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html
  * - Notion: https://developers.notion.com/reference/authentication
  */
-import type { KeyObject, X509Certificate } from 'node:crypto'
+import type { KeyObject, X509Certificate } from 'node:crypto' // gitleaks:allow: the names of two types, not a secret (OPS-05)
 import { GRAPH_HOST } from '@nexgile/document-systems/hosts'
 import { z } from 'zod'
 import { isHeaderValue } from '../../contracts/index.ts'

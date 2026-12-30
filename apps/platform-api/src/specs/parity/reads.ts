@@ -31,7 +31,7 @@ import { numbersThatDiffer } from '@nexgile/spec-model/rule-numbers'
 import { likePattern } from '../../automations/test-runs.ts'
 import { ApiError } from '../../http/errors.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
-import { allowedSpecsActions, findLiveProject, isReadOnly } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, isReadOnly, projectPeople, type ProjectPerson } from '../authz.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { nextFolder } from './folders.ts'
 import { readProposals, type ProposalRow } from './proposals.ts'
@@ -74,6 +74,25 @@ export async function viewerOf(tx: OrgTx, plan: Pick<PlanRow, 'projectId' | 'old
     admin: enabled && mine.allowed.includes('project.manage'),
     readOnly: await isReadOnly(tx, here.id),
   }
+}
+
+/** The people of the projects an answer speaks of, each project read once. */
+export function peopleReader(tx: OrgTx): (projectId: string) => Promise<Map<string, ProjectPerson>> {
+  const known = new Map<string, Promise<Map<string, ProjectPerson>>>()
+  const read = async (id: string) => {
+    const project = await findLiveProject(tx, id)
+    return project ? projectPeople(tx, project) : new Map<string, ProjectPerson>()
+  }
+  return (id) => known.get(id) ?? known.set(id, read(id)).get(id)!
+}
+type PeopleOf = ReturnType<typeof peopleReader>
+
+/** Who can be the second person of a drop: they read both projects. `admin`: also when nobody names them. */
+async function seconds(plan: Pick<PlanRow, 'projectId' | 'oldProjectId'>, people: PeopleOf): Promise<{ id: string; admin: boolean }[]> {
+  if (!plan.oldProjectId) return []
+  const here = await people(plan.projectId)
+  const old = await people(plan.oldProjectId)
+  return [...here.values()].filter((p) => p.actions.has('document.read') && old.get(p.id)?.actions.has('document.read')).map((p) => ({ id: p.id, admin: p.actions.has('project.manage') }))
 }
 
 // ---- numbers ----
@@ -164,13 +183,14 @@ export function lookJson(rows: readonly LookRow[]): ParityLook {
 }
 
 /** The plan with its numbers (its items are up to date: `syncPlan`). */
-export async function planJson(tx: OrgTx, plan: PlanRow, v: Viewer): Promise<ParityPlan> {
+export async function planJson(tx: OrgTx, plan: PlanRow, v: Viewer, people = peopleReader(tx)): Promise<ParityPlan> {
   const counts = await countsBy(tx, plan.id, null)
   const [facts] = await tx.named('specs.parity.plan_facts')<{ asked: boolean; items: number }>`
     select exists (select 1 from parity_items i where i.org_id = ${tx.orgId} and i.plan_id = ${plan.id} and i.state = 'open' and i.decision = 'dropped' and i.look_again = '{}'
         and i.second_id = ${v.userId} and i.decided_by is distinct from ${v.userId}::uuid) as asked,
       (select count(*)::int from parity_items i where i.org_id = ${tx.orgId} and i.plan_id = ${plan.id}) as items`
   const names = await peopleOf(tx, [plan.createdBy])
+  const others = v.edit && v.old && !v.readOnly ? (await seconds(plan, people)).filter((p) => p.id !== v.userId) : null
   const folder = (id: string | null, title: string | null) => (title === null ? null : { id, title })
   return {
     id: plan.id,
@@ -189,6 +209,7 @@ export async function planJson(tx: OrgTx, plan: PlanRow, v: Viewer): Promise<Par
     full: (facts?.items ?? 0) >= PARITY_LIMITS.itemsPerPlan,
     mayDecide: v.edit && v.old,
     mayAgree: v.old && !v.readOnly && (v.admin || (facts?.asked ?? false)),
+    ...(others && { othersAgree: others.some((p) => p.admin) ? 'admin' : others.length > 0 ? 'named' : 'nobody' }),
     mayDelete: v.admin,
     version: plan.version,
     createdBy: names(plan.createdBy),
@@ -228,10 +249,11 @@ const FULL = (tx: OrgTx, planId: string) => tx.fragment`
   ${PROVED(tx, planId)} as proved, c.id as "caseId", c.number as "caseNumber", c.title as "caseTitle",
   ${PASSED(tx, tx.fragment`i.old_execution_id`, 'old')} as "oldPassed", ${PASSED(tx, tx.fragment`i.new_execution_id`, 'new')} as "newPassed"`
 
+/** Each item looks its feature and its test case up by their ids, which takes half the time of comparing all with all. */
 const FROM = (tx: OrgTx) => tx.fragment`
   from parity_items i
-  left join parity_items p on p.org_id = i.org_id and p.plan_id = i.plan_id and p.level = 'feature' and p.id = i.parent_id
-  left join test_cases c on c.org_id = i.org_id and c.id = i.test_case_id and c.deleted_at is null`
+  left join lateral (select x.id, x.position from parity_items x where x.org_id = i.org_id and x.id = i.parent_id and x.plan_id = i.plan_id and x.level = 'feature' limit 1) p on true
+  left join lateral (select x.id, x.number, x.title from test_cases x where x.org_id = i.org_id and x.id = i.test_case_id and x.deleted_at is null limit 1) c on true`
 
 /** The items of a plan's list in the order of the page: features as in their trees, rules below one another by their feature. */
 const ORD = (tx: OrgTx) => tx.fragment`(coalesce(p.position, 0)::bigint * 1000000 + i.position)`
@@ -271,7 +293,14 @@ function shown(tx: OrgTx, planId: string, show: ParityShow) {
   }
 }
 
+/**
+ * The way that a connection has worked out for a question is kept until the database counts its rows again, about a minute after many came. A plan
+ * with 4,000 rules that was made a moment ago was read in the way for ten rules until then: each rule looked at all others, 2 seconds for a page.
+ */
+const wayForNow = (tx: OrgTx) => tx.named('specs.parity.way_for_now')`select set_config('plan_cache_mode', 'force_custom_plan', true)`
+
 export async function listItems(tx: OrgTx, plan: PlanRow, v: Viewer, query: ParityItemsQuery): Promise<ParityItemList> {
+  await wayForNow(tx)
   if (query.parent) {
     const found = await tx.named('specs.parity.parent')<{ id: string }>`select id from parity_items where org_id = ${tx.orgId} and plan_id = ${plan.id} and id = ${query.parent} and level = 'feature'`
     if (found.length === 0) throw new ApiError('not_found')
@@ -288,7 +317,7 @@ export async function listItems(tx: OrgTx, plan: PlanRow, v: Viewer, query: Pari
     select ${FULL(tx, plan.id)}, ${ORD(tx)}::text as ord ${FROM(tx)} ${where}
       ${after ? tx.fragment`and (${ORD(tx)}, i.id) > (${after.us}::bigint, ${after.id}::uuid)` : tx.fragment``}
     order by ${ORD(tx)}, i.id limit ${query.limit + 1}`
-  const [count] = await tx.named('specs.parity.items_total')<{ n: number }>`select count(*)::int as n ${FROM(tx)} ${where}`
+  const [count] = await tx.named('specs.parity.items_total')<{ n: number }>`select count(*)::int as n from parity_items i ${where}`
   const page = rows.slice(0, query.limit)
   const last = page.at(-1)
   return { items: await itemsJson(tx, plan, v, page), nextCursor: rows.length > query.limit && last ? encodeCursor(last.ord, last.id) : null, total: count?.n ?? 0 }
@@ -303,6 +332,7 @@ export async function itemsOf(tx: OrgTx, plan: PlanRow, ids: readonly string[]):
 
 /** Every item of the plan, each feature followed by its rules (the export). */
 export async function allItems(tx: OrgTx, plan: PlanRow): Promise<FullItem[]> {
+  await wayForNow(tx)
   return tx.named('specs.parity.items_export')<FullItem>`
     select ${FULL(tx, plan.id)}, ${ORD(tx)}::text as ord ${FROM(tx)} where i.org_id = ${tx.orgId} and i.plan_id = ${plan.id}
     order by coalesce(p.position, i.position), coalesce(p.id, i.id), i.level = 'rule', i.position, i.id`
@@ -440,6 +470,9 @@ export async function itemsJson(tx: OrgTx, plan: PlanRow, v: Viewer, rows: reado
   const targets = await targetsOf(tx, rows.map((r) => r.id))
   const rules = await countsBy(tx, plan.id, rows.filter((r) => r.level === 'feature').map((r) => r.id))
   const looks = await looksFor(tx, plan, rows)
+  // only for what the reader cannot answer: nobody else could either
+  const others = v.old && !v.readOnly && rows.some((r) => isWaiting(r) && !mayAnswer(r, v)) ? await seconds(plan, peopleReader(tx)) : []
+  const isStuck = (r: FullItem) => isWaiting(r) && !others.some((p) => p.id !== r.decidedBy && (p.admin || p.id === r.secondId))
   const names = await peopleOf(tx, [...rows.flatMap((r) => [r.decidedBy, r.secondId, r.agreedBy]), ...[...looks.proposals.values()].map((p) => p.createdBy)])
   return rows.map((i): ParityItem => {
     const decision: ParityDecided | null = i.decision
@@ -480,6 +513,7 @@ export async function itemsJson(tx: OrgTx, plan: PlanRow, v: Viewer, rows: reado
       compared,
       numbers: numbers && { old: cutNumbers(numbers.old), new: cutNumbers(numbers.new) },
       mayAgree: mayAnswer(i, v),
+      ...(v.old && !v.readOnly && !mayAnswer(i, v) && isStuck(i) && { nobodyAgrees: true as const }),
       version: i.version,
     }
   })

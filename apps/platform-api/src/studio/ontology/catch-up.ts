@@ -85,8 +85,12 @@ function withFile(row: MapRow | undefined, kind: EntryKind, value: unknown, id: 
     const entry = readFrom({ ...bare, state: 'draft' }, content, says.saysApproved === true, by, when)
     return { ...rest, ...says, entry: { ...entry, writtenBy: by, writtenAt: when }, inPackage: true, restart: true }
   }
-  if (same && row.inPackage && saysApproved === says.saysApproved) return null
-  const entry = readFrom(row.entry, content, says.saysApproved === true, by, when)
+  if (same && row.inPackage && saysApproved === says.saysApproved) {
+    // the same words are a copy of another version of the library now, or of its first one. That is no part of what somebody approves, and the next decision writes it into the file again
+    return content.version === row.entry.content.version ? null : { ...rest, entry: { ...row.entry, content }, inPackage: true, ...says }
+  }
+  const read = readFrom(row.entry, content, says.saysApproved === true, by, when)
+  const entry = same ? { ...read, content } : read
   return { ...rest, ...says, entry, inPackage: true, ...((!same || entry.state !== row.entry.state) && { restart: true as const }) }
 }
 

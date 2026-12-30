@@ -7,7 +7,8 @@
  * - The session cookie is `HttpOnly` (PLT-03): no script reads it. The CSRF token comes from
  *   `GET /api/v1/me` (`session.ts` hands it to `setCsrfToken`) and lives in memory only; the client
  *   sends it as `X-CSRF-Token` on unsafe methods and fetches it again once after a 403 `csrf_invalid`.
- *   The client of a document's live connection begins with the same one (`tabCsrfToken`).
+ *   The client of a document's live connection begins with the same one (`tabCsrfToken`). A fresh token of somebody else,
+ *   who has signed in in another tab, is not taken: the session loads the page anew for them (`isSamePerson`).
  * - A 401 goes to the session (`session.ts`), which signs the tab out. A 401 `reauth_required`
  *   (PLT-03's `requireRecentAuth`, for example deleting an organisation long after signing in) is
  *   told apart by its body: the tab then shows `web.signIn.reauthRequired` and goes to its
@@ -113,11 +114,18 @@ export interface WebPlatformClientOptions {
   onSsoRequired?(signInUrl: string): void
   /** Called on every 403 `legal_not_accepted` (OPS-14). */
   onLegalNotAccepted?(): void
+  /** Whether a fresh CSRF token is that of the person whose page this is; by default nobody asks. */
+  isSamePerson?(me: unknown): boolean
   /** Tests pass their own. */
   fetch?: FetchLike
   /** The whole route table; by default a chunk of its own. Tests pass their own. */
   moreRoutes?: () => Promise<Routes>
 }
+
+/** What a page needs without the rest: the schemas of all routes take a browser nearly half a second. The bell is on every page. */
+const studioRoutes = async () => (await import('@nexgile/platform-client/studio-routes')).STUDIO_AREA_ROUTES
+const notificationRoutes = async () => (await import('@nexgile/platform-client/schemas/notifications')).NOTIFICATION_ROUTES
+const ROUTES_OF = { 'studio.': studioRoutes, 'studioLink.': studioRoutes, 'me.notification': notificationRoutes }
 
 /** The web app's client: cookie mode, `X-Nexgile-Client: web`, the 401 handling above. */
 export function createWebPlatformClient(options: WebPlatformClientOptions): PlatformClient {
@@ -129,10 +137,12 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
   return createClient<Routes>({
     routes: SHELL_API_ROUTES,
     moreRoutes: options.moreRoutes ?? (async () => (await import('@nexgile/platform-client/routes')).ROUTES),
+    ...(!options.moreRoutes && { routesOf: ROUTES_OF }),
     baseUrl: '',
     auth: { type: 'cookie' },
     clientName: 'web',
     samePress: true,
+    ...(options.isSamePerson && { isSamePerson: options.isSamePerson }),
     fetch: (async (url: string, init: RequestInit) => {
       // OPS-04: every call starts a trace that platform-api continues (traceparent.ts)
       const res = await baseFetch(url, withTraceparent(init))
@@ -168,6 +178,7 @@ let unauthorizedHandler: (reauthUrl: string | null) => void = () => {}
 let orgSuspendedHandler: () => void = () => {}
 let ssoRequiredHandler: (signInUrl: string) => void = () => {}
 let legalNotAcceptedHandler: () => void = () => {}
+let samePersonHandler: (me: unknown) => boolean = () => true
 
 /** `session.ts` installs what a 401 does (one handler for the tab). */
 export function setUnauthorizedHandler(handler: (reauthUrl: string | null) => void): void {
@@ -189,11 +200,19 @@ export function setLegalNotAcceptedHandler(handler: () => void): void {
   legalNotAcceptedHandler = handler
 }
 
+/** `session.ts` installs whose page this is. */
+export function setSamePersonHandler(handler: (me: unknown) => boolean): void {
+  samePersonHandler = handler
+}
+/** Whether that answer of `GET /api/v1/me` is still that of the person whose page this is, for a client of the tab's own. */
+export const isSamePerson = (me: unknown): boolean => samePersonHandler(me)
+
 const tabClient = askingClient(noticingClient(createWebPlatformClient({
   onUnauthorized: url => unauthorizedHandler(url),
   onOrgSuspended: () => orgSuspendedHandler(),
   onSsoRequired: url => ssoRequiredHandler(url),
   onLegalNotAccepted: () => legalNotAcceptedHandler(),
+  isSamePerson,
 })))
 let tabToken: string | null = null
 

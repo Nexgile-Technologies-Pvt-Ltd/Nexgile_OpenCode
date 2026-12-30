@@ -35,6 +35,11 @@ const RUN_REASON_KEYS: Readonly<Record<string, string>> = {
   checkout_failed: 'specs.drift.checkoutFailed',
   no_verdict: 'specs.drift.noVerdict',
   target_gone: 'specs.drift.targetGone',
+  // the check was refused before an agent began (`refusalOf` in drift-check-kind.ts)
+  agent_not_ready: 'specs.agent.errors.agentNotReady',
+  forbidden: 'specs.drift.responsibleMissing',
+  rate_limited: 'specs.drift.jobsLimit',
+  unavailable: 'cloud.errors.unavailable',
 }
 
 type Provider = NonNullable<DriftCheck['repository']['provider']>

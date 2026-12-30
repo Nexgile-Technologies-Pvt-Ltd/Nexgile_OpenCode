@@ -59,9 +59,10 @@ export function AnswerButtons({ place, answer, talk }: AnswerButtonsProps) {
     const timer = setInterval(() => void look(), AGAIN_MS)
     return () => clearInterval(timer)
   }, [isUnsure])
+  const wasDone = state !== null && failure instanceof Lost && isHeard(at, failure.since) && mark === state.wanted
   useEffect(() => {
-    if (state && failure instanceof Lost && isHeard(at, failure.since) && mark === state.wanted) done(state.wanted)
-  }, [at])
+    if (wasDone) done(state.wanted)
+  }, [wasDone])
   const send = async (wanted: Mark): Promise<void> => {
     if (isBusy.current) return
     isBusy.current = true
@@ -151,14 +152,19 @@ function WhyLine({ area, run, mark, ofTables, isFirst, onClose }: { area: string
     voice.say(t('chat.mark.why.said'))
     onClose()
   }
+  /** What the last press has sent. Whoever writes on after a lost answer, or goes back to the words from before, has not said anything yet. */
+  const sent = useRef<{ why: string; wrong: Wrong | null } | null>(null)
+  const isAsSent = ({ why, wrong }: { why: string; wrong: Wrong | null }): boolean => why === sent.current?.why && wrong === sent.current.wrong
+  const wasDone = state instanceof Lost && isHeard(at, state.since) && isAsSent({ why: written, wrong }) && isAsSent({ why: known, wrong: before?.wrong ?? null })
   useEffect(() => {
-    if (state instanceof Lost && isHeard(at, state.since) && known === written && (before?.wrong ?? null) === wrong) done()
-  }, [at])
+    if (wasDone) done()
+  }, [wasDone])
   if (cannotRead) return <ErrorWords error={cannotRead} />
   if (!data) return <Waiting isLost={isLost} />
   const save = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
     if (state === 'sends') return
+    sent.current = { why: written, wrong }
     setState('sends')
     try {
       await client('quality.mark', { params: { area, run }, body: { good: mark === 'good', ...(wrong !== null && { wrong }), ...(written !== '' && { why: written }) } })

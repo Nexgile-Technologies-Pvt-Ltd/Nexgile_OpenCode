@@ -7,11 +7,11 @@ import type { BrowserContext, Page } from '@playwright/test'
 import { ACCOUNT, PORTAL } from '../../../infra/dev/fake-web/portal.ts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 import { read } from './support/talk.ts'
 
 const main = (page: Page) => page.getByRole('main')
-const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** On a wide page and on a phone, light and dark. */
 async function looksRight(page: Page): Promise<void> {
   const size = page.viewportSize()!
@@ -99,6 +99,13 @@ test('a person watches the agent, stops it, lets it go on, and has the list of p
   await expect(page).toHaveURL(new RegExp(`/areas/${area}/runs/${run}/files/`))
   await expect(main(page)).toContainText('NW-1001')
   expect((await events('run.finished'))[0].output.prices).toHaveLength(40)
+
+  // who is asked and may not read the values watches it, reads no name, and the way to the file has words all the same
+  await bench.signInAs(context, 'Vera Values', { [area]: ['administrator', 'purchasing'] })
+  await openComputer(page, address)
+  await expect(main(page)).toContainText('Your role reads what happened, but not the values of the case.')
+  await expect(main(page).getByRole('link', { name: 'file 1', exact: true })).toBeVisible()
+  await expect(main(page)).not.toContainText('There are more prices on the next page.')
 })
 
 test('an order waits for a yes with the page before the eyes of a person, and is sent once', async ({ bench, context }) => {
@@ -112,6 +119,12 @@ test('an order waits for a yes with the page before the eyes of a person, and is
   // whoever started it does not say yes to it themselves
   await main(page).getByRole('link', { name: 'Say yes or no' }).click()
   await expect(main(page)).toContainText('Another person has to decide.')
+  // whoever only watches is not told to say yes or no
+  await bench.signInAs(context, 'Audrey Auditor', { [area]: ['auditor'] })
+  await openComputer(page, address)
+  await expect(main(page)).toContainText('It wants to press “Order”')
+  await expect(main(page).getByRole('link', { name: 'Look at the question' })).toBeVisible()
+  await expect(main(page).getByRole('link', { name: 'Say yes or no' })).toHaveCount(0)
   await bench.signInAs(context, 'Paula Purchasing', { [area]: ['purchasing', 'operator'] })
   await openComputer(page, address)
   await expect(main(page)).toContainText('It wants to press “Order”')
@@ -138,6 +151,39 @@ test('an order waits for a yes with the page before the eyes of a person, and is
   await page.goto(address)
   await expect(main(page)).toContainText('wants to do this on the computer, and a person says yes or no first')
   expect((await events('computer.acted')).filter(({ on, end }) => on === 'Order' && end === 'done')).toHaveLength(1)
+})
+
+test('whoever changes the page themselves after the agent has asked: the page says so, the first yes sends nothing, and the agent asks again', async ({ bench, context }) => {
+  test.slow()
+  const { address, area, stateOf } = await prices(bench, context, { area: 'suppliers-two', order: { article: 'NW-1010', pieces: 3 } })
+  const ordered = async () => ((await bench.tell('suppliers', { area })) as { orders: Array<{ article: string; amount: number }> }).orders.filter(({ article }) => article === 'NW-1010')
+  await bench.signInAs(context, 'Paula Purchasing', { [area]: ['purchasing', 'operator'] })
+  const page = await context.newPage()
+  await openComputer(page, address)
+  await expect(main(page)).toContainText('It wants to press “Order”', { timeout: 60_000 })
+  await main(page).getByRole('button', { name: 'I do this step myself' }).click()
+  await main(page).getByLabel('Type into the page').fill('4')
+  await main(page).getByRole('button', { name: 'Type it' }).click()
+  await expect(main(page)).toContainText('by Paula Purchasing')
+  await main(page).getByRole('button', { name: 'Give it back to the agent' }).click()
+  await expect(main(page)).toContainText('It still waits for a yes or a no')
+  await expect(main(page)).toContainText('The page has changed since the agent asked.')
+  await looksRight(page)
+  const sayYes = async () => {
+    await main(page).getByRole('link', { name: 'Say yes or no' }).click()
+    const yes = main(page).getByRole('button', { name: 'Yes, press “Order”' })
+    await read(yes)
+    await yes.click()
+    await expect(yes).toHaveCount(0)
+    await openComputer(page, address)
+  }
+  await sayYes()
+  await expect(main(page)).toContainText('The page is not any more as it was when a person said yes, so nothing was pressed.', { timeout: 60_000 })
+  await expect(main(page).locator('dd', { hasText: /^4$/ })).toBeVisible()
+  expect(await ordered()).toHaveLength(0)
+  await sayYes()
+  await expect.poll(stateOf, { timeout: 60_000 }).toBe('done')
+  expect(await ordered()).toMatchObject([{ amount: 4 }])
 })
 
 test('a person signs in with their own hands: the password shows as dots, stands in no picture and no record, and the agent goes on', async ({ bench, context }) => {
@@ -210,6 +256,10 @@ test('whoever is asked and may open no run signs in at the question itself, and 
       await expect.poll(async () => (id = (await (await context.request.get(`${api}/inbox`)).json()).entries.find((one: any) => one.run === run)?.id), { timeout: 60_000 }).toBeDefined()
       await page.goto(`${bench.address}/areas/${area}/inbox/${id}`)
       await expect(main(page)).toContainText('The site asks for a sign-in')
+      await expect(main(page).getByRole('heading', { level: 1 })).toHaveText(`Fetch prices from the portal: a sign-in on ${PORTAL}`)
+      // each word of it is in the language of the reader, so the sentence of the Runtime is not there once more
+      await expect(main(page)).not.toContainText('Open its computer')
+      for (const name of ['It is done', 'It cannot be done']) await expect(main(page).getByRole('radio', { name, exact: true })).toBeVisible()
       return page
     }
     const [first, second] = [await opened(paul, 'Paul Purchasing'), await opened(paula, 'Paula Purchasing')]
@@ -313,7 +363,6 @@ test('the page of the connection takes the account and the password of a site, a
   const connection = await (await context.request.get(`${bench.address}/api/v1/areas/${area}/connections/portal`)).json()
   expect(connection).toMatchObject({ kind: 'web', secret: 'kept', missing: [], settings: { sites: [PORTAL], browser: true, forms: [PORTAL], sign_ins: { [PORTAL]: { name: ACCOUNT.name } } } })
   for (const text of [await page.content(), JSON.stringify(connection)]) expect(text).not.toContain(ACCOUNT.password)
-  await page.screenshot({ path: '/tmp/sbx/form.png', fullPage: true })
 
   // with it, the agent works there
   const { stateOf, events } = await prices(bench, context, { area, portal: { isClosed: true } })

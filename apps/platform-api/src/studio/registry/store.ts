@@ -125,14 +125,21 @@ export interface LeftAgents {
   projects: string[]
   outside: number
 }
+/** With how many skills and decision tables of the library they answered for. */
+export interface LeftThings extends LeftAgents {
+  skills: number
+  tables: number
+}
 
-/** Nobody answers for the agents of this person from now on, also in projects that are shut to whoever takes them out. */
-export async function clearOwner(tx: OrgTx, userId: string, at: Date): Promise<LeftAgents> {
-  const [row] = await forNobody(tx, () => tx.named('studio.registry.owner_left')<LeftAgents>`
+/** Nobody answers for the agents, the skills and the decision tables of this person from now on, also in projects and units that are shut to whoever takes them out. */
+export async function clearOwner(tx: OrgTx, userId: string, at: Date): Promise<LeftThings> {
+  const [row] = await forNobody(tx, () => tx.named('studio.registry.owner_left')<LeftThings>`
     with own as (update studio_registry_notes set owner_id = null, revision = revision + 1, changed_by = null, changed_at = ${at} where org_id = ${tx.orgId} and owner_id = ${userId} returning project_id),
-    outside as (update studio_registry_outside set owner_id = null, revision = revision + 1, changed_by = null, changed_at = ${at} where org_id = ${tx.orgId} and owner_id = ${userId} returning 1)
+    outside as (update studio_registry_outside set owner_id = null, revision = revision + 1, changed_by = null, changed_at = ${at} where org_id = ${tx.orgId} and owner_id = ${userId} returning 1),
+    skills as (update studio_texts set owner_id = null where org_id = ${tx.orgId} and owner_id = ${userId} returning 1),
+    tables as (update studio_decision_tables set owner_id = null where org_id = ${tx.orgId} and owner_id = ${userId} returning 1)
     select coalesce((select array_agg(p.id::text) from own join studio_projects p on p.org_id = ${tx.orgId} and p.id = own.project_id and p.deleted_at is null), '{}') as projects,
-      (select count(*) from outside)::int as outside`)
+      (select count(*) from outside)::int as outside, (select count(*) from skills)::int as skills, (select count(*) from tables)::int as tables`)
   return row!
 }
 

@@ -7,6 +7,7 @@
  * A change of the count is read out by a polite live region. Titles and subjects are text.
  * It shows only once the tab knows who is signed in (it never asks for the session itself).
  */
+import { activeLanguage, dateTimeFormat } from '../format'
 import { serverNow } from '../server-clock'
 import { LoadingRows } from '../shell/LoadingState'
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
@@ -25,16 +26,21 @@ import { lineWords, linesOf, titleKeyOf } from './catalogue'
 import { badgeText, relativeTime } from './format'
 import { useInboxStore } from './inbox-store'
 import { inboxStore, itemLink, openItem } from './runtime'
+import { PAUSE_HOURS, pauseNotifications, resumeNotifications, usePausedUntil } from './paused'
 import { useReadByVisit } from './visited'
+
+/** The time of day at which a pause ends, as the person writes it. */
+const timeOf = (at: number): string => dateTimeFormat(activeLanguage(), { timeStyle: 'short' }).format(at)
 
 /** Items the menu shows. */
 export const BELL_ITEMS = 10
 
-export function BellIcon({ className = 'size-4' }: { className?: string }) {
+export function BellIcon({ className = 'size-4', isPaused = false }: { className?: string; isPaused?: boolean }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
       <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
       <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+      {isPaused && <path d="m3 3 18 18" data-notifications-paused="" />}
     </svg>
   )
 }
@@ -54,10 +60,10 @@ export function NotificationBell({ variant = 'shell' }: NotificationBellProps) {
   const guests = useGuestOrgs(signedIn && (guestSlug !== null || snap.session?.memberships.length === 0)).items
   if (snap.state !== 'signed-in' || !snap.session) return null
   const guestOrgId = guestSlug === null ? undefined : guests.find(g => g.slug === guestSlug)?.orgId
-  return <Bell orgId={guestOrgId ?? snap.session.currentOrgId} memberships={snap.session.memberships} variant={variant} />
+  return <Bell userId={snap.session.user.id} orgId={guestOrgId ?? snap.session.currentOrgId} memberships={snap.session.memberships} variant={variant} />
 }
 
-function Bell({ orgId, memberships, variant }: { orgId: string | null; memberships: readonly { orgId: string; personal?: boolean }[]; variant: 'shell' | 'topbar' }) {
+function Bell({ userId, orgId, memberships, variant }: { userId: string; orgId: string | null; memberships: readonly { orgId: string; personal?: boolean }[]; variant: 'shell' | 'topbar' }) {
   const { t, i18n } = useTranslation()
   const store = inboxStore({ orgId })
   const menu = useScrollableMenu()
@@ -66,6 +72,8 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
   const count = inbox.unread ?? 0
   const badge = badgeText(inbox.unread)
   const [announce, setAnnounce] = useState('')
+  const until = usePausedUntil(userId)
+  const pauseEnd = until === null ? null : timeOf(until)
   const previous = useRef<number | null>(null)
 
   useEffect(() => {
@@ -85,8 +93,8 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
   return (
     <>
       <DropdownMenu {...menu.root}>
-        <DropdownMenuTrigger ref={menu.trigger} autoMirrorHoverToOpen={variant === 'topbar'} className={button} aria-label={t('web.notifications.bell.label', { unread: badge ?? 0 })} data-notification-bell="" data-unread={count}>
-          <BellIcon />
+        <DropdownMenuTrigger ref={menu.trigger} autoMirrorHoverToOpen={variant === 'topbar'} className={button} aria-label={pauseEnd === null ? t('web.notifications.bell.label', { unread: badge ?? 0 }) : t('web.notifications.bell.labelPaused', { unread: badge ?? 0, time: pauseEnd })} data-notification-bell="" data-unread={count}>
+          <BellIcon isPaused={pauseEnd !== null} />
           {badge && (
             <span aria-hidden="true" data-notification-badge="" className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-accent-solid px-1 text-center text-[0.625rem] font-semibold leading-4 text-on-accent">
               {badge}
@@ -139,6 +147,37 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
             </DropdownMenuPrimitive.Group>
           )}
           <StyledDropdownMenuSeparator className={HEADER_MENU_SEPARATOR} />
+          {pauseEnd === null ? (
+            <DropdownMenuPrimitive.Group className="flex shrink-0 flex-wrap items-center gap-1 pl-2.5" data-notification-pause="">
+              <span className="min-w-0 grow text-label-sm text-muted-foreground" aria-hidden="true">{t('web.notifications.pause.for')}</span>
+              {PAUSE_HOURS.map((hours) => (
+                <StyledDropdownMenuItem
+                  key={hours}
+                  className={`${HEADER_MENU_ACTION} shrink-0 border border-border`}
+                  aria-label={t('web.notifications.pause.name', { count: hours })}
+                  onSelect={() => setAnnounce(t('web.notifications.pause.said', { time: timeOf(pauseNotifications(userId, hours)) }))}
+                >
+                  {t('web.notifications.pause.hours', { count: hours })}
+                </StyledDropdownMenuItem>
+              ))}
+            </DropdownMenuPrimitive.Group>
+          ) : (
+            <div className="flex shrink-0 items-center gap-2 pl-2.5" data-notification-pause="on">
+              <DropdownMenuPrimitive.Label className="min-w-0 grow text-label-sm text-muted-foreground">
+                <span className="block font-medium text-foreground">{t('web.notifications.pause.until', { time: pauseEnd })}</span>
+                {t('web.notifications.pause.hint')}
+              </DropdownMenuPrimitive.Label>
+              <StyledDropdownMenuItem
+                className={`${HEADER_MENU_ACTION} shrink-0 border border-border`}
+                onSelect={() => {
+                  resumeNotifications()
+                  setAnnounce(t('web.notifications.pause.ended'))
+                }}
+              >
+                {t('web.notifications.pause.resume')}
+              </StyledDropdownMenuItem>
+            </div>
+          )}
           <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-1">
             <StyledDropdownMenuItem className={`${HEADER_MENU_ACTION} group/mark gap-1.5 wrap-anywhere`} disabled={count === 0} onSelect={() => void inbox.markAllRead()} data-notification-mark-all="">
               <CheckCheck aria-hidden="true" className="text-muted-foreground group-data-[disabled]/mark:text-disabled" />

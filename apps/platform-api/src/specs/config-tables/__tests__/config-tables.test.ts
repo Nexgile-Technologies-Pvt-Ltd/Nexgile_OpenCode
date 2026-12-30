@@ -101,7 +101,7 @@ describe('what may not be stored', () => {
   })
 
   test('passwords and keys go whatever the rule: a column by its name, and a value beside a setting of such a name', () => {
-    const secret = 'Tr0ub4dor-and-3'
+    const secret = 'Tr0ub4dor-and-3' // gitleaks:allow: a test value, not a secret (OPS-05)
     const byColumn = judgeFile(read([['SYSTEM', 'DB_PASSWORD', 'PASSWORD_MAX_AGE'], ['ERP', secret, '90'], ['CRM', 'hunter2-hunter2', '30']]), null)
     expect(byColumn.columns.map((c) => [c.found?.kind ?? null, c.mayKeep])).toEqual([[null, true], ['secret', false], [null, true]])
     const byName = judgeFile(read([['SETTING', 'VALUE'], ['SMTP_PASSWORD', secret], ['PASSWORD_MAX_AGE', '90'], ['SMTP_HOST', 'mail.intern'], ['API_TOKEN', '30']]), null)
@@ -129,11 +129,11 @@ describe('what may not be stored', () => {
 
   test('beside a password the region and the account of the row stay, so that two regions are two rows', () => {
     const stored = (rows: string[][]) => { const judged = judgeFile(read(rows), null); return rows.slice(1).map((row, at) => row.map((_, column) => judged.cell(at, column)).join(' ')) }
-    const settings = [['REGION', 'ACCOUNT', 'SETTING', 'VALUE'], ['us', 'prod', 'MAX_SIZE', '500'], ['us', 'prod', 'MAIL_FROM', 'release'], ['us', 'prod', 'SMTP_PASSWORD', 'Tr0ub4dor-and-3'], ['eu', 'prod', 'MAX_SIZE', '300'], ['eu', 'prod', 'MAIL_FROM', 'release'], ['eu', 'prod', 'SMTP_PASSWORD', 'release'], ['eu', 'test', 'SMTP_PASSWORD', '']]
+    const settings = [['REGION', 'ACCOUNT', 'SETTING', 'VALUE'], ['us', 'prod', 'MAX_SIZE', '500'], ['us', 'prod', 'MAIL_FROM', 'release'], ['us', 'prod', 'SMTP_PASSWORD', 'Tr0ub4dor-and-3'], ['eu', 'prod', 'MAX_SIZE', '300'], ['eu', 'prod', 'MAIL_FROM', 'release'], ['eu', 'prod', 'SMTP_PASSWORD', 'release'], ['eu', 'test', 'SMTP_PASSWORD', '']] // gitleaks:allow: a test value, not a secret (OPS-05)
     // `release` is a password here, and stands for a sender elsewhere: a column of values holds no regions. Nobody else has said what `test` is
     expect(stored(settings)).toEqual(['us prod MAX_SIZE 500', 'us prod MAIL_FROM release', 'us prod SMTP_PASSWORD [REDACTED]', 'eu prod MAX_SIZE 300', 'eu prod MAIL_FROM release', 'eu prod SMTP_PASSWORD [REDACTED]', 'eu [REDACTED] SMTP_PASSWORD '])
     // a user of the mail server is not a region: most of these words stand in one row
-    expect(stored([['SETTING', 'VALUE', 'USER'], ['SMTP_HOST', 'mail.intern', 'mailer'], ['DB_HOST', 'db.intern', 'app'], ['QUEUE', 'q.intern', 'app'], ['SMTP_PASSWORD', 'Tr0ub4dor-and-3', 'mailer']]).at(-1)).toBe('SMTP_PASSWORD [REDACTED] [REDACTED]')
+    expect(stored([['SETTING', 'VALUE', 'USER'], ['SMTP_HOST', 'mail.intern', 'mailer'], ['DB_HOST', 'db.intern', 'app'], ['QUEUE', 'q.intern', 'app'], ['SMTP_PASSWORD', 'Tr0ub4dor-and-3', 'mailer']]).at(-1)).toBe('SMTP_PASSWORD [REDACTED] [REDACTED]') // gitleaks:allow: a test value, not a secret (OPS-05)
     // without a heading that says so, a row of nothing but such words has its password among them
     const plain = [['SETTING', 'WHERE', 'IS'], ['SMTP_USER', 'eu', 'admin'], ['DB_USER', 'eu', 'admin'], ['SMTP_PASSWORD', 'eu', 'admin']]
     expect(stored(plain).at(-1)).toBe('SMTP_PASSWORD [REDACTED] [REDACTED]')

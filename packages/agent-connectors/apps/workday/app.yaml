@@ -268,7 +268,7 @@ actions:
       en: "Workday does not give what was refused or withdrawn. Days next to each other come as one absence, also over a weekend."
       de: "Was abgelehnt oder zurückgezogen wurde, gibt Workday nicht her. Tage nebeneinander sind hier eine Abwesenheit, auch über ein Wochenende."
     words:
-      en: [vacation of an employee, is somebody away, sick days, who is on leave]
+      en: [vacation of an employee, is somebody away, sick days, who is on leave, who is on holiday, who is ill]
       de: [Urlaub einer Person, ist jemand abwesend, Krankheitstage, wer ist im Urlaub]
     docs: *docs
     changes: false
@@ -415,6 +415,8 @@ actions:
     docs: https://doc.workday.com/admin-guide/en-us/reporting-and-analytics/custom-reports-and-analytics/reports-as-a-service-raas-/dan1370797813643.html
     changes: false
     right: System
+    # a report can hold everything that the account may see, also what somebody earns
+    bounds: { report: { of: values } }
     input:
       type: object
       properties:

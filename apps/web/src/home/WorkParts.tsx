@@ -3,7 +3,7 @@ import { ArrowRight, Bot, ChevronRight, Coins, FileText, GitBranch, History, Mes
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OrgHome, OrgHomeRecentEntry, OrgHomeRunEntry, OrgHomeTodayEntry, SpecPhase } from '@nexgile/platform-client'
-import { formatMoney, formatNumber, formatRelative } from '../format'
+import { formatDollars, formatNumber, formatRelative } from '../format'
 import { nameProps } from '../shell/display'
 import { ShellLink } from '../shell/ShellLink'
 import { specPath, workItemPath } from '../specs/paths'
@@ -11,7 +11,7 @@ import { studioProjectPath } from '../studio/paths'
 import type { HomeProduct } from './suggest-product'
 import { chatPath } from './waiting-words'
 
-const usd = (amount: number) => formatMoney(Math.round(amount * 100), 'USD')
+const usd = (amount: number) => formatDollars(amount)
 
 const RUN_STATUS: Readonly<Record<OrgHomeRunEntry['status'], string>> = {
   queued: 'web.home.work.queued',
@@ -138,13 +138,13 @@ export function Today({ entries, orgName, orgSlug, now }: { entries: readonly Or
 }
 
 /** What is ready, in a line at the end. */
-export function Facts({ facts, children }: { facts: OrgHome['facts']; children?: ReactNode }) {
+export function Facts({ facts, usesAi, children }: { facts: OrgHome['facts']; usesAi: boolean; children?: ReactNode }) {
   const { t } = useTranslation()
   return (
     <ul className="home-facts" aria-label={t('web.home.facts.label')} data-home-facts="">
-      <li><Sparkles aria-hidden="true" className="size-4" />{facts.aiModel === 'none' ? t('web.home.facts.noModel') : t('web.home.facts.model')}</li>
+      {usesAi && <li><Sparkles aria-hidden="true" className="size-4" />{facts.aiModel === 'none' ? t('web.home.facts.noModel') : t('web.home.facts.model')}</li>}
       <li><GitBranch aria-hidden="true" className="size-4" />{t('web.home.facts.repositories', { count: facts.repositories, shown: formatNumber(facts.repositories) })}</li>
-      <li><Coins aria-hidden="true" className="size-4" />{facts.withoutPrice ? t('web.home.facts.noPrice') : t('web.home.facts.limit', { amount: usd(facts.taskLimitUsd) })}</li>
+      {usesAi && <li><Coins aria-hidden="true" className="size-4" />{facts.withoutPrice ? t('web.home.facts.noPrice') : t('web.home.facts.limit', { amount: usd(facts.taskLimitUsd) })}</li>}
       {facts.helper && <li><UserRound aria-hidden="true" className="size-4" />{t('web.home.facts.helper', { name: facts.helper })}</li>}
       {children}
     </ul>

@@ -12,7 +12,7 @@ import { FileLink, PAGES, Shown, WRITTEN } from './GivenFiles.tsx'
 export type DoneWith = Pick<Approval, 'input' | 'inputFields'>
 
 /** A chart or a table that an agent has made is shown at once: what it says is why somebody looks. */
-const MADE = { path: 'files/made', load: async () => (await withLateTexts(import('../../files/MadeFile.tsx'), 'made')).MadeLook }
+const MADE = { path: 'files/made', load: async () => (await withLateTexts(import('../../files/MadeFile.tsx'), 'inbox.problem', 'made')).MadeLook }
 
 /** The files with which a run began, for whoever decides about an action of it. Without `action`, nobody looks at pages here. */
 export function FilesBehind({ area, files, agents, action }: { area: string; files: Approval['files']; /** Their titles, where the page knows them. */ agents?: Approval['names']['agents']; action?: DoneWith }) {

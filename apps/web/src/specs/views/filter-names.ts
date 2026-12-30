@@ -17,6 +17,7 @@ const NAMES: Readonly<Record<Exclude<UrlFilterKey, 'q'>, string>> = {
   linked: 'specs.views.filters.linked',
   linkedTo: 'specs.views.filters.linkedTo',
   blocked: 'specs.views.filters.blocked',
+  reworded: 'specs.views.filters.reworded',
   due: 'specs.views.filters.due',
   dates: 'specs.views.filters.due',
   updatedSince: 'specs.help.filter.changed',

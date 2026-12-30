@@ -53,7 +53,8 @@ interface WrongRow {
 
 /**
  * The rules of a feature whose code a person said is wrong, by the rule's id, until the code changed: the newest difference of each. A
- * place that says something else than the side that is right has to change itself, so its rule is not among them.
+ * place that says something else than the side that is right has to change itself, so its rule is not among them; nor is one whose lines of
+ * code are all gone.
  */
 export async function codeWrongOfRules(tx: OrgTx, documentId: string): Promise<Map<string, FeatureRuleCodeWrong>> {
   const rows = await tx.named('specs.feature_rules.code_wrong')<WrongRow>`
@@ -65,6 +66,7 @@ export async function codeWrongOfRules(tx: OrgTx, documentId: string): Promise<M
       left join drift_difference_places y on y.org_id = d.org_id and y.difference_id = d.id and y.position = d.right_position and y.gone_at is null
       left join work_items i on i.org_id = d.org_id and i.id = d.work_item_id left join spec_projects p on p.org_id = i.org_id and p.id = i.project_id
       left join users u on u.id = d.decided_by
+    where not coalesce((select bool_and(c.gone_at is not null) from drift_difference_places c where c.org_id = d.org_id and c.difference_id = d.id and c.kind = 'code'), false)
     order by r.id, d.number desc`
   const out = new Map<string, FeatureRuleCodeWrong>()
   for (const r of rows) {

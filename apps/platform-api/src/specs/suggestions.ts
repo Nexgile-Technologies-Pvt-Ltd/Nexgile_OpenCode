@@ -8,7 +8,8 @@
  *   (SPC-02's `applyServerChange`) the anchor is found in the current text, relative positions first, else the
  *   unique occurrence of `prefix + exact + suffix` (409 `anchor_not_found`, 409 `anchor_ambiguous` with
  *   `details.count`), and the marks are written; then the record is stored. `source` and `source_ref` come from the
- *   caller (`SuggestionActor`), never from the body.
+ *   caller (`SuggestionActor`), never from the body. With `typed`, a person corrects what they suggested themselves: a change
+ *   of the words of a pending suggestion of theirs changes that one, whose record is the answer (`proposeTyped`).
  * - `registerSuggestion` (`POST …/suggestions/register`, `specs.document.edit`): a writer's editor writes the marks
  *   itself and registers the id with its first mark. Idempotent per person: the same id from its author answers the
  *   record, from anyone else 409 `suggestion_id_taken`.
@@ -28,6 +29,7 @@
  *   out a program's suggestion whose marked text is no longer the text it proposed (`skipped`, `changed_after_proposal`;
  *   it can be accepted on its own), unless only the person who accepts wrote in the document since, those that write
  *   different words for the same text (`same_text`: a person takes one of them), and ones whose text is gone (`outdated`).
+ *   The text until then is kept as a version when no version holds it yet (`keepTextBefore`, #1865).
  * - #1345: accepting a suggestion takes the words of the others for the same text away with it, and these are `outdated`:
  *   they would stand beside the accepted ones. A replacement an Ask the agent chat makes for a text that its own pending
  *   one replaces takes the place of that one, which is `withdrawn` (`supersedeOwn`).
@@ -81,6 +83,7 @@ import {
 import {
   applyUndo,
   decideSuggestion as decideMarks,
+  editInTurn,
   findUndo,
   hasNewLines,
   newLinesPlace,
@@ -90,6 +93,7 @@ import {
   kindNamesItems,
   proposeBlockSuggestion,
   proposeSuggestion,
+  proposeTyped,
   replacesNothing,
   rivalsAmong,
   SPEC_QUOTE_LIMITS,
@@ -99,6 +103,7 @@ import {
   storedUndo,
   suggestionsIn,
   SuggestionTargetError,
+  TYPED_ON_MS,
   undoPlaces,
   type CollabDocAdapter,
   type NewLinesPlace,
@@ -131,7 +136,8 @@ import { insertedAfter } from '../mcp/tools/quote-forms.ts'
 import { noteInAnsweredThread, reopenAnsweredThread, resolveAnsweredThread } from './comments.ts'
 import { onlyChangedBy } from './collab/authors.ts'
 import { applyServerChange, readLiveDocument, ServerChangeStoredError, type ServerChangeMutate, type ServerChangeOptions, type ServerChangeSource } from './collab/index.ts'
-import { onDocumentMaterialized, offDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
+import { onDocumentMaterialized, offDocumentMaterialized, runMaterializedHandlers, type DocumentMaterialized } from './collab/materialize.ts'
+import { writeDocumentVersion, type VersionContext } from './collab/versions.ts'
 import { forgetUndone, keepDecision, keptDecisions, keptPlaces, wholePlaces, type KeptDecision, type KeptPlace } from './decision-undos.ts'
 import { documentLink, type DocumentLink } from './document-link.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
@@ -379,6 +385,8 @@ export interface SuggestionsEnv {
   rateLimits?: Pick<RateLimitStore, 'hit'>
   /** PLT-12's notifier for `specs.*` types; without one nobody is notified. */
   notifier?: SpecsNotifier
+  /** What a version needs (`keepTextBefore`); without it "Accept all" keeps none. */
+  versions?: Pick<VersionContext, 'maxDocumentBytes' | 'onVersionWritten'>
 }
 
 export function suggestionsEnv(deps: AppDeps): SuggestionsEnv {
@@ -400,6 +408,7 @@ export function suggestionsEnv(deps: AppDeps): SuggestionsEnv {
     maxPending: deps.config.specs.maxPendingSuggestions,
     rateLimits: deps.rateLimitStore,
     notifier: createSpecsNotifier(deps.notifier),
+    versions: { maxDocumentBytes: deps.config.specs.maxDocumentBytes, onVersionWritten: (kind) => m.specsVersionsWritten.inc({ kind }) },
   }
 }
 
@@ -614,8 +623,14 @@ async function notifyProposed(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionA
   })
 }
 
+/** Of suggestions that an accepted one overtook, those that are outdated now: the document's own check may have marked them before the decision was stored. */
+const outdatedOf = async (tx: OrgTx, ids: readonly string[]): Promise<SuggestionRow[]> => (await Promise.all(ids.map((id) => readRow(tx, id)))).filter((row): row is SuggestionRow => row?.status === 'outdated')
+
+/** What the author of a suggestion is told; `overtaken`: another one was accepted that took its text away or wrote other words for it. */
+const TOLD_AS = { accept: 'accepted', reject: 'rejected', overtaken: 'overtaken' } as const
+
 /** Each author is told once of what someone else decided of theirs in one call (`count` of them, the first's id). */
-async function notifyDecided(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, documentId: string, rows: readonly SuggestionRow[], decision: SuggestionDecisionName, callId: string): Promise<void> {
+async function notifyDecided(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, documentId: string, rows: readonly SuggestionRow[], decision: keyof typeof TOLD_AS, callId: string): Promise<void> {
   if (!env.notifier || rows.length === 0) return
   const byAuthor = new Map<string, SuggestionRow[]>()
   for (const r of rows) {
@@ -632,9 +647,10 @@ async function notifyDecided(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionAc
       type: 'specs.suggestion.decided',
       orgId: tx.orgId,
       recipients: [author],
-      payload: { ...link, suggestionId: theirs[0]!.id, decision: decision === 'accept' ? 'accepted' : 'rejected', count: theirs.length, deciderName },
+      // that there is a reason, never the reason
+      payload: { ...link, suggestionId: theirs[0]!.id, decision: TOLD_AS[decision], count: theirs.length, deciderName, ...(decision === 'reject' && theirs.length === 1 && theirs[0]!.decisionNote?.trim() ? { hasReason: true as const } : {}) },
       actorId: actor.userId,
-      dedupeKey: `suggestion-decided:${callId}`,
+      dedupeKey: `suggestion-${decision === 'overtaken' ? decision : 'decided'}:${callId}`,
     })
   }
 }
@@ -796,7 +812,83 @@ const writesMarkdown = (actor: SuggestionActor): boolean => actor.source !== 'pe
 
 /** A new suggestion from the API: anchor, marks (one server change), then the record. */
 export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody): Promise<SuggestionRow> {
+  if (input.typed && actor.source === 'person') return typedSuggestion(env, actor, orgId, documentId, input)
   return (await makeSuggestion(env, actor, orgId, documentId, input)).row
+}
+
+/**
+ * What a person who may only suggest types in the text (`proposeTyped`): a correction of their own pending suggestion changes that
+ * one. Its record has the new words at once, and is `withdrawn` when they took all of them back.
+ */
+async function typedSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody): Promise<SuggestionRow> {
+  checkCreateInput(input)
+  const doc = await checkCreate(env, actor, orgId, documentId, input.answersThreadId)
+  const id = Bun.randomUUIDv7()
+  const written = await env.db.withOrg(
+    orgId,
+    async (tx): Promise<{ made: WrittenMarks | null; rows: SuggestionRow[] }> => {
+      // held until their new words are stored: nobody decides about the ones of before meanwhile
+      const mine = await tx.named('specs.suggestions.own_typed')<{ id: string; updatedAt: Date }>`
+        select id, updated_at as "updatedAt" from spec_suggestions
+        where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending' and source = 'person' and author_user_id = ${actor.userId}
+        order by created_at, id for update`
+      const own = new Set(mine.map((s) => s.id))
+      const recent = new Set(mine.filter((s) => env.now() - s.updatedAt.getTime() < TYPED_ON_MS).map((s) => s.id))
+      let made: WrittenMarks | null = null
+      const changed = new Map<string, SuggestionInDoc | null>()
+      await change(env, orgId, documentId, changeSourceOf(actor, id), ({ doc: live, adapter, kind }) => {
+        made = null
+        changed.clear()
+        const range = resolveInputAnchor(adapter, live, kind, input.anchor)
+        const anchor = adapter.anchorAt(live, kind, range.from, range.to)
+        let s: SuggestionInDoc | undefined
+        try {
+          const typed = { id, from: input.kind === 'insert' ? range.to : range.from, to: range.to, ...(input.text !== undefined ? { text: input.text } : {}), own, recent }
+          const before = adapter.read(live, kind)
+          if (input.kind === 'replace' && replacesNothing(before, typed)) throw new SuggestionTargetError('unchanged')
+          let touched: string[] = []
+          editInTurn(adapter, live, kind, (tr) => (touched = proposeTyped(tr, typed)), 'suggestions')
+          const marks = suggestionsIn(adapter.read(live, kind))
+          s = marks.get(id)
+          for (const one of touched) if (one !== id) changed.set(one, marks.get(one) ?? null)
+        } catch (err) {
+          targetError(err)
+        }
+        if (s) made = { anchor, s, sources: [] }
+        else if (changed.size === 0) throw invalid('body.anchor', 'nothing there can carry a suggestion')
+      })
+      return { made, rows: await storeTyped(env, tx, actor, doc, changed) }
+    },
+    { userId: actor.userId, name: 'specs.suggestions.typed' },
+  )
+  if (!written.made) return written.rows.at(-1)!
+  const { row } = await storeCreated(env, actor, orgId, doc, { id, ...written.made, kind: written.made.s.kind, ...(input.note !== undefined ? { note: input.note } : {}), ...(input.answersThreadId !== undefined ? { answersThreadId: input.answersThreadId } : {}) })
+  return row
+}
+
+/** The records of the suggestions that their author typed in: their words of now, or withdrawn when none are left. */
+async function storeTyped(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, doc: DocumentInfo, changed: ReadonlyMap<string, SuggestionInDoc | null>): Promise<SuggestionRow[]> {
+  const now = new Date(env.now())
+  const rows: SuggestionRow[] = []
+  for (const [id, marks] of changed) {
+    if (marks) {
+      const fill = textFill((await readRow(tx, id)) as SuggestionRow, marks)
+      if (fill) await writeFills(tx, [fill], now)
+      rows.push((await readRow(tx, id)) as SuggestionRow)
+    } else rows.push(await storeWithdrawn(env, tx, actor, id, doc.specId, now))
+  }
+  return rows
+}
+
+/** The record of a suggestion that its author took back; its marks are gone already. */
+async function storeWithdrawn(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, id: string, specId: string | null, now: Date): Promise<SuggestionRow> {
+  await tx.named('specs.suggestions.withdraw')`
+    update spec_suggestions set status = 'withdrawn', decided_by = ${actor.userId}, decided_at = ${now}, updated_at = ${now} where id = ${id} and org_id = ${tx.orgId}`
+  const withdrawn = (await readRow(tx, id)) as SuggestionRow
+  await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.withdrawn', row: withdrawn, specId }), ...eventActor(actor), meta: actor.meta })
+  await suggestionsDecided(tx, withdrawn.projectId)
+  await dropSourcesInTx(tx, [id])
+  return withdrawn
 }
 
 /**
@@ -983,7 +1075,7 @@ export const offerWriter = (offer: Pick<CommentOffer, 'change' | 'text'>, at: { 
   const $to = tr.doc.resolve(at.to)
   // the pipes around the words of one cell are the table's
   const isCell = $to.depth > 1 && $to.node(1).type.name === 'specTable'
-  const words = isCell ? text.replace(/^\s*\|\s*/, '').replace(/\s*(?<!\\)\|\s*$/, '') : text
+  const words = isCell ? text.replace(/^\s*\|\s*/, '').replace(/(?:(?<!\s)\s+)?(?<!\\)\|\s*$/, '') : text
   const proposed = { id, kind: change, ...at, text: change === 'insert' ? insertedAfter(quoted, words) : words, markdown: true, afterOthers: true }
   if (change === 'replace' && replacesNothing(tr.doc, proposed)) throw new SuggestionTargetError('unchanged')
   proposeSuggestion(tr, proposed)
@@ -1004,7 +1096,7 @@ export async function suggestNewLines(
   actor: SuggestionActor,
   orgId: string,
   documentId: string,
-  input: { kind: 'insert' | 'replace'; quote: { exact: string; prefix?: string | undefined; suffix?: string | undefined }; text: string; note?: string; answersThreadId?: string | undefined; sources?: SuggestedSources | undefined; check?: AcceptedTextCheck | undefined },
+  input: { id?: string; kind: 'insert' | 'replace'; quote: { exact: string; prefix?: string | undefined; suffix?: string | undefined }; text: string; note?: string; answersThreadId?: string | undefined; sources?: SuggestedSources | undefined; check?: AcceptedTextCheck | undefined },
 ): Promise<MadeSuggestion | { skipped: BlockSuggestionSkip } | Extract<NewLinesPlace, { refused: string }> | 'inline'> {
   const { kind, quote, text, ...rest } = input
   checkCreateInput({ kind, anchor: { quote }, text })
@@ -1080,11 +1172,18 @@ export async function registerSuggestion(env: SuggestionsEnv, actor: SuggestionA
       }
       if (!row) throw new Error('spec_suggestions: the insert returned no row')
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.created', row, specId: doc.specId }), ...eventActor({ ...actor, source: 'person' }), meta: actor.meta })
-      return { row, created: true }
+      return { row, created: true, specId: doc.specId }
     },
     { userId: actor.userId, name: 'specs.suggestions.register' },
   )
-  if (out.created) env.metrics.created.inc({ source: 'person' })
+  if (!out.created) return out.row
+  env.metrics.created.inc({ source: 'person' })
+  // The words may be there already, with the last revision written before this record was: nothing would come after it to give the record its text
+  try {
+    await reconcileSuggestions(env, { orgId, documentId, specId: out.specId ?? null }, out.row.id)
+  } catch (err) {
+    env.logger.warn('A new suggestion was not compared with its document', { event: 'specs.suggestion.not_compared', document_id: documentId, suggestion_id: out.row.id, err })
+  }
   return out.row
 }
 
@@ -1339,7 +1438,7 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
           fill = inDoc ? textFill(row, inDoc) : null
           accepted = inDoc && decision === 'accept' ? acceptedText(row, inDoc, read) : null
           if (sourced) texts.before = adapter.toMarkdown(doc, kind)
-          ;({ found, nested, overtaken, undo, places } = decideInDocument(doc, adapter, kind, [id], decision, { undoOf: undoableOf([row], sourced), ...options }))
+          ;({ found, nested, overtaken, undo, places } = decideInDocument(doc, adapter, kind, [id], decision, { typed: typedOf([row]), undoOf: undoableOf([row], sourced), ...options }))
           if (sourced && found) texts.after = adapter.toMarkdown(doc, kind)
         }))
       } catch (err) {
@@ -1363,7 +1462,10 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
       const decided = (await readRow(tx, id)) as SuggestionRow
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: decision === 'accept' ? 'specs.suggestion.accepted' : 'specs.suggestion.rejected', row: decided, specId: row.specId }), ...eventActor(actor), meta: actor.meta })
       // a key of its own for each decision: one that was undone is decided again
-      await notifyDecided(env, tx, actor, row.documentId, [decided], decision, Bun.randomUUIDv7())
+      const callId = Bun.randomUUIDv7()
+      await notifyDecided(env, tx, actor, row.documentId, [decided], decision, callId)
+      // whoever wrote both knows that the one was about the other
+      await notifyDecided(env, tx, actor, row.documentId, (await outdatedOf(tx, overtaken)).filter((t) => t.authorUserId !== row.authorUserId), 'overtaken', callId)
       await suggestionsDecided(tx, row.projectId)
       const hidden = await tellAnswered(env, tx, actor, orgId, [decided])
       if (sourced) await activateSourcesInTx(tx, { documentId: row.documentId, suggestions: [{ id, changed: accepted !== null }], before: texts.before, after: texts.after, stored: copied }, now)
@@ -1544,6 +1646,23 @@ async function ownChanges(
   return out
 }
 
+/**
+ * "Accept all" keeps the text until then as a version, when no version holds it yet (SPC-06). The automatic one comes two minutes after the last
+ * word: it would hold what somebody typed just before together with everything that was accepted, and nobody could go back to the moment between.
+ * Runs right before the change. The decision does not depend on it: a text over the size limit, for one, can still be decided.
+ */
+async function keepTextBefore(env: SuggestionsEnv, orgId: string, documentId: string, userId: string): Promise<DocumentMaterialized | null> {
+  const { versions } = env
+  if (!versions) return null
+  try {
+    const kept = await env.db.withOrg(orgId, (tx) => writeDocumentVersion(tx, documentId, { kind: 'auto' }, { ...env.events, ...versions }), { userId, name: 'specs.suggestions.keep_text_before' })
+    return kept.materialized
+  } catch (err) {
+    env.logger.warn('The text before a bulk decision was not kept as a version', { event: 'specs.suggestion.version_not_kept', document_id: documentId, err })
+    return null
+  }
+}
+
 /** The text of a pending suggestion before and after a decision on another one inside it. */
 interface Nested {
   id: string
@@ -1565,6 +1684,7 @@ function holdersOf(marks: ReadonlyMap<string, SuggestionInDoc>, decided: Readonl
  * change, so it is no text typed into them behind the back of who proposed them. `overtaken` are the pending ones that
  * wrote other words for the text an accepted one takes away: their words go with it, or they would stand beside its own.
  *
+ * `typed`: those that a person wrote in the text, whose lines below a list item are items of their own then.
  * `undoOf`: those of `ids` that somebody may want to undo when they are accepted (RVW-4), with what it takes. `canUndo`: with
  * what it takes to have all of them wait again (`places`).
  */
@@ -1574,10 +1694,10 @@ function decideInDocument(
   kind: SpecDocumentKind,
   ids: readonly string[],
   decision: SuggestionDecisionName,
-  { undoOf = [], canUndo = false }: DecideOptions & { undoOf?: readonly string[] } = {},
+  { typed, undoOf = [], canUndo = false }: DecideOptions & { typed: ReadonlySet<string>; undoOf?: readonly string[] },
 ): { found: boolean; nested: Nested[]; overtaken: string[]; undo: Undos; places: KeptPlace[] | null } {
   const doc = adapter.read(live, kind)
-  const takeBack = decision === 'accept' ? undoOf.map((id) => [id, undoPlaces(doc, id, ids)] as const) : []
+  const takeBack = decision === 'accept' ? undoOf.map((id) => [id, undoPlaces(doc, id, ids, typed)] as const) : []
   const before = suggestionsIn(doc)
   const overtaken = decision === 'accept' ? overtakenBy(before, new Set(ids)) : []
   const holders = holdersOf(before, new Set([...ids, ...overtaken])).map((s) => ({ id: s.id, before: ownInsertedText(doc, s) }))
@@ -1589,7 +1709,7 @@ function decideInDocument(
     (tr) => {
       // first, so that a line whose whole text goes is empty and goes as well
       for (const id of overtaken) decideMarks(tr, id, 'reject')
-      for (const id of ids) found = decideMarks(tr, id, decision) || found
+      for (const id of ids) found = decideMarks(tr, id, decision, typed.has(id)) || found
       if (canUndo) changed = reopenPlaces(tr, [...ids, ...overtaken])
     },
     'suggestions',
@@ -1626,6 +1746,9 @@ type Undos = Map<string, StoredUndo[]>
  * offered, whose source is the file that it names (`takeSourcesBackInTx`). A person takes the offers of 50 at once.
  */
 const undoableOf = (rows: readonly SuggestionRow[], sourced: boolean): string[] => rows.flatMap((r) => (r.answersThreadId && (!sourced || r.sourceRef?.offer) ? [r.id] : [])).slice(0, OFFERS_AT_ONCE)
+
+/** Those that a person wrote in the text: a program writes Markdown, where one line break goes on with the item. */
+const typedOf = (rows: ReadonlyArray<Pick<SuggestionRow, 'id' | 'source'>>): Set<string> => new Set(rows.flatMap((r) => (r.source === 'person' ? [r.id] : [])))
 
 /** The most that is kept for one undo (UTF-8 bytes): a change that takes more is not undone. */
 const UNDO_BYTES = 131_072
@@ -1704,9 +1827,10 @@ async function writeFills(tx: OrgTx, fills: readonly TextFill[], at: Date): Prom
 export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: BulkDecision, options: DecideOptions = {}): Promise<BulkResult> {
   await checkLockedDocument(env, actor, orgId, documentId, input)
   const callId = Bun.randomUUIDv7()
+  const kept: { event: DocumentMaterialized | null } = { event: null }
   const out = await env.db.withOrg(
     orgId,
-    async (tx): Promise<BulkResult & { outdated: number; hidden: SuggestionRow[] }> => {
+    async (tx): Promise<BulkResult & { hidden: SuggestionRow[] }> => {
       const doc = await readDocument(tx, documentId)
       if (!doc) throw new ApiError('not_found')
       const rows = await lockBulk(tx, documentId, input)
@@ -1761,10 +1885,14 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
             }
             if (chosen.length === 0) return
             if (sourced) texts.before = adapter.toMarkdown(live, kind)
-            ;({ nested, overtaken, undo, places } = decideInDocument(live, adapter, kind, chosen.map((r) => r.id), input.decision, { undoOf: undoableOf(chosen, sourced), ...options }))
+            ;({ nested, overtaken, undo, places } = decideInDocument(live, adapter, kind, chosen.map((r) => r.id), input.decision, { typed: typedOf(chosen), undoOf: undoableOf(chosen, sourced), ...options }))
             if (sourced) texts.after = adapter.toMarkdown(live, kind)
           }
-          ;({ copied } = await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: pending[0]!.id }, mutate, mine.before && { before: mine.before }))
+          const before = async () => {
+            await mine.before?.()
+            kept.event = await keepTextBefore(env, orgId, documentId, actor.userId)
+          }
+          ;({ copied } = await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: pending[0]!.id }, mutate, input.decision === 'accept' ? { before } : undefined))
         } catch (err) {
           throw notApplied(env, documentId, pending.map((r) => r.id), err)
         }
@@ -1773,8 +1901,8 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       for (const id of rivals) skipped.push({ id, reason: 'same_text' })
       for (const id of gone) skipped.push({ id, reason: 'outdated' })
       const sources = places && (await keepSources(tx, [...chosen.map((r) => r.id), ...overtaken], input.decision))
-      const outdated = await markOutdated(env, tx, [...gone, ...overtaken], () => doc.specId)
-      if (chosen.length === 0) return { decided: [], skipped, outdated, hidden: [] }
+      await markOutdated(env, tx, [...gone, ...overtaken], () => doc.specId)
+      if (chosen.length === 0) return { decided: [], skipped, hidden: [] }
       const now = new Date(env.now())
       await writeFills(tx, fills, now)
       await writeNested(tx, nested, now)
@@ -1793,15 +1921,17 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       const verb = input.decision === 'accept' ? 'specs.suggestion.accepted' : 'specs.suggestion.rejected'
       for (const row of decided) await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb, row, specId: doc.specId }), ...eventActor(actor), meta: actor.meta })
       await notifyDecided(env, tx, actor, documentId, decided, input.decision, callId)
+      await notifyDecided(env, tx, actor, documentId, await outdatedOf(tx, overtaken), 'overtaken', callId)
       await suggestionsDecided(tx, doc.projectId)
       const hidden = await tellAnswered(env, tx, actor, orgId, decided)
       if (sourced) await activateSourcesInTx(tx, { documentId, suggestions: chosen.map((r) => ({ id: r.id, changed: edited.has(r.id) })), ...texts, stored: copied }, now)
       else if (input.decision === 'reject') await dropSourcesInTx(tx, chosen.map((r) => r.id), { rejected: true })
       await keepDecided(tx, actor, doc.projectId, { documentId, decision: input.decision, suggestionIds: chosen.map((r) => r.id), takenIds: overtaken, places, sources, decidedAt: now })
-      return { decided, skipped, outdated, hidden }
+      return { decided, skipped, hidden }
     },
     { userId: actor.userId, name: 'specs.suggestions.bulk_decide' },
   )
+  if (kept.event) await runMaterializedHandlers(kept.event, env.logger)
   await tellHidden(env, actor, orgId, out.hidden)
   if (out.decided.length > 0) env.metrics.decided.inc({ decision: input.decision }, out.decided.length)
   return { decided: out.decided, skipped: out.skipped }
@@ -1847,14 +1977,7 @@ export async function withdrawSuggestion(env: SuggestionsEnv, actor: SuggestionA
       await change(env, orgId, row.documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: id }, ({ doc, adapter, kind }) => {
         adapter.edit(doc, kind, (tr) => decideMarks(tr, id, 'reject'), 'suggestions')
       })
-      const now = new Date(env.now())
-      await tx.named('specs.suggestions.withdraw')`
-        update spec_suggestions set status = 'withdrawn', decided_by = ${actor.userId}, decided_at = ${now}, updated_at = ${now} where id = ${id} and org_id = ${tx.orgId}`
-      const withdrawn = (await readRow(tx, id)) as SuggestionRow
-      await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.withdrawn', row: withdrawn, specId: row.specId }), ...eventActor(actor), meta: actor.meta })
-      await suggestionsDecided(tx, row.projectId)
-      await dropSourcesInTx(tx, [id])
-      return withdrawn
+      return storeWithdrawn(env, tx, actor, id, row.specId, new Date(env.now()))
     },
     { userId: actor.userId, name: 'specs.suggestions.withdraw' },
   )
@@ -2155,9 +2278,9 @@ const COMES_BACK_MS = 86_400_000
  * The `suggestions.outdated` handler: pending records whose marks are gone become `outdated`, and pending again when
  * the marks come back; records whose marks are seen for the first time get `marks_seen_at`; a writer's record takes its
  * kind, before and after text from its marks. One that somebody decides at this moment is left to that decision: to wait for it, while it
- * waits for another one that is held here, would stop both.
+ * waits for another one that is held here, would stop both. `only`: this record, and no other one of the document.
  */
-export async function reconcileSuggestions(env: SuggestionsEnv, e: Pick<DocumentMaterialized, 'orgId' | 'documentId' | 'specId'>): Promise<{ outdated: number; filled: number; back: number }> {
+export async function reconcileSuggestions(env: SuggestionsEnv, e: Pick<DocumentMaterialized, 'orgId' | 'documentId' | 'specId'>, only: string | null = null): Promise<{ outdated: number; filled: number; back: number }> {
   const now = env.now()
   const pending = await env.db.withOrg(
     e.orgId,
@@ -2165,6 +2288,7 @@ export async function reconcileSuggestions(env: SuggestionsEnv, e: Pick<Document
       tx.named('specs.suggestions.pending_of_document')<PendingOfDocument>`
         select id, source, kind, before_text as "beforeText", after_text as "afterText", marks_seen_at as "marksSeenAt", created_at as "createdAt", status
         from spec_suggestions where org_id = ${tx.orgId} and document_id = ${e.documentId}
+          and (${only}::uuid is null or id = ${only}::uuid)
           and (status = 'pending' or (status = 'outdated' and updated_at > ${new Date(now - COMES_BACK_MS)}))`,
     { name: 'specs.suggestions.pending_of_document' },
   )

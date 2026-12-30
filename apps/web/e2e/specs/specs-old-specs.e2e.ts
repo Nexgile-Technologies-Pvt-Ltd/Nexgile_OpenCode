@@ -30,7 +30,7 @@ import { handbookAnswer, handbookPdf, ONLY_HANDBOOK, pageOf, rulesOf, titleOf, t
 import { promptOf } from './support/rule-verdicts.ts'
 import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { hasTool } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -121,15 +121,13 @@ test('RUL-9: from Knowledge by keyboard to a comparison that costs nothing yet, 
   await expect(viewer.locator('[data-old-specs-none]')).toContainText(w('list.noneReader'))
   await expect(button(viewer, 'look')).toHaveCount(0)
 
-  // a link on the page of before, an entry in the menu of the new one
-  const way = editor.locator(HAS_NEW_SCREENS ? '[data-page-bar-menu]' : '[data-old-specs-page]')
+  // an entry in the menu of Knowledge
+  const way = editor.locator('[data-page-bar-menu]')
   await openShown(editor, team, pathOf(team, '/knowledge'), way)
   await way.focus()
   await editor.keyboard.press('Enter')
-  if (HAS_NEW_SCREENS) {
-    await editor.getByRole('menuitem', { name: w('title'), exact: true }).focus()
-    await editor.keyboard.press('Enter')
-  }
+  await editor.getByRole('menuitem', { name: w('title'), exact: true }).focus()
+  await editor.keyboard.press('Enter')
   const place = editor.getByLabel(w('place.label'))
   await expect(place).toBeVisible()
   await expectNoSeriousViolations(editor, { include: '[data-old-specs-new]' })
@@ -302,8 +300,8 @@ test('RUL-9: the result of 60 files: the sum, one difference of three copies, wh
   expect((await owner.call('specs.knowledge.get', { params: { orgId, fileId: gifts } })).file.documentState).toMatchObject({ state: 'replaced', by: 'person' })
 
   // a reader reads all of it and changes nothing
-  // on the new screens the differences stand by their kind, each with a box for who may decide
-  await openShown(viewer, team, `${path}?show=differs`, HAS_NEW_SCREENS ? viewer.locator('[data-old-difference]').first() : finding(viewer))
+  // the differences stand by their kind, each with a box for who may decide
+  await openShown(viewer, team, `${path}?show=differs`, viewer.locator('[data-old-difference]').first())
   await expect(viewer.locator('[data-old-difference-choose]')).toHaveCount(0)
   for (const name of ['start', 'stop', 'delete'] as const) await expect(button(viewer, name)).toHaveCount(0)
 
@@ -367,7 +365,6 @@ async function writeFeature(team: SpecsTeam, params: { orgId: string; projectId:
 }
 /** The made-up life insurer: its code, the rules of its documents with their lines, and its old handbook from 2009. */
 async function insurer(team: SpecsTeam, fakeGithub: FakeGithubHelpers, subjects: readonly Subject[]): Promise<Insurer> {
-  await setNewScreens(team, true)
   const owner = clientOf(team)
   const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['policy-demo'] })
   const project = await createProject(team, { name: 'Policy administration', key: KEY, visibility: 'private' })
@@ -748,7 +745,7 @@ test.describe('with runner containers', () => {
     await openShown(editor, team, pathOf(team, `/old-specs/${second}?show=differs`), totals(editor, all - 1, 0, 1))
     await expect(row(editor, value.text)).toHaveCount(0)
 
-    // the comparisons are switched off: everything can be read, nothing decided; without the new screens the lists of before are there
+    // the comparisons are switched off: everything can be read, nothing decided
     await setFlag('specs.old_specs', '--deny-org', team.orgSlug)
     try {
       await reloadShown(editor, team, totals(editor, all - 1, 0, 1))
@@ -756,8 +753,5 @@ test.describe('with runner containers', () => {
     } finally {
       await setFlag('specs.old_specs', '--remove-deny-org', team.orgSlug)
     }
-    await setNewScreens(team, false)
-    await reloadShown(editor, team, editor.locator('[data-old-specs-finding]').first())
-    await expect(editor.locator('[data-old-kinds]')).toHaveCount(0)
   })
 })

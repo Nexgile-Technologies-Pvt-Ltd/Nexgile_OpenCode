@@ -302,7 +302,8 @@ test.describe('with a Runtime', () => {
       await page.locator('[data-choose-again]').click()
       await expect(page.locator('[data-own-work]').getByText(en('studio.map.questions.work.waiting', { runtime: 'Berlin' }))).toBeVisible()
       await page.locator('[data-own-stop]').click()
-      await expect(page.locator('[data-own-work]').getByText(en('studio.map.questions.work.stopped'))).toBeVisible()
+      // the focus has it: on its way to the heading it would cut the sentence off
+      await expect(page.locator('[data-own-work]').getByText(en('studio.map.questions.work.stopped'))).toBeFocused()
       // What came before is still there, and Escape takes nothing
       await box(page, 'Office move').check()
       await page.keyboard.press('Escape')

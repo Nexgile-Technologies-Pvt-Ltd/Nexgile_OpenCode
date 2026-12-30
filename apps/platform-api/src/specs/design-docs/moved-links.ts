@@ -150,7 +150,7 @@ function codeRanges(text: string): Array<[number, number]> {
 const inCode = (ranges: ReadonlyArray<[number, number]>, at: number) => ranges.some(([from, to]) => at >= from && at < to)
 
 /** `[text](destination "title")`, with `!` before it for an image. */
-const INLINE_LINK = /(!?)\[((?:\\[\s\S]|[^\]\\])*)\]\(([ \t]*)(<[^<>\n]*>|(?:\\[\s\S]|\([^()\s]*\)|[^\s()\\])+)((?:[ \t\n]+(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\)))?[ \t]*)\)/g
+const INLINE_LINK = /(!?)\[((?:\\[\s\S]|[^[\]\\])*)\]\(([ \t]*)(<[^<>\n]*>|(?:\\[\s\S]|\([^()\s]*\)|[^\s()\\])+)((?:[ \t\n]+(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\)))?[ \t]*)\)/g
 
 export const unescape = (s: string) => s.replace(/\\([!-/:-@[-`{-~])/g, '$1')
 
@@ -181,11 +181,12 @@ export function movedDestination(href: string, to: string, documentPath: string,
 
 /** A link's text, when it spells the old path (or its name, or what the link wrote), spelled with the new one. */
 function movedText(text: string, forms: ReadonlyArray<readonly [string, string]>): string {
-  const ticks = /^(`+)([\s\S]*)\1$/.exec(text)
-  const inner = ticks ? ticks[2]! : text
+  const count = Math.min(/^`*/.exec(text)![0].length, /(?<!`)`*$/.exec(text)![0].length, Math.floor(text.length / 2))
+  const ticks = '`'.repeat(count)
+  const inner = text.slice(count, text.length - count)
   for (const [from, to] of forms) {
     if (from === to || !from) continue
-    if (inner === from) return ticks ? `${ticks[1]}${to}${ticks[1]}` : to.replace(/([\\[\]*`])/g, '\\$1')
+    if (inner === from) return ticks ? `${ticks}${to}${ticks}` : to.replace(/([\\[\]*`])/g, '\\$1')
     if (!ticks && unescape(inner) === from) return to.replace(/([\\[\]*_`])/g, '\\$1')
   }
   return text

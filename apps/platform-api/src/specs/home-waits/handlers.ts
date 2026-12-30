@@ -1,7 +1,6 @@
 /**
  * "Waits for you" (SHL-3): what waits for the person in a project as one list, the heaviest first (order.ts), for the home, for its
- * **Show all** and for the agent that goes through it with them, who all read it here. The home and the agent have it while
- * `specs.new_screens` is on.
+ * **Show all** and for the agent that goes through it with them, who all read it here.
  *
  * - `GET …/waits` (`specs.projects.waits`): a page of the list with how many of each kind there are, or what the person put off.
  * - `GET …/waits/:kind/:id` (`specs.projects.wait`): whether one entry still waits, and else who did it, asked when its button is pressed.
@@ -14,7 +13,6 @@ import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsActor, type SpecsProjectRef } from '../authz.ts'
-import { NEW_SCREENS_FLAG } from '../home-stages.ts'
 import { actorOf, projectResource, READS, traceProject, WRITES } from '../http.ts'
 import { whoDidIt } from './done.ts'
 import { comparePlaces, placeOf, type WaitPlace } from './order.ts'
@@ -23,8 +21,6 @@ import { readWait, readWaits, waitReader, type WaitReader, type WaitsEnv } from 
 
 /** The most entries of a kind that a list holds; their number is right beyond it. */
 const MOST = 1000
-
-export const waitsOn = (deps: Pick<AppDeps, 'flags'>, orgId: string, userId: string): boolean => deps.flags.isEnabled(NEW_SCREENS_FLAG, { orgId, userId })
 
 /** The project as the person has it, with what is offered to them; 404 for anybody else. */
 export async function waitsAccess(tx: OrgTx, deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, actor: SpecsActor, projectId: string, timeZone?: string): Promise<{ project: SpecsProjectRef; reader: WaitReader }> {

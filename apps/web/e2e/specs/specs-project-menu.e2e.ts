@@ -1,14 +1,14 @@
 /**
- * SHL-1 (#1871): the side menu of a project and the page All tools, on the local stack, with the new screens on (`setNewScreens`).
+ * SHL-1 (#1871): the side menu of a project and the page All tools, on the local stack.
  *
- * - The eight places by mouse and by G and their letter; every tab of before within two presses; the page of each place is there within 200 ms.
- * - Everybody has the places that they had as tabs: Owner, Admin, Editor, Viewer, somebody with a part of the project, a guest. Somebody of
+ * - The eight places by mouse and by G and their letter; every place of a project within two presses; the page of each place is there within 200 ms.
+ * - Everybody has the places that are theirs: Owner, Admin, Editor, Viewer, somebody with a part of the project, a guest. Somebody of
  *   another organisation finds no project. What is switched off is not in the menu, and its address says so.
  * - All tools: a tool by its new and its old name, three pins, the same after a reload, in another tab and after signing in again.
  * - The numbers: 0, 5 and 120 with their words, an answer that fails or takes three seconds.
  * - The project switcher with 40 projects and a name of 80 characters. The keys, and the list of them.
  * - From 320 to 1440 pixels, 200 % zoom, large letters, light and dark; folded by the person and beside the agent; a browser that keeps nothing.
- * - Every address of before opens its page with the menu beside it, and off, the tabs are as they were.
+ * - Every address of a project opens its page with the menu beside it.
  */
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -21,7 +21,7 @@ import { sideways } from '../support/sideways.ts'
 import { holds, steady } from '../support/waits.ts'
 import { goToProjectTab, projectTabs } from './support/project-tabs.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
 const EDITOR = 'editor@acme.test'
@@ -58,15 +58,32 @@ const EIGHT = [
   { id: 'skills', letter: 's', path: '/skills', name: 'specs.project.tabs.skills' },
 ] as const
 const GROUPS = ['plan', 'build', 'learn', 'agents'] as const
-/** What had no tab before, and stands on All tools now. */
+/** What a project had as tabs before it had this menu, and where: nobody lost one of them. */
+const TABS = {
+  specs: '/requirements', items: '/items', knowledge: '/knowledge', tests: '/tests', feedback: '/feedback', product: '/product', features: '/features', design: '/design', skills: '/skills',
+  ask: '/ask', automations: '/automations', security: '/security', openPoints: '/open-points', questionSets: '/question-sets', topics: '/topics', sourcesToCheck: '/sources-to-check',
+  demands: '/demands', scope: '/scope', releases: '/releases', changes: '/changes', history: '/history', settings: '/settings/general',
+} as const
+type Tab = keyof typeof TABS
+const ALL_TABS = Object.keys(TABS) as Tab[]
+const without = (...ids: Tab[]) => ALL_TABS.filter((id) => !ids.includes(id))
+/** The tabs of each person. */
+const TABS_OF: Record<string, Tab[]> = {
+  owner: ALL_TABS,
+  admin: without('security'),
+  editor: without('security'),
+  viewer: without('security', 'questionSets'),
+  part: ['specs', 'items', 'knowledge', 'tests', 'features', 'ask'],
+  guest: ['specs', 'items', 'knowledge', 'tests', 'product', 'features', 'design', 'openPoints'],
+}
+/** What had no tab, and stands on All tools. */
 const NEW_TOOLS = ['differences', 'recovery', 'parity', 'results']
 
 const home = (team: SpecsTeam, key = 'SHOP') => specsPaths.project(team.orgSlug, key)
 const at = (path: string) => (url: URL) => url.pathname === path
 
-/** The new screens, and a project to look at. */
+/** A project to look at. */
 async function shop(team: SpecsTeam, name = 'The shop') {
-  await setNewScreens(team, true)
   return createProject(team, { name, key: 'SHOP' })
 }
 
@@ -111,23 +128,12 @@ const wrongInMenu = (page: Page, thumb: boolean) =>
     return wrong
   }, thumb)
 
-test('the eight places in their groups, by mouse and by G and the letter; every tab of before within two presses; off and on again', async ({ page, browser, specsTeam }) => {
+test('the eight places in their groups, by mouse and by G and the letter; every place within two presses', async ({ page, browser, specsTeam }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, false)
-  await createProject(team, { name: 'The shop', key: 'SHOP' })
+  await shop(team)
   const base = home(team)
-  await openShown(page, team, base, page.locator('[data-project-tabs]'))
-  await expect(menu(page)).toHaveCount(0)
-  const before = await projectTabs(page)
-  // the two new addresses, met by somebody who still has the screens of before
-  await openShown(page, team, `${base}/tools`, page.locator('[data-project-tabs]'))
-  await expect(page).toHaveURL(at(base))
-  await openShown(page, team, `${base}/requirements`, page.locator('[data-spec-list-section]'))
-
-  await setNewScreens(team, true)
   await openShown(page, team, base, menu(page))
-  await expect(page.locator('[data-project-tabs]')).toHaveCount(0)
   await expect(active(page)).toHaveText(en('specs.menu.place.home'))
   expect(await idsOf(menu(page).locator('[data-menu-group]'), 'data-menu-group')).toEqual([...GROUPS])
   expect(await idsOf(menu(page).locator('[data-place]'), 'data-place')).toEqual(['home', ...EIGHT.map(({ id }) => id), 'tools', 'settings', 'getStarted'])
@@ -150,12 +156,12 @@ test('the eight places in their groups, by mouse and by G and the letter; every 
     await expect(page).toHaveURL(at(base))
   }
 
-  // Every tab of before, from the project's home: Settings with one press, the others with two at most
-  for (const { id, path } of before) {
+  // Every place, from the project's home: Settings with one press, the others with two at most
+  for (const id of ALL_TABS) {
     await place(page, 'home').click()
     await expect(page).toHaveURL(at(base))
     await goToProjectTab(page, id)
-    await expect(page).toHaveURL(at(id === 'specs' ? `${base}/requirements` : path))
+    await expect(page).toHaveURL(at(base + TABS[id]))
     await expect(notFound(page)).toHaveCount(0)
     // the one that is open is marked, also when it is neither one of the eight nor pinned
     await expect(active(page)).toHaveAttribute('data-place', id === 'features' || id === 'product' ? 'specs' : id)
@@ -173,13 +179,6 @@ test('the eight places in their groups, by mouse and by G and the letter; every 
     const own = EIGHT.find((p) => p.id === id)
     await expect(heading(page), id).toHaveText(own && 'heading' in own ? en(own.heading) : await active(page).locator('.project-menu-name').innerText(), { timeout: 5_000 })
   }
-
-  await setNewScreens(team, false)
-  await openShown(page, team, base, page.locator('[data-project-tabs]'))
-  expect(await projectTabs(page)).toEqual(before)
-  await expect(menu(page)).toHaveCount(0)
-  await setNewScreens(team, true)
-  await reloadShown(page, team, menu(page))
 })
 
 test('@speed another place stands within 200 ms when its data are there', async ({ page, browser, specsTeam }) => {
@@ -212,11 +211,10 @@ test('@speed another place stands within 200 ms when its data are there', async 
   if (await budgetCounts(page)) expect(Math.max(...took.map(({ named }) => named))).toBeLessThan(200)
 })
 
-test('everybody has the places they had as tabs: Owner, Admin, Editor, Viewer, a part of the project, a guest; another organisation finds nothing', async ({ page, browser, specsTeam }) => {
+test('everybody has the places that are theirs: Owner, Admin, Editor, Viewer, a part of the project, a guest; another organisation finds nothing', async ({ page, browser, specsTeam }) => {
   test.setTimeout(480_000)
   const team = await specsTeam(browser, [{ email: ADMIN, orgRole: 'admin' }, { email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }, { email: MEMBER, orgRole: 'editor' }])
-  await setNewScreens(team, false)
-  const project = await createProject(team, { name: 'The shop', key: 'SHOP' })
+  const project = await shop(team)
   const params = { orgId: team.orgId, projectId: project.id }
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
@@ -238,28 +236,15 @@ test('everybody has the places they had as tabs: Owner, Admin, Editor, Viewer, a
     { who: 'owner', page }, { who: 'admin', page: team.people[ADMIN]!.page }, { who: 'editor', page: team.people[EDITOR]!.page }, { who: 'viewer', page: team.people[VIEWER]!.page },
     { who: 'part', page: team.people[MEMBER]!.page }, { who: 'guest', page: guest.page },
   ]
-  const before: Record<string, { id: string; path: string }[]> = {}
-  for (const { who, page: own } of people) {
-    await openShown(own, team, base, own.locator('[data-project-tabs]'))
-    before[who] = await projectTabs(own)
-  }
-  await setNewScreens(team, true)
   const seesFew = (who: string) => who === 'part' || who === 'guest'
   const walk = async ({ who, page: own }: (typeof people)[number]) => {
-    // nobody meets the screens of before for a moment on the way to the new ones
-    await own.addInitScript(() => {
-      const seen = window as unknown as { tabsOfBefore: number }
-      seen.tabsOfBefore = 0
-      new MutationObserver(() => { if (document.querySelector('[data-project-tabs]')) seen.tabsOfBefore += 1 }).observe(document, { childList: true, subtree: true })
-    })
     await openShown(own, team, base, menu(own))
     const now = await projectTabs(own)
     const sorted = (places: { id: string }[]) => places.map(({ id }) => id).sort()
-    expect(sorted(now.filter(({ id }) => !NEW_TOOLS.includes(id))), `the places of the ${who}`).toEqual(sorted(before[who]!))
-    for (const { id, path } of now) {
-      const old = before[who]!.find((tab) => tab.id === id)
-      if (old) expect(path, `${id} for the ${who}`).toBe(id === 'specs' ? `${base}/requirements` : old.path)
-    }
+    expect(sorted(now.filter(({ id }) => !NEW_TOOLS.includes(id))), `the places of the ${who}`).toEqual([...TABS_OF[who]!].sort())
+    // Settings opens the first of its pages that the person sees
+    const settings = who === 'owner' || who === 'admin' ? TABS.settings : '/settings/members'
+    for (const { id, path } of now) if (id in TABS) expect(path, `${id} for the ${who}`).toBe(base + (id === 'settings' ? settings : TABS[id as Tab]))
     // with a part of the project, or as a guest: few tools, which stand in the menu
     await expect(place(own, 'tools')).toHaveCount(seesFew(who) ? 0 : 1)
     await expect(place(own, 'getStarted')).toHaveCount(['owner', 'admin', 'editor'].includes(who) ? 1 : 0)
@@ -269,7 +254,6 @@ test('everybody has the places they had as tabs: Owner, Admin, Editor, Viewer, a
       await expect(own.locator('[data-specs-skeleton]')).toHaveCount(0)
       await expect(notFound(own), `${path} for the ${who}`).toHaveCount(0)
       await expect(active(own)).toHaveAttribute('data-place', id === 'features' || id === 'product' ? 'specs' : id)
-      expect(await own.evaluate(() => (window as unknown as { tabsOfBefore: number }).tabsOfBefore), `the tabs of before on ${path} for the ${who}`).toBe(0)
     }
     await expectNoSeriousViolations(own)
     if (who === 'guest') expect(guest.refused, 'nothing that the guest\'s pages asked for was refused').toEqual([])
@@ -876,7 +860,6 @@ for (let from = 0; from < Object.keys(ADDRESSES).length; from += LOADS_IN_A_TAB)
       if ((await heading(page).count()) !== 1) wrong.push(`${path} has ${await heading(page).count()} headings of the first level`)
       // whoever uses the keyboard or a reader begins at the page's name, and on a new form in its first field
       else if (!(await expect(path === '/changes/new' ? page.getByRole('main').getByRole('textbox').first() : heading(page)).toBeFocused({ timeout: 5_000 }).then(() => true, () => false))) wrong.push(`${path} leaves the focus at ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))}`)
-      if ((await page.locator('[data-project-tabs]').count()) > 0) wrong.push(`${path} has the tabs of before`)
       for (const wide of await sideways(page)) wrong.push(`${path} scrolls sideways: ${wide}`)
     }
     expect(wrong).toEqual([])
@@ -893,22 +876,19 @@ test('what never was an address is none now', async ({ page, browser, specsTeam 
   }
 })
 
-test('the agent stands from the header to the bottom of the window, as the menu does, on the old and the new screens', async ({ page, browser, specsTeam }) => {
+test('the agent stands from the header to the bottom of the window, as the menu does', async ({ page, browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
   await createProject(team, { name: 'The shop', key: 'SHOP' })
   const drawer = page.locator('[data-agent-drawer]')
-  for (const isNew of [false, true]) {
-    await setNewScreens(team, isNew)
-    // At 390 it covers the page
-    for (const [width, height] of [[768, 900], [1024, 700], [1279, 800], [1280, 800], [1440, 900]] as const) {
-      await page.setViewportSize({ width, height })
-      await openShown(page, team, home(team), heading(page))
-      if (!(await drawer.isVisible())) await page.keyboard.press('Alt+j')
-      await expect(drawer).toBeVisible()
-      const edges = (selector: string) => page.locator(selector).evaluate(part => [part.getBoundingClientRect().top, part.getBoundingClientRect().bottom].map(Math.round))
-      const where = `${isNew ? 'new' : 'old'}, ${width}×${height}`
-      await expect.poll(() => edges('[data-agent-drawer]'), { message: `the agent, ${where}` }).toEqual(await edges('#main'))
-      if (isNew) await expect.poll(() => edges('[data-project-menu]'), { message: `the menu, ${where}` }).toEqual(await edges('#main'))
-    }
+  // At 390 it covers the page
+  for (const [width, height] of [[768, 900], [1024, 700], [1279, 800], [1280, 800], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height })
+    await openShown(page, team, home(team), heading(page))
+    if (!(await drawer.isVisible())) await page.keyboard.press('Alt+j')
+    await expect(drawer).toBeVisible()
+    const edges = (selector: string) => page.locator(selector).evaluate(part => [part.getBoundingClientRect().top, part.getBoundingClientRect().bottom].map(Math.round))
+    const where = `${width}×${height}`
+    await expect.poll(() => edges('[data-agent-drawer]'), { message: `the agent, ${where}` }).toEqual(await edges('#main'))
+    await expect.poll(() => edges('[data-project-menu]'), { message: `the menu, ${where}` }).toEqual(await edges('#main'))
   }
 })

@@ -18,6 +18,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { type MeetingConnectionKind } from '@nexgile/platform-client'
+import { eachAtOnce } from '../at-once.ts'
 import { BusyProblem, ConnectionProblem } from '../connections/kinds.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
 import { openSourceConnection, type SourceConnection } from '../connectors/connection-reader.ts'
@@ -83,16 +84,7 @@ export class MeetingReader implements SourceReader {
     const run = at.run ?? { whole: at.lookedAt === null || began - at.lookedAt >= WHOLE_EVERY_MS || !(await this.stored('any_due', (tx) => anyMeetingDue(tx, source.sourceId))), began }
     const meetings = await this.stored('to_read', (tx) => meetingsToRead(tx, source.sourceId, { runId, after: at.run?.after ?? null, whole: run.whole, now: new Date(began), limit: PER_PAGE }))
     const folders = await this.stored('folders', (tx) => foldersNow(tx, source.sourceId, meetings.map((m) => m.id)))
-    const items: Array<SourceChange | null> = new Array(meetings.length).fill(null)
-    let next = 0
-    await Promise.all(
-      Array.from({ length: Math.min(AT_ONCE, meetings.length) }, async () => {
-        while (next < meetings.length) {
-          const i = next++
-          items[i] = await this.with(meetings[i]!, signal, async (found) => itemOf(meetings[i]!, found, folders.get(meetings[i]!.id)))
-        }
-      }),
-    )
+    const items = await eachAtOnce(meetings, AT_ONCE, (meeting) => this.with(meeting, signal, async (found) => itemOf(meeting, found, folders.get(meeting.id))))
     const changes = items.filter((item) => item !== null)
     await this.stored('read', async (tx) => {
       await meetingsRead(tx, source.sourceId, runId, meetings.map((m) => m.id))

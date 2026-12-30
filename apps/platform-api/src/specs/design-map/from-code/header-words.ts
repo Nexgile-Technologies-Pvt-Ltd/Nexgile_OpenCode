@@ -12,7 +12,7 @@
 import { sentenceLength, shortened } from '../facts.ts'
 
 /** Lines of a file that are its head. */
-const HEAD_LINES = 120
+export const HEAD_LINES = 120
 /** Characters of a comment's line that count. */
 const LINE_CHARS = 200
 export const PURPOSE_CHARS = 110
@@ -42,7 +42,7 @@ interface HeadLine {
 /** Without the signs around it; a line without words has an empty text. */
 function bare(raw: string): HeadLine {
   const start = /^[\s*/|#+!>-]*/.exec(raw)![0].length
-  return { text: raw.slice(start).replace(/[\s*/|#+!-]+$/, '').replaceAll('\t', '  '), indent: start }
+  return { text: raw.slice(start).replace(/(?<![\s*/|#+!-])[\s*/|#+!-]+$/, '').replaceAll('\t', '  '), indent: start }
 }
 
 /** The lines of the comment at the head of a file; null where something else stands. */
@@ -90,7 +90,7 @@ const CAPITALS = new Set(
 /** `DAILY EDIT OF CLAIMS (DB2)` as people write it. What is not all in capital letters stays as it is. */
 function asWritten(text: string): string {
   if (/\p{Ll}/u.test(text)) return /^\p{Ll}+\s/u.test(text) ? text[0]!.toUpperCase() + text.slice(1) : text
-  const said = text.replace(/[^\s,;()"]+/g, (word) => (CAPITALS.has(word.replace(/[.:!?]+$/, '')) || /[\d@#$]/.test(word) || /\w\.\w/.test(word) ? word : word.toLowerCase()))
+  const said = text.replace(/[^\s,;()"]+/g, (word) => (CAPITALS.has(word.replace(/(?<![.:!?])[.:!?]+$/, '')) || /[\d@#$]/.test(word) || /\w\.\w/.test(word) ? word : word.toLowerCase()))
   return said[0]!.toUpperCase() + said.slice(1)
 }
 
@@ -104,7 +104,7 @@ export function purposeOf(language: HeadLanguage, lines: readonly string[], name
     const text = all.replace(/\s+/g, ' ')
     const sentence = text.slice(0, sentenceLength(text)).trim()
     if (wordsOf(sentence).length < 2 || IS_CODE.test(sentence)) return null
-    return shortened(asWritten(sentence), PURPOSE_CHARS).replace(/[\s.,;:-]+$/, '')
+    return shortened(asWritten(sentence), PURPOSE_CHARS).replace(/(?<![\s.,;:-])[\s.,;:-]+$/, '')
   }
   /** `first`, the text of the line `at`, with the lines that go on with it. */
   const from = (at: number, first: string, goesOn: (next: HeadLine) => boolean): string | null => {
@@ -129,7 +129,7 @@ export function purposeOf(language: HeadLanguage, lines: readonly string[], name
     const found = OTHER.test(rest) || ABOUT_THE_FILE.test(rest) || DAY.test(rest) ? null : said(rest)
     if (found) return found
   }
-  const isName = (text: string) => own.has(text.replace(NAMING, '').toUpperCase().replace(/[.\s]+$/, ''))
+  const isName = (text: string) => own.has(text.replace(NAMING, '').toUpperCase().replace(/(?<![.\s])[.\s]+$/, ''))
   // of a job, only what stands above it: below, it can be about its first step
   const job = language === 'JCL' ? lines.findIndex((l) => /^\/\/\S+\s+(JOB|PROC)\b/i.test(l) && !l.startsWith('//*')) : head.length
   const at = head.findIndex((line, i) => i < job && line !== null && wordsOf(line.text).length > 0 && !isName(line.text))

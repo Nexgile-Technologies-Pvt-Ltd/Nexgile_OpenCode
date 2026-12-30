@@ -437,6 +437,21 @@ describe('a long answer', () => {
     })
   })
 
+  test('a part that comes as its reader goes: the relay hears that nobody reads', async () => {
+    await another(async (_, its) => {
+      const { relay, order } = await begun()
+      const there = at(relay, its)
+      let sent: ReturnType<typeof there.part> | undefined
+      await w.t.admin.begin(async (going) => {
+        await going`delete from relay_orders where id = ${order.id}`
+        sent = there.part(order.id, 0, text('late'))
+        // it waits for the row that is on its way out
+        await until(async () => ((await w.t.admin`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and query like '%relay_%'`) as [{ n: number }])[0].n > 0)
+      })
+      expect((await sent!).status).toBe(404)
+    })
+  })
+
   test('a part that is sent twice counts once', async () => {
     const { relay, order, body } = await begun()
     const parts = cutIntoParts(noise(PART + 5))

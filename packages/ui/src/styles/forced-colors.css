@@ -111,6 +111,11 @@
       background-color: transparent;
     }
     background-color: Highlight;
+    /* A class that has to win (`bg-success-tint!`) does so over this file too, and over an earlier layer it does not */
+    @layer base {
+      background-color: Highlight !important;
+      color: HighlightText !important;
+    }
     /* Inside the filled area the line of the focus takes the colour of the words */
     &:focus-visible {
       outline-color: HighlightText;
@@ -159,7 +164,8 @@
   }
   /* A dot (of a state, of who wrote something) in a colour of its own or in a pale one is a ring, a full one stays filled */
   :is(.size-1\.5, .size-2, .size-2\.5, .h-2.w-2).rounded-full:empty:not(.bg-transparent) {
-    outline: 1px solid CanvasText;
+    /* the colour of the words beside it: a chosen entry has another one than the page */
+    outline: 1px solid currentColor;
     outline-offset: -1px;
   }
 
@@ -182,12 +188,12 @@
     }
   }
   .switch-thumb,
-  [role="switch"] > span:empty {
+  [role="switch"] span:empty {
     forced-color-adjust: none;
     background-color: ButtonText;
   }
   .switch-thumb[data-state="checked"],
-  [role="switch"][aria-checked="true"] > span:empty {
+  [role="switch"][aria-checked="true"] span:empty {
     background-color: HighlightText;
   }
   /* One that cannot be switched is grey, and the place of its thumb says which way it stands */
@@ -197,7 +203,7 @@
     opacity: 1;
   }
   .switch-track:disabled > .switch-thumb,
-  [role="switch"]:is(:disabled, [aria-disabled="true"]) > span:empty {
+  [role="switch"]:is(:disabled, [aria-disabled="true"]) span:empty {
     background-color: GrayText;
   }
 }

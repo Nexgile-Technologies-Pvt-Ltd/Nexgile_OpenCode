@@ -4,12 +4,14 @@ description: It would not pass.
 workflow: everything
 must: false
 at: 2027-03-28T01:59:00+01:00
-person: { account: mia.member, roles: [role:shop-lead] }
+person: { account: mia.member, roles: [role:shop-lead], name: Mia Member, email: mia.member@example.test }
 start: { finance: { orders: [] }, desk: { incident: [{ state: 1 }] } }
 input: { orderId: a }
 answers:
   - { step: close, by: role:shop-lead, answer: none, reason: On holiday., after: 2h }
   - { step: ask, value: { choice: x } }
+events:
+  - { step: news, brings: {}, after: 1h }
 faults:
   - { connection: finance, fault: slow, tool: one-order, times: 2, delay: 10s }
 expect:

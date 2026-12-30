@@ -1,9 +1,12 @@
 /** A step that starts a flow of another project of the company (FLW-5, #2066), made by hand on the canvas. */
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
+import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
 import { ADMIN, as, changed, EDITOR, filesOf, FLOW, HEAD, makeKey, numbered, save, signRelease } from './support/releases.ts'
@@ -142,7 +145,8 @@ test('a person chooses the project, the release and what it gets, and opens the 
   await page.goBack()
   await expect(other(page)).toHaveAttribute('data-other-flow', 'credit-check')
 
-  // this project again: nothing of the other one is left
+  // this project again: nothing of the other one is left. Whoever chooses is in the field, which `selectOption` alone is not
+  await chooser(page).focus()
   await chooser(page).selectOption({ label: en('studio.others.own') })
   await expect(other(page)).toHaveAttribute('data-other-flow', 'own')
   await isSaved(page)
@@ -235,18 +239,16 @@ test('1,000 projects are there within a second, can be searched, and any name is
   await isSaved(page)
 
   // from the press on the step to the whole list. The start of the application before it is the same for every page
-  const times: number[] = []
-  for (let round = 0; round < 10; round += 1) {
-    await page.goto(projectPath(org, project, { workflow: 'refund' }))
-    await expect(step(page, 'check-the-customer')).toBeVisible()
-    times.push(await page.evaluate(async () => {
-      const from = performance.now()
-      ;(document.querySelector('[data-step="check-the-customer"]') as HTMLElement).click()
-      while (document.querySelectorAll('[data-other-project] option').length < 1_001) await new Promise((resolve) => setTimeout(resolve, 5))
-      return performance.now() - from
-    }))
-  }
-  test.info().annotations.push({ type: 'from the press on the step to 1,000 projects, in ms', description: times.map(Math.round).join(' ') })
+  const { value: times } = await alone(async () => {
+    const each: number[] = []
+    for (let round = 0; round < 10; round += 1) {
+      await page.goto(projectPath(org, project, { workflow: 'refund' }))
+      await expect(step(page, 'check-the-customer')).toBeVisible()
+      each.push(await pressToShown(page, '[data-step="check-the-customer"]', '[data-other-project] option', 1_001))
+    }
+    return each
+  })
+  test.info().annotations.push({ type: 'from the press on the step to 1,000 projects, in ms', description: times.join(' ') })
   expect(Math.max(...times)).toBeLessThan(1_000)
 
   await other(page).locator('[data-other-search]').fill('bonität')
@@ -291,14 +293,10 @@ test('with the keyboard alone, and an agent asks one of another project', async 
   await madeUp(page, [{ name: 'credit-check', title: 'Credit check', version: '3.2.0', offers: [OFFERED, clerk] }])
   const project = await makeProject(page.request, org, 'Offer', calling())
   await page.goto(projectPath(org, project, { workflow: 'refund', step: 'check-customer' }))
-  await chooser(page).focus()
-  const press = async (...keys: string[]) => {
-    for (const key of keys) await page.keyboard.press(key)
-  }
-  await press('Space', 'Home', 'Enter')
+  await pickWithArrow(chooser(page), 'Home')
   await expect(other(page)).toHaveAttribute('data-other-flow', 'own')
   await expect(chooser(page)).toBeFocused()
-  await press('Space', 'End', 'Enter')
+  await pickWithArrow(chooser(page), 'End')
   await expect(other(page)).toHaveAttribute('data-other-flow', 'credit-check')
   await expect(chooser(page)).toBeFocused()
   await isSaved(page)

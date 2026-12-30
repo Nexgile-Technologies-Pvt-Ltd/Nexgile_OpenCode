@@ -8,7 +8,7 @@ import { escaped, html, json, moved, type WebAnswer, type WebRequest } from './c
 export const PORTAL = 'portal.example.test'
 /** On the same list of sites, but another site: it asks for the password of the portal. */
 export const PRETENDER = 'help.portal.example.test'
-export const ACCOUNT = { name: 'buyer@nordwind.test', password: 'Blue-Lantern-47', code: '481516' } as const
+export const ACCOUNT = { name: 'buyer@nordwind.test', password: 'Blue-Lantern-47', code: '481516' } as const // gitleaks:allow: a test value, not a secret (OPS-05)
 
 export interface Price { article: string; name: string; euros: string; stock: number }
 const GOODS = ['Ball valve', 'Gate valve', 'Pipe clamp', 'Flange', 'Gasket', 'Elbow', 'Coupling', 'Filter'] as const

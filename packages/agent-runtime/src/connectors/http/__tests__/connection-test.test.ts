@@ -32,8 +32,8 @@ describe.each(Object.entries(WAYS))('%s', (_, way) => {
   test('the right secret', async () => {
     const { world, connector } = open(way.secret)
     const result = await connector.test(ONE)
-    const isIn = way.onlySoap ? 'not_tested' : 'yes'
-    expect([result.ok, states(result)]).toEqual([true, { reached: 'yes', certificate, sign_in: isIn, can_read: isIn, no_write: 'not_tested' }])
+    const [isIn, canRead] = way.onlySoap ? ['not_tested in_message', 'not_tested no_message'] : ['yes', 'yes']
+    expect([result.ok, states(result)]).toEqual([true, { reached: 'yes', certificate, sign_in: isIn, can_read: canRead, no_write: 'not_tested' }])
     for (const hidden of way.hidden) expect(JSON.stringify(result)).not.toContain(JSON.stringify(hidden).slice(1, -1))
     world.close()
   })
@@ -105,6 +105,11 @@ describe('what is proven, and what is not', () => {
     const wants = await at(() => answer(401), { sign_in: 'none' }, null)
     expect([wants.result.ok, wants.states]).toEqual([false, { ...OPEN, sign_in: 'no sign_in_needed', can_read: 'no sign_in_needed' }])
     expect(wordsOf(wants.result, 'sign_in')).toBe('The server wants a sign-in, and the settings say that it needs none.')
+  })
+  test('a sign-in that stands inside of a SOAP message is in no request of a test: the server is asked once, by a stranger, and the test says who will show it', async () => {
+    const { result, states, seen } = await at(() => answer(200, '{}'), { sign_in: { soap_header: { user: 'clerk' } }, test_path: '/customers' })
+    expect([result.ok, states, seen]).toEqual([true, { ...OPEN, sign_in: 'not_tested in_message', can_read: 'not_tested no_message' }, ['GET /api/customers']])
+    expect(wordsOf(result, 'sign_in')).toBe('This sign-in stands inside of a SOAP message, and a test sends none. The first read of an agent shows whether the server takes it.')
   })
   test('a page to sign in in place of an answer, and an address that leads elsewhere', async () => {
     const page = answer(200, '<html>Sign in</html>', { 'content-type': 'text/html; charset=utf-8' })

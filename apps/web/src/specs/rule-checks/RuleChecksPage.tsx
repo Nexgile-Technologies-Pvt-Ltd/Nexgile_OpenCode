@@ -319,7 +319,7 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
                 featureHref={featurePath(org.slug, project.key, check.feature.name)}
                 code={
                   <>
-                    <RuleCode client={client} orgId={org.orgId} check={check} />
+                    <RuleCode client={client} orgId={org.orgId} projectId={project.id} check={check} />
                     <HandbookOfCheck source={{ client, orgId: org.orgId, projectId: project.id }} ruleId={check.rule.id} at={{ orgSlug: org.slug, projectKey: project.key }} />
                   </>
                 }

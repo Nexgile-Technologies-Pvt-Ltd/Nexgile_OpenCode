@@ -12,6 +12,7 @@ import {
 } from '../../store/index.ts'
 import { type Lacking, openApp, type OpenApp, rightsLackingIn } from '../app/settings.ts'
 import type { AppConnector } from '../app/connector.ts'
+import { isTime } from '../deadline.ts'
 import { digestOf } from '../sign-in.ts'
 import type { AreaAccess, AreaAccount } from './access.ts'
 import { forgetOldDays } from './day-limit.ts'
@@ -88,12 +89,14 @@ export class ReadyConnections {
     return (await this.deps.store.inArea(areaId, (tx) => this.known(tx), 'ready_connections.list')).map(({ standing }) => standing)
   }
 
-  /** Asks the system whose account this is, which changes nothing there, and keeps what it says. Null: there is no such connection, or each person has an account of their own. `accountOf`: another way to ask, such as a test. */
+  /** Asks the system whose account this is, which changes nothing there, and keeps what it says. Null: there is no such connection, or each person has an account of their own. Rejects when `signal` ends it before its time: a look that was cut says nothing about the system. `accountOf`: another way to ask, such as a test. */
   async look(areaId: string, connection: string, signal?: AbortSignal, accountOf = this.deps.accountOf): Promise<Standing | null> {
     const { store, clock } = this.deps
     const before = (await store.inArea(areaId, (tx) => this.known(tx), 'ready_connections.before')).find(({ row }) => row.name === connection)
     if (!before || before.standing.way === 'person') return null
     const answer = await accountOf(areaId, connection, null, signal)
+    // that a system is too slow for whoever asks is an answer. That this program stops is none
+    if (signal?.aborted && !isTime(signal.reason)) throw signal.reason
     const look = { of: digestOf(before.row), problem: answer.ok ? null : { code: answer.code, message: answer.message }, account: answer.ok ? { id: answer.id, name: answer.name } : null, granted: answer.ok ? answer.granted : null, at: clock.now() }
     const standing = await store.inArea(areaId, async (tx) => {
       const [now, there] = [(await listConnections(tx)).find(({ name }) => name === connection), await this.known(tx)]

@@ -23,8 +23,8 @@ export interface Line {
   answers?: ReadonlyArray<Pick<NotRightRow, 'title' | 'entry' | 'times'>>
   /** What each of the approved documents needs its owner for. */
   pages?: readonly PageNeed[]
-  /** What a knowledge base needs its owner for. `worse`: since its last change, fewer of its known questions find the right part. `away`: one of its websites could not be read again and again. */
-  base?: BaseNeed | 'worse' | 'away'
+  /** What a knowledge base needs its owner for. `worse`: since its last change, fewer of its known questions find the right part. `worse_model`: since another model for the meaning works. `away`: one of its websites could not be read again and again. */
+  base?: BaseNeed | 'worse' | 'worse_model' | 'away'
   /** The source at which nobody can look. */
   look?: Pick<SourceLookRow, 'kind' | 'source' | 'unseenSince'>
 }
@@ -49,6 +49,7 @@ const BASES: Record<NonNullable<Line['base']>, string> = {
   ends: 'The last day of the approval of a knowledge base is near. After it no agent decides by it. Approve its version for longer if it still holds.',
   away: 'A website that a knowledge base reads by itself could not be read two times one after the other. What was read before still answers. Look at what the site says, and change the source, or pause it.',
   worse: 'A knowledge base finds less than before. Since its last change, some of the questions whose answer is known do not find it any more. Look at which ones, and repair the documents or go back to the version before.',
+  worse_model: 'A knowledge base finds less than before. Another model compares the meaning of its texts now, and some of the questions whose answer is known do not find it any more. Look at which ones, and change how the base is searched, or ask whoever runs this for the model before.',
 }
 const WORDS: Record<NoticeKind, (thing: string) => string> = {
   asked: thing => (thing === THING.harm ? HARM : thing === THING.stop ? 'Runs are stopped until you decide. Let them go on, or end them.' : `${upper(thing)} waits for you.`),

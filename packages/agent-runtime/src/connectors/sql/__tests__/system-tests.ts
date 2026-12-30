@@ -58,7 +58,7 @@ export interface SystemUnderTest {
   /** `v` in a statement, for a column of this type. */
   literal(type: string, value: string): string
   /** Attacks as values of a column that finds more than the one value, by the rules of the database itself. */
-  alsoFound(shop: SystemShop, value: string): string[]
+  alsoFound(shop: SystemShop, value: string): string[] | Promise<string[]>
   /** Queries with a word that changes something, or an own way around the look at the words. */
   changing(shop: SystemShop): string[]
   /** Rights, one after the other, and what the refusal has to name. `$user`: the account. */
@@ -454,7 +454,7 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
           const before = await count()
           for (const operation of [BY_ID, inQuery]) {
             expect(codeOf(await read(operation, { id: 'r-1' }, { connection: 'watched' }))).toBe('done')
-            for (const id of ATTACKS) expect({ id, found: idsOf(await read(operation, { id }, { connection: 'watched' })) }).toEqual({ id, found: operation === inQuery ? alsoFound(shop, id) : [] })
+            for (const id of ATTACKS) expect({ id, found: idsOf(await read(operation, { id }, { connection: 'watched' })) }).toEqual({ id, found: operation === inQuery ? await alsoFound(shop, id) : [] })
           }
           // no value stands in the text of a statement: each text that names the table is one of two
           const statements = new Set(textsIn(proxy.taken().toString('latin1')).filter((all) => all.includes('order_no') && all.includes('where')))

@@ -91,6 +91,8 @@ grant agents_owner to current_user;
 create database nexgile_agents owner agents_owner;
 ```
 
+On a server of your own, the new database takes its character set and its language from that machine. When they are the wrong ones, step 7 ends with the commands that make it right ([why](database.md#the-letters-of-the-database)).
+
 Both addresses end in `?sslmode=verify-full`, so that the certificate of the database is checked. Azure has one that is publicly known. For Amazon RDS take [the certificates of Amazon](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html), and for a server of your own the certificate of your authority: step 5 has a place for them.
 
 ### 3. Give it a place for files
@@ -235,7 +237,7 @@ kubectl exec deployment/agents -- nexgile-agent-runtime try-models
 
 ### 10. Start the first agent
 
-1. Make a key that signs your packages: `nexgile-agents keys` ([command-line.md](command-line.md)). Its public half is `release.pub` of step 5.
+1. Make a key that signs your packages: `nexgile-agents keygen release` ([command-line.md](command-line.md)). Its public half is `release.pub` of step 5.
 2. Sign a package and [install its release](releases.md#four-ways-to-install). An area with real work takes only one with a [test report](test-report.md). To try things out, make a second area with `forTests: true` and without a connection to a system with real work.
 3. Say for each agent [who answers for it and which systems it may use](identities.md#what-an-administrator-sets). Until then, nothing leaves for it.
 4. [Start a run](starts.md), and look at it in the Console.
@@ -273,6 +275,7 @@ kubectl logs --selector app.kubernetes.io/component=runtime
 | "objects.s3: is not the object store of this database" | The bucket, container or `prefix` is another one than at the last start, or it was emptied | Name the one of before. [The other cases](restore.md#the-object-store-is-another-one) |
 | "areas.sales: is missing, and 3 of its runs are not over" | The new file does not name an area in which cases are open | Put the area back, or end its cases first ([what a changed file does](runtime.md#when-the-settings-change-while-cases-are-open)) |
 | "… may not make a schema" or "wrong_login" | The two logins are mixed up, or step 2 was not done to its end | [When something is wrong](database.md#when-something-is-wrong) |
+| "The database … cannot hold the texts of the Runtime" | Your server gave it another character set than UTF-8, or the Turkish language | The two commands in the message, as an administrator of the server ([why](database.md#the-letters-of-the-database)) |
 | "… certificate …" | The authority of the database is not known | Step 5: the ConfigMap with `ca.pem`, and `extraAuthorities` in step 7 |
 | "The database did not answer in 60 seconds" | Mostly the rules of the network | `network.targets` of step 7: the address and the port of the database |
 | "… a pooler that gives each transaction another connection" | The address is that of PgBouncer or the like, on Azure the one with port 6432 | The address of the server itself, on Azure with port 5432: in step 5, and in `network.targets` of step 7 |
@@ -317,11 +320,24 @@ To go back, `helm rollback agents`: the older program starts on the tables of th
 
 What the newer version did meanwhile stays, and the older one works with it, with these exceptions:
 
-- **A case that began on the newer version can stand still** until that version is back, when it needs something that the older one does not have. Its log names such a run in the line `run_has_no_program`, and the Console shows it under **Problems** as "This version of the Runtime cannot go on with it". It goes on by itself when that version is back. To let the step go again does not help there. The cases that were open before the update go on.
+- **A case that began on the newer version can stand still** until that version is back, when it needs something that the older one does not have. Its log names such a run in the line `run_has_no_program`, and the Console shows it under **Problems** as "This version of the Runtime cannot go on with it". It goes on by itself when that version is back. To let the step go again does not help there. The cases that were open before the update go on. Versions from before 29 December 2026 cannot wait like this: they end a case as failed (`cannot_run`) when its release has something that they do not know, such as a new kind of step, and take its open questions back. Start such a case again when the newer version is back, and do not let its step go again: nobody would be asked.
+- **A package whose active release has something that the older one does not know** takes no new work there. Each start is refused with `release_unusable`, and the log says `release_not_read`. Make the release from before active until the newer version is back.
 - **Events that the newer version wrote** stand in the run with the words that a newer version wrote them, and [the check of the record](record.md#check-it) says that only that version can check them. That is no sign that somebody changed something. Versions from before 26 December 2026 cannot do this yet: they say "it was changed after it was written", do not show the events of such a run (`500`), and stop the stream of the record to your own system there. All of it is right again when the newer version is back.
 - A decision record of such a run is made by the newer version only.
 
-A version from before migration 0035 does not know the actions of a case that was [forgotten](record.md#delete-the-personal-data-of-one-case) since the update, nor those of records that were deleted since. When the same work comes again, it would do such an action a second time. So look at `records.forgotten` and `records.deleted` in the record of each area before you go back that far.
+A version from before migration 0035 does not know the actions of a case that was [forgotten](record.md#delete-the-personal-data-of-one-case) since the update, nor those of records that were deleted since. When the same work comes again, it would do such an action a second time. So look at `case.forgotten` and `records.deleted` in the record of each area before you go back that far.
+
+### A newer PostgreSQL
+
+The Runtime works with PostgreSQL 16, 17, 18 and 19. Cases that are open go on after the change, with the same tables, rights and rules about rows. The object store and the keys stay as they are.
+
+1. Stop the Runtime: `kubectl scale deployment/agents --replicas 0`. **Copy only what stands still.** With a copy from before that, the Runtime would do what it does [after a restore](restore.md#what-the-runtime-does), because work is missing in it.
+2. Bring the database to the newer version, in one of two ways:
+   - **In its place**, with the major version upgrade of Amazon RDS or Azure, or with `pg_upgrade` on a server of your own. Make a copy first.
+   - **On another server.** Make the roles and the empty database of [step 2](#2-make-two-logins-for-the-database) there. Then copy with the programs of the newer version, with [the two commands for a copy](restore.md#a-copy-with-pg_dump) and the login of the owner. Everything in the database is in this file: delete it when the Runtime works. Put the new address into the two Secrets `agents-env` and `agents-owner` and into the rules of the network in `my-values.yaml`.
+3. Start the Runtime with the command of an update: `helm upgrade agents ./nexgile-agents --values my-values.yaml --set-file settings=runtime.yaml --wait`. Do not leave it out after an upgrade in its place: its task also has PostgreSQL look at the tables (`analyze`), of which it knows nothing or little after the change. Until then a page can take many seconds.
+
+Both ways were tried on 29 December 2026 from 16 to 18 and to 19, with the two logins of step 2, but not at Amazon or Azure. A [test](../../infra/agent-runtime/__tests__/upgrade.test.ts) moves a database while a case stands at every place at which one can wait.
 
 ## Take it away
 

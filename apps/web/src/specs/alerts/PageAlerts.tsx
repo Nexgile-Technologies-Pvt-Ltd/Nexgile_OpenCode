@@ -31,7 +31,7 @@ import type { SpecDocumentContext } from '../editor/registries'
 import { FEATURE_DESIGN_ENTRY } from '../feature-designs/HowItWorksInside'
 import { projectKeyOfPage } from '../features/ChangesPanel'
 import { askNow } from '../new-change/ask-agent'
-import { alertOf, docChangesHref, documentAddress, ownDocPath, sourcesToCheckPath, specPath, testsPath } from '../paths'
+import { alertOf, docChangesHref, documentAddress, ownDocPath, rewordedItemsPath, sourcesToCheckPath, specPath, testsPath, workItemPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { UPDATE_ENTRY } from '../summaries/model'
 import { draftFlagsOn } from '../tests/draft-with-agent'
@@ -209,6 +209,13 @@ function useWhatItDoes(ctx: SpecDocumentContext): (alert: PageAlert) => PieceAct
         return place && { label: t('specs.alerts.writeTests'), href: testsPath(place.slug, place.key), data: { 'data-alert-write-tests': '' } }
       case 'source_changed':
         return place && leadsTo(sourcesToCheckPath(place.slug, place.key, ctx.documentId))
+      case 'work_behind': {
+        const [first] = alert.items
+        if (!place) return null
+        return alert.count === 1 && first
+          ? { label: t('specs.alerts.workBehind.open', { key: first.key }), href: workItemPath(place.slug, place.key, first.key), data: { 'data-alert-read': '' } }
+          : { label: t('specs.alerts.workBehind.see'), href: rewordedItemsPath(place.slug, place.key, ctx.specId), data: { 'data-alert-read': '' } }
+      }
       case 'design_behind': {
         if (alert.because === 'finished_specs') {
           if (entries.has(FEATURE_DESIGN_ENTRY)) return { label: t('specs.featureDesigns.update'), onPress: pressEntry(FEATURE_DESIGN_ENTRY), data: { 'data-feature-design-write': '' } }

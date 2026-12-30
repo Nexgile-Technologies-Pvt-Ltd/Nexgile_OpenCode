@@ -97,7 +97,8 @@ import { linkCheckEnv, treeReadDeps } from './specs/design-docs/routes.ts'
 import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
 import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-rechecks/index.ts'
 import { registerCodeSortsJobs, startCodeSorts } from './specs/code-sorts/index.ts'
-import { startRuleVerdicts } from './specs/rule-verdicts/env.ts'
+import { ruleVerdictsEnv, startRuleVerdicts } from './specs/rule-verdicts/env.ts'
+import { registerRuleVerdictJobs } from './specs/rule-verdicts/take-back.ts'
 import { oldSystemFilesEnv, registerOldSystemFilesJobs } from './specs/old-system-files/env.ts'
 import { registerWordChangesJobs, startWordChanges } from './specs/word-changes/env.ts'
 import { registerOldSystemJobs, watchOldSystems } from './specs/old-system/index.ts'
@@ -109,7 +110,7 @@ import { recoveryPlanEnv, recoveryWorkEnv } from './specs/recovery/routes.ts'
 import { registerRecoveryWork } from './specs/recovery/work.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
-import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sync.ts'
+import { prSyncEnv, registerPrSyncJobs, repositoryIsBack, startPrSync } from './specs/github/pr-sync.ts'
 import { startTestBugs } from './testing/bugs.ts'
 import { testBugsEnvOf, testsJobEnv } from './testing/routes.ts'
 import { registerLostProgramJobs } from './specs/lost-programs/session.ts'
@@ -206,7 +207,11 @@ import { startAutomationAccessPauses } from './automations/access.ts'
 import { registerHandoverJobs, startHandover } from './handover/index.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
 import { registerRunChangesExportPart } from './handoff/privacy.ts'
+import { registerTestsExportPart } from './testing/privacy.ts'
+import { registerQuestionAnswersExportPart } from './specs/question-sets/export.ts'
+import { registerPlanWordsExportPart } from './specs/plan-words-export.ts'
 import { registerArrivingMeetingsExportPart } from './knowledge/meetings/export.ts'
+import { registerKnowledgeWordsExportPart } from './knowledge/own-words-export.ts'
 import { registerSkillProposalsExportPart } from './specs/skill-learning/privacy.ts'
 import { automationsEnvOf } from './automations/routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from './automations/triggers/index.ts'
@@ -295,6 +300,11 @@ import { registerOAuthJobs } from './modules/oauth/jobs.ts'
 import { registerOAuthExportPart } from './modules/oauth/export.ts'
 import { registerOAuthDeletionStep } from './modules/oauth/deletion.ts'
 import { registerNotificationJobs } from './notifications/jobs.ts'
+import { registerNotificationsDeletionStep } from './notifications/privacy.ts'
+import { registerRuleChecksDeletionStep } from './specs/rule-checks/privacy.ts'
+import { registerCommentsDeletionStep } from './specs/comments-privacy.ts'
+import { registerPageAlertsDeletionStep } from './specs/page-alerts/privacy.ts'
+import { registerQuestionSetsDeletionStep } from './specs/question-sets/privacy.ts'
 import { registerSubprocessorListJobs } from './legal/subprocessor-list.ts'
 import { registerAccountEmailJob } from './privacy/account-email.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
@@ -308,6 +318,9 @@ import { registerSeatsHook } from './modules/orgs/hooks.ts'
 import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
 import { registerCollabJobs } from './specs/collab/jobs.ts'
+import { registerReplacementWordsExportPart } from './specs/parity/own-words-export.ts'
+import { registerCodeWordsExportPart } from './specs/code-words-export.ts'
+import { registerProjectWordsExportPart } from './specs/project-words-export.ts'
 import { registerParityRunJobs } from './specs/parity/runs/keep.ts'
 import { registerVersionJobs } from './specs/versions/prune.ts'
 import { registerRepoSyncJobs } from './specs/repo-sync/jobs.ts'
@@ -333,6 +346,7 @@ import { BITBUCKET_FLAG } from './modules/git/bitbucket/connection.ts'
 import { registerBitbucketWebhookJob } from './modules/git/bitbucket/webhooks.ts'
 import { registerGitLabWebhookJob } from './modules/git/gitlab-webhooks.ts'
 import { registerPushLook } from './modules/git/push-look.ts'
+import { registerReadAgain } from './modules/git/read-again.ts'
 
 export interface StartedPlatform {
   config: PlatformConfig
@@ -833,6 +847,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerBitbucketWebhookJob(registry, () => ({ ...deps.gitTokens, enabled: (orgId) => deps.flags.isEnabled(BITBUCKET_FLAG, { orgId }), wholeCommit: wholeCommitOf(deps) }), () => deps.git.bus)
     // RPO-2.2: the pushes of repositories of GitLab, Azure DevOps and Bitbucket without a webhook, looked for every 15 minutes
     registerPushLook(registry, () => pushLookDeps(deps))
+    // QAL-1: a default branch that is another one now, and a repository that can be read again
+    registerReadAgain(registry, () => pushLookDeps(deps), repositoryIsBack)
     registerGitOrgHooks(deps.git)
     registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink, metrics: deps.metrics })
     // OPS-13: the abuse detector every 5 minutes; the blocklist is read now, so a deploy reloads it and a broken one stops the start
@@ -856,7 +872,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const removeGitHubWakes = registerRunnerGitHubWakes({ bus: deps.git.bus, db, runners: deps.runners, rateLimitStore: deps.rateLimitStore, logger, metrics })
     deps.lifecycle.onShutdown('runners.github_wakes', async () => removeGitHubWakes())
     // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
-    registerSpecsJobs(registry, { objects: deps.objects })
+    registerSpecsJobs(registry, { objects: deps.objects, runners: deps.runners })
     // SGN-1: the people of an open approval step, reminded after the days the spec's policy says
     registerApprovalReminderJob(registry, () => approvalsEnv(deps))
     // SCP-8: a theme's case decided Later comes back on its date, and a Yes that shipped is asked about once
@@ -1143,6 +1159,12 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFeedbackAttachmentJobs(registry, () => ({ objects: deps.objects, auditSink: deps.auditSink, metrics: createFeedbackAttachmentMetrics(metrics.registry) }))
     registerFeedbackExportParts()
     registerFeedbackDeletionStep()
+    // QAL-1: the name of a deleted person in the notices of others, in what says who answered what, and in mentions
+    registerNotificationsDeletionStep()
+    registerRuleChecksDeletionStep()
+    registerCommentsDeletionStep()
+    registerQuestionSetsDeletionStep()
+    registerPageAlertsDeletionStep()
     // SAG-03: library changes reach running cloud workspaces (skills:syncLibrary); rejected versions go after 30 days
     registerSkillsLibraryJobs(registry, () => ({ runnerCalls: deps.runnerCalls, objects: deps.objects }))
     // STU-2: a project of Studio is gone 30 days after somebody deleted it
@@ -1201,8 +1223,16 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerAutomationExportParts()
     registerSkillProposalsExportPart()
     registerArrivingMeetingsExportPart()
+    registerKnowledgeWordsExportPart()
+    registerReplacementWordsExportPart()
+    registerCodeWordsExportPart()
+    registerProjectWordsExportPart()
     registerRunChangesExportPart()
-    registerAutomationDeletionStep()
+    registerTestsExportPart()
+    // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
+    registerQuestionAnswersExportPart()
+    registerPlanWordsExportPart()
+    registerAutomationDeletionStep(() => ({ ...automationsEnvOf(deps), log: logger }))
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails
@@ -1281,6 +1311,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // RPO-7: the plan of a long recovery run, the work on its areas, and those compared with the code once it ended
     registerRecoveryJobs(registry, () => recoveryPlanEnv(deps))
     registerRecoveryWork(registry, () => recoveryWorkEnv(deps))
+    registerRuleVerdictJobs(registry, () => ruleVerdictsEnv(deps))
     // RUL-7: what changed in the code since the rules of the features were read, and the agent's reading of it
     registerFeatureRecheckJobs(registry, deps)
     registerOldSpecsJobs(registry, deps)

@@ -202,7 +202,8 @@ beforeAll(async () => {
     },
   })
   gh = await startFakeGitHub({ port: 0, fixtures: testFixtures(), lazyRepos: true, webhookTarget: `http://127.0.0.1:${forwarder.port}/` })
-  w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
+  // the clock of the world stands still, so the 200 deliveries of one second are those of the whole file
+  w = await orgsWorld({ config: { github: githubConfigOf(gh), rateLimitFactor: 1000 } })
   c = await twoOrgs(w, 'drift')
   A = c.orgA.id
   P.owner = c.members.A.owner
@@ -401,6 +402,18 @@ describe('no check run', () => {
     await dev(REPO.alpha, `/${n}/ready`)
     await deliver()
     expect((await rowsOf(REPO.alpha, n)).map((r) => r.status)).toEqual(['queued'])
+  })
+
+  test('one that takes a pull request back is not asked whether it does what the item says; with an item of its own it is, about that one', async () => {
+    const back = await open(REPO.alpha, 'Revert "NEX-2 Draft the unlock email"', { head: 'revert-900-nex-2-draft' })
+    await deliver()
+    expect(await rowsOf(REPO.alpha, back)).toEqual([])
+    expect(runsOf(REPO.alpha, headOf(REPO.alpha, back))).toEqual([])
+    const own = await open(REPO.alpha, 'NEX-1 Revert "NEX-2 Draft the unlock email"', { head: 'nex-1-take-it-out' })
+    await deliver()
+    const rows = await rowsOf(REPO.alpha, own)
+    expect(rows.map((r) => r.status)).toEqual(['queued'])
+    expect(runsOf(REPO.alpha, headOf(REPO.alpha, own))).toHaveLength(1)
   })
 
   test('A7, C7: no linked item, or a key of a project not connected to the repository', async () => {

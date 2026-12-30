@@ -9,7 +9,9 @@ import { APPROVAL_LIMITS, type EarlierApprovals } from '@nexgile/platform-client
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
-import type { ApprovalCallTarget } from './ApproveDialog'
+import { codeOf } from '../../shell/errors'
+import { STEP_CHANGED, type ApprovalCallTarget } from './ApproveDialog'
+import { NothingLeft } from './NothingLeft'
 import { approvalProblem, type ApprovalProblem, type StepView } from './model'
 
 /** What the dialog says of the approvals given before. */
@@ -19,7 +21,7 @@ export const EARLIER_WORDS: Record<EarlierApprovals, string> = {
   keep: 'specs.approvals.sendBack.keep',
 }
 
-export function SendBackDialog({ target, step, earlier, onClose, onDone }: { target: ApprovalCallTarget; step: StepView; earlier: EarlierApprovals; onClose(): void; onDone(): void }) {
+export function SendBackDialog({ target, step, isOver = false, earlier, onClose, onDone, onStale }: { target: ApprovalCallTarget; step: StepView; isOver?: boolean; earlier: EarlierApprovals; onClose(): void; onDone(): void; onStale?(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [reason, setReason] = useState('')
@@ -47,7 +49,9 @@ export function SendBackDialog({ target, step, earlier, onClose, onDone }: { tar
       await target.client.call('specs.phases.sendBack', { params: { orgId: target.orgId, specId: target.specId, phase: step.phase }, body: { reason: trimmed } })
       if (open.current) onDone()
     } catch (error) {
-      if (open.current) setProblem(approvalProblem(error))
+      if (!open.current) return
+      setProblem(approvalProblem(error))
+      if (STEP_CHANGED.has(codeOf(error))) onStale?.()
     } finally {
       running.current = false
       if (open.current) setBusy(false)
@@ -55,6 +59,7 @@ export function SendBackDialog({ target, step, earlier, onClose, onDone }: { tar
   }
 
   const shownFault = touched && fault ? t(fault, { max: APPROVAL_LIMITS.noteChars }) : null
+  if (isOver && !busy) return <NothingLeft step={step} action="sendBack" written={reason} onClose={onClose} />
   return (
     <SettingsDialog
       name="send-back-phase"

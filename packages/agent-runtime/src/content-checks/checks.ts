@@ -39,7 +39,8 @@ import {
   type SentencesRule,
 } from '../contracts/index.ts'
 import { atOnce, inTurns, Turns } from '../clock/index.ts'
-import { FieldWords } from './field-words.ts'
+import { fieldOfCells, fieldsAt, FieldWords, headsBeside } from './field-words.ts'
+import { besideWords } from './find-more.ts'
 import { asksForMore, cardInNumber, findAll, keptValue, sameValueKey, withMore } from './find.ts'
 import { CheckAway } from './check-away.ts'
 import { DEPTH_MAX } from './depth.ts'
@@ -48,7 +49,7 @@ import { type HarmPolicy, holdsForHarm, looksForHarm, stricterHarm } from './har
 import { wholeSentences } from './harm/sentences.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
 import { type MeaningFinder, MeaningsAway } from './meaning/finder.ts'
-import { labelOf } from './meaning/labels.ts'
+import { labelOf, wordsOfField } from './meaning/labels.ts'
 import { namesSomebody, respelled } from './meaning/respelled.ts'
 import { OUTSIDE_PLACES, PATHS_MAX, type ContentHit } from './kinds.ts'
 import { findOwn, type OwnHit, type OwnRule, OwnWork } from './own-rules.ts'
@@ -57,7 +58,7 @@ import type { OutsideCheck, OutsideCheckAnswer, OutsideCheckRequest } from './ou
 import type { ContentPolicy } from './policy.ts'
 import { Readable } from './readable.ts'
 import { settledTo } from './settled.ts'
-import { signsIn, withoutForeignSigns } from './signs.ts'
+import { addressesIn, inAddress, signsIn, withoutForeignSigns } from './signs.ts'
 import { standsIn } from './stands-in.ts'
 
 export interface ContentChecksOptions {
@@ -222,7 +223,7 @@ function placesOf(words: readonly PersonalWord[], text: string): ContentHit[] {
 }
 
 /** The names of fields that a program gave: `customerName`, `order_id`, `KUNNR`, `Name`. A name that somebody wrote there looks otherwise. */
-const isNameOfField = (key: string): boolean => /^[\p{Ll}_$@#][\p{L}\p{N}_$.:-]*$/u.test(key) || /^[\p{Lu}\p{N}_]+$/u.test(key) || labelOf(key) !== null
+const isNameOfField = (key: string): boolean => /^[\p{Ll}_$@#][\p{L}\p{N}_$.:-]*$/u.test(key) || /^[\p{Lu}\p{N}_]+$/u.test(key) || labelOf(key) !== null || besideWords(wordsOfField(key))
 
 /** Counts with their first places. */
 class Places<K extends string> {
@@ -387,7 +388,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       if (isOurs || (isKey && isNameOfField(written))) notForHarm.add(all.length)
       all.push(looked)
     }
-    const gather = function* (node: Json, fields: readonly string[], depth: number, isOurs = false, says?: ContentShape | PersonalFields): Generator<void, void> {
+    const gather = function* (node: Json, fields: readonly string[], depth: number, isOurs = false, says?: ContentShape | PersonalFields, heads: readonly string[] | null = null): Generator<void, void> {
       yield
       if (typeof node === 'string') return void (yield* lookAt(node, fields, isOurs, false, typeof says === 'string' ? says : undefined))
       if (typeof node === 'number') {
@@ -397,12 +398,20 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       }
       if (node === null || typeof node !== 'object' || depth >= DEPTH_MAX) return
       if (Array.isArray(node)) {
-        for (const item of node) yield* gather(item, fields, depth + 1, isOurs, says)
+        const fieldOf = says === undefined && depth + 1 < DEPTH_MAX ? fieldOfCells(fieldWords, node, heads) : null
+        if (!fieldOf) for (const item of node) yield* gather(item, fields, depth + 1, isOurs, says)
+        else
+          for (const [row, cells] of (node as readonly Json[][]).entries()) {
+            for (const [column, cell] of cells.entries()) {
+              const field = fieldOf(row, column)
+              yield* gather(cell, field === null ? fields : [field], depth + 2, isOurs)
+            }
+          }
         return
       }
       for (const [key, item] of Object.entries(node)) {
         yield* lookAt(key, fields, isOurs, true)
-        yield* gather(item, [...fields.slice(-1), key], depth + 1, isOurs || (depth === 0 && request.notForHarm?.includes(key) === true), typeof says === 'object' && Object.hasOwn(says, key) ? says[key] : undefined)
+        yield* gather(item, fieldsAt(fieldWords, fields, node, key), depth + 1, isOurs || (depth === 0 && request.notForHarm?.includes(key) === true), typeof says === 'object' && Object.hasOwn(says, key) ? says[key] : undefined, headsBeside(node, key))
       }
     }
     await inTurns(gather(value, [], 0, false, request.personal), turns)
@@ -541,12 +550,13 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     const unknown: RevealedValue['unknown'] = []
     const withValues = (text: string, path: string): string => {
       const signs = signsIn(text)
+      const isInAddress = addressesIn(text)
       return atOnce(
         replaceAt(text, signs, (i) => {
-          const { sign, kind } = signs[i]!
+          const { sign, kind, start } = signs[i]!
           const real = kinds.includes(kind) ? known.get(sign) : undefined
           ;(real === undefined ? unknown : revealed).push({ path, sign })
-          return real ?? sign
+          return real === undefined ? sign : isInAddress(start) ? inAddress(real) : real
         }),
       )
     }
@@ -593,12 +603,15 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
 
 /** The digits of a number that a system gave as a number, when it can be a card or something that the area looks for. */
 function numberToLookAt(node: number, own: readonly OwnRule[], asked: ReadonlySet<ContentShape>): string | null {
-  return cardInNumber(node) ?? (own.length > 0 || asksForMore(asked) ? String(node) : null)
+  return cardInNumber(node) ?? (own.length > 0 || asksForMore(asked) || asked.has('phone') ? String(node) : null)
 }
+
+/** Letters as an address or a page writes them: `M%C3%BCller`, `M&uuml;ller`. The value that is kept is what they mean, because an action can write it elsewhere. */
+const FOR_PROGRAMS = /%[0-9a-f]{2}|&(?:#\w{2,7}|[a-z]{3,8});/i
 
 /** What is hidden in a text. Where a value and a word of the area lie over each other, one sign takes the place of both. */
 function together(text: string, hits: readonly ContentHit[], own: readonly OwnHit[]): Hidden[] {
-  return own.length === 0 ? [...hits] : merged(text, [...hits, ...own.map(({ start, end }): Hidden => ({ kind: 'own', start, end, value: text.slice(start, end) }))])
+  return own.length === 0 ? [...hits] : merged(text, [...hits, ...own.map(({ start, end, read }): Hidden => ({ kind: 'own', start, end, value: FOR_PROGRAMS.test(text.slice(start, end)) ? read : text.slice(start, end) }))])
 }
 
 function merged(text: string, all: readonly Hidden[]): Hidden[] {
@@ -611,7 +624,8 @@ function merged(text: string, all: readonly Hidden[]): Hidden[] {
       const kind = [last.kind, hit.kind].includes('secret') ? 'secret' : last.kind === 'own' ? hit.kind : last.kind
       const [start, end] = [last.start, Math.max(last.end, hit.end)]
       const whole = [last, hit].find((one) => one.kind === kind && one.start === start && one.end === end)
-      out[out.length - 1] = whole ?? { kind, start, end, value: text.slice(start, end) }
+      const written = text.slice(start, end)
+      out[out.length - 1] = whole ?? { kind, start, end, value: FOR_PROGRAMS.test(written) ? readingOf(written).read : written }
     }
   }
   return out

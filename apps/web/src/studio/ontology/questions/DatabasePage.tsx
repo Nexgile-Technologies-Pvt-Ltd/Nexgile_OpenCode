@@ -275,7 +275,7 @@ function Found({ work, client, params, roles, title, files, version, lookHref, h
   if (!said) return button
 
   const takeIn = async (only: number[]) => {
-    const more: Pick<StudioMapDrafts, 'owner' | 'valid'> | null = standing.read()
+    const more = standing.read(toSay)
     if (more === null) return
     if (isBusy) return
     const now = press()
@@ -307,6 +307,8 @@ function Found({ work, client, params, roles, title, files, version, lookHref, h
   }
   const titles = new Map(said.finds.flatMap(({ kind, content: { fields } }) => (kind === 'object' && typeof fields === 'object' && fields !== null ? Object.entries(fields).flatMap(([name, field]) => { const { title } = field as { title?: unknown }; return typeof title === 'string' ? [[name, title] as const] : [] }) : [])))
   const open = compared?.entries.filter(({ becomes }) => becomes !== 'unchanged' && becomes !== 'stayRemoved') ?? []
+  /** Those that would say who is responsible. What waits beside the words of a person keeps what they have said. */
+  const toSay = { ...body, entries: body.entries.filter((_, at) => open.some((one) => one.at === at && one.becomes !== 'proposed')) }
   const count = (kind: string) => said.finds.filter((one) => one.kind === kind).length
   const [tables, links, numbers] = [count('object'), count('link'), count('number')]
   const notes = [
@@ -331,7 +333,7 @@ function Found({ work, client, params, roles, title, files, version, lookHref, h
             <ul className="mt-2 flex min-w-0 list-disc flex-col gap-1 ps-5 text-label-sm">{notes.map((one, index) => <li key={index} dir="auto" className="wrap-anywhere">{written(one)}</li>)}</ul>
           </details>
         )}
-        {open.length > 0 && <DraftsStanding drafts={{ ...body, entries: body.entries.filter((_, at) => open.some((one) => one.at === at)) }} standing={standing} client={client} orgId={params.orgId} roles={roles} busy={isBusy} />}
+        {toSay.entries.length > 0 && <DraftsStanding drafts={toSay} standing={standing} client={client} orgId={params.orgId} roles={roles} busy={isBusy} />}
         {open.some(({ kind }) => kind === 'object') && isNewConnection && <p className="text-label-sm text-secondary" data-adds-connection="">{t('studio.map.questions.found.addsConnection', { connection })}</p>}
         {compared === null && error === null && said.finds.length > 0 && <LoadingStatus>{t('studio.map.questions.found.comparing')}</LoadingStatus>}
         <Problem error={filesError} />

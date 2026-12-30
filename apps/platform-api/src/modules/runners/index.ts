@@ -36,7 +36,7 @@ import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { FlagService } from '../../flags/flags.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { ownerIsMember } from './access.ts'
-import { createAgentWorkspace, createStudioWorkspace, retireAccessWorkspaces, setAgentWorkspaceRepositories, transferAgentWorkspace, type AgentWorkspaceDeps, type AgentWorkspaceInput, type AgentWorkspaceRepositoriesChange } from './agent-workspace.ts'
+import { createAgentWorkspace, createStudioWorkspace, retireAccessWorkspaces, retireWorkspacesOfGoneProjects, setAgentWorkspaceRepositories, transferAgentWorkspace, type AgentWorkspaceDeps, type AgentWorkspaceInput, type AgentWorkspaceRepositoriesChange } from './agent-workspace.ts'
 import { checkCapacity, holdsRunner } from './capacity.ts'
 import { runnerProviderNotConfigured, WorkspaceUnavailableError } from './errors.ts'
 import type { RunnerEndpoint, RunnerProvider } from './provider.ts'
@@ -158,6 +158,8 @@ export interface RunnerServices {
   renewAgentNetwork(orgId: string, workspaceId: string, waitMs?: number): Promise<'current' | 'in_use'>
   /** BRN-4: delete the organisation's agent workspaces that hold only some people's repositories (agent-workspace.ts). */
   retireAccessWorkspaces(orgId: string, by: { userId: string; requestId?: string | null }): Promise<number>
+  /** Delete the agent workspaces, of every organisation, whose spec project is gone for good or was archived before then (`specs.purge`; agent-workspace.ts). */
+  retireWorkspacesOfGoneProjects(archivedBefore: Date): Promise<number>
   /** Resolves when the reconciles `kick` started in this process are done (tests). */
   idle(): Promise<void>
   /** Stops listening for `workspace_state` notifications (shutdown). */
@@ -169,7 +171,7 @@ export interface RunnerServices {
  * for: a guest of a project sees no workspace of the organisation (the policy `guest_limit`). Asked as the guest, each of their
  * questions to the project's agent made another workspace with a machine, which nobody found again.
  */
-const PLATFORM_WORK = ['kick', 'ensureRunning', 'wake', 'runningEndpoint', 'createAgentWorkspace', 'transferAgentWorkspace', 'createStudioWorkspace', 'setAgentWorkspaceRepositories', 'renewAgentNetwork', 'retireAccessWorkspaces'] as const satisfies readonly (keyof RunnerServices)[]
+const PLATFORM_WORK = ['kick', 'ensureRunning', 'wake', 'runningEndpoint', 'createAgentWorkspace', 'transferAgentWorkspace', 'createStudioWorkspace', 'setAgentWorkspaceRepositories', 'renewAgentNetwork', 'retireAccessWorkspaces', 'retireWorkspacesOfGoneProjects'] as const satisfies readonly (keyof RunnerServices)[]
 
 /**
  * How often `ensureRunning` reads the workspace while it waits. It also wakes early on the workspace's
@@ -500,6 +502,9 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     },
     retireAccessWorkspaces(orgId, by) {
       return retireAccessWorkspaces(agentDeps, orgId, by)
+    },
+    retireWorkspacesOfGoneProjects(archivedBefore) {
+      return retireWorkspacesOfGoneProjects(agentDeps, archivedBefore)
     },
     async idle() {
       while (background.size > 0) await Promise.allSettled([...background])

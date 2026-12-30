@@ -42,7 +42,7 @@ export function Arrived({ area, address, asked, open, mayAct, changes, onTaken }
   useAfter(changes, known.refresh)
   const { arrivals = [], next = null } = known.data ?? {}
   const isSearched = only !== '' || find !== ''
-  const nothing = t(isSearched ? 'addresses.arrived.nothing' : before !== '' ? 'addresses.arrived.noMore' : 'addresses.arrived.none')
+  const nothing = t(before !== '' ? 'addresses.arrived.noMore' : isSearched ? 'addresses.arrived.nothing' : 'addresses.arrived.none')
   return (
     <section aria-labelledby="arrived" className="min-w-0 rounded-lg border bg-paper p-4">
       <h2 id="arrived" tabIndex={-1} className="mb-3 text-title">
@@ -133,7 +133,7 @@ function OneArrival({ area, address, arrival, asked, isOpen, mayAct, onTaken }: 
           <None text={t('addresses.run.none')} />
         )}
       </Cell>
-      <Cell className="sm:text-end max-sm:mt-2">
+      <Cell className="@xl:text-end @max-xl:mt-2">
         {mayAct && outcome === 'refused' && hasMessage ? (
           <TakeAgain area={area} address={address.id} arrival={arrival.id} label={t('addresses.again.of', names)} onTaken={onTaken} />
         ) : (

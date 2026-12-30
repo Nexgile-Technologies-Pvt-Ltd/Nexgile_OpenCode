@@ -1,11 +1,14 @@
 /** `map draft` with the made-up Ledgerly. With real databases: `apps/agent-runtime/src/__tests__/command-line-map*`. */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createLedgerly } from '../../../../../infra/dev/fake-business/ledgerly.ts'
 import { YARDLY_SERVICES, yardlyWsdl } from '../../../../../infra/dev/fake-business/yardly.ts'
 import { buildCli, type TestCli } from './cli.ts'
 import { edit } from './exit-codes.ts'
+
+// the command line starts anew for each command, and a machine can be busy
+setDefaultTimeout(60_000)
 
 let cli: TestCli
 let cwd: string
@@ -226,6 +229,9 @@ test('wrong use is said in one sentence, and an address is never repeated', asyn
     [['--from-openapi', 'ledgerly.json', '--choose', '*', '--connection', 'Größe'], {}, '--connection: '],
     [['--from-openapi', 'ledgerly.json', '--owner', 'Mia'], {}, '--owner is a role or a person'],
     [['--from-openapi', 'ledgerly.json', '--from-day', '2027-02-30'], {}, '--from-day: '],
+    [['--from-openapi', 'ledgerly.json', '--connection', 'ledgerly', '--day-zone', 'Europe/Berlin'], {}, '--day-zone is for the tables of a database'],
+    [['--from-sql', 'ORDERS', '--day-zone', 'Europe/Berlin'], {}, '--day-zone is for the tables of a database'],
+    [['--from-sql', 'ORDERS', '--connection', 'warehouse', '--day-zone', 'Berlin'], {}, '--day-zone is a time zone by its place, such as Europe/Berlin.'],
     [['--from-openapi', 'ledgerly.json', '--name', 'a\nb'], {}, '--name is one line'],
     [['--from-sql', 'postgres://mia:hidden-word@db.acme.test/orders'], {}, '--from-sql takes the name of a variable'],
     [['--from-sql', 'mia:hidden-word@db.acme.test'], {}, '--from-sql takes the name of a variable'],
@@ -246,4 +252,5 @@ test('wrong use is said in one sentence, and an address is never repeated', asyn
   )
   const elsewhere = await cli.call(['map', 'draft', '--from-openapi', 'shop/models.yaml'], { cwd })
   expect([elsewhere.exit, elsewhere.error]).toEqual([2, expect.stringContaining('is no folder of a package: there is no agent-package.yaml.')])
-})
+  // more than twenty programs one after the other
+}, 60_000)

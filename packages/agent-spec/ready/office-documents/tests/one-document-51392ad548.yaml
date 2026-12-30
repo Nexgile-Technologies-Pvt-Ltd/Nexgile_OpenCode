@@ -4,7 +4,7 @@ description: The rule does not hold yet, so it decides nothing.
 rule: one-document
 made_from:
   entry: rule:one-document
-  digest: sha256:881e4da1218f0baaf8f860218c8cf126441301bc70d4202204ef4d62d6e0d554
+  digest: sha256:dda061634227addfb656318665406b32674f0d0f853ee50d5c9c2dcc9c3fd765
   test: sha256:c4fc0e726d51172155fcdc3498420e342e52ec0974a19f18fc35ba0a2ae8d339
 at: 2025-12-31T12:00:00Z
 input:

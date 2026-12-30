@@ -317,7 +317,7 @@ export async function updateFinding(tx: OrgTx, env: FindingsEnv, actor: SpecsCha
 const plain = (s: string): string => s.normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')
 
 /** Words as they are written between spaces, so that a path is one, without case and the marks around them. */
-const wordsOf = (s: string): string[] => s.normalize('NFKC').toLowerCase().split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean)
+const wordsOf = (s: string): string[] => s.normalize('NFKC').toLowerCase().split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|(?<![^\p{L}\p{N}])[^\p{L}\p{N}]+$/gu, '')).filter(Boolean)
 
 /** So many words in a row, taken from the finding, say what it is; the title is nothing but that. */
 const TOLD_BY = { title: 3, description: 5 } as const

@@ -52,7 +52,7 @@ export function FilePage({ client, params, roles, onDone }: { client: StudioClie
   const send = async () => {
     if (!file?.found || busy) return
     const { found: { kind, body }, key: idempotencyKey } = file
-    const more = kind === 'drafts' ? standing.read() : {}
+    const more = kind === 'drafts' ? standing.read(body) : {}
     if (more === null) return
     const now = press()
     setBusy(true)

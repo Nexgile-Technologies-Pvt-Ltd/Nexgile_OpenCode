@@ -117,13 +117,23 @@ export function useAgentsAtWork({ client, orgId, projectId }: { client: SpecsCli
 
   const isOn = fromHome !== null
   const soon = useRef<ReadSoon | null>(null)
+  /** Told while the home's answer was still on its way, which may have been written before. */
+  const isBehind = useRef(false)
+  useEffect(() => {
+    isBehind.current = false
+  }, [orgId, projectId])
   useEffect(() => {
     if (!isOn) return
     const reader = new ReadSoon(read)
     soon.current = reader
-    return () => reader.end()
+    if (isBehind.current) reader.tell()
+    isBehind.current = false
+    return () => {
+      reader.end()
+      soon.current = null
+    }
   }, [isOn, read])
-  useAgentsAtWorkEvents(orgId, isOn ? projectId : null, () => soon.current?.tell(), subscribe)
+  useAgentsAtWorkEvents(orgId, projectId, () => (soon.current ? soon.current.tell() : void (isBehind.current = true)), subscribe)
 
   // the home was read again (after the stream was away, and each minute): it has only the first entries of an open list
   const homeAsked = fromHome?.asked ?? null
@@ -146,10 +156,9 @@ export function useAgentsAtWork({ client, orgId, projectId }: { client: SpecsCli
 const TICK_MS = 10_000
 
 /** The server's time, again and again while `isOn`: what counts minutes goes on by itself, and is right at once in a tab that was away. */
-export function useClock(isOn: boolean, everyMs: number = TICK_MS): number {
+export function useClock(everyMs: number = TICK_MS): number {
   const [now, setNow] = useState(serverNow)
   useEffect(() => {
-    if (!isOn) return
     const look = () => document.visibilityState === 'visible' && setNow(serverNow())
     look()
     const timer = setInterval(look, everyMs)
@@ -158,6 +167,6 @@ export function useClock(isOn: boolean, everyMs: number = TICK_MS): number {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', look)
     }
-  }, [isOn, everyMs])
+  }, [everyMs])
   return now
 }

@@ -6,6 +6,7 @@
  * An act has a name in the box and is done once. So whatever ends in the middle, the same act may be asked for again, and only when the browser
  * itself has ended nobody knows. Then nothing is pressed a second time.
  */
+import { askedAbout } from '@nexgile/agent-spec/own-questions'
 import type { ComputerStep } from '@nexgile/agent-spec/schema'
 import type { WroteFile } from '../agent-step/write-step.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
@@ -27,12 +28,12 @@ import { CannotDecrypt, decrypt, encrypt, openCaseKey, readCaseKey, type Runtime
 import type { OperatorsWord, Recoveries } from '../recovery/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
 import {
-  type AreaTx, beginComputer, type ComputerQuestion, type ComputerRow, filesOfComputer, FINAL_RUN_STATES, getComputer, getConnection, getFile, getRecoveryOfRun, getRun, holdRun, isRunMarked, listComputers, type ObjectStore, saveComputer, type Store,
+  type AreaTx, beginComputer, type ComputerQuestion, type ComputerRow, filesOfComputer, FINAL_RUN_STATES, getApproval, getComputer, getConnection, getFile, getQuestion, getRecoveryOfRun, getRun, holdRun, isRunMarked, listComputers, type ObjectStore, saveComputer, type Store,
   type ComputerState, stateOfComputer,
 } from '../store/index.ts'
 import type { PageShower } from '../recognition/index.ts'
 import { coversOf, keepPicture, openPicture, wordsInSight } from './pictures.ts'
-import { HAND_FORM, type HandAnswer, handQuestion, pageForModel, titleOfAsk, type Wanted } from './words.ts'
+import { HAND_DETAILS, HAND_FORM, type HandAnswer, pageForModel, titleOfAsk, type Wanted } from './words.ts'
 
 /** What the package says of a computer. It stands in its row, because a person who takes over needs it too. */
 export interface WorkOfPackage {
@@ -122,7 +123,8 @@ export type Acted =
   | { is: 'operators'; questionId: string; ms: number }
   | { is: 'stopped'; stopId: string; ms: number }
   | { is: 'taken'; ms: number }
-  | { is: 'later'; why: 'busy' | 'away' | 'gone'; message: string; ms: number }
+  /** `isUnclear`: its browser gave an answer that nobody here can read. */
+  | { is: 'later'; why: 'busy' | 'away' | 'gone'; isUnclear?: true; message: string; ms: number }
   /** It was approved and sent, and the browser ended before it had said what came of it. */
   | { is: 'unknown'; message: string; ms: number }
   | { is: 'failed'; code: 'no_computer' | 'data_deleted'; message: string; ms: number }
@@ -347,7 +349,7 @@ export class StoredComputers {
     if (!('act' in ready)) return looks({ does: wanted, end: 'refused', why: 'refusal' in ready ? ready.refusal : BEGUN_ANEW, ...why })
     const used = await approvals.use({ areaId, approvalId, runId, requestKey: call.key, digest: asked.digest })
     if (used.kind === 'open') return { is: 'asks', approvalId, ms: doing.ms() }
-    if (used.kind === 'refused') return looks({ does: wanted, end: 'refused', why: `${used.problem.message.replace(/[.\s]*$/, '')}. So it was not done.`, ...why })
+    if (used.kind === 'refused') return looks({ does: wanted, end: 'refused', why: `${used.problem.message.replace(/(?<![.\s])[.\s]*$/, '')}. So it was not done.`, ...why })
     const said = await computers!.act(id, box, { ...ready.act, by: 'agent', ...(seen.yes.seal !== FREE && { yes: seen.yes }) } as Parameters<Computers['act']>[2], signal)
     // it was sent for sure, and nobody has heard what the site made of it
     if (said.kind === 'gone') return { is: 'unknown', message: UNKNOWN, ms: doing.ms() }
@@ -408,10 +410,11 @@ export class StoredComputers {
     if (work.ask === null) return { said: page, does: wanted, end: 'refused', why: 'Only a person can do this, and in this step nobody is asked.' }
     const site = hostOf(page.page.address) ?? work.browser.sites[0]!
     const { questionId } = await questions.ask({
-      scope, requestKey: `${call.key}/${what}`, title: titleOfAsk(row.title, { on: site }), text: handQuestion(what, site), form: HAND_FORM as unknown as JsonObject, people: peopleOf(work.ask, clock.now()),
+      scope, requestKey: `${call.key}/${what}`, ...askedAbout(what, { step: row.title, site }), form: HAND_FORM as unknown as JsonObject, details: HAND_DETAILS, people: peopleOf(work.ask, clock.now()),
     })
     seen.inFiles = []
-    await this.finish(doing, page, { does: wanted, end: what === 'code' ? 'code' : 'asks', why: null }, { questionId, questionFor: what })
+    // the question says it, in the language of whoever reads it
+    await this.finish(doing, { ...page, why: null }, { does: wanted, end: what === 'code' ? 'code' : 'asks', why: null }, { questionId, questionFor: what })
     return { is: 'person', questionId, for: what, ms: doing.ms() }
   }
 
@@ -419,7 +422,7 @@ export class StoredComputers {
   private lost(doing: Doing, answer: Exclude<ComputerAnswer, ComputerSaid>): Acted {
     if (answer.kind === 'away') return { is: 'later', why: 'away', message: answer.why, ms: doing.ms() }
     // the next try begins another browser, and says so
-    return { is: 'later', why: 'gone', message: answer.why, ms: doing.ms() }
+    return { is: 'later', why: 'gone', ...(answer.isUnclear && { isUnclear: true }), message: answer.why, ms: doing.ms() }
   }
 
   // --- What goes out ------------------------------------------------------------------------------------------------------------------------
@@ -602,16 +605,25 @@ export class StoredComputers {
     const id = idOf(at, digest)
     if (row.rules !== null && row.rules !== digest) await computers.close(idOf(at, row.rules))
     const opened = await computers.open({ id, of: { areaId: at.areaId, connection: work.browser.connection }, ...rules, saved: opened_(at, 'saved', caseKey, row.saved) }, signal)
-    if (opened.kind === 'refused') return opened.code === 'busy' ? { is: 'later', why: 'busy', message: opened.message } : opened.code === 'no_box' ? { is: 'later', why: 'away', message: opened.message } : { is: 'failed', code: 'no_computer', message: opened.message }
+    if (opened.kind === 'refused') {
+      const why = opened.code === 'busy' ? 'busy' : opened.code === 'no_box' ? 'away' : null
+      if (why === null) return { is: 'failed', code: 'no_computer', message: opened.message }
+      // nobody works on it meanwhile, and the clock stands still
+      await this.change(at, async (_tx, held) => waits(held, clock.now()))
+      return { is: 'later', why, message: opened.message }
+    }
     const isBegunAnew = opened.isNew && row.times > 0
     const isNew = opened.isNew || row.times === 0
     const now = await this.change(at, async (tx, held) => {
       if (held.endedAt !== null) return
       if (isNew) {
+        // the time until a browser was there is no work
+        waits(held, new Date(clock.now().getTime() - opened.startMs))
         Object.assign(held, { times: held.times + 1, rules: digest })
         await this.write(tx, scope, `computer.opened:${at.step}:${held.times}`, { kind: 'system' }, { type: 'computer.opened', v: 1, step: at.step, times: held.times, sites, never, forms, ms: opened.startMs })
       }
-      held.workingSince ??= clock.now()
+      // what a person does with their own hands is no work of the agent
+      if (held.takenBy === null) held.workingSince ??= clock.now()
     })
     if (now.endedAt !== null) {
       // the run was canceled a moment ago
@@ -686,8 +698,8 @@ export class StoredComputers {
       if (row.takenBy === null) return { questionId: null }
       if (row.takenBy !== person) return no('taken', 'Somebody else works on this computer.')
       await this.gives(tx, scope, row, 'person')
-      // the agent goes on in this moment, also when it was still thinking
-      row.workingSince = clock.now()
+      // the agent goes on in this moment, also when it was still thinking. While it waits for an answer, the clock stands still until its next act
+      if (row.approvalId === null && row.questionId === null) row.workingSince = clock.now()
       await saveComputer(tx, row)
       return { questionId: row.questionId }
     }, 'computers.give_back')
@@ -757,12 +769,14 @@ export class StoredComputers {
     return (await this.mayTake(tx, held.row, personId)) ?? held
   }
 
-  /** Null: they may. */
-  private async mayTake(tx: AreaTx, { work }: Pick<ComputerRow, 'work'>, personId: string): Promise<No | null> {
+  /** Null: they may. Whoever stands in may once they are asked, as with the question itself: what they do here answers it. */
+  private async mayTake(tx: AreaTx, { work, approvalId, questionId }: Pick<ComputerRow, 'work' | 'approvalId' | 'questionId'>, personId: string): Promise<No | null> {
     const { ask } = work as unknown as WorkOfPackage
     if (ask === null) return no('not_asked', 'In this step the agent only reads, and the package names nobody who may take over.')
     const person = await personIn(tx, personId)
-    const may = person && mayDecide({ role: whoOf(ask.to), standInRole: ask.stand_in === undefined ? null : whoOf(ask.stand_in), standInAsked: true, excluded: [], ownAllowed: null, wantedBy: [] }, person)
+    const asked = questionId !== null ? await getQuestion(tx, { id: questionId }) : approvalId !== null ? await getApproval(tx, approvalId) : null
+    const standInAsked = asked != null && asked.standInAskedAt !== null
+    const may = person && mayDecide({ role: whoOf(ask.to), standInRole: ask.stand_in === undefined ? null : whoOf(ask.stand_in), standInAsked, excluded: [], ownAllowed: null, wantedBy: [] }, person)
     return may?.may ? null : no('not_asked', 'Only the people whom this step asks can take over its computer.')
   }
 

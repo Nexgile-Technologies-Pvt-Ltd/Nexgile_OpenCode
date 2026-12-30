@@ -2,10 +2,10 @@
 import type { Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 const main = (page: Page) => page.getByRole('main')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 test('a link with a sign too many, or in capital letters, opens its approval, question, result and run', async ({ page, context, bench }) => {
   const role = `lead-${crypto.randomUUID().slice(0, 8)}`

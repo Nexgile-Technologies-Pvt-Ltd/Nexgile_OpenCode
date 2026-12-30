@@ -14,8 +14,10 @@ export const PACKAGE_DATA_RULES = ['note', 'hide', 'ask', 'refuse'] as const
 export const PACKAGE_HARM_RULES = ['note', 'ask', 'refuse'] as const
 export { USUAL_TOPIC_PLACES } from '../content-rules/words.ts'
 
-const places = (otherwise: string) =>
-  z.array(z.enum(CONTENT_PLACES)).min(1).superRefine(noneTwice).describe(`Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime. ${otherwise}`).optional()
+const places = (otherwise: string, says = 'Where, as for "data".') =>
+  z.array(z.enum(CONTENT_PLACES)).min(1).superRefine(noneTwice).describe(`${says} ${otherwise}`).optional()
+/** Said once, and named by the others: the page about the format is read by people and by the model of the assistant. */
+const EACH_PLACE = 'Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime.'
 const EVERYWHERE = 'All four when nothing is written.'
 
 /** It stands in the record, in questions to people and in what a model reads, beside a sign such as `[own 1 kfzqt]`. */
@@ -32,7 +34,7 @@ const namesOnce = (rules: ReadonlyArray<{ name: string }>, ctx: z.core.$Refineme
 
 export const ContentDataRuleSchema = z.strictObject({
   kinds: z.array(z.enum(CONTENT_SHAPES)).min(1).superRefine(noneTwice).describe('Which values: "name", "birth_date", "iban" and others.'),
-  places: places(EVERYWHERE),
+  places: places(EVERYWHERE, EACH_PLACE),
   then: z.enum(PACKAGE_DATA_RULES).describe('"note": it goes on, and the record counts it. "hide": a sign takes its place, and an action still gets the value. "ask": a person decides. "refuse": the text does not go on.'),
 })
 export const ContentOwnRuleSchema = z

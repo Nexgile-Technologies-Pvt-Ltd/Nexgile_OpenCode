@@ -58,7 +58,7 @@ const PRIORITY_WORDS: Record<string, string> = { urgent: 'Urgent', high: 'High',
 const TYPE_WORDS: Record<string, string> = { feature: 'Feature', bug: 'Bug', chore: 'Chore', test: 'Test', docs: 'Docs' }
 
 /** Text on one line for a list item or a heading (line breaks become spaces). */
-const oneLine = (text: string) => text.replace(/\s*[\r\n]+\s*/g, ' ').trim()
+const oneLine = (text: string) => text.replace(/(?:(?<!\s)[^\S\r\n]+)?[\r\n]\s*/g, ' ').trim()
 
 export interface BriefInput {
   item: WorkItem

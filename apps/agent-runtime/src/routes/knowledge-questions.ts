@@ -5,7 +5,8 @@
  */
 import { AMONG, type MeasurementView, MOST_COMPARED, MOST_DRAFTED, MOST_QUESTIONS, type QuestionView } from '@nexgile/agent-runtime/knowledge-bases'
 import { changedSettings } from '@nexgile/agent-runtime/search'
-import type { DraftingRow } from '@nexgile/agent-runtime/store'
+import { type DraftingRow, pageOf } from '@nexgile/agent-runtime/store'
+import { CSV_SEPARATORS } from '@nexgile/agent-runtime/usage'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id, Question, Search, Time } from '../http/fields.ts'
@@ -91,7 +92,7 @@ const Measurement = z.object({
   number: z.int(),
   /** Of the base. */
   version: z.int(),
-  /** `changed`: another version answers, and nobody had to ask for it. */
+  /** `changed`: another version answers, or another model for the meaning, and nobody had to ask for it. */
   why: z.enum(['asked', 'changed']),
   /** `stopped` and `failed`: it is not complete, and its numbers are of what was measured by then. */
   state: z.enum(['open', 'done', 'stopped', 'failed']),
@@ -103,11 +104,13 @@ const Measurement = z.object({
   /** Searches that are over, and all of them: each question once in each of the settings. */
   done: z.int(),
   total: z.int(),
-  /** The measurement of an earlier version with which it was compared. Null: there is none. */
+  /** The measurement with which it was compared: the last one of another version, or of this one with another model for the meaning. Null: there is none. */
   before: z.int().nullable(),
   /** Questions whose right part was among the first five then and is not now, and the other way round. */
   lost: z.int(),
   won: z.int(),
+  /** It was compared with the same version, for which another model compared the meaning. */
+  isOfModel: z.boolean(),
   /** A model did not answer while it measured by itself, so it asks those questions once more, for this time. */
   again: z.int(),
   /** The settings of the base first. */
@@ -136,6 +139,8 @@ const Measured = z.object({
 
 const ONLY = ['all', 'missed', 'lost', 'won', 'gone', 'wrong'] as const
 const language = z.enum(TABLE_LANGUAGES).default('en')
+/** What the spreadsheet of the person takes between two cells, by the region of their computer. Without it, `semicolon` for `de` and else `comma`. */
+const separator = z.enum(CSV_SEPARATORS).optional()
 const MeasurementPath = BasePath.extend({ number: VersionNumber })
 const QuestionPath = BasePath.extend({ question: z.uuid() })
 /** Another length of the parts needs another index, and what the drafts of a day may cost says nothing about the search. */
@@ -179,8 +184,9 @@ export const knowledgeQuestionRoutes = [
     }),
     async handle(ctx) {
       const { state, search, after, limit: most } = ctx.query
-      const { questions, count, counts, drafting } = await asked(ctx.runtime.questionsOfBases.list(...at(ctx), { state, words: search ?? null, after: after ?? null, limit: most }))
-      return { questions: await questionsOf(ctx, questions), count, counts: { ...counts, most: MOST_QUESTIONS }, drafting: drafting && (await draftingOf(ctx, drafting)), next: questions.length < most ? null : questions.at(-1)!.id }
+      const { questions: found, count, counts, drafting } = await asked(ctx.runtime.questionsOfBases.list(...at(ctx), { state, words: search ?? null, after: after ?? null, limit: most + 1 }))
+      const { page: questions, last } = pageOf(found, most)
+      return { questions: await questionsOf(ctx, questions), count, counts: { ...counts, most: MOST_QUESTIONS }, drafting: drafting && (await draftingOf(ctx, drafting)), next: last?.id ?? null }
     },
   }),
   route({
@@ -286,11 +292,11 @@ export const knowledgeQuestionRoutes = [
     feature,
     summary: 'All known questions as a table that a spreadsheet opens, and that can be brought again. A text that the caller may not read is left out.',
     params: BasePath,
-    query: z.object({ language }),
+    query: z.object({ language, separator }),
     answer: { own: 'The table as CSV in UTF-8' },
     async handle(ctx) {
       const { questions } = await asked(ctx.runtime.questionsOfBases.list(...at(ctx), { state: 'known', limit: MOST_QUESTIONS }))
-      return new Response(questionTable(questions, ctx.query.language), { headers: savedAs(`${ctx.params.base}-questions.csv`) })
+      return new Response(questionTable(questions, ctx.query.language, ctx.query.separator), { headers: savedAs(`${ctx.params.base}-questions.csv`) })
     },
   }),
   route({
@@ -334,7 +340,7 @@ export const knowledgeQuestionRoutes = [
       newest: Measurement.nullable(),
       /** The newest complete one, when that is another one. */
       complete: Measurement.nullable(),
-      worse: z.object({ number: z.int(), version: z.int(), lost: z.int(), won: z.int() }).nullable(),
+      worse: z.object({ number: z.int(), version: z.int(), lost: z.int(), won: z.int(), /** The version is the same as before, and another model compares the meaning. */ isOfModel: z.boolean() }).nullable(),
       /** So many other settings can be compared at once. */
       most: z.int(),
     }),
@@ -414,8 +420,9 @@ export const knowledgeQuestionRoutes = [
     answer: z.object({ measurement: Measurement, questions: z.array(Measured), count: z.int(), next: z.string().nullable() }),
     async handle(ctx) {
       const { only, after, limit: most } = ctx.query
-      const { measurement, questions, count } = await asked(ctx.runtime.measurements.questions(...at(ctx), ctx.params.number, { only, after: after ?? null, limit: most }))
-      return { measurement: await measurementOf(ctx, measurement), questions, count, next: questions.length < most ? null : questions.at(-1)!.id }
+      const { measurement, questions: found, count } = await asked(ctx.runtime.measurements.questions(...at(ctx), ctx.params.number, { only, after: after ?? null, limit: most + 1 }))
+      const { page: questions, last } = pageOf(found, most)
+      return { measurement: await measurementOf(ctx, measurement), questions, count, next: last?.id ?? null }
     },
   }),
   route({
@@ -437,12 +444,12 @@ export const knowledgeQuestionRoutes = [
     feature,
     summary: `A measurement as a table that a spreadsheet opens: a row for each question in each of the settings, with the place of its right part, the time and the first ${AMONG} parts. Whoever counts the rows gets the numbers of the measurement.`,
     params: MeasurementPath,
-    query: z.object({ language }),
+    query: z.object({ language, separator }),
     answer: { own: 'The table as CSV in UTF-8' },
     async handle(ctx) {
       const { number, base } = ctx.params
       const { measurement, questions } = await asked(ctx.runtime.measurements.questions(...at(ctx), number, { limit: MOST_QUESTIONS }))
-      return new Response(measuredTable(measurement, questions, ctx.query.language), { headers: savedAs(`${base}-measurement-${number}.csv`) })
+      return new Response(measuredTable(measurement, questions, ctx.query.language, ctx.query.separator), { headers: savedAs(`${base}-measurement-${number}.csv`) })
     },
   }),
 

@@ -9,8 +9,9 @@
  * (`useMemo`, `useCallback`; WEB-18's audit log, read 25 at a time up to 10,000 events and more).
  *
  * "Load more" keeps the keyboard focus as the inbox's does (WEB-15): while a page loads it is `aria-disabled`, not
- * `disabled` (a focused button that becomes disabled drops the focus to the page in every browser), and when the last
- * page takes the button away the focus goes to the first new row the filter shows.
+ * `disabled` (a focused button that becomes disabled drops the focus to the page in every browser). The first new row
+ * has the focus afterwards: when the last page takes the button away this file moves it there, and when the new rows only
+ * push the button out of sight the shell does (`focusNewLinesIn` of `@nexgile/ui/focus-new-lines`).
  */
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -105,8 +106,8 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
     const from = focusFrom.current
     if (from === null || snapshot.loadingMore) return
     focusFrom.current = null
-    // While there is more (or the page failed), the button is still there and keeps the focus. So does what somebody
-    // went on to meanwhile, such as the search
+    // While there is more (or the page failed), the button is still there and keeps the focus for now. So does what
+    // somebody went on to meanwhile, such as the search
     if (snapshot.hasMore || snapshot.status !== 'ready' || hasGoneOn()) return
     const added = new Set(snapshot.items.slice(from).map(rowKey))
     const index = rows.findIndex(row => added.has(rowKey(row)))

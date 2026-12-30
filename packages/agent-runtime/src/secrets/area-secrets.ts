@@ -214,7 +214,7 @@ export class AreaSecrets {
 
 /** `wasCut`: somebody has to take the line break out where the secret lies. A secret of several lines, such as a private key, is a file that ends with one as it should. */
 export function clean(text: string): ReadSecret {
-  const value = text.replace(/[\r\n]+$/, '')
+  const value = text.replace(/(?<![\r\n])[\r\n]+$/, '')
   if (value === '') throw new SecretUnreadable('not_there', 'Its value is empty.')
   return { value, wasCut: value !== text && !/[\r\n]/.test(value) }
 }

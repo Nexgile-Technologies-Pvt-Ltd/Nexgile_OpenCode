@@ -18,6 +18,7 @@ import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { SecondaryButton } from '../../pages/page-parts'
 import { EmptyWays } from '../components/EmptyWays'
+import { useCopyLinkEntry } from '../components/copy-link'
 import { PageBar, type PageBarAction, type PageBarEntry, type PageBarGroup, type PageBarProps } from '../components/PageBar'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { InDocumentMenu, type DocumentMenuEntry } from '../editor/document-menu'
@@ -28,7 +29,7 @@ import { useRecordOpened } from '../home/recent'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useAgentContext } from '../agent/chat/drawer-state'
 import { FileDecisions } from '../old-specs/FileDecisions'
-import { knowledgePath, type KnowledgePlace } from '../paths'
+import { knowledgeFilePath, knowledgePath, type KnowledgePlace } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { AttachedFiles } from './AttachedFiles'
 import { changedAt, fileFact, fileState, kindWords, readingLine } from './file-facts'
@@ -120,9 +121,10 @@ interface FileBar extends Pick<PageBarProps, 'title' | 'state' | 'fact' | 'actio
 }
 
 /** The way to the file itself, and the menu of everything that can be done with it. */
-function useFileBar({ detail, actions, connections, onRename, onMove, onCopy, onDelete, onNewBelow, onPublish, onKeep, onPrivateCopy, mayAskAgent }: KnowledgeFileViewProps, meeting: OpenMeeting | null): FileBar {
+function useFileBar({ detail, orgSlug, projectKey, actions, connections, onRename, onMove, onCopy, onDelete, onNewBelow, onPublish, onKeep, onPrivateCopy, mayAskAgent }: KnowledgeFileViewProps, meeting: OpenMeeting | null): FileBar {
   const { t } = useTranslation()
   const frame = useDocumentFrame()
+  const copyLink = useCopyLinkEntry()
   const { file, versions } = detail
   const { orgId, canManage, locale } = actions
   const canDownload = versions.find((v) => v.version === file.currentVersion)?.downloadable === true
@@ -157,6 +159,7 @@ function useFileBar({ detail, actions, connections, onRename, onMove, onCopy, on
           data: { 'data-meeting-open': '' },
         },
         { id: 'about', label: t('specs.knowledge.page.about'), icon: CircleHelp, onSelect: () => frame?.reveal('connections') },
+        copyLink(knowledgeFilePath(orgSlug, projectKey, file.id)),
         !file.private && onPrivateCopy && { id: 'private-copy', label: t('specs.knowledge.private.copy'), icon: Lock, busy, onSelect: onPrivateCopy, data: { 'data-knowledge-private-copy': '' } },
       ],
     },
@@ -211,8 +214,8 @@ function useMeetingOf({ client, actions, projectId, detail: { file }, isPart, is
   return meeting
 }
 
-/** The panel in the tab Agent, and the way there while something else is open. */
-function MeetingOf(p: KnowledgeFileViewProps & { meeting: OpenMeeting | null }) {
+/** The panel in the tab Agent, and the way there while something else is open, which waits for the words above it (`hasHint`). */
+function MeetingOf(p: KnowledgeFileViewProps & { meeting: OpenMeeting | null; hasHint?: boolean }) {
   const frame = useDocumentFrame()
   const { shown } = useFrameTabs()
   const { meeting, actions, detail: { file } } = p
@@ -236,7 +239,7 @@ function MeetingOf(p: KnowledgeFileViewProps & { meeting: OpenMeeting | null }) 
           onDescribe={isImageFile(file) && actions.canManage ? describe : null}
         />
       </InFrame>
-      {shown !== 'agent' && mayBeMeeting(file) && <MeetingHint open={meeting} isMeeting={isMeeting(file)} onShow={() => frame?.reveal('agent')} />}
+      {p.hasHint !== false && shown !== 'agent' && mayBeMeeting(file) && <MeetingHint open={meeting} isMeeting={isMeeting(file)} onShow={() => frame?.reveal('agent')} />}
     </>
   )
 }
@@ -353,11 +356,12 @@ function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
         <h1 ref={p.headingRef} tabIndex={-1} className="sr-only">{file.name}</h1>
         <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-knowledge-trouble=""><FileTrouble {...row} /></div>
         {!file.private && <FileDecisions key={`decided:${file.id}`} orgId={actions.orgId} orgSlug={p.orgSlug} projectId={p.projectId} projectKey={p.projectKey} fileId={file.id} client={client} />}
-        <MeetingOf {...p} meeting={meeting} />
         {note.status === 'loading' && waits}
         {note.status === 'error' && <SpecsProblemNotice problem={knowledgeProblem(note.error)} onRetry={() => void load(false)} comesBack={() => load(true)} />}
         {(note.status === 'notFound' || note.status === 'ended') && <p className="text-label-sm">{t('specs.knowledge.notePage.ended')}</p>}
         {note.status === 'ready' && <Suspense fallback={<>{ownBar}{waits}</>}><NoteEditor note={note.value} documentId={documentId} onRightsChanged={() => void load(true)} onUnsent={p.hold.onUnsent} bar={bar} openedIn={p.projectId} /></Suspense>}
+        {/* whoever opens a note reads it first: what an agent can do with it stands below its words (#1865) */}
+        <MeetingOf {...p} meeting={meeting} hasHint={note.status === 'ready'} />
         {p.below}
       </div>
     </>

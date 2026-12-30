@@ -11,7 +11,8 @@
  *   a toast only, never a browser notification.
  * - What a workspace's project says while that project is on the screen in front of the person alerts nobody, as on the
  *   desktop: the item is marked read instead. The same for a feedback theme that is live or came back, while its page is on
- *   the screen: the page says it at that moment, with what to do.
+ *   the screen: the page says it at that moment, with what to do. And for an answer in a comment thread that the person has open.
+ * - While the person has paused them in this browser (`paused.ts`) nothing pops up, and the item stays unread in the inbox.
  * - The inbox never asks for permission; the Notifications tab's button does, from the click.
  *
  * Breadcrumb `notifications_alert_shown` with the kind and type only, never a title.
@@ -31,6 +32,8 @@ export interface Alert {
 
 export interface AlertDeps {
   isLeader(): boolean
+  /** The person paused the notifications in this browser. */
+  isPaused(): boolean
   isVisible(): boolean
   /** WEB-02's switch is on and the browser granted permission. */
   browserNotificationsAllowed(): boolean
@@ -38,8 +41,8 @@ export interface AlertDeps {
   shownInApp(type: string): boolean
   describe(item: InboxItem): Omit<Alert, 'item'>
   toast(alert: Alert): void
-  /** Whether the page of an item of this type is what this tab shows, with the window in front. */
-  isOnScreen(type: string, link: string | null): boolean
+  /** Whether what the item says is what this tab shows, with the window in front. */
+  isOnScreen(item: InboxItem, link: string | null): boolean
   markRead(item: InboxItem): void
   /** Shows a browser notification; false when the browser refused it. */
   browserNotification(alert: Alert): boolean
@@ -92,10 +95,11 @@ export function alertKindFor(event: CenterEvent, deps: Pick<AlertDeps, 'isLeader
 
 /** Alerts the person of `event` when it calls for it; returns what was shown. */
 export function alertOf(event: CenterEvent, deps: AlertDeps): AlertKind {
-  if (event.kind === 'notification' && event.fresh && event.item.readAt === null && deps.isOnScreen(event.item.type, deps.describe(event.item).link)) {
+  if (event.kind === 'notification' && event.fresh && event.item.readAt === null && deps.isOnScreen(event.item, deps.describe(event.item).link)) {
     deps.markRead(event.item)
     return null
   }
+  if (deps.isPaused()) return null
   const kind = alertKindFor(event, deps)
   if (kind === null || event.kind !== 'notification') return null
   const alert: Alert = { item: event.item, ...deps.describe(event.item) }

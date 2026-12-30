@@ -35,11 +35,14 @@ export function unreachableCode(err: unknown): 'running_limit' | 'runner_time_li
 
 /**
  * Whether trying the runner again in a minute cannot help: it refused, or a limit of the plan did that only the next month,
- * an Admin or a deleted workspace changes. As many workspaces running as the plan allows is none: one may stop meanwhile.
+ * an Admin or a deleted workspace changes. As many workspaces running as the plan or the service allows is none: one may stop
+ * meanwhile. A project's first job makes its agent workspace, so there the refusal comes by itself (`ApiError`), not from a runner.
  */
 export function isUnreachableForGood(err: unknown): boolean {
+  const code = unreachableCode(err)
+  if (code === 'running_limit' || (err instanceof ApiError && err.code === 'capacity_full')) return false
   if (err instanceof ApiError || (err instanceof RunnerCallError && err.reason === 'refused')) return true
-  return ['runner_time_limit', 'plan_limit'].includes(unreachableCode(err))
+  return code !== 'runner_unavailable'
 }
 
 /** The first engine workspace the runner lists, or `runner_error` / `no_workspace` when it lists none. */

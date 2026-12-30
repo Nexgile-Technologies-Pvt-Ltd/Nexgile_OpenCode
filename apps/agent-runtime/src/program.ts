@@ -40,7 +40,7 @@ import type { TryTimes } from '@nexgile/agent-runtime/tries'
 import { WorkerConnector, WorkerFiles, type WorkerTimes } from '@nexgile/agent-runtime/workers'
 import { Installation, isNotOurs, OwnObjects } from '@nexgile/agent-runtime/recovery'
 import { whyNotThisModel } from '@nexgile/agent-runtime/organization-rules'
-import { closeArea, isDown, listAreas, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { closeArea, countTables, isDown, isFull, listAreas, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { Asked } from './asked/asked.ts'
 import { serverRules } from './area-settings/connections.ts'
@@ -81,6 +81,7 @@ import { SavedChannels } from './saved-channels.ts'
 import { SavedConnections } from './saved-connections.ts'
 import { modelsForTests } from './models-for-tests.ts'
 import { modelEnds } from './model-ends.ts'
+import { namesGoneIn } from './names-gone.ts'
 import { asPromised, createModels, createModelTests, createPictures, modelRulesOf, type ModelsBase, openOutside, type Environment } from './models-part.ts'
 import { createOrganizationRules } from './organization-rules-part.ts'
 import { objectsOf } from './objects-part.ts'
@@ -277,7 +278,7 @@ export interface Program {
 
 /** Which field of the settings a problem of the store belongs to. */
 function asSettingsProblem(err: unknown, field: string): unknown {
-  return isDown(err) || (err instanceof StoreError && ['wrong_login', 'wrong_encryption', 'shared_connections'].includes(err.code)) ? new SettingsError([{ field, message: err.message }]) : err
+  return isDown(err) || (err instanceof StoreError && ['wrong_login', 'wrong_encryption', 'shared_connections', 'wrong_letters'].includes(err.code)) ? new SettingsError([{ field, message: err.message }]) : err
 }
 
 /** How often `migrateDatabase` says that it is not done yet. */
@@ -288,14 +289,25 @@ const STILL_AT_IT_MS = 10_000
  * `onWait` hears again and again that it takes long: a large index is made, or it waits for the lock that another program holds, which can be
  * one whose machine is gone and that the server has not missed yet. `onNote` hears what came of the indexes for the search by meaning,
  * whether some are left, because they take long, and `onAgain` each time a migration begins again because the programs that still work were in its way.
+ * `onLetters` hears that a database which is in use was made for other letters than the Runtime needs: an empty one like that is refused.
+ * `onCounted` hears of how many tables PostgreSQL knew nothing, or why it still does not.
  */
-export async function migrateDatabase(ownerUrl: string, programUrl: string, { onWait = () => {}, onNote = () => {}, onAgain = () => {}, everyMs = STILL_AT_IT_MS }: { onWait?: () => void; onNote?: (note: string, about: { left: boolean }) => void; onAgain?: (note: string) => void; everyMs?: number } = {}): Promise<string[]> {
+export async function migrateDatabase(ownerUrl: string, programUrl: string, { onWait = () => {}, onNote = () => {}, onAgain = () => {}, onLetters = () => {}, onCounted = () => {}, everyMs = STILL_AT_IT_MS }: { onWait?: () => void; onNote?: (note: string, about: { left: boolean }) => void; onAgain?: (note: string) => void; onLetters?: (problem: string) => void; onCounted?: (tables: number, problem: string | null) => void; everyMs?: number } = {}): Promise<string[]> {
   const told = setInterval(onWait, everyMs)
   try {
-    const applied = await migrateStore({ url: ownerUrl, programUrl, version: VERSION, report: ({ event, msg }) => (event === 'migration_waits' ? onAgain(msg) : event.startsWith('vector_') && onNote(msg, { left: event === 'vector_index_left' })) })
+    const applied = await migrateStore({
+      url: ownerUrl, programUrl, version: VERSION,
+      report({ event, msg }) {
+        if (event === 'migration_waits') onAgain(msg)
+        else if (event === 'database_letters') onLetters(msg)
+        else if (event.startsWith('vector_')) onNote(msg, { left: event === 'vector_index_left' })
+      },
+    })
     await migrateEngine({ databaseUrl: ownerUrl }).catch((err: unknown) => {
       throw openingError(err, 'the tables of the engine')
     })
+    const { tables, problem } = await countTables(ownerUrl)
+    if (tables > 0 || problem !== null) onCounted(tables, problem)
     return applied
   } finally {
     clearInterval(told)
@@ -322,7 +334,7 @@ async function openDatabase(settings: Settings, connectionsNow: ConnectionsNow, 
       if (ownerUrl) {
         field = 'database.ownerUrl'
         if (settings.development) await assertOwnDatabase(ownerUrl)
-        const applied = await migrateDatabase(ownerUrl, url, { onWait: () => log.warn('database_still_changing', { waits: true }), onAgain: (note) => log.info('database_change_again', { note }), onNote: (note, { left }) => !left && settings.areas.some(({ id }) => hasFeature(settings, id, 'knowledge')) && log.info('database_search', { note }) })
+        const applied = await migrateDatabase(ownerUrl, url, { onWait: () => log.warn('database_still_changing', { waits: true }), onAgain: (note) => log.info('database_change_again', { note }), onLetters: (problem) => log.warn('database_letters', { problem }), onNote: (note, { left }) => !left && settings.areas.some(({ id }) => hasFeature(settings, id, 'knowledge')) && log.info('database_search', { note }), onCounted: (tables, problem) => (problem === null ? log.info('database_counted', { tables }) : log.warn('database_not_counted', { problem })) })
         if (applied.length > 0) log.info('database_migrated', { migrations: applied.join(', ') })
       }
       field = 'database.url'
@@ -420,6 +432,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   const { values, copies } = objectsOf(settings, { network, env, now: () => machineNow(machineClock) })
   const objects = new OwnObjects(values)
   await objects.check().catch((err: unknown) => {
+    // a program that does not start shows nothing any more, and everything could be read
+    if (isFull(err)) return log.warn('object_store_is_full', errorWords(err))
     throw asSettingsProblem(err, `objects.${settings.objects.kind}`)
   })
   const connectionsNow = new ConnectionsNow(settings)
@@ -473,7 +487,9 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const releases = createReleases({ settings, areaSettings, store, clock, pageKeys: studioTrust, code, inTest: options.inTest, onChange: (area) => {
       search.ring()
       lookAtActive(area)
+      void namesGone.round(area).catch((err: unknown) => log.warn('names_not_looked_at', { area, ...errorWords(err) }))
     }, accounts: (tx, pkg) => readyConnections.needsIn(tx, pkg) }, closing.signal)
+    const namesGone = namesGoneIn({ settings, areaSettings, releases, store, clock, log })
     const tape = recording && new Tape({ store, files, log, path: tapeIn(recording.folder), play })
     const modelKeys = new ModelKeys({ store, clock, keys: settings.encryptionKeys })
     const modelSecrets = (options.modelKeys ?? modelKeys).beside(localSecrets(env, settings.folder))
@@ -570,7 +586,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       },
     }
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, areaSettings, areaSettingsPart, organizationRulesPart, studioTrust, studioTrustPart, studioRulesPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, otherAgents: otherAgentsPart, repairs: repairsPart, door: doorPart, budgets: budgetsPart, usage: usagePart, quality: qualityPart, channels: channelsPart, conversations: conversationsPart, programs: programsPart, alerts: alertsPart, runQuestions: runQuestionsPart, files: filesPart, search: search.part, memoryServices: memoryServices.part, knowledge: knowledge.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, secretEnds, pages: approvedPages, personAccess, readyConnections, tools, sources, signs, modelTests, modelEnds: modelEnds({ settings, areaSettings, store, clock, log }), clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : []), ...(settings.database.ownerUrl !== null && search.part ? [indexesPart({ ownerUrl: settings.database.ownerUrl, log, clock: machineClock })] : [])]
+    const parts = [...(options.parts ?? partsOf)({ settings, areaSettings, areaSettingsPart, organizationRulesPart, studioTrust, studioTrustPart, studioRulesPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, otherAgents: otherAgentsPart, repairs: repairsPart, door: doorPart, budgets: budgetsPart, usage: usagePart, quality: qualityPart, channels: channelsPart, conversations: conversationsPart, programs: programsPart, alerts: alertsPart, runQuestions: runQuestionsPart, files: filesPart, search: search.part, memoryServices: memoryServices.part, knowledge: knowledge.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, secretEnds, pages: approvedPages, personAccess, readyConnections, tools, sources, signs, modelTests, modelEnds: modelEnds({ settings, areaSettings, store, clock, log }), namesGone, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : []), ...(settings.database.ownerUrl !== null && search.part ? [indexesPart({ ownerUrl: settings.database.ownerUrl, log, clock: machineClock })] : [])]
     const keptSecrets = new KeptSecrets({
       store, clock, keys: settings.encryptionKeys,
       async look(connection, value) {

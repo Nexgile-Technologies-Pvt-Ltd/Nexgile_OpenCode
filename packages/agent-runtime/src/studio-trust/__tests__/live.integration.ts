@@ -124,7 +124,8 @@ describe('what cannot be asked for', () => {
     expect(await ask('x', 'nothing')).toBe('not_a_key')
     expect(await ask('x', (await generateKeys()).private_key)).toBe('private_key')
     expect(await ask('x', third.publicKey)).toBe('in_file')
-    expect(await ask(' finance', house.publicKey)).toBe('name_taken')
+    // with a space, with wide letters or with "fi" as one letter it would look the same to whoever agrees
+    for (const name of [' finance', 'ＦＩＮance', 'ﬁnance']) expect(await ask(name, house.publicKey)).toBe('name_taken')
     await askFor(trust)
     // the text alone, without the two lines around it, is the same key
     expect(await ask('y', house.publicKey.replace(/-----.*-----/g, '').trim())).toBe('asked_before')
@@ -190,12 +191,49 @@ describe('whoever writes into the database', () => {
     await trust.answer(await askFor(trust), true, 'ben', 'Yes')
     await askFor(trust, '2028', other.publicKey)
     await sql`update studio_trust set name = 'changed' where change = 3`
+    await trust.answer(await askFor(trust, '2029', third.publicKey), true, 'ben', 'Yes')
     const both = keysOf('two', 'one')
     const notOpened: string[] = []
-    expect(await renewOnce({ store: t.store, keys: both, renewSession: () => null }, { notOpened: ({ use, id }) => void notOpened.push(`${use} ${id}`) })).toBe(2)
+    expect(await renewOnce({ store: t.store, keys: both, renewSession: () => null }, { notOpened: ({ use, id }) => void notOpened.push(`${use} ${id}`) })).toBe(4)
     expect(notOpened).toEqual(['studio_trust change 3'])
     const later = await copy({ keys: keysOf('two') })
-    expect([counting(later.trust), later.trust.now.requests]).toEqual([['2027 active'], []])
+    // nobody knows what line 3 said about the key before it. The one after it counts
+    expect([counting(later.trust), later.trust.now.requests]).toEqual([['2027 revoked', '2029 active'], []])
+  })
+
+  test('a key that was taken back does not count again when somebody deletes that line, or makes another one of it', async () => {
+    const { trust } = await copy()
+    await trust.answer(await askFor(trust), true, 'ben', 'Yes')
+    await trust.end(house.id, 'ada', 'It leaked')
+    const agreeAgain = async (one: StudioTrust) => one.answer(await askFor(one), true, 'ben', 'We looked at it again')
+    // the last line: every area has it in its record, so it was there
+    await sql`delete from studio_trust where kind = 'key_ended'`
+    const later = await copy()
+    expect([counting(later.trust), later.trust.now.keys.map(({ ended }) => ended), later.warned]).toEqual([['2027 revoked'], ['lines_missing'], [{ event: 'studio_trust_lines_missing', change: 3, missing: 1 }]])
+    expect(await later.trust.end(house.id, 'ada', 'again')).toBe(false)
+    // a program that has read it goes on as it was, also when the areas do not know of it any more
+    await sql`update areas set studio_trust = 2`
+    await trust.look()
+    expect([counting(trust), trust.seen]).toEqual([['2027 revoked'], 3])
+    await sql`update areas set studio_trust = 3`
+    // two people trust it again, with a number that nobody had, and it counts after a new start too
+    expect(await agreeAgain(later.trust)).toEqual({ kind: 'done' })
+    expect([...(await sql`select change from studio_trust order by change`)].map(({ change }: { change: number }) => change)).toEqual([1, 2, 4, 5])
+    expect([counting(later.trust), counting((await copy()).trust)]).toEqual([['2027 active'], ['2027 active']])
+
+    await later.trust.end(house.id, 'ada', 'It leaked again')
+    await askFor(later.trust, '2028', other.publicKey)
+    await sql`update studio_trust set kind = 'connected', organization = 'Acme', signing_key = null where change = 6`
+    const last = await copy()
+    expect([counting(last.trust), last.trust.now.requests.map(({ name }) => name), last.warned.map(({ event, change }) => [event, change])]).toEqual([['2027 revoked'], ['2028'], [['studio_trust_not_ours', 6], ['studio_trust_lines_missing', 3]]])
+  })
+
+  test('what somebody writes by hand comes into the record of no area', async () => {
+    const { trust } = await copy()
+    const request = await askFor(trust)
+    await sql`insert into studio_trust (change, kind, name, signing_key, answers, by_id, reason, at, key_id, seal) values (2, 'key_trusted', '2027', ${house.id}, ${request}, 'ben', 'I looked at it', now(), 'one', ${new Uint8Array(32)})`
+    await copy()
+    expect((await events('finance')).map(({ type }) => type)).toEqual(['studio.key_asked'])
   })
 
   test('the program itself changes and deletes no line, except its seal', async () => {

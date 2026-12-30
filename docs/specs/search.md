@@ -192,6 +192,8 @@ search page with the words, and Escape closes the list. The results stay while t
 then Down shows them again without searching.
 
 Below its title, a result names the spec and the section it is in: most specs have a document called "Requirements".
+Of two documents of one name each has its short name beside it, "Basket (basket)" and "Basket (basket-2)", and of two things found by
+one name that have no key, such as two test runs, each has the day it was last changed.
 
 The box stands beside a document, where the same keys bring it, and the bar of every other page of
 a project has a button in its place. The button and the keys lead to the page of the search with `project:<KEY>` filled in and the cursor

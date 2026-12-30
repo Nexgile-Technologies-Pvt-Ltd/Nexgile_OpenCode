@@ -26,6 +26,7 @@ import type { GitServices } from './index.ts'
 import { defaultBranchCommit } from './push.ts'
 import { objectOf, refPushes, type HostEvent, type Obj } from './ref-updates.ts'
 import { keepPushReported, reportHead } from './repository-heads.ts'
+import { tellRenamed, type EarlierName } from './renamed.ts'
 import { enqueueTokenSync } from './token-jobs.ts'
 import { webhookSecretOf } from './token-store.ts'
 
@@ -169,11 +170,16 @@ const repositoryOf = (deps: HostWebhookJobDeps, host: WebhookHost, inst: { id: s
  * A repository that was renamed or moved is read under the name that the event has, from here on: what the event starts would
  * not find it under the old one. The list is refreshed as well, since an event that comes late can have an old name.
  */
-async function keepName(tx: OrgTx, host: WebhookHost, inst: { id: string }, repo: { id: string }, fullName: string): Promise<void> {
+async function keepName(tx: OrgTx, host: WebhookHost, inst: { id: string }, repo: { id: string }, fullName: string, receivedAt: Date): Promise<void> {
   const [at] = await tx.named('git.host_webhook.base')<{ host: string; baseUrl: string }>`select host, base_url as "baseUrl" from git_token_credentials where org_id = ${tx.orgId} and installation_id = ${inst.id} and relay_connection_id is null`
   if (!at || !host.addressOf) return
   const { webUrl, cloneUrl } = host.addressOf(fullName, at)
-  await tx.named('git.host_webhook.renamed')`update repositories set full_name = ${fullName}, html_url = ${webUrl}, clone_url = ${cloneUrl} where org_id = ${tx.orgId} and id = ${repo.id}`
+  const [before] = await tx.named('git.host_webhook.renamed')<EarlierName>`
+    update repositories r set full_name = ${fullName}, html_url = ${webUrl}, clone_url = ${cloneUrl}
+    from (select id, full_name, html_url from repositories where org_id = ${tx.orgId} and id = ${repo.id} for update) before
+    where r.org_id = ${tx.orgId} and r.id = before.id
+    returning r.id, before.full_name as "fullName", before.html_url as "htmlUrl"`
+  if (before && (before.fullName !== fullName || before.htmlUrl !== webUrl)) await tellRenamed(tx, [before], receivedAt)
 }
 
 /** What is published of a delivery: nothing for a repository that is not the connection's and for a push that was noticed before. */
@@ -186,7 +192,7 @@ async function eventsOf(deps: HostWebhookJobDeps, host: WebhookHost, inst: { id:
     await deps.db.withOrg(
       inst.orgId,
       async (tx) => {
-        await keepName(tx, host, inst, repo, fullName)
+        await keepName(tx, host, inst, repo, fullName, row.receivedAt)
         await enqueueTokenSync(ctx.queue, tx, inst.id, `renamed:${row.deliveryId}`)
       },
       { name: 'git.host_webhook.renamed' },

@@ -74,6 +74,23 @@ export function whatBecame(sent: readonly ListedFile[], now: ReadonlyMap<string,
 
 export const nameOfFile = ({ t }: Pick<Texts, 't'>, { name }: Pick<ListedFile, 'name'>): string => (name === null ? t('areaFiles.nameless') : visible(name))
 
+/** Where it belongs, as the list says it: a case, or a knowledge base. */
+export function placeText({ t }: Pick<Texts, 't'>, { case: ofCase, base }: Pick<ListedFile, 'case' | 'base'>): string {
+  if (base) return base.title === null ? base.id : visible(base.title)
+  if (ofCase === null) return t('areaFiles.case.none')
+  return ofCase.key === null ? t('areaFiles.case.forgotten') : visible(ofCase.key)
+}
+
+/** By their numbers. Whoever deletes two of ten files with one name reads which ones: `mail.eml (B-777)`. */
+export function namesOf(texts: Pick<Texts, 't'>, files: readonly ListedFile[]): ReadonlyMap<string, string> {
+  const alike = Map.groupBy(files, (file) => nameOfFile(texts, file))
+  return new Map(files.map((file) => {
+    const name = nameOfFile(texts, file)
+    // each part keeps its own direction, also when only one of them is written from the right
+    return [file.id, alike.get(name)!.length === 1 ? name : `\u2068${name}\u2069 (\u2068${placeText(texts, file)}\u2069)`]
+  }))
+}
+
 export function whoText({ t }: Pick<Texts, 't'>, { who: { kind, name } }: ListedFile): string {
   if (kind === 'outside') return t('areaFiles.who.outside')
   if (name === null) return t(kind === 'source' ? 'areaFiles.who.source' : 'shell.somebody')

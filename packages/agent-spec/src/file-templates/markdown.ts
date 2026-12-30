@@ -3,7 +3,8 @@
  * writes in its own way. Nothing of it is followed: the address of a link stands behind its words, and of a picture only its description is left. HTML
  * is a text like every other one.
  */
-import { lexer, type Token, type Tokens } from 'marked'
+import type { Token, Tokens } from 'marked'
+import { markdownTokens } from '../text-tree/careful-lexer.ts'
 import { clean } from './xml-map.ts'
 
 export interface Letters {
@@ -77,7 +78,7 @@ export function blocksOf(markdown: string): Block[] {
     walk(isText ? others : first ? [first, ...others] : [], quoted, depth + 1)
   }
 
-  walk(lexer(clean(markdown).replace(/\r\n?/g, '\n')), 0, 0)
+  walk(markdownTokens(clean(markdown).replace(/\r\n?/g, '\n')), 0, 0)
   return blocks
 }
 
@@ -137,7 +138,7 @@ export const runsLeft = (text: string): boolean => /^[^\p{L}]*[\u0590-\u08ff\ufb
  */
 export const asPlainMarkdown = (text: string): string =>
   text
-    .replace(/\s*\n\s*/g, ' ')
+    .replace(/(?<!\s)\s*\n\s*/g, ' ')
     .replace(/[\\`*_[\]<~|]|&(?=[#a-z])|:(?=\/\/)|!(?=\[|$)/gi, '\\$&')
     // an address without "https://" is a link too
     .replace(/(?<=www)\./gi, '\\.')

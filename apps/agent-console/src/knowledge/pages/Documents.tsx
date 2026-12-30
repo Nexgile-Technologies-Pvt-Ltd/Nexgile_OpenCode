@@ -1,11 +1,12 @@
 /** What is in a knowledge base: how documents come into it, those that nobody could read, and the list of all others, with the way to take some or all of them out. */
 import { useEffect, useId, useRef, useState } from 'react'
 import { isNotInText, noticedTexts } from '../../files/holds.ts'
-import { kindName } from '../../files/words.ts'
+import { kindWord } from '../../files/words.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost, useLostRemoval } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { sizeOf } from '../../ui/size.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -18,6 +19,7 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
+import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { basePath, documentPath } from '../address.ts'
 import { systemCalled, systemOfDocument } from '../systems.ts'
 import { listOf, readerName, whyUnreadable } from '../words.ts'
@@ -60,7 +62,7 @@ export function Documents(of: OfBase) {
       {may.change && (
         <>
           {arrived.length > 0 && <ArrivedCard desk={desk} arrived={arrived} />}
-          <DropPlace desk={desk} isFirst={isNothingYet} />
+          <DropPlace desk={desk} isFirst={isNothingYet} everyKind={area.features?.includes('files') ?? false} />
           {adding && <AddingCard desk={desk} adding={adding} needsApproval={base.needsApproval && !may.approve} />}
           {/* the card above names those that this person has just added, and nobody reads them twice */}
           {base.unreadable > (adding?.count.unreadable ?? 0) && <Unreadable {...of} />}
@@ -103,7 +105,8 @@ function DocumentList(of: OfBase) {
   const lookKey = JSON.stringify(looked)
   /** What is chosen, also while the next page is not there yet. Another look begins anew: nobody takes out what they do not see any more. */
   const [chosen, setChosen] = useState<{ of: string; names: ReadonlySet<string> | 'every' }>({ of: lookKey, names: new Set() })
-  const nothing = t(isLooking ? 'bases.documents.found' : 'bases.documents.empty', { count: 0 })
+  // a whole page can be closed to this person in the system that the documents come from, and the next one has some
+  const nothing = nothingOn(t, after || (data?.next ?? null), t(isLooking ? 'bases.documents.found' : 'bases.documents.empty', { count: 0 }))
   return (
     <section aria-label={t('bases.tab.documents')} data-tour-at="documents">
       {isLong && (
@@ -139,7 +142,7 @@ function DocumentList(of: OfBase) {
         <NotAsked sources={data?.notAsked ?? []} />
         {data && data.documents.length === 0 && (
           <p className="text-label">
-            {after !== '' ? t('bases.documents.noMore') : nothing}{' '}
+            {nothing}{' '}
             {(isLooking || after !== '') && (
               <Link to={basePath(area.id, base.id)} className="underline underline-offset-2">
                 {t('bases.showAll')}
@@ -151,7 +154,7 @@ function DocumentList(of: OfBase) {
           <>
             <p className="mb-2 text-label text-secondary">
               {t(isLooking ? 'bases.documents.found' : 'bases.documents.count', { count: data.count })}
-              {may.change && !may.search && ` ${t('bases.documents.noText')}`}
+              {may.change && !may.search && `. ${t('bases.documents.noText')}`}
             </p>
             <Chosen
               {...of}
@@ -163,12 +166,14 @@ function DocumentList(of: OfBase) {
               onChosen={(names) => setChosen({ of: lookKey, names })}
               refresh={async () => void (await Promise.all([ofBase.refresh(), known.refresh()]))}
             />
-            <ListPages
-              label={t('bases.documents.pages')}
-              back={after === '' ? null : { text: t('bases.documents.first'), go: () => go({ after: '' }) }}
-              on={data.next === null ? null : { text: t('bases.documents.next'), go: () => go({ after: data.next! }) }}
-            />
           </>
+        )}
+        {data && (
+          <ListPages
+            label={t('bases.documents.pages')}
+            back={after === '' ? null : { text: t('bases.documents.first'), go: () => go({ after: '' }) }}
+            on={data.next === null ? null : { text: t('bases.documents.next'), go: () => go({ after: data.next! }) }}
+          />
         )}
       </KnownPart>
     </section>
@@ -192,6 +197,7 @@ interface ChosenProps extends OfBase {
 /** The table, and what somebody does with the documents that are chosen in it. */
 function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, refresh }: ChosenProps) {
   const texts = useTexts()
+  const bar = useKeptBar()
   const { t, language } = texts
   const { client } = useConsole()
   const id = useId()
@@ -216,7 +222,7 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
           ...(may.change
             ? [{
                 id: 'choose', className: 'w-10', name: (
-                  <label className="flex min-h-6 items-center max-sm:hidden pointer-coarse:min-h-11">
+                  <label className="flex min-h-6 items-center @max-xl:hidden pointer-coarse:min-h-11">
                     <input type="checkbox" aria-label={t('bases.documents.choosePage')} checked={isPageChosen} onChange={({ target }) => choose(documents.map(({ name }) => name), target.checked)} className="size-4" />
                   </label>
                 ),
@@ -231,13 +237,13 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
         {documents.map((document) => (
           <Row key={document.name} data-document={document.name}>
             {may.change && (
-              <Cell className="w-10 max-sm:absolute max-sm:top-2 max-sm:end-2 max-sm:w-auto">
+              <Cell className="w-10 @max-xl:absolute @max-xl:top-2 @max-xl:end-2 @max-xl:w-auto">
                 <label className="flex min-h-6 items-center pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center">
                   <input type="checkbox" aria-label={t('bases.documents.choose', { title: visible(document.title) })} checked={isChosen(document.name)} onChange={({ target }) => choose([document.name], target.checked)} className="size-4" />
                 </label>
               </Cell>
             )}
-            <RowName className={may.change ? 'max-sm:pe-10' : ''}>
+            <RowName className={may.change ? '@max-xl:pe-10' : ''}>
               <Title document={document} to={documentPath(area.id, base.id, { name: document.name, version: version === base.inUse ? null : version })} />
               {document.isInPart && (
                 <span className="mt-1 block text-destructive">
@@ -245,16 +251,16 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
                 </span>
               )}
             </RowName>
-            <Cell of="kind" className="sm:whitespace-nowrap">
-              {kindName(t, document.type)} <span className="text-secondary">{sizeOf(language, document.bytes)}</span>
+            <Cell of="kind" className="@xl:whitespace-nowrap">
+              {kindWord(t, document.kind)} <span className="text-secondary">{sizeOf(language, document.bytes)}</span>
             </Cell>
-            <Cell of="since" className="sm:whitespace-nowrap">{t('bases.version.short', { version: document.version })}</Cell>
-            {may.change && <Cell of="readers" className="sm:min-w-48">{document.readers ? <Pill tone="info">{t('bases.readers.some', { readers: document.readers.map((one) => (one.startsWith('person:') ? t('bases.reader.onePerson') : readerName(texts, one))).join(', ') })}</Pill> : document.isReadAsThere ? <Pill>{t('bases.readers.there', { system: systemCalled(systemOfDocument(document.name) ?? '').short })}</Pill> : t('bases.readers.all')}</Cell>}
+            <Cell of="since" className="@xl:whitespace-nowrap">{t('bases.version.short', { version: document.version })}</Cell>
+            {may.change && <Cell of="readers" className="@xl:min-w-48">{document.readers ? <Pill tone="info">{t('bases.readers.some', { readers: document.readers.map((one) => (one.startsWith('person:') ? t('bases.reader.onePerson') : readerName(texts, one))).join(', ') })}</Pill> : document.isReadAsThere ? <Pill>{t('bases.readers.there', { system: systemCalled(systemOfDocument(document.name) ?? '').short })}</Pill> : t('bases.readers.all')}</Cell>}
           </Row>
         ))}
       </Table>
       {may.change && number > 0 && (
-        <div role="group" aria-label={t('bases.documents.chosen')} className="sticky bottom-0 mt-3 flex flex-wrap items-center gap-3 rounded-lg border bg-paper px-4 py-3 text-label">
+        <div ref={bar} data-kept-bar role="group" aria-label={t('bases.documents.chosen')} className="sticky bottom-0 mt-3 flex flex-wrap items-center gap-3 rounded-lg border bg-paper px-4 py-3 text-label">
           <p className="min-w-0 flex-1 basis-48">
             <span className="font-medium">{t(chosen === 'every' ? (isLooking ? 'bases.documents.everyFound' : 'bases.documents.every') : 'bases.documents.number', { count: number })}</span>{' '}
             {chosen !== 'every' && isPageChosen && count > documents.length && (
@@ -313,16 +319,19 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
   )
 }
 
-function Title({ document: { name, title }, to }: { document: Pick<List['documents'][number], 'name' | 'title'>; to: string }) {
+function Title({ document: { name, title, source }, to }: { document: Pick<List['documents'][number], 'name' | 'title' | 'source'>; to: string }) {
+  const system = systemOfDocument(name)
+  // the number that a file has in SharePoint says nothing to anybody, and where it is there does: its folder, or the chosen place itself
+  const place = system === null ? name : [systemCalled(system).short, source?.folder || source?.title].filter(Boolean).join(' · ')
   return (
     <>
       <Link to={to} className="font-medium underline-offset-2 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
         <bdi>{visible(title)}</bdi>
       </Link>
       {/* two files with the same name in two folders: the path says which is which */}
-      {name !== title && (
+      {place !== title && (
         <span className="block text-secondary">
-          <bdi>{visible(name)}</bdi>
+          <bdi>{visible(place)}</bdi>
         </span>
       )}
     </>

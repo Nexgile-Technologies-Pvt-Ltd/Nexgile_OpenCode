@@ -25,10 +25,15 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { LOCKED, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { saveSettings } from '../../settings/merge-settings'
 import { useFlag } from '../../shell/flags'
+import { useStable } from '../../shell/use-stable'
 import { rememberStandard } from '../checks/id-style'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
+import { BothChanged } from '../components/SavedMeanwhile'
+import { fieldsOfBoth, withTheirs } from '../edit-version'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -53,7 +58,7 @@ export function WritingStandardSettings({
   project,
   client,
   onSaved,
-  onNotAllowed,
+  onNotAllowed: tellNotAllowed,
 }: {
   orgId: string
   project: Pick<SpecProjectDetail, 'id' | 'allowed'>
@@ -69,7 +74,11 @@ export function WritingStandardSettings({
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   /** Unsaved choices; null while they are the saved ones. */
   const [draft, setDraft] = useState<WritingStandard | null>(null)
+  /** This person and somebody else chose another language since. */
+  const [bothLanguages, setBothLanguages] = useState(false)
   const [busy, setBusy] = useState(false)
+  useUnsavedSettings(draft !== null && !busy)
+  const onNotAllowed = useStable(tellNotAllowed)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [saved, setSaved] = useState(false)
   const sectionRef = useRef<HTMLElement>(null)
@@ -108,6 +117,25 @@ export function WritingStandardSettings({
     void load()
   }, [load])
 
+  /** Somebody else saved it: it is shown, with what this person chose and has not saved. */
+  const follow = async () => {
+    try {
+      const now = await client.call('specs.writingStandard.get', { params: { orgId, projectId: project.id } })
+      setLoaded({ status: 'ready', value: now })
+      rememberStandard(project.id, now)
+      if (draft && loaded.status === 'ready' && fieldsOfBoth(loaded.value, now, draft).includes('language')) setBothLanguages(true)
+      setDraft((mine) => {
+        if (mine === null || loaded.status !== 'ready') return mine
+        const both = { ...now, ...withTheirs(loaded.value, now, mine) }
+        return sameStandard(both, now) ? null : both
+      })
+      if (loaded.status === 'ready' && !sameStandard(loaded.value, now)) onSaved?.(now)
+    } catch {
+      // what is on the screen stays
+    }
+  }
+  useChangedSettings(orgId, project.id, ['specs.writing_standard.updated'], () => void follow())
+
   if (loaded.status === 'loading') return <SkeletonRows rows={3} />
   if (loaded.status === 'error') return <SpecsProblemNotice problem={loaded.problem} onRetry={() => void load()} />
 
@@ -118,6 +146,7 @@ export function WritingStandardSettings({
   function change(next: Partial<WritingStandard>) {
     const wanted = { ...current, ...next }
     setDraft(sameStandard(wanted, value) ? null : wanted)
+    if (wanted.language === value.language) setBothLanguages(false)
     setSaved(false)
     setProblem(null)
   }
@@ -136,6 +165,7 @@ export function WritingStandardSettings({
       setLoaded({ status: 'ready', value: answer })
       rememberStandard(project.id, answer)
       // a choice changed while the save ran stays unsaved
+      setBothLanguages(false)
       setDraft((now) => (now === null || sameStandard(now, body) || sameStandard(now, answer) ? null : now))
       setSaved(true)
       onSaved?.(answer)
@@ -232,6 +262,7 @@ export function WritingStandardSettings({
             </label>
           ))}
         </div>
+        {bothLanguages && draft && draft.language !== value.language && <BothChanged fields={[[t('specs.project.writingStandard.language.label'), EARS_LANGUAGES[value.language].name]]} />}
         <p id={`${id}-language-hint`} className="text-label-sm text-foreground/70">{t('specs.project.writingStandard.language.hint')}</p>
       </fieldset>
       <div className="col-span-full empty:-mt-4" aria-live="polite">
@@ -247,6 +278,7 @@ export function WritingStandardSettings({
             onClick={() => {
               if (focusInSection()) setRefocus(true)
               setDraft(null)
+              setBothLanguages(false)
               setProblem(null)
             }}
             disabled={busy || !dirty}

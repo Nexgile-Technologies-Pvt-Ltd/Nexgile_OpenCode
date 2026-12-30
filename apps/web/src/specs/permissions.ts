@@ -6,13 +6,13 @@
  * - New project: organisation owners, admins and editors (`specs.project.create`); never the view-only role.
  * - Settings tabs: Members for everyone who can see the project (without controls unless `members.manage`); General
  *   with `project.manage`; Repositories with `repositories.manage`; Drift checks (SAG-06) for everyone who can see the
- *   project (its settings without controls unless `project.manage`); Feedback form (SAG-05) for Editors and above. A
- *   tab the person may not see is the not-found page, as WEB-01's for anything else.
+ *   project (its settings without controls unless `project.manage`); Feedback form (SAG-05) for Editors and above. The
+ *   address of a tab that a member's role does not open says who opens it (`settingsOpenedBy`); a guest gets the not-found page.
  * - Member rows: role and Remove with `members.manage`; the owner role (giving it, or changing an owner) only for a
- *   project owner (SPC-01's `owner_role_needs_owner`). The last owner is left to the server (409 `last_owner`).
+ *   project owner (SPC-01's `owner_role_needs_owner`). The only owner keeps the role (`isOnlyOwner`; the server answers 409 `last_owner`).
  * - "Invite someone": organisation owners and admins (`member.invite`).
  */
-import { roleAllows, SPECS_ROLES, type OrgRole, type SpecProjectDetail, type SpecsAction, type SpecsRole } from '@nexgile/platform-client'
+import { roleAllows, SPECS_ROLES, type OrgRole, type SpecProjectDetail, type SpecProjectMember, type SpecsAction, type SpecsRole } from '@nexgile/platform-client'
 import type { SettingsTab } from './paths'
 
 /** SAG-05: the project roles that triage feedback (the server's `feedback.triage`; `feedback/model.ts` `mayTriage`). */
@@ -133,6 +133,18 @@ export function memberControls(viewer: ProjectRights, member: { role: SpecsRole 
   return { roleOptions: SPECS_ROLES.filter(role => owner || role !== 'owner'), canRemove: true }
 }
 
+/**
+ * Whether the project would be without an Owner when `member` stopped being one, as the server counts them: whose account is
+ * deleted does not count, nor does somebody who may only view things in the organisation, beside an Owner who may do more.
+ * `members` is everybody in the project.
+ */
+export function isOnlyOwner(member: Owner, members: readonly Owner[], orgRoleOf: (userId: string) => OrgRole | undefined): boolean {
+  if (member.role !== 'owner') return false
+  const onlyViewsHere = (m: Owner) => orgRoleOf(m.userId) === 'viewer'
+  return !members.some(m => m.userId !== member.userId && m.role === 'owner' && !m.accountDeleted && (!onlyViewsHere(m) || onlyViewsHere(member)))
+}
+type Owner = Pick<SpecProjectMember, 'userId' | 'role' | 'accountDeleted'>
+
 /** The roles Add member offers. */
 export function addableRoles(viewer: ProjectRights): readonly SpecsRole[] {
   if (!projectAllows(viewer, 'members.manage')) return []
@@ -167,4 +179,21 @@ export function orgRoleNote(orgRole: OrgRole | undefined): OrgRoleNote {
 export function membersDescription(kind: SpecProjectDetail['kind'], manage: boolean): string {
   if (kind === 'programme') return manage ? 'specs.members.descriptionProgramme' : 'specs.members.descriptionProgrammeReadOnly'
   return manage ? 'specs.members.description' : 'specs.members.descriptionReadOnly'
+}
+
+/** Whose role opens a page: the project's Owners and Admins, or whoever writes in it. */
+export type OpenedBy = 'managers' | 'editors'
+
+/** What the tabs above ask for, all of it. */
+const MANAGES: SpecsAction[] = ['project.view', 'project.manage', 'members.manage', 'repositories.manage']
+
+/**
+ * Who opens a tab of the settings that this member's role does not. Null for a tab that this project has for nobody, such as the parts of
+ * a programme, and for whoever is shown less than a member: they are not told what else there is.
+ */
+export function settingsOpenedBy(project: Pick<SpecProjectDetail, 'allowed' | 'areas' | 'guest'> & Partial<Pick<SpecProjectDetail, 'kind'>>, tab: SettingsTab): OpenedBy | null {
+  if (seesLess(project) || !projectAllows(project, 'project.view')) return null
+  const opensFor = (myRole: SpecsRole, allowed: SpecsAction[]) => visibleSettingsTabs({ ...project, myRole, allowed }).includes(tab)
+  if (opensFor('editor', ['project.view'])) return 'editors'
+  return opensFor('owner', MANAGES) ? 'managers' : null
 }

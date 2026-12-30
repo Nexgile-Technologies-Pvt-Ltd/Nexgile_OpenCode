@@ -133,7 +133,8 @@ const YOUNGER = '  - { id: reshape, title: Reshape, kind: data, after: [compute]
 const KEPT = 'kept: { rounds: { schema: { type: integer }, begin: 0, keep: 30d } }\n'
 
 test('each kind of step: what is written in the text is in the picture, and what the picture changes is in the text', async ({ page, org }) => {
-  test.setTimeout(150_000)
+  // Every kind once in the text, and a page for each: 100 seconds in Firefox on a machine with nothing else to do
+  test.setTimeout(300_000)
   expect(EACH_KIND.map(([kind]) => kind)).toEqual([...STEP_KINDS])
   const EVERYTHING = 'workflows/everything.yaml'
   const files = example('everything').map((file) => (file.path === EVERYTHING ? { ...file, content: file.content.replace('\nsteps:\n', `\n${KEPT}steps:\n`).replace('  - { id: over,', `${YOUNGER}  - { id: over,`) } : file))
@@ -206,6 +207,26 @@ test('letters that come later than the text: a click is still in the line that a
   await expect.poll(async () => Math.abs(await top(named) - await top(number))).toBeLessThan(3)
   await named.click()
   await expect(page.locator('[data-code-place]')).toContainText(en('studio.code.place', { line, column: 1 }).split(',')[0]!)
+})
+
+test('the text that is opened again and again leaves no rules behind in the page, which may stay open all day', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refunds', example('refund'))
+  await page.goto(projectPath(org, project))
+  const open = async () => {
+    await page.locator('[data-project-view="code"]').click()
+    await expect(text(page, HEAD)).toBeVisible()
+    await page.locator(`[data-code-file="${REFUND}"]`).click()
+    await expect(text(page, REFUND)).toBeVisible()
+    await page.locator('[data-project-view="documents"]').click()
+    await expect(text(page, REFUND)).toHaveCount(0)
+  }
+  // The editor puts the rules of each theme into the document, with a name of its own that begins with ͼ, and never takes them away
+  const rules = () => page.evaluate(() => [...document.styleSheets].flatMap(({ cssRules }) => [...cssRules]).filter(({ cssText }) => cssText.includes('\u037c')).length)
+  for (let times = 0; times < 2; times++) await open()
+  const before = await rules()
+  expect(before).toBeGreaterThan(0)
+  for (let times = 0; times < 4; times++) await open()
+  expect(await rules()).toBe(before)
 })
 
 test('leaving with changes asks first, and a closed tab loses nothing', async ({ page, org, addMember }) => {

@@ -58,7 +58,7 @@ const CALLS: Array<[of: { prototype: object }, calls: Calls]> = [
     refuse: (w, { who }) => w.bases.refuse(AREA, who, BASE, 'Not yet.'),
     back: (w, { who }) => w.bases.back(AREA, who, BASE, 1),
     remove: 'names no document',
-    indexOf: 'private', removeAll: 'private', isAsSeen: 'private', take: 'private', keep: 'private', isUsable: 'private', isOpenThere: 'private', partOutside: 'private', documentIn: 'private', isHidden: 'private', versionNow: 'private',
+    indexOf: 'private', inDatabase: 'private', removeAll: 'private', isAsSeen: 'private', asSeen: 'private', take: 'private', keep: 'private', isUsable: 'private', isOpenThere: 'private', partOutside: 'private', documentIn: 'private', isHidden: 'private', versionNow: 'private',
   }],
   [KnownQuestions, {
     list: (w, { who }) => w.questions.list(AREA, who, BASE, { state: 'known' }),
@@ -84,7 +84,9 @@ const CALLS: Array<[of: { prototype: object }, calls: Calls]> = [
       return [found, JSON.stringify(known ?? null).replaceAll(question, '')]
     })))),
     people: 'names no document', set: 'names no document', stopRebuild: 'names no document',
-    ownOnly: 'private', readerAs: 'private', viewOf: 'private', note: 'private',
+    // it answers as `get` above, with how many documents are read again and not which
+    readAgain: 'names no document',
+    readBefore: 'private', ownOnly: 'private', readerAs: 'private', viewOf: 'private', note: 'private',
   }],
   [KnowledgeSources, {
     list: (w, { who }) => w.sources.list(AREA, who, BASE),
@@ -99,6 +101,8 @@ const CALLS: Array<[of: { prototype: object }, calls: Calls]> = [
     remove: 'names no document', add: 'names no document', addSystem: 'names no document', basesOf: 'names no document', basesByConnection: 'names no document',
     // it shows what the connection of the area sees, and only to administrators
     places: 'names no document',
+    // the bases ask it for the documents that they show, and `documents` above is asked here
+    ofDocuments: 'private',
     view: 'private', chooser: 'private', mayAdd: 'private', keep: 'private', otherPages: 'private', otherPlace: 'private', readerThere: 'private', checked: 'private',
   }],
 ]

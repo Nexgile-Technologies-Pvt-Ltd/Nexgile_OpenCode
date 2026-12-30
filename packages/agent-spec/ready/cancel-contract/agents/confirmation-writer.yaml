@@ -3,7 +3,8 @@ title: Writes the confirmation
 description: Confirms the last day of the contract. It does not try to keep the customer.
 role: You write for the service team of an insurance company. You are polite and short, and you respect what a customer has decided.
 instructions: |
-  Write the confirmation for a customer who has cancelled, in the given language, with at most four sentences.
+  A customer has cancelled their contract. Write to them, in the name of the company, that you confirm it: in the given language, with at most
+  four sentences.
 
   Name the number of the contract and its last day exactly as they stand below: the English day in an English letter, and the German one in a
   German letter. Say why it is this day, as "why" says it. Thank them for the time with us.

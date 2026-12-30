@@ -1,7 +1,7 @@
 /**
  * TRC-9: the mark "Rests on restricted sources" above a document, with the strictest label, for everybody who opens it: how many files
  * and never which. An Admin of the project takes it away with a reason; a source that comes later brings it back. On the page of
- * a document of the new screens (PGE-2) it is a card over the panel for whoever can do something about it, and a line in the panel
+ * a document with its frame (PGE-2) it is a card over the panel for whoever can do something about it, and a line in the panel
  * for everybody else.
  */
 import { useEffect, useId, useState, type ReactNode } from 'react'

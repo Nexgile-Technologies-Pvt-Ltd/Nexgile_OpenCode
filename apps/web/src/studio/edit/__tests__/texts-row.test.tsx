@@ -23,7 +23,7 @@ const set = (files: PackageFiles, path: StepPath, value: Json): PackageFiles => 
 }
 const knowing = (always: Json, opened?: Json) => { const files = set(refund, ['always_read'], always); return set(files, ['skills'], opened ?? []) }
 const formOf = (files: PackageFiles, more: Partial<Editing> = {}) => {
-  const editing = { files, model: readPackage(files).package.model, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, hasAlways: true, run: () => null, ...more } as unknown as Editing
+  const editing = { files, model: readPackage(files).package.model, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, groupsOn: new Set(['lib']), run: () => null, ...more } as unknown as Editing
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={READER} path={[]} title="Letter reader" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
 }
 const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/[\s  ]+/g, ' ')
@@ -40,7 +40,7 @@ describe('the row', () => {
   })
 
   test('takes the place of the two fields, and stands above the sources of an answer', () => {
-    const html = formOf(knowing(['our-products'], ['damages']), { hasContentRules: true })
+    const html = formOf(knowing(['our-products'], ['damages']), { groupsOn: new Set(['lib', 'saf']) })
     expect(html).not.toContain('data-field="skills"')
     expect(html).not.toContain('data-field="always_read"')
     expect(html).not.toContain('data-more-field="always_read"')
@@ -49,11 +49,11 @@ describe('the row', () => {
   })
 
   test('without the switch everything is as it was, unless the package has such texts already', () => {
-    const html = formOf(set(refund, ['skills'], ['damages']), { hasAlways: false })
+    const html = formOf(set(refund, ['skills'], ['damages']), { groupsOn: new Set() })
     expect(html).not.toContain('data-texts-known')
     expect(html).toContain('data-field="skills"')
     expect(html).not.toContain('always_read')
-    expect(rowsOf(formOf(knowing(['our-products']), { hasAlways: false }))).toHaveLength(1)
+    expect(rowsOf(formOf(knowing(['our-products']), { groupsOn: new Set() }))).toHaveLength(1)
   })
 
   test('says what to do when there is nothing yet', () => {
@@ -135,4 +135,12 @@ test('a text is known by its heading, with its name where two have the same one'
   expect([...titlesOfTexts({ skills }, ['how-we-write', 'damages', 'our-products', 'gone'])]).toEqual([['how-we-write', 'How we write to customers'], ['damages', 'damages'], ['our-products', 'Our products'], ['gone', 'gone']])
   expect(titlesOfTexts({ skills }, ['how-we-write', 'write-too']).get('write-too')).toBe('How we write to customers (write-too)')
   expect(textsKnown({ always_read: ['a'] })).toEqual({ always: ['a'], opened: [] })
+})
+
+test('the signs behind a heading are no part of it, and a long line of them holds nobody up', () => {
+  const titleOf = (body: string) => titlesOfTexts({ skills: readPackage(new Map([...refund, skill('one', body)])).package.model.skills }, ['one']).get('one')
+  expect(['# Prices ##\n\nA.\n', '#  Prices of C#  \nA.\n', '## A ## B\n', '# \n\nA.\n'].map(titleOf)).toEqual(['Prices', 'Prices of C', 'A ## B', 'one'])
+  const from = performance.now()
+  titleOf(`# a${' '.repeat(8_000)}${'#'.repeat(8_000)}\u2028x`)
+  expect(performance.now() - from).toBeLessThan(1_000)
 })

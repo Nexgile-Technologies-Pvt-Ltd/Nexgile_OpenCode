@@ -7,7 +7,8 @@
  *   by `trackTransaction` before any plugin sees it, so the shared document never holds the plain edit. Changes from
  *   the shared document (other people, the person's own undo) pass unchanged.
  * - One suggestion per run of typing: the same id while the caret stays in it and less than 30 s pass since its last
- *   keystroke (`SUGGESTION_MERGE_MS`), else a new one.
+ *   keystroke (`SUGGESTION_MERGE_MS`), else a new one. What the person changes in the words of an own suggestion that
+ *   nobody decided belongs to it, however old it is.
  * - Deleting your own pending insertion removes it; deleting text already proposed for deletion leaves it as it is;
  *   deleting across paragraphs keeps the paragraphs and marks their text.
  * - Text only: a formatting change (bold, a heading level, a task's state) is refused with
@@ -21,7 +22,7 @@ import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } 
 import { ReplaceStep } from '@tiptap/pm/transform'
 import type { EditorView } from '@tiptap/pm/view'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
-import { N, SPEC_QUOTE_LIMITS, suggestionIdsAt, suggestionsIn, type SuggestionKind } from '@nexgile/spec-editor'
+import { N, ownAround, SPEC_QUOTE_LIMITS, suggestionIdsAt, suggestionsIn, type SuggestionKind } from '@nexgile/spec-editor'
 import { typeOverHint } from '../editor/hints'
 import { indentOf } from '../editor/line-breaks'
 import { beforeWord, marksOfWriting } from './beside-struck'
@@ -232,13 +233,13 @@ export interface SuggestWriterOptions {
   now?: () => number
 }
 
-/** The suggestion a change at `from..to` of `doc` goes into: the current one while the caret is in it and under 30 s. */
-export function pickSuggestionId(doc: ProseMirrorNode, from: number, to: number, current: { id: string; at: number } | null, now: number, newId: () => string): string {
+/** The suggestion a change at `from..to` of `doc` goes into: the current one while the caret is in it and under 30 s, else the one of `mine` that it is in. */
+export function pickSuggestionId(doc: ProseMirrorNode, from: number, to: number, current: { id: string; at: number } | null, now: number, newId: () => string, mine: ReadonlySet<string> = new Set()): string {
   if (current && now - current.at < SUGGESTION_MERGE_MS) {
     const near = new Set([...suggestionIdsAt(doc, from), ...suggestionIdsAt(doc, to)])
     if (near.has(current.id)) return current.id
   }
-  return newId()
+  return ownAround(doc, from, to, mine) ?? newId()
 }
 
 function changedRange(tr: Transaction): { from: number; to: number } {
@@ -288,9 +289,13 @@ export function losesForm(slice: Slice): boolean {
   return found
 }
 
-/** Line breaks go into paragraphs and into an API contract, which is text of many lines; a heading or a task title keeps one line. */
+/**
+ * Line breaks go into paragraphs, into an API contract, which is text of many lines, and into an item of a list with tasks or quality
+ * targets, where the new line is an item once it is accepted; a heading, a task title or a line without a bullet keeps one line.
+ */
 export function lineBreakIn(state: EditorState): string | null {
-  return ([N.paragraph, N.specSource] as string[]).includes(state.selection.$from.parent.type.name) ? '\n' : null
+  const { type, attrs } = state.selection.$from.parent
+  return type.name === N.paragraph || type.name === N.specSource || (type.name === N.specListLine && attrs.marker) ? '\n' : null
 }
 
 /** What Enter writes: in an API contract the next line starts where this one starts, as in Editing. `drafted` stands behind the text before the caret. */
@@ -360,7 +365,7 @@ export function installSuggestWriter(editor: Pick<Editor, 'view' | 'registerPlug
     if (!isPersonEdit(tr)) return original.call(view, tr)
     const state = view.state
     const range = changedRange(tr)
-    const id = pickSuggestionId(state.doc, range.from, range.to, current, now(), newId)
+    const id = pickSuggestionId(state.doc, range.from, range.to, current, now(), newId, options.mine)
     const result = trackTransaction(state, tr, { id, mine: options.mine })
     if ('refused' in result) {
       options.onRefused(result.refused)
@@ -372,12 +377,13 @@ export function installSuggestWriter(editor: Pick<Editor, 'view' | 'registerPlug
     original.call(view, result.tr)
     if (!result.marked) return
     current = { id, at: now() }
-    options.mine.add(id)
-    if (known.has(id)) return
+    // one of theirs from before this page was opened has its record already
+    if (known.has(id) || options.mine.has(id)) return
     // the first mark of a new suggestion: its record is registered (the document is read once per suggestion)
     const made = suggestionsIn(view.state.doc, id).get(id)
     if (!made) return
     known.add(id)
+    options.mine.add(id)
     options.onNew({ id, kind: made.kind, anchor: { quote: quoteOf(view.state.doc, made) } })
   }
 

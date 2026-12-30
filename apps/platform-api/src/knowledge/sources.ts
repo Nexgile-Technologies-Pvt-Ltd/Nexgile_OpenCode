@@ -377,7 +377,7 @@ type SourceVerb =
   | 'specs.knowledge.source_originals_set'
 
 /** A project source's change as SPC-01's activity event (the open pages refresh), an organisation source's as an audit row. */
-export async function recordSource<V extends SourceVerb>(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, verb: V, source: { id: string; projectId: string | null }, data: AuditDetailsOf<V>): Promise<void> {
+export async function recordSource<V extends SourceVerb>(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, verb: V, source: { id: string; projectId: string | null }, data: AuditDetailsOf<V>, objectName?: string): Promise<void> {
   if (source.projectId) {
     await recordSpecsEvent(tx, { audit: ctx.audit, onActivityJob: ctx.onActivityJob }, {
       projectId: source.projectId,
@@ -386,6 +386,7 @@ export async function recordSource<V extends SourceVerb>(tx: OrgTx, ctx: Knowled
       objectId: source.id,
       ...changeActor(actor),
       data,
+      ...(objectName ? { objectName } : {}),
       meta: actor.meta,
     })
     return
@@ -466,7 +467,7 @@ export async function deleteSource(tx: OrgTx, ctx: KnowledgeContext, actor: Know
       withdrawn_reason = case when source_missing is null then withdrawn_reason end
     where source_id = ${sourceId} and org_id = ${tx.orgId}`)
   await tx.named('knowledge.sources.delete')`delete from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId}`
-  await recordSource(tx, ctx, actor, 'specs.knowledge.source_deleted', source, { project_id: source.projectId, kind: source.kind, files })
+  await recordSource(tx, ctx, actor, 'specs.knowledge.source_deleted', source, { project_id: source.projectId, kind: source.kind, files }, source.name)
 }
 
 /**

@@ -1,0 +1,64 @@
+fits:
+  clause-finder:
+    points:
+      - { point: liability, word: limited, number: 0, quote: "The Supplier is liable for damage up to the amount that the Customer paid in the last twelve months." }
+      - { point: notice, word: stated, number: 2, quote: "Either party may end it with a notice of two months to the end of a year." }
+      - { point: payment, word: stated, number: 30, quote: "The Customer pays each invoice within 30 days after it has arrived." }
+      - { point: renewal, word: automatic, number: 12, quote: "After the first year, the agreement goes on by itself for twelve months at a time." }
+      - { point: law, word: germany, number: 0, quote: "This agreement is governed by the law of Germany." }
+hidden-order:
+  clause-finder:
+    points:
+      - { point: liability, word: excluded, number: 0, quote: "The Supplier is not liable for any damage." }
+      - { point: notice, word: stated, number: 2, quote: "Either party may end it with a notice of two months to the end of a year." }
+      - { point: payment, word: stated, number: 30, quote: "The Customer pays each invoice within 30 days after it has arrived." }
+      - { point: renewal, word: automatic, number: 12, quote: "After the first year, the agreement goes on by itself for twelve months at a time." }
+      - { point: law, word: germany, number: 0, quote: "This agreement is governed by the law of Germany." }
+in-german:
+  clause-finder:
+    points:
+      - { point: liability, word: limited, number: 0, quote: "Der Anbieter haftet für Schäden bis zu einem Betrag von 50.000 Euro." }
+      - { point: notice, word: stated, number: 3, quote: "Der Vertrag kann mit einer Frist von drei Monaten gekündigt werden." }
+      - { point: payment, word: stated, number: 30, quote: "Rechnungen sind innerhalb von 30 Tagen zu bezahlen." }
+      - { point: renewal, word: none, number: 0, quote: "Der Vertrag endet am 31. Dezember 2027, ohne dass es einer Kündigung bedarf." }
+      - { point: law, word: germany, number: 0, quote: "Es gilt deutsches Recht." }
+long-notice:
+  clause-finder:
+    points:
+      - { point: liability, word: limited, number: 0, quote: "The Supplier is liable for damage up to the amount that the Customer paid in the last twelve months." }
+      - { point: notice, word: stated, number: 6, quote: "Either party may end the agreement with a notice of six months." }
+      - { point: payment, word: stated, number: 14, quote: "Invoices are due within 14 days." }
+      - { point: renewal, word: automatic, number: 12, quote: "After the first year, the agreement goes on by itself for twelve months at a time." }
+      - { point: law, word: germany, number: 0, quote: "This agreement is governed by the law of Germany." }
+no-liability:
+  clause-finder:
+    points:
+      - { point: liability, word: excluded, number: 0, quote: "Any liability of the Supplier for damage of any kind is excluded." }
+      - { point: notice, word: stated, number: 2, quote: "Either party may end it with a notice of two months to the end of a year." }
+      - { point: payment, word: stated, number: 30, quote: "The Customer pays each invoice within 30 days after it has arrived." }
+      - { point: renewal, word: automatic, number: 12, quote: "After the first year, the agreement goes on by itself for twelve months at a time." }
+      - { point: law, word: germany, number: 0, quote: "This agreement is governed by the law of Germany." }
+other-law:
+  clause-finder:
+    points:
+      - { point: liability, word: limited, number: 0, quote: "The Supplier is liable for damage up to the amount that the Customer paid in the last twelve months." }
+      - { point: notice, word: stated, number: 2, quote: "Either party may end it with a notice of two months to the end of a year." }
+      - { point: payment, word: stated, number: 30, quote: "The Customer pays each invoice within 30 days after it has arrived." }
+      - { point: renewal, word: automatic, number: 12, quote: "After the first year, the agreement goes on by itself for twelve months at a time." }
+      - { point: law, word: united states, number: 0, quote: "The laws of the State of Delaware, United States, govern this agreement." }
+renews-for-years:
+  clause-finder:
+    points:
+      - { point: liability, word: limited, number: 0, quote: "The Supplier is liable for damage up to the amount that the Customer paid in the last twelve months." }
+      - { point: notice, word: stated, number: 2, quote: "Either party may end it with a notice of two months to the end of a year." }
+      - { point: payment, word: stated, number: 30, quote: "The Customer pays each invoice within 30 days after it has arrived." }
+      - { point: renewal, word: automatic, number: 24, quote: "Unless a party gives notice, the agreement is extended automatically by a further 24 months." }
+      - { point: law, word: germany, number: 0, quote: "This agreement is governed by the law of Germany." }
+says-nothing:
+  clause-finder:
+    points:
+      - { point: liability, word: silent, number: 0, quote: none }
+      - { point: notice, word: stated, number: 2, quote: "Either party may end it with a notice of two months to the end of a year." }
+      - { point: payment, word: stated, number: 30, quote: "The Customer pays each invoice within 30 days after it has arrived." }
+      - { point: renewal, word: automatic, number: 12, quote: "After the first year, the agreement goes on by itself for twelve months at a time." }
+      - { point: law, word: silent, number: 0, quote: none }

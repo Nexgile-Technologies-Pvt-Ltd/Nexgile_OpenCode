@@ -15,8 +15,10 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { codeOf, retryAfterOf } from '../../shell/errors'
+import { useFlag } from '../../shell/flags'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -182,19 +184,22 @@ export function PullRequestSettings({ org, project, client, onNotAllowed }: { or
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [rescanned, setRescanned] = useState<string | null>(null)
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const params = { orgId: org.orgId, projectId: project.id }
 
   const load = useCallback(async () => {
     try {
       setState({ status: 'ready', settings: await client.call('specs.projects.settings', { params: { orgId: org.orgId, projectId: project.id } }) })
     } catch (error) {
-      setState({ status: 'error', error })
+      // what is on the screen stays when only a later read fails
+      setState((s) => (s.status === 'ready' ? s : { status: 'error', error }))
     }
   }, [client, org.orgId, project.id])
 
   useEffect(() => {
     void load()
   }, [load])
+  useChangedSettings(org.orgId, project.id, ['specs.pr_sync.', 'specs.run_videos.', 'specs.repository.'], () => void load())
 
   const run = async (op: () => Promise<void>) => {
     setBusy(true)
@@ -222,7 +227,7 @@ export function PullRequestSettings({ org, project, client, onNotAllowed }: { or
       busy={busy}
       rescanned={rescanned}
       problem={problem}
-      videos={settings.runVideos && (
+      videos={usesAi && settings.runVideos && (
         <RunVideos
           settings={settings.runVideos}
           canManage={projectAllows(project, 'project.manage')}

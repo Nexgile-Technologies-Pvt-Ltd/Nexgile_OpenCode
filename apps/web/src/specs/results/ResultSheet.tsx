@@ -5,13 +5,14 @@
  *
  * It names no person: neither do the pages' links, which are of requirements, items, criteria and differences.
  */
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RESULT_NUMBERS, type ProjectResults, type ResultNumberName, type ResultRow, type ResultWork } from '@nexgile/platform-client'
 import { resultDays, resultMoney, resultShare, resultValue, sayResult, type ResultPeriod } from '@nexgile/shared/specs/project-results'
 import { formatDate } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
-import { usePagedList } from '../../settings/components/use-paged-list'
+import type { PageAnswer } from '../../settings/components/paged-list'
+import { usePagedList, useSaidBeside } from '../../settings/components/use-paged-list'
 import { SideSheet } from '../components/SideSheet'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK } from '../components/specs-styles'
@@ -42,25 +43,25 @@ export interface ResultSheetProps {
   results: ProjectResults | null
   points: readonly string[]
   client: SpecsClient
+  /** The numbers of the page, which the sheet goes through (`shownNumbers`). */
+  shown: readonly ResultNumberName[]
 }
 
 type About = { total: number; release: { id: string; name: string; frozenAt: string } | null; work: ReadonlyArray<{ work: ResultWork; times: number; usd: number; unknown: number }> }
 
-export function ResultSheet({ place, sheet, number, period, results, points, client }: ResultSheetProps) {
+export function ResultSheet({ place, sheet, number, period, results, points, client, shown }: ResultSheetProps) {
   const { t, i18n } = useTranslation()
   const words = { t, locale: i18n.language || 'en' }
   const n = results?.numbers[number]
   const said = n && sayResult(number, n, words)
-  const [about, setAbout] = useState<About | null>(null)
   const ask = askOf(period)
-  const [snapshot, list] = usePagedList<ResultRow>(`${place.projectId}:${number}:${ask.period}:${ask.from}`, async (cursor) => {
-    const page = await client.call('specs.results.rows', { params: { orgId: place.orgId, projectId: place.projectId, number }, query: { ...ask, limit: PAGE, ...(cursor ? { cursor } : {}) } })
-    setAbout(page)
-    return page
-  })
+  const [snapshot, list] = usePagedList<ResultRow, PageAnswer<ResultRow> & About>(`${place.projectId}:${number}:${ask.period}:${ask.from}`, async (cursor) =>
+    client.call('specs.results.rows', { params: { orgId: place.orgId, projectId: place.projectId, number }, query: { ...ask, limit: PAGE, ...(cursor ? { cursor } : {}) } }),
+  )
+  const about = useSaidBeside(snapshot)
   const problem = snapshot.error ? specsProblem(snapshot.error) : null
-  const at = RESULT_NUMBERS.indexOf(number)
-  const beside = (by: number): SheetRef | null => (RESULT_NUMBERS[at + by] ? { kind: RESULT_SHEET, id: RESULT_NUMBERS[at + by]! } : null)
+  const at = shown.indexOf(number)
+  const beside = (by: number): SheetRef | null => (shown[at + by] ? { kind: RESULT_SHEET, id: shown[at + by]! } : null)
   const day = (iso: string) => formatDate(iso, { locale: words.locale })
   return (
     <SideSheet sheet={sheet} title={said?.name ?? sayResult(number, NOTHING, words).name} before={beside(-1)} after={beside(1)} startWidth="half">

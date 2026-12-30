@@ -35,7 +35,7 @@ export interface ConnectionState {
   /** Whether the settings file names it, or somebody has saved it on a page. */
   from: 'file' | 'page'
   signIn: WayIn
-  /** The name that the cloud has for the Runtime. Null: it has none, or nobody has signed in since this program began. */
+  /** The name that the cloud has for the Runtime. Null: it has none, or nobody has tested the connection yet. */
   signsInAs: string | null
   key: KeyState
   /** What was tested as the connection is now and with the key that it has now, each model once, by its name. */
@@ -91,8 +91,9 @@ export class ModelConnections {
       const [first, one] = same[0]!
       const since = kept.get(first)?.changedAt
       const tested = testedNow(one, used.filter(({ connection }) => names.has(connection)), [...names].flatMap((name) => tests.get(name) ?? []).filter(({ at }) => since === undefined || at >= since))
-      for (const [name, one] of same) states.set(name, { from: this.isOfFile(area, name) ? 'file' : 'page', signIn: wayInto(one), signsInAs: signedInAs(azure, name, one), key: keyState(one, kept.has(name)), tested })
+      for (const [name, one] of same) states.set(name, { from: this.isOfFile(area, name) ? 'file' : 'page', signIn: wayInto(one), signsInAs: null, key: keyState(one, kept.has(name)), tested })
     }
+    await Promise.all([...states].map(async ([name, state]) => (state.signsInAs = await signedInAs(azure, name, connections[name]!, state.tested.length > 0))))
     return states
   }
 

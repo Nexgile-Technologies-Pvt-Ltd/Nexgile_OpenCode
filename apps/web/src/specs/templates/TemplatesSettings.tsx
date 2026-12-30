@@ -21,9 +21,11 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useStable } from '../../shell/use-stable'
 import { settingsNow } from '../../settings/merge-settings'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedInTab } from '../hooks/useUnsaved'
 import { pasteMarkdown } from '../markdown-paste'
@@ -120,9 +122,10 @@ export function useTemplateDrafts(place: string): [Record<string, string>, (chan
   return [drafts, setDrafts]
 }
 
-export function TemplatesSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void }) {
+export function TemplatesSettings({ org, project, client, onNotAllowed: tellNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void }) {
   const { t, i18n } = useTranslation()
   const id = useId()
+  const onNotAllowed = useStable(tellNotAllowed)
   const orgAdmin = org.role === 'owner' || org.role === 'admin'
   const [scope, setScope] = useState<TemplateScope>('project')
   const [list, setList] = useState<Loaded<TemplateSummary[]>>({ status: 'loading' })
@@ -155,29 +158,42 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
     [onNotAllowed],
   )
 
+  /** The newest reading of the list: the answer for the place that was chosen before says nothing any more. */
+  const listRound = useRef(0)
   const loadList = useCallback(async () => {
+    const mine = ++listRound.current
     try {
       const answer = scope === 'org'
         ? await client.call('specs.orgTemplates.list', { params: { orgId: org.orgId } })
         : await client.call('specs.templates.list', { params: { orgId: org.orgId, projectId: project.id } })
+      if (mine !== listRound.current) return
       setList({ status: 'ready', value: answer.items })
     } catch (error) {
-      setList({ status: 'error', problem: failed(error, null) })
+      if (mine !== listRound.current) return
+      const problem = failed(error, null)
+      // what is on the screen stays when only a later read fails
+      setList(now => (now.status === 'ready' ? now : { status: 'error', problem }))
     }
   }, [client, failed, org.orgId, project.id, scope])
 
-  const loadDetail = useCallback(async () => {
+  /** `quiet`: the editor stays on the screen meanwhile, for whoever is typing in it. */
+  const loadDetail = useCallback(async (quiet = false) => {
     const mine = ++round.current
-    setDetail({ status: 'loading' })
+    if (!quiet) setDetail({ status: 'loading' })
     try {
       const answer = scope === 'org'
         ? await client.call('specs.orgTemplates.get', { params: { orgId: org.orgId, type: selected } })
         : await client.call('specs.templates.get', { params: { orgId: org.orgId, projectId: project.id, type: selected } })
-      if (mine === round.current) setDetail({ status: 'ready', value: { ...answer, key: `${scope}:${selected}` } })
+      if (mine !== round.current) return
+      setDetail({ status: 'ready', value: { ...answer, key: `${scope}:${selected}` } })
+      // somebody else saved the very text that stands here unsaved
+      if (quiet) setDrafts(all => withoutDraft(all, `${scope}:${selected}`, answer.markdown))
     } catch (error) {
-      if (mine === round.current) setDetail({ status: 'error', problem: failed(error, null) })
+      if (mine !== round.current) return
+      const problem = failed(error, null)
+      setDetail(now => (quiet && now.status === 'ready' ? now : { status: 'error', problem }))
     }
-  }, [client, failed, org.orgId, project.id, scope, selected])
+  }, [client, failed, org.orgId, project.id, scope, selected, setDrafts])
 
   useEffect(() => {
     setList({ status: 'loading' })
@@ -190,6 +206,12 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
     setConfirmReset(false)
     void loadDetail()
   }, [loadDetail])
+
+  // somebody else saved or reset a template: a text typed here stays, and saving it says that there is another one now
+  useChangedSettings(org.orgId, project.id, ['specs.template.updated', 'specs.template.reset'], () => {
+    void loadList()
+    void loadDetail(true)
+  })
 
   // only the text read for the scope and type on screen: never, for a moment, the last type's under the new name
   const current = detail.status === 'ready' && detail.value.key === draftKey ? detail.value : null
@@ -307,7 +329,7 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
           onNotAllowed={onNotAllowed}
           // the built-in requirements template follows the standard: read it again when it is on screen
           onSaved={() => {
-            if (showing.current === 'project:spec-requirements') void loadDetail()
+            if (showing.current === 'project:spec-requirements') void loadDetail(true)
           }}
         />
       )}

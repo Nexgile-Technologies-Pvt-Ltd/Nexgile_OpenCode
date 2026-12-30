@@ -25,6 +25,7 @@ export async function listen(context: BrowserContext): Promise<void> {
     const named = (ids: string | null): string => (ids ?? '').split(' ').flatMap((id) => document.getElementById(id) ?? []).map(wordsOf).join(' ')
     const nameOf = (one: Element): string => named(one.getAttribute('aria-labelledby')) || (one.getAttribute('aria-label') ?? [...((one as HTMLInputElement).labels ?? [])].map(wordsOf).join(' '))
     const MOMENT_MS = 100
+    const SOON_MS = 30
     let last: Element | null = null
     document.addEventListener('focusin', ({ target }) => {
       const [before, now] = [last, target as Element]
@@ -49,7 +50,11 @@ export async function listen(context: BrowserContext): Promise<void> {
           for (const alert of around ? [around] : one.querySelectorAll('[role=alert]')) alerts.add(alert)
         }
       }
-      for (const alert of alerts) note('alert', wordsOf(alert))
+      for (const alert of alerts) {
+        const words = wordsOf(alert)
+        // a box that is no alert any more, because the voice says its words after a dialog (`src/ui/open-dialog.ts`), is not read out
+        setTimeout(() => (alert.matches('[role=alert]') || !alert.isConnected) && note('alert', words), SOON_MS)
+      }
     }).observe(document, { subtree: true, childList: true, characterData: true, attributeFilter: ['role'] })
   })
 }

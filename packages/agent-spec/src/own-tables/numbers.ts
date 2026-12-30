@@ -21,7 +21,7 @@ export interface WrittenNumber {
 
 const SPACES = '\u0020\u00a0\u202f\u2009'
 const SHAPE = new RegExp(
-  `^(\\()?([-+\\u2212])?[${SPACES}]*([A-Z]{3}|\\p{Sc})?[${SPACES}]*([-+\\u2212])?[${SPACES}]*(\\d[\\d.,'\\u2019${SPACES}]*[\\d.,]|\\d|[.,]\\d+)[${SPACES}]*([A-Z]{3}|\\p{Sc}|%)?[${SPACES}]*([-\\u2212])?(\\))?$`, 'u')
+  `^(\\()?([-+\\u2212])?[${SPACES}]*(?:([A-Z]{3}|\\p{Sc})[${SPACES}]*)?(?:([-+\\u2212])[${SPACES}]*)?(\\d[\\d.,'\\u2019${SPACES}]*[\\d.,]|\\d|[.,]\\d+)[${SPACES}]*(?:([A-Z]{3}|\\p{Sc}|%)[${SPACES}]*)?([-\\u2212])?(\\))?$`, 'u')
 /** A part number, a postal code: whoever leaves out its first zero has another one. */
 export const isCode = (text: string): boolean => /^[-+]?0\d/.test(text) && !/^[-+]?0\d*[.,]\d*$/.test(text)
 

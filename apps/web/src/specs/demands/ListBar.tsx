@@ -1,5 +1,5 @@
 /**
- * What the bar of one list of demands says on the new screens (SHL-6): its kind, how many demands it has, **Add a demand**, and
+ * What the bar of one list of demands says (SHL-6): its kind, how many demands it has, **Add a demand**, and
  * everything else that can be done with the list in the menu. What it was read from and whom it is for stands on one line under it.
  */
 import { useTranslation } from 'react-i18next'

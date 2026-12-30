@@ -8,7 +8,7 @@
 import { type BudgetStop as BudgetStopOfRun, toldOf as toldOfBudget } from '@nexgile/agent-runtime/budgets'
 import { personIn } from '@nexgile/agent-runtime/people'
 import { exportRecords, type IsLeftOut, verifyRecord } from '@nexgile/agent-runtime/record'
-import { budgetWaitOf, factsOfRuns, findRuns, getArea, getOthersOfRun, getRunFacts, listDoorOfRuns, listRepeatsOf, listRuns, listWaitsFor, namesOfIds, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
+import { budgetWaitOf, factsOfRuns, findRuns, getArea, getOthersOfRun, getRunFacts, listDoorOfRuns, listRepeatsOf, listRuns, listWaitsFor, namesOfIds, pageOf, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
 import { whoAskedWhom } from '@nexgile/agent-runtime/teams'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
@@ -221,11 +221,10 @@ export const runRoutes = [
       const titleOf = titlesIn(packages)
       return runtime.store.inArea(area, async (tx) => {
         const { timeZone } = (await getArea(tx))!
-        const { text, ...filter } = { ...finderOf(query, { caller, area, timeZone, now: runtime.clock.now() }), ...(own && { onlyCases: true, forPerson: caller.kind === 'person' ? caller.id : '' }), before, limit }
+        const { text, ...filter } = { ...finderOf(query, { caller, area, timeZone, now: runtime.clock.now() }), ...(own && { onlyCases: true, forPerson: caller.kind === 'person' ? caller.id : '' }), before, limit: limit + 1 }
         // what could always be asked is found in the runs themselves, also when some of them are not counted yet
         const ids = asksMore(query) ? await findRuns(tx, { ...filter, text }) : text === undefined ? null : await searchRuns(tx, { ...filter, text })
-        const runs = await listRuns(tx, ids === null ? filter : { ids, limit })
-        const last = runs.length === limit ? runs.at(-1) : undefined
+        const { page: runs, last } = pageOf(await listRuns(tx, ids === null ? filter : { ids, limit: limit + 1 }), limit)
         const shown = await described(tx, runs, maySeeValues(caller, area))
         const facts = more === undefined ? null : await factsOfRuns(tx, runs.map(({ id }) => id))
         const factsOf = (run: RunSummary) => {

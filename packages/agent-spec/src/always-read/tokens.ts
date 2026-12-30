@@ -7,7 +7,7 @@
  * characters each, the number was wrong by 1.3 % in the middle and by less than 5 % for 95 of 100. A model of another maker counts in another way:
  * German has about 15 % more tokens in an older tokenizer.
  */
-const PART = /(\p{L}[\p{L}\p{M}]*)|(\p{N}+)|([^\s\p{L}\p{N}]+)|(\s*\n\s*)|([ \t]{2,})/gu
+const PART = /(\p{L}[\p{L}\p{M}]*)|(\p{N}+)|([^\s\p{L}\p{N}]+)|((?<!\s)\s*\n\s*)|([ \t]{2,})/gu
 /** Words that nearly every English text has. */
 const ENGLISH = /^(?:the|and|of|to|is|a|in|that|it|for|not|has|what)$/
 

@@ -124,9 +124,9 @@ function inputOfData(shape: DataSchema): Input {
     default: return { kind: 'any' }
   }
 }
-/** In a test stands the file itself where a workflow has its number: in the input, and in an answer. Null: this place has none. */
+/** In a test stands the file itself where a workflow has its number: in the input, in an answer, and in what an event brings. Null: this place has none. */
 function filesOfTestAt(part: PartName, path: StepPath, shape: DataSchema): Input | null {
-  if (part !== 'tests' || (path[0] !== 'input' && path[0] !== 'answers')) return null
+  if (part !== 'tests' || !['input', 'answers', 'events'].includes(String(path[0]))) return null
   const one = shape.type === 'array' ? shape.items : shape
   if (one.type !== 'string' || one.format !== 'file') return null
   return { kind: 'file', isMany: shape.type === 'array', ...(shape.type === 'array' && shape.maxItems !== undefined && { most: shape.maxItems }), ...(one.types && { types: one.types }) }

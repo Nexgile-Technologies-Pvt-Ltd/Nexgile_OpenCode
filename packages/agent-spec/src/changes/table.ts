@@ -23,6 +23,8 @@ interface Optional {
   absent?: (parent: JsonObject) => Json
   /** Only a field of these types has it. */
   types?: readonly string[]
+  /** Only a field right in the input of an action has it. */
+  inAction?: true
 }
 
 export type Field =
@@ -107,6 +109,8 @@ const dataTypes: Record<string, Shape> = {
       types: choices,
       max_bytes: value(onTheWay(more(count)), optional),
       database: value(onTheWay(unclear), optional),
+      // without it, whoever fills in the field says who the person is: a model, or a step
+      from_person: value(guards(), { ...optional, inAction: true }),
     },
   },
   integer: { name: 'data', fields: { type: id, enum: choices, minimum: value(range.min, optional), maximum: value(range.max, optional) } },
@@ -295,6 +299,9 @@ const outside: Field = {
 const twice = (length: Json): string => `${Number((length as string).slice(0, -1)) * 2}${(length as string).slice(-1)}`
 const giveUp = time(more(duration), { absent: (parent) => twice(parent.deadline!) })
 
+/** Alone, nobody else looks at the request, and nobody else reads it. So nobody can say which of the two guards more. */
+const ownRequests: RiskRule = (before, after, around) => (before && after && own(before, 'only') !== own(after, 'only') ? 'unclear' : gives('neutral')(before, after, around))
+
 const APPROVAL: Shape = {
   name: 'approval',
   fields: {},
@@ -312,7 +319,7 @@ const APPROVAL: Shape = {
           deadline: time(more(duration)),
           stand_in: value(unclear),
           give_up: giveUp,
-          own: value(gives('neutral'), { ...optional, covers: ['reason'] }),
+          own: value(ownRequests, { ...optional, covers: ['reason', 'only'] }),
           together: value(
             more((a, b) => {
               if (a === undefined || b === undefined) return a === b ? 0 : a === undefined ? 1 : -1
@@ -551,6 +558,8 @@ const AGENT: Shape = {
           budget: { as: 'group', shape: budget('agent.chat.budget') },
           // what the agent may do stays the same, whatever it remembers
           history: { as: 'group', optional: true, shape: { name: 'agent.chat.history', fields: { last: value(neutral, absent(8)), older: value(neutral, absent('summary')), model: value(neutral, optional) } } },
+          // more of the person goes to the model
+          knows: { as: 'set', one: gives(), optional: true },
           examples: { as: 'set', one: neutral, optional: true },
         },
       },
@@ -983,7 +992,7 @@ const WISH: Shape = {
     must_not: { as: 'group', shape: { name: 'wish.must_not', fields: { say: { as: 'set', one: guards(), optional: true }, do: { as: 'set', one: guards(), optional: true } } }, risk: guards(), optional: true },
     approvals: value(neutral, absent('yes')),
     at: value(neutral, optional),
-    person: value(neutral, { ...optional, covers: ['account', 'roles'] }),
+    person: value(neutral, { ...optional, covers: ['account', 'roles', 'name', 'email'] }),
     start: { as: 'values', one: neutral, optional: true },
     input: { as: 'values', one: neutral, optional: true },
   },
@@ -1026,7 +1035,7 @@ const TEST: Shape = {
     made_from: value(neutral, { ...optional, covers: ['entry', 'digest', 'test'] }),
     must: value(less(yes), absent(true)),
     at: value(neutral, optional),
-    person: value(neutral, { ...optional, covers: ['account', 'roles'] }),
+    person: value(neutral, { ...optional, covers: ['account', 'roles', 'name', 'email'] }),
     start: { as: 'values', one: neutral, optional: true },
     memory: value(neutral, { ...optional, covers: ['agent', 'about', 'text'] }),
     kept: { as: 'items', covers: ['name', 'workflow', 'key', 'is', 'has'], like: likeKept, one: neutral, optional: true },
@@ -1034,6 +1043,7 @@ const TEST: Shape = {
     // the messages stand in their order, so another order is another conversation
     talk: value(guards(), { ...optional, covers: ['says', 'files', 'files.name', 'files.text', 'answer', 'answer.has', 'answer.has_not', 'answer.sources', 'answer.rows', 'answer.in_order', 'answer.judge'] }),
     answers: value(neutral, { ...optional, covers: ['step', 'by', 'answer', 'value', 'reason', 'after'] }),
+    events: value(neutral, { ...optional, covers: ['step', 'brings', 'after'] }),
     faults: { as: 'items', covers: ['connection', 'fault', 'tool', 'times', 'delay'], like: (item) => `${item.connection} ${item.fault} ${item.tool ?? ''}`, one: guards('neutral'), optional: true },
     recorded: value(neutral, { ...optional, covers: ['read', 'action', 'function', 'with', 'gave', 'refused', 'refused.code', 'refused.message', 'after'] }),
     others: value(neutral, { ...optional, covers: ['package', 'workflow', 'agent', 'with', 'gave', 'refused', 'refused.code', 'refused.message', 'takes'] }),

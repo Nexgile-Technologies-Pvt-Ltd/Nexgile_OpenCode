@@ -21,6 +21,7 @@ import { ApiError } from '../../http/errors.ts'
 import { routeGates } from '../../flags/registry.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { traceProject } from '../http.ts'
+import { sayTodayOfHits } from '../code-today/search.ts'
 import { thingsOff } from './named.ts'
 import { hiddenSearchTypes, searchSpecs, SpecsSearchNotFound, type SpecsSearchViewer } from './query.ts'
 
@@ -103,6 +104,7 @@ export function searchHandlers(deps: AppDeps): Handlers<R> {
             },
             { sleepSeconds, languages: deps.flags.isEnabled('specs.search_languages', { orgId: params.orgId }), ...named },
           )
+          if (caller.userId) await sayTodayOfHits(orgScope(ctx).tx, caller.userId, answer.items)
           if (answer.items.length === 0 && !answer.named?.length && cursor === null) deps.metrics.specsSearchResultsEmpty.inc({ route: 'rest' })
           return { items: answer.items, nextCursor: answer.nextCursor, ...(answer.named ? { named: answer.named } : {}), ...(answer.instead ? { instead: answer.instead } : {}), ...(answer.partly ? { partly: true } : {}) }
         } catch (err) {

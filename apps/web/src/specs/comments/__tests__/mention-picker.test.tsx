@@ -6,12 +6,15 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { COMMENT_LIMITS, commentMentions } from '@nexgile/platform-client'
+import { setupI18n } from '@nexgile/shared/i18n'
 import { render, textOf } from '../../__tests__/fixtures'
 import { CommentComposer, MentionPicker } from '../MentionPicker'
 import { membersOf } from '../model'
 import { projectCommentPeople } from '../people'
 import { appendMention, charactersLeft, commentSince, insertMention, mentionCandidates, mentionQuery, mentionTyped, NO_COMMENT, shownComment, withAuthors, writtenComment } from '../model'
 import { ANA, BEN, CHEN, comment, memoryDrafts, thread } from './fixtures'
+
+setupI18n()
 
 const PEOPLE = [
   { userId: CHEN, name: 'Chen Wei' },
@@ -42,6 +45,9 @@ describe('typing a mention', () => {
     expect(mentionCandidates(PEOPLE, 'x')).toEqual([])
     const many = Array.from({ length: 20 }, (_, i) => ({ userId: `${i}`, name: `Person ${String(i).padStart(2, '0')}` }))
     expect(mentionCandidates(many, 'p')).toHaveLength(8)
+    // as people type a name whose accent or apostrophe is not on their keys
+    const written = [{ userId: 'z', name: 'Zoë Zimmer' }, { userId: 'o', name: 'Pat O’Connor' }, { userId: 'b', name: 'Branch 10' }, { userId: 'c', name: 'Branch 9' }]
+    expect(['zoe', 'oconn', "o'c", 'branch'].map((q) => mentionCandidates(written, q).map((p) => p.name))).toEqual([['Zoë Zimmer'], ['Pat O’Connor'], ['Pat O’Connor'], ['Branch 9', 'Branch 10']])
     // somebody whose account is deleted is named in the comments there are, and in no new one
     expect(mentionCandidates([...PEOPLE, { userId: 'x', name: 'Ann Gone', gone: true }], 'an').map((p) => p.name)).toEqual(['Ana Silva'])
   })
@@ -93,6 +99,16 @@ describe('typing a mention', () => {
     const same = appendMention(appendMention(NO_COMMENT, { userId: ANA, name: 'Ana' }), { userId: BEN, name: 'Ana' })
     expect(same.text).toBe(`@Ana @[Ana](user:${BEN}) `)
     expect(commentMentions(writtenComment(same))).toEqual([ANA, BEN])
+    // as `projectCommentPeople` tells the two apart: no id stands in the box, and both ways back name the same two
+    const [editor, viewer] = ['Anna Berg (Editor, since 3 Mar 2026)', 'Anna Berg (Viewer, since 3 Mar 2026)']
+    const told = appendMention(appendMention(NO_COMMENT, { userId: ANA, name: editor }), { userId: BEN, name: viewer })
+    expect(told.text).toBe(`@${editor} @${viewer} `)
+    expect(commentMentions(writtenComment(told))).toEqual([ANA, BEN])
+    expect(shownComment(writtenComment(told)).text).toBe(told.text)
+    expect(mentionTyped({ ...told, text: `@${editor} please` }, `@${editor} please`.length)).toBeNull()
+    expect(mentionCandidates([{ userId: ANA, name: editor }, { userId: BEN, name: viewer }], 'berg').map((p) => p.userId)).toEqual([ANA, BEN])
+    // whoever types the bare name of two has mentioned nobody: the list was open, and none was picked
+    expect(commentMentions(writtenComment({ ...told, text: 'Hello @Anna Berg' }))).toEqual([])
     const against = `@[Ana](user:${ANA})s and x@[Ben](user:${BEN})`
     expect(writtenComment(shownComment(against))).toBe(against)
   })
@@ -148,6 +164,26 @@ describe('who can be mentioned', () => {
   })
 })
 
+test('of two members of one name each is told by their role and the day, never by an address; a page of the list may lie between them', async () => {
+  const [marta, martaToo] = [CHEN.replace(/.$/, '7'), CHEN.replace(/.$/, '8')]
+  const since = { addedAt: '2026-03-03T10:00:00.000Z' }
+  const client = {
+    call: async (_route: string, input: { query: { cursor?: string } }) =>
+      input.query.cursor
+        ? { items: [{ userId: BEN, displayName: 'anna berg', role: 'viewer', addedAt: '2026-11-09T10:00:00.000Z', email: 'two@acme.test' }, { userId: martaToo, displayName: 'مرتا', role: 'viewer', ...since }], nextCursor: null }
+        : { items: [{ userId: ANA, displayName: 'Anna Berg', role: 'editor', ...since, email: 'one@acme.test' }, { userId: CHEN, displayName: 'Chen Wei', role: 'viewer', ...since }, { userId: marta, displayName: 'مرتا', role: 'editor', ...since }], nextCursor: 'more' },
+  } as unknown as Parameters<typeof projectCommentPeople>[0]
+  const { mention } = await projectCommentPeople(client, 'org', 'project', null)
+  const names = Object.fromEntries(mention.map((p) => [p.userId, p.name]))
+  expect(names[CHEN]).toBe('Chen Wei')
+  expect(names[ANA]).toMatch(/^Anna Berg \(Editor, since .*2026\)$/)
+  expect(names[BEN]).toMatch(/^anna berg \(Viewer, since .*2026\)$/)
+  // what is saved in a comment has no invisible marks
+  expect(names[marta]).toMatch(/^مرتا \(Editor, since .*2026\)$/)
+  expect(names[martaToo]).toMatch(/^مرتا \(Viewer, since .*2026\)$/)
+  expect(JSON.stringify(mention)).not.toContain('acme.test')
+})
+
 describe('the list and the text box', () => {
   test('a listbox of options, the active one selected; none says so', () => {
     const markup = render(createElement(MentionPicker, { id: 'm', candidates: PEOPLE, active: 1, onPick: () => undefined }))
@@ -158,6 +194,9 @@ describe('the list and the text box', () => {
     expect(markup).toContain(`data-mention-option="${BEN}"`)
     const none = render(createElement(MentionPicker, { id: 'm', candidates: [], active: 0, onPick: () => undefined }))
     expect(textOf(none)).toBe('No member has that name.')
+    // more match than are listed: it says so, below the list
+    expect(markup).not.toContain('data-mention-more')
+    expect(textOf(render(createElement(MentionPicker, { id: 'm', candidates: PEOPLE, active: 1, hasMore: true, onPick: () => undefined })))).toEndWith('More people match. Type more of the name.')
   })
 
   test('the composer starts from the kept draft, or an edit from its body; send is off while empty or too long', () => {

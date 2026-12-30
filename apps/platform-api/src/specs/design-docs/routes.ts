@@ -320,7 +320,7 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, query }) {
         // `@` offers documents and items; `#` asks for components (DOC-3)
         const kinds = query.kind ? [query.kind] : AT_KINDS
-        return { items: await mentionTargets(orgScope(ctx).tx, params.projectId, query.q, kinds) }
+        return await mentionTargets(orgScope(ctx).tx, params.projectId, query.q, kinds)
       },
     },
 

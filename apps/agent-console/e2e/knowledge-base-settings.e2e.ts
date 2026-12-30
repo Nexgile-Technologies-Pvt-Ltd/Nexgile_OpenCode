@@ -152,6 +152,87 @@ test('a new length reads all documents again: everybody finds what they found un
   expect(await search('late refunded')).toContain('late')
 })
 
+/** Its title stands nowhere else, so the model has to work out its meaning: that of a document which is somewhere in the area already is copied. */
+const late = () => ({ ...rule('late'), title: `Rule for late ${crypto.randomUUID()}` })
+
+test('documents that an older version has read are counted, and one press has them read again beside the ones that answer', async ({ page, context, bench }) => {
+  const { id, settings, search, api } = await settingsOf(bench, context, page, { area: MEANING_AREA, changes: [[late(), rule('lost')]] })
+  await expect(main(page)).not.toContainText('read by an older version')
+  await bench.tell('readBefore', { area: MEANING_AREA, base: id, others: ['late'] })
+  // the first page of the base says it, and leads there
+  await page.goto(`${bench.address}/areas/${MEANING_AREA}/knowledge-bases/${id}`)
+  await expect(main(page)).toContainText('2 documents were read by an older version')
+  await main(page).getByRole('link', { name: 'Have them read again' }).click()
+  await expect(main(page)).toContainText('each part of a long table names its columns now')
+  // looking at it and going back changes nothing
+  const press = main(page).getByRole('button', { name: 'Read them again' })
+  await press.click()
+  await expect(dialog(page)).toContainText('this costs money')
+  await expect(dialog(page)).toContainText('a new version of the knowledge base')
+  await dialog(page).getByRole('button', { name: 'Go back' }).click()
+  expect(await settings()).toMatchObject({ rebuild: null, readBefore: 2 })
+
+  await bench.tell('holdMeaning', { isHeld: true })
+  try {
+    await press.click()
+    await dialog(page).getByRole('button', { name: 'Read them again' }).click()
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(main(page).getByRole('progressbar', { name: 'Older documents are being read again' })).toBeVisible()
+    await expect(main(page)).toContainText('Until it is done, everybody finds what they found before.')
+    // a colleague who opens the page now sees it too, and nobody can press a second time
+    await page.reload()
+    await expect(main(page).getByRole('progressbar', { name: 'Older documents are being read again' })).toBeVisible()
+    await expect(press).toHaveCount(0)
+    expect(await (await page.request.get(api)).json()).toMatchObject({ latest: 1, inUse: 1 })
+  } finally {
+    await bench.tell('holdMeaning', { isHeld: false })
+  }
+  await expect(main(page)).toContainText('The older documents are read again. Those with other parts are a new version now.', { timeout: 60_000 })
+  await expect(main(page)).not.toContainText('were read by an older version')
+  expect(await (await page.request.get(api)).json()).toMatchObject({ latest: 2, inUse: 2, readBefore: 0 })
+  expect(await search('late')).toContain('late')
+  await main(page).getByRole('link', { name: 'Versions' }).click()
+  await expect(main(page)).toContainText('Older documents read again, 1 with other parts')
+})
+
+test('when every file gives what it gave before, the page says so and there is no new version', async ({ page, context, bench }) => {
+  const { id, api } = await settingsOf(bench, context, page)
+  await bench.tell('readBefore', { area: BASE_AREA, base: id })
+  await page.reload()
+  await expect(main(page)).toContainText('1 document was read by an older version')
+  await main(page).getByRole('button', { name: 'Read them again' }).click()
+  // this area has no model for the meaning, so there is nothing to pay
+  await expect(dialog(page)).toContainText('Each file is read once more in the background.')
+  await expect(dialog(page)).not.toContainText('costs money')
+  await dialog(page).getByRole('button', { name: 'Read them again' }).click()
+  await expect(main(page)).toContainText('all of them have the same parts as before')
+  expect(await (await page.request.get(api)).json()).toMatchObject({ latest: 1, readBefore: 0 })
+})
+
+test('reading older documents again can be given up, and whoever only searches does not hear of them', async ({ page, context, bench }) => {
+  const { id, settings } = await settingsOf(bench, context, page, { area: MEANING_AREA, searchers: ['support'], changes: [[late()]] })
+  await bench.tell('holdMeaning', { isHeld: true })
+  try {
+    await bench.tell('readBefore', { area: MEANING_AREA, base: id, others: ['late'] })
+    await page.reload()
+    await main(page).getByRole('button', { name: 'Read them again' }).click()
+    await dialog(page).getByRole('button', { name: 'Read them again' }).click()
+    await expect(main(page).getByRole('progressbar', { name: 'Older documents are being read again' })).toBeVisible()
+    await main(page).getByRole('button', { name: 'Give it up' }).click()
+    await expect(dialog(page)).toContainText('Stop reading them again')
+    await dialog(page).getByRole('button', { name: 'Give it up' }).click()
+    await expect(main(page).getByRole('progressbar')).toHaveCount(0)
+    await expect(main(page)).toContainText('1 document was read by an older version')
+    expect(await settings()).toMatchObject({ rebuild: null, readBefore: 1 })
+  } finally {
+    await bench.tell('holdMeaning', { isHeld: false })
+  }
+  await bench.signInAs(context, 'Sven Searcher', { [MEANING_AREA]: ['support'] })
+  await page.goto(`${bench.address}/areas/${MEANING_AREA}/knowledge-bases/${id}/how`)
+  await expect(main(page)).toContainText('Way')
+  await expect(main(page)).not.toContainText('older version')
+})
+
 test('where the owner approves, new settings wait, and the old ones answer until then', async ({ page, context, bench }) => {
   const { settings, api } = await settingsOf(bench, context, page, { owner: 'librarian', needsApproval: true })
   await main(page).getByLabel('Parts for the agent').fill('3')

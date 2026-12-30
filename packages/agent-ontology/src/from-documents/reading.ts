@@ -93,7 +93,7 @@ export const roleName = (words: string): string => words.replace(/^(?:the|an?|de
 export function namesRole(documentSigns: string, words: string): boolean {
   const isNamed = (one: string): boolean => { const signs = signsOf(roleName(one)); return signs.length > 2 && documentSigns.includes(signs) }
   if (isNamed(words)) return true
-  const each = words.split(/\s*[,;&/+]\s*(?:and|und)?\s*|\s+(?:and|und|sowie)\s+/iu).filter((one) => one.trim() !== '')
+  const each = words.split(/(?:(?<!\s)\s+)?[,;&/+]\s*(?:and|und)?\s*|(?<!\s)\s+(?:and|und|sowie)\s+/iu).filter((one) => one.trim() !== '')
   return each.length > 1 && each.every(isNamed)
 }
 

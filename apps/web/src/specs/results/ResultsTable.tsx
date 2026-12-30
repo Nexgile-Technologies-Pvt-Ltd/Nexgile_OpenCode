@@ -15,7 +15,11 @@ import type { SpecsProblem } from '../specs-errors'
 import { COLUMN_WORDS, hasNumbers, nextSort, sortProjects, type ResultSort } from './model'
 
 /** From this width of the panel on it is a table; below it a list of its projects. */
-const COLUMNS = '@3xl:grid @3xl:grid-cols-[minmax(9rem,1.8fr)_repeat(4,minmax(4.5rem,1fr))_minmax(5.5rem,1.1fr)_minmax(5.5rem,1fr)] @3xl:gap-x-3 @3xl:px-2.5'
+const GRID = '@3xl:grid @3xl:gap-x-3 @3xl:px-2.5'
+const COLUMNS = `${GRID} @3xl:grid-cols-[minmax(9rem,1.8fr)_repeat(4,minmax(4.5rem,1fr))_minmax(5.5rem,1.1fr)_minmax(5.5rem,1fr)]`
+/** Without what agents cost (`shownNumbers`). */
+const COLUMNS_WITHOUT_COST = `${GRID} @3xl:grid-cols-[minmax(9rem,1.8fr)_repeat(4,minmax(4.5rem,1fr))_minmax(5.5rem,1.1fr)]`
+const columnsOf = (shown: readonly ResultNumberName[]) => (shown.includes('cost') ? COLUMNS : COLUMNS_WITHOUT_COST)
 
 const isFailed = (p: OrgResultsProject) => RESULT_NUMBERS.some((name) => p.numbers[name].state === 'failed')
 /** A project that has nothing to count yet says so once, across its line. */
@@ -35,14 +39,16 @@ export interface ResultsTableProps {
   onSort(sort: ResultSort): void
   hrefOf(project: OrgResultsProject): string
   headingRef?: Ref<HTMLHeadingElement>
+  /** Which of the numbers (`shownNumbers`). */
+  shown?: readonly ResultNumberName[]
 }
 
-export function ResultsTable({ results, problem, isRetrying, onRetry, current, sort, onSort, hrefOf, headingRef }: ResultsTableProps) {
+export function ResultsTable({ results, problem, isRetrying, onRetry, current, sort, onSort, hrefOf, headingRef, shown = RESULT_NUMBERS }: ResultsTableProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const locale = i18n.language || 'en'
   const projects = results ? sortProjects(results.projects, sort, locale) : []
-  const columns: ReadonlyArray<ResultSort['by']> = ['name', ...RESULT_NUMBERS]
+  const columns: ReadonlyArray<ResultSort['by']> = ['name', ...shown]
   const wordsOf = (by: ResultSort['by']) => t(by === 'name' ? 'specs.results.table.project' : COLUMN_WORDS[by])
   return (
     <section aria-labelledby={id} className={`${SPECS_PANEL} @container min-w-0 px-4 pt-3.5 pb-3`} data-results-table={results ? projects.length : 'loading'}>
@@ -64,7 +70,7 @@ export function ResultsTable({ results, problem, isRetrying, onRetry, current, s
       {results && (
         <div role="table" aria-labelledby={id} className="min-w-0 text-label-sm">
           <div role="rowgroup" className="hidden @3xl:block">
-            <div role="row" className={`${COLUMNS} items-end border-b border-border py-1.5`}>
+            <div role="row" className={`${columnsOf(shown)} items-end border-b border-border py-1.5`}>
               {columns.map((by) => {
                 const isBy = sort.by === by
                 const Arrow = sort.isDown ? ArrowDown : ArrowUp
@@ -80,28 +86,28 @@ export function ResultsTable({ results, problem, isRetrying, onRetry, current, s
             </div>
           </div>
           <div role="rowgroup">
-            {projects.map((p) => <Line key={p.id} project={p} isCurrent={p.id === current} href={hrefOf(p)} wordsOf={wordsOf} />)}
+            {projects.map((p) => <Line key={p.id} project={p} isCurrent={p.id === current} href={hrefOf(p)} wordsOf={wordsOf} shown={shown} />)}
           </div>
         </div>
       )}
-      {projects.some((p) => !isBare(p) && RESULT_NUMBERS.some((name) => hasNothing(p.numbers[name]))) && <p className="pt-3 text-label-sm text-muted-foreground" data-results-dash="">{t('specs.results.table.dash')}</p>}
+      {projects.some((p) => !isBare(p) && shown.some((name) => hasNothing(p.numbers[name]))) && <p className="pt-3 text-label-sm text-muted-foreground" data-results-dash="">{t('specs.results.table.dash')}</p>}
       {results && results.moreProjects > 0 && <p className="pt-3 text-label-sm text-muted-foreground" data-results-more={results.moreProjects}>{t('specs.results.table.more', { count: results.moreProjects })}</p>}
     </section>
   )
 }
 
-function Line({ project, isCurrent, href, wordsOf }: { project: OrgResultsProject; isCurrent: boolean; href: string; wordsOf(by: ResultNumberName): string }) {
+function Line({ project, isCurrent, href, wordsOf, shown }: { shown: readonly ResultNumberName[]; project: OrgResultsProject; isCurrent: boolean; href: string; wordsOf(by: ResultNumberName): string }) {
   const { t, i18n } = useTranslation()
   const words = { t, locale: i18n.language || 'en' }
   return (
-    <div role="row" className={`${COLUMNS} min-w-0 items-baseline rounded-sm border-b border-border/70 py-2.5 last:border-b-0 ${isCurrent ? 'bg-accent-tint/60 px-2' : ''}`} data-results-project={project.key}>
+    <div role="row" className={`${columnsOf(shown)} min-w-0 items-baseline rounded-sm border-b border-border/70 py-2.5 last:border-b-0 ${isCurrent ? 'bg-accent-tint/60 px-2' : ''}`} data-results-project={project.key}>
       <div role="rowheader" className="min-w-0 font-semibold">
         <ShellLink href={href} aria-current={isCurrent ? 'page' : undefined} className="inline-flex max-w-full items-center rounded-sm wrap-anywhere no-underline hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11"><span {...nameProps(project.name)} /></ShellLink>
       </div>
       {isBare(project) ? (
-        <div role="cell" aria-colspan={RESULT_NUMBERS.length} className="col-span-6 min-w-0 pt-0.5 wrap-anywhere text-muted-foreground @3xl:pt-0" data-results-none="">{t('specs.results.few', { count: 5 })}</div>
+        <div role="cell" aria-colspan={shown.length} className="col-start-2 -col-end-1 min-w-0 pt-0.5 wrap-anywhere text-muted-foreground @3xl:pt-0" data-results-none="">{t('specs.results.few', { count: 5 })}</div>
       ) : (
-        RESULT_NUMBERS.map((name) => {
+        shown.map((name) => {
           const n = project.numbers[name]
           const said = resultValue(name, n, words)
           return (

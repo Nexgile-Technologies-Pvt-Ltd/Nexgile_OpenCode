@@ -284,7 +284,7 @@ describe('what does not go', () => {
 
   test('a text with a password stops it, and says where', async () => {
     const r = await research()
-    await sql`update spec_documents set markdown = ${'First line\n\napi_key = "sk-live-9f8e7d6c5b4a39281706f5e4d3c2b1a0"\n'} where id = ${r.answers.documentId}`
+    await sql`update spec_documents set markdown = ${'First line\n\napi_key = "sk-live-9f8e7d6c5b4a39281706f5e4d3c2b1a0"\n'} where id = ${r.answers.documentId}` // gitleaks:allow: a test value, not a secret (OPS-05)
     const res = await t.call('pia', 'GET', t.of(shop, '/archive.zip?knowledge=true'))
     expect([res.status, res.body]).toMatchObject([422, { error: { code: 'secret_in_export', details: { path: `${ROOT}${r.name}/Interviews/${r.name} Ann/${r.name} Answers.md`, line: 3 } } }])
     expect(res.text).not.toContain('9f8e7d6c')
@@ -386,7 +386,7 @@ describe('the archives of an organisation and of a person', () => {
     const r = await research()
     const rules = await t.page(`${r.name} Rules`, null, { who: 'admin', placeId: 'org' })
     const returns = await t.page(`${r.name} Returns`, at(rules), { who: 'admin', placeId: 'org', markdown: `[Rules](/o/acme/specs/knowledge/file/${rules.file.id}) and [Ann](${address(r.ann.file.id)})` })
-    await sql`update spec_documents set markdown = ${`${await textOf(r.answers.documentId)}\n\napi_key = "sk-live-9f8e7d6c5b4a39281706f5e4d3c2b1a0"\n`} where id = ${r.answers.documentId}`
+    await sql`update spec_documents set markdown = ${`${await textOf(r.answers.documentId)}\n\napi_key = "sk-live-9f8e7d6c5b4a39281706f5e4d3c2b1a0"\n`} where id = ${r.answers.documentId}` // gitleaks:allow: a test value, not a secret (OPS-05)
     const files = await ofOrg('owner')
     const own = below(files, safe(`${IN_PROJECT}${r.name}/`))
     expect(Object.keys(own).toSorted()).toEqual([`Interviews/${r.name} Ann/${r.name} Answers.md`, `Interviews/${r.name} Ann/index.md`, `${r.name} Index.md`, 'index.md'].map(safe).toSorted())

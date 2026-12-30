@@ -109,6 +109,64 @@ describe('taking one', () => {
   })
 })
 
+describe('what a project decides about its copy in the map', () => {
+  const KEY = `rule/${POINTS}`
+
+  test('a project that had the same table itself keeps the number when somebody approves it afterwards, and hears of the next version', async () => {
+    await empty()
+    const at = await t.open()
+    const id = await t.project()
+    // somebody has looked at the map before, so it has the entry without a number
+    expect((await t.m.entry(id, KEY)).state).toBe('draft')
+    await t.take(id, at.id)
+    await t.m.approve(id, KEY)
+    expect(await t.file(id)).toContain('version: 1\n')
+    expect(await t.has(id)).toBe('copy 1')
+    expect(await t.next(at, LATE_IS_15)).toBe(2)
+    expect((await t.effect(id, at.id))).toMatchObject({ version: 2, own: 'no', tests: { failed: 1 } })
+    await t.take(id, at.id)
+    await t.m.approve(id, KEY)
+    expect(await t.has(id)).toBe('copy 2')
+    expect(await t.file(id)).toMatch(/^state: approved$/m)
+  })
+
+  test('the project that a table comes from keeps its number too: approved before or afterwards, changed on the page of the map, given to somebody, and rejected again', async () => {
+    await empty()
+    const from = await t.project()
+    await t.m.entry(from, KEY)
+    const { table } = await t.create(from)
+    await t.m.approve(from, KEY)
+    expect(await t.has(from)).toBe('copy 1')
+    await t.decide(table.id, 1)
+
+    const other = await t.project()
+    await t.m.approve(other, KEY)
+    await t.take(other, table.id)
+    // it is approved as before: the number is no part of what somebody approves
+    expect(await t.m.entry(other, KEY)).toMatchObject({ state: 'approved' })
+    const { content, revision } = await t.m.entry(other, KEY)
+    await t.m.decide(other, KEY, { decision: 'give', revision, owner: 'role:head-of-dispatch' })
+    expect(await t.has(other)).toBe('copy 1')
+    const { version: _number, ...typed } = content as Record<string, unknown>
+    await t.m.decide(other, KEY, { decision: 'change', revision: (await t.m.entry(other, KEY)).revision, content: { ...typed, description: 'Said in our own words.', owner: 'role:head-of-dispatch' } })
+    expect(await t.has(other)).toBe('copy 1 changed')
+    await t.m.decide(other, KEY, { decision: 'reject', revision: (await t.m.entry(other, KEY)).revision, note: 'The words of all are better.', means: 'back' })
+    expect(await t.has(other)).toBe('copy 1')
+  })
+
+  test('words that go into the library as its next version have that number when they are approved, and no older one', async () => {
+    await empty()
+    const at = await t.open()
+    await t.m.approve(at.from, KEY)
+    await edit(at.from, LATE_IS_15)
+    expect(await t.m.entry(at.from, KEY)).toMatchObject({ state: 'draft' })
+    await t.write(at.id, at.from)
+    expect(await t.has(at.from)).toBe('copy 2')
+    await t.m.approve(at.from, KEY)
+    expect([await t.has(at.from), (await t.file(at.from)).match(/^version: \d+$/gm)]).toEqual(['copy 2', ['version: 2']])
+  })
+})
+
 describe('the newer version', () => {
   test('nothing changes before a person takes it, and before that they see what it changes', async () => {
     await empty()

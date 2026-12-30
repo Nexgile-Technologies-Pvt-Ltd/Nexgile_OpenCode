@@ -4,7 +4,7 @@ import { choicesOf, waysOf } from '../../../../../../packages/agent-spec/src/for
 import { jsonSchemaOf, type JsonSchema } from '../../../../../../packages/agent-spec/src/hints/json-schema'
 import { PACKAGE_PARTS, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { choiceWord, fieldWord, isOfBases, wayWord } from '../labels'
+import { choiceWord, fieldWord, wayWord } from '../labels'
 
 setupI18n()
 const { t } = i18n
@@ -85,12 +85,4 @@ describe('words for people', () => {
     }
     expect([...missing]).toEqual([])
   })
-})
-
-test('what came with the knowledge bases is offered only where they are switched on: `where` of a search, and not that of a table', () => {
-  expect(isOfBases('reads', ['call', 'where'], { search: '${input.question}' })).toBe(true)
-  expect(isOfBases('reads', ['call', 'where'], { table: 'shop.orders', columns: {} })).toBe(false)
-  expect(isOfBases('reads', ['call', 'by'], { search: '${input.question}' })).toBe(false)
-  expect(isOfBases('documents', ['fields'], undefined)).toBe(true)
-  expect(isOfBases('objects', ['fields'], undefined)).toBe(false)
 })

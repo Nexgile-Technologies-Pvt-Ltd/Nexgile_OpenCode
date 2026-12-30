@@ -16,7 +16,7 @@
  */
 import type { CollabTicket } from '@nexgile/spec-editor'
 import type { PlatformClient } from '@nexgile/platform-client'
-import { createWebPlatformClient, tabCsrfToken } from './platform'
+import { createWebPlatformClient, isSamePerson, tabCsrfToken } from './platform'
 
 /** How long a ticket that came early may wait for each of its two takers (tickets last 60 s; SPC-02's `ticketTtlSeconds`). */
 export const EARLY_TICKET_MS = 10_000
@@ -90,7 +90,7 @@ export class CollabTickets {
   }
 }
 
-const tickets = new CollabTickets({ client: () => createWebPlatformClient({ onUnauthorized: () => undefined }), tabToken: () => tabCsrfToken() })
+const tickets = new CollabTickets({ client: () => createWebPlatformClient({ onUnauthorized: () => undefined, isSamePerson }), tabToken: () => tabCsrfToken() })
 
 /** The person opens this document next: its ticket is asked for now, if that has not been done yet. */
 export const askTicketSoon = (orgId: string, documentId: string): void => tickets.askSoon(orgId, documentId)

@@ -4,6 +4,7 @@ import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import { deletePersonalData } from '../../record/index.ts'
 import { KEYS } from '../../runs/__tests__/world.ts'
 import { listAreaEvents, listTurns } from '../../store/index.ts'
+import { whileRestored } from '../../store/testing/index.ts'
 import { MemoryGateway, SystemSays } from '../../testing/index.ts'
 import { conversationAsMarkdown, type MessageTaken, type MessageView, type TalkRefused } from '../index.ts'
 import { DAY_MS, MIA, placesWith, TalkWorld, textOf, TOM } from './world.ts'
@@ -181,7 +182,7 @@ describe('a message', () => {
     const model = t.says(['A lot.'])
     const first = await t.begin(text)
     await t.answer(first)
-    expect((model.requests[0]!.messages[0] as { text: string }).text).toBe(`${text}\n\n[Sent on Monday, 4 January 2027 at 09:00, Europe/Berlin]`)
+    expect((model.requests[0]!.messages[0] as { text: string }).text).toBe(`${text}\n\n${await t.sentLine(first)}`)
     const page = (await t.talks.messages('finance', MIA.id, first.conversation))!
     expect(textOf(page.messages[0]!)).toBe(text)
   })
@@ -543,7 +544,8 @@ describe('its end', () => {
     // the run that goes on in the meantime has an answer
     expect(await t.w.services.chats!.answer(scope, { conversation: first.conversation, turn: 1, first: first.runId, said: 'any' }, { answer: { text: 'Too late', sources: [] }, tokens: 1 })).toEqual({ conversation: first.conversation, turn: 1, answered: null })
     expect(await t.w.sql`select octet_length(c.title) as title, octet_length(n.said) as said, n.body, n.answered from conversations c join conversation_turns n on n.conversation_id = c.id where c.id = ${first.conversation}`).toEqual([{ title: null, said: 0, body: '', answered: null }] as never)
-    expect(await t.talks.deleteOld('finance')).toBeGreaterThan(0)
+    // it goes to its end also while the area waits after a restore
+    expect(await whileRestored(t.w.t.store, 'finance', () => t.talks.deleteOld('finance'))).toBe(1)
     expect([(await t.w.row(first.runId)).state, await rowsOf('conversations', first.conversation), await rowsOf('conversation_turns', first.conversation)]).toEqual(['canceled', 0, 0])
   })
 
@@ -567,6 +569,8 @@ describe('its end', () => {
     t.w.clock.forward(DAY_MS)
     await t.answer(await t.send(kept.conversation, 'Still there?'))
     t.w.clock.forward(1.5 * DAY_MS)
+    // after a restore, nothing goes by its time before an operator has opened the area
+    expect(await whileRestored(t.w.t.store, 'finance', () => t.talks.deleteOld('finance'))).toBe(0)
     // two programs do it at the same time
     const other = t.newProgram()
     const gone = await Promise.all([t.talks.deleteOld('finance'), other.talks.deleteOld('finance')])
@@ -643,7 +647,7 @@ describe('the whole of it', () => {
     await t.answer(await t.send(first.conversation, 'And?'))
     const whole = (await t.talks.whole('finance', MIA.id, first.conversation))!
     const lines = conversationAsMarkdown(whole, { language: 'en', timeZone: 'Europe/Berlin' })
-    expect(lines).toMatch(/^# Is A-17 paid\?\n\nConversation with Refunds, version 1\.\d+\.0\. Begun on \d+ \w+ 2027 at \d\d:\d\d\.\n\n## You, .*\n\n# Is A-17 paid\?\n\n## Refunds, .*\n\nIt is \*\*paid\*\* \[1\]\.\n\nSources:\n\n1\. Read an invoice: A-17\n\n## You, .*\n\nAnd\?\n\n## Refunds, .*\n\n\(There is no answer\.\)\n$/)
+    expect(lines).toMatch(/^# Is A-17 paid\?\n\nConversation with Refunds, version 1\.\d+\.0\. Begun on \d+ \w+ 2027 at \d\d:\d\d\.\n\n## You, .*\n\n> \\# Is A-17 paid\?\n\n## Refunds, .*\n\n> It is \*\*paid\*\* \[1\]\.\n\nSources:\n\n- \[1\] Read an invoice: A-17\n\n## You, .*\n\n> And\?\n\n## Refunds, .*\n\n\(There is no answer\.\)\n$/)
     expect(conversationAsMarkdown(whole, { language: 'de', timeZone: 'UTC' })).toContain('(Es gibt keine Antwort.)')
   })
 })

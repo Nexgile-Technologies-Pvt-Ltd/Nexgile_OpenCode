@@ -598,7 +598,7 @@ export function globToRegExp(glob: string, flags?: string): RegExp {
 export function scopeMatches(scope: string, file: string): boolean {
 	const normalizedFile = file.replace(/\\/g, "/").replace(/^\.\//, "")
 	if (/[*?]/.test(scope)) return globToRegExp(scope).test(normalizedFile)
-	const entry = scope.replace(/\/+$/, "")
+	const entry = scope.replace(/(?<!\/)\/+$/, "")
 	return normalizedFile === entry || normalizedFile.startsWith(`${entry}/`)
 }
 
@@ -611,7 +611,7 @@ export function filesOutsideScope(scope: string[], files: string[]): string[] {
 function scopePrefix(entry: string): string {
 	const wildcard = entry.search(/[*?]/)
 	const stem = wildcard === -1 ? entry : entry.slice(0, wildcard)
-	return stem.replace(/\/+$/, "")
+	return stem.replace(/(?<!\/)\/+$/, "")
 }
 
 /** Two scope entries may name the same file. Conservative: prefixes that nest overlap. */
@@ -861,14 +861,14 @@ export function batchTopologicalOrder(tasks: Pick<BatchPlanTask, "id" | "depends
 export function batchSlug(text: string, max = 40): string {
 	const slug = plainLetters(text)
 		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-+|-+$/g, "")
+		.replace(/^-+|(?<!-)-+$/g, "")
 	// Cut at a word boundary when one is reasonably close, not mid-word.
 	let cut = slug.slice(0, max)
 	if (slug.length > max) {
 		const boundary = cut.lastIndexOf("-")
 		if (boundary >= max / 2) cut = cut.slice(0, boundary)
 	}
-	return cut.replace(/-+$/g, "") || "task"
+	return cut.replace(/(?<!-)-+$/g, "") || "task"
 }
 
 export function isBatchTaskTerminal(status: BatchTaskStatus): boolean {

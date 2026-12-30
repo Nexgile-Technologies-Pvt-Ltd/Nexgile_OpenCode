@@ -24,6 +24,7 @@ import { tenderExcel } from '../../../platform-api/src/specs/demands/__tests__/t
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { goToProjectTab } from './support/project-tabs.ts'
@@ -137,7 +138,7 @@ test("a tender of 300 demands: read, 100 changed at once and taken back, and the
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Trading system', key: 'TRA' })
   await upload(team, project.id, 'Annex A.xlsx', tenderExcel())
-  await openShown(page, team, specsPaths.project(team.orgSlug, 'TRA'), page.locator('[data-project-tabs], nav[data-project-menu]'))
+  await openShown(page, team, specsPaths.project(team.orgSlug, 'TRA'), page.locator('nav[data-project-menu]'))
   await goToProjectTab(page, 'demands')
   await expect(page.locator('[data-demands-empty]')).toContainText(en('specs.demands.emptyWriter'))
 
@@ -333,6 +334,27 @@ test('what the agent proposed is accepted one by one or together; declined, it i
   await page.locator('[data-demand-view="demands"]').click()
   await expect(row(page, '1.1').locator('[data-status="accepted"]')).toBeVisible()
   await expect(row(page, '1.3').locator('[data-row-requirement]')).toHaveCount(0)
+  // an answer for a filter of before that comes too late changes neither the rows nor the number under them
+  await expect(page.locator('[data-demand-total="5"]')).toBeVisible()
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  const late = (url: URL) => url.pathname.endsWith('/demands') && url.searchParams.get('requirement') === 'proposed'
+  await page.route(late, async (route) => {
+    await held
+    await route.continue()
+  })
+  const asked = page.waitForRequest((request) => late(new URL(request.url())))
+  await page.locator('[data-demand-filter="requirement"]').selectOption('proposed')
+  await asked
+  await page.locator('[data-demand-filter="requirement"]').selectOption('')
+  await expect(rows(page)).toHaveCount(5)
+  const answered = page.waitForResponse((response) => late(new URL(response.url())))
+  release()
+  await (await answered).finished()
+  // drawn once more, as with every press on the page
+  await page.locator('[data-demand-tick-all]').check()
+  await holds(() => page.locator('[data-demand-total]').getAttribute('data-demand-total'), '5', 500, 'the number of demands')
+  await expect(rows(page)).toHaveCount(5)
 })
 
 test('a second version of the tender: other words, a new demand and one that is gone', async ({ page, browser, specsTeam }) => {
@@ -513,9 +535,12 @@ test('the page by keyboard alone, at 320 px, and without a serious finding of ax
   await page.keyboard.press('Space')
   expect(await cutOff()).toBe(0)
   for (let i = 0; i < 40; i++) {
-    if (await page.evaluate(() => document.activeElement?.matches('[data-bulk-field="state"]') === true)) break
+    if (await page.evaluate(() => document.activeElement?.matches('[data-bulk-open]') === true)) break
     await page.keyboard.press('Shift+Tab')
   }
+  // on a phone the bar is one line until then
+  await page.keyboard.press('Enter')
+  await tabTo(page, '[data-bulk-field="state"]')
   await page.keyboard.type('Refused')
   await expect(page.locator('[data-bulk-field="state"]')).toHaveValue('refused')
   await tabTo(page, '[data-bulk-field="reason"]')

@@ -155,7 +155,7 @@ export type AppHookCapability = (typeof APP_HOOK_CAPABILITIES)[keyof typeof APP_
 const APP_CAPABILITY_ORDER: readonly AppHookCapability[] = ['downloads', 'db', 'files', 'ai']
 
 /** `import … from '@nexgile/artifact'` and `export … from '@nexgile/artifact'`, with what they name. */
-const ARTIFACT_MODULE_IMPORT = /\b(import|export)\s+(type\s+)?([\w$*{}\s,]*?)\s*\bfrom\s*(['"])@nexgile\/artifact\4/g
+const ARTIFACT_MODULE_IMPORT = /\b(import|export)\s+(type\s+)?([\w$*{}\s,]*?)\bfrom\s*(['"])@nexgile\/artifact\4/g
 
 /**
  * The page capabilities an app's source asks for, from the hooks it imports from `@nexgile/artifact`

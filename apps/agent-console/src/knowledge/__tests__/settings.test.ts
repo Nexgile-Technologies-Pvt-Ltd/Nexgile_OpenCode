@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { FIELD_LIMITS, isFieldName as takesName } from '@nexgile/agent-spec/documents'
 import { fieldsOf, isFieldName, LONGEST_NAME, listOf, MOST_FIELDS, saidFields, valuesIn } from '../fields.ts'
-import { changedIn, differentIn, firstWritten, idOf, settingsOf, type Written, wrongIn, writtenOf } from '../settings.ts'
+import { letInPath, newBasePath } from '../address.ts'
+import { askedBase, changedIn, differentIn, firstWritten, idOf, rolesIn, settingsOf, type Written, wrongIn, writtenOf } from '../settings.ts'
 import type { Base } from '../words.ts'
 
 const BASE = { title: 'Travel rules', about: '', owner: 'hr', editors: ['clerk', 'editors'], searchers: ['employee'], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365 } as unknown as Base
@@ -17,6 +18,8 @@ describe('a new knowledge base', () => {
 
   test('belongs at first to a role of the person that is no role of the Runtime', () => {
     expect([['administrator', 'finance-head'], ['administrator', 'approver'], []].map((roles) => firstWritten(roles).owner)).toEqual(['finance-head', '', ''])
+    // everybody may have the first one: whoever makes the base says which of their roles answers for it
+    expect(firstWritten(['administrator', 'employee', 'finance-head']).owner).toBe('')
   })
 
   test('says what is missing, field by field', () => {
@@ -27,6 +30,26 @@ describe('a new knowledge base', () => {
     expect(['HR', 'hr team', '1hr', 'x'.repeat(65)].map((owner) => wrongIn({ ...written, owner }).owner)).toEqual(Array(4).fill('role'))
     expect(['', '-1', '1.5', '3651', 'a year', '1e3'].map((keepDays) => wrongIn({ ...written, keepDays }).keepDays)).toEqual(Array(6).fill('days'))
     expect(['1', ' 30 ', '3650'].map((keepDays) => wrongIn({ ...written, keepDays }).keepDays)).toEqual([undefined, undefined, undefined])
+  })
+})
+
+describe('a page that knows what is missing leads to the form (#2087)', () => {
+  const queryOf = (path: string) => new URL(path, 'https://console.test').searchParams
+  test('for a base with exactly the technical name that a release needs, and with those who will ask', () => {
+    expect(newBasePath('it-service', 'help-desk', ['employee', 'it-on-call'])).toBe('areas/it-service/knowledge-bases?new=help-desk&let=employee%2Cit-on-call')
+    expect(askedBase(queryOf(newBasePath('it-service', 'help-desk', ['employee', 'it-on-call'])))).toEqual({ id: 'help-desk', title: 'Help desk', searchers: ['employee', 'it-on-call'] })
+    expect(newBasePath('it-service', 'rules')).toBe('areas/it-service/knowledge-bases?new=rules')
+    expect(askedBase(queryOf(newBasePath('it-service', 'rules')))).toEqual({ id: 'rules', title: 'Rules', searchers: [] })
+  })
+  test('for those who may not search yet', () => {
+    expect(rolesIn(queryOf(letInPath('it-service', 'help-desk', ['employee'])).get('let'))).toEqual(['employee'])
+    expect(letInPath('it-service', 'help-desk', ['employee'])).toBe('areas/it-service/knowledge-bases/help-desk/who?let=employee')
+  })
+  test('an address that somebody has written themselves fills in nothing odd', () => {
+    for (const id of ['', 'Help desk', '-x', '1st', 'a'.repeat(64), '<b>', '../x']) expect([id, askedBase(new URLSearchParams({ new: id }))]).toEqual([id, null])
+    expect(rolesIn(null)).toEqual([])
+    expect(rolesIn('employee,,employee,Employee,<b>,a b,person:mia@acme.test,it-lead')).toEqual(['employee', 'it-lead'])
+    expect(rolesIn(Array.from({ length: 50 }, (_, index) => `r${index}`).join(','))).toHaveLength(20)
   })
 })
 

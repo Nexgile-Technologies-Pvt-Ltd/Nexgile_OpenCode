@@ -13,7 +13,7 @@ import type { Browser, Page } from '@playwright/test'
 import { findLawSet, type SetsInUse, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { StudioRulesReport } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, signInAs, test } from '../support/fixtures.ts'
+import { expect, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
@@ -338,9 +338,7 @@ test('what must not get lost: a sign-in that ends in the middle of an answer, a 
     await rule(his, 'special').locator('[data-set-give-answer]').click()
     await dialog(his).locator('[data-set-says="yes"]').check()
     await words.fill('Only health data of our own staff.\nThe agreement is in folder 12.')
-    await context.clearCookies()
-    await dialog(his).locator('[data-rules-save]').click()
-    await expect(his).toHaveURL(/\/sign-in/)
+    await signInEnds(his, dialog(his).locator('[data-rules-save]'))
     await signIn(form)
     await rule(his, 'special').locator('[data-set-give-answer]').click()
     await expect(words).toHaveValue('Only health data of our own staff.\nThe agreement is in folder 12.')

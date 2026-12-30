@@ -8,6 +8,7 @@ import type { Finding } from '@nexgile/agent-spec/check'
 import type { KnownSystems } from '@nexgile/agent-spec/apps'
 import type { Command, Edited, EditProblem } from '@nexgile/agent-spec/edit'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
+import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
 import { studioLockHolds, type StudioProject } from '@nexgile/platform-client'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useKnownSession } from '../../shell/session'
@@ -16,7 +17,7 @@ import { draftKeeper, type DraftKeeper } from '../code/kept-drafts'
 import { WAIT_FOR_CHECK_MS, within } from '../code/notes'
 import { secretsToSave } from '../code/secrets'
 import { useCheck } from '../code/use-check'
-import { useGap } from '../gaps'
+import { useGroupsOn } from '../gaps'
 import { type Others, useOthers } from '../others/use-others'
 import { studioRuntimesPath } from '../paths'
 import type { Company } from '../ready/company-fields'
@@ -40,30 +41,14 @@ export interface Editing {
   checkedFiles?: PackageFiles
   /** Nothing can be changed: first the person says whose words stay where two people changed the same. */
   isLocked: boolean
-  /** Emails in the words of the package, and people outside the company who may answer, are offered (FLW-9). */
-  hasMails: boolean
-  /** Whether a form offers what comes with the ready connections (CNX-3). */
-  hasConnections: boolean
-  /** Knowledge bases are offered (KBS-2). */
-  hasBases: boolean
-  /** The rows of a file are offered as a result of a step (FIL-3). */
-  hasFiles: boolean
-  /** A read can say about which tables agents may ask (DAT-5). */
-  hasQuestions: boolean
   /** The other projects whose flows and agents this one may use (FLW-5). */
   others: Others
-  /** Flows of other projects are offered. */
-  hasOthers: boolean
   /** What the forms know about the ready connections and about other projects. */
   systems: KnownSystems | undefined
   /** The way to ask a connected Runtime about the company's systems. What it says stays for as long as this page. */
   company: Company
-  /** Whether steps with code, and scripts for them, are offered here (SBX-2). */
-  hasScripts: boolean
-  /** The rules of a package for the texts of its runs are offered (SAF-1). */
-  hasContentRules: boolean
-  /** An agent can read a text always, in place of when it needs it (LIB-3). */
-  hasAlways: boolean
+  /** The groups of new parts that are on: what the parts, the forms and the steps offer follows from them (`new-parts.ts`). */
+  groupsOn: GroupsOn
   /** Why the last thing was not done. */
   refusal: EditProblem | null
   setRefusal(problem: EditProblem | null): void
@@ -93,15 +78,7 @@ export interface EditingOf {
 export function useEditing({ client, project, version, files: saved, findings: first, onReload, history, keeper }: EditingOf): Editing {
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
-  const hasMails = useGap('flw', orgId)
-  const hasOthers = hasMails
-  const hasConnections = useGap('cnx', orgId)
-  const hasBases = useGap('kbs', orgId)
-  const hasFiles = useGap('fil', orgId)
-  const hasQuestions = useGap('dat', orgId)
-  const hasScripts = useGap('sbx', orgId)
-  const hasContentRules = useGap('saf', orgId)
-  const hasAlways = useGap('lib', orgId)
+  const groupsOn = useGroupsOn(orgId)
   const userId = useKnownSession().session?.user.id ?? ''
   const start = useRef({ version, files: saved })
   /** What the store asks the page for, as it is at that moment. */
@@ -122,8 +99,8 @@ export function useEditing({ client, project, version, files: saved, findings: f
   const { checked, findingsOf } = useCheck(files, first)
   page.current = { onReload, findingsOf, locks: project.locks }
   const { model } = useMemo(() => readFiles(files), [files]).package
-  const others = useOthers({ client, orgId, files, model, isOn: hasOthers })
-  const systems = useSystems(files, hasConnections, others.known)
+  const others = useOthers({ client, orgId, files, model, isOn: groupsOn.has('flw') })
+  const systems = useSystems(files, groupsOn.has('cnx'), others.known)
 
   useEffect(() => {
     void store.open()
@@ -182,5 +159,5 @@ export function useEditing({ client, project, version, files: saved, findings: f
   }, [store, t])
   const undo = useCallback(() => takeBack('undo'), [takeBack])
   const redo = useCallback(() => takeBack('redo'), [takeBack])
-  return { client, project, store, now, files, model, findings: checked.findings, checkedFiles: checked.files, isLocked: toDecide.size > 0, hasMails, hasConnections, hasBases, hasFiles, hasQuestions, others, hasOthers, systems, company, hasScripts, hasContentRules, hasAlways, refusal, setRefusal, said, run, write, attempt, undo, redo }
+  return { client, project, store, now, files, model, findings: checked.findings, checkedFiles: checked.files, isLocked: toDecide.size > 0, others, systems, company, groupsOn, refusal, setRefusal, said, run, write, attempt, undo, redo }
 }

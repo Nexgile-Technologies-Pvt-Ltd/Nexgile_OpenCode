@@ -15,7 +15,7 @@ import { locateCode } from '@nexgile/spec-model/differences'
 import { findLiveProject } from '../../specs/authz.ts'
 import type { GitHostClient, RepoRef } from '../../specs/repo-sync/git-host.ts'
 import { codeRepositories } from '../../specs/rule-evidence/check.ts'
-import { Files, placeNow } from './code-now.ts'
+import { Files, keptIn, placeNow } from './code-now.ts'
 import type { DifferencesEnv } from './env.ts'
 import { askToFollow } from './queue.ts'
 import { placesOf, type PlaceRow } from './store.ts'
@@ -41,7 +41,7 @@ type FilesAt = (commit: string) => Files
 const plain = (says: string | null) => (says ?? '').replace(/\s+/g, ' ').trim()
 
 /** The path under which `commit` has the file with these words of `p`; null when it has them nowhere, `unread` when the host does not show the file. */
-async function saidAt(host: GitHostClient, ref: RepoRef, at: FilesAt, p: PlaceRow, path: string, of: { commit: string; parent: string }): Promise<string | null | 'unread'> {
+async function saidAt(host: GitHostClient, ref: RepoRef, at: FilesAt, row: PlaceRow, path: string, of: { commit: string; parent: string }): Promise<string | null | 'unread'> {
   let was = path
   let lines = await at(of.parent).lines(was)
   if (lines === null) {
@@ -51,6 +51,7 @@ async function saidAt(host: GitHostClient, ref: RepoRef, at: FilesAt, p: PlaceRo
     lines = await at(of.parent).lines(was)
   }
   if (lines === 'unread') return 'unread'
+  const p = lines ? keptIn(lines, row) : row
   const line = lines && locateCode(lines, p, p.lineFrom!)
   return lines && line && plain(placeNow(p, { path: was, lines, line }, of.parent, new Date(0)).says) === plain(p.says) ? was : null
 }

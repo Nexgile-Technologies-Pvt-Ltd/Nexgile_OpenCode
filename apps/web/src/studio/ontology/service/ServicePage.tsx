@@ -176,13 +176,15 @@ function TakeIn({ client, params, files, read, version, roles, services, hrefOf,
       const said = await store.take(more, only)
       if (said === null) return
       onDone()
+      // The button is gone, and with many entries it takes a while until all of them are read again
+      if (!isKnown && now.isThere()) focus(page.current?.querySelector<HTMLElement>('[data-service-report]'))
       await Promise.all([store.readKnownAgain(), ...(isKnown ? [store.compare(true)] : [])])
     } catch (caught) {
       now.failed(caught)
       return
     }
     // The button of the entry is gone with it
-    if (now.isThere()) focus(isKnown ? comparison.current : page.current?.querySelector<HTMLElement>('[data-service-report]'))
+    if (isKnown && now.isThere()) focus(comparison.current)
   }
 
   if (isOff) return <Notice>{t('web.flags.disabled')}</Notice>

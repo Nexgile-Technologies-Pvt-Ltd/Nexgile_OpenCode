@@ -212,7 +212,7 @@ export function LimitedLists({ lists, mayEdit, onPeople }: { lists: readonly Lim
                 <span className="shrink-0 rounded border border-border px-1.5 py-0.5">{t(LIST_KIND_KEYS[list.kind])}</span>
                 <LimitedBadge />
               </p>
-              <p className="min-w-0 wrap-anywhere text-foreground/70"><PeopleNames people={list.people} /></p>
+              <p className="min-w-0 wrap-anywhere text-foreground/70">{list.people.length > 0 ? <PeopleNames people={list.people} /> : t('specs.demands.people.nobody')}</p>
             </div>
             {mayEdit && <SecondaryButton onClick={() => onPeople(list)} aria-label={`${t('specs.demands.people.button')}: ${list.name}`} data-limited-list-people="">{t('specs.demands.people.button')}</SecondaryButton>}
           </li>

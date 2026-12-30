@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next'
 import type { SecretMeta } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
+import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -72,6 +73,7 @@ const SECRET_LAYOUT = [
 export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; onWorkspaceGone?(): void }) {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const locale = i18n.language || 'en'
   const scopeKey = scope.kind === 'org' ? 'org' : `workspace:${scope.workspaceId}`
   const [snapshot, list] = usePagedList<SecretMeta>(`secrets:${org.orgId}:${scopeKey}`, async () => ({ items: sortSecrets(await listSecrets(platform, org.orgId, scope)), nextCursor: null }))
@@ -127,7 +129,7 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
       cell: s => (
         <>
           {mobileLabel(t('web.settings.secrets.columnValue'))}
-          <span className="font-mono text-secondary" data-secret-hint={s.valueHint ?? ''} aria-label={s.valueHint ? t('web.settings.secrets.hintLabel', { hint: s.valueHint }) : t('web.settings.secrets.noHintLabel')}>
+          <span role="img" className="font-mono text-secondary" data-secret-hint={s.valueHint ?? ''} aria-label={s.valueHint ? t('web.settings.secrets.hintLabel', { hint: s.valueHint }) : t('web.settings.secrets.noHintLabel')}>
             {hintText(s.valueHint)}
           </span>
         </>
@@ -233,7 +235,7 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
           />
         </div>
       </SettingsCard>
-      <SecretUsage workspace={workspace} orgSlug={org.slug} />
+      <SecretUsage workspace={workspace} orgSlug={org.slug} usesAi={usesAi} />
 
       {(dialog?.kind === 'add' || dialog?.kind === 'replace') && (
         <SecretDialog
@@ -286,7 +288,7 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
   )
 }
 
-function SecretUsage({ workspace, orgSlug }: { workspace: boolean; orgSlug: string }) {
+function SecretUsage({ workspace, orgSlug, usesAi }: { workspace: boolean; orgSlug: string; usesAi: boolean }) {
   const { t } = useTranslation()
   const aiPath = settingsPath(orgSlug, 'ai')
   const topics = [
@@ -300,7 +302,7 @@ function SecretUsage({ workspace, orgSlug }: { workspace: boolean; orgSlug: stri
       id="settings-secrets-usage"
       icon={ShieldCheck}
       title={t('web.settings.secrets.usageTitle')}
-      footer={
+      footer={usesAi &&
         <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-label-sm">
           <p className="flex min-w-0 flex-1 basis-96 items-start gap-2 leading-5 text-secondary">
             <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />

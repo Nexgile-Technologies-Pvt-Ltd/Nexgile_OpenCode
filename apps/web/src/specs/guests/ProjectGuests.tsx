@@ -16,6 +16,7 @@ import { platform } from '../../shell/platform'
 import { AREAS_FLAG } from '../areas/model'
 import { SeesDialog } from '../areas/SeesDialog'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { GuestList } from './GuestList'
@@ -57,6 +58,7 @@ export function ProjectGuests({ orgId, projectId, from, client = platform }: Pro
     }
   }, [client, documentId, orgId, projectId])
   useEffect(() => void load(), [load])
+  useChangedSettings(orgId, projectId, ['specs.guest.'], () => void load())
 
   /** One change at a time; what it said is read out, and the list is read again either way. */
   const run = async (change: () => Promise<string | null>) => {

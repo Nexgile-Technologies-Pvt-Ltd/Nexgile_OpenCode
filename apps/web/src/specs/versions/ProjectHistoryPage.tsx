@@ -3,12 +3,12 @@
  * person can read, newest first, grouped by day, narrowed by spec, document, person, kind and dates (`?documentId=`
  * from a document's History panel starts narrowed to it), all of them in the address. Each row names its document and opens that version there.
  * Admins and Owners take over the earlier history of many documents from a table here (JSY-5).
- * On the new screens the page is **What happened** and begins with everything that was done in the project (`EverythingDone.tsx`): people look
+ * The page is **What happened** and begins with everything that was done in the project (`EverythingDone.tsx`): people look
  * here for what they did, not for automatic versions. The versions are beside it, and the link of a document leads to them.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DOCUMENT_VERSION_KINDS, SPEC_ACTIVITY_PROGRAMS, type DocumentVersionSummary, type SpecProjectDetail, type SpecProjectMember } from '@nexgile/platform-client'
+import { DOCUMENT_VERSION_KINDS, SPEC_ACTIVITY_AREAS, SPEC_ACTIVITY_PROGRAMS, type DocumentVersionSummary, type SpecProjectDetail, type SpecProjectMember } from '@nexgile/platform-client'
 import { ArrowRight, CalendarDays, FileSpreadsheet, History } from 'lucide-react'
 import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -16,7 +16,10 @@ import { platform } from '../../shell/platform'
 import { currentPath, navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { peopleOf } from '../areas/model'
+import { projectAllows } from '../permissions'
+import { byTitle } from '../by-name'
 import type { ActivityLookup } from '../components/ActivityList'
+import { linkedSettings } from '../components/activity-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { FilterFold } from '../components/FilterFold'
@@ -24,7 +27,6 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { allMembers } from '../every-page'
 import { useDocumentNames } from '../hooks/useDocumentNames'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectSpecs } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { usePastVersionTable } from '../past-versions/TableDialog'
@@ -36,6 +38,7 @@ import { setVersionView, versionProblem, HISTORY_PAGE, type VersionsClient } fro
 import {
   activityFiltersOfSearch,
   type ActivityFilters,
+  AREA_KEYS,
   filtersOfSearch,
   type HistoryShows,
   notesToName,
@@ -60,7 +63,6 @@ type Page = { status: 'loading' } | { status: 'error'; error: unknown } | { stat
 
 function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: VersionsClient }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
   const table = usePastVersionTable({ client, orgId: org.orgId, project })
   const { time, day } = useVersionTimes()
@@ -79,7 +81,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   const { session } = useSession()
   const me = session?.user.id ?? null
   const search = useShellSearch()
-  const shows = newScreens ? showsOfSearch(search) : 'versions'
+  const shows = showsOfSearch(search)
   const filters = useMemo(() => filtersOfSearch(search), [search])
   const done = useMemo(() => activityFiltersOfSearch(search), [search])
   const [page, setPage] = useState<Page>({ status: 'loading' })
@@ -164,17 +166,19 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   const documentChoices = [...documents.values()].filter((d) => !filters.specId || d.specId === filters.specId).sort((a, b) => a.label.localeCompare(b.label))
   const skillChoices = documentChoices.filter((d) => d.skill)
   const groups = shows === 'versions' && page.status === 'ready' ? historyGroups(page.items) : []
-  const searchOf = newScreens ? searchOfVersions : searchOfFilters
-  const set = (change: Partial<TimelineFilters>) => navigateShell(`${currentPath()}${searchOf({ ...filters, ...change })}`, { replace: true })
+  const set = (change: Partial<TimelineFilters>) => navigateShell(`${currentPath()}${searchOfVersions({ ...filters, ...change })}`, { replace: true })
   const setDone = (change: Partial<ActivityFilters>) => navigateShell(`${currentPath()}${searchOfActivity({ ...done, ...change })}`, { replace: true })
-  const clear = () => navigateShell(`${currentPath()}${shows === 'versions' ? searchOf(NO_FILTERS) : ''}`, { replace: true })
+  const clear = () => navigateShell(`${currentPath()}${shows === 'versions' ? searchOfVersions(NO_FILTERS) : ''}`, { replace: true })
   const documentName = useDocumentNames()
   const nameOf = useCallback((userId: string) => people.get(userId) ?? (userId === me ? session?.user.displayName ?? null : null), [me, people, session?.user.displayName])
   const lookup = useMemo<ActivityLookup>(() => {
     const titles = new Map(specs.items.map((s) => [s.id, s.title]))
     return { person: nameOf, spec: (specId) => titles.get(specId) ?? null, document: documentName, isGuest: Boolean(org.guest) }
   }, [documentName, nameOf, org.guest, specs.items])
-  const at = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key, specs: specs.items, documents }), [documents, org.slug, project.key, specs.items])
+  const at = useMemo(
+    () => ({ orgSlug: org.slug, projectKey: project.key, specs: specs.items, documents, settings: linkedSettings(project), t: (key: string, values?: Record<string, string>) => t(key, values) }),
+    [documents, org.slug, project, specs.items, t],
+  )
   const field = `${SPECS_FIELD} min-w-0`
   const dateField = `${field} max-[379px]:px-1.5 max-[379px]:text-xs`
   const dates = (from: Pick<TimelineFilters, 'since' | 'until'>, change: (dates: Partial<Pick<TimelineFilters, 'since' | 'until'>>) => void) => (
@@ -210,6 +214,15 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
           {done.userId && done.userId !== me && !others.some((m) => m.userId === done.userId) && <option value={done.userId}>{nameOf(done.userId) ?? t('specs.versions.someone')}</option>}
           <option value="agent">{t('specs.project.activity.byAgent')}</option>
           <option value="automation">{t('specs.project.activity.byAutomation')}</option>
+          <option value="mcp">{t('specs.workItems.programWork.codingAgent')}</option>
+          <option value="api">{t('specs.workItems.programWork.script')}</option>
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-label-sm">
+        {t('specs.versions.done.about')}
+        <select className={field} value={done.about} onChange={(e) => setDone({ about: SPEC_ACTIVITY_AREAS.find((one) => one === e.target.value) ?? '' })} data-history-filter="about">
+          <option value="">{t('specs.versions.done.aboutAll')}</option>
+          {SPEC_ACTIVITY_AREAS.map((area) => <option key={area} value={area}>{t(AREA_KEYS[area])}</option>)}
         </select>
       </label>
       {dates(done, setDone)}
@@ -221,7 +234,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
         {t('specs.versions.timeline.spec')}
         <select className={field} value={filters.specId} onChange={(e) => set({ specId: e.target.value, documentId: '' })} data-history-filter="spec">
           <option value="">{t('specs.versions.timeline.all')}</option>
-          {specs.items.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+          {byTitle(specs.items).map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
         </select>
       </label>
       <label className="flex flex-col gap-1 text-label-sm">
@@ -253,41 +266,27 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="history" own={{ fact: t(shows === 'all' ? 'specs.versions.done.fact' : 'specs.versions.timeline.fact'), entries: [table.may && { id: 'table', label: t('specs.pastVersions.table.open'), icon: FileSpreadsheet, data: { 'data-past-table-open': '' }, onSelect: table.open }] }}>
-      <section className={`flex min-w-0 flex-col ${newScreens ? 'gap-2.5' : 'gap-5'}`} aria-labelledby={`${id}-title`} data-project-history="">
-        {newScreens ? (
-          <h2 id={`${id}-title`} className="sr-only">{t(shows === 'all' ? 'specs.versions.done.all' : 'specs.versions.done.versions')}</h2>
-        ) : (
-          <div className="specs-intro flex flex-wrap items-center justify-between gap-3">
-            <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.versions.timeline.title')}</h2>
-            {table.may && <SecondaryButton onClick={table.open} aria-haspopup="dialog" data-past-table-open="">{t('specs.pastVersions.table.open')}</SecondaryButton>}
-          </div>
-        )}
-        {newScreens ? (
-          <FilterFold count={[...new URLSearchParams(shows === 'all' ? searchOfActivity(done) : searchOfFilters(filters))].length} onClear={clear} fields={shows === 'all' ? doneFields : fields}>
-            <nav aria-label={t('specs.versions.done.show')}>
-              <ul role="list" data-specs-segments="filter" className="flex w-fit max-w-full flex-wrap gap-1 border border-border">
-                {SHOWS.map(([one, words]) => (
-                  <li key={one}>
-                    <ShellLink
-                      href={`${currentPath()}${one === 'all' ? searchOfActivity({ userId: filters.userId, since: filters.since, until: filters.until }) : searchOfVersions({ ...NO_FILTERS, userId: filters.userId, since: filters.since, until: filters.until })}`}
-                      aria-current={shows === one ? 'page' : undefined}
-                      className={`inline-flex min-h-7 items-center px-3 text-label-sm pointer-coarse:min-h-11 ${shows === one ? 'bg-accent-tint font-medium text-accent' : 'hover:bg-foreground/5'}`}
-                      data-history-shows={one}
-                    >
-                      {t(words)}
-                    </ShellLink>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          </FilterFold>
-        ) : (
-          <fieldset className="grid min-w-0 grid-cols-2 gap-3 rounded-xl border border-border bg-raised p-3 sm:grid-cols-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_repeat(4,minmax(0,1fr))] [&>label]:min-w-0" data-history-filters="">
-            <legend className="sr-only">{t('specs.versions.timeline.filters')}</legend>
-            {fields}
-          </fieldset>
-        )}
-        {shows === 'all' && <EverythingDone client={client} orgId={org.orgId} projectId={project.id} filters={done} lookup={lookup} at={at} isNamed={isNamed.documents && isNamed.people && specs.status !== 'loading'} />}
+      <section className="flex min-w-0 flex-col gap-2.5" aria-labelledby={`${id}-title`} data-project-history="">
+        <h2 id={`${id}-title`} className="sr-only">{t(shows === 'all' ? 'specs.versions.done.all' : 'specs.versions.done.versions')}</h2>
+        <FilterFold count={[...new URLSearchParams(shows === 'all' ? searchOfActivity(done) : searchOfFilters(filters))].length} onClear={clear} fields={shows === 'all' ? doneFields : fields}>
+          <nav aria-label={t('specs.versions.done.show')}>
+            <ul role="list" data-specs-segments="filter" className="flex w-fit max-w-full flex-wrap gap-1 border border-border">
+              {SHOWS.map(([one, words]) => (
+                <li key={one}>
+                  <ShellLink
+                    href={`${currentPath()}${one === 'all' ? searchOfActivity({ userId: filters.userId, since: filters.since, until: filters.until }) : searchOfVersions({ ...NO_FILTERS, userId: filters.userId, since: filters.since, until: filters.until })}`}
+                    aria-current={shows === one ? 'page' : undefined}
+                    className={`inline-flex min-h-7 items-center px-3 text-label-sm max-sm:px-2.5 pointer-coarse:min-h-11 ${shows === one ? 'bg-accent-tint font-medium text-accent' : 'hover:bg-foreground/5'}`}
+                    data-history-shows={one}
+                  >
+                    {t(words)}
+                  </ShellLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </FilterFold>
+        {shows === 'all' && <EverythingDone client={client} orgId={org.orgId} projectId={project.id} filters={done} lookup={lookup} at={at} isNamed={isNamed.documents && isNamed.people && specs.status !== 'loading'} mayTakeBack={projectAllows(project, 'workItem.write')} />}
         {shows === 'versions' && page.status === 'loading' && <SkeletonRows rows={6} label={t('specs.versions.panel.loading')} />}
         {shows === 'versions' && page.status === 'error' && <SpecsProblemNotice problem={versionProblem(page.error)} onRetry={() => setRound((r) => r + 1)} />}
         {shows === 'versions' && page.status === 'ready' && groups.length === 0 && <ProjectEmpty icon={History} data-history-empty=""><p className="text-label-sm text-muted-foreground">{t('specs.versions.timeline.empty')}</p></ProjectEmpty>}

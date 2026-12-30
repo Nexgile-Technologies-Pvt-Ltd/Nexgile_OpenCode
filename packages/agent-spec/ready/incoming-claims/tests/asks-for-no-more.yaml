@@ -6,7 +6,7 @@ input:
   report: My window is broken, the bill is attached.
   missing: photos of the damage
   still_going_on: false
-  next: We go on as soon as the papers are here.
+  next: We go on as soon as the photos are here.
 expect:
-  output: ["contains(${output.answer}, 's-699')", "contains(${output.answer}, 'photos')"]
-  judge: [Does the answer ask for photos and for nothing else?]
+  output: ["contains(${output.answer}, 's-699')", "contains(${output.answer}, 'photos')", "not contains(lower(${output.answer}), 'police')"]
+  judge: [Does the answer say that photos of the damage are needed?]

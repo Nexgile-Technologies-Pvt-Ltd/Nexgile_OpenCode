@@ -221,11 +221,11 @@ kept) and every step is safe to run again.
 | Event | What the job does |
 |---|---|
 | `installation.deleted` | the installation and its repositories marked removed (once), tokens dropped, the removal hooks, audit `git.installation.removed_on_github` |
-| `installation.suspend` / `unsuspend` | `suspended_at` set or cleared, tokens dropped; tokens are refused (409 `installation_suspended`) while suspended; the notice of Specs below |
+| `installation.suspend` / `unsuspend` | `suspended_at` set or cleared, tokens dropped; tokens are refused (409 `installation_suspended`) while suspended; after `unsuspend` a sync, because GitHub told nothing meanwhile; the notice of Specs below |
 | `installation.created`, `new_permissions_accepted` | the account, selection and granted permissions refreshed (attaching happens only through the install flow) |
 | `installation_repositories.added` / `removed` | the repositories added or marked removed, the selection updated, a sync queued to fill in details |
 | `repository` | `created` adds it when the installation has every repository; `deleted` marks it removed; `renamed`, `transferred`, `archived`, `privatized`, `edited` ... refresh its row |
-| `push` | the repository's `pushed_at` |
+| `push` | the repository's `pushed_at`; for the default branch also its commit ([below](#another-default-branch-and-access-that-comes-back)) |
 | anything else | only published on the bus |
 
 When an access ends (`suspend`, `installation.deleted`, `installation_repositories.removed`, `repository.deleted`, a sync that misses a
@@ -239,6 +239,22 @@ when it ends; deliveries are deleted after 14 days (`github.deliveries.cleanup`,
 Several deliveries are worked on at the same time, in any order. Each is dated by when it was received: one that is
 older than what a repository's row knows (`synced_at`, `removed_at`) changes nothing, and a list that GitHub was asked
 for before an event does not take the event back (`store.ts`, #1183).
+
+**What GitHub could not deliver.** GitHub sends each webhook once. While platform-api or the way to it is down, a push, a
+merged pull request or an uninstalled App would be lost until somebody presses **Redeliver**. So the job
+`github.deliveries.lost` (`github/lost-deliveries.ts`, every 15 minutes, worker role) reads the App's list of deliveries
+(`GET /app/hook/deliveries`) and asks GitHub again for each that was never answered with 2xx or 3xx and is not in
+`webhook_deliveries`:
+
+- at most 100 a run, the oldest first, the rest a minute later; while the newest delivery of all failed too, only one, to
+  see whether the way is open;
+- one that fails again waits 15 minutes, then twice as long each time (12 hours at most), and is given up after 10 attempts;
+- not one that platform-api refused as it is (400, 413), and of the `installation` events of one installation only the last;
+- three minutes later the repositories of the installations concerned are synced, because an event that comes late says
+  how it was then.
+
+GitHub keeps deliveries for three days: an outage that lasts longer loses the older ones, and the 6-hourly sync and Specs'
+6-hourly reading of the linked pull requests repair what they can.
 
 **The Git event bus** (`modules/git/event-bus.ts`): other modules subscribe at startup with
 `deps.git.bus.subscribe(name, { events, provider }, handler)` and get
@@ -353,6 +369,33 @@ installation (`github.repositories.sync_all`, the safety net for a missed webhoo
 above, and from the development seed. A repository the installation no longer reaches keeps its
 row with `removed_at`, so the workspaces that point at it can say so; the removal hooks run for it.
 
+### Another default branch, and access that comes back
+
+The code of a repository can be another one without a push that GitHub tells us of: its default branch is another one, it was
+taken from the installation and given back, or the App was suspended for a while. When a webhook or a sync shows one of
+these (another `default_branch`, `removed_at` cleared, a later `pushed_at` than the one we know), `git.repositories.read_again`
+(`modules/git/read-again.ts`) runs two minutes later for each repository that a workspace or a live project uses. It asks for the
+commit of the default branch, compares it with the last one that was told, and publishes a `push` event on the bus when it is another
+one. So the code index, the links, the evidence and the reports are read again at once, and not at the next push.
+
+- The event of another default branch, or of a repository whose commit we did not know, carries `again: true`: nobody pushed, and no
+  automation with the trigger **Code is pushed** starts.
+- A default branch that only got another name has the same commit: nothing is read again.
+- A push that arrives after it was found this way is not published a second time.
+
+### Another name, or another account
+
+Specs finds the work items of a pull request by the name of its repository. So when a webhook or a sync shows another `full_name` or
+`html_url`, the same transaction queues `git.repositories.renamed` (`modules/git/renamed.ts`) with the names from before, 200
+repositories to a job. It gives the new name to the links of work items, to the pull request addresses of cloud runs, exports and
+urgent fixes, to what stopped workspaces wait for, and to the code that requirements and open points name
+(`specs/github/renamed.ts`), and it queues a read of the open pull requests. It takes the name that the repository has when it runs, so two
+renames in a row come out right in any order. When another repository has taken the earlier name since, only what is older
+than the rename follows. The other Git hosts use the same job.
+
+A request to a repository's former name is answered by GitHub with a redirect until we hear of the new one. The client follows it on the
+same server, up to three times.
+
 ## Rate limits and GitHub being down
 
 The client sorts GitHub's answers into `GitHubRateLimitError` (403 or 429 with
@@ -413,7 +456,7 @@ Audit events ([audit-log.md](audit-log.md)): `git.installation.started`, `git.in
 `git.installation.suspended`, `git.repositories.synced`, `git.token.issued`. Rows from webhooks have
 the actor `{ type: 'webhook', id: 'github:<X-GitHub-Delivery>' }`.
 
-Metrics: `github_webhooks_total{event,outcome}` (outcome `dropped` for OPS-13's limit per installation), `github_api_requests_total{endpoint,status}`,
+Metrics: `github_webhooks_total{event,outcome}` (outcome `dropped` for OPS-13's limit per installation, `asked_again` for one that GitHub could not deliver), `github_api_requests_total{endpoint,status}`,
 `github_rate_limit_remaining{installation}`, `github_tokens_issued_total{permission_set,cached}`.
 
 ## Runbook
@@ -424,7 +467,8 @@ headers), `github_webhook_dropped` (warn, OPS-13: an installation sent more than
 event, the delivery id and GitHub's installation id; the delivery answered 202 and was not stored, so redeliver it
 from GitHub's **Recent Deliveries** once the burst is over), `github_webhook_processed` (outcome `done`, `ignored`, `failed`, `dead`), `github_install_refused`
 (reason, and the names of the callback's parameters), `github_install_attached`, `github_api_error` (endpoint id,
-status, rate-limit reset), `github_repositories_synced`, `github_sync_all`, `github_deliveries_cleanup`.
+status, rate-limit reset), `github_repositories_synced`, `github_sync_all`, `github_deliveries_cleanup`,
+`github_deliveries_asked_again` (counts), `github_deliveries_unknown` (GitHub does not list its deliveries: an older server, or a refused key).
 
 **A webhook that seems lost.** Find its `X-GitHub-Delivery` id on the App's settings page on GitHub
 (**Advanced → Recent Deliveries**: GitHub keeps them for a few days, with the answer platform-api gave). Then:
@@ -434,8 +478,10 @@ select delivery_id, event, action, status, attempts, last_error, received_at fro
 select status, attempts, run_at, last_error from jobs where kind = 'github.webhook' and dedupe_key like 'github:<id>:%';
 ```
 
-- No row, and GitHub shows 401: the signature failed (a webhook secret mismatch; see the rotation above).
-- No row, and GitHub shows no answer or 5xx: platform-api did not take it; press **Redeliver** on GitHub.
+- No row, and GitHub shows 401: the signature failed (a webhook secret mismatch; see the rotation above). Once the secret is
+  right, it is asked for again by itself.
+- No row, and GitHub shows no answer or 5xx: platform-api did not take it. It is asked for again by itself within 15 minutes
+  ([above](#webhooks)); press **Redeliver** on GitHub to have it at once, or when it failed ten times.
 - `failed`: the job is retrying with backoff (8 attempts); `last_error` says why.
 - `dead`: every attempt failed. Fix the cause, then press **Redeliver** on GitHub: the same delivery id is queued
   again (`requeued`). A missed installation or repository change is also repaired by the 6-hourly sync, or at once

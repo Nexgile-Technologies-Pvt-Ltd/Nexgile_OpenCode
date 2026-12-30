@@ -75,6 +75,7 @@ export function evidenceProblem(error: unknown): SpecsProblem {
   }
   if (code === 'secret_in_export') return { key: 'specs.connections.evidence.errors.secret' }
   if (code === 'conflict' && reasonOf(error) === 'page_changing') return { key: 'specs.connections.evidence.errors.changing', retryable: true }
+  if (code === 'conflict' && reasonOf(error) === 'no_font') return { key: 'specs.connections.evidence.errors.noFont' }
   if (code === 'unavailable') return { key: 'specs.connections.evidence.errors.unavailable', retryable: true }
   return specsProblem(error)
 }

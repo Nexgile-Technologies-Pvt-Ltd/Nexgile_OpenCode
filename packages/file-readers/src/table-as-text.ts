@@ -10,9 +10,8 @@
  */
 import { plainNumber } from '@nexgile/sheet-cells'
 import { decodeText } from './encoding.ts'
-import { partSize } from './office-package.ts'
-import { isMarkup, oldOfficeFault, TableFileFault } from './table-file.ts'
-import { eachRowOfWorkbook, TooManyTexts, type SheetCell, type SheetRow } from './table-rows.ts'
+import { checkMarkup, checkSize, isMarkup, MOST_PLACES, oldOfficeFault, TableFileFault } from './table-file.ts'
+import { rowsOfWorkbook, TooManyTexts, type SheetCell, type SheetRow } from './table-rows.ts'
 import { openWorkbook } from './xlsx-workbook.ts'
 
 export interface TableAsText {
@@ -28,6 +27,8 @@ export interface TableAsText {
 
 /** Rows above the heading: a title, a day, a note. */
 const ROWS_ABOVE = 50
+/** No heading that a reader looks for is as long. */
+const LONGEST_TITLE = 1_000
 
 const isZip = (bytes: Uint8Array) => bytes[0] === 0x50 && bytes[1] === 0x4b
 
@@ -54,29 +55,33 @@ function textOf(cell: SheetCell, decimal: 'point' | 'comma'): string {
 }
 const withMark = (number: string, decimal: 'point' | 'comma') => (decimal === 'comma' ? number.replace('.', ',') : number)
 
+/** Characters of the text: many cells can show the same long one. */
+const MOST_TEXT = 100_000_000
+
 /** Nothing more is needed of the sheet. */
 class Enough extends Error {}
 
-function rowsOf(bytes: Uint8Array, sheet: number, onRow: (row: SheetRow) => void): void {
-  try {
-    eachRowOfWorkbook(bytes, sheet, onRow)
-  } catch (err) {
-    if (!(err instanceof Enough)) throw err
-  }
-}
-
 function workbookText(bytes: Uint8Array, { columns, decimal = 'point', rows, partBytes }: TableAsText): string {
+  checkMarkup(bytes, partBytes)
   const { sheets, stringsPath } = openWorkbook(bytes)
   if (sheets.length === 0) throw new TableFileFault('unreadable')
   const shown = sheets.filter(({ hidden }) => !hidden)
-  for (const path of [...shown.map((s) => s.path), ...(stringsPath ? [stringsPath] : [])]) if ((partSize(bytes, path) ?? 0) > partBytes) throw new TableFileFault('too_large')
+  checkSize(bytes, { sheets: shown, stringsPath }, partBytes)
+  const each = rowsOfWorkbook(bytes)
+  const rowsOf = (sheet: number, onRow: (row: SheetRow) => void) => {
+    try {
+      each(sheet, onRow)
+    } catch (err) {
+      if (!(err instanceof Enough)) throw err
+    }
+  }
   let filled: number | null = null
   let found: { sheet: number; heading: number; width: number } | null = null
   for (let sheet = 1; sheet <= shown.length && !found; sheet++) {
     let seen = 0
-    rowsOf(bytes, sheet, ({ number, cells }) => {
+    rowsOf(sheet, ({ number, cells }) => {
       filled ??= sheet
-      const titles = new Map([...cells].map(([column, cell]) => [textOf(cell, 'point').trim().toLowerCase(), column]))
+      const titles = new Map([...cells].map(([column, cell]) => [textOf(cell, 'point').slice(0, LONGEST_TITLE).trim().toLowerCase(), column]))
       if (columns.some((all) => all.every((title) => titles.has(title)))) found = { sheet, heading: number, width: Math.max(...cells.keys()) + 1 }
       if (found || ++seen === ROWS_ABOVE) throw new Enough()
     })
@@ -85,15 +90,18 @@ function workbookText(bytes: Uint8Array, { columns, decimal = 'point', rows, par
   // no sheet has them: the reader names the column that is missing
   const { sheet, heading, width } = found ?? { sheet: filled, heading: 1, width: 0 }
   const lines: string[] = []
-  let taken = 0
-  rowsOf(bytes, sheet, ({ number, cells }) => {
+  let [taken, places, characters] = [0, 0, 0]
+  rowsOf(sheet, ({ number, cells }) => {
     if (number < heading) return
     if (taken++ > rows + 1) throw new Enough()
     while (lines.length < number - 1) lines.push('')
-    const row = Array.from({ length: Math.max(width, ...[...cells.keys()].map((column) => column + 1)) }, (_, column) => {
+    const length = Math.max(width, ...[...cells.keys()].map((column) => column + 1))
+    const row = Array.from({ length }, (_, column) => {
       const cell = cells.get(column)
       return cell ? quoted(textOf(cell, decimal)) : ''
     })
+    for (const text of row) characters += text.length
+    if ((places += length) > MOST_PLACES || characters > MOST_TEXT) throw new TableFileFault('too_large')
     lines.push(row.join('\t'))
   })
   return `sep=\t\n${lines.join('\n')}\n`

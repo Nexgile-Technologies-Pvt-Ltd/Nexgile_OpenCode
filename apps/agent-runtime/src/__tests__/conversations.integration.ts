@@ -54,6 +54,11 @@ const allTables = async (words: string, schemas = ['public', 'agent_engine', 'ag
 }
 const areaEvents = (type: string) => t.owner`select details, actor_kind as "actorKind", actor_id as "actorId" from area_events where area_id = 'finance' and type = ${type} order by number` as unknown as Promise<Array<{ details: Record<string, unknown>; actorKind: string; actorId: string | null }>>
 
+test('only a person begins one: whoever makes a schedule or an address for events does not find it among the workflows', async () => {
+  const { schedules, eventAddresses } = program.runtime
+  for (const desk of [schedules, eventAddresses]) expect((await desk.workflows('finance')).map(({ workflow, whyNot }) => ({ workflow, whyNot }))).toEqual([])
+})
+
 describe('a conversation', () => {
   test('ask, get an answer with two sources, ask back, close the browser and go on from another one', async () => {
     world.script = ({ asked, said, answers }): Says => {
@@ -160,7 +165,7 @@ describe('a conversation', () => {
     expect(json.body).toMatchObject({ format: 'nexgile.conversation/v1', conversation: { title: 'The lamp', state: 'ended' }, messages: [{ role: 'person', parts: [{ text: 'Is INV-1 paid?' }] }, { role: 'agent', parts: [{ text: 'It is **paid**.' }] }] })
     const text = await mia.ask('GET', `/conversations/${first.conversation}/export?format=markdown&language=de`)
     expect(text.headers.get('content-type')).toBe('text/markdown; charset=utf-8')
-    expect(text.body).toMatch(/^# The lamp\n\nGespräch mit Refunds, Version 1\.0\.\d+\. Begonnen am [^\n]+\.\n\n## Sie, [^\n]+\n\nIs INV-1 paid\?\n\n## Refunds, [^\n]+\n\nIt is \*\*paid\*\*\.\n$/)
+    expect(text.body).toMatch(/^# The lamp\n\nGespräch mit Refunds, Version 1\.0\.\d+\. Begonnen am [^\n]+\.\n\n## Sie, [^\n]+\n\n> Is INV-1 paid\?\n\n## Refunds, [^\n]+\n\n> It is \*\*paid\*\*\.\n$/)
   })
 })
 

@@ -84,8 +84,8 @@ describe('the test answers in place of the other package', () => {
       'only-the-flow': { others: [{ ...CHECK, gave: { onAccount: false } }], expect: { state: 'done', actions: saved } },
     })
     const wants = (more: string) => expect.stringContaining(`"credit-check/check-customer" was asked with {"customerId":"C-1","amount":"7200.00"}, and the test has no answer to it. Add one to "others" with "package: credit-check" and "workflow: check-customer", or ${more}.`)
-    expect(said.nothing).toEqual({ ...failing('nothing', 'save-offer was not done', 'No answer to this is there.'), notes: [wants('give the test that package')] })
-    expect(said.another).toEqual({ ...failing('another', 'save-offer was not done', 'No answer to this is there.'), notes: [wants('leave out what does not matter in "with" of one that is there')] })
+    expect(said.nothing).toEqual({ ...failing('nothing', 'save-offer was not done'), failures: [expect.stringContaining('save-offer was not done'), wants('give the test that package')] })
+    expect(said.another).toEqual({ ...failing('another'), failures: [expect.stringContaining('save-offer was not done'), wants('leave out what does not matter in "with" of one that is there')] })
     // the agent hears that nobody answers, and writes the offer without it
     expect(said['only-the-flow']).toEqual({ ...good('only-the-flow'), notes: [expect.stringContaining('"credit-check/credit-expert" was asked with {"customerId":"C-1","question":"Why does this customer pay first?"}')] })
     expect(heard.at(-1)).toContain('no_answer')

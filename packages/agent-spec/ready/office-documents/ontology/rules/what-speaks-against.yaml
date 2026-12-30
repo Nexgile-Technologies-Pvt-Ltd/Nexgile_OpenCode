@@ -7,7 +7,8 @@ input:
     company: { type: boolean }
     court: { type: boolean }
     draft: { type: boolean }
-  required: [person, company, court, draft]
+    has_text: { type: boolean }
+  required: [person, company, court, draft, has_text]
 output:
   type: object
   properties:
@@ -18,6 +19,7 @@ output:
 table:
   fits: first
   rows:
+    - { id: no-text, when: { has_text: false }, then: { lawyer: true, others_first: false, why: "Its text is not here, so nobody could look at it." } }
     - { id: court, when: { court: true }, then: { lawyer: true, others_first: false, why: It is about a case in court that is still open. } }
     - { id: draft, when: { draft: true }, then: { lawyer: true, others_first: false, why: It is a draft. } }
     - { id: person, when: { person: true }, then: { lawyer: true, others_first: true, why: It has data about another person. } }

@@ -91,7 +91,16 @@ describe('who a suggestion is from', () => {
 
   test('colours are the presence colours of `colourOf` (the same hash and list as the server)', () => {
     expect(suggestionColour('')).toBe('#2563eb')
-    expect(suggestionColour('a')).toBe(['#2563eb', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2', '#ca8a04', '#dc2626'][97 % 8])
+    expect(suggestionColour('a')).toBe(['#2563eb', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2', '#ca8a04', '#64748b'][97 % 8])
+  })
+
+  test('nobody has a red one: new words that are underlined in red look like a mistake, or like something taken away (QAL-1)', () => {
+    const all = new Set(Array.from({ length: 200 }, (_, n) => suggestionColour(`person-${n}`)))
+    expect(all.size).toBe(8)
+    for (const colour of all) {
+      const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(colour.slice(at, at + 2), 16)) as [number, number, number]
+      expect([colour, r > 180 && g < 80 && b < 80]).toEqual([colour, false])
+    }
   })
 })
 
@@ -147,6 +156,27 @@ describe('suggestionDecorations', () => {
     await settle()
     expect([reads, records.get('wf1')?.source]).toEqual([1, 'agent'])
   })
+})
+
+test('a line that a person suggests below a list item shows the mark that it gets; one of a program or of somebody unknown does not', () => {
+  const state = EditorState.create({ schema, doc: schema.nodeFromJSON(parseSpecMarkdown('# Design\n\n1. Open\n2. Save\n\nWords.\n', KIND).doc) })
+  const end = (words: string) => {
+    let at = -1
+    state.doc.descendants((node, pos) => void (node.isText && node.text === words && (at = pos + words.length)))
+    return at
+  }
+  const tr = state.tr
+  proposeSuggestion(tr, { id: 'paragraph', kind: 'insert', from: end('Words.'), to: end('Words.'), text: '\nMore' })
+  proposeSuggestion(tr, { id: 'list', kind: 'insert', from: end('Save'), to: end('Save'), text: ' it\nClose\n- Leave' })
+  const marks = (source?: Suggestion['source']) => {
+    const lookup = (id: string) => (source ? record(id, { source }) : undefined)
+    return suggestionDecorations(tr.doc, lookup, t).decorations.find().flatMap((d) => {
+      const mark = (d as unknown as { type: { attrs: Record<string, string> } }).type.attrs['data-new-item']
+      return mark ? [`${mark} ${tr.doc.textBetween(d.from, d.to)}`] : []
+    })
+  }
+  expect(marks('person')).toEqual(['3. C', '4. L'])
+  expect([marks('agent'), marks()]).toEqual([[], []])
 })
 
 describe('a whole block with words', () => {
@@ -294,6 +324,24 @@ describe('installSuggestionMarks and the records', () => {
     await settle()
     expect(records.get('b1')?.id).toBe('b1')
     expect(timers.pending()).toEqual([])
+  })
+
+  test('news that comes while a read runs has them read once more after it; whoever only wants them waits for that read', async () => {
+    const answers: ((items: Suggestion[]) => void)[] = []
+    const records = createSuggestionRecords({ list: () => new Promise((resolve) => void answers.push(resolve)) })
+    void records.refresh()
+    void records.refresh()
+    answers[0]!([record('ben1', { note: 'before' })])
+    await settle()
+    expect([answers.length, records.get('ben1')?.note]).toEqual([1, 'before'])
+    void records.refresh()
+    void records.refresh(true)
+    void records.refresh(true)
+    answers[1]!([record('ben1', { note: 'before' })])
+    await settle()
+    answers[2]!([record('ben1', { note: 'after' })])
+    await settle()
+    expect([answers.length, records.get('ben1')?.note]).toEqual([3, 'after'])
   })
 
   test('a failed read leaves the records as they were', async () => {

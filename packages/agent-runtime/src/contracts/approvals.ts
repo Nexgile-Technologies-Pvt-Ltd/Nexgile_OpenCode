@@ -7,8 +7,10 @@ import type { Problem, RunScope } from './scope.ts'
 
 /** Who is asked, and until when. */
 export interface AskedPeople {
-  /** The role whose people may decide. */
+  /** The role whose people may decide, or `person:<id>` for one person. */
   role: string
+  /** This person was asked alone because it is their own request (`own.only`). The role that the package names, and that they have. */
+  ofRole?: string
   /** Asked at the deadline, when nobody of `role` has answered. */
   standInRole: string | null
   /** When the stand-in is asked. */
@@ -62,6 +64,8 @@ export interface ApprovalRequest {
   digest: string
   actionId: string
   input: JsonObject
+  /** The fields of the input that the Runtime has written itself, because they are the person for whom the run works, and what that person is called. */
+  person?: { name: string; fields: string[] }
   /** What will happen, in one sentence for the approver. */
   title: string
   amount: { value: Decimal; currency: string } | null

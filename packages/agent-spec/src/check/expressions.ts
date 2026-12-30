@@ -157,6 +157,7 @@ export function fixOf({ code, file, path, message }: PackageExprProblem): string
     const sure = step !== undefined ? `make sure that the step "${step}" always has a result`
       : value === '${item}' ? 'take "nullable" out of the items in the schema that the list comes from'
       : value === '${output}' ? 'let the read always give a value'
+      : value.startsWith('${run.person.') ? 'let only people start the workflow, each in their own name'
       : `name ${value} under "required" in the schema that it comes from`
     if (message.includes('Ask first')) return `${at}: begin the expression with "not is_missing(${value}) and", or ${sure}.`
     return file.startsWith('workflows/') ? `${at}: add "when: not is_missing(${value})" to this step or to the branch around it, or ${sure}.` : `${at}: ${sure}.`

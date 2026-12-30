@@ -60,6 +60,22 @@ export class ListStore<T> {
     return this.read(this.snap.status !== 'ready')
   }
 
+  /** The rows once the list is read to its end; what is there by then when that fails or takes longer than `ms`. */
+  async whole(ms: number): Promise<readonly T[]> {
+    const isRead = () => this.snap.complete || this.snap.status === 'error'
+    if (!isRead())
+      await new Promise<void>((resolve) => {
+        const end = () => {
+          clearTimeout(timer)
+          stop()
+          resolve()
+        }
+        const timer = setTimeout(end, ms)
+        const stop = this.subscribe(() => isRead() && end())
+      })
+    return this.snap.items
+  }
+
   /** Changes the rows without a request (a row this page added). */
   update(change: (items: readonly T[]) => readonly T[]): void {
     this.set({ items: change(this.snap.items) })

@@ -143,6 +143,21 @@ describe('nobody has the role of the owner', () => {
     expect(await troubles()).toEqual([])
   })
 
+  test('one who heard it and left is followed by somebody who hears it too, and who hears nothing twice', async () => {
+    await approve('a')
+    await at('2027-01-20T12:00:00Z')
+    expect(await mails()).toEqual([`ada: ${NEAR} 1`])
+    await w.sql`delete from area_roles where person_id = 'ada' and role = 'legal-lead'`
+    await pages.round('finance')
+    expect([(await troubles()).map(({ owner }) => owner), await mails()]).toEqual([['legal-lead'], []])
+    await w.give('ben', 'legal-lead')
+    await pages.round('finance')
+    expect([await troubles(), await mails()]).toEqual([[], [`ben: ${NEAR} 1`]])
+    await w.give('ada', 'legal-lead')
+    await pages.round('finance')
+    expect(await mails()).toEqual([])
+  })
+
   test('an owner who was turned off is nobody', async () => {
     await approve('a')
     await w.sql`update people set deactivated_at = now() where id = 'ada'`

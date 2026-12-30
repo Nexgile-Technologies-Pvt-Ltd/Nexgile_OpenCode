@@ -12,6 +12,7 @@
  *     the new place.
  *   - Other lines stand there: `changed`, with those beside the old ones, which stay.
  *   - Nothing does: `gone`. The old lines stay.
+ *   What was said of a rule holds when its lines only moved: that goes along too (rule-verdicts/moved.ts).
  *   A test that was switched off since, or is on again, is said so (DBR-7, `test_state`): its lines stand there still.
  *   Evidence that is `changed` or `gone` is followed too: when a later push brings the old lines back it is `checked`
  *   again.
@@ -37,11 +38,12 @@
  */
 import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
 import type { CodeSourceState } from '@nexgile/platform-client'
+import { cardCode } from '@nexgile/shared/codebase-index/mainframe-code'
 import { isExportedPlace, objectIdOf } from '@nexgile/shared/codebase-index/exported-place'
 import { exportedObject, exportLanguageOf, linesOfObject } from '@nexgile/shared/codebase-index/readers'
 import { testCodeState } from '@nexgile/shared/codebase-index/test-code'
 import { REDACTED_VALUE, redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { codeLinesOf, codeSigns, codeText, type CodeFinder, type CodeRange } from '@nexgile/spec-model/code-evidence'
+import { codeSigns, codeText, type CodeFinder, type CodeRange } from '@nexgile/spec-model/code-evidence'
 import { repositoryOf } from '../../code-index/store.ts'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
@@ -53,19 +55,18 @@ import { listOfCommit } from '../design-docs/tree-store.ts'
 import { rememberFirstCommits } from '../feature-rechecks/commits.ts'
 import { changesOfTrees, renamesOf } from '../new-code/changes.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
+import { keepWhatWasSaid, type MovedLines } from '../rule-verdicts/moved.ts'
+import { codeOfRulesChanged } from '../rule-verdicts/queue.ts'
 import { recordTold, toldDocuments, type Told } from '../source-changes/tell.ts'
 import { atMost } from '../at-most.ts'
 import { CODE_FILE_MAX_BYTES, codeRepositories, hostFailure, READS_AT_ONCE, type CodeCheckEnv, type CodeRepository } from './check.ts'
-import { codeFileText } from './file-text.ts'
-import { addedPlaces, clipped, fileChange, fits, followCode, isTelling, newPlace, type FileChange } from './follow.ts'
+import { codeFileLines, codeFileText } from './file-text.ts'
+import { addedPlaces, clipped, fileChange, fits, followCode, isTelling, newPlace, type FileChange, type FollowedCode } from './follow.ts'
 import { rulesInWords } from './in-words.ts'
-import { enqueueEvidenceCheck } from './jobs.ts'
+import { enqueueEvidenceCheck, EVIDENCE_PUSH_JOB, EVIDENCE_PUSH_MAX_ATTEMPTS } from './jobs.ts'
 import { codeIdentity, codeLabel, storedLines } from './rows.ts'
 
 export const EVIDENCE_PUSH_SUBSCRIBER = 'specs.rule_evidence.pushes'
-export const EVIDENCE_PUSH_JOB = 'specs.evidence.push'
-/** With the worker's backoff (20 s, doubled each time, at most an hour) about four hours. */
-export const EVIDENCE_PUSH_MAX_ATTEMPTS = 12
 /** Commits one run compares with the head: evidence read at one of them is followed, the rest at the next push. */
 const BASES = 40
 /** How often what another run changed meanwhile is worked out again. */
@@ -77,6 +78,8 @@ const NOT_CODE = /\.(?:png|jpe?g|gif|webp|ico|svg|pdf|zip|gz|tgz|jar|war|exe|dll
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+
+export { EVIDENCE_PUSH_JOB, EVIDENCE_PUSH_MAX_ATTEMPTS }
 
 // ── the push ────────────────────────────────────────────────────────────────
 
@@ -216,24 +219,47 @@ class Files {
     const text = got.bytes && codeFileText(path, got.bytes, this.codePage)
     if (text === null) return 'unread'
     const words = exportLanguageOf(text) === undefined ? null : rulesInWords(path, text)
-    return { lines: codeLinesOf(text), blob: got.sha, objects: words && { at: (line) => exportedObject(words, line), lines: (label) => linesOfObject(words, label) } }
+    return { lines: codeFileLines(path, text), blob: got.sha, objects: words && { at: (line) => exportedObject(words, line), lines: (label) => linesOfObject(words, label) } }
   }
 }
 
 /** A file's lines with their credentials masked, as evidence is kept: the lines keep their numbers. */
 const maskedLines = (lines: readonly string[]): string[] => redactSecretsInText(lines.join('\n')).split('\n')
 
+/** The lines of a file, and its path. */
+interface Side {
+  path: string
+  lines: readonly string[]
+}
+const sideOf = (path: string, file: FileAt): Side | null => (file && file !== 'unread' ? { path, lines: file.lines } : null)
+
 /** The two sides of a file, as they are and masked: evidence that was kept masked is looked for in masked lines. */
 class Compared {
   private plain?: FileChange
   private masked?: FileChange
   constructor(
-    private readonly before: readonly string[] | null,
-    private readonly after: readonly string[],
+    private readonly before: Side | null,
+    private readonly after: Side,
   ) {}
   for(words: string): FileChange {
-    if (!isMasked(words)) return (this.plain ??= fileChange(this.before, this.after))
-    return (this.masked ??= fileChange(this.before && maskedLines(this.before), maskedLines(this.after)))
+    const { before, after } = this
+    if (!isMasked(words)) return (this.plain ??= fileChange(before && before.lines, after.lines))
+    return (this.masked ??= fileChange(before && maskedLines(before.lines), maskedLines(after.lines)))
+  }
+  /** Words as they are looked for: evidence from before the numbers of cards were left out (file-text.ts) still has them. */
+  said(words: string): string {
+    const { path, lines } = this.before ?? this.after
+    return cardCode(path, lines).of(words)
+  }
+  follow(words: string, at: CodeRange): FollowedCode {
+    return followCode(this.for(words), this.said(words), at)
+  }
+  newPlace(words: string, line?: number): CodeRange | null {
+    return newPlace(this.for(words), this.said(words), line)
+  }
+  /** Whether these very lines hold the words after the push. */
+  holds(words: string, range: CodeRange): boolean {
+    return codeSigns(codeText(this.for(words).after, range)) === codeSigns(this.said(words))
   }
 }
 
@@ -252,7 +278,7 @@ class Moves {
     const masked = isMasked(words)
     const key = `${masked ? 1 : 0}${path}`
     let find = this.finders.get(key)
-    if (!find) this.finders.set(key, (find = addedPlaces(masked ? redactSecretsInText(patch) : patch)))
+    if (!find) this.finders.set(key, (find = addedPlaces(masked ? redactSecretsInText(patch) : patch, path)))
     return find(words)
   }
 
@@ -282,9 +308,10 @@ class Moves {
       }
       const after = await this.files.at(this.head, f.path)
       if (!after || after === 'unread' || (exported && !after.objects)) continue
-      const before = hint > 0 || f.status === 'added' ? null : await this.files.at(this.base, f.previousPath ?? f.path)
+      const was = f.previousPath ?? f.path
+      const before = hint > 0 || f.status === 'added' ? null : await this.files.at(this.base, was)
       // the diff is from the merge base on: the file itself says where they stand
-      const range = newPlace(new Compared(linesIn(before), after.lines).for(words), words, hint)
+      const range = new Compared(sideOf(was, before), { path: f.path, lines: after.lines }).newPlace(words, hint)
       if (range && fits(range)) return { path: f.path, range, file: after }
     }
     return null
@@ -310,8 +337,8 @@ function outcomeInObject(piece: Piece, before: FileAt, at: CodeRange | null, now
   const was = at && before && before !== 'unread' ? before.objects?.lines(piece.routine!) : null
   if (was && was.from <= at!.from && at!.to <= was.to) {
     const part = (lines: readonly string[], { from, to }: CodeRange) => lines.slice(from - 1, to)
-    const change = new Compared(part(linesIn(before)!, was), part(now.file.lines, now.range)).for(piece.text)
-    const said = followCode(change, piece.text, { from: at!.from - was.from + 1, to: at!.to - was.from + 1 })
+    const change = new Compared({ path: piece.path, lines: part(linesIn(before)!, was) }, { path: now.path, lines: part(now.file.lines, now.range) })
+    const said = change.follow(piece.text, { from: at!.from - was.from + 1, to: at!.to - was.from + 1 })
     const first = now.range.from - 1
     if (said.state !== 'gone') return { piece, to: said.state, place: { ...now, range: { from: said.range.from + first, to: said.range.to + first } } }
   }
@@ -322,19 +349,20 @@ function outcomeInObject(piece: Piece, before: FileAt, at: CodeRange | null, now
 async function outcomeOf(piece: Piece, before: FileAt, afterPath: string | null, after: FileAt, moves: Moves): Promise<Outcome> {
   if (after === 'unread') return { piece, to: 'unknown' }
   const at = standing(piece)
-  const words = piece.text
   const exported = isExportedPlace(piece.path, piece.routine)
-  const compared = after && new Compared(linesIn(before), after.lines)
+  const compared = after && new Compared(sideOf(at.path, before), { path: afterPath!, lines: after.lines })
+  const oldLines = linesIn(before)
+  const words = compared ? compared.said(piece.text) : oldLines ? cardCode(at.path, oldLines).of(piece.text) : piece.text
   const inFile = (range: CodeRange): Place => ({ path: afterPath!, range, file: after! })
 
   // the very file that the words were read from is back: they stand at their own lines, also words that are too short to be looked for
   const own = { from: piece.lineFrom, to: piece.lineTo }
-  if (piece.state !== 'checked' && compared && after!.blob !== null && after!.blob === piece.blob && codeSigns(codeText(compared.for(words).after, own)) === codeSigns(words)) return { piece, to: 'here', place: inFile(own) }
+  if (piece.state !== 'checked' && compared && after!.blob !== null && after!.blob === piece.blob && compared.holds(words, own)) return { piece, to: 'here', place: inFile(own) }
 
-  const old = compared && at.range && followCode(compared.for(words), words, at.range)
+  const old = compared && at.range && compared.follow(words, at.range)
   if (old?.state === 'here') return { piece, to: 'here', place: inFile(old.range) }
   if (compared && !at.range && isTelling(words, false)) {
-    const back = newPlace(compared.for(words), words)
+    const back = compared.newPlace(words)
     if (back && fits(back)) return { piece, to: 'here', place: inFile(back) }
   }
   // the words may have gone to another file; when something stands in their place they have to say more
@@ -347,7 +375,7 @@ async function outcomeOf(piece: Piece, before: FileAt, afterPath: string | null,
     const object = await moves.findObject(piece.routine, at.path, after && { path: afterPath!, file: after })
     return object ? outcomeInObject(piece, before, at.range, object) : { piece, to: 'gone' }
   }
-  const now = piece.state === 'changed' ? compared && followCode(compared.for(piece.nowText!), piece.nowText!, at.range!) : old
+  const now = piece.state === 'changed' ? compared && compared.follow(piece.nowText!, at.range!) : old
   return now && now.state !== 'gone' ? { piece, to: 'changed', place: inFile(now.range) } : { piece, to: 'gone' }
 }
 
@@ -356,6 +384,7 @@ async function outcomeOf(piece: Piece, before: FileAt, afterPath: string | null,
 interface Run {
   env: CodeCheckEnv
   orgId: string
+  projectId: string
   repo: CodeRepository
   files: Files
   head: { commitSha: string; treeSha: string }
@@ -488,15 +517,30 @@ async function write(run: Run, base: string, outcomes: readonly Outcome[], onBra
   const { counts, head, repo, at } = run
   const testsOn = run.env.testsOn?.(run.orgId) ?? true
   if (outcomes.length === 0) return true
+  /** What is kept of the lines at a place: as they were kept when only the numbers of their cards are others, so that what was said of them holds. */
+  const kept = (was: string | null, at: Place): { text: string; read: string } => {
+    const read = storedLines(redactSecretsInText(codeText(at.file.lines, at.range)))
+    const isRenumbered = was !== null && codeSigns(was) !== codeSigns(read) && codeSigns(cardCode(at.path, at.file.lines).of(was)) === codeSigns(read)
+    return { text: isRenumbered ? was : read, read }
+  }
   let first = true
   await inTx(run, 'follow', async (tx) => {
     const news: string[] = []
+    const moved = outcomes.flatMap((o): MovedLines[] => {
+      const { id, state, repository, path, lineFrom, lineTo, text, nowPath, nowFrom, nowTo, nowText } = o.piece
+      if (o.to === 'here') return [{ sourceId: id, was: { repository, path, from: lineFrom, to: lineTo, text }, now: { repository, path: o.place.path, ...o.place.range, text: kept(text, o.place).text }, of: state === 'checked' ? 'lines' : 'kept' }]
+      if (o.to !== 'changed' || nowPath === null || nowFrom === null || nowTo === null || nowText === null) return []
+      // changed before, and since then only moved: what was said of the lines of now holds as well
+      const now = { repository, path: o.place.path, ...o.place.range, text: kept(nowText, o.place).text }
+      return codeSigns(now.text) === codeSigns(nowText) ? [{ sourceId: id, was: { repository, path: nowPath, from: nowFrom, to: nowTo, text: nowText }, now, of: 'changed' }] : []
+    })
+    await keepWhatWasSaid(tx, run.projectId, moved)
     for (const o of outcomes) {
       const { piece } = o
       // evidence from a branch that is not merged yet waits for its lines
       if (o.to === 'unknown' || (o.to !== 'here' && !onBranch)) continue
       const mine = tx.fragment`${atBase(tx, repo.id, base)} and x.source_id = ${piece.id} and x.state = ${piece.state}`
-      const code = o.to === 'gone' ? null : { repository: piece.repository, path: o.place.path, lineFrom: o.place.range.from, lineTo: o.place.range.to, routine: o.place.file.objects?.at(o.place.range.from) ?? piece.routine, text: storedLines(redactSecretsInText(codeText(o.place.file.lines, o.place.range))) }
+      const code = o.to === 'gone' ? null : { repository: piece.repository, path: o.place.path, lineFrom: o.place.range.from, lineTo: o.place.range.to, routine: o.place.file.objects?.at(o.place.range.from) ?? piece.routine, ...kept(o.to === 'here' ? piece.text : piece.nowText, o.place) }
       const test = o.to === 'gone' || !testsOn ? tx.fragment`x.test_state` : tx.fragment`${testCodeState(o.place.path, o.place.file.lines, o.place.range.from, o.place.range.to)}::text`
       // what was marked before and is still is no news, but other lines in their place are
       let rows: Array<{ news: boolean }>
@@ -505,7 +549,7 @@ async function write(run: Run, base: string, outcomes: readonly Outcome[], onBra
           update requirement_source_code x set state = 'checked', seen_commit_sha = ${head.commitSha}, commit_sha = ${head.commitSha}, path = ${code!.path}, line_from = ${code!.lineFrom}, line_to = ${code!.lineTo}, lines = ${code!.text}, test_state = ${test},
             blob_sha = ${o.place.file.blob}, routine = ${code!.routine}, now_path = null, now_commit_sha = null, now_line_from = null, now_line_to = null, now_lines = null, changed_at = null, commit_gone = false, checked_at = ${at}, updated_at = ${at}
           where ${mine} returning ${piece.state !== 'checked'}::boolean as news`
-        if (rows.length > 0) await tx.named('specs.rule_evidence.follow_label')`update requirement_sources set label = ${codeLabel(code!)}, quote_sha256 = ${codeIdentity(code!)} where org_id = ${tx.orgId} and id = ${piece.id}`
+        if (rows.length > 0) await tx.named('specs.rule_evidence.follow_label')`update requirement_sources set label = ${codeLabel(code!)}, quote_sha256 = ${codeIdentity({ ...code!, text: code!.read })} where org_id = ${tx.orgId} and id = ${piece.id}`
       } else if (o.to === 'changed') {
         rows = await tx.named('specs.rule_evidence.follow_changed')`
           update requirement_source_code x set state = 'changed', seen_commit_sha = ${head.commitSha}, now_path = ${code!.path}, now_commit_sha = ${head.commitSha}, now_line_from = ${code!.lineFrom}, now_line_to = ${code!.lineTo}, now_lines = ${code!.text}, test_state = ${test},
@@ -521,7 +565,10 @@ async function write(run: Run, base: string, outcomes: readonly Outcome[], onBra
       else first = false
       if (rows[0]?.news) news.push(piece.id)
     }
-    if (news.length > 0) await tellPages(run, tx, news)
+    if (news.length > 0) {
+      await tellPages(run, tx, news)
+      await codeOfRulesChanged(tx, run.projectId)
+    }
   })
   return first
 }
@@ -590,7 +637,7 @@ export async function followEvidence(env: CodeCheckEnv, orgId: string, p: Pick<E
   const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
   const head = await host.getBranchHead(ref, repo.defaultBranch ?? 'main')
   if (!head) return counts
-  const run: Run = { env, orgId, repo, files: new Files(host, ref, repo.codePage), head, before: p.before, at, counts }
+  const run: Run = { env, orgId, projectId: p.projectId, repo, files: new Files(host, ref, repo.codePage), head, before: p.before, at, counts }
   const done = new Set<string>()
   for (let round = 0; round < ROUNDS; round++) {
     const bases = await inTx(run, 'bases', (tx) => tx.named('specs.rule_evidence.bases')<{ base: string; seen: boolean }>`

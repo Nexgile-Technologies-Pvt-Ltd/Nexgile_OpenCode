@@ -1,6 +1,6 @@
 /**
  * OLD-5 (#1950) in the web app on the local stack (a fresh organisation per test, SPC-16's `specsTeam`; the demo system `policy-demo` on
- * the fake GitHub, new screens on): **How sure can we be?** in the step Experts of an old system.
+ * the fake GitHub): **How sure can we be?** in the step Experts of an old system.
  *
  * - **A goal, a sample, two people, a figure, enough**: the draw with its faults and by keyboard, what a rule shows, the five answers by
  *   keyboard and what each does, a reload and a second tab, no figure before twenty grades, the figure of the platform's answer with its
@@ -26,7 +26,7 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { holds, steady } from '../support/waits.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
-import { gradeSome, refOf, sampledSystem, type SampledArea } from './support/rule-samples.ts'
+import { gradeSome, POLICY_FILE, POLICY_PROGRAM, refOf, sampledSystem, type SampledArea } from './support/rule-samples.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
 import { clientOf, expect, openInbox, openShown, reloadShown, test } from './support/specs-fixtures.ts'
 
@@ -435,7 +435,16 @@ test('OLD-5: a small system: every rule is graded and the number is certain; oth
   await expect(sure(editor, 'open')).toBeVisible()
 
   await openShown(expert, team, s.url, card(expert))
-  // while the expert reads: the rule gets other words, and another one leaves the document
+  // while the expert reads: a push changes the lines that the rule rests on
+  await settled(expert)
+  const lines = card(expert).locator('[data-grade-code]')
+  await expect(lines).toContainText('WS-DAYS-LATE > 14')
+  await expect(lines.locator('[data-grade-code-changed]')).toHaveCount(0)
+  await fakeGithub.pushCommit(s.repository, { [POLICY_PROGRAM]: POLICY_FILE.replace('WS-DAYS-LATE > 14', 'WS-DAYS-LATE > 21') }, 'The first reminder after 21 days')
+  expect((await fakeGithub.sendWebhook('push', undefined, { repo: s.repository })).status).toBeLessThan(300)
+  await expect(lines.locator('[data-grade-code-changed]')).toHaveText(w('card.codeChanged'), { timeout: 30_000 })
+  await expect(lines).toContainText('WS-DAYS-LATE > 21')
+  // then the rule gets other words, and another one leaves the document
   const now = await settled(expert)
   const text = (await words(expert).textContent())!
   const at = small.rules.indexOf(text)
@@ -448,6 +457,9 @@ test('OLD-5: a small system: every rule is graded and the number is certain; oth
   }
   await change({ kind: 'replace', exact: text, text: text.replace('costs', 'may cost') })
   await change({ kind: 'delete', exact: `${refOf(small, other)}: ${small.rules[other]!}` })
+  // it says so while it is open, and so does the page that is loaded again
+  await expect(card(expert).locator('[data-grade-now="words"]')).toContainText('may cost', { timeout: 15_000 })
+  expect(await ruleId(expert)).toBe(now)
   await reloadShown(expert, team, card(expert).locator('[data-grade-now="words"]'))
   expect(await ruleId(expert)).toBe(now)
   await expect(words(expert)).toHaveText(text)

@@ -15,7 +15,7 @@ function ask(path: string, from: string | RegExp, to: string, systems: KnownSyst
   const offset = written.indexOf('§')
   if (offset < 0) throw new Error(`"${from}" is not in ${path}.`)
   const now = written.replace('§', '')
-  const found = hintsAt(tasks, path, now, offset, systems ?? undefined)
+  const found = hintsAt(tasks, path, now, offset, { systems: systems ?? undefined })
   const take = (label: string) => {
     const hint = found!.hints.find((one) => one.label === label)!
     return now.slice(0, found!.from) + (hint.insert ?? label) + now.slice(found!.to)

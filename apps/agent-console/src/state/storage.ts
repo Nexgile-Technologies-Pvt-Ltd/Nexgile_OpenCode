@@ -9,6 +9,13 @@ export interface Memory {
 
 const PREFIX = 'nexgile-console.'
 
+/**
+ * What tells the Runtime the language that somebody has chosen here: it shows a few pages itself, such as the one on which an account is
+ * connected, and would take the language of the browser (`languageFor` in its `src/sign-in/pages.ts`). The Runtime keeps nothing of it.
+ */
+export const languageCookie = (base: string, language: string, isSecure: boolean): string =>
+  `nexgile_console_language=${language}; Path=${base.replace(/(?<=.)\/$/, '')}; Max-Age=31536000; SameSite=Lax${isSecure ? '; Secure' : ''}`
+
 /** `storage` is a function, because a browser that forbids storage throws already when somebody looks at `localStorage`. */
 export function createMemory(storage: () => Pick<Storage, 'getItem' | 'setItem'> = () => globalThis.localStorage): Memory {
   const own = new Map<Remembered, string>()

@@ -104,7 +104,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, PersonalDataCount, PersonalDataFinding, PersonalDataKindSchema, PersonalDataPolicy, PersonalDataReason } from './personal-data.ts'
-import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } from './common.ts'
+import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, NAME_CURSOR_CHARS, Page, PageQuery, Timestamp } from './common.ts'
 import { KNOWLEDGE_DOCUMENT_STATES, KnowledgeDocumentState, KnowledgeStateMark } from './knowledge-states.ts'
 import { KnowledgeFileMeeting } from './knowledge-file-meeting.ts'
 import { KnowledgeFileLabels } from './knowledge-labels.ts'
@@ -1065,6 +1065,7 @@ export type KnowledgeNoteBody = z.infer<typeof KnowledgeNoteBody>
 export const KnowledgeFileResult = z.strictObject({ file: KnowledgeFile })
 
 export const KnowledgeListQuery = PageQuery.extend({
+  cursor: z.string().min(1).max(NAME_CURSOR_CHARS).optional(),
   /** Part of the name, any case. */
   query: z.string().min(1).max(KNOWLEDGE_NAME_MAX_CHARS).optional(),
   /** KB-2: only the files of this folder (not of the folders in it), or `none` for the files in no folder. */
@@ -1087,7 +1088,7 @@ export const KnowledgeOrgListQuery = KnowledgeListQuery.extend({
   inProject: z.union([Id, z.literal('every')]).optional(),
 })
 
-export const KnowledgeFilePage = Page(KnowledgeFile)
+export const KnowledgeFilePage = Page(KnowledgeFile).extend({ nextCursor: z.string().min(1).max(NAME_CURSOR_CHARS).nullable() })
 export type KnowledgeFilePage = z.infer<typeof KnowledgeFilePage>
 
 export const KnowledgeUpdateBody = z

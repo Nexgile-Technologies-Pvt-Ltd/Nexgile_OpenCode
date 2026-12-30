@@ -3,6 +3,8 @@ import { createHmac } from 'node:crypto'
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { allowClipboard } from './support/clipboard.ts'
+import { fits as hasRoom } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -17,14 +19,16 @@ const message = (page: Page) => main(page).locator('section[aria-labelledby="one
 const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('status').first()).toContainText(words)
 /** The page does not scroll sideways, and no field sticks out of its box. */
 async function fits(page: Page): Promise<void> {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
-  expect(await page.evaluate(() => [...document.querySelectorAll('main section :is(select, input:not([type=radio], [type=checkbox]), textarea, button)')].filter((one) => one.getBoundingClientRect().right > one.closest('section')!.getBoundingClientRect().right).map((one) => one.outerHTML.slice(0, 120)))).toEqual([])
+  await hasRoom(page)
+  expect(await page.evaluate(() => [...document.querySelectorAll('main section :is(select, input:not([type=radio], [type=checkbox]), textarea, button)')].filter((one) => one.checkVisibility() && one.getBoundingClientRect().right > one.closest('section')!.getBoundingClientRect().right + 0.5).map((one) => one.outerHTML.slice(0, 120)))).toEqual([])
 }
 /** Does something, and waits until the Runtime has looked at what stands in the form then. */
 async function looked(page: Page, words: string, act: () => Promise<unknown>): Promise<void> {
   const answer = page.waitForResponse((response) => response.url().endsWith('/event-addresses/look') && response.request().postData()!.includes(words))
   await act()
   await answer
+  // a slow computer draws it a moment after it has come, and who presses before that hears it from the next window
+  await page.waitForTimeout(400)
 }
 const REASON = 'Reason, for the record'
 const BY_SHOP = 'orders.returns.shop'
@@ -80,7 +84,7 @@ const order = (id: string, customer: object = { id: `C-${id}` }) => ({ id, custo
 test('an address for GitHub: made, given a secret that is shown once, three values out of a message that arrived, and the run', async ({ context, browser, bench }) => {
   await release(bench, 'doorbell')
   await bench.signInAs(context, 'Adam Admin', { doorbell: ['administrator'] })
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => undefined)
+  await allowClipboard(context)
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/doorbell/starts`)
   await page.getByRole('navigation', { name: 'What starts something' }).getByRole('link', { name: 'By other systems' }).click()

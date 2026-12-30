@@ -1,0 +1,12 @@
+id: text-is-missing
+title: The text of a document is not here, and a lawyer decides
+workflow: documents
+input:
+  requestId: d-11
+  arrived: 2026-11-10
+  request: Please send me the report about the old bridge.
+  list: [{ number: K-3, title: Report about the old bridge, about: The bridge over the mill river, pages: 9 }]
+  texts: []
+answers:
+  - { step: ask-lawyer, by: "role:lawyer", value: { decision: all, why: I have read it on paper. Nothing speaks against it. }, after: 2d }
+expect: { result: decided, output: ["not is_missing(${output.lawyer}) and ${output.lawyer}"] }

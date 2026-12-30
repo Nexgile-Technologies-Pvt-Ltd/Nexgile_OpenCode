@@ -36,6 +36,8 @@ const Kept = z.object({
 const Secret = z.object({ source: z.enum(['stored', 'file', 'environment', 'vault', 'aws', 'azure']), kept: Kept.nullable() })
 const params = z.object({ area: z.string(), connection: Id })
 
+const zoneOf = ({ settings }: Runtime, area: string): string => settings.areas.find(({ id }) => id === area)!.timeZone
+
 /** How a ready connection of the catalogue stands. */
 const Ready = z.object({
   /** Its id in the catalogue, and its name for people. */
@@ -300,6 +302,8 @@ export const connectionRoutes = [
       ),
       /** Values that the Runtime keeps and no connection needs any more. They can be deleted. */
       unused: z.array(Kept.extend({ name: z.string() })),
+      /** Of the area: the times on its pages are in it. */
+      timeZone: z.string(),
     }),
     async handle({ runtime, area }) {
       const { connections, unused } = await runtime.keptSecrets.list(area)
@@ -307,7 +311,7 @@ export const connectionRoutes = [
       const [standing, states, indexes, packages, identities, bases] = isOn
         ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), runtime.indexDesk.bases(area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list'), hasFeature(runtime.settings, area, 'knowledge') ? runtime.sourcesOfBases.basesByConnection(area) : new Map<string, string[]>()])
         : [[], new Map<string, RepairState>(), new Map<string, { title: string }>(), [], [], new Map<string, string[]>()]
-      const [users, all] = [usersOfConnections(packages, identities), runtime.savedConnections.overview(area)]
+      const [users, all] = [usersOfConnections(packages, identities), await runtime.savedConnections.overview(area)]
       const given = connections.flatMap(({ secret, functionSecrets, eventSecret }) => [secret, eventSecret, ...functionSecrets].flatMap((one) => one?.kept ?? []))
       const names = await namesIn(runtime, area, [...[...unused, ...given].map(({ changedBy }) => changedBy), ...agreedBy(standing), ...testedBy([...states.values()])])
       const stateOf = (name: string) => {
@@ -320,7 +324,7 @@ export const connectionRoutes = [
       const ready = new Map(standing.map((one) => [one.connection, readyOf(one, names)]))
       const kept = <T extends { changedBy: string }>(one: T) => ({ ...one, changedBy: { id: one.changedBy, name: names.get(one.changedBy) ?? null } })
       const secretOf = <T extends ShownSecret>(one: T) => ({ ...one, kept: one.kept && kept(one.kept) })
-      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : [...(users.get(one.name) ?? []), ...(bases.get(one.name) ?? [])] }) })), unused: unused.map(kept) }
+      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : [...(users.get(one.name) ?? []), ...(bases.get(one.name) ?? [])] }) })), unused: unused.map(kept), timeZone: zoneOf(runtime, area) }
     },
   }),
   route({
@@ -662,7 +666,7 @@ export async function shownSettings(runtime: Runtime, area: string, connection: 
   const { last = null, waiting = 0 } = (await runtime.repairs.list(area)).get(connection) ?? {}
   const names = last ? await namesIn(runtime, area, testedBy([{ last }])) : new Map<string, string>()
   const takeOver = hasFeature(runtime.settings, area, 'settings') ? found.takeOver : null
-  return { ...found, takeOver, lastTest: last && { ...last.test, ...lastOf(last, names) }, waiting, timeZone: runtime.settings.areas.find(({ id }) => id === area)!.timeZone }
+  return { ...found, takeOver, lastTest: last && { ...last.test, ...lastOf(last, names) }, waiting, timeZone: zoneOf(runtime, area) }
 }
 
 const testedBy = (states: ReadonlyArray<Pick<RepairState, 'last'>>): string[] => states.flatMap(({ last }) => last?.by ?? [])

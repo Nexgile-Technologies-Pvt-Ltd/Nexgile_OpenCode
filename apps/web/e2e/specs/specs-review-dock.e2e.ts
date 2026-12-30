@@ -1,6 +1,6 @@
 /**
  * LIV-5 (#1897): the documents that the agent changes, live, and the one bar that leads through them, in the browser on the local
- * stack, on the new screens (`specs.new_screens`). The agent's changes are made with the tools of a chat's turn and its steps are
+ * stack. The agent's changes are made with the tools of a chat's turn and its steps are
  * played (`support/changed-documents.ts`, `support/answer-progress.ts`), so no runner is needed and the test knows when each came.
  *
  * - Nine changes in three documents are decided with eleven presses, without the mouse, some accepted and some rejected; at the end the
@@ -10,25 +10,27 @@
  * - Thirty decisions of two people at once: the numbers in the box, the bar and the text are the same in every frame.
  * - Who may not decide sees the changes and who can. The server refuses, takes three seconds, or the document is approved meanwhile:
  *   the bar stays at the change, and a second press does nothing.
+ * - A change that somebody wrote into waits for a person of its own, also after Accept all.
  * - In a document that is approved already the bar stays after the last change, with Undo; a button that goes with its press leaves the
  *   focus to the bar, and to the text once the bar is closed.
  * - A click in another change shows it, and a double click there chooses the word under the mouse: the text waits for the second press.
  * - One change, 120 changes, one over two criteria, two on the same word, a text edited under a change, a reload, a second tab.
  * - 320, 390, 1280 and 1440 pixels, the zoom of 200 %, light and dark, a finger; axe; the bar never lies over the change.
- * - With the switch off, the bar and the box are those of before (`specs-review-bar.e2e.ts`, `specs-agent-chat.e2e.ts`).
  */
-import type { Page, Request } from '@playwright/test'
+import type { Page, Request, Route } from '@playwright/test'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { StartScriptedModel } from '../support/fixtures.ts'
 import type { ConsoleGuard } from '../support/guards.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { answerPlayer } from './support/answer-progress.ts'
-import { agentAtWork, aShop, nineChanges, waitingIn, type Shop } from './support/changed-documents.ts'
+import { answerPlayer, type AnswerPlayer } from './support/answer-progress.ts'
+import { agentAtWork, aShop, nineChanges, waitingIn, type AgentAtWork, type Shop } from './support/changed-documents.ts'
 import { openPanel } from './support/side-panel.ts'
 import { comment } from './support/findings.ts'
-import { editorMarkdown, p95, seedDocuments, selectText } from './support/spec-editor.ts'
-import { clientOf, documentCalled, expect, openShown, reloadShown, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { chooseMode } from './support/document-actions.ts'
+import { collabStatus, editorMarkdown, p95, seedDocuments, selectText, untilStored } from './support/spec-editor.ts'
+import { addProjectMember, clientOf, documentCalled, expect, openShown, reloadShown, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const BEN = 'member@acme.test'
@@ -304,50 +306,57 @@ test('LIV-5: the box fills while the agent works, within a second of each write;
   test.setTimeout(240_000)
   const { team, shop, ana } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'DB')
   const { merge, checkout } = shop.documents
-  const agent = await agentAtWork(team, ANA, shop.project.id)
-  const player = await answerPlayer(team.orgId, agent.chatId)
   const nine = nineChanges(shop)
+  let agent!: AgentAtWork
+  let player!: AnswerPlayer
+  let lost = ''
   try {
-    await ana.setViewportSize({ width: 1440, height: 900 })
-    await open(ana, team, shop, 'merge', `?chat=${agent.chatId}`)
-    const chatItem = ana.locator(`[data-chat-item="${agent.chatId}"]`)
-    const answer = ana.locator('[data-answer-waiting], [data-answer-progress]')
-    await expect(chatItem.or(answer).first()).toBeVisible({ timeout: 20_000 })
-    if (!(await answer.first().isVisible())) await chatItem.click()
-    await expect(answer.first()).toBeVisible()
-    await expect(box(ana), 'nothing is changed yet').toHaveCount(0)
-
-    // it begins to write: the document stands there before its first change does
-    await player.play({ steps: [{ id: 'w1', state: 'running', tool: 'suggest_spec_change', target: { kind: 'document', ref: merge } }] })
-    await expect(line(ana, merge)).toHaveAttribute('data-changed-state', 'writing', { timeout: 1_000 })
-    await expect(line(ana, merge)).toContainText('being written')
-    await expect(box(ana).locator('h3')).toHaveText('1 document changed')
-    await expect(line(ana, merge).getByRole('link'), 'there is nothing to go to yet').toHaveCount(0)
-
-    // each write, from the call of the tool to the box
     const took: Array<{ all: number; after: number }> = []
-    const writes = async (i: number, documentId: string, counts: string) => {
-      const seen = boxSays(ana, documentId, counts)
-      const [id] = await agent.change([nine[i]!])
-      const at = await seen
-      took.push({ all: at - agent.last().asked, after: Math.max(0, at - agent.last().written) })
-      return id!
-    }
-    await writes(0, merge, '0/1')
-    await writes(1, merge, '1/1')
-    const lost = await writes(2, merge, '2/1')
-    await expect(line(ana, merge)).toHaveAttribute('data-changed-state', 'writing')
-    await expect(counter(ana)).toHaveText(/ of 3 changes$/)
-    await expect.poll(() => numbers(ana, merge)).toEqual(same(3))
+    // times are measured, so no other test has the machine meanwhile; from the question on, because an answer ends when it waits for too long
+    const { busy, othersRunning } = await alone(async () => {
+      agent = await agentAtWork(team, ANA, shop.project.id)
+      player = await answerPlayer(team.orgId, agent.chatId)
+      await ana.setViewportSize({ width: 1440, height: 900 })
+      await open(ana, team, shop, 'merge', `?chat=${agent.chatId}`)
+      const chatItem = ana.locator(`[data-chat-item="${agent.chatId}"]`)
+      // at work, or still waiting for its runner to start
+      const answer = ana.locator('[data-chat-message="agent"][data-answer-status="streaming"]')
+      await expect(chatItem.or(answer).first()).toBeVisible({ timeout: 20_000 })
+      if (!(await answer.first().isVisible())) await chatItem.click()
+      await expect(answer.first()).toBeVisible()
+      await expect(box(ana), 'nothing is changed yet').toHaveCount(0)
 
-    // it goes on in the design; the first document waits for the person, who decides there while the agent writes elsewhere
-    await player.play({ steps: [{ id: 'w1', state: 'done' }, { id: 'w2', state: 'running', tool: 'suggest_spec_change', target: { kind: 'document', ref: checkout } }] })
-    await expect(line(ana, merge)).toHaveAttribute('data-changed-state', 'waits', { timeout: 1_000 })
-    await expect(line(ana, checkout)).toHaveAttribute('data-changed-state', 'writing')
-    await expect(box(ana).locator('h3')).toHaveText('2 documents changed')
-    await writes(6, checkout, '1/0')
-    await writes(7, checkout, '2/0')
-    console.log(`[liv-5] from the agent's write to the box: ${took.map((ms) => Math.round(ms.all)).join(', ')} ms with the write itself, ${took.map((ms) => Math.round(ms.after)).join(', ')} ms after it`)
+      // it begins to write: the document stands there before its first change does
+      await player.play({ steps: [{ id: 'w1', state: 'running', tool: 'suggest_spec_change', target: { kind: 'document', ref: merge } }] })
+      await expect(line(ana, merge)).toHaveAttribute('data-changed-state', 'writing', { timeout: 1_000 })
+      await expect(line(ana, merge)).toContainText('being written')
+      await expect(box(ana).locator('h3')).toHaveText('1 document changed')
+      await expect(line(ana, merge).getByRole('link'), 'there is nothing to go to yet').toHaveCount(0)
+
+      // each write, from the call of the tool to the box
+      const writes = async (i: number, documentId: string, counts: string) => {
+        const seen = boxSays(ana, documentId, counts)
+        const [id] = await agent.change([nine[i]!])
+        const at = await seen
+        took.push({ all: at - agent.last().asked, after: Math.max(0, at - agent.last().written) })
+        return id!
+      }
+      await writes(0, merge, '0/1')
+      await writes(1, merge, '1/1')
+      lost = await writes(2, merge, '2/1')
+      await expect(line(ana, merge)).toHaveAttribute('data-changed-state', 'writing')
+      await expect(counter(ana)).toHaveText(/ of 3 changes$/)
+      await expect.poll(() => numbers(ana, merge)).toEqual(same(3))
+
+      // it goes on in the design; the first document waits for the person, who decides there while the agent writes elsewhere
+      await player.play({ steps: [{ id: 'w1', state: 'done' }, { id: 'w2', state: 'running', tool: 'suggest_spec_change', target: { kind: 'document', ref: checkout } }] })
+      await expect(line(ana, merge)).toHaveAttribute('data-changed-state', 'waits', { timeout: 1_000 })
+      await expect(line(ana, checkout)).toHaveAttribute('data-changed-state', 'writing')
+      await expect(box(ana).locator('h3')).toHaveText('2 documents changed')
+      await writes(6, checkout, '1/0')
+      await writes(7, checkout, '2/0')
+    })
+    console.log(`[liv-5] from the agent's write to the box: ${took.map((ms) => Math.round(ms.all)).join(', ')} ms with the write itself, ${took.map((ms) => Math.round(ms.after)).join(', ')} ms after it; ${othersRunning} other tests ran, ${busy === null ? '?' : Math.round(busy * 100)} % of the machine was busy before`)
     expect(Math.max(...took.map((ms) => ms.all)), 'from the write to the box').toBeLessThan(1_000)
     if (process.env.LIV_PICTURES) await ana.screenshot({ path: `${process.env.LIV_PICTURES}/at-work.png` })
 
@@ -402,8 +411,8 @@ test('LIV-5: the box fills while the agent works, within a second of each write;
     }
     await second.close()
   } finally {
-    await player.close()
-    await agent.close()
+    await player?.close()
+    await agent?.close()
   }
 })
 
@@ -522,7 +531,9 @@ test('LIV-5: who may not decide sees the changes and who can; a server that refu
   // the server fails: the change stays, the bar stays at it, and Retry goes through
   team.people[ANA]!.consoleGuard.allow(/status of 503/)
   const decisions = /\/api\/v1\/orgs\/[^/]+\/suggestions\/[^/]+\/(accept|reject)$/
-  await ana.route(decisions, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'x', requestId: 'r' } }) }))
+  // one route for all that follows, and only what it does changes: a route that is set just before a press can miss that request on a busy machine
+  let server = (route: Route): Promise<void> => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'x', requestId: 'r' } }) })
+  await ana.route(decisions, (route) => server(route))
   await accept(ana).focus()
   await ana.keyboard.press('Enter')
   await expect(dock(ana).locator('[data-dock-problem]')).toBeVisible()
@@ -533,19 +544,20 @@ test('LIV-5: who may not decide sees the changes and who can; a server that refu
   await expect(undo(ana)).toHaveCount(0)
   await expectNoSeriousViolations(ana)
   if (process.env.LIV_PICTURES) await ana.screenshot({ path: `${process.env.LIV_PICTURES}/failed.png` })
-  await ana.unroute(decisions)
+  server = (route) => route.continue()
   await dock(ana).locator('[data-dock-retry]').click()
   await expect(dock(ana).locator('[data-dock-problem]')).toHaveCount(0)
   await expect.poll(() => numbers(ana, merge)).toEqual(same(3))
   await expect(accept(ana)).toBeFocused()
 
   // three seconds before the server has it: the button says so, and a second press does nothing
+  await expect(accept(ana)).not.toHaveAttribute('aria-busy', 'true')
   let asked = 0
-  await ana.route(decisions, async (route) => {
+  server = async (route) => {
     asked++
     await new Promise((done) => setTimeout(done, 3_000))
     await route.continue()
-  })
+  }
   await ana.keyboard.press('Enter')
   await ana.keyboard.press('Enter')
   await expect(accept(ana)).toHaveAttribute('aria-busy', 'true')
@@ -553,20 +565,20 @@ test('LIV-5: who may not decide sees the changes and who can; a server that refu
   await dock(ana).locator('[data-dock-accept-all]').dispatchEvent('click')
   await expect.poll(() => numbers(ana, merge), { timeout: 10_000 }).toEqual(same(2))
   expect(asked, 'one request for two presses').toBe(1)
-  await ana.unroute(decisions)
 
   // the server has it at once and answers after three seconds: the person goes on, and Undo waits until it is known what was decided
-  await ana.route(decisions, async (route) => {
+  server = async (route) => {
     const response = await route.fetch()
     await new Promise((done) => setTimeout(done, 3_000))
     await route.fulfill({ response })
-  })
+  }
   await expect(accept(ana)).toBeFocused()
+  await expect(accept(ana)).not.toHaveAttribute('aria-busy', 'true')
   await ana.keyboard.press('Enter')
   await expect(counter(ana)).toHaveText('1 of 1 change', { timeout: 2_000 })
   await expect(undo(ana)).toHaveAttribute('aria-disabled', 'true')
   await expect(undo(ana)).not.toHaveAttribute('aria-disabled', 'true', { timeout: 10_000 })
-  await ana.unroute(decisions)
+  server = (route) => route.continue()
   await undo(ana).click()
   await expect.poll(() => numbers(ana, merge)).toEqual(same(2))
 
@@ -806,9 +818,17 @@ test('QAL-1: with open flags the bar leads through them in place of the approval
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog', { name: 'Approve Requirements' })).toBeVisible()
   await page.keyboard.press('Escape')
-  // "Not now" is an answer
+  // an open point opens in a new tab from the window of the approval: whoever goes on there finds it too (QAL-1)
+  const other = await page.context().newPage()
+  await other.setViewportSize({ width: 1280, height: 800 })
+  await other.goto(page.url())
+  const inOther = other.locator('[data-document-alert="approve-requirements"]')
+  await expect(inOther).toContainText('Requirements: all changes are decided', { timeout: 30_000 })
+  // "Not now" is an answer, in every tab
   await card.getByRole('button', { name: 'Not now' }).click()
   await expect(card).toHaveCount(0)
+  await expect(inOther).toHaveCount(0)
+  await other.close()
   await page.reload()
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await expect(card).toHaveCount(0)
@@ -1019,6 +1039,60 @@ test('LIV-5: Accept all and Reject all in every document: from the bar and from 
   await holds(() => dock(ana).locator('[data-dock-note]').filter({ hasText: 'accepted' }).count(), 0, 2_000, 'a note about the own decision')
   await undo(ana).click()
   await expect.poll(waiting, { timeout: 10_000 }).toEqual([4, 2, 3])
+  await agent.close()
+})
+
+test('LIV-5: a change that somebody else wrote into is not taken with Accept all: the box names its document, and it is accepted alone with the words of both; who may only comment meanwhile changes nothing and reads where', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(240_000)
+  const { team, shop, ana, ben } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'DT')
+  const { documents } = shop
+  const agent = await agentAtWork(team, ANA, shop.project.id)
+  await agent.change(nineChanges(shop))
+  await ana.setViewportSize({ width: 1440, height: 900 })
+  await open(ana, team, shop, 'saved', `?chat=${agent.chatId}`)
+  await openChat(ana, agent.chatId)
+  await expect(counter(ana)).toHaveText('1 of 2 changes', { timeout: 30_000 })
+  const waiting = async () => (await Promise.all(Object.values(documents).map((id) => waitingIn(team, id)))).map((ids) => ids.length)
+  const outcome = box(ana).locator('[data-changed-outcome]')
+  const acceptAll = async () => {
+    await box(ana).locator('[data-changed-menu]').click()
+    await ana.getByRole('menuitem', { name: 'Accept all: 9 suggestions in 3 documents' }).click()
+    await ana.getByRole('dialog').getByRole('button', { name: /^Accept/ }).click()
+  }
+
+  // Ben writes into what the agent proposes, in Editing mode; what only the person who accepts wrote goes with the rest
+  await open(ben, team, shop, 'saved')
+  await chooseMode(ben, 'editing')
+  await selectText(ben, 'kept for 90')
+  await ben.keyboard.press('ArrowRight')
+  await ben.keyboard.type(' full')
+  // Ben's name stands at their caret, in the middle of the sentence
+  await expect(words(ana)).toContainText(/It is kept for 90 full.*days\./)
+  await expect(collabStatus(ben)).toHaveAttribute('data-collab-status', 'synced')
+  await expect.poll(waiting).toEqual([4, 2, 3])
+
+  // made a Commenter while the box still shows its menu
+  team.people[ANA]!.consoleGuard.allow(/status of 403/)
+  await addProjectMember(team, shop.project.id, ANA, 'commenter')
+  await acceptAll()
+  await expect(outcome).toContainText('No suggestion was accepted.', { timeout: 20_000 })
+  for (const title of ['Basket merge › Requirements', 'Saved basket › Requirements', 'Checkout service › Design']) await expect(outcome).toContainText(`Your role cannot accept suggestions in ${title}.`)
+  expect(await waiting()).toEqual([4, 2, 3])
+
+  // an Editor again: eight are taken, and the one with Ben's words waits
+  await addProjectMember(team, shop.project.id, ANA, 'editor')
+  await reloadShown(ana, team, ana.locator('[data-editor-ready="true"]'))
+  await openChat(ana, agent.chatId)
+  await acceptAll()
+  await expect(outcome).toContainText('Accepted 8 suggestions in 3 documents.', { timeout: 20_000 })
+  await expect(outcome).toContainText(en('specs.agent.chat.changes.outcome.changed_one', { n: 1, title: 'Saved basket › Requirements' }))
+  await expect.poll(waiting).toEqual([0, 1, 0])
+  await expect.poll(() => numbers(ana, documents.saved)).toEqual(same(1))
+  await expectNoSeriousViolations(ana)
+
+  await accept(ana).click()
+  await expect.poll(waiting, { timeout: 10_000 }).toEqual([0, 0, 0])
+  expect(await untilStored(team, documents.saved, (markdown) => markdown.includes('90 full days'), 'the words of Ben')).toContain('It is kept for 90 full days.')
   await agent.close()
 })
 

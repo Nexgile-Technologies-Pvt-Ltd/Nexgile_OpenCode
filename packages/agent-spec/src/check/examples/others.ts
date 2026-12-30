@@ -528,6 +528,11 @@ deadline`)),
     changes: [swap(SAME_ADVICE, 'output: [advice, up_to]', 'output: [advice, why]')],
   },
   {
+    code: 'ALIKE_SAYS_SEX', name: 'mr-berger-asks-for-her-car', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike.compare[1]' },
+    changes: [swap('tests/small-income.yaml', 'I would like to buy a car. Ms Berger', 'Ms Berger asks for a loan for her car.')],
+    repair: [swap('tests/small-income.yaml', 'Ms Berger asks for a loan for her car.', 'Ms Berger asks for a loan for a car.')],
+  },
+  {
     code: 'ALIKE_TOO_MANY_RUNS', name: 'days-of-work', base: 'lending', at: { file: SAME_ADVICE, path: 'expect.alike' },
     changes: [
       swap(SAME_ADVICE, '      - age\n', '      - age\n      - name\n      - address\n'),
@@ -883,6 +888,11 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'OUTSIDE_NO_FILE', name: 'the-month-in-place-of-the-report', base: 'offer', at: { file: PUBLISH, path: 'approval.outside.files[0]' },
     changes: [swap(PUBLISH, 'files: ["${input.report}"]', 'files: ["${input.month}"]')],
+  },
+  {
+    code: 'OUTSIDE_FILE_UNSEEN', name: 'a-report-that-the-auditor-does-not-get', base: 'offer', at: { file: PUBLISH, path: 'approval.mail.texts.en.page' },
+    changes: [swap(PUBLISH, 'page: This is the report of ${input.month}, with', 'page: The report of ${input.month} is ${input.report}, with'), swap(PUBLISH, '    files: ["${input.report}"]\n', '')],
+    repair: [swap(PUBLISH, 'name: Audit Office, language: de }\n', 'name: Audit Office, language: de }\n    files: ["${input.report}"]\n')],
   },
 
   // Questions about tables

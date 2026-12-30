@@ -10,6 +10,8 @@ export interface Observation {
   tool: SeenThrough
   input: JsonObject
   forPerson: string | null
+  /** Whoever wrote in the channel, of a read that tells its system who that is, when `forPerson` is nobody. Two people ask two questions with the same input. */
+  worksFor?: string
   at: Time
   /** The version of the record, when the system tells one. */
   version: string | null
@@ -108,6 +110,8 @@ export interface Observations {
     seenBy?: SeenBy
     about: { object: string; input: JsonObject }
     countsOf: (observation: AskedObservation) => readonly Counts[]
+    /** Whether a read tells its system for whom the run works. Left out: none does. */
+    namesPerson?: (tool: SeenThrough) => boolean
     readAgain: (observation: AskedObservation) => Promise<{ output: Json; version: string | null } | null>
   }): Promise<Comparison>
 }

@@ -171,7 +171,7 @@ describe('the tab', () => {
     expect(textOf(reader)).toContain('Dana Owner looked at it')
     expect(buttons(reader)).toEqual([])
     const kept = tab(impact({ report: report(groups), approval: { id: id(7), phase: 'design', at: AT, byName: 'Olga Owner', open: 2 } }), false)
-    expect(textOf(kept)).toMatch(/as it was when Olga Owner approved design\.md on .*2026.*2 entries were open then/)
+    expect(textOf(kept)).toMatch(/as it was when Olga Owner approved Design on .*2026.*2 entries were open then/)
     expect(kept).toContain('href="/o/acme/specs/PAY/s/raise-salaries/impact"')
   })
 

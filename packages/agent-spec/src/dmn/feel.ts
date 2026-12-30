@@ -66,7 +66,7 @@ function parts(text: string): string[] | null {
   return all.map((one) => one.trim())
 }
 
-const RANGE = /^([[\](])\s*(.+?)\s*\.\.\s*(.+?)\s*([\])[])$/s
+const RANGE = /^([[\](])\s*(?!\s)(.*?\S)\s*\.\.\s*(?!\s)(.*\S)\s*([\])[])$/s
 const COMPARED = /^(<=|>=|<|>|=)\s*(.+)$/s
 
 function readTest(text: string): FeelTest | null {
@@ -192,8 +192,8 @@ export function feelValue(value: Json, schema: DataSchema): string | null {
   return feelText(value)
 }
 
-/** The tests that mean the same as a cell. Null for a formula. */
-export function testsOf(name: string, cell: Cell | undefined, schema: DataSchema): string | null {
+/** The tests that mean the same as a cell. Null for a formula. `isRequired`: the field always has a value. */
+export function testsOf(name: string, cell: Cell | undefined, schema: DataSchema, isRequired = false): string | null {
   if (cell === undefined) return '-'
   const each = (values: readonly Json[]): string | null => {
     const all = values.map((value) => feelValue(value, schema))
@@ -203,6 +203,8 @@ export function testsOf(name: string, cell: Cell | undefined, schema: DataSchema
   if (Array.isArray(cell)) return each(cell)
   if ('expr' in cell) {
     const values = exceptedIn(name, cell.expr, schema)
+    // some programs calculate `not(true)` and look for a field with "false" in the test "false": they find none
+    if (values?.length === 1 && typeof values[0] === 'boolean' && isRequired && !schema.nullable) return String(!values[0])
     const all = values && each(values)
     return all === null ? null : `not(${all})`
   }

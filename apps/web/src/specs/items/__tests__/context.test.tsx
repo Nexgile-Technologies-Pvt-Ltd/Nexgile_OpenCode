@@ -1,15 +1,17 @@
 /**
- * WI-3: a work item's Context: its words and addresses (`items/context-model.ts`), the section
- * (`items/ItemContext.tsx`) and the picker (`items/ContextPicker.tsx`) rendered with `react-dom/server` and the real
+ * WI-3: a work item's Context: its words and addresses (`items/context-model.ts`), its rows
+ * (`items/ItemRestsOn.tsx`) and the picker (`items/ContextPicker.tsx`) rendered with `react-dom/server` and the real
  * English strings, its history lines, and the views' "Linked" and "Linked to" filters in the address and the bar.
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { PlatformApiError, type WorkItemContextLink, type WorkItemContextTarget } from '@nexgile/platform-client'
-import { i18n, render, textOf } from '../../__tests__/fixtures'
+import { en, i18n, render, textOf } from '../../__tests__/fixtures'
 import { ContextPickerView } from '../ContextPicker'
+import { NO_CONTEXT, workItem } from './fixtures'
 import { CONTEXT_MAX, contextHref, contextProblem, documentWords, groupContext, pickerKinds, targetWords } from '../context-model'
-import { ItemContextView, type ItemContextViewProps } from '../ItemContext'
+import { ContextAdding, type ItemContextState } from '../ItemContext'
+import { ItemRestsOn } from '../ItemRestsOn'
 import { historyWords } from '../model'
 import { FiltersBar, LINKED_TO_KINDS } from '../../views/FiltersBar'
 import { EMPTY_VIEW_STATE, listQuery, readViewSearch, viewSearch } from '../../views/model/query-url'
@@ -97,98 +99,61 @@ describe('the words and addresses of a Context', () => {
   })
 })
 
-function section(extra: Partial<ItemContextViewProps> = {}): string {
-  return render(
-    createElement(ItemContextView, {
-      orgSlug: 'acme',
-      projectKey: 'NEX',
-      context: { links: [HEADED, GONE_HEADING, STEERING, FILE, FEEDBACK, THEME], notShared: [], total: 6 },
-      loadFailed: false,
-      canWrite: true,
-      busy: false,
-      problem: null,
-      picker: createElement('div', { 'data-test-picker': '' }),
-      adding: false,
-      pending: null,
-      onReload: noop,
-      onOpenAdd: noop,
-      onCancelAdd: noop,
-      onAddDocument: noop,
-      onRetryHeadings: noop,
-      onUnlink: noop,
-      ...extra,
-    }),
-  )
-}
+const at = (over: Partial<ItemContextState> = {}): ItemContextState => ({ ...NO_CONTEXT, context: { links: [HEADED, GONE_HEADING, STEERING, FILE, FEEDBACK, THEME], notShared: [], total: 6 }, picker: createElement('div', { 'data-test-picker': '' }), ...over })
+const section = (over: Partial<ItemContextState> = {}): string =>
+  render(createElement(ItemRestsOn, { orgSlug: 'acme', projectKey: 'NEX', item: workItem({ taskRef: null, requirementIds: [] }), spec: null, context: at(over), canChange: true, saving: false, open: null, onOpen: noop, onDone: noop, onChange: noop, onAddWeb: noop, onUnlink: noop }))
+const unlinkOf = (name: string) => `aria-label="${en('specs.workItems.context.unlinkOne', { name })}"`
 
-describe('the Context section', () => {
-  test('IMP-7: above the links stands what looks wrong in its code and may be relied on, for everyone who reads the item', () => {
-    const oddities = [{ number: 12, key: 'OP-12', title: 'The order export has the customer number after the total.', verdict: 'keep' as const, project: null }]
-    for (const canWrite of [true, false]) {
-      const html = section({ oddities, canWrite })
-      expect(textOf(html)).toContain('Looks wrong in its code, and somebody may rely on it OP-12 The order export has the customer number after the total. Kept on purpose')
-      expect(html).toContain('href="/o/acme/specs/NEX/open-points/OP-12"')
-      expect(html.indexOf('data-item-oddities')).toBeLessThan(html.indexOf('card-rules.md'))
-    }
-    expect(section()).not.toContain('data-item-oddities')
-    expect(section({ oddities: [] })).not.toContain('data-item-oddities')
-  })
-
-  test('lists each link under its kind with its heading, and Unlink and Add for people who may change the item', () => {
+describe('the Context of a work item, in what it rests on', () => {
+  test('lists each link with its heading, and a way to unlink it for people who may change the item', () => {
     const html = section()
     const text = textOf(html)
-    expect(text).toContain('Context 6 of 50')
-    expect(text).toContain('Documents Checkout: Requirements › Requirement 1: Pay by card')
+    expect(text).toContain('Checkout: Requirements › Requirement 1: Pay by card')
     expect(text).toContain('› Old part (no longer in the document)')
     expect(text).toContain('API rules (Steering)')
-    expect(text).toContain('Knowledge files card-rules.md organisation file')
-    expect(text).toContain('Feedback FB-3 Checkout is slow')
-    expect(text).toContain('Themes THM-1 Faster checkout')
+    expect(text).toContain('card-rules.md · organisation file')
+    expect(text).toContain('FB-3 Checkout is slow')
+    expect(text).toContain('THM-1 Faster checkout')
     expect(html).toContain('href="/o/acme/specs/NEX/s/checkout/requirements#requirement-1-pay-by-card"')
-    expect(html.match(/data-context-unlink=""/g)?.length).toBe(6)
-    expect(html).toContain('aria-label="Unlink Checkout: Requirements › Requirement 1: Pay by card"')
-    expect(html).toContain('data-context-add=""')
+    expect(html.match(/data-context-link=/g)).toHaveLength(6)
+    expect(html.match(/data-item-rest-off=""/g)).toHaveLength(6)
+    expect(html).toContain(unlinkOf('Checkout: Requirements › Requirement 1: Pay by card'))
     expect(html).not.toContain('data-test-picker')
   })
 
-  test('a Viewer sees the links without Unlink, Add or the count', () => {
+  test('a Viewer sees the links without Unlink', () => {
     const html = section({ canWrite: false })
-    expect(html).not.toContain('data-context-unlink')
-    expect(html).not.toContain('data-context-add')
-    expect(html).not.toContain('data-context-count')
+    expect(html).not.toContain('data-item-rest-off')
     expect(textOf(html)).toContain('Checkout: Requirements')
   })
 
-  test('loading, a failed load with Retry, and an empty Context', () => {
-    expect(textOf(section({ context: null }))).toContain('Loading context…')
-    const failed = textOf(section({ loadFailed: true }))
+  test('a failed load offers Retry, and nothing says that there is nothing', () => {
+    const failed = textOf(section({ context: null, loadFailed: true }))
     expect(failed).toContain('The context could not be loaded.')
     expect(failed).toContain('Retry')
-    const empty = section({ context: { links: [], notShared: [], total: 0 } })
-    expect(empty).toContain('data-context-empty=""')
-    expect(textOf(empty)).toContain('0 of 50')
+    expect(section({ context: null })).toBe('')
+    expect(section({ context: { links: [], notShared: [], total: 0 } })).toBe('')
   })
 
-  test('a full Context disables Add and says why; a refusal is an alert', () => {
-    const html = section({ context: { links: [HEADED], notShared: [], total: CONTEXT_MAX }, problem: { key: 'specs.workItems.context.errors.limit', values: { max: CONTEXT_MAX } } })
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-context-add=""/)
-    expect(textOf(html)).toContain('The context is full (50 links).')
+  test('a refusal is an alert', () => {
+    const html = section({ problem: { key: 'specs.workItems.context.errors.limit', values: { max: CONTEXT_MAX } } })
     expect(html).toContain('role="alert"')
     expect(textOf(html)).toContain("An item's context holds at most 50 links. Unlink one first.")
   })
 
   test('adding shows the picker; a picked document asks for one of its headings or all of it', () => {
-    expect(section({ adding: true })).toContain('data-test-picker')
+    const adding = (over: Partial<ItemContextState>) => render(createElement(ContextAdding, at({ adding: true, ...over })))
+    expect(adding({})).toContain('data-test-picker')
     const target: WorkItemContextTarget = { kind: 'document', id: ID(1), title: 'Requirements', key: null, status: null, organisation: false, document: HEADED.document, specType: null }
-    const loading = section({ adding: true, pending: { target, headings: null, failed: false } })
+    const loading = adding({ pending: { target, headings: null, failed: false } })
     expect(textOf(loading)).toContain('Loading headings…')
     expect(loading).toMatch(/<button[^>]*disabled=""[^>]*data-context-confirm=""/)
-    const ready = section({ adding: true, pending: { target, headings: [{ slug: 'login', text: 'Login', level: 1 }, { slug: 'requirement-1-pay-by-card', text: 'Requirement 1: Pay by card', level: 2 }], failed: false } })
+    const ready = adding({ pending: { target, headings: [{ slug: 'login', text: 'Login', level: 1 }, { slug: 'requirement-1-pay-by-card', text: 'Requirement 1: Pay by card', level: 2 }], failed: false } })
     expect(textOf(ready)).toContain('Link Checkout: Requirements: all of it, or one heading.')
     expect(ready).toContain('<option value="" selected="">The whole document</option>')
     expect(ready).toContain('<option value="requirement-1-pay-by-card">\u00a0\u00a0Requirement 1: Pay by card</option>')
     expect(ready).not.toContain('data-test-picker')
-    expect(textOf(section({ adding: true, pending: { target, headings: null, failed: true } }))).toContain("The document's headings could not be loaded. Retry")
+    expect(textOf(adding({ pending: { target, headings: null, failed: true } }))).toContain("The document's headings could not be loaded. Retry")
   })
 })
 

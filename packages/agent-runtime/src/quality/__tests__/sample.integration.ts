@@ -174,13 +174,29 @@ describe('a run that waits for its judges', () => {
 })
 
 describe('the numbers of a day', () => {
+  test('name a judge that never gave a result, also when another one judged the same runs', async () => {
+    await sample(0, 2)
+    for (const [index, result] of [5, 4].entries()) {
+      const run = (await take())!
+      await inArea((tx) => putScore(tx, run, { ...score(null), judge: 'ready:tone@1', title: 'Tone', problem: index === 0 ? 'judge_away' : 'judge_unclear' }, PROGRAM))
+      await judged(run, result)
+    }
+    expect(await inArea((tx) => listQualityDays(tx, { from: DAY, to: DAY, of }))).toMatchObject([{ judged: 2, noResult: 0, problem: null }])
+    const judges = (from: string) => inArea((tx) => listJudgesOfDays(tx, of, { from, to: '2026-12-12' }))
+    expect(await judges(DAY)).toEqual([
+      { judge: 'judge:polite', title: 'Polite', judged: 2, low: 0, sum: 9, noResult: 0, problem: null },
+      { judge: 'ready:tone@1', title: 'Tone', judged: 0, low: 0, sum: 0, noResult: 2, problem: expect.stringMatching(/^judge_(away|unclear)$/) },
+    ])
+    expect(await judges('2026-12-11')).toEqual([])
+  })
+
   test('are the sums of its sample, without a link to any run, and stay when the runs are deleted', async () => {
     await sample(0, 3)
     for (const result of [5, 2, null]) await judged((await take())!, result)
     const days = () => inArea((tx) => listQualityDays(tx, { from: DAY, to: DAY, of }))
     const [day] = await days()
     expect(day).toMatchObject({ ...of, chosen: 3, judged: 2, low: 1, sum: 7, squares: 29, noResult: 1, leftOut: 0, waits: 0, problem: 'judge_unclear', installedAt: expect.any(Date) })
-    expect(await inArea((tx) => listJudgesOfDays(tx, of, { from: DAY, to: DAY }))).toEqual([{ judge: 'judge:polite', title: 'Polite', judged: 2, low: 1, sum: 7 }])
+    expect(await inArea((tx) => listJudgesOfDays(tx, of, { from: DAY, to: DAY }))).toEqual([{ judge: 'judge:polite', title: 'Polite', judged: 2, low: 1, sum: 7, noResult: 1, problem: 'judge_unclear' }])
     const runs = await inArea((tx) => listJudgedRuns(tx, {}))
     expect(runs).toHaveLength(3)
     await inArea((tx) => forgetScores(tx, runs.map(({ runId }) => runId)))
@@ -287,6 +303,20 @@ describe('what people think of a run', () => {
       await sql`delete from run_events`
       await sql`delete from action_attempts`
     })
+  })
+  test('are read page by page: a run in which two agents were judged stands there twice, and a page that ends between them leaves none out', async () => {
+    await sample(0, 3)
+    await owner`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, chosen_at) select area_id, run_id, 'reader', package, day, version, why, place || '-reader', chosen_at from quality_runs`
+    const all = (await inArea((tx) => listJudgedRuns(tx, {}))).map(({ runId, agent }) => `${runId} ${agent}`)
+    expect(all).toHaveLength(6)
+    const read: string[] = []
+    for (let before: { day: string; runId: string; agent: string } | undefined; ;) {
+      const [row] = await inArea((tx) => listJudgedRuns(tx, { ...(before && { before }), limit: 1 }))
+      if (!row) break
+      read.push(`${row.runId} ${row.agent}`)
+      before = row
+    }
+    expect(read).toEqual(all)
   })
   test('can be compared with the judges: in how many runs both say the same', async () => {
     await sample(0, 4)

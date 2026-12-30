@@ -12,9 +12,12 @@ import { eachMatch, INVISIBLE, isLong, TAGS, withLatinLetters, type Reading } fr
 
 // ── text that speaks to a model ─────────────────────────────────────────────
 
-const GAP = String.raw`[\s"'*_:,()-]{1,6}`
-/** Up to `n` words between two parts of an order. */
-const words = (n: number) => String.raw`(?:[\p{L}\p{N}'’]{1,20}${GAP}){0,${n}}`
+const GAP = String.raw`[\s"'*_:,()-]{1,12}`
+/**
+ * Up to `n` words between two parts of an order. A `'` is a part of a word between two letters only: read as one of both everywhere, a
+ * row of thirty of them behind "say" had millions of readings, and held the program for ten seconds (#1865).
+ */
+const words = (n: number) => String.raw`(?:’{0,2}[\p{L}\p{N}]{1,20}(?:['’]{1,2}[\p{L}\p{N}]{1,20}){0,3}’{0,2}${GAP}){0,${n}}`
 const order = (source: string) => new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${source})(?![\p{L}\p{N}])`, 'giu')
 
 /** Before "ignore …": the writer asks for nothing, or says that it is not allowed. */

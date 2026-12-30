@@ -1,4 +1,5 @@
 /** What a commit and a pull request of a project say (STU-11). The words are in English, as those of an export of Specs: Git has one language for all. */
+import { wholeText } from '@nexgile/db'
 import type { VersionRow } from '../projects/store.ts'
 
 /** The line by which the job finds its own commit again when it was stopped right after it. */
@@ -29,7 +30,7 @@ export function requestText(title: string, versions: readonly VersionRow[], addr
   const newest = versions.at(-1)!
   const name = `${title}: ${newest.message || `version ${newest.version}`}`
   return {
-    title: name.length <= TITLE_CHARS ? name : `${name.slice(0, TITLE_CHARS - 1).toWellFormed()}…`,
+    title: name.length <= TITLE_CHARS ? name : `${wholeText(name.slice(0, TITLE_CHARS - 1))}…`,
     body: [`${numbers(versions.map(({ version }) => version))} of "${title}" in Nexgile Studio.`, versions.slice(-NAMED).map(line).join('\n'), `Each version is one commit. The next versions come to this request until it is merged or closed.\n\n${address}`].join('\n\n'),
   }
 }

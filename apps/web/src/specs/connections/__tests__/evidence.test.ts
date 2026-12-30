@@ -50,6 +50,7 @@ test('a refusal is one clear sentence, and says when to try again', () => {
   const refused = (status: number, code: string, details?: unknown) => evidenceProblem(new PlatformApiError({ status, code, message: 'words of the server', ...(details ? { details } : {}) } as ConstructorParameters<typeof PlatformApiError>[0]))
   expect(refused(422, 'limit_reached', { limit: 'evidence_parts', count: 42, max: 30 })).toEqual({ key: 'specs.connections.evidence.errors.tooMany', values: { number: 42, max: 30 } })
   expect(refused(422, 'secret_in_export')).toEqual({ key: 'specs.connections.evidence.errors.secret' })
+  expect(refused(409, 'conflict', { reason: 'no_font' })).toEqual({ key: 'specs.connections.evidence.errors.noFont' })
   expect(refused(409, 'conflict', { reason: 'page_changing' })).toEqual({ key: 'specs.connections.evidence.errors.changing', retryable: true })
   expect(refused(503, 'unavailable')).toEqual({ key: 'specs.connections.evidence.errors.unavailable', retryable: true })
   expect(refused(429, 'rate_limited').key).toBe('specs.project.errors.rateLimited')

@@ -11,6 +11,8 @@ import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
 import { MAX_TOOL_TEXT } from '../data-text.ts'
 import { answerText } from '../asked-step.ts'
 import { type AgentStepRequest, agentRequests, type CaseFiles, runAgentStep } from '../index.ts'
+import type { AnswerReader } from '../live-answer.ts'
+import { JudgingModel } from './judging.ts'
 import { calls, nothingKept, PlayedGateway, PlayedModel, ProcessStopped, runOnce, says, services, TestContext } from './support.ts'
 
 /** The package with its conversations. A copy, because a package that was read is frozen. */
@@ -175,5 +177,62 @@ describe('a query that cannot be asked', () => {
       const { kind } = await runAgentStep(asked, services(model, gateway, { ctx: new TestContext(kept) }))
       expect([after, kind, new Set(gateway.requests.map(({ requestKey }) => requestKey)).size]).toEqual([after, 'done', 3])
     }
+  })
+})
+
+describe('a figure that nobody has looked up', () => {
+  const told = 'Last week (24 to 30 May 2027) we turned over 14,395.73 EUR.'
+  /** The second question of a conversation, after an answer with a figure. */
+  const second = (text: string, pkg?: AgentPackage): AgentStepRequest => {
+    const asked = request(text, pkg && { pkg })
+    return { ...asked, chat: { ...asked.chat!, history: [{ by: 'person', text: 'What did we turn over last week?', sentAt: '2027-06-01T08:58:00Z' }, { by: 'agent', text: told }] } }
+  }
+  /** The answer from before has its place in the messages. */
+  const plays = (script: Array<ReturnType<typeof says>>) => new PlayedModel([says(told), ...script])
+  const gateway = () => new PlayedGateway({ 'ask-figures': () => answer([['2027-05', '129.10']]) })
+
+  test('does not get out: the agent hears that it has to ask, and the person gets the figure of the tables', async () => {
+    const [model, system] = [plays([says('Yesterday we turned over 2,730.83 EUR.'), says('', ask("SELECT turnover FROM order WHERE during('yesterday')")), says('Yesterday we turned over 129.10 EUR.')]), gateway()]
+    const { result } = await runOnce(model, system, second('And yesterday?'))
+    expect(lastOf(model.requests[1]!)).toBe(
+      'Nothing that you have read says 2,730.83 EUR, and you have asked no table for this answer. Ask with ask-figures first, for the rows and the days that are meant now, and take each figure from what comes back. When the tables do not hold it, say so without a figure.',
+    )
+    expect(system.requests.length).toBe(1)
+    expect(result).toMatchObject({ kind: 'done', output: { text: 'Yesterday we turned over 129.10 EUR.' } })
+  })
+  test('is named by the figure alone, however often it is written, and a figure that it invents again does not count as read', async () => {
+    const model = plays([says('It was 5 EUR.'), says('It was really 5 EUR, not 6 EUR.'), says('It was 5 EUR.')])
+    const { result } = await runOnce(model, gateway(), second('And yesterday?'))
+    expect(lastOf(model.requests[2]!)).toStartWith('Nothing that you have read says 5 EUR or 6 EUR, and')
+    expect(result).toMatchObject({ kind: 'failed', code: 'answer_invalid' })
+  })
+  test.each([
+    ['a figure from before', 'It was 14.395,73 € for the week. Do you want yesterday alone?'],
+    ['a question back', 'Do you mean:\n1. net turnover\n2. gross turnover?'],
+    ['no answer', 'I cannot answer this from these tables: they hold the days until 31 May 2027.'],
+    ['a figure of the person', 'You say 777 EUR. Shall I look it up?'],
+  ])('goes out as it is: %s', async (_what, text) => {
+    const model = plays([says(text)])
+    const { result } = await runOnce(model, gateway(), second('Was it 777 EUR yesterday?'))
+    expect(result).toMatchObject({ kind: 'done', output: { text } })
+    expect(model.requests.length).toBe(1)
+  })
+  test('a query that was refused is no answer of the tables', async () => {
+    const model = plays([says('', ask('select turn from order')), says('It was 5 EUR.'), says('I cannot answer this from these tables.')])
+    const { result } = await runOnce(model, new PlayedGateway({ 'ask-figures': refused }), second('And yesterday?'))
+    expect(result).toMatchObject({ kind: 'done', output: { text: 'I cannot answer this from these tables.' } })
+  })
+  test('what is worked out from the lines of an answer goes out', async () => {
+    const model = plays([says('', ask("SELECT turnover FROM order WHERE during('yesterday')")), says('It was 129.10 EUR, about 0.9 % of last week.')])
+    expect((await runOnce(model, gateway(), second('And yesterday?'))).result.kind).toBe('done')
+  })
+  test('is never read by the person while it is written, and what is written behind a query is', async () => {
+    const shown: string[] = []
+    const reader = { enough: new AbortController().signal, begins: () => Promise.resolve(), tell: () => Promise.resolve(), show: ({ text }: { text: string }) => (shown.push(text), Promise.resolve()) } as unknown as AnswerReader
+    const model = new JudgingModel([says(told), says('It was 2,730.83 EUR yesterday.'), says('', ask("SELECT turnover FROM order WHERE during('yesterday')")), says('It was 129.10 EUR yesterday.')], {})
+    const { kind } = await runAgentStep({ ...second('And yesterday?'), reader }, services(model, gateway()))
+    expect(kind).toBe('done')
+    expect(shown.filter((one) => one.includes('2,7'))).toEqual([])
+    expect(shown.some((one) => one.includes('129.10'))).toBe(true)
   })
 })

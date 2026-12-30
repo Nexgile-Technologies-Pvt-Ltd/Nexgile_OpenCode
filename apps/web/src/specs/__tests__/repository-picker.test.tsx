@@ -10,7 +10,7 @@ const repo = (id: string, fullName: string) => ({ id, provider: 'github', fullNa
 
 type Given = Partial<Parameters<typeof RepositoryPicker>[0]>
 const form = (of: Given): string =>
-  render(<RepositoryPicker org={org} project={project()} client={{ call: () => new Promise(() => undefined) } as never} repositories={[repo('1', 'shop/web')]} connected={new Set()} elsewhere={new Map()} truncated={false} isFirst={false} foldsFolders onConnected={() => undefined} {...of} />)
+  render(<RepositoryPicker org={org} project={project()} client={{ call: () => new Promise(() => undefined) } as never} repositories={[repo('1', 'shop/web')]} connected={new Set()} elsewhere={new Map()} truncated={false} isFirst={false} onConnected={() => undefined} {...of} />)
 
 function chosen(of: Given): string | null {
   const html = form(of)
@@ -39,6 +39,5 @@ describe('what the form asks', () => {
   })
   test('its two folders stay closed', () => {
     expect(form({})).toMatch(/<details data-connect-folders="">/)
-    expect(form({ foldsFolders: false })).not.toContain('<details')
   })
 })

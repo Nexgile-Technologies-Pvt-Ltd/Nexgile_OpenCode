@@ -11,8 +11,16 @@ export async function copyText(words: string): Promise<void> {
   }
 }
 
+/**
+ * A table: `text` with tabs, and `html`, which a spreadsheet takes before it. The older way comes first here, because the browser cleans HTML that it
+ * gets the new way, and takes out what says to a spreadsheet that a cell is a text.
+ */
+export async function copyTable({ text, html }: { text: string; html: string }): Promise<void> {
+  if (!copyTheOldWay(text, html)) await navigator.clipboard.writeText(text)
+}
+
 /** No field and no selection of its own: the focus stays where it is, also in a dialog, and so does what somebody marked. */
-function copyTheOldWay(words: string): boolean {
+function copyTheOldWay(words: string, html?: string): boolean {
   if (typeof document.execCommand !== 'function') return false
   let isTaken = false
   const give = (event: ClipboardEvent) => {
@@ -21,6 +29,7 @@ function copyTheOldWay(words: string): boolean {
     event.stopImmediatePropagation()
     event.preventDefault()
     event.clipboardData.setData('text/plain', words)
+    if (html !== undefined) event.clipboardData.setData('text/html', html)
     isTaken = true
   }
   document.addEventListener('copy', give, true)

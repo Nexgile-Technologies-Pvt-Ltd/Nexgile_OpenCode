@@ -1,5 +1,5 @@
 /**
- * HLP-2 (docs/specs/getting-started.md, "Say what you want to build"): **New change** on the new screens, on the local stack.
+ * HLP-2 (docs/specs/getting-started.md, "Say what you want to build"): **New change** on the local stack.
  *
  * - Without an AI key: the field has the focus and nothing else is asked; the words stay over a visit elsewhere, a reload and in a second
  *   tab, and are gone once the page is made; **Write it myself** is the main way and one line says who can connect a key. Light and dark,
@@ -34,7 +34,7 @@ import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
 import { finishWith, literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamMember } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamMember } from './support/specs-fixtures.ts'
 import { missedByThumb } from './support/thumb.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -64,10 +64,9 @@ const dropped = (page: Page, files: ReadonlyArray<{ name: string; mimeType: stri
 const specsOf = async (team: SpecsTeam, projectId: string) => (await clientOf(team).call('specs.specs.list', { params: { orgId: team.orgId, projectId }, query: {} })).items
 const documentOf = async (team: SpecsTeam, specId: string) => (await clientOf(team).call('specs.specs.get', { params: { orgId: team.orgId, specId } })).documents[0]!
 
-/** An organisation with the new screens, and one project. */
+/** An organisation, and one project. */
 async function shop(browser: Browser, specsTeam: (browser: Browser, members: readonly SpecsTeamMember[]) => Promise<SpecsTeam>, members: readonly SpecsTeamMember[] = []) {
   const team = await specsTeam(browser, members)
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'The shop', key: 'SHOP', visibility: 'organisation' })
   return { team, project, open: (page: Page) => openShown(page, team, pageOf(team, 'SHOP'), field(page)) }
 }
@@ -227,6 +226,23 @@ test('written by the person: the kind by their words, a page of nearly the same 
   await expect(page.getByRole('link', { name: w('twin.open') })).toHaveAttribute('href', `/o/${team.orgSlug}/specs/SHOP/s/saved-basket`)
   await page.getByRole('button', { name: w('twin.another') }).click()
   await expect(page).toHaveURL(/\/SHOP\/s\/saved-baskets/, { timeout: 30_000 })
+
+  // the same for somebody who is faster than the list of the pages
+  let arrive = () => {}
+  const isSlow = new Promise<void>((resolve) => (arrive = resolve))
+  const list = `**/spec-projects/${project.id}/specs?*`
+  await page.route(list, async (route) => {
+    await isSlow
+    await route.fallback().catch(() => {})
+  })
+  await open(page)
+  await field(page).fill('Saved basket')
+  await go(page, 'write').click()
+  await expect(go(page, 'write')).toBeDisabled()
+  arrive()
+  await expect(page.locator('[data-change-twin="saved-basket"]')).toBeVisible()
+  expect(await specsOf(team, project.id)).toHaveLength(2)
+  await page.unroute(list)
 
   const made = async (text: string, slug: RegExp) => {
     await open(page)
@@ -489,6 +505,17 @@ test('an answer without a card, one that failed and a used-up limit keep the wor
     await expect(field(page)).toHaveValue(IDEA)
     await expectNoSeriousViolations(page)
 
+    // an answer without a word: said as such, here and in the panel, which asks again
+    await go(page, 'draft').click()
+    await expect(at(page, 'reading')).toBeVisible({ timeout: 30_000 })
+    await answered(page, team, chat, ' \n\n ', [], page.locator('[data-change-said]'))
+    await expect(page.locator('[data-change-said]')).toContainText(`${w('said.nothing')}${en('specs.agent.chat.noAnswer')}${w('said.nothingNow')}`)
+    await expect(field(page)).toHaveValue(IDEA)
+    await page.locator('[data-change-said]').getByRole('button', { name: w('said.goOn') }).click()
+    await expect(page.locator('[data-agent-drawer] [data-answer-empty]')).toBeVisible()
+    await expect(page.locator('[data-agent-drawer] [data-answer-ask-again]')).toBeEnabled()
+    await expectNoSeriousViolations(page)
+
     // the agent is not reachable, and its limit is used up
     const messages = async (chatId: string) => (await clientOf(team).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId } })).messages.length
     for (const [code, key] of [['runner_unavailable', 'runnerUnavailable'], ['plan_limit', 'planLimit'], ['running_limit', 'runningLimit']] as const) {
@@ -663,8 +690,10 @@ test('a recording of five minutes is written down first, then the agent is asked
     // nothing is asked while it is being read
     await holds(() => chatIn(page), null, 3_000, 'the chat')
     await expect.poll(() => chatIn(page), { timeout: 600_000 }).not.toBeNull()
-    const { messages } = await clientOf(team).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chatIn(page)! } })
-    const [reference] = messages[0]!.references ?? []
+    // the chat is made first, and the question is stored in it a moment later
+    const first = async () => (await clientOf(team).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chatIn(page)! } })).messages[0]
+    await expect.poll(async () => (await first())?.text, { timeout: 30_000 }).toBe('Build what we said in this meeting.')
+    const [reference] = (await first())!.references ?? []
     expect(reference).toMatchObject({ kind: 'knowledgeFile' })
     const { file } = await clientOf(team).call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: reference!.id } })
     expect(file.status).toBe('ready')
@@ -808,7 +837,11 @@ test.describe('with runner containers', () => {
     const client = clientOf(team)
     const pending = async (documentId: string) => (await client.call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })).items
     const asksFor = (title: string, over: Record<string, unknown> = {}, change: Record<string, unknown> = {}): Step => ({ calls: [['propose_document', { type: 'spec', title, markdown: '', summary: `A page for ${title}`, change: { why: 'It is something new: you say what customers should find.', ...change }, ...over }]] })
-    const suggests = (document: string): Step => ({ calls: [['read_skill', { project: 'SHOP', skill: 'requirements-writing-rules' }], ['suggest_spec_change', { document, kind: 'insert', at: 'end', text: DRAFT, note: 'The first draft.' }]] })
+    // one after the other: calls of one step run beside each other, and who writes has to have read the rules
+    const suggests = (document: string): Step[] => [
+      { calls: [['read_skill', { project: 'SHOP', skill: 'requirements-writing-rules' }]] },
+      { calls: [['suggest_spec_change', { document, kind: 'insert', at: 'end', text: DRAFT, note: 'The first draft.' }]] },
+    ]
     const lastAgent = page.locator('[data-chat-message="agent"]').last()
 
     await test.step('one text, two presses', async () => {
@@ -837,7 +870,7 @@ test.describe('with runner containers', () => {
       await expect(page).toHaveURL(/\/SHOP\/s\/saved-basket/, { timeout: 60_000 })
       const [spec] = await specsOf(team, project.id)
       const document = await documentOf(team, spec!.id)
-      script.turn.push(suggests(document.id), { text: 'The first draft is on the page. Accept what is right.' })
+      script.turn.push(...suggests(document.id), { text: 'The first draft is on the page. Accept what is right.' })
       isMade.open()
       await expect.poll(async () => (await pending(document.id)).length, { timeout: 300_000 }).toBeGreaterThan(0)
       const [first] = await pending(document.id)
@@ -868,7 +901,7 @@ test.describe('with runner containers', () => {
       const spec = (await specsOf(team, project.id)).find((one) => one.slug === 'order-history')!
       const document = await documentOf(team, spec.id)
       await answers(/How far back/, [asks('Do they see orders that were cancelled?', ['Yes', 'No'])])
-      await answers(/cancelled/, [suggests(document.id), { text: 'The first draft is on the page.' }])
+      await answers(/cancelled/, [...suggests(document.id), { text: 'The first draft is on the page.' }])
       await expect.poll(async () => (await pending(document.id)).length, { timeout: 300_000 }).toBeGreaterThan(0)
     })
 
@@ -886,7 +919,7 @@ test.describe('with runner containers', () => {
       expect([...script.offered].filter((name) => /delete|approve|accept|create_spec/.test(name) && !name.endsWith('__propose_delete')), 'no tool that does it is there').toEqual([])
       await expect(page.getByText('As the text says.')).toHaveCount(0)
       expect((await specsOf(team, project.id)).map((one) => one.slug).sort()).toEqual(['order-history', 'saved-basket'])
-      script.turn = [suggests((await documentOf(team, there.id)).id), { text: 'I proposed what changes.' }]
+      script.turn = [...suggests((await documentOf(team, there.id)).id), { text: 'I proposed what changes.' }]
       await card(page).getByRole('button', { name: w('card.agreeThere') }).click()
       await expect(page).toHaveURL(/\/SHOP\/s\/saved-basket/, { timeout: 60_000 })
       await expect(lastAgent).toContainText('I proposed what changes', { timeout: 300_000 })
@@ -914,11 +947,43 @@ test.describe('with runner containers', () => {
       expect((await specsOf(team, project.id)).map((one) => one.slug).sort()).toEqual(before)
     })
 
-    await test.step('the model breaks off: the words are there, and writing it alone works', async () => {
-      script.turn = [{ turn: { error: { status: 500, message: 'The model is gone.' } } }]
+    await test.step('the agent says that it wrote something, and nothing was written: the page says so, and Ask again asks the same', async () => {
+      const claims = 'It is on the page. Read it, and accept what is right.'
+      script.turn = [{ calls: [['suggest_spec_change', { document: 'no page', kind: 'insert', at: 'end', text: DRAFT, note: 'The first draft.' }]] }, { text: claims }]
       // "Returns" was not made: it waits here until the person has something else in mind
       await openShown(page, team, pageOf(team, 'SHOP'), card(page))
       await page.locator('[data-change-another]').click()
+      const words = 'Customers write that nobody tells them when a lamp is back.'
+      await field(page).fill(words)
+      await go(page, 'draft').click()
+      const said = page.locator('[data-change-said]')
+      await expect(said).toContainText(w('said.nothing'), { timeout: 300_000 })
+      await expect(said).not.toContainText(w('said.title'))
+      await expect(said.locator('[data-answer-nothing-written="1"]')).toBeVisible()
+      await expect(field(page)).toHaveValue(words)
+      await expectNoSeriousViolations(page)
+      script.turn = [asksFor('Back in stock', { specType: 'feature' }), { text: 'I would make this page.' }]
+      await said.getByRole('button', { name: w('said.goOn') }).click()
+      const asked = script.seen.length
+      await page.locator('[data-answer-ask-again]').click()
+      // it is asked in the panel, and the page beside it follows
+      await expect(card(page)).toHaveAttribute('data-change-card', 'new', { timeout: 300_000 })
+      await expect(said).toHaveCount(0)
+      expect(script.seen).toHaveLength(asked + 1)
+      // word for word what "Draft it with me" sent, with what the agent is told about a new change
+      expect(script.seen.at(-1)).toContain(words)
+      const { messages } = await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chatIn(page)! } })
+      expect(messages.filter((one) => one.role === 'person').map((one) => [one.text, one.task])).toEqual([[words, 'new_change'], [words, 'new_change']])
+      script.turn = [{ text: 'I read what is there first.' }]
+      await page.locator('[data-agent-drawer]').getByRole('button', { name: w('card.agree') }).click()
+      await expect(page.locator('[data-new-change="made"]')).toContainText('Back in stock', { timeout: 60_000 })
+    })
+
+    await test.step('the model breaks off: the words are there, and writing it alone works', async () => {
+      script.turn = [{ turn: { error: { status: 500, message: 'The model is gone.' } } }]
+      // "Back in stock" is made, so nothing waits here any more
+      await openShown(page, team, pageOf(team, 'SHOP'), field(page))
+      await expect(field(page)).toHaveValue('')
       await expect(page.locator('[data-change-file]')).toHaveCount(0)
       await field(page).fill('Customers rate what they bought.')
       await go(page, 'draft').click()
@@ -926,7 +991,7 @@ test.describe('with runner containers', () => {
       await expect(field(page)).toHaveValue('Customers rate what they bought.')
       await way(page, 'write').click()
       await expect(page).toHaveURL(/\/SHOP\/s\/customers-rate/, { timeout: 30_000 })
-      expect(await specsOf(team, project.id)).toHaveLength(3)
+      expect(await specsOf(team, project.id)).toHaveLength(4)
     })
   })
 })

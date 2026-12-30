@@ -16,11 +16,12 @@ import { ChangedWords, wordings } from '../components/ChangedWords'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import { UsesPanel, usesOfCode, type UsesPlace } from '../code-uses/UsesPanel'
+import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { HandbookOfRule } from '../old-specs/RuleHandbook'
 import { featurePath } from '../paths'
 import { isAnswering, SETTLE_MS } from '../rule-checks/keys'
-import { correctionOf } from '../rule-checks/model'
+import { changesRule, correctionOf } from '../rule-checks/model'
 import { CodePlaces, codePlacesOf } from '../rule-checks/RuleCode'
 import { specsProblem } from '../specs-errors'
 import { firstWords, GRADE_KEYS, GRADED_KEYS, gradeOfKey, isWritten, type SampleProblem, type WrittenGrade } from './model'
@@ -74,7 +75,8 @@ function CalledBy({ client, place, code }: { client: SpecsClient; place: UsesPla
 function InTheCode({ client, place, rule }: { client: SpecsClient; place: UsesPlace; rule: RuleToGrade }) {
   const { t } = useTranslation()
   const { feature, ref } = rule
-  const { state, reload } = useLoaded(`grade-code:${rule.id}`, () => (feature && ref && rule.now !== 'gone' ? client.call('specs.sources.list', { params: { orgId: place.orgId, documentId: feature.id }, query: { anchor: ref } }).then((s) => s.items) : Promise.resolve([])))
+  const { state, reload, refresh } = useLoaded(`grade-code:${rule.id}`, () => (feature && ref && rule.now !== 'gone' ? client.call('specs.sources.list', { params: { orgId: place.orgId, documentId: feature.id }, query: { anchor: ref } }).then((s) => s.items) : Promise.resolve([])))
+  useProjectEventsOf(place.orgId, place.projectId, (event) => changesRule(event, feature?.id), refresh)
   return (
     <section className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-sunken p-3 text-label-sm" data-grade-code="">
       <h3 className="font-medium">{t('specs.oldSpecs.difference.inCode')}</h3>
@@ -110,6 +112,11 @@ export function GradeCard({ rule, size, left, client, place, keysOn, busy, probl
     if (focus) heading.current?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the rule appears
   }, [])
+
+  // what it stands on is another one now: as new to the reader as another rule
+  useEffect(() => {
+    appeared.current = Date.now()
+  }, [rule.now, other])
 
   const choose = (answer: RuleGrade) => {
     // the second half of a double click or a key pressed twice is about the rule that was here before

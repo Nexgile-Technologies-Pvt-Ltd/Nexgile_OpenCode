@@ -6,13 +6,15 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { TEST_AGENT_LIMITS, type AttachmentSummary, type TestAgentRun, type TestAgentRunAnswer, type TestExecution, type TestExecutionSummary, type TestRun, type TestRunAnswer, type TestsAction } from '@nexgile/platform-client'
-import { en, render, textOf } from '../../__tests__/fixtures'
+import { en, i18n, render, textOf } from '../../__tests__/fixtures'
 import { ItemAttachmentsView, previewKind } from '../../items/ItemAttachments'
-import { agentButtonState, agentRunLive, agentRunProblem, agentRunSentence, checkAgentRun, codePoints, flashThatStands, startAgentRunBody, usd, type AgentRunValues } from '../agent-run'
+import { agentButtonState, agentRunLive, agentRunProblem, agentRunSentence, checkAgentRun, codePoints, flashThatStands, startAgentRunBody, usd, type AgentButtonState, type AgentRunValues } from '../agent-run'
 import { ExecutionView } from '../ExecutionPanel'
 import { NO_EXECUTION_FILTERS } from '../runs-model'
+import { testsRights } from '../model'
+import { MostCost } from '../../agent/without-price'
 import { AgentRunPanel } from '../RunWithAgent'
-import { TestRunView, type TestRunViewProps } from '../TestRunPage'
+import { runInBar, TestRunView, type TestRunViewProps } from '../TestRunPage'
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const now = Date.parse('2026-12-19T12:00:00.000Z')
@@ -97,8 +99,7 @@ function runPage(extra: Partial<TestRunViewProps> = {}, answer: Partial<TestRunA
   const a: TestRunAnswer = { run: run(), allowed: EDITOR, mayManage: true, ...answer }
   return render(
     <TestRunView
-      orgSlug="acme-dev"
-      projectKey="NEX"
+      onAssignedRead={noop}
       answer={a}
       people={[{ userId: ID(7), displayName: 'Eddie Editor' }]}
       filters={NO_EXECUTION_FILTERS}
@@ -106,8 +107,6 @@ function runPage(extra: Partial<TestRunViewProps> = {}, answer: Partial<TestRunA
       selected={new Set()}
       collapsed={new Set()}
       now={now}
-      busy={null}
-      onAction={noop}
       onFilters={noop}
       onOpen={noop}
       onMore={noop}
@@ -240,19 +239,15 @@ describe('the button', () => {
     expect(agentButtonState(run(), answerOf(agentRun({ status: 'finished', done: 3, currentExecutionId: null }), { mayStart: true }), write, true)).toEqual({ show: true, disabledKey: null })
   })
 
-  test("on the run's page: shown on, or off with its reason as tooltip and description; hidden for a viewer", () => {
-    const on = runPage({ agentButton: { show: true, disabledKey: null }, onAgent: noop })
-    expect(on).toContain('data-run-agent="on"')
-    expect(textOf(on)).toContain(en('specs.tests.agent.open'))
-    const off = runPage({ agentButton: { show: true, disabledKey: 'specs.tests.agent.disabledDraft' }, onAgent: noop })
-    expect(off).toContain('data-run-agent="off"')
-    expect(off).toContain('aria-disabled="true"')
-    expect(off).toContain(`title="${en('specs.tests.agent.disabledDraft')}"`)
-    expect(off).toMatch(/aria-describedby="[^"]+-why"/)
-    // a focusable button (not `disabled`), so the reason is read out
-    expect(off).not.toMatch(/<button[^>]*data-run-agent="off"[^>]*disabled=""/)
-    expect(runPage({ agentButton: { show: false, disabledKey: null }, onAgent: noop }, { allowed: VIEWER })).not.toContain('data-run-agent')
-    expect(runPage()).not.toContain('data-run-agent')
+  test("in the bar of the run's page: shown on, or off with its reason; hidden for a viewer", () => {
+    const inBar = (agentButton: AgentButtonState) =>
+      runInBar(i18n.t, { run: run(), actions: [], agentButton, mayChange: false, scriptOn: false, busy: null, path: '/runs/1', backPath: '/runs', onAction: noop, onAgent: noop, onScript: noop, onBug: noop }).entries!.find((entry) => entry && entry.id === 'agent')
+    const on = inBar({ show: true, disabledKey: null })
+    expect(on).toMatchObject({ label: en('specs.tests.agent.open'), data: { 'data-run-agent': 'on', 'data-run-agent-why': '' } })
+    expect(on).not.toHaveProperty('notNow')
+    // the bar's menu says the reason with the entry, which stays in reach of the keyboard
+    expect(inBar({ show: true, disabledKey: 'specs.tests.agent.disabledDraft' })).toMatchObject({ notNow: en('specs.tests.agent.disabledDraft'), data: { 'data-run-agent': 'off', 'data-run-agent-why': 'specs.tests.agent.disabledDraft' } })
+    expect(inBar(agentButtonState(run(), ready, testsRights(VIEWER), true))).toBeUndefined()
   })
 })
 
@@ -287,7 +282,7 @@ describe("the agent's progress", () => {
       ['turn_failed', 'turnFailed'],
     ]
     for (const [code, key] of ends) {
-      const s = agentRunSentence(agentRun({ status: code === 'run_cost_limit' || code === 'feature_disabled' ? 'stopped' : 'failed', errorCode: code, done: 5 }), keyOf, former)
+      const s = agentRunSentence(agentRun({ status: code === 'run_cost_limit' || code === 'feature_disabled' ? 'stopped' : 'failed', errorCode: code, done: 5, ...(code === 'run_cost_limit' ? { costUsd: 20, maxCostUsd: 20 } : {}) }), keyOf, former)
       expect(s.key).toBe(`specs.tests.agent.end.${key}`)
       expect(s.values.done).toBe(3)
       expect(en(s.key, s.values)).toContain('3 of 3')
@@ -295,9 +290,29 @@ describe("the agent's progress", () => {
     expect(en('specs.tests.agent.end.costLimit', { done: 1, total: 3, max: usd(20) })).toContain('$20.00')
   })
 
+  test("a run that stopped below its own amount met what the organisation's agents may cost in a day, and says who can change that", () => {
+    const s = agentRunSentence(agentRun({ status: 'stopped', errorCode: 'run_cost_limit', done: 2, costUsd: 1.4, maxCostUsd: 20, currentExecutionId: null }), keyOf, former)
+    expect(s).toEqual({ key: 'specs.tests.agent.end.dayLimit', values: { done: 2, total: 3 } })
+    expect(en(s.key, s.values)).toBe("The agent stopped after 2 of 3 cases: your organisation's agents reached today's cost limit. An owner or admin can raise it in Settings, under AI.")
+    // a turn may pass the amount by a little
+    expect(agentRunSentence(agentRun({ status: 'stopped', errorCode: 'run_cost_limit', costUsd: 20.03, maxCostUsd: 20 }), keyOf, former).key).toBe('specs.tests.agent.end.costLimit')
+  })
+
+  test("a start that the day has no room for says so in the words of the agent's other work", () => {
+    const refused = (details: Record<string, unknown>) => en(agentRunProblem(apiError('quota_exceeded', { limitKey: 'specs.agent.daily_cost', limit: 25, ...details }, 402)).key)
+    expect(refused({ raisable: true })).toContain("agents reached today's cost limit. An Owner or Admin can raise it")
+    expect(refused({ raisable: true, held: true })).toContain('Try again in a few minutes')
+  })
+
+  test('what it costs at most is said before the start', () => {
+    const say = (props: { usd: number; perCase?: number }) => textOf(render(<MostCost {...props} />))
+    expect(say({ usd: 3, perCase: 1 })).toBe("This costs $3 at most: up to $1 for each test case. It counts in what your organisation's agents may cost in a day.")
+    expect(say({ usd: 0.5 })).toBe("This costs $0.50 at most. It counts in what your organisation's agents may cost in a day.")
+  })
+
   test('live while queued or running; money with two decimals', () => {
     expect([agentRunLive(agentRun({ status: 'queued' })), agentRunLive(agentRun()), agentRunLive(agentRun({ status: 'finished' })), agentRunLive(null)]).toEqual([true, true, false, false])
-    expect([usd(0), usd(0.4567), usd(1.005), usd(20)]).toEqual(['0.00', '0.46', '1.01', '20.00'])
+    expect([usd(0), usd(0.0042), usd(0.4567), usd(1.006), usd(20)]).toEqual(['$0.00', '$0.0042', '$0.46', '$1.01', '$20.00'])
   })
 
   test('"The agent will run 3 cases" goes when the run ends or is stopped, whatever else the page said stays', () => {

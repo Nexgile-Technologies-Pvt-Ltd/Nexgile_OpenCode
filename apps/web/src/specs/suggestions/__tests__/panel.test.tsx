@@ -209,6 +209,15 @@ describe('the pending list', () => {
     expect(textOf(readOnly)).toContain('5 pending suggestions')
   })
 
+  test('Reject and say why on those of somebody else and of a program, also one that acts for the person; not on their own, nor for who may not decide', () => {
+    const markup = items(render(<SuggestionsPanelView {...props({ me: ANN, pending: [...EVERY_SOURCE, record(6, { authorUserId: ANN, authorName: 'Ann Owner' }), record(7, { authorUserId: null, authorName: null })] })} />))
+    expect([1, 2, 3, 4, 5, 6, 7].map((n) => markup.get(id(n))!.includes('data-suggestion-why'))).toEqual([true, true, true, true, true, false, true])
+    expect(markup.get(id(1))!).toContain('aria-label="Reject and say why: the suggestion by Ben Editor"')
+    // nobody is known yet: a suggestion without an author is not the person's own
+    expect(items(render(<SuggestionsPanelView {...props({ me: null, pending: [record(7, { authorUserId: null })] })} />)).get(id(7))!).toContain('data-suggestion-why')
+    expect(render(<SuggestionsPanelView {...props({ canDecide: false })} />)).not.toContain('data-suggestion-why')
+  })
+
   test('Take back on their own suggestions, for a person who may only suggest', () => {
     const mine = { me: record(1).authorUserId, onWithdraw: () => undefined }
     const commenter = items(render(<SuggestionsPanelView {...props({ canDecide: false, ...mine })} />))
@@ -378,6 +387,19 @@ describe('errors and the Decided list', () => {
     expect(text).toContain('Outdated: its text was changed or removed yesterday')
     expect(markup).toContain('data-suggestion-status="outdated"')
     expect(markup).not.toContain('data-suggestion-accept')
+  })
+
+  test('the reason of a rejection and the note of an accepted one, as text; nothing for a blank one', () => {
+    const by = { decidedBy: ANN, decidedByName: 'Ann Owner', decidedAt: '2026-12-02T10:09:00.000Z' }
+    const markup = render(<SuggestionsPanelView {...props({ pending: [], decided: [
+      record(11, { ...by, status: 'rejected', decisionNote: 'Legal wants it so.\n<b>Ask again</b>' }),
+      record(12, { ...by, status: 'accepted', decisionNote: 'Agreed' }),
+      record(13, { ...by, status: 'rejected', decisionNote: ' \n' }),
+    ] })} />)
+    expect(textOf(markup)).toContain('Why: Legal wants it so. <b>Ask again</b>')
+    expect(markup).not.toContain('<b>Ask')
+    expect(textOf(markup)).toContain('Note: Agreed')
+    expect(markup.match(/data-suggestion-decision-note/g)).toHaveLength(2)
   })
 
   // #1954: a person corrected a word of the agent's sentence, accepted it, and the list showed the agent's sentence as accepted

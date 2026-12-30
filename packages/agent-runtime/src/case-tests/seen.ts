@@ -29,6 +29,8 @@ export interface SeenAsk extends Pick<ApprovalRow, 'id' | 'requestKey' | 'standI
   role: string | null
   /** `over`: nobody has answered. `withdrawn`: the run did not wait for it any more. */
   end: 'answered' | 'over' | 'withdrawn'
+  /** Of an approval: how many have to say yes. */
+  peopleNeeded?: number
   said: DecisionOfRun[]
   answer: Json
 }

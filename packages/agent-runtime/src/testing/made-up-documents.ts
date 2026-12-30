@@ -59,6 +59,11 @@ export function pdfFile(pages: readonly PdfPage[], { password }: { password?: st
     objects.push(encryption(password))
     trailer += ` /Encrypt ${objects.length} 0 R /ID [<${FILE_ID}> <${FILE_ID}>]`
   }
+  return written(objects, trailer)
+}
+
+/** The file with these objects, each by its place in the list. */
+function written(objects: readonly string[], trailer: string): Uint8Array {
   let out = '%PDF-1.4\n'
   const starts = objects.map((object, i) => {
     const at = out.length
@@ -69,6 +74,42 @@ export function pdfFile(pages: readonly PdfPage[], { password }: { password?: st
   out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${starts.map((start) => `${String(start).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} ${trailer} >>\nstartxref\n${at}\n%%EOF\n`
   return new Uint8Array(Buffer.from(out, 'latin1'))
 }
+
+/** A sign of a drawn line: one letter or several in one, as "لا". Of 1,000 parts of the size of the letters, `width` has 600 and a space 300, unless it says another number. */
+export interface DrawnSign {
+  text: string
+  /** Where it begins, in the units of the page. */
+  at: number
+  width?: number
+  /** So much higher than the line, as a mark on a letter. */
+  rise?: number
+}
+
+/**
+ * A page on which each sign is drawn by itself, in the order of the list: a program decides alone in which one, and only the place says how it is read. The
+ * file has boxes in place of letters, and says which letters each one means.
+ */
+export function drawnPdf(lines: ReadonlyArray<readonly DrawnSign[]>, { turned = false } = {}): Uint8Array {
+  const signs = [...new Map(lines.flat().map((sign) => [`${sign.text} ${widthOf(sign)}`, sign])).entries()]
+  if (signs.length > 255) throw new Error('A page has 255 different signs at the most.')
+  const hex = (number: number, digits: number): string => number.toString(16).padStart(digits, '0')
+  const codeOf = (sign: DrawnSign): string => hex(1 + signs.findIndex(([key]) => key === `${sign.text} ${widthOf(sign)}`), 2)
+  const matrixOf = (sign: DrawnSign, line: number): string => (turned ? `0 1 -1 0 ${100 + 20 * line} ${sign.at}` : `1 0 0 1 ${sign.at} ${780 - 20 * line + (sign.rise ?? 0)}`)
+  const content = lines.map((line, i) => line.map((sign) => `BT /F 12 Tf ${matrixOf(sign, i)} Tm <${codeOf(sign)}> Tj ET`).join('\n')).join('\n')
+  const means = signs.map(([, sign]) => `<${codeOf(sign)}> <${Buffer.from(sign.text, 'utf16le').swap16().toString('hex')}>`)
+  const some = Array.from({ length: Math.ceil(means.length / 100) }, (_, i) => means.slice(i * 100, (i + 1) * 100))
+  const letters = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Own def /CMapType 2 def 1 begincodespacerange <00> <FF> endcodespacerange\n${some.map((one) => `${one.length} beginbfchar\n${one.join('\n')}\nendbfchar`).join('\n')}\nendcmap end end`
+  const stream = (text: string): string => `<< /Length ${text.length} >>\nstream\n${text}\nendstream`
+  const names = signs.map((_, i) => `/s${i + 1}`)
+  return written([
+    '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F 5 0 R >> >> /Contents 4 0 R >>', stream(content),
+    `<< /Type /Font /Subtype /Type3 /FontBBox [0 -200 1000 800] /FontMatrix [0.001 0 0 0.001 0 0] /FirstChar 1 /LastChar ${signs.length} /Widths [${signs.map(([, sign]) => widthOf(sign)).join(' ')}] /Encoding << /Type /Encoding /Differences [1 ${names.join(' ')}] >> /CharProcs << ${names.map((name, i) => `${name} ${7 + i} 0 R`).join(' ')} >> /ToUnicode 6 0 R >>`,
+    stream(letters),
+    ...signs.map(([, sign]) => stream(`${widthOf(sign)} 0 0 0 ${widthOf(sign)} 700 d1${sign.text === ' ' ? '' : ` 20 0 ${widthOf(sign) - 40} 700 re f`}`)),
+  ], '/Root 1 0 R')
+}
+const widthOf = ({ text, width }: DrawnSign): number => width ?? (text === ' ' ? 300 : 600)
 
 const FILE_ID = '00112233445566778899aabbccddeeff'
 const PADDING = Buffer.from('28bf4e5e4e758a4164004e56fffa01082e2e00b6d0683e802f0ca9fe6453697a', 'hex')

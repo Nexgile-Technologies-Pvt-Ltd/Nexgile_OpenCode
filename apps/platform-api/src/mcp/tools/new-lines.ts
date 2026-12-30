@@ -57,7 +57,7 @@ export async function newLinesAt(
   documentId: string,
   input: { kind: 'insert' | 'replace'; text: string; note: string; answersThread?: string | undefined },
   form: QuoteForm,
-  named: { sources?: SuggestedSources; check?: Parameters<typeof suggestNewLines>[4]['check'] } = {},
+  named: { id?: string; sources?: SuggestedSources; check?: Parameters<typeof suggestNewLines>[4]['check'] } = {},
 ) {
   const out = await suggestNewLines(env, changeActorOf(ctx), orgId, documentId, {
     kind: input.kind,

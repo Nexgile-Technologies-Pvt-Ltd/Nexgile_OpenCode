@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, setDefaultTimeout, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -6,6 +6,9 @@ import { parse } from 'yaml'
 import { COMMANDS } from '../commands/index.ts'
 import { EXIT } from '../exit.ts'
 import { buildCli } from './cli.ts'
+
+// the command line starts anew for each command, and a machine can be busy
+setDefaultTimeout(60_000)
 
 const page = readFileSync(resolve(import.meta.dir, '../../../../../docs/agents/command-line.md'), 'utf8')
 

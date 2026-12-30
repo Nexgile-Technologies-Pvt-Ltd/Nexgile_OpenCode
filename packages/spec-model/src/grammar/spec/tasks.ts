@@ -1,4 +1,5 @@
 import type { SpecDiagnostic, SpecTask, SpecTasksFile, SpecTaskState } from "./schema.ts"
+import { withoutEnd } from "../../text-ends.ts"
 import { headingOf, indentOf, specLines, type SpecLine } from "./lines.ts"
 
 /**
@@ -24,7 +25,7 @@ import { headingOf, indentOf, specLines, type SpecLine } from "./lines.ts"
 
 /** A list item that looks like a checkbox, well-formed or not (`[PR](url)` links excluded). */
 const CHECKBOX_LIKE = /^[ \t]*[-*+][ \t]+\[[^\]\n]{0,3}\](?!\()/
-const TASK_LINE = /^([ \t]*)([-*+])[ \t]+\[([ xX-])\](\*?)[ \t]+(\d+(?:\.\d+)*)\.?(?:[ \t]+(.*?))?[ \t]*$/
+const TASK_LINE = /^([ \t]*)([-*+])[ \t]+\[([ xX-])\](\*?)[ \t]+(\d+(?:\.\d+)*)\.?(?:[ \t]+(?![ \t])(|.*?(?![ \t]).))?[ \t]*$/
 const META_LINE = /^[ \t]*(?:[-*+][ \t]+)?_([A-Za-z][A-Za-z0-9 -]{0,39}?)[ \t]*:[ \t]*(.*?)[ \t]*_[ \t]*$/
 const DETAIL_BULLET = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/
 const MAX_DEPTH = 3
@@ -115,7 +116,7 @@ export function nodeTestFolder(command: string): string | undefined {
 
 /** SPEC113's and GF117's words: why `node --test <folder>` fails, and what to write instead. */
 export const nodeTestFolderFix = (folder: string) =>
-	`hands node the folder \`${folder}\`: on Node 21 and later \`node --test\` takes test files or glob patterns, and a folder fails with "Cannot find module" on every try. Write \`node --test\` alone, which runs the test files it finds by their names (\`*.test.js\` and the like), or a pattern in quotes, such as \`node --test "${folder.replace(/[\\/]+$/, "")}/**/*.test.js"\`.`
+	`hands node the folder \`${folder}\`: on Node 21 and later \`node --test\` takes test files or glob patterns, and a folder fails with "Cannot find module" on every try. Write \`node --test\` alone, which runs the test files it finds by their names (\`*.test.js\` and the like), or a pattern in quotes, such as \`node --test "${withoutEnd(folder, "\\/")}/**/*.test.js"\`.`
 
 export function parseTasks(text: string): SpecTasksFile {
 	const lines = specLines(text)
@@ -376,7 +377,7 @@ export function specTaskMetaEdit(text: string, id: string, key: string, value: s
 	const existing = task.metaLines.find((meta) => sameMetaKey(meta.key, key))
 	if (existing) {
 		const line = lines[existing.line - 1]!
-		const match = /^([ \t]*(?:[-*+][ \t]+)?_[^:]*:[ \t]*)(.*?)([ \t]*_[ \t]*)$/.exec(line.text)
+		const match = /^([ \t]*(?:[-*+][ \t]+)?_[^:]*:[ \t]*)(?![ \t])(|.*?(?![ \t]).)([ \t]*_[ \t]*)$/.exec(line.text)
 		if (!match) return undefined
 		const offset = line.start + match[1]!.length
 		return { offset, length: match[2]!.length, text: clean }

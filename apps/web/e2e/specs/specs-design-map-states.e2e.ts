@@ -1,5 +1,5 @@
 /**
- * MAP-3 (#1937): what differs and what is being built, on the map of a system, on the local stack with the new screens. The made-up shop of
+ * MAP-3 (#1937): what differs and what is being built, on the map of a system, on the local stack. The made-up shop of
  * the plan's picture (`support/design-shop.ts`), in which the clearing job runs at another time than its design says.
  *
  * - A difference in a piece is on the piece, its part and the system; the line at the lower end leads to it; decided by somebody else, the map says
@@ -224,6 +224,13 @@ test.describe('what differs, and what is being built, on the map', () => {
       await route.continue()
     })
     await openShown(page, team, shop.url(), map(page))
+    // the page hears of the documents that were made just before it opened, and reads the map again at once and two seconds later
+    let before = -1
+    await expect.poll(() => {
+      const isQuiet = answers.asked.length === before
+      before = answers.asked.length
+      return isQuiet
+    }, { intervals: [2_500] }).toBe(true)
     await test.step('the map stays while the tests are read, and two presses ask once', async () => {
       Object.assign(answers, { afterMs: 3_000, asked: [] })
       await shows(page, 'tests').dblclick()

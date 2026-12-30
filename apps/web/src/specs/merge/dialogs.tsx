@@ -18,6 +18,7 @@ import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { projectsApart, withNames } from '../by-name'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useEditVersion, useEditVersions } from '../edit-version'
@@ -87,7 +88,7 @@ function SideFields({ id, place, side, projects, here, orgId, client, busy, faul
       <Field id={`${id}-project`} label={t('specs.productMerge.start.project')} fault={fault}>
         <select id={`${id}-project`} className={SPECS_FIELD} value={side.project} disabled={busy} aria-busy={projects === null} onChange={(event) => onChange({ ...side, project: event.target.value, folder: '' })} aria-invalid={fault ? true : undefined} aria-describedby={describedBy(`${id}-project`, false, fault !== null)}>
           <option value="">{t(projects === null ? 'specs.parity.form.reading' : 'specs.parity.form.chooseProject')}</option>
-          {(projects ?? []).map((p) => <option key={p.id} value={p.id}>{p.id === here.id ? t('specs.parity.form.thisProject', { name: p.name }) : p.name}</option>)}
+          {withNames(projects ?? [], projectsApart(projects ?? [])).map((p) => <option key={p.id} value={p.id}>{p.id === here.id ? t('specs.parity.form.thisProject', { name: p.name }) : p.name}</option>)}
         </select>
       </Field>
       {side.project !== '' && (

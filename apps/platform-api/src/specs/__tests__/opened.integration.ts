@@ -179,6 +179,134 @@ describe('what was opened last', () => {
   })
 })
 
+describe('where to begin, for somebody who has opened next to nothing', () => {
+  /** A document of the project itself with a text of its own, or the one that it starts with. */
+  const aProductDoc = (projectId: string, name: string, markdown: string | null, kind: 'product' | 'steering' = 'product') =>
+    inA<string>(async (tx) => {
+      w.clock.now += 1_000
+      return (await createProjectDoc(tx, sctx, by(), projectId, { kind, name, title: name, ...(markdown === null ? {} : { markdown }) } as never)).id
+    })
+  const aWrittenSpec = async (projectId: string, title: string, at: string) => {
+    const spec = await aSpec(sql(), { orgId: A, projectId, title })
+    await sql()`update spec_documents set is_written = true, facts_revision = revision where id = ${spec.documentId}`
+    await sql()`update specs set updated_at = ${at}::timestamptz where id = ${spec.id}`
+    return spec
+  }
+  const item = (projectId: string, status: string, assignee: string | null = null) => aWorkItem(sql(), { orgId: A, projectId, assignee, status })
+  const begin = async (who: Person, projectId: string, documents: string[] = [], workItems: string[] = [], files: string[] = []) => (await opened(who, projectId, documents, workItems, files)).begin
+
+  test('what it is about, what changed last, what nobody has and whom to ask', async () => {
+    const p = await newProject()
+    const product = await aProductDoc(p, 'product', '# The shop\n\nIt sells to nine countries.')
+    await aProductDoc(p, 'measures', '# Measures\n\nTwo of three baskets are paid.')
+    await aProductDoc(p, 'users', '# Users\n\nParents who buy in the evening.')
+    await aProductDoc(p, 'our-shops', '# Our shops\n\nThey are in nine countries.')
+    await aWrittenSpec(p, 'Oldest', '2025-01-01T00:00:00Z')
+    const last = await aWrittenSpec(p, 'Changed last', '2025-03-01T00:00:00Z')
+    await aWrittenSpec(p, 'Before it', '2025-02-01T00:00:00Z')
+    await aSpec(sql(), { orgId: A, projectId: p, title: 'Nothing in it yet' })
+    for (const status of ['backlog', 'ready', 'in_progress', 'in_review', 'done', 'canceled']) await item(p, status)
+    await item(p, 'ready', P.editor.userId)
+    const answer = (await begin(P.mia, p))!
+    expect(answer.about.map((d) => d.name)).toEqual(['product', 'users'])
+    expect(answer.about[0]).toEqual({ documentId: product, kind: 'product', name: 'product', title: 'product' })
+    expect(answer.changed.map((d) => d.title)).toEqual(['Changed last', 'Before it'])
+    expect(answer.changed[0]).toMatchObject({ documentId: last.documentId, kind: 'requirements', specSlug: expect.stringMatching(/^spec-/), at: '2025-03-01T00:00:00.000Z' })
+    expect(answer.free).toBe(2)
+    expect(answer.people).toHaveLength(1)
+    // as many as the list says for the address that the page gives them
+    const list = await w.call(P.mia, 'GET', `/api/v1/orgs/${A}/spec-projects/${p}/work-items?status=backlog,ready&assignee=none`)
+    expect([list.status, list.body.items.length]).toEqual([200, 2])
+    // a Viewer is offered no work, and the Owner is not told to ask themselves
+    expect(await begin(P.viewer, p)).toEqual({ ...answer, free: 0 })
+    expect((await begin(P.owner, p))!.people).toEqual([])
+  })
+
+  test('starter texts say nothing; the steering document about the product does, when there is no other', async () => {
+    const p = await newProject()
+    await aProductDoc(p, 'problem', null)
+    await aProductDoc(p, 'tech', '# Tech\n\nBun and PostgreSQL.', 'steering')
+    expect(await begin(P.mia, p)).toBeUndefined()
+    await aProductDoc(p, 'product', '# Product\n\nA shop for nine countries.', 'steering')
+    expect((await begin(P.mia, p))!.about).toMatchObject([{ kind: 'steering', name: 'product' }])
+    await sql()`update spec_documents set deleted_at = now() where project_id = ${p} and kind = 'steering'`
+    expect(await begin(P.mia, p)).toBeUndefined()
+  })
+
+  test('a bug report counts, an approval counts without a text; a deleted spec and its items do not', async () => {
+    const p = await newProject()
+    const [bug, approved, gone] = [await aWrittenSpec(p, 'Basket is empty', '2025-01-01T00:00:00Z'), await aSpec(sql(), { orgId: A, projectId: p, title: 'Approved' }), await aWrittenSpec(p, 'Gone', '2025-04-01T00:00:00Z')]
+    await sql()`update specs set type = 'bugfix' where id = ${bug.id}`
+    await sql()`update spec_documents set kind = 'bugfix' where id = ${bug.documentId}`
+    await sql()`update specs set updated_at = '2025-02-01T00:00:00Z', workflow = jsonb_set(workflow, '{approvals}', '{"requirements": {"at": "2025-02-01T00:00:00.000Z"}}') where id = ${approved.id}`
+    await sql()`update work_items set spec_id = ${gone.id} where id = ${await item(p, 'ready')}`
+    expect(await begin(P.mia, p)).toMatchObject({ changed: [{ title: 'Gone' }, { title: 'Approved' }], free: 1 })
+    await sql()`update specs set deleted_at = now() where id = ${gone.id}`
+    expect(await begin(P.mia, p)).toMatchObject({ changed: [{ title: 'Approved', kind: 'requirements' }, { title: 'Basket is empty', kind: 'bugfix' }], free: 0 })
+  })
+
+  test('a spec that somebody wrote in a moment ago is there at once, and one with the starter text is not', async () => {
+    const p = await newProject()
+    const spec = await aSpec(sql(), { orgId: A, projectId: p, title: 'Just written' })
+    await aSpec(sql(), { orgId: A, projectId: p, title: 'Empty' })
+    expect(await begin(P.mia, p)).toBeUndefined()
+    await sql()`update spec_documents set markdown = ${'# Requirements\n\n### Requirement 1: Keep it\n\n#### Acceptance Criteria\n\n1. WHEN it is used THE SYSTEM SHALL work\n'}, size_bytes = 90, revision = revision + 1 where id = ${spec.documentId}`
+    expect((await begin(P.mia, p))!.changed.map((d) => d.title)).toEqual(['Just written'])
+  })
+
+  test('it stands beside one and two opened things, whatever they are, and not beside three', async () => {
+    const p = await newProject()
+    const spec = await aWrittenSpec(p, 'Basket', '2025-01-01T00:00:00Z')
+    const [one, two] = [await item(p, 'ready'), await aFile(p, 'Kick-off.md')]
+    expect(await begin(P.mia, p, [spec.documentId])).toBeDefined()
+    expect(await begin(P.mia, p, [spec.documentId], [one])).toBeDefined()
+    expect(await begin(P.mia, p, [spec.documentId], [one], [two])).toBeUndefined()
+    expect(await begin(P.mia, p, [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()])).toBeUndefined()
+  })
+
+  test('the Owners of the project first, in the order they came; its Admins when the Owner asks; nobody who left, whose account is deleted or who may only look on', async () => {
+    const p = await newProject()
+    await item(p, 'ready')
+    const people = await Promise.all(['Second', 'Left', 'Deleted', 'Onlooker', 'Admin'].map(async (name) => {
+      const person = await w.signIn(uniqueEmail(name.toLowerCase()))
+      await addMember(w, A, person, 'editor')
+      await sql()`update users set display_name = ${name} where id = ${person.userId}`
+      return person
+    }))
+    await sql()`update users set display_name = 'First' where id = ${P.owner.userId}`
+    for (const [at, person] of people.entries()) {
+      w.clock.now += 1_000
+      await inA((tx) => putMember(tx, sctx, by(), p, person.userId, at === 4 ? 'admin' : 'owner'))
+      await sql()`update spec_project_members set created_at = ${`2025-01-0${at + 2}T00:00:00Z`}::timestamptz where project_id = ${p} and user_id = ${person.userId}`
+    }
+    await sql()`update spec_project_members set created_at = '2025-01-01T00:00:00Z' where project_id = ${p} and user_id = ${P.owner.userId}`
+    await sql()`update users set deleted_at = now() where id = ${people[2]!.userId}`
+    await sql()`delete from memberships where org_id = ${A} and user_id = ${people[1]!.userId}`
+    await sql()`update memberships set role = 'viewer' where org_id = ${A} and user_id = ${people[3]!.userId}`
+    expect((await begin(P.mia, p))!.people).toEqual(['First', 'Second'])
+    await sql()`update spec_project_members set role = 'editor' where project_id = ${p} and user_id = ${people[0]!.userId}`
+    expect((await begin(P.owner, p))!.people).toEqual(['Admin'])
+    // an Owner of the organisation without a role on the project is nobody to ask about it
+    await sql()`update spec_project_members set role = 'editor' where project_id = ${p} and user_id = ${people[4]!.userId}`
+    expect((await begin(P.owner, p))!.people).toEqual([])
+  })
+
+  test('somebody with a part of the project: what is in it; a guest: no names, and no work to take', async () => {
+    const p = await newProject()
+    await aProductDoc(p, 'product', '# The shop\n\nIt sells to nine countries.')
+    await aWrittenSpec(p, 'Not theirs', '2025-01-01T00:00:00Z')
+    await item(p, 'ready')
+    const feature = await inA<string>(async (tx) => (await createProjectDoc(tx, sctx, by(), p, { kind: 'feature', name: 'theirs', title: 'Theirs' } as never)).id)
+    const part = await w.signIn(uniqueEmail('begins'))
+    await addMember(w, A, part, 'editor')
+    expect((await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/spec-projects/${p}/area-members/${part.userId}`, { role: 'editor', documentIds: [feature] })).status).toBe(200)
+    expect(JSON.stringify(await opened(part, p, []))).not.toContain('Not theirs')
+    const guest = await w.signIn(uniqueEmail('begins-guest'))
+    await guestRows(sql(), { orgId: A, projectId: p, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'editor', now: w.clock.now })
+    expect(await begin(guest, p)).toMatchObject({ people: [], free: 0 })
+  })
+})
+
 describe('who gets what', () => {
   test('somebody with a part of the project and a guest: only what they may open, whatever ids they ask with, and no word of a run', async () => {
     const p = await newProject()

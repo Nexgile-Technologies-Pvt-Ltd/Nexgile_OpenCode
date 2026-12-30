@@ -10,6 +10,7 @@ import * as React from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../lib/utils'
+import { lostFiles } from './lost-files'
 
 /** Whether code of the app did not arrive: the words of Chromium, Firefox, WebKit and Vite for a failed `import()`. */
 export function isLoadFailure(error: unknown): boolean {
@@ -23,19 +24,24 @@ const later = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolv
 /**
  * Fetches code of the app, and asks again when it did not arrive. A laptop that goes from the office's network to the phone's, or whose VPN
  * connects, loses every request that is under way (`ERR_NETWORK_CHANGED`), and the next one goes through: no reason to tell anybody that a
- * page could not be loaded. Without any network the caller hears it at once.
+ * page could not be loaded. Without any network the caller hears it at once. `ask` goes first each time: see `lost-files.ts`.
  */
-export async function fetchCode<T>(load: () => Promise<T>, wait: (ms: number) => Promise<void> = later): Promise<T> {
+export async function fetchCode<T>(load: () => Promise<T>, wait: (ms: number) => Promise<void> = later, ask: () => Promise<void> = () => lostFiles.askAgain()): Promise<T> {
   for (const ms of AGAIN_AFTER_MS) {
     try {
+      await ask()
       return await load()
     } catch (error) {
       if (!isLoadFailure(error) || (typeof navigator !== 'undefined' && navigator.onLine === false)) throw error
     }
     await wait(ms)
   }
+  await ask()
   return load()
 }
+
+/** Whether the files themselves do not arrive; else a new load of the page helps. */
+export const filesAreMissing = (): boolean => lostFiles.areMissing
 
 /** `React.lazy` with `fetchCode`, for a page whose failure the app reports in the page's place. */
 export const lazyCode = <T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>): React.LazyExoticComponent<T> => React.lazy(() => fetchCode(load))

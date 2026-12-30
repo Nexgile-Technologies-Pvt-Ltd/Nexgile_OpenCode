@@ -4,7 +4,7 @@ A [knowledge base](knowledge-bases.md) can read SharePoint, Google Drive, Conflu
 
 Three rules hold everywhere on this page:
 
-1. **Whoever may not open a document there finds nothing of it here.** Not its text, not its title, not that there is something. A right that nobody can tell counts as none.
+1. **Whoever may not open a document there finds nothing of it here.** Not its text, not its title, not that there is something about it. A right that nobody can tell counts as none. Only the size of a whole base, in the list and beside its versions, is the number of all its documents for everybody.
 2. **Only what you have chosen is read.** The account may see more than that. Only an administrator of the area sees what there is to choose from.
 3. **The Runtime only reads.** It asks for rights that read, calls nothing that changes something, and no agent and no package can use the connection.
 
@@ -193,7 +193,7 @@ With `rights: base` the source takes no rights along: whoever may search in the 
 - **It keeps to the pace of the system.** When it asks for a pause, the reading rests for so long.
 - Each answer leads to the original, and the report says in which folder it lies.
 
-What has no text is named in the report with the reason: pictures, sound, films, programs and files above 50 MB, which are not even loaded, and files of a kind that the Runtime [does not read](knowledge-bases.md#make-one-and-bring-documents). Scanned pages have no text yet either.
+What has no text is named in the report with the reason: pictures, sound, films, programs and files above 50 MB, which are not even loaded, and files of a kind that the Runtime [does not read](knowledge-bases.md#make-one-and-bring-documents). The pages of a scanned PDF are read in an area that has [`files`](knowledge-bases.md#scans-and-photos-in-a-base) among its `features`; without it the report names them.
 
 The text goes through the [content checks](content-checks.md) of the area like every text from outside when an agent finds it. A document that somebody takes out of the base stays out, also when it changes there, until somebody takes it in again.
 

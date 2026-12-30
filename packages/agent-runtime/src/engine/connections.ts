@@ -5,9 +5,13 @@
  * forgot a connection: no packet comes back, and Linux gives up after about 15 minutes. The store knows a dead line by the time that a statement
  * may take (packages/db/src/pool.ts). A statement of the library may take long, on tables with many runs, so here the server is asked, on a new
  * connection: when it does not work on the statement any more, or cannot be reached either, nobody will answer on the old one.
+ *
+ * A server whose place another one has taken comes back as its copy, which answers and takes no changes. A connection to it would stay there, and
+ * with it whoever gets it from the pool, long after the name of the database leads to the new server. So it is ended after some seconds.
  */
 import type { Duplex } from 'node:stream'
 import { letGoSql } from '@nexgile/db/src/let-go.ts'
+import { COPY_LOOK_MS } from '@nexgile/db/src/pool.ts'
 import { Client, DatabaseError, Pool, type PoolClient, type QueryResult } from 'pg'
 import { atMost, hangUp, QUIET_MS } from '../store/ear.ts'
 import type { CompleteSettings } from './settings.ts'
@@ -39,11 +43,18 @@ interface Line {
   /** How much has come until now, and when the last of it. */
   bytes: number
   heardAt: number
+  openedAt: number
+  /** Its server took no changes when it began. One that becomes a copy ends its connections before. */
+  isCopy: boolean
 }
 
 const SESSIONS = 'unnest($1::int[], $2::numeric[]) as p (pid, began)'
 const sessionsOf = (sessions: readonly Session[]): [number[], string[]] => [sessions.map(({ pid }) => pid), sessions.map(({ began }) => began)]
 const quietSince = (line: Line): number => Math.max(line.askedAt, line.heardAt)
+/** Whoever waits on one of them hears this. */
+const cut = (lines: readonly Line[], why: string, code: string): void => {
+  for (const { client } of lines) insidesOf(client).connection.stream.destroy(Object.assign(new Error(why), { code }))
+}
 
 export class Connections {
   private readonly pools: Pool[] = []
@@ -61,7 +72,7 @@ export class Connections {
     const pool = new Pool({ connectionString: databaseUrl, max, application_name: 'agent-engine', connectionTimeoutMillis: 10_000, keepAlive: true, keepAliveInitialDelayMillis: QUIET_MS })
     pool.on('error', () => {})
     pool.on('connect', (client) => {
-      const line: Line = { client, session: null, asked: null, askedAt: 0, bytes: 0, heardAt: performance.now() }
+      const line: Line = { client, session: null, asked: null, askedAt: 0, bytes: 0, heardAt: performance.now(), openedAt: performance.now(), isCopy: false }
       this.lines.add(line)
       client.on('end', () => this.lines.delete(line))
       // Whoever holds a connection that breaks hears of it from their query. Without a listener the event itself would end the process
@@ -72,9 +83,12 @@ export class Connections {
       // disk, so that a crash of the server takes back nothing that a run has done. And no statement is compiled first: that takes longer than
       // each of them, a second for one with many parts
       client
-        .query(`select pid, extract(epoch from backend_start)::text as began from pg_stat_activity where pid = pg_backend_pid(); set role ${role}; set default_transaction_isolation to 'read committed'; set datestyle to 'ISO, YMD'; set jit to off; select set_config('synchronous_commit', 'on', false) where current_setting('synchronous_commit') = 'off'; ${letGoSql()}`)
+        .query(`select pid, extract(epoch from backend_start)::text as began, current_setting('transaction_read_only') = 'on' as copy from pg_stat_activity where pid = pg_backend_pid(); set role ${role}; set default_transaction_isolation to 'read committed'; set datestyle to 'ISO, YMD'; set jit to off; select set_config('synchronous_commit', 'on', false) where current_setting('synchronous_commit') = 'off'; ${letGoSql()}`)
         // of several statements it is one result for each
-        .then((results) => (line.session = (results as unknown as Array<QueryResult<Session>>)[0]!.rows[0] ?? null))
+        .then((results) => {
+          const [row] = (results as unknown as Array<QueryResult<Session & { copy: boolean }>>)[0]!.rows
+          Object.assign(line, { session: row ?? null, isCopy: row?.copy ?? false })
+        })
         .catch(() => {})
     })
     this.pools.push(pool)
@@ -88,6 +102,7 @@ export class Connections {
       if (connection.stream.bytesRead !== line.bytes) Object.assign(line, { bytes: connection.stream.bytesRead, heardAt: now })
       if (activeQuery !== line.asked) Object.assign(line, { asked: activeQuery, askedAt: now })
     }
+    cut([...this.lines].filter((line) => line.isCopy && now - line.openedAt >= COPY_LOOK_MS), 'The server of this connection takes no changes', 'ECONNRESET')
     const silent = [...this.lines].filter((line) => line.asked && now - quietSince(line) >= this.settings.silentAfterMs)
     if (silent.length > 0 && !this.isJudging) void this.judge(silent)
   }
@@ -110,7 +125,7 @@ export class Connections {
       const since = Math.min(...gone.map(quietSince))
       const unasked = [...this.lines].filter((line) => insidesOf(line.client).activeQuery === null && line.heardAt <= since)
       const lost = [...gone, ...unasked]
-      for (const { client } of lost) insidesOf(client).connection.stream.destroy(Object.assign(new Error('The database does not answer on this connection any more'), { code: 'ETIMEDOUT' }))
+      cut(lost, 'The database does not answer on this connection any more', 'ETIMEDOUT')
       // The server may not know it yet, and holds the rows of a transaction, or stands in line for one
       if (working) await client.query(`select pg_terminate_backend(a.pid) from pg_stat_activity a join ${SESSIONS} on a.pid = p.pid and extract(epoch from a.backend_start) = p.began`, sessionsOf(lost.flatMap(({ session }) => session ?? [])))
     } catch {

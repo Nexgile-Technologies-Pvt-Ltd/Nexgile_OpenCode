@@ -98,7 +98,33 @@ export interface DurableContext {
    * - Cancel: every branch that waits rejects with `RunCanceled`, no branch begins any more, and so does the call.
    */
   all<T>(branches: ReadonlyArray<() => Promise<T>>, options: { atOnce: number }): Promise<T[]>
+
+  /**
+   * This program cannot go on with the run now, and the run did nothing wrong. It keeps all that it did and all that it waits for, and no
+   * program holds it. After a second, and then later and later, whoever looks first begins the program once more, which may be another
+   * version of it. `needs` says to the operator what has to come back, and `says` what is wrong, without a value of the run. Call it before
+   * the first step that is not done yet, and never beside a branch that works.
+   *
+   * It never answers. Once the program can go on, it says so with `goesOn`.
+   *
+   * - Repeat: there is none.
+   * - Restart: a program that starts looks at all such runs at once.
+   * - Cancel: a run that stands still can be canceled.
+   */
+  standStill(needs: StandsFor, says: string): Promise<never>
+
+  /**
+   * The run does not stand still any more.
+   *
+   * - Repeat: nothing happens, and neither does it when the run did not stand still.
+   * - Restart: whoever begins the program says it again, because the run stands still until then.
+   * - Cancel: the run ends as canceled, whether this was said or not.
+   */
+  goesOn(): Promise<void>
 }
+
+/** What a run that stands still needs: a `version` of the program that can read what the run uses, or the files of its `release`. */
+export type StandsFor = 'version' | 'release'
 
 /** What a step does. The three are explained at `DurableContext.step`. */
 export type StepWork<T extends Json> = (attempt: number, signal: AbortSignal, interrupted: number) => Promise<T>

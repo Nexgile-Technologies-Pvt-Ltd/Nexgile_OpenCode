@@ -6,17 +6,20 @@
  */
 // First: before any module makes a zod schema (WEB-10, no eval under the policy)
 import './no-eval'
+// Before any module reads the address
+import './shell/mend-address'
 import ReactDOM from 'react-dom/client'
 import { setupI18n } from '@nexgile/shared/i18n'
 import { installFocusAfterLock } from '@nexgile/ui/focus-soon'
 import { setHostClock } from '@nexgile/ui/host-clock'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
 import { silenceBehind } from '@nexgile/ui/silence-behind'
+import { installUsualDigits } from '@nexgile/ui/usual-digits'
 import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { crashBeforeSend } from '@/host/crash-filter'
 import { appStringsOptions } from './app-strings'
-import { installCutPasteNotice } from './cut-paste'
+import { installCutPasteNotice } from '@nexgile/ui/cut-paste'
 import { formatNumber } from './format'
 import { installHtmlLang } from './html-lang'
 import { missingFeatures } from './browser-support/check'
@@ -25,12 +28,14 @@ import { BrowserSupportGate } from './browser-support/UnsupportedBrowserPage'
 import { webCrashReporter, webLogger } from './host/shell-host'
 import { installCspReporter } from './security/csp-reporter'
 import { ShellApp } from './shell/ShellApp'
-import { installTranslatedPage } from './translated-page'
+import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installViewportRoot } from './viewport'
-import { installOneLinePaste } from './one-line-paste'
+import { installOneLinePaste } from '@nexgile/ui/one-line-paste'
+import { installFinger } from './finger'
 import { installPressAfterDrag } from './press-after-drag'
 import { installPressFocus } from './press-focus'
 import { installRoomWhileTyping } from './room-while-typing'
+import { installSteadyPlaces } from './steady-place'
 import { installStrayFiles } from './stray-files'
 import { installWholeNames } from './printing'
 import { serverNow } from './server-clock'
@@ -62,14 +67,20 @@ const cleanupViewport = installViewportRoot(root)
 const cleanupDialogs = installDialogDismissal()
 const cleanupFocus = installFocusAfterLock()
 const cleanupSilence = silenceBehind()
-const cleanupCutPaste = installCutPasteNotice((cut, max) => i18n.t('web.pasteCut', { count: cut, cut: formatNumber(cut), max: formatNumber(max) }))
+const cleanupCutPaste = installCutPasteNotice(
+  (cut, max) => i18n.t('web.pasteCut', { count: cut, cut: formatNumber(cut), max: formatNumber(max) }),
+  'm-0 max-w-[min(24rem,calc(100vw-1rem))] rounded-md border border-border bg-background px-3 py-2 text-label text-foreground shadow-elev-2',
+)
 const cleanupOneLinePaste = installOneLinePaste()
 const cleanupStrayFiles = installStrayFiles()
 const cleanupPressAfterDrag = installPressAfterDrag()
 const cleanupPressFocus = installPressFocus()
+const cleanupFinger = installFinger()
 const cleanupRoom = installRoomWhileTyping(root)
+const cleanupSteadyPlaces = installSteadyPlaces()
 const cleanupTranslated = installTranslatedPage()
 const cleanupInputMethod = installInputMethodKeys()
+const cleanupUsualDigits = installUsualDigits()
 const cleanupWholeNames = installWholeNames()
 if (import.meta.hot) import.meta.hot.dispose(cleanupViewport)
 if (import.meta.hot) import.meta.hot.dispose(cleanupDialogs)
@@ -78,11 +89,14 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupSilence)
 if (import.meta.hot) import.meta.hot.dispose(cleanupCutPaste)
 if (import.meta.hot) import.meta.hot.dispose(cleanupOneLinePaste)
 if (import.meta.hot) import.meta.hot.dispose(cleanupStrayFiles)
+if (import.meta.hot) import.meta.hot.dispose(cleanupFinger)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressAfterDrag)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupRoom)
+if (import.meta.hot) import.meta.hot.dispose(cleanupSteadyPlaces)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 if (import.meta.hot) import.meta.hot.dispose(cleanupInputMethod)
+if (import.meta.hot) import.meta.hot.dispose(cleanupUsualDigits)
 if (import.meta.hot) import.meta.hot.dispose(cleanupWholeNames)
 
 if (showsUnsupportedPage(missing, continuedAnyway())) webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_unsupported', missing, navigator.userAgent))

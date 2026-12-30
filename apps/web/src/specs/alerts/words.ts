@@ -7,7 +7,7 @@ import type { AlertKind } from '../components/AlertCard'
 export type Translate = (key: string, values?: Record<string, unknown>) => string
 
 /** The order of the server among the other cards of a page, all of which ask the person something. */
-export const WEIGHTS: Readonly<Record<PageAlertKind, number>> = { difference: 64, contradiction: 63, flags: 62, value_elsewhere: 61.5, untested: 61, source_changed: 59, summary_behind: 58.5, design_behind: 58, ready: 45 }
+export const WEIGHTS: Readonly<Record<PageAlertKind, number>> = { difference: 64, contradiction: 63, flags: 62, value_elsewhere: 61.5, untested: 61, source_changed: 59, summary_behind: 58.5, design_behind: 58, work_behind: 57.5, ready: 45 }
 /** The one that a link leads to comes before all that do not stop the person. */
 export const ASKED_WEIGHT = 79
 
@@ -20,6 +20,7 @@ export const LOOKS: Readonly<Record<PageAlertKind, AlertKind>> = {
   source_changed: 'info',
   summary_behind: 'warning',
   design_behind: 'warning',
+  work_behind: 'warning',
   ready: 'question',
 }
 
@@ -39,6 +40,7 @@ export const KIND_KEYS: Readonly<Record<PageAlertKind, string>> = {
   source_changed: 'specs.alerts.kind.sourceChanged',
   summary_behind: 'specs.alerts.kind.summaryBehind',
   design_behind: 'specs.alerts.kind.designBehind',
+  work_behind: 'specs.alerts.kind.workBehind',
   ready: 'specs.alerts.kind.ready',
 }
 
@@ -102,6 +104,14 @@ export function alertWords(alert: PageAlert, on: SpecDocumentKind, t: Translate,
       if (alert.because === 'requirements') return { title, text: t(alert.source?.kind === 'bugfix' ? 'specs.alerts.designBehind.bugfix' : 'specs.alerts.designBehind.requirements', { date }) }
       const spec = alert.spec?.title ?? ''
       return { title, text: count > 1 ? t('specs.alerts.designBehind.specs', { spec, count: count - 1 }) : t('specs.alerts.designBehind.spec', { spec }) }
+    }
+    case 'work_behind': {
+      const names = alert.items.map((i) => (i.isDone ? t('specs.alerts.workBehind.done', { key: i.key, title: i.title }) : `${i.key} ${i.title}`))
+      const more = count - alert.items.length
+      return {
+        title: t('specs.alerts.workBehind.title', { count }),
+        text: more > 0 ? t('specs.alerts.workBehind.more', { items: names.join(', '), count: more }) : t('specs.alerts.workBehind.text', { items: list(names) }),
+      }
     }
     case 'ready':
       return { title: t('specs.alerts.ready.title'), text: t(mayApprove ? 'specs.alerts.ready.textMine' : 'specs.alerts.ready.text') }

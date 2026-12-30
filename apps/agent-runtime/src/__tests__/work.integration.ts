@@ -87,6 +87,12 @@ describe('a word in the conversations', () => {
     expect((await found(tom, 'search=never')).conversations).toEqual([])
     // without a word nobody asked for one
     expect((await found(mia, 'limit=1')).conversations[0]).not.toHaveProperty('excerpt')
+    // a list that ends with its page says so, and does not lead to an empty one
+    const all = (await found(mia, 'limit=100')).conversations.length
+    for (const query of ['', '&search=chairs']) expect([query, (await found(mia, `limit=${query ? 1 : all}${query}`)).next]).toEqual([query, null])
+    await mia.answer(await mia.begin('Two more chairs'))
+    expect((await found(mia, 'limit=1&search=chairs')).next).toBeString()
+    expect((await found(mia, `limit=${all}`)).next).toBeString()
     for (const wrong of ['search=', 'search=%20%20', `search=${'x'.repeat(501)}`, 'search=a%00b', 'search=a&limit=0']) expect([wrong, (await mia.ask('GET', `/conversations?${wrong}`)).status]).toEqual([wrong, 400])
     // it stands in no address of the log
     expect(JSON.stringify(t.lines)).not.toContain('marzipan')

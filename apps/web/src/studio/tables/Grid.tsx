@@ -11,7 +11,7 @@ import { forwardRef, memo, useCallback, useImperativeHandle, useLayoutEffect, us
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
-import { writeSheet, type DraftRow, type TableColumn, type TableDraft } from '@nexgile/agent-spec/tables'
+import { isOfNumbers, writeSheet, writeSheetHtml, type DraftRow, type TableColumn, type TableDraft } from '@nexgile/agent-spec/tables'
 import { usePrinting } from '../../printing'
 import { eachRow, withRow } from '../../specs/views/model/grid-nav'
 import { chosen, completed, isOpen, newRowOf, otherwiseRowOf, textAt } from './edits'
@@ -23,6 +23,9 @@ const HEADER_HEIGHT = 72
 /** So many rows stay in sight on a low screen. The page scrolls instead. */
 const ROWS_IN_SIGHT = 5
 const HEAD_WIDTH = 132
+/** On paper the columns share the width of the sheet, each with at least so many pixels, and a row is as high as its longest cell. */
+const PAPER_WIDTH = 82
+const PAPER_ROW = 'print:h-auto! print:grid-cols-(--paper-columns)!'
 const [NARROWEST, WIDEST] = [186, 320]
 /** Rows that say how wide a column has to be. */
 const LOOKED_AT = 100
@@ -73,7 +76,7 @@ export function widthsOf(columns: readonly TableColumn[], { rows }: TableDraft):
 
 const CELL = 'relative flex min-w-0 items-center overflow-hidden border-b border-e border-border px-2'
 /** A line has no room to grow, so the cell that is being written lies over its neighbours. */
-const TEXT = 'absolute start-0 top-0 z-[1] block w-full resize-none bg-background px-2 text-label-sm leading-5 text-foreground outline-none ring-2 ring-inset ring-accent aria-[invalid]:ring-destructive'
+const TEXT = 'absolute start-0 top-0 z-[1] block w-full resize-none bg-background px-2 text-label-sm leading-5 text-foreground outline-none ring-2 ring-inset ring-accent aria-[invalid]:ring-destructive print:static print:px-0 print:whitespace-pre-wrap'
 
 export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handle) {
   const { t } = useTranslation()
@@ -254,7 +257,9 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
   const onCopy = (event: ClipboardEvent<HTMLDivElement>) => {
     if (now.current !== 'ready' || event.target !== field.current) return
     event.preventDefault()
-    event.clipboardData.setData('text/plain', writeSheet(chosen(table, area)))
+    const [rows, { left }] = [chosen(table, area), edges(area)]
+    event.clipboardData.setData('text/plain', writeSheet(rows))
+    event.clipboardData.setData('text/html', writeSheetHtml(rows, (column) => left + column < columns.length && isOfNumbers(columns[left + column]!.schema)))
     if (event.type === 'cut' && mayEdit) props.onCommand({ do: 'clear' })
   }
   const onPaste = (event: ClipboardEvent<HTMLDivElement>) => {
@@ -276,6 +281,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
     ...(initialRect && { initialRect }),
   })
   const template = useMemo(() => [HEAD_WIDTH, ...widths].map((width) => `${width}px`).join(' '), [widths])
+  const paperColumns = useMemo(() => [HEAD_WIDTH, ...widths].map((width) => `minmax(${Math.min(width, PAPER_WIDTH)}px, ${width}fr)`).join(' '), [widths])
   const width = HEAD_WIDTH + widths.reduce((sum, one) => sum + one, 0)
   const nameOf = (row: number): string => (row === newRow ? t('studio.tables.row.new') : row === otherwiseRow ? t('studio.tables.row.otherwise') : t('studio.tables.row.number', { number: row + 1 }))
   const columnName = columns[active.column]?.title ?? t('studio.tables.column.note')
@@ -297,12 +303,12 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
       onKeyDown={onKeyDown} onBlur={onBlur} onPointerDown={(event) => { isTouch.current = event.pointerType === 'touch' }} onMouseDown={onMouseDown} onMouseMove={onMouseMove}
       onDoubleClick={onDoubleClick}
       onCopy={onCopy} onCut={onCopy} onPaste={onPaste}
-      className="min-h-0 min-w-0 flex-1 basis-0 select-none overflow-auto border-y border-border text-label-sm min-[50rem]:min-h-[var(--table-min-height)]"
-      style={{ scrollPaddingTop: HEADER_HEIGHT, scrollPaddingInlineStart: HEAD_WIDTH, '--table-min-height': `${HEADER_HEIGHT + ROW_HEIGHT * Math.min(ROWS_IN_SIGHT, otherwiseRow + 1)}px` } as CSSProperties} data-table-grid={draft.rows.length}
+      className="min-h-0 min-w-0 flex-1 basis-0 select-none overflow-auto border-y border-border text-label-sm print:flex-none min-[50rem]:min-h-[var(--table-min-height)]"
+      style={{ scrollPaddingTop: HEADER_HEIGHT, scrollPaddingInlineStart: HEAD_WIDTH, '--paper-columns': paperColumns, '--table-min-height': `${HEADER_HEIGHT + ROW_HEIGHT * Math.min(ROWS_IN_SIGHT, otherwiseRow + 1)}px` } as CSSProperties} data-table-grid={draft.rows.length}
     >
-      <div style={{ width }}>
+      <div className="print:w-auto!" style={{ width }}>
         <div role="rowgroup" className="sticky top-0 z-[var(--z-sticky)]">
-          <div role="row" aria-rowindex={1} className="grid bg-navigator" style={{ gridTemplateColumns: template, height: HEADER_HEIGHT }}>
+          <div role="row" aria-rowindex={1} className={`grid bg-navigator ${PAPER_ROW}`} style={{ gridTemplateColumns: template, height: HEADER_HEIGHT }}>
             <div role="columnheader" className={`${CELL} sticky start-0 z-[2] bg-navigator font-medium text-secondary`}>{t('studio.tables.column.row')}</div>
             {columns.map((column, index) => (
               <div key={`${column.kind} ${column.name}`} role="columnheader" className={`${CELL} flex-col !items-start justify-center ${isFirstResult(columns, index) ? 'border-s-2 border-s-[color:var(--border-control)]' : ''}`} data-column={column.name} data-column-head={index}>
@@ -313,7 +319,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
             <div role="columnheader" className={`${CELL} font-medium text-secondary`}>{t('studio.tables.column.note')}</div>
           </div>
         </div>
-        <div role="rowgroup" className="relative" style={{ height: virtualizer.getTotalSize() }}>
+        <div role="rowgroup" className="relative print:h-auto!" style={{ height: virtualizer.getTotalSize() }}>
           {virtualizer.getVirtualItems().map(({ index, start }) => {
             const isInArea = index >= chosenArea.top && index <= chosenArea.bottom
             const row = draft.rows[index]
@@ -359,7 +365,7 @@ const Line = memo(function Line({ index, start, template, columns, row, otherwis
   const hasMark = marks !== undefined || isFlagged
   const ground = isDecided ? 'bg-accent/15' : kind === 'otherwise' ? 'bg-navigator' : 'bg-background'
   return (
-    <div role="row" aria-rowindex={index + 2} className={`absolute start-0 top-0 grid w-full ${ground}`} style={{ gridTemplateColumns: template, height: ROW_HEIGHT, transform: `translateY(${start}px)`, zIndex: field ? 1 : undefined }} data-table-row={row?.id ?? kind} data-decides={isDecided ? '' : undefined}>
+    <div role="row" aria-rowindex={index + 2} className={`absolute start-0 top-0 grid w-full ${ground} ${PAPER_ROW} ${kind === 'new' ? 'print:hidden' : ''}`} style={{ gridTemplateColumns: template, height: ROW_HEIGHT, transform: `translateY(${start}px)`, zIndex: field ? 1 : undefined }} data-table-row={row?.id ?? kind} data-decides={isDecided ? '' : undefined}>
       <div role="rowheader" className={`${CELL} sticky start-0 z-[2] gap-1.5 ${isDecided ? 'bg-accent-solid text-on-accent' : 'bg-navigator'}`} data-row-head={index}>
         {row ? (
           <>
@@ -379,7 +385,7 @@ const Line = memo(function Line({ index, start, template, columns, row, otherwis
             className={`${CELL} ${isFirstResult(columns, column) ? 'border-s-2 border-s-[color:var(--border-control)]' : ''} ${column === activeColumn ? '!overflow-visible' : ''} ${column >= from && column <= to ? 'bg-accent-tint' : mark === 'error' ? 'bg-destructive/10 forced-colors:outline-2 forced-colors:-outline-offset-4 forced-colors:outline-dashed' : mark === 'warning' ? 'bg-info/10 forced-colors:outline-2 forced-colors:-outline-offset-4 forced-colors:outline-dotted' : ''}`}
             data-cell={`${index}:${column}`} data-cell-mark={mark}
           >
-            <span dir="auto" aria-hidden={column === activeColumn && field !== null ? true : undefined} className={`min-w-0 flex-1 truncate ${input && text === 'any' ? 'text-secondary' : ''}`}>
+            <span dir="auto" aria-hidden={column === activeColumn && field !== null ? true : undefined} className={`min-w-0 flex-1 truncate ${input && text === 'any' ? 'text-secondary' : ''} ${column === activeColumn && field !== null ? 'print:hidden' : ''}`}>
               {text === '' && input && kind === 'row' ? <span className="italic text-destructive">{t('studio.tables.grid.empty')}</span> : text}
             </span>
             {column === activeColumn && field}

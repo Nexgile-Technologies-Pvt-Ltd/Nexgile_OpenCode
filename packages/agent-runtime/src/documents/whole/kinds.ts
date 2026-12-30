@@ -6,6 +6,7 @@ const [VSDX, DRAWIO, VTT, SRT] = ['application/vnd.ms-visio.drawing.main+xml', '
 
 /** With a macro, or as a template, a file has the same text. Nothing here runs a macro. */
 const SAME_TEXT: Readonly<Record<string, ReadableContentType>> = { [TYPES.docm]: TYPES.docx, [TYPES.xlsm]: TYPES.xlsx, [TYPES.pptm]: TYPES.pptx }
+const OLD_FORM: Readonly<Record<string, ReadableContentType>> = { [TYPES.docm]: TYPES.doc, [TYPES.xlsm]: TYPES.xls, [TYPES.pptm]: TYPES.ppt }
 
 const BY_ENDING: Readonly<Record<string, WholeType>> = {
   pdf: TYPES.pdf, docx: TYPES.docx, docm: TYPES.docx, dotx: TYPES.docx, dotm: TYPES.docx, xlsx: TYPES.xlsx, xlsm: TYPES.xlsx, xltx: TYPES.xlsx, xltm: TYPES.xlsx,
@@ -26,7 +27,8 @@ export function readerTypeOf({ type, name }: { type: string; name: string }): Wh
   const plain = plainType(type)
   const ending = /\.([a-z0-9]+)$/i.exec(name.trim())?.[1]?.toLowerCase() ?? ''
   const named = Object.hasOwn(BY_ENDING, ending) ? BY_ENDING[ending]! : null
-  if (Object.hasOwn(SAME_TEXT, plain)) return SAME_TEXT[plain]!
+  // an old file with a macro is called the same as a new one with a macro. Its name says which of both it is, and the reader of old ones reads both
+  if (Object.hasOwn(SAME_TEXT, plain)) return named !== null && named === OLD_FORM[plain] ? named : SAME_TEXT[plain]!
   if (!SAYS_LITTLE.includes(plain)) return (READABLE_CONTENT_TYPES as readonly string[]).includes(plain) ? (plain as ReadableContentType) : null
   // a file of another program can be an archive too, such as one of Pages, and what lies in it says nothing to a person
   if (plain === TYPES.zip) return named === VSDX ? VSDX : named === TYPES.zip || ending === '' ? TYPES.zip : null

@@ -27,6 +27,7 @@ import {
   type QuestionSetSummary,
 } from '@nexgile/platform-client'
 import { codeOf, detailsOf, invalidFields, invalidPaths, reasonOf } from '../../shell/errors'
+import { datesApart } from '../by-name'
 import { guestsProblem } from '../guests/model'
 import { typedNumber } from '../../format'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -73,6 +74,10 @@ export const VERDICT_WORDS: Readonly<Record<AnswerVerdict, string>> = {
   compare: 'specs.questionSets.verdicts.compare',
   nobody: 'specs.questionSets.verdicts.nobody',
 }
+
+/** The titles of sets, two of one title told apart by the day somebody last changed them. */
+export const setsApart = (sets: ReadonlyArray<Pick<QuestionSetSummary, 'id' | 'title' | 'updatedAt'>>): ReadonlyMap<string, string> =>
+  datesApart(sets, (s) => s.title, 'changed', (s) => s.updatedAt)
 
 export const isSent = (state: QuestionSetState): boolean => state === 'open' || state === 'closed'
 /** What of a set is missing beside its last day, which can be given with sending. */

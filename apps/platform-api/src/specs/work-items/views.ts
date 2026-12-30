@@ -112,9 +112,9 @@ export async function findVisibleView(tx: OrgTx, viewId: string, userId: string,
   return rows[0] ?? null
 }
 
-async function recordView(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, view: { id: string; projectId: string | null }, verb: 'specs.view.created' | 'specs.view.shared' | 'specs.view.deleted', data: Record<string, unknown>): Promise<void> {
+async function recordView(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, view: { id: string; projectId: string | null }, verb: 'specs.view.created' | 'specs.view.shared' | 'specs.view.deleted', data: Record<string, unknown>, objectName?: string): Promise<void> {
   if (view.projectId) {
-    await recordSpecsEvent(tx, c, { projectId: view.projectId, verb, objectType: 'saved_view', objectId: view.id, ...eventActor(actor), data: data as never, meta: actor.meta })
+    await recordSpecsEvent(tx, c, { projectId: view.projectId, verb, objectType: 'saved_view', objectId: view.id, ...eventActor(actor), data: data as never, ...(objectName ? { objectName } : {}), meta: actor.meta })
     return
   }
   // a view of "My work" belongs to no project: the audit row alone (it has no project feed)
@@ -181,7 +181,8 @@ export async function updateView(tx: OrgTx, c: WorkItemsContext, actor: WorkItem
 
 export async function deleteView(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, view: SavedViewRow): Promise<void> {
   await tx.named('specs.views.delete')`delete from spec_saved_views where id = ${view.id} and org_id = ${tx.orgId}`
-  await recordView(tx, c, actor, view, 'specs.view.deleted', { viewId: view.id, kind: view.kind, shared: view.shared })
+  // somebody's own view stays theirs: nobody is told what it was called
+  await recordView(tx, c, actor, view, 'specs.view.deleted', { viewId: view.id, kind: view.kind, shared: view.shared }, view.shared ? view.name : undefined)
 }
 
 let removeViewsHook: (() => void) | null = null
@@ -274,8 +275,8 @@ const phaseNameTaken = () => new ApiError('conflict', 'The project has a phase w
 
 type PhaseField = 'name' | 'position' | 'startDate' | 'targetDate' | 'note'
 
-async function recordPhase(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, projectId: string, phaseId: string, verb: 'specs.phase.created' | 'specs.phase.updated' | 'specs.phase.deleted', data: Record<string, unknown>): Promise<void> {
-  await recordSpecsEvent(tx, c, { projectId, verb, objectType: 'phase', objectId: phaseId, ...eventActor(actor), data: data as never, meta: actor.meta })
+async function recordPhase(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, projectId: string, phaseId: string, verb: 'specs.phase.created' | 'specs.phase.updated' | 'specs.phase.deleted', data: Record<string, unknown>, objectName?: string): Promise<void> {
+  await recordSpecsEvent(tx, c, { projectId, verb, objectType: 'phase', objectId: phaseId, ...eventActor(actor), data: data as never, ...(objectName ? { objectName } : {}), meta: actor.meta })
 }
 
 /** A new phase of the project: last, or at `position` (the phases from there on move down one). */
@@ -358,6 +359,6 @@ export async function deletePhase(tx: OrgTx, c: WorkItemsContext, actor: WorkIte
   }
   await tx.named('specs.phases.delete')`delete from spec_project_phases where id = ${phaseId} and org_id = ${tx.orgId}`
   await tx.named('specs.phases.close_gap')`update spec_project_phases set position = position - 1 where org_id = ${tx.orgId} and project_id = ${projectId} and position > ${phase.position}`
-  await recordPhase(tx, c, actor, projectId, phaseId, 'specs.phase.deleted', { phaseId, items: moved.length })
+  await recordPhase(tx, c, actor, projectId, phaseId, 'specs.phase.deleted', { phaseId, items: moved.length }, phase.name)
   return moved.length
 }

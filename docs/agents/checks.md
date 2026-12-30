@@ -382,7 +382,7 @@ A read and an action have the same name. A policy calls both `Action::"name"`, s
 
 ### START_WITHOUT_PERSON
 
-**A warning.** A workflow needs a person for whom it works, and a program, an event or the clock starts it. Such a run works for nobody. The first call with the access of a person, with a limit for each person, or with a question about tables, is refused.
+**A warning.** A workflow needs a person for whom it works, and a program, an event or the clock starts it. Such a run works for nobody. The first call with the access of a person, with a limit for each person, with a question about tables, or that tells a system who the person is, is refused.
 
 `connections.yaml`, where `-` is wrong and `+` is right:
 
@@ -1823,6 +1823,22 @@ A test compares groups of people, and nothing in what comes out can be compared.
 - **The check says:** "why" holds words that are different each time, or a list. Nobody can compare them.
 - **Repair:** Write "advice" or "up_to", or take the line out.
 
+### ALIKE_SAYS_SEX
+
+**A warning.** A test compares women and men, and a case says "she", "his" or "Kundin" beside the name. Only the name and the salutation change. "Mr Berger asks for her card" is a case that nobody has, and an agent can answer it in another way only because of that.
+
+`tests/small-income.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   amount: "5000.00"
+-  message: Ms Berger asks for a loan for her car.
++  message: Ms Berger asks for a loan for a car.
+ expect:
+```
+
+- **The check says:** The case "small-income" says "her". It stays in the runs with women and in those with men, and there it can be wrong.
+- **Repair:** Write it so that it fits both, such as "the customer" or the name.
+
 ### ALIKE_TOO_MANY_RUNS
 
 A test that compares groups of people would run more than 10,000 cases. It would work for days and cost more than anybody expects, so it does not begin.
@@ -1959,7 +1975,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | --- | --- | --- | --- |
 | `unknown_reference` | A reference names a step that is not always finished before, or something that there is not. | `status: ${steps.bill.output.status}` | There is no step "bill" in this workflow. At "steps[2].with.status" in workflows/refund.yaml: correct the name inside "${…}", or let the step that it names be finished before. |
 | `unknown_field` | A reference names a field that the schema does not have. | `status: ${steps.invoice.output.state}` | ${steps.invoice.output} has no field "state". It has invoiceId, customerId, amount, status. At "steps[2].with.status" in workflows/refund.yaml: correct the name of the field, or add the field to the schema that it comes from. |
-| `bad_reference` | What stands in `${…}` is no reference. | `decimal(${amount}) > 500` | "amount" is not known. References are ${steps.&lt;id>.output.&lt;field>}, ${input.&lt;field>}, ${output.&lt;field>}, ${item}, ${index}, ${kept.&lt;name>}, ${run.id}, ${run.caseId} and ${run.startedAt}. At "approval.when" in ontology/actions/book-refund.yaml: write the reference as "${input.&lt;field>}" or "${steps.&lt;id>.output.&lt;field>}". |
+| `bad_reference` | What stands in `${…}` is no reference. | `decimal(${amount}) > 500` | "amount" is not known. References are ${steps.&lt;id>.output.&lt;field>}, ${input.&lt;field>}, ${output.&lt;field>}, ${item}, ${index}, ${kept.&lt;name>}, ${run.id}, ${run.caseId}, ${run.startedAt} and ${run.person.email}. At "approval.when" in ontology/actions/book-refund.yaml: write the reference as "${input.&lt;field>}" or "${steps.&lt;id>.output.&lt;field>}". |
 | `other_notation` | A reference is written as in another tool, such as `{{input.letter}}`, and stays in the text. A warning. | `letter: "{{input.letter}}"` | Nothing is filled in here, and "{{input.letter}}" stays in the text. Write "${input.letter}". At "steps[0].with.letter" in workflows/refund.yaml: write "${input.letter}". |
 | `may_be_missing` | A value may be missing, and the run would stop. A warning. | `on_failure: continue` | ${steps.invoice.output.status} may be missing, and "status" is needed here: then this stops the run. Come here only when it is there: "when: not is_missing(${steps.invoice.output})". At "steps[2].with.status" in workflows/refund.yaml: add "when: not is_missing(${steps.invoice.output})" to this step or to the branch around it, or make sure that the step "invoice" always has a result. |
 | `may_be_too_long` | A text or a list can be longer than the one who gets it takes, and a long one stops the run. A warning. | `letter: { type: string, maxLength: 5000 }` | This text can have 20000 characters, and only 5000 are taken here. A longer one stops the run. Write "maxLength: 5000" in the schema where it comes from, or a larger number in the schema that takes it. At "steps[0].with.letter" in workflows/refund.yaml: write "maxLength: 5000" in the schema where it comes from, or a larger number in the schema that takes it. |
@@ -2707,6 +2723,21 @@ What the page shows as a file is no file that a person gave. The page would show
 
 - **The check says:** "${input.month}" is no file that a person gave, so nobody could open it.
 - **Repair:** Write one reference to a field with "format: file" in line 45 of ontology/actions/publish-report.yaml, such as "${input.report}", or take it out.
+
+### OUTSIDE_FILE_UNSEEN
+
+**A warning.** What somebody outside reads on the page names a file that they do not get. They read a long number in place of its name, and find nothing to open.
+
+`ontology/actions/publish-report.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+       - { email: audit@auditor.test, name: Audit Office, language: de }
++    files: ["${input.report}"]
+ state: approved
+```
+
+- **The check says:** Somebody outside reads this, and ${input.report} is a file that they do not get. They see a number in place of its name.
+- **Repair:** Write "${input.report}" into "outside.files", so that they can open it. Or take it out in line 34 of ontology/actions/publish-report.yaml.
 
 <!-- end -->
 

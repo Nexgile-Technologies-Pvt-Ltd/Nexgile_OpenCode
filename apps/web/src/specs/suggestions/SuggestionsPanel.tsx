@@ -28,7 +28,7 @@
  * chosen in the store, so the bar says none is left here and its Next document goes on with it.
  */
 import { LoadingStatus } from '../../shell/LoadingState'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MessageSquarePlus } from 'lucide-react'
 import type { Editor } from '@tiptap/core'
@@ -41,16 +41,18 @@ import { focusSoon } from '@nexgile/ui/focus-soon'
 import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
 import { ShellLink } from '../components/parts'
+import { SPECS_AREA } from '../components/specs-styles'
 import { choosingWords } from '../editor/chosen-words'
 import { uncoverText } from '../editor/document-frame'
 import { showPlace } from '../editor/reveal'
 import type { SpecDocumentContext } from '../editor/registries'
 import { shownText } from '../editor/shown-text'
 import { asksForRequest, WriteRequestLink } from '../change-requests/WriteRequestLink'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useLinkedInView } from '../hooks/useStaysInSight'
 import { askForSuggestion, useAskedSuggestion } from './asked'
-import { lockedFileOf, useDecideRight } from './decide'
+import { decideSuggestion, lockedFileOf, useDecideRight } from './decide'
 import { decidesHere, useDecidedHere } from './decided-here'
 import { decisionErrorKey, RETRYABLE_ERRORS, suggestionErrorKey } from './errors'
 import { useMarksInDocument, withMarks } from './marks-in-document'
@@ -79,7 +81,7 @@ import {
   type FilterOptions,
   type PanelFilter,
 } from './panel-model'
-import { suggestionRecordsFor, type SuggestionRecords } from './records'
+import { keptWhereSame, suggestionRecordsFor, type SuggestionRecords } from './records'
 import { filtersKeyOf } from './review-model'
 import { useReviewStore, type ReviewStore } from './review-state'
 import { basisOf, SuggestionBasis } from './SuggestionBasis'
@@ -161,7 +163,8 @@ export interface SuggestionsPanelViewProps {
   onOpenThread?(threadId: string): void
   /** SYNC-4: false while `specs.suggestion_answers` is off: accepting then leaves the comment open, and the card says so. */
   answersOn?: boolean
-  onDecide(id: string, decision: Decision): void
+  /** `why`: the reason that the person wrote, for whoever suggested it. */
+  onDecide(id: string, decision: Decision, why?: string): void
   /** The person signed in: who may only suggest takes their own suggestion back (whoever decides rejects it instead). */
   me?: string | null
   onWithdraw?(id: string): void
@@ -221,33 +224,101 @@ function Answered({ record: { sourceRef } }: { record: Pick<Suggestion, 'sourceR
   )
 }
 
-function When({ at, now }: { at: string; now: number }) {
-  const { i18n } = useTranslation()
+function When({ at, ago }: { at: string; ago: string }) {
   return (
     <time dateTime={at} className="shrink-0 text-label-sm text-foreground/70">
-      {relativeTime(at, now, i18n.language || 'en') ?? ''}
+      {ago}
     </time>
   )
 }
 
-function PendingItem({ record, props }: { record: Suggestion; props: SuggestionsPanelViewProps }) {
+/** The button of a pending suggestion that opens the field for the reason of a rejection; it gets the focus back. */
+const whyButton = (id: string) => document.querySelector<HTMLElement>(`[data-suggestions-pending] [data-suggestion-id="${CSS.escape(id)}"] [data-suggestion-why]`)
+
+/** Rejects a suggestion with the reason: whoever suggested it is told that there is one, and reads it under Decided. */
+function RejectWithReason({ record, author, busy, onReject, onClose }: { record: Pick<Suggestion, 'id'>; author: string; busy: boolean; onReject(why: string): void; onClose(): void }) {
   const { t } = useTranslation()
+  const id = useId()
+  const [why, setWhy] = useState('')
+  // at the lower edge of the panel the field alone would be in view, and not its buttons
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    form.current?.scrollIntoView({ block: 'nearest' })
+  }, [])
+  const close = () => {
+    onClose()
+    focusSoon(() => whyButton(record.id))
+  }
+  return (
+    <form
+      ref={form}
+      aria-label={t('specs.suggestions.panel.rejectWhyOne', { name: author })}
+      className="flex min-w-0 flex-col gap-1.5"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!busy) onReject(why.trim())
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+        // the panel around it stays
+        event.preventDefault()
+        event.stopPropagation()
+        close()
+      }}
+      data-suggestion-rejecting=""
+    >
+      <label htmlFor={`${id}-why`} className="text-label-sm font-medium">{t('specs.suggestions.panel.whyNot')}</label>
+      <textarea id={`${id}-why`} autoFocus rows={3} maxLength={SUGGESTION_LIMITS.noteChars} value={why} onChange={(event) => setWhy(event.target.value)} aria-describedby={`${id}-hint`} className={SPECS_AREA} disabled={busy} data-suggestion-why-field="" />
+      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('specs.suggestions.panel.whyNotHint')}</p>
+      <div className="flex flex-wrap gap-1.5">
+        <SecondaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={busy} data-suggestion-reject-why="">{t('specs.suggestions.panel.reject')}</SecondaryButton>
+        <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy} onClick={close}>{t('specs.suggestions.panel.cancel')}</SecondaryButton>
+      </div>
+    </form>
+  )
+}
+
+/** What the buttons of an entry do. */
+type ItemActions = Pick<SuggestionsPanelViewProps, 'onShow' | 'onOpenThread' | 'onDecide' | 'onReopen' | 'onWithdraw'>
+
+interface PendingItemProps extends Pick<SuggestionsPanelViewProps, 'proposed' | 'pathname' | 'answersOn' | 'canDecide' | 'busy'> {
+  record: Suggestion
+  /** When it was made, in words. */
+  ago: string
+  shown: boolean
+  changed: boolean
+  chatHref: string | null
+  /** Accepting asks first, because the document is approved. */
+  asksToReopen: boolean
+  mayOpenThread: boolean
+  /** The person who reads suggested it. */
+  isMine: boolean
+  mayWithdraw: boolean
+  /** Always the same object: an entry is not drawn anew because the page made its functions anew. */
+  actions: Readonly<Required<ItemActions>>
+}
+
+/**
+ * Drawn anew only when something that it shows changed. The marks of all of them move with each letter that somebody types above, and one
+ * decision tells this list about ten times: with 40 waiting, Safari stood still for more than a second after each.
+ */
+const PendingItem = memo(function PendingItem({ record, ago, shown, changed, chatHref, actions, ...props }: PendingItemProps) {
+  const { t } = useTranslation()
+  const [isSayingWhy, setIsSayingWhy] = useState(false)
   const author = authorOf(record, t)
-  const shown = props.inDocument.has(record.id)
-  const changed = props.changed.has(record.id)
   const { note, pageHref } = noteOf(record)
   return (
     <li className="flex flex-col gap-1.5 px-2 py-2" data-suggestion-id={record.id} data-suggestion-source={record.source} data-suggestion-kind={record.kind}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
         <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: suggestionColour(record.source === 'person' ? (record.authorUserId ?? '') : `${record.source}:${record.authorUserId ?? ''}`) }} />
         <span className="min-w-0 break-words font-medium" data-suggestion-author="">{author}</span>
-        <Badge record={record} chatHref={props.chatHref?.(record) ?? null} />
-        <When at={record.createdAt} now={props.now} />
+        <Badge record={record} chatHref={chatHref} />
+        <When at={record.createdAt} ago={ago} />
       </div>
       <button
         type="button"
         className="rounded-sm text-left outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default"
-        onClick={() => props.onShow(record.id)}
+        onClick={() => actions.onShow(record.id)}
         disabled={!shown}
         data-suggestion-show=""
       >
@@ -275,12 +346,12 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
       {record.answersThreadId && (
         <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-label-sm text-foreground/80" data-suggestion-answers={record.answersThreadId}>
           <span className="min-w-0 break-words">{t(props.answersOn === false ? 'specs.suggestions.panel.answersCommentOff' : 'specs.suggestions.panel.answersComment')}</span>
-          {props.onOpenThread && (
+          {props.mayOpenThread && (
             <button
               type="button"
               className="shrink-0 rounded-sm text-accent underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent"
               aria-label={t('specs.suggestions.panel.openCommentLabel', { name: author })}
-              onClick={() => props.onOpenThread?.(record.answersThreadId!)}
+              onClick={() => actions.onOpenThread(record.answersThreadId!)}
               data-suggestion-open-comment=""
             >
               {t('specs.suggestions.panel.openComment')}
@@ -293,28 +364,46 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
           {t('specs.suggestions.panel.changedAfterProposal')}
         </p>
       )}
-      {props.canDecide && (
-        <div className="flex gap-1.5">
-          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.acceptOne', { name: author })} onClick={() => (props.lockedFile && props.onReopen ? props.onReopen({ id: record.id }) : props.onDecide(record.id, 'accept'))} data-suggestion-accept="">
+      {props.canDecide && isSayingWhy && (
+        <RejectWithReason record={record} author={author} busy={props.busy} onReject={(why) => actions.onDecide(record.id, 'reject', why || undefined)} onClose={() => setIsSayingWhy(false)} />
+      )}
+      {props.canDecide && !isSayingWhy && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.acceptOne', { name: author })} onClick={() => (props.asksToReopen ? actions.onReopen({ id: record.id }) : actions.onDecide(record.id, 'accept'))} data-suggestion-accept="">
             {t('specs.suggestions.panel.accept')}
           </SecondaryButton>
-          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.rejectOne', { name: author })} onClick={() => props.onDecide(record.id, 'reject')} data-suggestion-reject="">
+          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.rejectOne', { name: author })} onClick={() => actions.onDecide(record.id, 'reject')} data-suggestion-reject="">
             {t('specs.suggestions.panel.reject')}
           </SecondaryButton>
+          {/* nobody has to tell themselves why */}
+          {!(record.source === 'person' && props.isMine) && (
+            <button
+              type="button"
+              className="rounded-sm px-1 text-label-sm text-accent underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent disabled:text-foreground/65"
+              disabled={props.busy}
+              aria-label={t('specs.suggestions.panel.rejectWhyOne', { name: author })}
+              onClick={() => setIsSayingWhy(true)}
+              data-suggestion-why=""
+            >
+              {t('specs.suggestions.panel.rejectWhy')}
+            </button>
+          )}
         </div>
       )}
-      {!props.canDecide && props.onWithdraw && record.authorUserId !== null && record.authorUserId === props.me && (
+      {!props.canDecide && props.isMine && props.mayWithdraw && (
         <div className="flex">
-          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.withdrawOne', { text: shortText(shownText(record.afterText || record.beforeText, t)) })} onClick={() => props.onWithdraw?.(record.id)} data-suggestion-withdraw="">
+          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} aria-label={t('specs.suggestions.panel.withdrawOne', { text: shortText(shownText(record.afterText || record.beforeText, t)) })} onClick={() => actions.onWithdraw(record.id)} data-suggestion-withdraw="">
             {t('specs.suggestions.panel.withdraw')}
           </SecondaryButton>
         </div>
       )}
     </li>
   )
-}
+})
 
-function DecidedItem({ record, now, chatHref, isAsked = false }: { record: Suggestion; now: number; chatHref?: string | null; isAsked?: boolean }) {
+const decidedTime = (record: Suggestion) => record.decidedAt ?? record.updatedAt
+
+const DecidedItem = memo(function DecidedItem({ record, ago, chatHref, isAsked = false }: { record: Suggestion; ago: string; chatHref: string | null; isAsked?: boolean }) {
   const { t } = useTranslation()
   return (
     <li
@@ -326,18 +415,23 @@ function DecidedItem({ record, now, chatHref, isAsked = false }: { record: Sugge
     >
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
         <span className="min-w-0 break-words font-medium">{authorOf(record, t)}</span>
-        <Badge record={record} chatHref={chatHref ?? null} />
+        <Badge record={record} chatHref={chatHref} />
       </div>
       {/* what was accepted, not what was proposed, where somebody changed it before */}
       <Texts record={record.acceptedText === undefined ? record : { ...record, afterText: record.acceptedText }} />
       <Answered record={record} />
       <p className="flex flex-wrap items-baseline gap-x-1.5 text-label-sm text-foreground/80">
         <span data-suggestion-decision="">{decidedWords(record, t)}</span>
-        <When at={record.decidedAt ?? record.updatedAt} now={now} />
+        <When at={decidedTime(record)} ago={ago} />
       </p>
+      {record.decisionNote?.trim() && (
+        <p className="break-words whitespace-pre-line text-label-sm" data-suggestion-decision-note="">
+          <span className="font-medium">{t(record.status === 'rejected' ? 'specs.suggestions.panel.why' : 'specs.suggestions.panel.note')}</span> <span dir="auto">{record.decisionNote.trim()}</span>
+        </p>
+      )}
     </li>
   )
-}
+})
 
 function Select({ id, label, value, onChange, children }: { id: string; label: string; value: string; onChange(value: string): void; children: ReactNode }) {
   return (
@@ -353,7 +447,20 @@ function Select({ id, label, value, onChange, children }: { id: string; label: s
 }
 
 export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const latest = useRef(props)
+  latest.current = props
+  const actions = useMemo<Required<ItemActions>>(
+    () => ({
+      onShow: (id) => latest.current.onShow(id),
+      onOpenThread: (threadId) => latest.current.onOpenThread?.(threadId),
+      onDecide: (...decided) => latest.current.onDecide(...decided),
+      onReopen: (target) => latest.current.onReopen?.(target),
+      onWithdraw: (id) => latest.current.onWithdraw?.(id),
+    }),
+    [],
+  )
+  const ago = (at: string) => relativeTime(at, props.now, i18n.language || 'en') ?? ''
   const empty = props.status === 'ready' && props.pending.length === 0
   const compact = props.compactEmpty && empty && !props.error
   const drift = props.drift ?? null
@@ -500,7 +607,24 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
       {shown.length > 0 && (
         <ol className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.suggestions.panel.pendingList')} data-suggestions-pending="">
           {shown.map((r) => (
-            <PendingItem key={r.id} record={r} props={props} />
+            <PendingItem
+              key={r.id}
+              record={r}
+              ago={ago(r.createdAt)}
+              shown={props.inDocument.has(r.id)}
+              changed={props.changed.has(r.id)}
+              chatHref={props.chatHref?.(r) ?? null}
+              proposed={props.proposed}
+              pathname={props.pathname}
+              answersOn={props.answersOn}
+              canDecide={props.canDecide}
+              asksToReopen={Boolean(props.lockedFile && props.onReopen)}
+              mayOpenThread={props.onOpenThread !== undefined}
+              isMine={r.authorUserId !== null && r.authorUserId === props.me}
+              mayWithdraw={props.onWithdraw !== undefined}
+              busy={props.busy}
+              actions={actions}
+            />
           ))}
         </ol>
       )}
@@ -512,7 +636,7 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
           </h3>
           <ol className="flex flex-col divide-y divide-border rounded-md border border-border" aria-labelledby="spec-suggestions-decided" data-suggestions-decided="">
             {props.decided.map((r) => (
-              <DecidedItem key={r.id} record={r} now={props.now} chatHref={props.chatHref?.(r) ?? null} isAsked={r.id === props.asked} />
+              <DecidedItem key={r.id} record={r} ago={ago(decidedTime(r))} chatHref={props.chatHref?.(r) ?? null} isAsked={r.id === props.asked} />
             ))}
           </ol>
           {props.hasMoreDecided && (props.onMoreDecided
@@ -608,20 +732,22 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
     }
   }, [])
 
+  const decidedOrder = useAnswerOrder()
   const loadDecided = useCallback(async () => {
+    const counts = decidedOrder.ask()
     try {
       const [done, outdated] = await Promise.all([
         client.call('specs.suggestions.list', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, query: { status: 'decided', limit: decidedMost, order: 'desc' } }),
         client.call('specs.suggestions.list', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, query: { status: 'outdated', limit: decidedMost, order: 'desc' } }),
       ])
-      if (!alive.current) return
+      if (!alive.current || !counts()) return
       const both = [...done.items, ...outdated.items].sort((a, b) => ((b.decidedAt ?? b.updatedAt) < (a.decidedAt ?? a.updatedAt) ? -1 : 1))
-      setDecided(both.slice(0, decidedMost))
+      setDecided((before) => keptWhereSame(both.slice(0, decidedMost), (id) => before.find((r) => r.id === id)))
       setHasMoreDecided(both.length > decidedMost || Boolean(done.nextCursor || outdated.nextCursor))
     } catch {
       // the Decided list is a convenience: the pending list and the document stay usable without it
     }
-  }, [client, ctx.documentId, ctx.orgId, decidedMost])
+  }, [client, ctx.documentId, ctx.orgId, decidedMost, decidedOrder])
   // the button moves away under the entries that it brought: the first of them gets the focus
   const moreFrom = useRef<string | null>(null)
   useEffect(() => {
@@ -713,18 +839,18 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   )
 
   const decideOne = useCallback(
-    (id: string, decision: Decision) => {
+    (id: string, decision: Decision, why?: string) => {
       setReopening(null)
       void run(async () => {
         const at = Date.now()
-        await asMine([id], () => client.call(decision === 'accept' ? 'specs.suggestions.accept' : 'specs.suggestions.reject', { params: { orgId: ctx.orgId, suggestionId: id } }))
+        await asMine([id], () => decideSuggestion(client, { orgId: ctx.orgId, id, me, note: why }, decision))
         latestRemember.current(decision, [id], at)
         if (!alive.current) return
         setChanged((c) => (c.has(id) ? new Set([...c].filter((x) => x !== id)) : c))
         setOutcome([{ key: decision === 'accept' ? 'specs.suggestions.panel.acceptedCount' : 'specs.suggestions.panel.rejectedCount', values: { count: 1 } }])
       }, [id])
     },
-    [client, ctx.orgId, run],
+    [client, ctx.orgId, me, run],
   )
 
   const withdraw = useCallback(

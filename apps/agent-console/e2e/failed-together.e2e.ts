@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -9,7 +10,6 @@ const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 const dialog = (page: Page) => page.getByRole('dialog')
 const group = (page: Page, name: string | RegExp) => main(page).getByRole('region', { name })
 const press = (page: Page, count: number) => main(page).getByRole('button', { name: count === 1 ? 'Let 1 run go on' : `Let ${count} runs go on` })
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const invoices = (start: string, count: number): string[] => Array.from({ length: count }, (_, index) => `${start}-${index + 1}`)
 
 /** Each test has an area of its own. */
@@ -64,7 +64,17 @@ test('205 runs failed while a system was away: from the problems to the page, on
   await dialog(page).getByRole('button', { name: 'Go on now' }).click()
   await expect(dialog(page).getByRole('alert')).toHaveText('Write a reason first.')
   await dialog(page).getByLabel('Why?').fill('The finance system is back')
+  // the answer takes its time, and the list below hears of them first. The question stays as it was answered
+  const slow = Promise.withResolvers<void>()
+  await page.route('**/runs/retry-steps', async (route) => {
+    const response = await route.fetch()
+    await slow.promise
+    await route.fulfill({ response })
+  }, { times: 1 })
   await dialog(page).getByRole('button', { name: 'Go on now' }).click()
+  await expect(mine).toContainText('6 runs failed', { timeout: 30_000 })
+  await expect(dialog(page).getByRole('heading')).toHaveText('Let 199 runs go on?')
+  slow.resolve()
   await expect(dialog(page)).toHaveCount(0)
   await expect(h1(page)).toBeFocused()
   await expect(main(page).getByText('199 runs go on.')).toBeVisible()

@@ -64,15 +64,19 @@ export function AutomationTest(p: AutomationTestProps) {
   }, [q])
 
   const automationId = p.automation.id
+  /** The newest search: what is found for the words before comes too late. */
+  const round = useRef(0)
   const read = useCallback(async () => {
+    const mine = ++round.current
     setRecords({ status: 'loading' })
     try {
       const answer = await p.client.call('specs.automations.testRecords', { params: { orgId: p.orgId, automationId }, query: { triggerIndex: index, ...(query ? { q: query } : {}) } })
+      if (mine !== round.current) return
       setRecords({ status: 'ready', ...answer })
       // a pick that is no longer listed is dropped
       setPicked((current) => (current && answer.items.some((r) => r.id === current) ? current : null))
     } catch (error) {
-      setRecords({ status: 'error', problem: testProblem(error) })
+      if (mine === round.current) setRecords({ status: 'error', problem: testProblem(error) })
     }
   }, [p.client, p.orgId, automationId, index, query])
   useEffect(() => {

@@ -250,6 +250,7 @@ async function audit(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor | null, a
       ip: null,
       userAgent: actor?.userAgent ?? null,
       requestId: env.requestId ?? null,
+      ...(actor?.by ? { feed: actor.by } : {}),
     },
     tx,
   )

@@ -99,6 +99,17 @@ const good = (a: Answer, status = 200): Answer => {
 }
 const reasonOf = (a: Answer): [number, string] => [a.status, a.body.error?.details?.reason ?? a.body.error?.code]
 
+/** Runs `fn` while nobody but P.owner looks after the organisation: its other owners and admins could agree to everything. */
+async function asOnlyOwner(fn: () => Promise<void>): Promise<void> {
+  const others = (await w.t.admin`select user_id::text as id, role from memberships where org_id = ${A} and role in ('owner', 'admin') and user_id <> ${P.owner.userId}`) as Array<{ id: string; role: string }>
+  await w.t.admin`update memberships set role = 'editor' where org_id = ${A} and role in ('owner', 'admin') and user_id <> ${P.owner.userId}`
+  try {
+    await fn()
+  } finally {
+    for (const { id, role } of others) await w.t.admin`update memberships set role = ${role} where org_id = ${A} and user_id = ${id}`
+  }
+}
+
 let keys = 0
 /** A private project; `owner` owns it, and each of `roles` has the role given. */
 async function aProject(name: string, roles: Partial<Record<Who, 'admin' | 'editor' | 'viewer'>>): Promise<string> {
@@ -454,6 +465,50 @@ describe('a drop needs a second person', () => {
     ])
     expect((await audits('specs.parity.answered', p.planId)).map((a) => [a.actor_id, a.details.agreed])).toEqual([[P.admin.userId, false], [P.viewer.userId, true]])
   })
+
+  test('says who beside the person can agree, and of a drop that nobody can answer yet', () => asOnlyOwner(async () => {
+    const old = await aProject('Old shop', {})
+    const now = await aProject('New shop', { newOnly: 'admin' })
+    for (const title of ['Stock', 'Orders by fax']) await aFeature(old, title)
+    const p = { projectId: now, planId: (good(await call(P.owner, 'specs.parity.create', { projectId: now }, { name: 'Shop', old: { projectId: old } }), 201).body as ParityPlan).id }
+    const others = async (who = P.owner) => (await planOf(p, who)).othersAgree
+    const stuck = async (title: string, who = P.owner) => (await items(p, {}, who)).find((i) => i.old?.name === title)!.nobodyAgrees
+    const join = (who: Who, role: 'admin' | 'editor' | 'viewer') => inOrg(async (tx) => {
+      for (const id of [old, now]) await putMember(tx, sctx, person(P.owner), id, P[who].userId, role)
+    })
+    const ask = async (title: string, extra: Record<string, unknown> = {}) => decided(p, (await items(p, {}, P.owner)).find((i) => i.old?.name === title)!, 'dropped', { reason: 'Nobody uses it', ...extra }, P.owner)
+
+    // an admin of the new project who cannot read the old one agrees to nothing
+    expect(await others()).toBe('nobody')
+    expect(await stuck('Stock')).toBeUndefined()
+    expect(await ask('Stock')).toMatchObject({ waiting: true, mayAgree: false, nobodyAgrees: true })
+    // whoever may not decide, or not read the old side, is not told about others
+    expect(await others(P.newOnly)).toBeUndefined()
+    expect(await stuck('Stock', P.newOnly)).toBeUndefined()
+
+    // somebody who can only be named: what names nobody waits still
+    await join('viewer', 'viewer')
+    expect(await others()).toBe('named')
+    expect(await stuck('Stock')).toBe(true)
+    expect(await stuck('Stock', P.viewer)).toBe(true)
+    expect((await ask('Orders by fax', { secondId: P.viewer.userId })).nobodyAgrees).toBeUndefined()
+    // the person named cannot read the old project any more
+    await inOrg((tx) => removeMember(tx, sctx, person(P.owner), old, P.viewer.userId))
+    expect(await others()).toBe('nobody')
+    expect(await stuck('Orders by fax')).toBe(true)
+
+    // an admin of both comes: they can answer everything that waited
+    await join('admin', 'admin')
+    expect(await others()).toBe('admin')
+    expect(await others(P.admin)).toBe('admin')
+    const waiting = await items(p, { show: 'waiting' }, P.admin)
+    expect(waiting.map((i) => [i.old!.name, i.mayAgree, i.nobodyAgrees]).sort()).toEqual([['Orders by fax', true, undefined], ['Stock', true, undefined]])
+    expect(good(await call(P.admin, 'specs.parity.second', p, { items: waiting.map(ref), agree: true })).body.items.map((i: ParityItem) => i.state)).toEqual(['dropped', 'dropped'])
+    // in a project that can only be read nobody answers anything, so nothing is said of it
+    const turnOn = await switchOff(w.t.admin, A, now)
+    expect(await others()).toBeUndefined()
+    await turnOn()
+  }))
 
   test('an owner who asks needs somebody else too, and nobody names themselves or a person who cannot read both', async () => {
     const s = await aShop()

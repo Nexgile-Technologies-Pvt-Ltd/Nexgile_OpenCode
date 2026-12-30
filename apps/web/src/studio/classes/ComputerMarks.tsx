@@ -63,7 +63,7 @@ export function useComputerMarks({ client, projectId, workflow, picture, mayStop
               {isRunning && mayStop && <StopTry client={client} params={{ orgId, projectId, tryId: seen.try.id }} onDone={() => store?.now()} />}
             </ComputerBox>
             <p className="text-label-sm text-secondary">
-              {t('studio.classes.last.from', { time: formatDateTime(seen.try.startedAt) })}{' '}
+              {t(isRunning ? 'studio.computer.since' : 'studio.classes.last.from', { time: formatDateTime(seen.try.startedAt) })}{' '}
               {!isRunning && <ShellLink href={watch} className={LINK}>{t('studio.reshape.openTry')}</ShellLink>}
             </p>
           </div>
@@ -84,7 +84,7 @@ function StopTry({ client, params, onDone }: { client: StudioClient; params: { o
   }
   return (
     <>
-      <SecondaryButton type="button" onClick={() => void stop()} disabled={is === 'busy'} data-stop-computer=""><Square aria-hidden="true" className="size-3.5" />{t('studio.computer.stop')}</SecondaryButton>
+      <SecondaryButton type="button" onClick={() => void stop()} disabled={is === 'busy'} data-stop-computer=""><Square aria-hidden="true" className="me-1.5 inline size-3.5" />{t('studio.computer.stop')}</SecondaryButton>
       <span role="alert" className="text-label-sm text-destructive empty:hidden">{is === 'failed' && t('studio.computer.notStopped')}</span>
     </>
   )

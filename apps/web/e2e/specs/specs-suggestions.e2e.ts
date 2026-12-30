@@ -8,6 +8,9 @@
  *   and sends nothing), then the owner sees it and the record names the Commenter.
  * - Typing goes on while the suggestion is being saved: the next words go behind the ones that arrived, although the
  *   sync puts the whole paragraph in anew, and somebody else writes in it meanwhile.
+ * - What a Commenter corrects of their own suggestion changes that one, at once, on a slow connection and after a reload; taken away
+ *   completely it is gone.
+ * - A line suggested below a criterion shows the number that it gets, and is a criterion of its own once it is accepted.
  * - Undo and Redo of a Commenter: the last suggestion goes and comes back, for everyone; one that was accepted stays.
  * - A draft whose request found no connection says that it is sent when the connection is back, with Retry, and Retry
  *   sends it.
@@ -22,7 +25,7 @@ import type { Suggestion } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
-import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openInbox, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { chooseMode, modesOffered } from './support/document-actions.ts'
 import { expectPanelOpen, openPanel } from './support/side-panel.ts'
@@ -202,7 +205,8 @@ test('a Commenter undoes and redoes what they suggested, one after the other; wh
   await both('half an hour', '15 minutes')
   await commenter.keyboard.press('ControlOrMeta+z')
   await both('', '')
-  expect(await pending(team, documentId)).toEqual([])
+  // everybody sees the text a moment before the record of the suggestion is written
+  await expect.poll(() => pending(team, documentId), { timeout: 10_000 }).toEqual([])
   await commenter.keyboard.press('ControlOrMeta+Shift+z')
   await both('half an hour', '15 minutes')
   await commenter.keyboard.press('ControlOrMeta+Shift+z')
@@ -214,7 +218,9 @@ test('a Commenter undoes and redoes what they suggested, one after the other; wh
   // nobody has to be told what they did themselves
   await expect(commenter.getByText(/took back/)).toHaveCount(0)
 
-  const last = (await pending(team, documentId)).find((s) => s.afterText === ' They work once.')!
+  const lastOf = async () => (await pending(team, documentId)).find((s) => s.afterText === ' They work once.')
+  await expect.poll(lastOf, { timeout: 10_000 }).toBeDefined()
+  const last = (await lastOf())!
   await clientOf(team).call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: last.id } })
   await both('half an hour', '15 minutes')
   await commenter.keyboard.press('ControlOrMeta+z')
@@ -264,11 +270,146 @@ test('a Commenter types on while the first words are being saved, and the owner 
   await expect(editorContent(owner)).toHaveText(/WHEN the link in the mail is older than 15 minutes30 minutes or more(Mia Member)? THEN the system SHALL refuse it and say why/)
 
   const items = await pending(team, documentId)
-  expect(items.filter((s) => s.kind === 'replace').map((s) => [s.beforeText, s.afterText])).toEqual([['15 minutes', '30 minut']])
-  const added = items.filter((s) => s.kind !== 'replace')
-  expect(added.every((s) => s.kind === 'insert' && !s.beforeText)).toBe(true)
-  expect(added.map((s) => s.afterText)).toEqual(expect.arrayContaining(['es']))
-  expect(added.map((s) => s.afterText).sort().join('')).toBe(' or morees')
+  // one text, however many requests brought it: there is one thing to decide
+  expect(items.map((s) => [s.kind, s.beforeText, s.afterText])).toEqual([['replace', '15 minutes', '30 minutes or more']])
+})
+
+test('a Commenter corrects what they suggested, at once, while it is on its way, and after the page was opened again: it stays one suggestion', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
+  const owner = team.owner.page
+  const commenter = team.people[COMMENTER]!.page
+  await openDocument(owner, team, target, 'requirements')
+  await openDocument(commenter, team, target, 'requirements')
+  const says = async (words: string, struck = '15 minutes') => {
+    for (const page of [owner, commenter]) {
+      await expect.poll(() => inserted(page), soon()).toBe(words)
+      await expect.poll(() => deleted(page), soon()).toBe(struck)
+    }
+    await expect(commenter.locator('[data-suggest-draft]')).toHaveCount(0)
+  }
+  const waiting = () => pending(team, documentId).then((items) => items.map((s) => [s.kind, s.beforeText, s.afterText]))
+
+  // a slip that they see after it was saved
+  await replace(commenter, '15 minutes', '30 minuts')
+  await says('30 minuts')
+  await commenter.keyboard.press('Backspace')
+  await says('30 minut')
+  await commenter.keyboard.type('es')
+  await says('30 minutes')
+  await expect.poll(waiting, { timeout: 10_000 }).toEqual([['replace', '15 minutes', '30 minutes']])
+
+  // a word of it taken back while it is on its way: the word goes, and no letter before it
+  const held = await holdSuggestions(commenter, team, documentId)
+  await commenter.keyboard.type(' or why')
+  await expect.poll(() => held.asked(), soon()).toBe(1)
+  await commenter.keyboard.press(process.platform === 'darwin' ? 'Alt+Backspace' : 'Control+Backspace')
+  await expect(editorContent(commenter)).not.toContainText('why')
+  await commenter.keyboard.type('so')
+  held.open()
+  await says('30 minutes or so')
+  await expect.poll(waiting, { timeout: 10_000 }).toEqual([['replace', '15 minutes', '30 minutes or so']])
+
+  // each Undo takes back one change of it; Redo makes it again
+  await commenter.keyboard.press('ControlOrMeta+z')
+  await commenter.keyboard.press('ControlOrMeta+z')
+  await says('30 minutes')
+  await commenter.keyboard.press('ControlOrMeta+Shift+z')
+  await commenter.keyboard.press('ControlOrMeta+Shift+z')
+  await says('30 minutes or so')
+
+  // the next day, on a page that knows nothing of it
+  await commenter.reload()
+  await expect(commenter.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  await expect.poll(() => inserted(commenter), soon(10_000)).toBe('30 minutes or so')
+  await selectText(commenter, '30')
+  await commenter.keyboard.type('45')
+  await says('45 minutes or so')
+  await expect.poll(waiting, { timeout: 10_000 }).toEqual([['replace', '15 minutes', '45 minutes or so']])
+
+  // the one who decides has one thing to decide, which reads as it was meant
+  await openPanel(owner, 'suggestions')
+  await expect(pendingItems(owner.locator('[data-suggestions-panel]'))).toHaveCount(1)
+  const [only] = await pending(team, documentId)
+  await clientOf(team).call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: only!.id } })
+  await expect.poll(() => storedMarkdown(team, documentId), { timeout: 15_000 }).toContain('older than 45 minutes or so THEN')
+
+  // what they take away again completely is no suggestion
+  await caretAtEndOf(commenter, 'without a password.')
+  await commenter.keyboard.type(' It')
+  await expect.poll(() => inserted(owner), soon()).toBe(' It')
+  for (let i = 0; i < 3; i++) await commenter.keyboard.press('Backspace')
+  await says('', '')
+  await expect.poll(waiting, { timeout: 10_000 }).toEqual([])
+  expect(await storedMarkdown(team, documentId)).toContain('without a password.\n')
+})
+
+test('a Commenter suggests a criterion with Enter below the last one: it shows the number that it gets, and is a criterion of its own once it is accepted', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
+  const owner = team.owner.page
+  const commenter = team.people[COMMENTER]!.page
+  await openDocument(owner, team, target, 'requirements')
+  await openDocument(commenter, team, target, 'requirements')
+  await caretAtEndOf(commenter, 'SHALL refuse it')
+  await commenter.keyboard.press('Enter')
+  await commenter.keyboard.type('WHEN a link is used twice THEN the system SHALL say so')
+  for (const page of [owner, commenter]) await expect(editorContent(page).locator('[data-new-item]')).toHaveAttribute('data-new-item', '2.', { timeout: 15_000 })
+  const before = (await editorContent(owner).locator('[data-new-item]').boundingBox())!
+  expect(await storedMarkdown(team, documentId)).not.toContain('used twice')
+
+  await openPanel(owner, 'suggestions')
+  const [item, ...others] = await pendingItems(owner.locator('[data-suggestions-panel]')).all()
+  expect(others).toEqual([])
+  await item!.locator('[data-suggestion-accept]').click()
+  const criteria = editorContent(owner).locator('li', { hasText: 'THEN the system SHALL' })
+  await expect(criteria).toHaveCount(2)
+  // the mark of a criterion without a test comes when the tests are read, now before this line and now after it
+  await expect(criteria.nth(1)).toHaveText(new RegExp(`^WHEN a link is used twice THEN the system SHALL say so\\s*(${en('specs.tests.criterion.none')})?$`))
+  await expect(editorContent(commenter).locator('li', { hasText: 'THEN the system SHALL' })).toHaveCount(2)
+  // the words stay where they were read
+  const after = (await criteria.nth(1).boundingBox())!
+  expect(Math.abs(after.y - before.y)).toBeLessThan(24)
+  await expect.poll(() => storedMarkdown(team, documentId), { timeout: 15_000 }).toContain('SHALL refuse it\n2. WHEN a link is used twice THEN the system SHALL say so\n')
+  await expectNoSeriousViolations(owner)
+})
+
+test('in a list whose criteria carry quality targets a Commenter suggests a further criterion, and one that goes takes its target with it; a heading says where to ask for more', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
+  const [first, second, third] = ['WHEN a link is sent THEN the system SHALL say so', 'WHEN a link is lost THEN the system SHALL send another one', 'WHEN a link is used twice THEN the system SHALL refuse it']
+  const document = (...criteria: string[]) => ['# Requirements Document', '', '## Requirements', '', '### Requirement 1: Sign in', '', '#### Acceptance Criteria', '', ...criteria, ''].join('\n')
+  const targetLine = (seconds: number) => `   - _Quality target: 95 percent within ${seconds} seconds_`
+  await seedDocument(team, documentId, document(`1. ${first}`, targetLine(2), `2. ${second}`, targetLine(5)))
+  const owner = team.owner.page
+  const commenter = team.people[COMMENTER]!.page
+  await openDocument(owner, team, target, 'requirements')
+  await openDocument(commenter, team, target, 'requirements')
+
+  await caretAtEndOf(commenter, 'Acceptance Criteria')
+  await commenter.keyboard.press('Enter')
+  await expect(commenter.locator('[data-paste-refused]')).toHaveText(en('specs.suggestions.refused.structureHere'))
+
+  await caretAtEndOf(commenter, 'SHALL say so')
+  await commenter.keyboard.press('Enter')
+  await commenter.keyboard.type(third)
+  await expect(editorContent(owner).locator('[data-new-item]')).toHaveAttribute('data-new-item', '3.', { timeout: 15_000 })
+  await selectText(commenter, second)
+  await commenter.keyboard.press('Delete')
+  await openPanel(owner, 'suggestions')
+  const items = pendingItems(owner.locator('[data-suggestions-panel]'))
+  await expect(items).toHaveCount(2, { timeout: 15_000 })
+  for (const left of [1, 0]) {
+    await items.first().locator('[data-suggestion-accept]').click()
+    await expect(items).toHaveCount(left, { timeout: 10_000 })
+  }
+  await expect.poll(() => storedMarkdown(team, documentId), { timeout: 15_000 }).toBe(document(`1. ${first}`, targetLine(2), `3. ${third}`))
+  await expect(editorContent(commenter).locator('li', { hasText: second })).toHaveCount(0)
+
+  // Undo brings the criterion back with its target
+  await owner.locator('[data-dock-undo]').click()
+  await expect.poll(() => storedMarkdown(team, documentId), { timeout: 15_000 }).toBe(document(`1. ${first}`, targetLine(2), `3. ${third}`, `2. ${second}`, targetLine(5)))
+  await expect(items).toHaveCount(1)
 })
 
 test('a draft that found no connection says that it is sent later, with Retry; Retry sends it once the request goes through', async ({ browser, specsTeam }) => {
@@ -300,6 +441,8 @@ test('a draft that found no connection says that it is sent later, with Retry; R
   await expect(draft).toContainText(en('specs.suggestions.errors.notSentYet'), { timeout: 30_000 })
   await expect(draft.locator('[data-suggest-draft-action="retry"]')).toHaveText(en('specs.suggestions.draft.retry'))
   expect(await pending(team, documentId)).toEqual([])
+  // the header asks for nothing ahead on a line that looks slow, as every line does on a busy machine; the pointer on the area asks always
+  await commenter.locator('[data-product-link="agents"]').hover()
   await expect.poll(() => textsAsked, { timeout: 15_000 }).toBe(true)
   const texts = commenter.waitForResponse(/locale-en-app-/)
   bringTexts()
@@ -407,8 +550,8 @@ test('#1116: a line cut and pasted elsewhere has the text as it stands; undone, 
   for (let i = 0; i < 6 && (await inserted(page)) === ''; i++) await page.keyboard.press('ControlOrMeta+z')
   await expect.poll(() => inserted(page), soon()).toBe('5 minutes')
   await expect.poll(async () => (await pending(team, documentId)).length, { timeout: 15_000 }).toBe(1)
-  // the bar of the screens before, or the card at the change (LIV-5)
-  await page.locator('[data-review-accept], [data-change-decision="accept"]').click()
+  // the card at the change (LIV-5)
+  await page.locator('[data-change-decision="accept"]').click()
   await untilStored(team, documentId, md => md.includes('The pager waits 5 minutes.\n\nIt calls Ana.'), 'the accepted suggestion')
 })
 
@@ -501,6 +644,129 @@ test('the Suggestions panel: in document order with author and source Person; th
   await expect(owner.locator('html')).toHaveClass(/dark/)
   await expect(decidedItems(await suggestionsPanel(owner))).toHaveCount(2, { timeout: 10_000 })
   await expectNoSeriousViolations(owner)
+})
+
+test('the network changes while a suggestion is decided: the page asks once more by itself and never says of a decision that was made that it was not', async ({ page, browser, specsTeam, consoleGuard }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor' })
+  const asEditor = clientOf(team, team.people[EDITOR])
+  for (const [exact, text] of [['15 minutes', '30 minutes'], ['password', 'secret'], ['refuse it', 'say no']] as const)
+    await asEditor.call('specs.suggestions.create', { params: { orgId: team.orgId, documentId }, body: { kind: 'replace', anchor: { quote: { exact } }, text } })
+  // the requests that are cut short, and the 409 for the one that asks again after a decision whose answer was lost
+  consoleGuard.allow(/\/suggestions\/[0-9a-f-]+\/(accept|reject)$/)
+
+  await openDocument(page, team, target, 'requirements')
+  const panel = await suggestionsPanel(page)
+  const items = pendingItems(panel)
+  await expect(items).toHaveCount(3, { timeout: 15_000 })
+  const problem = page.locator('[data-suggestions-error], [data-dock-problem]')
+  let asked = 0
+  /** The next requests go wrong: `answer`: the server hears them and only the answer is lost. */
+  const lose = async (what: 'request' | 'answer', times: number) => {
+    asked = 0
+    await page.unrouteAll({ behavior: 'wait' })
+    await page.route(/\/suggestions\/[0-9a-f-]+\/(accept|reject)$/, async (route) => {
+      if (++asked > times) return route.fallback()
+      if (what === 'answer') await route.fetch()
+      return route.abort('connectionreset')
+    })
+  }
+
+  // in the panel: only the answer is lost
+  await lose('answer', 1)
+  await items.first().locator('[data-suggestion-accept]').click()
+  await expect(items).toHaveCount(2, { timeout: 10_000 })
+  await expect.poll(() => asked).toBe(2)
+  await expect(panel).toContainText(en('specs.suggestions.panel.acceptedCount_one', { count: 1 }))
+  await expect(problem).toHaveCount(0)
+
+  // in the text: the request never arrives, twice
+  await lose('request', 2)
+  await page.locator('[data-change-card] [data-change-decision="reject"]').click()
+  await expect(items).toHaveCount(1, { timeout: 10_000 })
+  expect(asked).toBe(3)
+  await expect(problem).toHaveCount(0)
+
+  // the connection stays away: the page says so, and Retry decides once it is back
+  await lose('request', 3)
+  await items.first().locator('[data-suggestion-accept]').click()
+  await expect(panel.locator('[data-suggestions-error]')).toContainText(en('specs.suggestions.errors.notApplied'), { timeout: 10_000 })
+  expect(asked).toBe(3)
+  await expect(items).toHaveCount(1)
+  await panel.locator('[data-suggestions-retry]').click()
+  await expect(items).toHaveCount(0, { timeout: 10_000 })
+  await expect(problem).toHaveCount(0)
+  const decided = (await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'decided' } })).items
+  expect(decided.map((s) => s.status).sort()).toEqual(['accepted', 'accepted', 'rejected'])
+})
+
+test('the owner rejects a suggestion and says why, and accepts one that takes another one away: the inbox of whoever suggested them says so, and opens them with the reason', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [
+    { email: EDITOR, orgRole: 'editor' },
+    { email: COMMENTER, orgRole: 'editor' },
+  ])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor', [COMMENTER]: 'commenter' })
+  const owner = team.owner.page
+  const commenter = team.people[COMMENTER]!.page
+  const suggest = (email: string, body: { kind: 'insert' | 'replace' | 'delete'; exact: string; text?: string }) =>
+    clientOf(team, team.people[email]).call('specs.suggestions.create', { params: { orgId: team.orgId, documentId }, body: { kind: body.kind, anchor: { quote: { exact: body.exact } }, ...(body.text === undefined ? {} : { text: body.text }) } })
+  const minutes = await suggest(COMMENTER, { kind: 'replace', exact: '15 minutes', text: '30 minutes' })
+  const inside = await suggest(COMMENTER, { kind: 'replace', exact: 'a password', text: 'a secret' })
+  const whole = await suggest(EDITOR, { kind: 'delete', exact: ' without a password' })
+
+  await openDocument(owner, team, target, 'requirements')
+  const panel = await suggestionsPanel(owner)
+  const item = (id: string) => panel.locator(`[data-suggestions-pending] > [data-suggestion-id="${id}"]`)
+  const [open, form] = [item(minutes.id).locator('[data-suggestion-why]'), item(minutes.id).locator('[data-suggestion-rejecting]')]
+  // opened by mistake: Escape closes the field, and not the panel
+  await open.press('Enter')
+  await expect(form.getByLabel(en('specs.suggestions.panel.whyNot'))).toBeFocused()
+  await owner.keyboard.press('Escape')
+  await expect(form).toHaveCount(0)
+  await expect(open).toBeFocused()
+  await open.press('Enter')
+  await expect(form.locator('[data-suggestion-reject-why]')).toBeInViewport({ ratio: 1 })
+  await expectNoSeriousViolations(owner)
+  // the letters are keys of the review bar elsewhere
+  const reason = 'Legal wants 15 minutes, and x or j change nothing.\nAsk again in May.'
+  await owner.keyboard.type(reason.split('\n')[0]!)
+  await owner.keyboard.press('Enter')
+  await owner.keyboard.type(reason.split('\n')[1]!)
+  await form.locator('[data-suggestion-reject-why]').click()
+  await expect(item(minutes.id)).toHaveCount(0, { timeout: 10_000 })
+  const decided = (page: Page, id: string) => page.locator(`[data-suggestions-decided] > [data-suggestion-id="${id}"]`)
+  await expect(decided(owner, minutes.id).locator('[data-suggestion-decision-note]')).toContainText(reason)
+
+  await item(whole.id).locator('[data-suggestion-accept]').click()
+  await expect(pendingItems(panel)).toHaveCount(0, { timeout: 15_000 })
+  await expect(decided(owner, inside.id)).toHaveAttribute('data-suggestion-status', 'outdated')
+
+  const { decidedByName: deciderName } = await clientOf(team).call('specs.suggestions.get', { params: { orgId: team.orgId, suggestionId: minutes.id } })
+  const says = (key: string) => en(`web.notifications.email.specs.suggestion.decided.${key}`, { deciderName: deciderName!, count: 1 })
+  await openInbox(commenter, team)
+  const line = (text: string) => commenter.locator('[data-inbox-item]').filter({ hasText: text })
+  await expect(line(en('web.notifications.types.specs.suggestion.decided.title'))).toHaveCount(2, { timeout: 15_000 })
+  await expect(line(says('overtaken_one'))).toHaveCount(1)
+  await expect(commenter.locator('body')).not.toContainText('Legal wants')
+  await line(says('withReason')).locator('[data-inbox-link]').click()
+  await expectPanelOpen(commenter, 'suggestions')
+  await expect(decided(commenter, minutes.id)).toHaveAttribute('aria-current', 'true', { timeout: 30_000 })
+  await expect(decided(commenter, minutes.id).locator('[data-suggestion-decision-note]')).toContainText(reason)
+  await expect(decided(commenter, minutes.id)).toBeInViewport()
+  await expectNoSeriousViolations(commenter)
+
+  await openInbox(commenter, team)
+  await line(says('overtaken_one')).locator('[data-inbox-link]').click()
+  await expect(decided(commenter, inside.id)).toHaveAttribute('aria-current', 'true', { timeout: 30_000 })
+  await expect(decided(commenter, inside.id)).toContainText(en('specs.suggestions.panel.outdated'))
+
+  // the document is open all the time: the notice of the next one leads to it there
+  const later = await suggest(COMMENTER, { kind: 'replace', exact: '15 minutes', text: '20 minutes' })
+  await clientOf(team).call('specs.suggestions.reject', { params: { orgId: team.orgId, suggestionId: later.id }, body: { note: 'Not this year.' } })
+  // the same people are in other tests at this moment: a notice from there names its organisation
+  await commenter.locator('[data-sonner-toast]').filter({ hasNotText: /E2E \d+ [\da-f]{8}/ }).getByRole('button', { name: en('web.notifications.toast.view') }).first().click()
+  await expect(decided(commenter, later.id)).toHaveAttribute('aria-current', 'true', { timeout: 30_000 })
+  await expect(decided(commenter, later.id)).toContainText('Not this year.')
 })
 
 test('bulk: "Accept all from" one author accepts only theirs; a bulk that cannot be applied shows notApplied with Retry, and Retry accepts them (AC8, AC15)', async ({ page, browser, specsTeam, consoleGuard }) => {

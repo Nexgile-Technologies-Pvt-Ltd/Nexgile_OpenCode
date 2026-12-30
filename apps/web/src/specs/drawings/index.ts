@@ -1,5 +1,5 @@
 /**
- * KNW-5 on the document pages, on the new screens: Make a clickable design and Make slides in the menu of a document that can have them,
+ * KNW-5 on the document pages: Make a clickable design and Make slides in the menu of a document that can have them,
  * and in the same menu the ones that are there already. In the browser only, and a hot reload removes the registrations before the module
  * runs again.
  */

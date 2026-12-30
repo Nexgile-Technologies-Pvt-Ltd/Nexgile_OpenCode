@@ -61,7 +61,7 @@ const STYLE = [
   'dl{display:grid;grid-template-columns:minmax(8rem,max-content) 1fr;gap:.25rem 1rem}dt{color:#595959}dd{margin:0}',
   'table{border-collapse:collapse;width:100%}th,td{text-align:start;vertical-align:top;padding:.375rem .75rem .375rem 0;border-bottom:1px solid #c6c6c6}td{white-space:pre-line}',
   '.inside{margin-top:3rem;border-top:4px solid #1a1a1a}@media print{body{margin:0;font-size:11pt}.inside{break-before:page;border:0;margin:0}tr,li{break-inside:avoid}}',
-  '@media(max-width:30rem){dl{grid-template-columns:1fr}dd{margin-bottom:.5rem}}',
+  '@media(max-width:30rem){dl{grid-template-columns:1fr}dd{margin-bottom:.5rem}table{table-layout:fixed}}',
 ].join('')
 /** What the page may do: nothing, apart from its own style. */
 export const DECISION_PAGE_POLICY = `default-src 'none'; style-src 'sha256-${createHash('sha256').update(STYLE).digest('base64')}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox`

@@ -469,9 +469,31 @@ describe('a process that stops', () => {
     expect((await stopped).message).toBe('the program ends')
     w.restart()
     const result = await act(request)
-    expect(result).toMatchObject({ kind: 'done' })
+    // with all that the system said: the next step works with the number
+    expect(result).toMatchObject({ kind: 'done', output: { refundId: `rf-${request.input.invoiceId}` } })
     expect(w.finance.writes).toHaveLength(1)
     expect((await endsOf(request)).map(({ type }) => type)).toEqual(['action.done'])
+  })
+
+  test('while the sweep has just found what became of a call: that is written down with what the system says about it', async () => {
+    const request = book(scope)
+    w.finance.next = ['held']
+    void act(request).catch(() => {})
+    await until('the call is out', async () => w.finance.writes.length === 1)
+    const next = new Gateway(w.parts)
+    w.people.clock.forward(3_600_000)
+    const ends = new AbortController()
+    // the program is told to stop in the moment in which the answer of this look arrives
+    w.finance.findWrite = async (call) => {
+      ends.abort(new Error('the program ends'))
+      return { kind: 'found', times: 1, output: { refundId: `rf-${call.input.invoiceId}` }, notes: [] }
+    }
+    await sweepArea(w.ledger, 'finance', (attempt) => next.toolsOf(attempt), { clock: w.parts.clock, signal: ends.signal, answerWithinMs: 60_000 })
+    expect(ends.signal.aborted).toBe(true)
+    w.restart()
+    expect(await act(request)).toMatchObject({ kind: 'done', output: { refundId: `rf-${request.input.invoiceId}` } })
+    expect((await endsOf(request)).map(({ type }) => type)).toEqual(['action.done'])
+    w.finance.release()
   })
 
   test('the machine lost its power while the call was out: the next process looks and finds it', async () => {

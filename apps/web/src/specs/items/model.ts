@@ -110,7 +110,7 @@ export const PICKABLE_STATUSES = ['backlog', 'ready', 'in_progress', 'in_review'
 export const FILTER_STATUSES = [...PICKABLE_STATUSES, 'canceled'] as const satisfies readonly WorkItemStatus[]
 
 /** What the person may do on an item page, from the project's `allowed`. */
-export interface ItemRights {
+interface ItemRights {
   edit: boolean
   comment: boolean
   remove: boolean
@@ -137,12 +137,25 @@ export interface Words {
 export type Ticketed = Pick<WorkItem, 'ticket'>
 /** Whether the item's ticket sets this field, by the names of `WORK_ITEM_FIELDS`. */
 export const setInJira = (item: Ticketed, field: string): boolean => item.ticket?.sets.includes(field as WorkItemTicketField) ?? false
+/** Which ends of an item its menu offers this person. What the ticket decides is decided there; a line of tasks.md whose item is gone would get a new one: cancel it first, which takes the line out. */
+export function endsOf(item: Ticketed & Pick<WorkItem, 'taskRef' | 'detachedAt' | 'status'>, allowed: readonly string[]): { restore: boolean; putBack: boolean; cancel: boolean; remove: boolean } {
+  const { edit, remove } = itemRights(allowed)
+  const isCanceled = item.status === 'canceled'
+  const isTheirs = setInJira(item, 'status')
+  return {
+    restore: edit && isCanceled && !isTheirs,
+    putBack: edit && !isCanceled && item.detachedAt !== null,
+    cancel: edit && !isCanceled && !isTheirs,
+    remove: remove && !taskOwned(item) && !isTheirs,
+  }
+}
+
 /** What **Run in cloud** does with the item: it moves with the run, but not where its ticket sets the status. */
 export const runWords = (item: Ticketed & Pick<WorkItem, 'key'>): Words => ({
   key: setInJira(item, 'status') ? 'specs.cloudRun.dialog.descriptionTicket' : 'specs.cloudRun.dialog.description',
   values: { key: item.key, tracker: trackerName(item.ticket?.kind ?? ''), ticket: item.ticket?.key ?? '' },
 })
-/** The same on the new screens, sentence by sentence, for what the person chose in the dialog. */
+/** The same, sentence by sentence, for what the person chose in the dialog. */
 export function runSentences({ key, values }: Words, choice: { mode: CloudRunMode; openPullRequest: boolean } | null): Words[] {
   const say = (sentence: string): Words => ({ key: sentence, values })
   if (choice?.mode === 'chat') return [say('specs.cloudRun.simple.reads')]
@@ -233,6 +246,10 @@ export function historyWords(event: Pick<WorkItemEvent, 'field' | 'old' | 'new'>
       const place = text(isTicked ? event.new : event.old)
       if (place.startsWith('#')) return { key: isTicked ? 'specs.workItems.history.tickedLine' : 'specs.workItems.history.untickedLine', values: { n: place.slice(1) } }
       return { key: isTicked ? 'specs.workItems.history.tickedCriterion' : 'specs.workItems.history.untickedCriterion', values: { id: place } }
+    }
+    case 'stillFits': {
+      const ids = Array.isArray(event.new) ? event.new.map(text) : []
+      return { key: 'specs.workItems.history.stillFits', values: { count: ids.length, ids: ids.join(', ') } }
     }
     case 'detached':
       return { key: event.new === true ? 'specs.workItems.history.detached' : 'specs.workItems.history.attached', values: {} }

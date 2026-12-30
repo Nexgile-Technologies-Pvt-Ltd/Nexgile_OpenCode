@@ -9,8 +9,9 @@
 import type { Page } from '@playwright/test'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
+import { expect, signedInRequestContext, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { serverAway } from './support/lost-answers.ts'
 import { makeProject } from './support/projects.ts'
@@ -361,9 +362,7 @@ test('Back and Forward, two tabs, a press in both at once, and a sign-in that en
   await dialog(theirs).getByLabel('In a few words').fill('Writes at night')
   await dialog(theirs).getByLabel('Who they are').fill('A nurse.')
   await dialog(theirs).getByLabel('How they write').fill('Tired.')
-  await theirs.context().clearCookies()
-  await theirs.locator('[data-save-new]').click()
-  await expect(theirs).toHaveURL(/\/sign-in/)
+  await signInEnds(theirs, theirs.locator('[data-save-new]'))
   await signInAs(theirs, org.owner.email, simulatePath(org, project), { fresh: true })
   await isShown(theirs)
   await theirs.locator('[data-new-user]').click()
@@ -431,10 +430,7 @@ test('100 users, 200 wishes and a full round: on the page within a second, and f
     for (let count = 0; count < 20; count++) {
       await page.goto(testsPath(org, project))
       await page.locator('[data-to-simulate]').waitFor()
-      const before = Date.now()
-      await page.locator('[data-to-simulate]').click()
-      await part(page, 'talk').and(page.locator('[data-ready]')).waitFor()
-      all.push(Date.now() - before)
+      all.push(await pressToShown(page, '[data-to-simulate]', '[data-simulate-part="talk"][data-ready]'))
     }
     return all
   })
@@ -512,6 +508,8 @@ test('with the keyboard alone: choose, start, open a conversation, say that it i
   await reach('[data-round-talk="1"]')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: `${rounds[0]!.users[0]!.title} · wants ${rounds[0]!.wishes[1]!.title}` })).toBeFocused()
+  // The heading stands there while the conversation is still read, and in Firefox Tab ends with the page: it does not come round again
+  await expect(page.locator('[data-say-otherwise]')).toBeVisible()
   await reach('[data-say-otherwise]')
   await page.keyboard.press('Enter')
   await reach('[data-verdict-note]')

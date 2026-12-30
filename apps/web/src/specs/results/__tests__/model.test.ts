@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { RESULT_NUMBERS, type OrgResults, type OrgResultsProject, type ResultNumberName } from '@nexgile/platform-client'
 import { resultPeriodFrom, resultPeriodName } from '@nexgile/shared/specs/project-results'
 import { en } from '../../__tests__/fixtures'
-import { BY_NAME, nearestPoint, neighbours, nextSort, ofKind, pointNames, readResultsView, resultsSearch, resultsText, sortProjects, trendLines } from '../model'
+import { BY_NAME, isHardlyCounted, nearestPoint, neighbours, nextSort, ofKind, pointNames, readResultsView, resultsSearch, resultsText, shownNumbers, sortProjects, trendLines } from '../model'
 import { counted, none, numbersOf, project, results } from './made-up'
 
 const NOW = Date.parse('2026-12-28T12:00:00Z')
@@ -33,6 +33,14 @@ describe('the address', () => {
 
   test('what is no period, has not begun or is no column is the one of a new page', () => {
     for (const search of ['?period=week', '?from=2026-08', '?from=2027-01', '?period=year&from=2026-07', '?from=nonsense', '?sort=people', '?sort=-', '?sort=--cost']) expect([search, ...named(search)]).toEqual([search, search.includes('period=year') ? 'year' : 'quarter', search.includes('period=year') ? '2026-01' : '2026-10', 'name'])
+  })
+
+  test('hardly anything is counted while fewer than three numbers have a value; with one that failed nobody knows', () => {
+    expect(isHardlyCounted(numbersOf({}))).toBe(true)
+    expect(isHardlyCounted(numbersOf({ differences: { ...none('none_found'), leftOut: 4 }, cost: none('no_agent') }))).toBe(true)
+    expect(isHardlyCounted(numbersOf({ tested: counted(0), differences: counted(1) }))).toBe(true)
+    expect(isHardlyCounted(numbersOf({ tested: counted(0), differences: counted(1), agreed: counted(2) }))).toBe(false)
+    expect(isHardlyCounted(numbersOf({ cost: none('failed') }))).toBe(false)
   })
 
   test('another length ends where the one before ended, and never after today', () => {
@@ -73,6 +81,11 @@ describe('the table', () => {
     expect(order('cost', false)).toEqual(['Bee', 'Zoo', 'alpha 10', 'Alpha 2'])
     expect(order('merged', true)).toEqual(['alpha 10', 'Alpha 2', 'Bee', 'Zoo'])
     expect(list.map((p) => p.name)).toEqual(['Zoo', 'alpha 10', 'Alpha 2', 'Bee'])
+  })
+
+  test('two of one name have their key beside it', () => {
+    const twins = [{ ...project('Shop', {}), id: 'a', key: 'SHOP' }, { ...project('shop', {}), id: 'b', key: 'SHOPB' }, { ...project('Bee', {}), id: 'c' }]
+    expect(sortProjects(twins, { by: 'name', isDown: false }, 'en').map((p) => p.name)).toEqual(['Bee', 'Shop (SHOP)', 'shop (SHOPB)'])
   })
 
   test('the first press shows the largest numbers, the next one turns it round', () => {
@@ -147,3 +160,22 @@ describe('the text that is copied', () => {
   })
 })
 
+
+describe('an organisation that uses no AI', () => {
+  test('is not told what agents cost, unless they worked before', () => {
+    const others = RESULT_NUMBERS.filter((name) => name !== 'cost')
+    expect(shownNumbers(null, true)).toEqual(RESULT_NUMBERS)
+    expect(shownNumbers(null, false)).toEqual(others)
+    expect(shownNumbers(numbersOf({ cost: none('no_agent') }), false)).toEqual(others)
+    expect(shownNumbers(numbersOf({ cost: none('no_agent') }), true)).toEqual(RESULT_NUMBERS)
+    expect(shownNumbers(numbersOf({ cost: counted(3) }), false)).toEqual(RESULT_NUMBERS)
+  })
+
+  test('and the text that is copied leaves it out too', () => {
+    const made = results(numbersOf({ cost: none('no_agent') }))
+    const text = (usesAi: boolean) => resultsText({ name: 'Shop', results: made }, [], 0, words, shownNumbers(made.numbers, usesAi))
+    expect(text(true)).toContain(en('specs.results.cost.name'))
+    expect(text(false)).not.toContain(en('specs.results.cost.name'))
+    expect(text(false)).toContain(en('specs.results.agreed.name'))
+  })
+})

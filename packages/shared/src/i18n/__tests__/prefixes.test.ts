@@ -138,6 +138,7 @@ describe("prefix registry", () => {
       "web.notifications.unsubscribe.question.*": "apps/web/src/notifications/unsubscribe.ts",
       "web.sso.testFailed.*": "apps/web/src/settings/pages/sso-model.ts",
       "web.setup.handed.*": "apps/web/src/home/setup-steps.ts",
+      "web.notifications.inbox.automationPaused.*": "apps/web/src/notifications/catalogue.ts",
       "web.notifications.inbox.stepDone.*": "apps/web/src/notifications/catalogue.ts",
       "web.notifications.inbox.stepEnds.*": "apps/web/src/notifications/catalogue.ts",
       "specs.contracts.add.*": "apps/web/src/specs/contracts/ContractDialogs.tsx",

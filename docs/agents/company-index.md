@@ -91,6 +91,8 @@ areas:
 | `model` | The model that made the vectors, when it is not the one of the area: `{ connection, model, dimensions }`, as [models.md](models.md) names one |
 | `tls`, `ca`, `at_once`, `per_second` | As for other [connections](http.md): the certificate of a company, and how many questions the store gets at the same time and within a second |
 
+**A pooler in front of PostgreSQL**, such as PgBouncer, may give each transaction another connection: a search says all that it needs in its own transaction. With `pool_mode = statement` it does not work.
+
 **A large table in PostgreSQL** needs three indexes: over the vectors (`hnsw` or `ivfflat`), over the words (`gin (to_tsvector('english', content))`, in the language of the texts) and over the field with the rights (`gin`). Tried on 29 December 2026 with 10 million parts: the three that a person might see were found in 31 ms, and a question whose words stand in every part took 1.4 seconds. Without an index for words, a table of more than 20,000 parts is searched by meaning only. A word that stands in more than 20,000 parts is left out while the question has a rarer one. A table in partitions and a view can be searched, too. A view has no index of its own, so a large one is searched by meaning only.
 
 An agent searches in it like in every other base, and its answer names the title and the address of the part. The address opens the page of the source in the browser, because the Runtime has no copy of the document.

@@ -40,6 +40,10 @@ export async function startFakeSentryServer(options: { port?: number } = {}): Pr
   return {
     dsn: `http://e2epublickey@127.0.0.1:${port}/1`,
     envelopes,
-    close: () => new Promise(resolve => server.close(() => resolve())),
+    // The app still runs when a test closes this: a connection that it keeps open would be waited for
+    close: () => new Promise<void>(resolve => {
+      server.closeAllConnections()
+      server.close(() => resolve())
+    }),
   }
 }

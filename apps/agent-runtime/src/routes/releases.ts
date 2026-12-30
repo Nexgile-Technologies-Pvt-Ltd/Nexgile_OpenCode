@@ -3,7 +3,7 @@ import { CHANGE_KINDS, RISKS } from '@nexgile/agent-spec/changes'
 import { explainReport } from '@nexgile/agent-spec/test-report'
 import { WHY_NOT } from '@nexgile/agent-runtime/others'
 import { LARGEST_RELEASE, type ChangeRefusal, type InstallRefusal, type InstallResult, type Missing as ReleaseMissing, type Refused, type ReleaseProblem } from '@nexgile/agent-runtime/releases'
-import { countOpenRuns, getActiveRelease, getRelease, listActiveReleases, listPackageUses, listReleases, listReleasesBefore, namesOfIds, releaseSpace, ROLES, type ActiveRelease, type AreaTx, type ReleaseRow } from '@nexgile/agent-runtime/store'
+import { countOpenRuns, getActiveRelease, getRelease, listActiveReleases, listPackageUses, listReleases, listReleasesBefore, namesOfIds, pageOf, releaseSpace, ROLES, type ActiveRelease, type AreaTx, type ReleaseRow } from '@nexgile/agent-runtime/store'
 import { MAIL_KINDS } from '@nexgile/agent-spec/mails'
 import { z } from 'zod'
 import { actorOf } from '../http/caller.ts'
@@ -85,8 +85,10 @@ const Missing = {
   /**
    * Knowledge bases of the area in which the package searches and that it cannot use as it needs. `not_there`: nobody has made it. `not_open`:
    * it does not name this package. `not_approved`: it does not decide yet, because its owner has approved no version, or not for these days.
+   * `not_for_them`: people with one of the `roles` may write to an agent of the package, or start a workflow of it, that searches there with their
+   * rights, and they may not search in the base: it answers them from none of its documents. With `not_there`, `roles` are those that will need it.
    */
-  missingBases: z.array(z.object({ base: z.string(), connections: z.array(z.string()), why: z.enum(['not_there', 'not_open', 'not_approved']) })).optional(),
+  missingBases: z.array(z.object({ base: z.string(), connections: z.array(z.string()), why: z.enum(['not_there', 'not_open', 'not_approved', 'not_for_them']), roles: z.array(z.string()).optional() })).optional(),
   /**
    * Flows and agents of other packages that it uses and does not get here (docs/agents/other-packages.md). `not_active`: the other package has no
    * active release. `no_release`: none that is active or was fits the range. The others say what of the active one does not fit. Not there when
@@ -197,8 +199,7 @@ export const releaseRoutes = [
     answer: z.object({ releases: z.array(Release.extend({ openRuns: z.int() })), next: z.string().nullable(), space: z.object({ releases: z.int(), bytes: z.int() }), /** The packages of all of them, by name. */ packages: z.array(Id) }),
     handle: ({ runtime, area, query: { package: name, only, before, limit } }) =>
       runtime.store.inArea(area, async (tx) => {
-        const rows = await listReleases(tx, { limit, isActive: only === 'active', ...(name === undefined ? {} : { package: name }), ...(before ? { before: { installedAt: before.at, id: before.id } } : {}) })
-        const last = rows.length === limit ? rows.at(-1) : undefined
+        const { page: rows, last } = pageOf(await listReleases(tx, { limit: limit + 1, isActive: only === 'active', ...(name === undefined ? {} : { package: name }), ...(before ? { before: { installedAt: before.at, id: before.id } } : {}) }), limit)
         const shown = await described(tx, rows)
         const { packages, ...space } = await releaseSpace(tx)
         return { releases: shown.map((release, index) => ({ ...release, openRuns: rows[index]!.openRuns })), next: last ? cursorOf(last.installedAt, last.id) : null, space, packages }
@@ -224,6 +225,8 @@ export const releaseRoutes = [
         }
       }, 'releases.get')
       if (!found) throw refused({ reason: 'not_found', message: 'There is no such release in this area.' })
+      // another copy of the Runtime may have changed a model a moment ago
+      await runtime.areaSettings.look()
       const missing = await runtime.releases.missing(area, found.digest)
       const tests = missing && (await runtime.releases.tests(area, found.digest))
       const report = tests?.report ?? null

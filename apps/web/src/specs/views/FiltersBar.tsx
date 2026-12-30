@@ -168,6 +168,9 @@ function TextFilter({ name, label, value, onCommit, type = 'text', quiet = false
   const [draft, setDraft] = useState(value)
   // what this field wrote last: its own words coming back in the address must not undo the letters typed since
   const written = useRef(value)
+  // only what a person typed is written. Words that the address brought (Back, a link) wait below for their pause as well, and when the next
+  // address comes before it is over, they would be written over that one
+  const isTyped = useRef(false)
   const latest = useRef(onCommit)
   useEffect(() => {
     latest.current = onCommit
@@ -175,11 +178,12 @@ function TextFilter({ name, label, value, onCommit, type = 'text', quiet = false
   useEffect(() => {
     if (value === written.current) return
     written.current = value
+    isTyped.current = false
     setDraft(value)
   }, [value])
   const commit = useCallback((text: string) => {
     const next = text.trim()
-    if (next === written.current) return
+    if (!isTyped.current || next === written.current) return
     written.current = next
     latest.current(next)
   }, [])
@@ -193,7 +197,7 @@ function TextFilter({ name, label, value, onCommit, type = 'text', quiet = false
     <label htmlFor={id} className={search ? `relative min-w-0 grow ${quiet ? 'basis-16 sm:max-w-72 sm:basis-36' : 'basis-36'}` : 'flex min-w-0 items-center gap-2 text-label-sm'}>
       <span className={search ? 'sr-only' : 'font-medium'}>{label}</span>
       {search && <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />}
-      <input id={id} type={type} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => commit(draft)} enterKeyHint="done" onKeyDown={(e) => e.key === 'Enter' && commit(draft)} placeholder={search ? label : undefined} maxLength={search ? WORK_ITEM_LIMITS.queryChars : undefined} className={`${SELECT} min-w-0 ${search ? 'w-full !ps-9' : 'w-32'} ${quiet ? '!h-8 pointer-coarse:!h-10' : ''}`} data-filter={name} />
+      <input id={id} type={type} value={draft} onChange={(e) => { isTyped.current = true; setDraft(e.target.value) }} onBlur={() => commit(draft)} enterKeyHint="done" onKeyDown={(e) => e.key === 'Enter' && commit(draft)} placeholder={search ? label : undefined} maxLength={search ? WORK_ITEM_LIMITS.queryChars : undefined} className={`${SELECT} min-w-0 ${search ? 'w-full !ps-9' : 'w-32'} ${quiet ? '!h-8 pointer-coarse:!h-10' : ''}`} data-filter={name} />
     </label>
   )
 }
@@ -326,7 +330,7 @@ export interface FiltersBarProps {
   contextTargets?: ContextTargetsSource
   /** WI-4: the project's statuses; with its own, the status filter lists them (by id). */
   statuses?: WorkItemStatusList | null
-  /** WRK-4: one line without a box, on the new screens: how the view is made stands behind **Options**, and `look` changes how it is drawn. */
+  /** WRK-4: one line without a box: how the view is made stands behind **Options**, and `look` changes how it is drawn. */
   quiet?: { look: { isList: boolean; onChange(): void } | null }
 }
 
@@ -487,6 +491,13 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
             <option value="">{t('specs.views.filters.any')}</option>
             <option value="true">{t('specs.views.filters.blockedOnly')}</option>
             <option value="false">{t('specs.views.filters.notBlocked')}</option>
+          </select>
+        </Labelled>
+        <Labelled label={t('specs.views.filters.reworded')}>
+          <select className={SELECT} value={f.reworded === undefined ? '' : String(f.reworded)} onChange={(e) => set('reworded', e.target.value === '' ? undefined : e.target.value === 'true')} data-filter="reworded">
+            <option value="">{t('specs.views.filters.any')}</option>
+            <option value="true">{t('specs.views.filters.rewordedOnly')}</option>
+            <option value="false">{t('specs.views.filters.notReworded')}</option>
           </select>
         </Labelled>
       </div>

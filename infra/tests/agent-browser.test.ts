@@ -145,6 +145,16 @@ for (const way of ['container', 'gvisor', 'cluster'] as const) {
       ['a payment', '/pay', [{ do: 'click', on: 'Pay' }], { stopped: 'Step 1 ("click") was not done. The button "Pay" pays for something. The browser never pays: a person has to do that.' }],
       ['a link that leads out', '/leads-out', [{ do: 'click', on: 'More about it' }], { address: at('/leads-out'), stopped: `Step 1 ("click") was not done. It leads to "${OUTSIDE}", and this site is not on the list of the sites that may be opened.` }],
       ['a link that is sent on to outside', '/leads-out', [{ do: 'click', on: 'Our partner' }], { address: at('/leads-out'), stopped: `Step 1 ("click") was not done. It leads to "${OUTSIDE}", and this site is not on the list of the sites that may be opened.` }],
+      ['a page whose data takes its time', '/queue', [], { text: expect.stringContaining('In Hamburg 14 people wait.'), controls: [{ kind: 'button', name: 'Show Bremen' }], stopped: null, notes: [] }],
+      ['what a click asks for takes its time', '/queue', [{ do: 'click', on: 'Show Bremen' }], { text: expect.stringContaining('In Bremen 5 people wait.'), stopped: null }],
+      ['a page that asks again and again', '/ticker', [], { text: expect.stringContaining('Number 41.'), stopped: null, notes: [] }],
+      ['a page that stays empty', '/needs-another-site', [], { text: '', controls: [], refused: [OUTSIDE], notes: ['The page shows no words and nothing to press. Its program may need a site that is not on the list, or it lets no program in.'] }],
+      ['names with signs of a font', '/signs', [{ do: 'click', on: 'Order forms (3)' }], { text: expect.stringContaining('You took number 3.'), stopped: null, controls: ['Order forms', 'Order forms (2)', 'Order forms (3)'].map((name) => ({ kind: 'button', name })) }],
+      ['the first of three with the same name, which has signs around it', '/signs', [{ do: 'click', on: 'Order forms' }], { text: expect.stringContaining('You took number 1.'), stopped: null }],
+      ['a site that lets no program in', '/no-programs', [], { failed: 'not_given', message: 'It does not give this page out (403). Many sites answer a program in this way.' }],
+      ['a site that wants a proof', '/proof', [], { failed: 'not_given', message: `The site "${CUSTOMS}" wants a proof that a person sits at the browser. This browser gives none.` }],
+      ['a site that wants a proof and says nothing', '/proof-in-silence', [], { failed: 'not_given', message: `The site "${CUSTOMS}" wants a proof that a person sits at the browser. This browser gives none.` }],
+      ['a site that is content with a browser', '/proof-of-a-browser', [], { title: 'Come in', text: expect.stringContaining('opens at 6:45'), stopped: null }],
       ['no such page', '/nope', [], { failed: 'not_found' }],
       ['a page for members', '/members', [], { failed: 'sign_in_not_possible' }],
       ['a file', '/rates.csv', [], { failed: 'other_kind' }],
@@ -154,6 +164,14 @@ for (const way of ['container', 'gvisor', 'cluster'] as const) {
       ['a page that is sent on to a machine of the company', '/moved-in', [], { failed: 'site_not_allowed' }],
     ])('%s', async (_, path, steps, wanted) => {
       expect(await go(at(path), steps)).toMatchObject(wanted)
+    }, 200_000)
+
+    test('a page that asks its own site as others send a form says what is missing', async () => {
+      const missing = `The page wanted to send something to "${CUSTOMS}", which is not on the list of the sites that get something. Nothing was sent, so it still waits for a part of what it shows.`
+      expect(await go(at('/offices/near'), [], { forms: [] })).toMatchObject({ text: 'Offices near you\n\nLoading...', stopped: null, notes: [missing] })
+      expect(await go(at('/offices/near'))).toMatchObject({ text: 'Offices near you\n\nHamburg harbour is the next one.', stopped: null, notes: [] })
+      // what counts visitors is not missed
+      expect(await go(at('/ticker'), [], { forms: [] })).toMatchObject({ notes: [] })
     }, 200_000)
 
     test('a site that is allowed and never opened, and one below an allowed one', async () => {

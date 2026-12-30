@@ -222,7 +222,7 @@ export function checkedPastVersions(reply: string, text: string, limits: { versi
 }
 
 /** A line of a table, or one with a date or with words that stand beside a signature. */
-const TELLING = /^\s*\||\d{1,4}[-./]\d{1,2}[-./]\d{2,4}|\b(19|20)\d\d\b|approv|sign|releas|version|freigabe|freigegeben|unterschrift|geprüft|approb|révision|historique/im;
+const TELLING = /^[^\S\r\n\u2028\u2029]*\||\d{1,4}[-./]\d{1,2}[-./]\d{2,4}|\b(19|20)\d\d\b|approv|sign|releas|version|freigabe|freigegeben|unterschrift|geprüft|approb|révision|historique/im;
 
 /**
  * The parts of a long file that go into the prompt: those with tables, dates and the words of a sign-off first, then the
@@ -231,7 +231,7 @@ const TELLING = /^\s*\||\d{1,4}[-./]\d{1,2}[-./]\d{2,4}|\b(19|20)\d\d\b|approv|s
 export function tellingParts(parts: readonly string[], max: number = PAST_APPROVALS_TEXT_CHARS): { parts: string[]; leftOut: boolean } {
   const total = parts.reduce((n, p) => n + p.length + 1, 0);
   if (total <= max) return { parts: parts.length === 0 ? [] : [parts.join('\n\n')], leftOut: false };
-  const score = (part: string, at: number) => (/^\s*\|/m.test(part) ? 4 : 0) + (TELLING.test(part) ? 2 : 0) + (at < 5 || at >= parts.length - 5 ? 1 : 0);
+  const score = (part: string, at: number) => (/^[^\S\n]*\|/m.test(part) ? 4 : 0) + (TELLING.test(part) ? 2 : 0) + (at < 5 || at >= parts.length - 5 ? 1 : 0);
   const order = parts.map((part, at) => ({ at, score: score(part, at) })).toSorted((a, b) => b.score - a.score || Math.min(a.at, parts.length - 1 - a.at) - Math.min(b.at, parts.length - 1 - b.at));
   const kept = new Set<number>();
   let room = max;

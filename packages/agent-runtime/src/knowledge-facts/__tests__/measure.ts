@@ -1,6 +1,6 @@
 /** Asks the forty questions of `company.ts` and says what came of each. A test gives a made-up model, and `real-models.ts` one of a vendor. */
 import type { FactAnswer } from '../index.ts'
-import { type Asked, DOCUMENTS, QUESTIONS } from './company.ts'
+import { type Asked, DOCUMENTS, main, QUESTIONS } from './company.ts'
 import { AREA, EDDIE, type FactsWorld, SVEN } from './world.ts'
 
 /**
@@ -15,9 +15,6 @@ export interface Outcome {
   said: FactAnswer
 }
 
-/** Two names that a person has joined are one. */
-const main = (name: string): string => (name === 'Nordwerk GmbH' ? 'Nordwerk' : name)
-
 export async function askAll(w: Pick<FactsWorld, 'facts'>, base: string, questions: readonly Asked[] = QUESTIONS): Promise<Outcome[]> {
   const outcomes: Outcome[] = []
   for (const question of questions) {
@@ -27,10 +24,12 @@ export async function askAll(w: Pick<FactsWorld, 'facts'>, base: string, questio
   return outcomes
 }
 
-function endOf({ right, answer }: Asked, said: FactAnswer): End {
+function endOf({ right, answer, start, end }: Asked, said: FactAnswer): End {
   if (said.cannot !== null) return said.facts.length > 0 ? 'wrong' : right === null || right.length === 0 ? 'right' : 'not_said'
   const names = said.answers.map(({ thing }) => main(thing.name)).sort()
-  if (right === null || JSON.stringify(names) !== JSON.stringify([...right].sort()) || said.answers.some(({ thing }) => thing.kind !== answer)) return 'wrong'
+  // whether two things belong together is said from either of them: the way leads from one to the other
+  const isFromTheOther = end !== undefined && right?.length === 1 && names.length === 1 && names[0] === start
+  if (!isFromTheOther && (right === null || JSON.stringify(names) !== JSON.stringify([...right].sort()) || said.answers.some(({ thing }) => thing.kind !== answer))) return 'wrong'
   // each fact of each way is there, in the order of the path, with the page that says it
   const facts = new Map(said.facts.map((fact) => [fact.id, fact]))
   const isWhole = said.answers.every(({ way }) => way.length === said.path!.steps.length && way.every((id, index) => facts.get(id)?.step === index + 1))

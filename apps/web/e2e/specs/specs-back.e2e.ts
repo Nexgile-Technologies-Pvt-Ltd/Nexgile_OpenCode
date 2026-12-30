@@ -18,7 +18,7 @@ import { inItemMenu } from './support/item-screen.ts'
 import { barAction } from './support/knowledge-shop.ts'
 import { openStill } from './support/measure.ts'
 import { pressTool } from './support/own-bar.ts'
-import { clientOf, expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, KEY_IS_FREE, specsPaths, test } from './support/specs-fixtures.ts'
 
 /** Low, so that most pages have more than a window. */
 const WINDOW = { width: 1280, height: 640 }
@@ -196,6 +196,8 @@ test('what was deleted: back in the list with its filter, never at "not found"',
     const { items: files } = await clientOf(team).call('specs.knowledge.project.list', { params: { orgId: team.orgId, projectId: shop.project.id }, query: { limit: 100 } })
     const file = files.find((one) => one.folderId !== null)!
     const other = files.find((one) => one.folderId !== null && one.folderId !== file.folderId)!
+    // where a browser draws slowly, the page hears that the file is gone and asks about it once more before it is left
+    team.owner.consoleGuard.allow(/\/documents\/[^/]+\/(?:comment-threads|knowledge-note)(?:\?|$)/)
     const erase = async () => {
       await barAction(page, 'Delete')
       await page.locator('[data-knowledge-delete-confirm]').click()
@@ -220,6 +222,7 @@ test('what was deleted: back in the list with its filter, never at "not found"',
 test('what was made: Back leads to where the person came from, not to the form', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
   const { page } = team.owner
+  team.owner.consoleGuard.allow(KEY_IS_FREE)
   const home = specsPaths.home(team.orgSlug)
   await open(page, home, false)
   await page.getByRole('button', { name: en('specs.project.home.newProject') }).click()

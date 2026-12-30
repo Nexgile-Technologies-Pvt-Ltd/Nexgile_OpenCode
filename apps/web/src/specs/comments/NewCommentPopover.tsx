@@ -15,6 +15,7 @@ import { KindField } from './KindField'
 import { CommentComposer, type SendAgain } from './MentionPicker'
 import { draftKey, type DraftStore, type MentionCandidate } from './model'
 import type { NewThreadDraft } from './store'
+import { shortText } from '../../short-text'
 
 export interface NewCommentPopoverProps {
   documentId: string
@@ -52,7 +53,7 @@ export function NewCommentPopover(props: NewCommentPopoverProps) {
       </h3>
       {props.draft.quote ? (
         <blockquote className="border-l-2 border-accent pl-2 text-label-sm italic text-foreground/80" data-new-comment-quote="">
-          {shownText(props.draft.quote.length > 280 ? `${props.draft.quote.slice(0, 280)}…` : props.draft.quote, t)}
+          {shownText(shortText(props.draft.quote, 280), t)}
         </blockquote>
       ) : (
         <p className="text-label-sm text-foreground/70">{t('specs.comments.thread.wholeDocument')}</p>

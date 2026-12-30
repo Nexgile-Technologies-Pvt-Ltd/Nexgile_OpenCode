@@ -25,7 +25,7 @@ The person for whom a run works is whoever has started it in their own name:
 | --- | --- |
 | On the page **Starts** of the [Console](console.md#starts) | The person who presses the button, when the workflow comes to such a connection or to an action with a limit for each person: in a step, through an agent, a helper or another workflow, when it looks what became of an action, or when somebody takes one back. The page says so before. Every other run works for nobody |
 | Over the [API](starts.md#a-person-or-a-program-over-the-api), by a person who is signed in | This person, with `inMyName: true`. Without it, for nobody |
-| By a question in a [channel](channels.md) that others read too | Nobody. When the agent needs the person, the same question is asked once more for them alone, and the answer comes to their own chat |
+| By a question in a [channel](channels.md) that others read too | Nobody. When the agent needs the person, the same question is asked once more for them alone, and the answer comes to their own chat. An action that only [says who asks](package-format.md#the-person-in-an-action) needs no such second question: it names whoever wrote |
 | By an access key, an event or a schedule | Nobody. The first call for a person is refused with `no_person`. The check of a package warns about such a start ([START_WITHOUT_PERSON](checks.md#start_without_person)) |
 
 ## Settings
@@ -63,7 +63,7 @@ connections:
 
 This is about the account of each person. One account for everything that an area does is connected [in the same way by an administrator](ready-connections.md#one-account-for-the-area).
 
-1. A run comes to a call for them, and they have not connected their account. The run waits, and they get a question in their inbox. In the [Console](console.md#a-question) it has the button **Connect your account**, and its text has the link.
+1. A run comes to a call for them, and they have not connected their account. The run waits, and they get a question in their inbox, which names the system and the connection. In the [Console](console.md#a-question) it has the button **Connect your account**, and its text has the link.
 2. It opens a page of the Runtime that says what happens. Whoever is not signed in goes over the sign-in first.
 3. The button leads to the service of the business system. There they agree.
 4. They come back, and every run that waited for this goes on by itself.

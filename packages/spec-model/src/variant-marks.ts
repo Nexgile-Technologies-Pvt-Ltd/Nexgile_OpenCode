@@ -74,8 +74,8 @@ export const VARIANT_WORDS: Readonly<Record<SpecLanguage, VariantWords>> = {
 const WORDS = Object.values(VARIANT_WORDS);
 const either = (...words: string[]) => [...new Set(words)].join('|');
 
-const VARIANTS_LINE = new RegExp(`^\\s*(?:[-*+]\\s+)?([_*])(?:${either(...WORDS.map((w) => w.variants), 'Variant', 'Variante')})\\s*:\\s*(.*?)\\s*\\1\\s*$`, 'iu');
-const VALUE_LINE = new RegExp(`^\\s*(?:[-*+]\\s+)?([_*])(?:${either(...WORDS.map((w) => w.value), 'Values', 'Werte', 'Valeurs')})\\s*:\\s*(.*?)\\s*\\1\\s*$`, 'iu');
+const VARIANTS_LINE = new RegExp(`^\\s*(?:[-*+]\\s+)?([_*])(?:${either(...WORDS.map((w) => w.variants), 'Variant', 'Variante')})\\s*:\\s*(?!\\s)(|.*?\\S)\\s*\\1\\s*$`, 'iu');
+const VALUE_LINE = new RegExp(`^\\s*(?:[-*+]\\s+)?([_*])(?:${either(...WORDS.map((w) => w.value), 'Values', 'Werte', 'Valeurs')})\\s*:\\s*(?!\\s)(|.*?\\S)\\s*\\1\\s*$`, 'iu');
 const NOT = new RegExp(`^(?:${either(...WORDS.map((w) => w.not), 'except', 'außer')})(?:\\s+|$)`, 'iu');
 const ALL = new RegExp(`^(?:${either(...WORDS.map((w) => w.all), 'tous')})$`, 'iu');
 
@@ -116,7 +116,7 @@ export const variantKey = (text: string): string => text.normalize('NFC').replac
 const codesOf = (text: string): string[] =>
   text
     .replace(/\.$/, '')
-    .split(/\s*[,+]\s*/)
+    .split(/(?:(?<!\s)\s+)?[,+]\s*/)
     .map((c) => c.trim())
     .filter((c) => c !== '');
 
@@ -143,7 +143,7 @@ export function readVariantValue(line: string): VariantValue | undefined {
   const m = line.length > MAX_LINE ? null : VALUE_LINE.exec(plain(line));
   if (!m) return undefined;
   const parts = m[2]!.split(';').map((p) => p.trim());
-  const first = /^([^:]*?)\s*:\s*(.*)$/s.exec(parts[0]!);
+  const first = /^([^:]*?)(?<!\s)\s*:\s*(.*)$/s.exec(parts[0]!);
   if (!first) return { name: parts[0]!, base: null, entries: [] };
   const entries: VariantValueEntry[] = [];
   let base: string | null = null;
@@ -177,7 +177,7 @@ function forAll(part: string): string {
 
 /** `DE, PRO: 30` as its codes and the text; null when what stands before the colon is no list of codes (`9:30`, `on workdays: 5`). */
 function entryOf(part: string): VariantValueEntry | null {
-  const m = /^([^:]*?)\s*:(?:\s+(.*)|)$/s.exec(part);
+  const m = /^([^:]*?)(?<!\s)\s*:(?:\s+(.*)|)$/s.exec(part);
   if (!m) return null;
   const codes = codesOf(m[1]!);
   return codes.length > 0 && codes.every(isVariantCode) ? { codes, text: (m[2] ?? '').trim() } : null;
@@ -185,7 +185,7 @@ function entryOf(part: string): VariantValueEntry | null {
 
 const colonOf = (language: SpecLanguage) => (language === 'fr' ? ' :' : ':');
 /** A text that can stand in a mark: on one line, and without what would end it or start another part. */
-export const markText = (text: string): string => text.replace(/[\s\u0085\u2028\u2029]+/g, ' ').replace(/^[_*\s]+|[_*\s]+$/g, '');
+export const markText = (text: string): string => text.replace(/[\s\u0085\u2028\u2029]+/g, ' ').replace(/^[_*\s]+|(?<![_*\s])[_*\s]+$/g, '');
 
 /** The mark's line, `_Variants: not DE, AT_`, in the document's language. */
 export function formatVariantMark(mark: VariantMark, language: SpecLanguage): string {

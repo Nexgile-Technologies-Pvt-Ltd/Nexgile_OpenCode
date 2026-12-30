@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ENTRY_KINDS, type EntryKind } from '@nexgile/agent-ontology'
-import { byRisk, contentText, keyOf, mergeDrafts, type EntryContent, type MapEntry, type MergeReport, type OpenPoint } from '@nexgile/agent-ontology/entry'
+import { byRisk, contentText, keyOf, mergeDrafts, withKnown, type EntryContent, type MapEntry, type MergeReport, type OpenPoint } from '@nexgile/agent-ontology/entry'
 import { draftFromOpenApi, nameOfFile, operationsIn, sayTaken, textOfFile, type LeftOut } from '@nexgile/agent-ontology/from-openapi'
 import { draftFromDatabase, placeDrafts, placeOf, TooManyObjects, type DraftStep } from '@nexgile/agent-ontology/from-sql'
-import { dateProblem, idProblem, OwnerSchema, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import { dateProblem, idProblem, OwnerSchema, PACKAGE_LIMITS, TimeZoneSchema } from '@nexgile/agent-spec/schema'
 import { digestOf, draftBytes, pathOf, type MapOnDisk, type Said } from '../../map/state.ts'
 import type { Call, Command, Result, Surroundings } from '../command.ts'
 import { aboutAccount, databaseFrom } from '../database.ts'
@@ -101,13 +101,15 @@ function fromSql(variable: string, { options, switches }: Call, around: Surround
 }
 
 function saidIn({ options }: Call): Said {
-  const { owner, 'from-day': day, 'from-sql': database, connection } = options
+  const { owner, 'from-day': day, 'from-sql': database, connection, 'day-zone': clock } = options
   if (owner !== undefined && !OwnerSchema.safeParse(owner).success) throw wrongUse('--owner is a role or a person, such as role:finance-head or person:mia@acme.test.')
   if (day !== undefined && dateProblem(day)) throw wrongUse(`--from-day: ${dateProblem(day)}`)
+  if (clock !== undefined && (database === undefined || connection === undefined)) throw wrongUse('--day-zone is for the tables of a database that people may ask questions about. Give --from-sql and --connection with it.')
+  if (clock !== undefined && !TimeZoneSchema.safeParse(clock).success) throw wrongUse('--day-zone is a time zone by its place, such as Europe/Berlin.')
   const ask = database === undefined ? undefined : connection
   const problem = ask === undefined ? null : idProblem(ask)
   if (problem) throw wrongUse(`--connection: ${problem}`)
-  return { ...(owner === undefined ? {} : { owner }), ...(day === undefined ? {} : { valid: { from: day, until: null } }), ...(ask === undefined ? {} : { ask }) }
+  return { ...(owner === undefined ? {} : { owner }), ...(day === undefined ? {} : { valid: { from: day, until: null } }), ...(ask === undefined ? {} : { ask }), ...(clock === undefined ? {} : { time_zone: clock }) }
 }
 
 const tooMany = (what: string, most: number) => new CommandError(EXIT.problem, 'too_many', `The package would have ${what}, and ${most.toLocaleString('en-US')} are possible. Nothing was written. Choose fewer.`)
@@ -117,7 +119,7 @@ const tooManyOf = (kind: EntryKind, all: number) => tooMany(`${all.toLocaleStrin
 function proposalLines(entry: MapEntry): string[] {
   // when it was read, and the digest of what was read, tell a person nothing
   const says = ({ source: _, ...content }: EntryContent): object => JSON.parse(contentText(content as EntryContent)) as object
-  return (entry.proposals ?? []).map(({ content }) => `${keyOf(entry)}: ${difference(says(entry.content), says(content), MOST_WORDS) || 'only the words in its source changed'}`)
+  return (entry.proposals ?? []).map(({ content }) => `${keyOf(entry)}: ${difference(says(entry.content), says(withKnown(content, entry.content)), MOST_WORDS) || 'only the words in its source changed'}`)
 }
 const first = (title: string, all: readonly string[]): string[] => (all.length === 0 ? [] : [title, ...all.slice(0, SHOWN).map((line) => `- ${line}`), ...(all.length > SHOWN ? [`- and ${all.length - SHOWN} more, all of them with --json`] : [])])
 
@@ -134,6 +136,7 @@ export const mapDraft: Command = {
     name: { value: '<name>', says: 'What the drafts call this source. Without it, the name of the file or of the database.' },
     owner: { value: '<owner>', says: 'Who is responsible for the drafts, such as role:finance-head. It is remembered for this source.' },
     'from-day': { value: '<day>', says: 'From which day they hold, such as 2027-01-01. It is remembered too.' },
+    'day-zone': { value: '<zone>', says: 'For a database with --connection: by which clock a day begins, such as Europe/Berlin. UTC without it. It is remembered too.' },
     files: { says: 'For a service: also draft calls that take or give files. Without it they are left out, each with its reason.' },
     'example-values': { says: 'For a database: also read different values of columns that look like a list of choices.' },
     ...MODEL_OPTIONS,

@@ -11,7 +11,6 @@ import type { AgentChatMessageContext, SpecWorkflowView } from '@nexgile/platfor
 import { GET_STARTED_STEPS, type GetStartedStep } from '@nexgile/platform-client/schemas/specs-workflows'
 import { GET_STARTED_SOURCE as CATALOGUE_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
 import { en, render, textOf } from '../../../__tests__/fixtures'
-import { renderNew } from '../../../__tests__/new-screens'
 import type { DrawerCloseWatch } from '../../../tests/draft-with-agent'
 import {
   GET_STARTED_SOURCE,
@@ -100,22 +99,18 @@ describe('the button', () => {
     expect(render(<GetStartedBlock view={{ run: null, offer: false }} onStart={noop} />)).toBe('')
     expect(render(<GetStartedBlock view={{ run: run('features'), offer: false }} onStart={noop} />)).toBe('')
     const html = render(<GetStartedBlock view={{ run: null, offer: true }} onStart={noop} />)
-    expect(textOf(html)).toContain(en('specs.agent.getStarted.title'))
-    expect(html).toMatch(/<button[^>]*data-get-started=""[^>]*>Get started<\/button>/)
-    // its name tells it from the checklist's "Get started" on the same page, and begins with the words it shows
-    expect(html).toContain(`aria-label="${en('specs.agent.getStarted.buttonLabel')}"`)
-    expect(en('specs.agent.getStarted.buttonLabel').startsWith(en('specs.agent.getStarted.button'))).toBe(true)
+    expect(html).toContain('data-get-started=""')
     expect(html).not.toContain('data-get-started-resumes')
     expect(render(<GetStartedBlock view={{ run: run('product'), offer: true }} onStart={noop} />)).toContain('data-get-started-resumes=""')
   })
 
-  test('on the new screens "Get started" is the name of the first steps, so this one says what it does', () => {
+  test('"Get started" is the name of the first steps, so this one says what it does', () => {
     const noop = async () => {}
-    const html = renderNew(<GetStartedBlock view={{ run: null, offer: true }} onStart={noop} />)
+    const html = render(<GetStartedBlock view={{ run: null, offer: true }} onStart={noop} />)
     expect(textOf(html)).toContain('Plan the whole product with the agent')
     expect(html).toMatch(/<button[^>]*data-get-started=""[^>]*>Start planning<\/button>/)
     expect(html).not.toContain('Get started')
-    const resumes = renderNew(<GetStartedBlock view={{ run: run('product'), offer: true }} onStart={noop} />)
+    const resumes = render(<GetStartedBlock view={{ run: run('product'), offer: true }} onStart={noop} />)
     expect(textOf(resumes)).toContain('The plan is under way in this project')
     expect(resumes).not.toContain('Get started')
   })

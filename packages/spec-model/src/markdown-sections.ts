@@ -8,7 +8,7 @@ import type { QuotePassage } from './quote-find.ts';
 /** A heading's text without its markers, emphasis kept as typed, at most 200 characters. */
 function headingTitle(raw: string): string {
   return raw
-    .replace(/\s+#+\s*$/, '')
+    .replace(/(?<!\s)\s+#+\s*$/, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 200);
@@ -43,7 +43,7 @@ export function sectionsOf(markdown: string): MarkdownSection[] {
       sections[sections.length - 1]!.lines.push(line);
       continue;
     }
-    const atx = /^\s{0,3}(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
+    const atx = /^\s{0,3}(#{1,6})(?:[ \t]+(?![ \t])(.*))?$/.exec(line);
     if (atx) {
       const title = headingTitle(atx[2] ?? '');
       if (title) {

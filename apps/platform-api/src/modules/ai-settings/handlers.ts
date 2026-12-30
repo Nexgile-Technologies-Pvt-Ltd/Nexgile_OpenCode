@@ -7,8 +7,10 @@
  * PATCH  /api/v1/orgs/:orgId/ai-connections/:connectionId      ai.connections.update     secret.org.manage   30 a minute per person
  * PUT    /api/v1/orgs/:orgId/ai-connections/:connectionId/key  ai.connections.rotateKey  secret.org.manage   30 a minute per person
  * DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId      ai.connections.delete     secret.org.manage   30 a minute per person
+ * POST   /api/v1/orgs/:orgId/ai-connections/:connectionId/check  ai.connections.check    secret.org.manage   10 a minute per person
  * GET    /api/v1/orgs/:orgId/ai-policy                         ai.policy.get             org.read           120 a minute per person
  * PUT    /api/v1/orgs/:orgId/ai-policy                         ai.policy.put             org.update          30 a minute per person
+ * PUT    /api/v1/orgs/:orgId/ai-use                            ai.use.put                org.update          30 a minute per person
  * GET    /api/v1/orgs/:orgId/ai-hosted-model                   ai.hostedModel.get        org.read           120 a minute per person
  * PUT    /api/v1/orgs/:orgId/ai-hosted-model                   ai.hostedModel.put        billing.manage      30 a minute per person
  * GET    /api/v1/orgs/:orgId/ai-model-words                    ai.modelWords.get         org.read           120 a minute per person
@@ -36,14 +38,17 @@ import { runnerMeta, runnerPrincipal, runnerRoute } from '../runners/control-han
 import { hostedModelGate } from './hosted-model.ts'
 import { createAiSettingsMetrics } from './metrics.ts'
 import { coworkModels, coworkResponse } from './cowork.ts'
-import { AiSettingsService, type AiSettingsActor } from './service.ts'
+import { checkKey } from './key-check.ts'
+import { AiSettingsService, type AiSettingsActor, type OrgAiPolicy } from './service.ts'
 
 type Routes = typeof ROUTES
 
 const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 const WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
+/** Each one asks a provider, which costs the organisation a little. */
+const CHECKS: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 60 }
 const RUNNER_FETCHES: RateLimitRule = { key: 'runner', limit: 120, windowSeconds: 3600 }
-const OWN_AUDIT = 'the AI settings service writes its own audit rows (ai_connection.*, ai_policy.updated, ai_hosted_model.updated, ai_model_words.updated) in the transaction of the change'
+const OWN_AUDIT = 'the AI settings service writes its own audit rows (ai_connection.*, ai_policy.updated, ai_use.updated, ai_hosted_model.updated, ai_model_words.updated) in the transaction of the change'
 
 function actorOf(ctx: RequestContext): AiSettingsActor {
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
@@ -51,6 +56,8 @@ function actorOf(ctx: RequestContext): AiSettingsActor {
 }
 
 const noStore = (ctx: RequestContext) => ctx.responseHeaders.set('Cache-Control', 'no-store')
+
+const policyAnswer = ({ usesAi, ...policy }: OrgAiPolicy) => ({ policy, usesAi })
 
 export interface AiSettingsHandlerOptions {
   /** The service (tests pass one with a lower connection limit). */
@@ -68,8 +75,10 @@ export function aiSettingsHandlers(
   'ai.connections.update': HandlerDef<Routes['ai.connections.update']>
   'ai.connections.rotateKey': HandlerDef<Routes['ai.connections.rotateKey']>
   'ai.connections.delete': HandlerDef<Routes['ai.connections.delete']>
+  'ai.connections.check': HandlerDef<Routes['ai.connections.check']>
   'ai.policy.get': HandlerDef<Routes['ai.policy.get']>
   'ai.policy.put': HandlerDef<Routes['ai.policy.put']>
+  'ai.use.put': HandlerDef<Routes['ai.use.put']>
   'ai.hostedModel.get': HandlerDef<Routes['ai.hostedModel.get']>
   'ai.hostedModel.put': HandlerDef<Routes['ai.hostedModel.put']>
   'ai.modelWords.get': HandlerDef<Routes['ai.modelWords.get']>
@@ -146,13 +155,23 @@ export function aiSettingsHandlers(
         return undefined
       },
     },
+    // The question waits for the provider, so no transaction stays open for it
+    'ai.connections.check': {
+      authz: { action: 'secret.org.manage', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: CHECKS,
+      audit: { none: 'a check changes nothing; what the question cost is metered' },
+      async handle(ctx, { params }) {
+        noStore(ctx)
+        return checkKey(deps, { orgId: params.orgId, connectionId: params.connectionId, userId: actorOf(ctx).userId }, ctx.signal)
+      },
+    },
     'ai.policy.get': {
       authz: { action: 'org.read', orgFrom: 'params.orgId' },
       rateLimit: READS,
       audit: null,
       async handle(ctx) {
         noStore(ctx)
-        return { policy: await service.getPolicy(orgScope(ctx).tx) }
+        return policyAnswer(await service.getPolicy(orgScope(ctx).tx))
       },
     },
     'ai.policy.put': {
@@ -161,7 +180,17 @@ export function aiSettingsHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         noStore(ctx)
-        return { policy: await service.putPolicy(orgScope(ctx).tx, actorOf(ctx), body) }
+        return policyAnswer(await service.putPolicy(orgScope(ctx).tx, actorOf(ctx), body))
+      },
+    },
+    // Every member reads it with the policy
+    'ai.use.put': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        noStore(ctx)
+        return policyAnswer(await service.putUse(orgScope(ctx).tx, actorOf(ctx), body.usesAi))
       },
     },
     // ACC-5: Nexgile's own model (hosted-model.ts). Every member reads it; owners (billing.manage) turn it on or off.

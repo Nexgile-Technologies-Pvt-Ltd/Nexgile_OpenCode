@@ -15,13 +15,28 @@ interface Comment {
   close: number
 }
 
-export function commentsOf(doc: ProseMirrorNode): Comment[] {
+/** The comments in each block, counted from its start: a block that nobody changed is the same object in the next text, and only the others are read. */
+const inBlocks = new WeakMap<ProseMirrorNode, readonly Comment[]>()
+
+function commentsIn(block: ProseMirrorNode): readonly Comment[] {
+  const known = inBlocks.get(block)
+  if (known) return known
   const found: Comment[] = []
-  doc.descendants((node, pos) => {
+  const read = (node: ProseMirrorNode, pos: number): boolean => {
     if (node.type.name !== 'rawBlock') return !node.isTextblock
     const text = node.textContent
     if (isComment(text) && /[^\s<>!-]/.test(text)) found.push({ from: pos + 1, to: pos + 1 + node.content.size, open: /^\s*<!--\s*/.exec(text)![0].length, close: /\s*-->\s*$/.exec(text)![0].length })
     return false
+  }
+  if (read(block, 0)) block.descendants((node, pos) => read(node, pos + 1))
+  inBlocks.set(block, found)
+  return found
+}
+
+export function commentsOf(doc: ProseMirrorNode): Comment[] {
+  const found: Comment[] = []
+  doc.forEach((block, start) => {
+    for (const one of commentsIn(block)) found.push({ ...one, from: start + one.from, to: start + one.to })
   })
   return found
 }

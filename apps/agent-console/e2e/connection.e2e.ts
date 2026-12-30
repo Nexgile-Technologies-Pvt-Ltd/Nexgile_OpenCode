@@ -126,6 +126,8 @@ test('a page that the Runtime makes a mistake about says so, and "Try again" ask
 })
 
 test('a new version while the page is open: a notice, and a page whose code is gone loads everything again', async ({ page, context, bench }) => {
+  // it stops and starts the Runtime twice
+  test.slow()
   await bench.signInAs(context, 'Ada', { finance: ['administrator'] })
   await page.goto(`${bench.address}/areas/finance/overview`)
   await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()

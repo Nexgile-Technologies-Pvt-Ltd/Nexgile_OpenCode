@@ -9,15 +9,18 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { createDb, type Db } from '@nexgile/db'
 import { COMMENT_LIMITS, commentMention, SkillRatings, SpecComment, SpecCommentThread, SpecCommentThreadList } from '@nexgile/platform-client'
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
+import type { Transaction } from '@tiptap/pm/state'
 import * as Y from 'yjs'
-import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsCollabConfig } from '../../config.ts'
 import type { ExportPartContext } from '../../privacy/index.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../server.ts'
 import { startCollab, type CollabService } from '../collab/index.ts'
+import { forgetMentions } from '../comments-privacy.ts'
 import { commentsEnv, createThread, EDIT_WINDOW_MS, editComment, startComments, type CommentActor, type CommentsEnv } from '../comments.ts'
 import { commentsPart } from '../comments-export.ts'
 import { createProjectDoc } from '../project-docs.ts'
+import { indexThread } from '../search/indexer.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 
 setDefaultTimeout(30_000)
@@ -364,6 +367,77 @@ describe('threads on a live document', () => {
     expect((await activityOf(back.body.id)).filter((r) => r.verb === 'specs.comment.orphaned')).toHaveLength(1)
   })
 
+  test('the answer changes the text: the thread stays at the new words; words that were moved are followed, and may change at their new place too', async () => {
+    const twin = 'WHEN the code is older than 15 minutes THEN the system SHALL refuse it'
+    const doc = await newDoc(`Links open once.\n\nWHEN the link is older than 15 minutes THEN the system SHALL refuse it\n\n${twin}\n\nNothing else.`)
+    const editor = await connect(P.editor, doc)
+    const at = yjsAdapter.findQuote(editor.doc(), doc.kind, { exact: '15 minutes', prefix: 'the link is older than ', suffix: '' })
+    const { start, end, quote } = yjsAdapter.anchorAt(editor.doc(), doc.kind, at.from!, at.to!)
+    const { id } = (await newThread(P.ana, doc, 'Why so long?', { type: 'range', start, end, quote })).body
+    const change = (what: Parameters<typeof yjsAdapter.edit>[2]) => yjsAdapter.edit(editor.doc(), doc.kind, what, 'editor')
+    const lineOf = (tr: Transaction, words: string) => {
+      let found = { from: 0, to: 0 }
+      tr.doc.descendants((node, pos) => {
+        if (node.isTextblock && node.textContent.includes(words)) found = { from: pos, to: pos + node.nodeSize }
+        return !node.isTextblock
+      })
+      return found
+    }
+    /** What the thread is on, as its anchor is stored now. */
+    const on = async () => {
+      const stored = await one(P.ana, doc, id)
+      const [place] = yjsAdapter.commentPlaces(editor.doc(), doc.kind, [stored.anchor as never])
+      return { orphaned: stored.orphanedAt !== null, quote: (stored.anchor as { quote: { exact: string } }).quote.exact, start: (stored.anchor as { start: unknown }).start, isMoved: place?.isMoved, textNow: place?.textNow }
+    }
+    const revisionOf = () => scalar(w.t.admin`select revision::int as n from spec_documents where id = ${doc.id}`)
+    /** The check ran after a new revision, and left the thread as it was. */
+    const checked = async (line: string) => {
+      const before = await revisionOf()
+      change((tr) => tr.insertText(line, lineOf(tr, 'open once').to - 1))
+      await until(async () => (await revisionOf()) > before, 'the next revision')
+      await tick(300)
+    }
+
+    change((tr) => {
+      const { from } = lineOf(tr, 'the link')
+      const first = from + 1 + 'WHEN the link is older than '.length
+      tr.insertText('5 minutes', first, first + '15 minutes'.length)
+    })
+    await checked(' One.')
+    expect(await on()).toEqual({ orphaned: false, quote: '15 minutes', start, isMoved: false, textNow: '5 minutes' })
+
+    // as it was, and then to the end of the document
+    change((tr) => {
+      const { from } = lineOf(tr, 'the link')
+      const first = from + 1 + 'WHEN the link is older than '.length
+      tr.insertText('15 minutes', first, first + '5 minutes'.length)
+    })
+    change((tr) => {
+      const { from, to } = lineOf(tr, 'the link')
+      const line = tr.doc.slice(from, to).content
+      tr.insert(tr.doc.content.size, line)
+      tr.delete(from, to)
+    })
+    await until(async () => (await on()).isMoved === false, 'followed to its new place')
+    const moved = await on()
+    expect(moved).toEqual({ orphaned: false, quote: '15 minutes', start: expect.anything(), isMoved: false, textNow: null })
+    expect(moved.start).not.toEqual(start)
+    change((tr) => {
+      const { from, to } = lineOf(tr, 'the link')
+      tr.insertText('Links that are a day old open nothing', from + 1, to - 1)
+    })
+    await checked(' Two.')
+    expect(await on()).toMatchObject({ orphaned: false, quote: '15 minutes', textNow: 'Links that are a day old open nothing' })
+
+    // the line goes: the one that is like it is not its place
+    change((tr) => {
+      const { from, to } = lineOf(tr, 'a day old')
+      tr.delete(from, to)
+    })
+    await until(async () => (await on()).orphaned, 'orphaned')
+    expect(yjsAdapter.toMarkdown(editor.doc(), doc.kind)).toContain(twin)
+  }, 60_000)
+
   test("GRN-6.2: a thread on a suggestion's inserted text stays placed while it waits, and is orphaned when the suggestion is rejected", async () => {
     const doc = await newDoc('Sessions end after a period of inactivity.')
     const made = await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/suggestions`, { kind: 'insert', anchor: { quote: { exact: 'a period of inactivity.' } }, text: ' A locked account opens again after 15 minutes.' }, { 'idempotency-key': crypto.randomUUID() })
@@ -611,6 +685,32 @@ describe('resolving, editing and deleting', () => {
       ['specs.comment.deleted', P.editor.userId],
     ])
   })
+
+  test('QAL-1: when an account is deleted, the mentions of that person in the comments of others say "Deleted user", here and in the search', async () => {
+    const doc = await newDoc('Who decides?')
+    const gone = await w.signIn(uniqueEmail('mentioned'))
+    await addMember(w, A, gone, 'editor')
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, gone.userId, 'editor'), { userId: P.owner.userId })
+    // somebody else is called the same, and is mentioned in the same comment
+    const [kim, ben] = [commentMention(gone.userId, 'Kim Quokkason'), commentMention(P.ben.userId, 'Kim Quokkason')]
+    const t = await newThread(P.ana, doc, kept(`${kim} or ${ben}, who decides? I asked Kim before.`))
+    const other = await reply(P.chen, t.body.id, kept(`Not ${kim}, I think`))
+    expect([t.status, other.status]).toEqual([201, 201])
+    const words = async () => ((await w.t.admin`select text from spec_search_chunks where object_type = 'comment' and document_id = ${doc.id} order by text`) as Array<{ text: string }>).map((r) => r.text).join('\n')
+    await w.t.db.withOrg(A, (tx) => indexThread(tx, t.body.id))
+    expect((await words()).match(/Kim Quokkason/g)).toHaveLength(3)
+
+    expect(await forgetMentions(w.t.db, gone.userId)).toBe(2)
+    const after = (await one(P.viewer, doc, t.body.id)).comments
+    expect(after.map((x) => [x.authorUserId, x.body, x.mentions, x.editedAt])).toEqual([
+      [P.ana.userId, `@Deleted user or ${ben}, who decides? I asked Kim before.`, [P.ben.userId], null],
+      [P.chen.userId, 'Not @Deleted user, I think', [], null],
+    ])
+    expect((await words()).match(/Kim Quokkason/g)).toHaveLength(1)
+    // again, and for somebody whom nobody mentions
+    expect(await forgetMentions(w.t.db, gone.userId)).toBe(0)
+    expect(await forgetMentions(w.t.db, Bun.randomUUIDv7())).toBe(0)
+  })
 })
 
 // ── EDT-8: ratings of the agent's threads ───────────────────────────────────
@@ -787,16 +887,97 @@ describe('EDT-8: the ratings per skill and month', () => {
   })
 })
 
+test('a word of a comment is corrected also when somebody it mentions has left the project; who is mentioned anew must read it', async () => {
+  const doc = await newDoc('Who left.')
+  const member = `/api/v1/orgs/${A}/spec-projects/${projectId}/members/${P.stranger.userId}`
+  expect((await w.call(P.owner, 'PUT', member, { role: 'commenter' })).status).toBe(200)
+  const asked = `${commentMention(P.stranger.userId, 'Stranger')}, is it tne same?`
+  const t = await newThread(P.ana, doc, asked)
+  expect(t.status).toBe(201)
+  const path = commentPath(t.body.comments[0].id)
+  expect((await w.call(P.owner, 'DELETE', member)).status).toBe(204)
+  const corrected = await w.call(P.ana, 'PATCH', path, { body: asked.replace('tne', 'the') })
+  expect(corrected.status).toBe(200)
+  expect(corrected.body).toMatchObject({ body: asked.replace('tne', 'the'), mentions: [P.stranger.userId] })
+  expect((await w.call(P.ana, 'PATCH', path, { body: `${asked} ${commentMention(P.outsider.userId, 'Outsider')}` })).body.error).toMatchObject({ code: 'mention_not_member', details: { userIds: [P.outsider.userId] } })
+  // taken out and put in again is anew
+  expect((await w.call(P.ana, 'PATCH', path, { body: 'Is it the same?' })).status).toBe(200)
+  expect((await w.call(P.ana, 'PATCH', path, { body: asked })).status).toBe(422)
+})
+
+describe('who hears the next answer within the same 5 minutes', () => {
+  const waiting = async (person: Person, threadId: string) =>
+    (await w.t.admin<Array<{ type: string }>>`select type from notifications where user_id = ${person.userId} and payload->>'threadId' = ${threadId} and read_at is null and archived_at is null order by created_at`).map((n) => n.type)
+  const seen = (person: Person, threadId: string) => w.t.admin`update notifications set read_at = now() where user_id = ${person.userId} and payload->>'threadId' = ${threadId}`
+
+  test('one message while it waits to be read; a new one after it was read, and when the next comment names the person', async () => {
+    const doc = await newDoc('A quick talk.')
+    const t = await newThread(P.ana, doc, 'Why ten minutes?')
+    await reply(P.ben, t.body.id, 'Let me look.')
+    await reply(P.ben, t.body.id, 'Because of the old one.')
+    expect(await waiting(P.ana, t.body.id)).toEqual(['specs.comment.replied'])
+    // she read it and went away: what Ben writes a minute later is news again
+    await seen(P.ana, t.body.id)
+    await reply(P.ben, t.body.id, 'No: because of the audit.')
+    expect(await waiting(P.ana, t.body.id)).toEqual(['specs.comment.replied'])
+    // not read yet, and now somebody waits for her: the message says so, in place of the other
+    await reply(P.chen, t.body.id, `Please decide, ${commentMention(P.ana.userId, 'Ana')}`)
+    expect(await waiting(P.ana, t.body.id)).toEqual(['specs.comment.mentioned'])
+    // which no later answer takes the place of
+    await reply(P.ben, t.body.id, 'Agreed.')
+    expect(await waiting(P.ana, t.body.id)).toEqual(['specs.comment.mentioned'])
+    // and the end of it is heard by whoever read all that
+    await seen(P.ana, t.body.id)
+    expect((await w.call(P.editor, 'POST', `${threadPath(t.body.id)}/resolve`)).status).toBe(200)
+    expect(await waiting(P.ana, t.body.id)).toEqual(['specs.comment.resolved'])
+    // one email of each type, however often she read
+    const emails = await w.t.admin<Array<{ template: string }>>`select template from email_outbox where user_id = ${P.ana.userId} and dedupe_key like ${`comment:${t.body.id}:%`} order by template`
+    expect(emails.map((e) => e.template)).toEqual([...new Set(emails.map((e) => e.template))])
+  })
+})
+
+describe('a long discussion in the inbox', () => {
+  test('one line for a thread, however long it goes on; that somebody asked the person stays beside it; other threads and people keep theirs', async () => {
+    const doc = await newDoc('A long talk.')
+    const [t, other] = [await newThread(P.ana, doc, 'Why ten minutes?'), await newThread(P.ana, doc, 'And why five?')]
+    const lines = async (person: Person) =>
+      (await w.t.admin<Array<{ type: string; threadId: string }>>`
+        select type, payload->>'threadId' as "threadId" from notifications where user_id = ${person.userId} and payload->>'documentId' = ${doc.id} and read_at is null and archived_at is null order by created_at, id`)
+        .map((n) => [n.type.split('.').at(-1), n.threadId === t.body.id ? 'long' : 'other'].join(' '))
+    const later = () => (w.clock.now += 6 * 60_000)
+    await reply(P.ben, other.body.id, 'Because.')
+    for (let n = 1; n <= 3; n++) {
+      later()
+      await reply(P.ben, t.body.id, `Answer ${n}`)
+      await reply(P.chen, t.body.id, `And ${n}`)
+    }
+    expect(await lines(P.ana)).toEqual(['replied other', 'replied long'])
+    expect(await lines(P.ben)).toEqual(['replied long'])
+    later()
+    await reply(P.chen, t.body.id, `What do you say, ${commentMention(P.ana.userId, 'Ana')}?`)
+    expect(await lines(P.ana)).toEqual(['replied other', 'mentioned long'])
+    later()
+    await reply(P.ben, t.body.id, 'I say five.')
+    expect(await lines(P.ana)).toEqual(['replied other', 'mentioned long', 'replied long'])
+    later()
+    expect((await w.call(P.editor, 'POST', `${threadPath(t.body.id)}/resolve`)).status).toBe(200)
+    expect(await lines(P.ana)).toEqual(['replied other', 'mentioned long', 'resolved long'])
+    // none is gone: what gave way is archived
+    expect((await noticesOf(t.body.id)).filter((n) => n.userId === P.ana.userId)).toHaveLength(6)
+  })
+})
+
 describe('unread markers', () => {
   test('a reply by someone else marks the thread unread; opening it clears the dot, which stays cleared (AC10)', async () => {
     const doc = await newDoc('Unread dots.')
     const t = await newThread(P.ana, doc, 'Mine')
     expect((await one(P.ana, doc, t.body.id)).unread).toBe(false)
-    await reply(P.ben, t.body.id, 'A reply')
-    expect((await one(P.ana, doc, t.body.id)).unread).toBe(true)
+    const first = await reply(P.ben, t.body.id, 'A reply')
+    await reply(P.chen, t.body.id, 'Another one')
+    expect(await one(P.ana, doc, t.body.id)).toMatchObject({ unread: true, newFrom: first.body.comments.at(-1).id })
     expect((await w.call(P.ana, 'POST', `${threadPath(t.body.id)}/read`)).status).toBe(204)
     expect((await one(P.ana, doc, t.body.id)).unread).toBe(false)
-    expect((await one(P.ana, doc, t.body.id)).unread).toBe(false)
+    expect((await one(P.ana, doc, t.body.id)).newFrom).toBeUndefined()
     // Ben's own reply is not unread to Ben
     expect((await one(P.ben, doc, t.body.id)).unread).toBe(true)
     await w.call(P.ben, 'POST', `${threadPath(t.body.id)}/read`)

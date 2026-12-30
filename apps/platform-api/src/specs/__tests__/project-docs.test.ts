@@ -41,7 +41,6 @@ function row(markdown: string, over: Partial<ProjectDocRow> = {}): ProjectDocRow
     createdAt: at,
     updatedAt: at,
     retiredAt: null,
-    formerNames: [],
     ...over,
   }
 }

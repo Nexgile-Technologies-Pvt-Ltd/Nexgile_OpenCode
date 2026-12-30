@@ -192,12 +192,40 @@ Answer from the inventory: the `personal` rows of [data-inventory.md](../privacy
 own export (`POST /api/v1/me/export`; the account's privacy tab once OPS-07 M3 adds it), which has their account,
 sign-in identities, sign-in sessions (when, from which address and browser, never a token), memberships of every
 organisation, notification settings, notifications and the apps they allowed to act for them (OAuth grants, with each
-app's name), the feedback they sent from their account, a token or an MCP client (`feedback.json`), and what they
-keep for themselves in projects (`private-area.json`, [Only you](../specs/private-area.md#exports)); its
-`manifest.json` says what is not in it yet (comments, saved views, attachments and agent chats, as the issues that
-add them land). The rows marked
-`personal export` in the inventory are exactly what it holds. What they wrote inside an organisation belongs to that
+app's name), and what they wrote and chose in Specs, in every organisation:
+
+| What | File |
+| --- | --- |
+| Their comments, attachments and saved views | `comments.json`, `attachments.json`, `saved-views.json` |
+| Their chats with the agent, with the files they gave it | `agent-chats.json`, `agent-chat-files.json` |
+| The feedback they sent from their account, a token or an MCP client | `feedback.json` |
+| What they answered to questions that somebody asked them, also from outside | `question-answers.json` |
+| What they said while a project was planned: why a goal changed, their answers to demands and proofs of controls, what they asked of other projects or refused, how two products become one | `plan-words.json` |
+| What they wrote while they tested, and their reasons for exceptions, urgent fixes and what was left out | `test-comments.json`, `test-results.json`, `test-bugs.json`, `work-reasons.json` |
+| Their words about knowledge files, and which of their meetings they let come | `knowledge-words.json`, `arriving-meetings.json` |
+| What they decided and noted while an old system was replaced | `replacement-words.json` |
+| Their comments on work items, drawings and open points, what they wrote with an approval or a change request, and what they decided about themes of the feedback | `project-words.json` |
+| What they said about code, its rules and changes of them: as an expert, about what a change touches, and about an upgrade | `code-words.json` |
+| What they keep for themselves in projects ([Only you](../specs/private-area.md#exports)) | `private-area.json` |
+
+Its `manifest.json` lists every file, and says of each that could not be read that it is missing. The rows marked `personal export` in the
+inventory are exactly what it holds. What they wrote inside an organisation together with others, such as documents, belongs to that
 organisation's export; point them to its owners.
+
+### "Something is missing in our export"
+
+First look at who asked for it: the archive is made with the eyes of that person, and `manifest.json` says under `notes` what it left out for them.
+Never fetch the missing part yourself. These are left out on purpose:
+
+- **a file copied from a document system** that this person may not open there, with everything that is quoted from it;
+- **a [list of demands](../specs/demands.md) for named people** when they are not one of them. Who manages the project can add themselves on
+  the list's page (the activity and the audit log say so) and ask for the export again;
+- **[restricted findings](../specs/security-findings.md)**, the rows of real test data, somebody's private area, and what the agent made of an
+  answer to which its person has not said yes: in nobody's export;
+- **secrets and tokens**, and what looks like one inside of a text (`[REDACTED]`).
+
+For everything else, find the table in the [data inventory](../privacy/data-inventory.md): the last column says whether it is exported, and if not,
+why. A table that says `org export` and is not in the archive is a bug: open an issue with the export's id, never with its content.
 
 ### An external submitter's feedback
 

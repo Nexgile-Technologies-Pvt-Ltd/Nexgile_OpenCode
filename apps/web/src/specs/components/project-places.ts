@@ -1,7 +1,7 @@
 /**
  * The places of a project: every page that a person goes to by a link of the project itself, with its words, its symbol, its
- * address and who has it (SHL-1, plan #1848). The line of tabs of before and the side menu of the new screens both read this
- * list, so nobody has a place in one of them and not in the other.
+ * address and who has it (SHL-1, plan #1848). The side menu, All tools and the pages of a place all read this list, so nobody
+ * has a place in one of them and not in the other.
  *
  * - Eight places stand in the side menu, in four groups after Home (`MENU_GROUPS`): Requirements, Designs, Work, Tests, Feedback,
  *   Knowledge, Automations and Skills. Requirements holds what was three tabs: the specs, the features and the product documents
@@ -26,7 +26,7 @@ import {
 import { projectAllows, seesLess, visibleSettingsTabs } from '../permissions'
 import { PROGRAMMES_FLAG } from '../programmes/model'
 
-/** The tabs of before, by which each page of a project says where it belongs. */
+/** The places that were tabs, by which each page of a project says where it belongs. */
 export type ProjectTab = 'programme' | 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'features' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'security' | 'openPoints' | 'questionSets' | 'topics' | 'sourcesToCheck' | 'demands' | 'scope' | 'releases' | 'changes' | 'history' | 'settings'
 export type PlaceId = ProjectTab | 'home' | 'tools' | 'differences' | 'recovery' | 'parity' | 'results'
 /** The numbers of `specs.projects.counts`. */
@@ -37,13 +37,12 @@ type PlaceProject = Pick<SpecProjectDetail, 'key' | 'kind' | 'allowed' | 'myRole
 export interface PlaceAccess {
   project: PlaceProject
   isOn(flag: FlagKey): boolean
-  /** SGN-10: the organisation does not let its guests use the agent. */
+  /** The person has no agent here: a guest whose organisation wants it so (SGN-10), or everybody where no AI is used. */
   agentOff: boolean
 }
 
 export interface Place {
   id: PlaceId
-  /** Its name on the new screens. */
   name: string
   icon: LucideIcon
   path(orgSlug: string, project: PlaceProject): string
@@ -56,13 +55,13 @@ export interface Place {
   also?: string
   /** `G`, then this letter, opens it. */
   letter?: string
-  /** As it stands in the line of tabs of before; a place without one is new. */
-  tab?: { words: string; icon: LucideIcon; path?(orgSlug: string, project: PlaceProject): string }
+  /** The name it had when the places were a line of tabs, by which people still look for it. */
+  tab?: { words: string; icon: LucideIcon }
 }
 
 const on = (flag: FlagKey) => ({ isOn }: PlaceAccess) => isOn(flag)
 
-/** In the order of the tabs of before. */
+/** In the order of All tools. */
 export const PLACES: readonly Place[] = [
   { id: 'home', name: 'specs.menu.place.home', icon: House, letter: 'h', path: (org, { key }) => projectPath(org, key) },
   // SGN-4: the projects of a programme, before what is its own
@@ -73,7 +72,7 @@ export const PLACES: readonly Place[] = [
   },
   {
     id: 'specs', name: 'specs.menu.place.requirements', icon: FileText, letter: 'r', counter: 'requirements', path: (org, { key }) => requirementsPath(org, key),
-    tab: { words: 'specs.project.tabs.specs', icon: FileText, path: (org, { key }) => projectPath(org, key) },
+    tab: { words: 'specs.project.tabs.specs', icon: FileText },
   },
   {
     id: 'items', name: 'specs.menu.place.work', icon: SquareKanban, letter: 'w', counter: 'work', path: (org, { key }) => workItemsPath(org, key),
@@ -89,15 +88,15 @@ export const PLACES: readonly Place[] = [
   { id: 'features', name: 'specs.project.tabs.features', icon: Layers3, path: (org, { key }) => featuresPath(org, key), tab: { words: 'specs.project.tabs.features', icon: Layers3 } },
   { id: 'design', name: 'specs.menu.place.designs', icon: Network, letter: 'd', path: (org, { key }) => designPath(org, key), tab: { words: 'specs.project.tabs.design', icon: Palette } },
   // SSK-1: the project's skills for its agent
-  { id: 'skills', name: 'specs.project.tabs.skills', icon: Sparkles, letter: 's', path: (org, { key }) => skillsPath(org, key), tab: { words: 'specs.project.tabs.skills', icon: Sparkles } },
+  { id: 'skills', name: 'specs.project.tabs.skills', icon: Sparkles, letter: 's', path: (org, { key }) => skillsPath(org, key), shownWhen: on('cloud.ai'), tab: { words: 'specs.project.tabs.skills', icon: Sparkles } },
   // SAG-09: the person's own chats with the project's agent, and those shared with them
   {
     id: 'ask', name: 'specs.menu.tool.ask', says: 'specs.menu.tool.askSays', also: 'specs.menu.tool.askAlso', icon: MessageCircle, path: (org, { key }) => askPath(org, key),
-    shownWhen: ({ project, agentOff }) => !(agentOff && seesLess(project)),
+    shownWhen: ({ project, isOn, agentOff }) => isOn('cloud.ai') && !(agentOff && seesLess(project)),
     tab: { words: 'specs.project.tabs.ask', icon: Bot },
   },
   // SAG-04: the project's automations
-  { id: 'automations', name: 'specs.project.tabs.automations', icon: Zap, letter: 'a', path: (org, { key }) => automationsPath(org, key), tab: { words: 'specs.project.tabs.automations', icon: Zap } },
+  { id: 'automations', name: 'specs.project.tabs.automations', icon: Zap, letter: 'a', path: (org, { key }) => automationsPath(org, key), shownWhen: on('cloud.ai'), tab: { words: 'specs.project.tabs.automations', icon: Zap } },
   // IMP-10: for the people who may see one, or whom new ones go to
   {
     id: 'security', name: 'specs.project.tabs.security', says: 'specs.menu.tool.securitySays', icon: ShieldAlert, path: (org, { key }) => securityFindingsPath(org, key),
@@ -167,7 +166,7 @@ export const TOOL_GROUPS: readonly PlaceGroup[] = [
   { id: 'history', name: 'specs.menu.group.history', places: ['history', 'ask'] },
 ]
 
-/** Requirements: three tabs of before, as three pages with links between them. */
+/** Requirements: what were three tabs, as three pages with links between them. */
 export const REQUIREMENT_PLACES: readonly PlaceId[] = ['specs', 'features', 'product']
 
 /** The places that the person has, in the order of `PLACES`. */

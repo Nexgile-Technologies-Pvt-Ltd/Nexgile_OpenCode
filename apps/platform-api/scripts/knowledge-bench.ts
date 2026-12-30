@@ -172,6 +172,8 @@ try {
     // the index is dropped while the rows are written: built once, it takes minutes instead of an hour
     const [index] = (await sql`select indexname, indexdef from pg_indexes where indexname = 'knowledge_chunk_vectors_near_384'`) as Array<{ indexname: string; indexdef: string }>
     if (!index) throw new Error('knowledge_chunk_vectors_near_384 is missing: is pgvector installed?')
+    // the name and the statement are what PostgreSQL itself said of the index that is named above
+    // nosemgrep: sql-built-from-strings
     await sql.unsafe(`drop index ${index.indexname}`)
     await sql`
       insert into knowledge_chunk_vectors (chunk_id, org_id, model, embedding)
@@ -180,6 +182,7 @@ try {
       from (select id, org_id, abs(hashtext(id::text)) as h, abs(hashtext('b' || id)) as i, abs(hashtext('d' || id)) as j from knowledge_chunks) c
       join bench_topics a on a.n = c.h % 600 join bench_topics b on b.n = c.i % 600 join bench_topics d on d.n = c.j % 600`
     const built = performance.now()
+    // nosemgrep: sql-built-from-strings
     await sql.unsafe(`set maintenance_work_mem = '900MB'; set max_parallel_maintenance_workers = 1; ${index.indexdef}`)
     console.log(`the index over the vectors was built in ${((performance.now() - built) / 1000).toFixed(0)} s`)
     await sql`analyze knowledge_chunk_vectors`
@@ -236,9 +239,17 @@ try {
       await sql`update knowledge_sources set project_id = null, shared = true where id = ${source}`
       await sql`insert into knowledge_source_projects (org_id, source_id, project_id) select ${orgId}, id, case when id = ${source} then ${projectId}::uuid else ${other}::uuid end from knowledge_sources where org_id = ${orgId}`
     }
-    for (const table of ['knowledge_principals', 'knowledge_principal_members', 'knowledge_reader_lists', 'knowledge_list_readers', 'knowledge_folders', 'knowledge_sources', 'knowledge_source_projects']) await sql.unsafe(`analyze ${table}`)
+    for (const table of ['knowledge_principals', 'knowledge_principal_members', 'knowledge_reader_lists', 'knowledge_list_readers', 'knowledge_folders', 'knowledge_sources', 'knowledge_source_projects']) {
+      // the names stand in the line above
+      // nosemgrep: sql-built-from-strings
+      await sql.unsafe(`analyze ${table}`)
+    }
   }
-  for (const table of ['knowledge_files', 'knowledge_versions', 'knowledge_chunks']) await sql.unsafe(`vacuum analyze ${table}`)
+  for (const table of ['knowledge_files', 'knowledge_versions', 'knowledge_chunks']) {
+    // the names stand in the line above
+    // nosemgrep: sql-built-from-strings
+    await sql.unsafe(`vacuum analyze ${table}`)
+  }
   const fillSeconds = (performance.now() - filled) / 1000
   const [{ files, chunks }] = (await sql`
     select (select count(*)::int from knowledge_files where org_id = ${orgId}) as files, (select count(*)::int from knowledge_chunks where org_id = ${orgId}) as chunks`) as [{ files: number; chunks: number }]

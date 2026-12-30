@@ -265,6 +265,37 @@ export class FakeState {
    * before keeps its installation, whose repositories become the chosen ones (GitHub's "configure"). Copies are
    * bare repositories under the git root; one that exists on disk but not here (an earlier run) is replaced.
    */
+  /** The id of a repository by a name that it had before: GitHub leads from there to the repository. */
+  readonly namesBefore = new Map<string, number>()
+
+  /** Gives a repository another name, or another account (a transfer): its Git data, pull requests, issues and installations follow. */
+  renameRepository(repo: FixtureRepository, fullName: string): void {
+    const [owner, name] = fullName.split('/')
+    if (!this.account(owner!)) throw new FakeGitHubError(404, `There is no account ${owner}.`)
+    if (!/^[A-Za-z0-9._-]{1,100}$/.test(name ?? '')) throw new FakeGitHubError(422, 'The repository name can only contain ASCII letters, digits, and the characters ., -, and _.')
+    if (this.repo(fullName)) throw new FakeGitHubError(422, `The repository ${name} already exists on this account.`)
+    const before = repo.fullName
+    const isIt = (n: string) => n.toLowerCase() === before.toLowerCase()
+    const from = this.gitDir(before)
+    const to = bareRepoPath(this.gitRoot, fullName)
+    mkdirSync(dirname(to), { recursive: true })
+    rmSync(to, { recursive: true, force: true })
+    cpSync(from, to, { recursive: true })
+    rmSync(from, { recursive: true, force: true })
+    repo.fullName = fullName
+    for (const p of this.pulls) if (isIt(p.repo)) p.repo = fullName
+    for (const i of this.issues) if (isIt(i.repo)) i.repo = fullName
+    for (const inst of this.fixtures.installations) {
+      const isTheirs = inst.account.toLowerCase() === owner!.toLowerCase()
+      // an installation of another account loses it, and one of chosen repositories there does not get it by itself
+      inst.repositories = isTheirs ? inst.repositories.map(n => (isIt(n) ? fullName : n)) : inst.repositories.filter(n => !isIt(n))
+    }
+    for (const token of this.installationTokens.values()) token.repositories = token.repositories?.map(n => (isIt(n) || n.toLowerCase() === before.split('/')[1]!.toLowerCase() ? name! : n))
+    this.nextNumber.set(fullName, this.nextNumber.get(before) ?? 1)
+    this.namesBefore.set(before.toLowerCase(), repo.id)
+    this.namesBefore.delete(fullName.toLowerCase())
+  }
+
   /**
    * SCP-9: a repository a person makes on the page `/new`, from a template when one is named: its files as the template
    * has them now, on an account of the fake. `grant` lets the App's installation of chosen repositories see it (GitHub's

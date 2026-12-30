@@ -26,6 +26,7 @@ import { platformScript } from './support/admin.ts'
 import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { onDevelopmentServer } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
@@ -147,13 +148,13 @@ test('Usage as the owner: the plan, every meter as usage.summary has it, the day
   await page.locator('[data-usage-daily-to]').fill(to)
   await expect(page.getByText(en('web.settings.usage.daily.rangeOrder'))).toHaveCount(0)
 
-  // Export CSV: a file whose first line is PLT-11's header
+  // Export CSV: a file whose first line is PLT-11's header, with the mark and the ends of lines that a spreadsheet wants
   const download = page.waitForEvent('download')
   await page.locator('[data-usage-export]').click()
   const file = await download
   expect(file.suggestedFilename()).toBe(`usage-${org.slug}-${from}-${to}.csv`)
   const csv = await readFile((await file.path())!, 'utf8')
-  expect(csv.split('\n')[0]).toBe('day,meter,dimension,quantity')
+  expect(csv.split('\n')[0]).toBe('\uFEFFday,meter,dimension,quantity\r')
   // Kept with the results: the closing comment quotes its first lines
   await writeFile(testInfo.outputPath('usage-export-head.csv'), csv.split('\n').slice(0, 6).join('\n'))
 })
@@ -315,7 +316,8 @@ test('Billing: a portal address on another origin is not followed and is reporte
   await expect(page).toHaveURL(`${stack.web}${billingPage(org)}`)
   expect(leftForEvil).toBe(false)
   const reports = await page.evaluate(() => (window as unknown as { __nexgileSettingsReports?: unknown[] }).__nexgileSettingsReports ?? [])
-  expect(reports).toEqual([{ message: 'Settings page billing: UnexpectedBillingRedirect', tags: { area: 'settings', page: 'billing' }, extra: {} }])
+  // the built app keeps no list of its reports (`SETTINGS_REPORTS_GLOBAL`)
+  if (await onDevelopmentServer(page)) expect(reports).toEqual([{ message: 'Settings page billing: UnexpectedBillingRedirect', tags: { area: 'settings', page: 'billing' }, extra: {} }])
   expect(JSON.stringify(reports)).not.toMatch(/evil\.example|SECRET123/)
   await expectNoSeriousViolations(page)
 

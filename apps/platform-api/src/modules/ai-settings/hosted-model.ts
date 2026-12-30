@@ -64,20 +64,20 @@ export function hostedModelOffered(gate: HostedModelGate | null | undefined, org
 }
 
 /**
- * The organisation's state, in its transaction: offered, enabled by its owners, and in use (no default shared
+ * The organisation's state, in its transaction: offered, enabled by its owners, and in use (it uses AI, and has no default shared
  * connection). Nothing is read while it is not offered.
  */
 export async function hostedModelState(tx: OrgTx, gate: HostedModelGate | null | undefined): Promise<HostedModelState> {
   if (!hostedModelOffered(gate, tx.orgId)) return NOT_OFFERED
-  const rows = await tx.named('ai_settings.hosted_state')<{ enabled: boolean; hasDefault: boolean; allowedModels: string[] | null }>`
-    select p.hosted_model_enabled as enabled, p.allowed_models as "allowedModels",
+  const rows = await tx.named('ai_settings.hosted_state')<{ enabled: boolean; usesAi: boolean; hasDefault: boolean; allowedModels: string[] | null }>`
+    select p.hosted_model_enabled as enabled, p.uses_ai as "usesAi", p.allowed_models as "allowedModels",
       (p.default_connection_slug is not null and exists (
         select 1 from org_ai_connections c where c.org_id = p.org_id and c.slug = p.default_connection_slug)) as "hasDefault"
     from org_ai_policies p where p.org_id = ${tx.orgId}`
   const enabled = rows[0]?.enabled ?? true
   const hasDefault = rows[0]?.hasDefault ?? false
   const models = filterAllowedModels({ allowedModels: rows[0]?.allowedModels ?? undefined }, gate.config.models)
-  return { offered: true, enabled, inUse: enabled && !hasDefault && models.length > 0, models }
+  return { offered: true, enabled, inUse: enabled && (rows[0]?.usesAi ?? true) && !hasDefault && models.length > 0, models }
 }
 
 /** What Settings > AI shows (no key, no address). */

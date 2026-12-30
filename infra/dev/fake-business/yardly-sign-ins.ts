@@ -173,7 +173,7 @@ export function createYardlySignIns(): YardlySignIns {
     const signed = names!.split(';')
     for (const name of ['host', 'x-amz-date', ...['content-type', 'x-amz-security-token'].filter(one => call.headers[one] !== undefined)]) if (!signed.includes(name)) no(`"${name}" is not signed`)
     const quoted = (text: string) => Array.from(Buffer.from(text), byte => (/[A-Za-z0-9\-._~]/.test(String.fromCharCode(byte)) ? String.fromCharCode(byte) : `%${byte.toString(16).toUpperCase().padStart(2, '0')}`)).join('')
-    const path = (new URL(call.base).pathname + call.path).split('/').map(quoted).join('/')
+    const path = call.sentPath.split('/').map(quoted).join('/')
     const query = [...call.query].map(([name, value]) => [quoted(name), quoted(value)] as const).sort((a, b) => Buffer.compare(Buffer.from(a[0]), Buffer.from(b[0])) || Buffer.compare(Buffer.from(a[1]), Buffer.from(b[1]))).map(pair => pair.join('=')).join('&')
     const canonical = [call.method, path, query, ...signed.map(name => `${name}:${(call.headers[name] ?? '').trim().replace(/ +/g, ' ')}`), '', signed.join(';'), sha256(call.body)].join('\n')
     const scope = `${day}/${region}/${service}/aws4_request`
@@ -182,14 +182,14 @@ export function createYardlySignIns(): YardlySignIns {
     if (!isSame(mac(key, `AWS4-HMAC-SHA256\n${time}\n${scope}\n${sha256(canonical)}`).toString('hex'), signature!)) no('its signature is wrong')
   }
 
-  function checkBody({ headers, method, path, query, body, now, base }: Call): void {
+  function checkBody({ headers, method, sentPath, query, body, now }: Call): void {
     const { signedBody } = YARDLY_SIGN_INS
     const { 'x-yardly-time': time = '', 'x-yardly-number': number = '', 'x-yardly-key': id, 'x-yardly-signature': given = '' } = headers
     if (id !== signedBody.keyId) no('nobody here knows its key')
     if (!/^\d{10}$/.test(time) || !nearNow(Number(time), now)) no('it is not of now: look at the clock')
     if (number.length < 8) no('it has no number')
     const search = query.toString()
-    const right = createHmac('sha256', signedBody.key).update(`${time}.${number}.${method}.${new URL(base).pathname}${path}${search === '' ? '' : `?${search}`}.`).update(body).digest('hex')
+    const right = createHmac('sha256', signedBody.key).update(`${time}.${number}.${method}.${sentPath}${search === '' ? '' : `?${search}`}.`).update(body).digest('hex')
     if (!isSame(`sha256=${right}`, given)) no('its signature is wrong')
     once('number', number, now)
   }

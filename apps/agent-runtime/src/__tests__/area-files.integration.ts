@@ -1,6 +1,7 @@
 /** All files of an area (FIL-7), over the API of the running program: the list, what deletes files, how long they stay, and what a hold keeps from every deletion. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FolderObjects } from '@nexgile/agent-runtime/store'
+import { whileRestored } from '@nexgile/agent-runtime/store/testing'
 import { readRecordCommand, recordCommand } from '../record-command.ts'
 import { addPerson, call } from './callers.ts'
 import { handIn, writeIn } from './handed-in.ts'
@@ -51,6 +52,8 @@ describe('the list', () => {
       { id: one.file, name: 'Müller invoice.txt', type: 'text/plain', size: 50, addedAt: expect.any(String), who: { kind: 'key', name: 'The web shop' }, isDrawn: false, case: ofOne, package: 'papers', workflow: { id: 'check', title: 'Check a paper' }, base: null, kept: { why: 'always', at: null }, personal: ['iban'], sameElsewhere: 0, mayOpen: true },
     ])
     expect(await listed({}, shop.anna)).toEqual({ files, next, timeZone })
+    // a list that ends with its page says so, and does not lead to an empty one
+    expect([(await listed({ limit: 3 })).next, (await listed({ limit: 2 })).next]).toEqual([null, expect.any(String)])
   })
 
   test('is searched by letters of a name, the beginning of a case, and the name of a person, and filtered by kind, origin, age and what was found', async () => {
@@ -98,6 +101,9 @@ describe('the list', () => {
     expect(german).toContain(';Müller invoice.txt;text/plain;50;A-1;')
     expect(german).toContain(';So lange wie das Protokoll;iban;0')
     expect(german).not.toContain('Letter for')
+    const paris = String((await shop.ask('GET', '/files?format=csv&language=en&separator=semicolon&only=bank')).body)
+    expect(paris.split('\r\n')[0]).toMatch(/^.?Number;Name;/)
+    expect((await shop.ask('GET', '/files?format=csv&language=en&separator=tab')).status).toBe(400)
   })
 
   test('says how much room the files take, and how many a filter finds', async () => {
@@ -382,6 +388,25 @@ describe('a hold', () => {
       expect(isThere).toBe(dropped.body.deleted.length === 0)
       if (isThere) expect(dropped.body.left).toMatchObject([{ why: 'held' }])
     }
+  })
+})
+
+describe('a hold that a restore has lost', () => {
+  opens({ inArea: '    fileDays: 90\n' })
+
+  test('can be put again, because nothing goes by its time before the area is open', async () => {
+    await shop.round()
+    const [lost, , wrong] = [await shop.paper('R-1', 'lost.txt', 'within 5 days'), await shop.paper('R-2', 'over.txt', 'within 5 days'), await shop.paper('R-3', 'wrong.txt', 'within 5 days')]
+    shop.pass(91)
+    await whileRestored(shop.program.runtime.store, 'finance', async () => {
+      expect(await shop.round()).toBe(0)
+      expect((await shop.ask('POST', '/holds', { case: lost.case, reason: 'Court file 9 O 3/27' })).status).toBe(204)
+      // what a person wants deleted goes at once
+      expect((await drop([wrong.file])).body).toMatchObject({ deleted: [wrong.file] })
+    })
+    // the paper and the letter of the one, and the letter of the other
+    expect(await shop.round()).toBe(3)
+    expect(await names({ search: 'R-' })).toEqual(['Letter for R-1.txt', 'lost.txt'])
   })
 })
 

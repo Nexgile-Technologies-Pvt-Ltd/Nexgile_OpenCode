@@ -202,7 +202,7 @@ export interface QuestionBoxProps {
   onDraft(text: string, caret: number | null): void
   /** AGT-4.3: a pasted screenshot is attached. */
   onPaste?(e: ClipboardEvent<HTMLTextAreaElement>): void
-  /** Ctrl+Enter or ⌘Enter. */
+  /** Enter, as in every box where a person asks something; Shift+Enter begins a line, and Ctrl+Enter or ⌘Enter sends too. */
   onSubmit(e: SyntheticEvent): void
   questionRef?: Ref<HTMLTextAreaElement>
   /** The menu and the suggestions; null while skills are off. */
@@ -312,6 +312,11 @@ export function QuestionBox({ id, hintId, value, placeholder, tooLong, onDraft, 
       return
     }
     menuKeys(e, false)
+    // The Enter that takes a word of an input method, or a skill of the menu, sends nothing; nor does one while the skills are being read
+    if (e.key !== 'Enter' || e.defaultPrevented || e.shiftKey || e.altKey || e.nativeEvent.isComposing) return
+    if (menu && state?.status === 'loading') return e.preventDefault()
+    setMenu(null)
+    onSubmit(e)
   }
 
   // the focus moving between the box and its list keeps the menu; anywhere else closes it
@@ -360,6 +365,7 @@ export function QuestionBox({ id, hintId, value, placeholder, tooLong, onDraft, 
             if (!isList(e.relatedTarget)) setMenu(null)
           }}
           onKeyDown={onKeyDown}
+          enterKeyHint="send"
           {...(onPaste ? { onPaste } : {})}
           placeholder={placeholder}
           aria-describedby={hintId}

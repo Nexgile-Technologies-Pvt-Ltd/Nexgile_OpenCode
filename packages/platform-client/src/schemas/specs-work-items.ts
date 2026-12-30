@@ -21,6 +21,7 @@
  * POST   /api/v1/orgs/:orgId/work-items/:key/links                          specs.workItems.addLink           specs.workItem.write
  * DELETE /api/v1/orgs/:orgId/work-items/:key/links/:linkId                  specs.workItems.removeLink        specs.workItem.write
  * PUT    /api/v1/orgs/:orgId/work-items/:key/ticks                          specs.workItems.tick              specs.workItem.write (a person's session only)
+ * POST   /api/v1/orgs/:orgId/work-items/:key/still-fits                     specs.workItems.stillFits         specs.workItem.write (a person's session only)
  * GET    /api/v1/orgs/:orgId/work-items/:key/context                        specs.workItems.context           specs.project.view
  * POST   /api/v1/orgs/:orgId/work-items/:key/context                        specs.workItems.addContext        specs.workItem.write
  * DELETE /api/v1/orgs/:orgId/work-items/:key/context/:linkId                specs.workItems.removeContext     specs.workItem.write
@@ -67,8 +68,6 @@ import { TimeZone } from './workspaces.ts'
 /** Statuses, in the order of the board (SPC-11). */
 export const WORK_ITEM_STATUSES = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled'] as const
 export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number]
-/** SHL-3: work that is late when its last day is over, beside what is blocked: that waits for something else. */
-export const LATE_ITEM_STATUSES = ['backlog', 'ready', 'in_progress', 'in_review'] as const satisfies readonly WorkItemStatus[]
 /** WI-4: the built-in name of each category (a project that never customised its statuses shows these, translated). */
 export const WORK_ITEM_STATUS_NAMES: Readonly<Record<WorkItemStatus, string>> = {
   backlog: 'Backlog',
@@ -152,6 +151,8 @@ export const WORK_ITEM_FIELDS = [
   'ticked',
   // CWK-7: the word that names its model
   'model',
+  // QAL: a person read what a requirement says since the work began, and said that the item still fits
+  'stillFits',
 ] as const
 export type WorkItemField = (typeof WORK_ITEM_FIELDS)[number]
 
@@ -180,6 +181,8 @@ export const WORK_ITEM_LIMITS = {
   acceptanceLines: 100,
   blockedReasonChars: 2000,
   requirementIds: 100,
+  /** Criteria that an item in a list names of those with other words. */
+  rewordedNamed: 20,
   labelsPerItem: 20,
   labelsPerProject: 500,
   labelChars: 50,
@@ -401,6 +404,8 @@ export const WorkItem = z.strictObject({
   ticket: WorkItemTicket.optional(),
   /** CWK-7: which model works on it, as a word; absent while nobody chose one (Recommended). */
   model: ModelWordChoice.optional(),
+  /** The criteria that say something else than when the work on it began, the first of them; absent without any, and before anybody begins. */
+  rewordedCriteria: z.array(z.string().max(64)).min(1).max(WORK_ITEM_LIMITS.rewordedNamed).optional(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -438,6 +443,8 @@ export const PullRequestRef = z.strictObject({
   mergedAt: Timestamp.nullable().optional(),
   /** The host stopped returning the pull request, or its connection went, at this time ("Not reachable"); the fields above are the last read. */
   staleSince: Timestamp.nullable().optional(),
+  /** It takes the item's change out of the code again (`Revert "…"`): it does none of the item's work. Absent for any other. */
+  takesBack: z.literal(true).optional(),
 })
 export const ThreadRef = z.strictObject({
   workspaceId: Id,
@@ -487,6 +494,25 @@ export const WorkItemTick = z.strictObject({
   at: Timestamp,
 })
 export type WorkItemTick = z.infer<typeof WorkItemTick>
+
+/** The criteria of an item that say something else than when the work on it began; `isBegun` false: than when the item got them, and nobody began yet. */
+export const WorkItemReworded = z.strictObject({
+  isBegun: z.boolean(),
+  /** Of the words that they have now, for `specs.workItems.stillFits`. */
+  key: z.string().max(100),
+  lines: z.array(z.strictObject({
+    criterion: z.string().max(64),
+    /** Null: it came to the whole requirement since. */
+    then: z.string().max(4000).nullable(),
+    /** Null: it is in the document no more. */
+    now: z.string().max(4000).nullable(),
+    since: Timestamp,
+    /** The words of then stand under this number now. */
+    movedTo: z.string().max(64).optional(),
+  })).min(1).max(500),
+})
+export type WorkItemReworded = z.infer<typeof WorkItemReworded>
+export const WorkItemStillFitsBody = z.strictObject({ key: z.string().min(1).max(100) })
 
 export const TickWorkItemLineBody = z.strictObject({ line: WorkItemLine, ticked: z.boolean() })
 export type TickWorkItemLineBody = z.input<typeof TickWorkItemLineBody>
@@ -539,6 +565,8 @@ export const WorkItemDetail = WorkItem.extend({
   criteria: z.array(WorkItemCriterion).max(WORK_ITEM_LIMITS.requirementIds),
   /** WRK-3: the lines of Done when that somebody ticked; absent without any. */
   ticks: z.array(WorkItemTick).max(WORK_ITEM_LIMITS.acceptanceLines + WORK_ITEM_LIMITS.requirementIds).optional(),
+  /** What its requirements say that they did not say when the work on it began; absent while they say the same. */
+  reworded: WorkItemReworded.optional(),
   /** SGN-5: the requests it was sent with (it waits for the open ones) and those it answers, the newest 50 of each; absent without any. */
   requests: z.strictObject({ asked: z.array(WorkItemRequest).max(50), answers: z.array(WorkItemRequest).max(50) }).optional(),
   /** REG-4: the assumptions its requirements rest on; absent without any, and while `specs.open_points` is off. */
@@ -635,6 +663,7 @@ export const WORK_ITEM_QUERY_FIELDS = [
   'pullRequests',
   'waitsFor',
   'agentRun',
+  'rewordedCriteria',
 ] as const
 export type WorkItemQueryField = (typeof WORK_ITEM_QUERY_FIELDS)[number]
 
@@ -832,6 +861,8 @@ export const workItemFilterShape = {
   linkedTo: valuesOf(Id, 'items').optional(),
   /** Blocked, or waiting for an item that is not Done or Canceled (true); neither (false). */
   blocked: Flag.optional(),
+  /** A requirement of it says something else than when the work on it began (true), or none does (false). */
+  reworded: Flag.optional(),
   due: DueFilter.optional(),
   /** Items whose dates touch this range (`2026-12-01..2027-03-31`; the roadmap's visible part). */
   dates: DateRange.optional(),
@@ -1005,10 +1036,26 @@ export const BulkUpdateWorkItemsBody = z.strictObject({
 })
 export type BulkUpdateWorkItemsBody = z.infer<typeof BulkUpdateWorkItemsBody>
 
+/** What an item had before a bulk edit changed it, of the fields that the edit set: what Undo gives back (#1865). */
+export const WorkItemBefore = z.strictObject({
+  key: z.string().min(1).max(40),
+  status: z.enum(WORK_ITEM_STATUSES).optional(),
+  statusId: Id.nullable().optional(),
+  blockedReason: z.string().max(WORK_ITEM_LIMITS.blockedReasonChars).nullable().optional(),
+  assigneeId: Id.nullable().optional(),
+  priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
+  phaseId: Id.nullable().optional(),
+  labels: z.array(z.string().max(200)).max(WORK_ITEM_LIMITS.labelsPerItem).optional(),
+  dueDate: WorkItemDate.nullable().optional(),
+})
+export type WorkItemBefore = z.infer<typeof WorkItemBefore>
+
 export const BulkUpdateWorkItemsResult = z.strictObject({
   /** Items whose fields changed (an item that already had the values is left as it was). */
   changed: z.number().int().min(0),
   items: z.array(WorkItem).max(WORK_ITEM_QUERY_LIMITS.bulkItems),
+  /** Of each item that changed, what it had. */
+  before: z.array(WorkItemBefore).max(WORK_ITEM_QUERY_LIMITS.bulkItems).optional(),
 })
 export type BulkUpdateWorkItemsResult = z.infer<typeof BulkUpdateWorkItemsResult>
 
@@ -1080,6 +1127,8 @@ export const CreateWorkItemBody = z.strictObject({
   requirementIds: fields.requirementIds.optional(),
   blockedReason: fields.blockedReason.optional(),
   model: fields.model.optional(),
+  /** QAL-2: a document of the project that it is about, such as a feature of the product: it is in the item's Context from the start. */
+  contextDocumentId: Id.optional(),
 })
 export type CreateWorkItemBody = z.infer<typeof CreateWorkItemBody>
 
@@ -1677,6 +1726,17 @@ export const SPECS_WORK_ITEM_ROUTES = {
     body: TickWorkItemLineBody,
     response: WorkItemDetail,
     // a person says that a line holds: no token and no agent does
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.stillFits': defineRoute({
+    id: 'specs.workItems.stillFits',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/work-items/:key/still-fits',
+    params: ItemParams,
+    body: WorkItemStillFitsBody,
+    response: WorkItemDetail,
+    // a person says it: no token and no agent does
     auth: 'session',
     scope: 'org',
   }),

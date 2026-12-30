@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type WorkItemDetail, type WorkItemListItem } from '@nexgile/platform-client'
+import { bulkBackOf } from '../model/bulk-back'
 import { failureKind, READ_ALL_PAGES, staleKeys, TableStore, TABLE_PAGE, type TableClient, type TableQuery, type TableStoreOptions } from '../model/table-store'
 import { NONE } from '../model/sections'
 import { viewerTimeZone } from '../model/query-url'
@@ -324,6 +325,122 @@ describe('bulk edits', () => {
     mine.setQuery(Q, new Set())
     await flush()
     expect(await mine.bulk(['id-1'], { status: 'done' })).toBe(false)
+  })
+
+  test('more than one call takes go in groups; what was changed before a refusal stays, and Undo takes all of it back', async () => {
+    const many = Array.from({ length: 450 }, (_, n) => item(n + 1))
+    let refused = 'NEX-300'
+    let down = false
+    const { client, calls } = fakeClient((c) => {
+      if (c.id !== 'specs.workItems.bulk') return { items: many, nextCursor: null }
+      const { items } = c.input.body as { items: Array<{ key: string; version: number }> }
+      if (items.length > 200) throw err(400, 'validation_failed')
+      if (items.some((i) => i.key === refused)) throw err(409, 'version_conflict', { stale: [{ key: refused, version: 5 }] })
+      if (down && items.some((i) => i.key === 'NEX-401')) throw err(503, 'unavailable')
+      return { changed: items.length, items: items.map((i) => ({ key: i.key, version: i.version + 1 })), before: items.map((i) => ({ key: i.key, priority: 'low' })) }
+    })
+    const sent = () => calls.filter((c) => c.id === 'specs.workItems.bulk').map((c) => (c.input.body as { items: unknown[] }).items.length)
+    const heard: Array<{ changed: number; left: string[] }> = []
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.onBulk = (result) => heard.push(result)
+    store.setQuery(Q, new Set())
+    await flush()
+    expect(await store.bulk(many.map((i) => i.id), { priority: 'high' })).toBe(false)
+    expect(sent()).toEqual([200, 200])
+    expect(heard).toEqual([{ changed: 200, left: many.slice(200).map((i) => i.id) }])
+    expect(store.getSnapshot()).toMatchObject({ bulkBusy: false, failure: { kind: 'conflict', keys: ['NEX-300'], retry: null } })
+    expect(store.canTakeBack).toBe(true)
+
+    // the rest again: the last group gets no answer, and Try again sends only that one, with the key it had
+    refused = ''
+    down = true
+    expect(await store.bulk(heard[0]!.left, { priority: 'high' })).toBe(false)
+    expect(heard[1]).toEqual({ changed: 200, left: many.slice(400).map((i) => i.id) })
+    down = false
+    store.getSnapshot().failure!.retry!()
+    await flush()
+    expect(sent().slice(2)).toEqual([200, 50, 50])
+    const keys = calls.filter((c) => c.id === 'specs.workItems.bulk').map((c) => c.opts?.idempotencyKey)
+    expect(keys[4]).toBe(keys[3]!)
+    expect(new Set(keys).size).toBe(4)
+    expect(heard[2]).toEqual({ changed: 250, left: [] })
+    expect(store.getSnapshot().failure).toBeNull()
+    expect(await store.takeBack()).toEqual({ kept: [] })
+    expect(sent().slice(5)).toEqual([200, 50])
+  })
+
+  test('Undo gives each item what it had: one change for all that had the same, and one that was canceled goes back alone (#1865)', async () => {
+    const before = [
+      { key: 'NEX-1', status: 'todo' as const, statusId: null, blockedReason: null },
+      { key: 'NEX-2', status: 'blocked' as const, statusId: null, blockedReason: 'The bank' },
+      { key: 'NEX-3', status: 'todo' as const, statusId: null, blockedReason: null },
+      { key: 'NEX-4', status: 'canceled' as const, statusId: null, blockedReason: null },
+    ]
+    const { client, calls } = fakeClient((c) => {
+      const body = c.input.body as { items: Array<{ key: string; version: number }> }
+      if (c.id === 'specs.workItems.bulk') return { changed: body.items.length, items: body.items.map((i) => ({ key: i.key, version: i.version + 1 })), before }
+      if (c.id === 'specs.workItems.update') return { ...item(4), version: 3 }
+      return { items: [item(1), item(2), item(3), item(4)], nextCursor: null }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(Q, new Set())
+    await flush()
+    expect(store.canTakeBack).toBe(false)
+    expect(await store.bulk(['id-1', 'id-2', 'id-3', 'id-4'], { status: 'in_review' })).toBe(true)
+    expect(store.canTakeBack).toBe(true)
+    expect(await store.takeBack()).toEqual({ kept: [] })
+    expect(calls.filter((c) => c.id === 'specs.workItems.bulk').slice(1).map((c) => c.input.body)).toEqual([
+      { items: [{ key: 'NEX-1', version: 2 }, { key: 'NEX-3', version: 2 }], set: { status: 'todo' } },
+      { items: [{ key: 'NEX-2', version: 2 }], set: { status: 'blocked', blockedReason: 'The bank' } },
+    ])
+    expect(calls.filter((c) => c.id === 'specs.workItems.update').map((c) => [c.input.params?.key, c.input.body])).toEqual([['NEX-4', { status: 'canceled', version: 2 }]])
+    // once is enough
+    expect(store.canTakeBack).toBe(false)
+    expect(await store.takeBack()).toBeNull()
+  })
+
+  test('Undo leaves what somebody changed or deleted meanwhile, says which, and goes on after a lost answer without doing it twice', async () => {
+    let down = true
+    let undoing = false
+    const { client, calls } = fakeClient((c) => {
+      const body = c.input.body as { items: Array<{ key: string; version: number }>; set: Record<string, unknown> }
+      if (c.id !== 'specs.workItems.bulk') return { items: [item(1), item(2), item(3)], nextCursor: null }
+      if (!undoing) return { changed: 3, items: body.items.map((i) => ({ key: i.key, version: 2 })), before: [1, 2, 3].map((n) => ({ key: `NEX-${n}`, priority: 'low' })) }
+      if (body.items.some((i) => i.key === 'NEX-2')) throw err(409, 'version_conflict', { stale: [{ key: 'NEX-2', version: 3 }] })
+      const gone = body.items.findIndex((i) => i.key === 'NEX-3')
+      if (gone >= 0) throw err(400, 'validation_failed', [{ path: `body.items.${gone}.key`, message: 'must be a work item of this project' }])
+      if (down) throw err(503, 'unavailable')
+      return { changed: 1, items: [{ key: 'NEX-1', version: 3 }] }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(Q, new Set())
+    await flush()
+    await store.bulk(['id-1', 'id-2', 'id-3'], { priority: 'urgent' })
+    undoing = true
+    expect(await store.takeBack()).toBeNull()
+    expect(store.getSnapshot()).toMatchObject({ bulkBusy: false, failure: { kind: 'notSaved' } })
+    expect(store.canTakeBack).toBe(true)
+    down = false
+    expect(await store.takeBack()).toEqual({ kept: ['NEX-2', 'NEX-3'] })
+    const last = calls.filter((c) => c.id === 'specs.workItems.bulk' && (c.input.body as { items: unknown[] }).items.length === 1)
+    expect(last.map((c) => c.input.body)).toEqual([1, 2].map(() => ({ items: [{ key: 'NEX-1', version: 2 }], set: { priority: 'low' } })))
+    expect(new Set(last.map((c) => c.opts?.idempotencyKey)).size).toBe(1)
+  })
+
+  test('what takes a bulk edit back: only the fields it wrote, and only the labels that came or went', () => {
+    expect(bulkBackOf([], { status: 'done' })).toBeNull()
+    expect(bulkBackOf([{ key: 'NEX-1', labels: ['UI', 'old'] }, { key: 'NEX-2', labels: ['api'] }], { labelsAdd: ['ui', 'api'], labelsRemove: ['OLD'] })).toEqual({
+      groups: [
+        { keys: ['NEX-1'], set: { labelsRemove: ['api'], labelsAdd: ['old'] } },
+        { keys: ['NEX-2'], set: { labelsRemove: ['ui'] } },
+      ],
+      canceled: [],
+    })
+    // a status of the project's own goes back by its id; empty fields are emptied again
+    expect(bulkBackOf([{ key: 'NEX-1', status: 'in_progress', statusId: 's-1', blockedReason: null, assigneeId: null, phaseId: null, dueDate: null }], { status: 'done' })).toEqual({
+      groups: [{ keys: ['NEX-1'], set: { statusId: 's-1', assignee: null, phase: null, dueDate: null } }],
+      canceled: [],
+    })
   })
 
   test('which failures are "not saved"', () => {

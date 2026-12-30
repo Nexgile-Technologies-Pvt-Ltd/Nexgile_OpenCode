@@ -5,7 +5,7 @@ export interface Exact {
   under: bigint
 }
 
-const WRITTEN = /^\s*([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d{1,3}))?\s*$/
+const WRITTEN = /^\s*(?!\s)([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d{1,3}))?\s*$/
 
 /** `4812330.10`, and `-.5` or `1.2E+3` as some databases write a number. Null for a text that is none. */
 export function exactOf(text: string): Exact | null {

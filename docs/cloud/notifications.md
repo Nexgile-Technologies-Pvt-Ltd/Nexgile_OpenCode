@@ -133,7 +133,10 @@ The `dedupeKey` makes a repeat a no-op: a runner that sends the same event twice
 (`unique (user_id, dedupe_key)` on `notifications`, and on the outbox per address and template). With `renews: true` a message with a
 key that was used says all that the one before says, and more ("3 differences wait for you" after "2 …"): it takes that one's place in the
 app, unread and at the top, and the one before is archived. It sends no second email. The web app then reads its list again
-(`RENEWED_TYPES` in `apps/web/src/notifications/inbox-store.ts`: a type that renews belongs there too).
+(`RENEWED_TYPES` in `apps/web/src/notifications/inbox-store.ts`: a type that renews belongs there too). As a function, `renews` decides by the
+type of the one before and whether it was read: a second answer to a comment within 5 minutes is told of again when the person has read the first.
+`outdates` names what the new message makes old whatever its key: the unread ones of some types with the same value in their payload are archived,
+so a comment thread has one line in the inbox.
 
 Sensitive data (an invitation's accept link) is encrypted in the outbox with the organisation's key (PLT-08,
 `encryptForOrg`, additional data `email-outbox` and the outbox row's id); the rest of the outbox row holds no secret.
@@ -174,17 +177,24 @@ and its payload. Rows are protected by row-level security twice over: the organi
 only lets a person see their own rows.
 
 **What a person cannot open any more is not listed or counted.** That is what belongs to an organisation they left, to a
-project of Studio that is shut to them, and to a private project of Specs on which they have no role and no part. The
+project of Studio that is shut to them, and to a private project of Specs on which they have no role and no part. A
+document of such a project that is shared with them they can open, so its notices stay as long as it is shared. The
 emails are checked in the same way before each is sent. Nothing is deleted: somebody who comes back finds them again. A
 type without a `resource` is also for people without a role on the project (a question set, a deputy), so it stays.
 
 **The name of the thing.** A payload holds keys and never a title. The list and the stream add `name`, what a work item, an open
 point, a bug, a test case, a change request, a theme or the spec of a document is called now (`names.ts`), read each time with
 the person's own rights. Whoever sees a part of a project only, and a guest, get none. Emails go without it.
+A notice about a comment has `comment` too, the first line of the comment that began the thread, so that answers to two questions in
+one document can be told apart. The inbox and the bell's list show it; an alert that pops up does not, since others may see the screen.
 
 **Read by opening the page.** The web app marks a notice read once the page that its link opens was in front of the person for
 1.5 seconds, however they came there; one about a comment, once its thread was opened (`apps/web/src/notifications/visited.ts`).
-A notice that comes while its page is on the screen stays unread.
+A notice that comes while its page is on the screen stays unread. One about a comment thread that the person has open as far as its last
+comment is read at once and shows no toast (`isThreadInView` in `apps/web/src/specs/comments/read-event.ts`).
+
+**The page is open already.** A link to the page that the person is on changes only the query of the address, so nothing is drawn anew. What goes
+to a place that an address names (a comment thread, a suggestion) hears of such a link with `onLinkWithin()` of the web app's router.
 
 **Several things at once.** A bulk edit sends through `tellTogether()` (`together.ts`): each person hears of the same news once,
 with the first thing and `more`, the number of the others.
@@ -338,6 +348,9 @@ platform chain (`email.suppressed`, `email.unsuppressed`) with the address hash 
 
 ## Retention
 
+A notification does not outlive what it is about: when a project, a spec, a document or a work item of Specs is deleted for good,
+`specs.purge` deletes the notifications about it in the same step (`specs/purged-notices.ts`): what decides whether somebody may read them went with the thing.
+
 The daily `notifications.retention` job deletes notifications older than 90 days and sent, failed, cancelled and
 suppressed outbox rows older than 30 days (`to_address` is personal data). An outbox row still unsent after 7 days
 ends `cancelled` (`expired`), and every row's `data` and `data_encrypted` are cleared after 7 days at the latest (at
@@ -423,6 +436,9 @@ data: {"id":"0195d8a4-…","orgId":"…","type":"thread.needs_you",…}
   The event stream of a project in Specs does the same, and its pages read again what they show.
 - `event: resync` means the server may have missed something: the client fetches the list again. The stream itself
   also catches up.
+- `event: me` (no data) means that the person is no member of an organisation any more, or that somebody deleted it: the web app reads the session
+  again, and the open pages of that organisation close and say so.
+- `event: unread` also comes by itself when the person reads or archives something, on whichever device: the bell counts the same everywhere.
 - How it works: each instance holds one listener on the `notifications` channel (`Db.listen`) and passes each
   `<user>:<id>` it hears to that person's streams. Each stream reads the row again under the person's own rights, so
   an archived notification, or one of an organisation they left, is not sent.

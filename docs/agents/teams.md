@@ -122,7 +122,7 @@ again, or says that it does not know. The case does not end because a helper fai
 | --- | --- |
 | `action_unknown` | A helper started an action, and nobody knows whether it happened. No other helper writes any more. A person has to look |
 | `overdue` | The time of the run is over |
-| `in_circles` | The supervisor asked a helper the same three times and got the same answer, and no tool gave anything new in between |
+| `in_circles` | The supervisor asked a helper the same three times and got the same answer, and no tool gave anything new in between. Or it [made the same call of a tool](agent-step.md#an-agent-that-goes-in-circles) again and again |
 
 A helper has its own limits, and never more time than its supervisor has left. A stop of the supervisor holds its helpers too.
 

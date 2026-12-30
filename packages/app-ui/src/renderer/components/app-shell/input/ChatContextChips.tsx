@@ -23,7 +23,7 @@ export function ChatContextChips({ sessionId, agent, onRemoveAgent }: {
   const lookingAt = lookingAtArtifact(panel)
   if (!sessionId || (items.length === 0 && !lookingAt && !agent)) return null
   return (
-    <div className="flex flex-wrap gap-1.5 px-2.5 pt-2.5" aria-label={t('workbench.attachedContext')}>
+    <div role="group" className="flex flex-wrap gap-1.5 px-2.5 pt-2.5" aria-label={t('workbench.attachedContext')}>
       {agent && <ChatAgentChip agent={agent} onRemove={onRemoveAgent} />}
       {lookingAt && (
         <span

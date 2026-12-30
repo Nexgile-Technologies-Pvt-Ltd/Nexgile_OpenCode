@@ -37,6 +37,9 @@ describe('what is over since the page was read before', () => {
     const under = { now: one(1, 'running'), changes: [change(2, { state: 'running' }), change(3)] }
     expect(overSince(under, { now: null, look: one(1, 'done'), changes: under.changes })).toEqual({ over: 'look' })
     expect(overSince(under, { ...under, look: null, changes: [change(3), change(2, { state: 'done' })] })).toEqual({ over: 'change', group: 'Group 2' })
+    // the page was slower than the person: they have taken it over before it was read again
+    expect(overSince(under, { ...under, look: null, changes: [change(2, { state: 'done', decision: 'taken' })] })).toBeNull()
+    expect(overSince(under, { ...under, look: null, changes: [change(2, { state: 'done', decision: 'refused' })] })).toBeNull()
     expect(overSince(under, { ...under, now: one(1, 'failed'), look: null })).toEqual({ over: 'failed' })
     expect(overSince(under, { ...under, look: one(9, 'done') })).toBeNull()
     expect(overSince(under, { now: one(1, 'stopped'), look: null, changes: [change(2, { state: 'stopped' }), change(3)] })).toBeNull()

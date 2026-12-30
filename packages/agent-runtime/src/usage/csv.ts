@@ -1,12 +1,21 @@
 /**
  * A report of the use as a file with commas (CSV), as RFC 4180 describes it. For a program: names of columns that never change, a comma between
- * two cells and a point in a number. For a person, in their language: headings to read, and in German a semicolon and a decimal comma, so that a
- * spreadsheet opens it with numbers in it. Every number is written to its last digit, and there is no line with the sum.
+ * two cells and a point in a number. For a person, in their language: headings to read, and what their spreadsheet takes for a new cell and for a
+ * number. Every number is written to its last digit, and there is no line with the sum.
  */
 import type { UsageBy, UsageLine } from '../store/index.ts'
 
 export const CSV_LANGUAGES = ['en', 'de'] as const
 export type CsvLanguage = (typeof CSV_LANGUAGES)[number]
+
+/**
+ * What stands between two cells. A spreadsheet takes the sign that the region of the computer has for lists: a semicolon wherever a number is
+ * written 1,5, and in Switzerland, where it is written 1.5 (`semicolon_point`). There a line with commas lands in one single cell.
+ */
+export const CSV_SEPARATORS = ['comma', 'semicolon', 'semicolon_point'] as const
+export type CsvSeparator = (typeof CSV_SEPARATORS)[number]
+/** For somebody who names their language and no sign. */
+export const separatorFor = (language: CsvLanguage | null): CsvSeparator => (language === 'de' ? 'semicolon' : 'comma')
 
 /** What the record does not know: how the packages and the settings name something now. Null: nothing has this name now. */
 export interface UsageTitles {
@@ -91,27 +100,32 @@ const columnsOf = (by: UsageBy): Column[] => [...COLUMNS[by], ...NUMBERS, ...(by
 
 export const usageColumns = (by: UsageBy): string[] => ['month', ...columnsOf(by).map(({ id }) => id)]
 
+const signOf = (separator: CsvSeparator): string => (separator === 'comma' ? ',' : ';')
+
 /** Spreadsheets take a cell for a formula when it begins with one of these, also in quotation marks. */
 const IS_FORMULA = /^[\s'"]*[=+\-@\t\r\n＝＋－＠]/
 
-function cellOf(cell: Cell, { comma, decimal }: { comma: string; decimal: string }): string {
+/**
+ * And for a day where people write 1.2.2026: a cost centre 10.12 becomes the 10th of December, and a release 1.2.0 the first of February 2000. A day that
+ * somebody wrote with its whole year is one. A number has a comma there, or in Switzerland one point.
+ */
+const DAYS: Record<CsvSeparator, RegExp | null> = { comma: null, semicolon: /^\d{1,2}\.\d{1,2}(?:\.\d{0,3})?$/, semicolon_point: /^\d{1,2}\.\d{1,2}\.\d{0,3}$/ }
+
+function cellOf(cell: Cell, separator: CsvSeparator): string {
   if (typeof cell === 'number') return String(cell)
-  if (typeof cell === 'object') return cell.decimal.replace('.', decimal)
-  const safe = IS_FORMULA.test(cell) ? `'${cell}` : cell
-  return safe.includes(comma) || /["\r\n]/.test(safe) || safe !== safe.trim() ? `"${safe.replaceAll('"', '""')}"` : safe
+  if (typeof cell === 'object') return cell.decimal.replace('.', separator === 'semicolon' ? ',' : '.')
+  const safe = IS_FORMULA.test(cell) || DAYS[separator]?.test(cell) ? `'${cell}` : cell
+  return safe.includes(signOf(separator)) || /["\r\n]/.test(safe) || safe !== safe.trim() ? `"${safe.replaceAll('"', '""')}"` : safe
 }
 
-/** One line of a file: a program gets a comma and a point, and somebody who reads German a semicolon and a decimal comma. No text in it becomes a formula. */
-export function csvRow(cells: readonly Cell[], language: CsvLanguage | null): string {
-  const form = language === 'de' ? { comma: ';', decimal: ',' } : { comma: ',', decimal: '.' }
-  return `${cells.map((cell) => cellOf(cell, form)).join(form.comma)}\r\n`
-}
+/** One line of a file. No text in it becomes a formula or a day. */
+export const csvRow = (cells: readonly Cell[], separator: CsvSeparator): string => `${cells.map((cell) => cellOf(cell, separator)).join(signOf(separator))}\r\n`
 
 /** The file, a line at a time. `language` null: for a program. */
-export function* usageCsv({ month, by, lines }: { month: string; by: UsageBy; lines: Iterable<UsageLine> }, titles: UsageTitles, language: CsvLanguage | null): Generator<string> {
+export function* usageCsv({ month, by, lines }: { month: string; by: UsageBy; lines: Iterable<UsageLine> }, titles: UsageTitles, language: CsvLanguage | null, separator = separatorFor(language)): Generator<string> {
   const words = WORDS[language ?? 'en']
   const columns = columnsOf(by)
-  const row = (cells: Cell[]): string => csvRow(cells, language)
+  const row = (cells: Cell[]): string => csvRow(cells, separator)
   const head = language === null ? usageColumns(by) : [language === 'de' ? 'Monat' : 'Month', ...columns.map((column) => column[language])]
   // without this mark, Excel takes the letters of a file for those of its own country
   yield `${language === null ? '' : '\ufeff'}${row(head)}`

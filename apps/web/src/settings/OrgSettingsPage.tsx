@@ -23,10 +23,12 @@ import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import PlaceholderPage from '../shell/PlaceholderPage'
 import { nameProps } from '../shell/display'
+import { useFlag } from '../shell/flags'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { spaceName } from '../shell/spaces'
 import { useShellTitle } from '../shell/titles'
+import { UsesNoAiPage } from '../shell/UsesNoAiPage'
 import { HandedStep } from '../setup-step/HandedStep'
 import { useHandedStep } from '../setup-step/use-handed-step'
 import { WayBack } from './components/WayBack'
@@ -72,7 +74,8 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const pageId = params.page ?? ''
-  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org, org.personal), [org])
+  const usesAi = useFlag('cloud.ai', org.orgId)
+  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org, org.personal).filter(page => usesAi || !page.aboutAgents), [org, usesAi])
   const groups = useMemo(() => settingsGroups(pages), [pages])
   const id = useId()
   const def = orgSettingsRegistry.page(pageId)
@@ -93,6 +96,8 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
     content = <HandedStep handover={handed.handover}><Page /></HandedStep>
   } else if (def && handed.status === 'loading') {
     content = loading
+  } else if (def?.aboutAgents && !usesAi) {
+    content = <UsesNoAiPage text={t('web.noAi.page')} />
   } else if (def && pageAllowed(def, org, org.personal)) {
     const Page = pageComponent(def)
     content = <Page />

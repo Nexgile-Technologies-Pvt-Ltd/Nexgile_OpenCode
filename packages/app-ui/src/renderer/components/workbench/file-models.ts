@@ -172,17 +172,13 @@ export class FileModelStore {
     }
   }
 
-  /** Files changed on disk: reload clean ones, flag dirty ones so the user decides. */
+  /** The watcher said that these files changed on disk: read clean ones again, flag dirty ones so the user decides. */
   async handleDiskChanges(paths: string[]): Promise<void> {
     for (const path of paths) {
       const entry = this.entries.get(path)
       if (!entry || entry.status === 'loading') continue
-      if (this.isDirty(path)) {
-        entry.changedOnDisk = true
-        this.emit()
-      } else {
-        await this.reload(path)
-      }
+      if (entry.status === 'ready') await this.compareWithDisk(entry)
+      else await this.reload(path)
     }
   }
 
@@ -193,21 +189,28 @@ export class FileModelStore {
   async readChangedFiles(): Promise<void> {
     await Promise.all([...this.entries.values()].map(async (entry) => {
       if (entry.status === 'error') await this.open(entry.path)
-      if (entry.status !== 'ready') return
-      const { mtimeMs } = entry
-      const file = await this.read(entry.path).catch((error: unknown) => (isConnectionLoss(error) ? null : 'unreadable' as const))
-      // Unchanged, no longer open, or read or saved by somebody else in the meantime
-      if (!file || this.entries.get(entry.path) !== entry || entry.mtimeMs !== mtimeMs) return
-      if (file !== 'unreadable' && file.mtimeMs === mtimeMs) return
-      if (this.isDirty(entry.path)) {
-        entry.changedOnDisk = true
-        this.emit()
-      } else if (file === 'unreadable') {
-        await this.reload(entry.path)
-      } else {
-        this.applyFile(entry, file)
-      }
+      if (entry.status === 'ready') await this.compareWithDisk(entry)
     }))
+  }
+
+  /**
+   * Whether the text has unsaved edits is asked after the read: what was typed while it was on its way is not
+   * overwritten. The watcher reports the editor's own saves too: those have the time the entry knows.
+   */
+  private async compareWithDisk(entry: FileEntry): Promise<void> {
+    const { mtimeMs } = entry
+    const file = await this.read(entry.path).catch((error: unknown) => (isConnectionLoss(error) ? null : 'unreadable' as const))
+    // No longer open, or read or saved by somebody else in the meantime
+    if (!file || this.entries.get(entry.path) !== entry || entry.mtimeMs !== mtimeMs) return
+    if (this.isDirty(entry.path)) {
+      if (file !== 'unreadable' && file.mtimeMs === mtimeMs) return
+      entry.changedOnDisk = true
+      this.emit()
+    } else if (file === 'unreadable') {
+      await this.reload(entry.path)
+    } else {
+      this.applyFile(entry, file)
+    }
   }
 
   async save(path: string, options: { force?: boolean } = {}): Promise<SaveOutcome> {

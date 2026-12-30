@@ -9,7 +9,8 @@ const DIGITS: ReadonlyMap<string, number> = new Map([...'零一二三四五六�
 const TENS: ReadonlyMap<string, number> = new Map([['十', 10], ['百', 100], ['千', 1000]]);
 const LARGE: ReadonlyMap<string, number> = new Map([['万', 1e4], ['萬', 1e4], ['亿', 1e8], ['億', 1e8]]);
 
-const NUMERAL = '[零〇一二两兩三四五六七八九十百千万萬亿億]+';
+/** A whole one: it is not looked for again from its second sign on. */
+const NUMERAL = '(?<![零〇一二两兩三四五六七八九十百千万萬亿億])[零〇一二两兩三四五六七八九十百千万萬亿億]+';
 const COUNTED =
   '(?:个|個|位|名|人|件|条|條|张|張|次|天|日|号|號|周|週|月|年|季度|小时|小時|時間|分钟|分鐘|秒|毫秒|元|块|塊|圆|円|角|倍|级|級|页|頁|行|种|種|项|項|份|台|单|單|笔|筆|家|步|轮|輪|段|遍|工作日|自然日|营业日|營業日)';
 
@@ -38,7 +39,7 @@ const oneNumber = (written: string): number | null => (/^\d/.test(written) ? Num
 
 const EARLY = '早上|上午|凌晨|清晨|早晨|午前';
 const LATE = '下午|晚上|傍晚|中午|午後|夜里|夜裡';
-const CLOCK = new RegExp(`(?:(${EARLY})|(${LATE}))?\\s*(\\d{1,2}|${NUMERAL})\\s*(?:点|點|(?<=(?:午前|午後)\\s*(?:\\d{1,2}|${NUMERAL})\\s*)時)(?:(半)|\\s*(\\d{1,2}|${NUMERAL})\\s*分)?`, 'gu');
+const CLOCK = new RegExp(`(?:(${EARLY})|(${LATE})|(?<!\\s))\\s*(\\d{1,2}|${NUMERAL})\\s*(?:点|點|時(?<=(?:午前|午後)\\s*(?:\\d{1,2}|${NUMERAL})\\s*時))(?:(半)|\\s*(\\d{1,2}|${NUMERAL})\\s*分)?`, 'gu');
 
 /** The hour of a day with 24, or null for a number that is no hour. 晚上十二点 is midnight, 中午十二点 is noon. */
 function hourOf(hour: number, late: string | undefined): number | null {
@@ -68,7 +69,7 @@ export function numbersInDigits(text: string): string {
         const at = hour === null || minutes === null || minutes > 59 || !(early || late || half || m) ? null : hourOf(hour, late);
         return at === null ? all : ` ${at}:${String(minutes).padStart(2, '0')} `;
       })
-      .replace(/(\d+(?:[.,]\d+)*)\s*([万萬亿億])/gu, (all, n: string, by: string) => {
+      .replace(/(?<!\d|\d[.,])(\d+(?:[.,]\d+)*)\s*([万萬亿億])/gu, (all, n: string, by: string) => {
         const value = Math.round(Number(n.replaceAll(',', '')) * LARGE.get(by)! * 100) / 100;
         return Number.isFinite(value) ? `${value} ` : all;
       })

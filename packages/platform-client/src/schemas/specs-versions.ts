@@ -17,7 +17,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, isOneLine, noBidiControls, ONE_LINE_MESSAGE, Timestamp } from './common.ts'
 import { SPEC_CONTRACT_MAX_BYTES, SPEC_DOCUMENT_NAME_CHARS, SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema } from './specs.ts'
 import { AcceptRestrictedQuery } from './specs-restricted.ts'
 
@@ -40,7 +40,7 @@ export const VERSION_LIMITS = {
 } as const
 
 /** A version name: 1 to 100 characters, unique among the document's versions (409 `name_taken`). */
-export const VersionName = z.string().trim().min(1).max(VERSION_LIMITS.nameChars).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
+export const VersionName = z.string().trim().min(1).max(VERSION_LIMITS.nameChars).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }).refine(isOneLine, { message: ONE_LINE_MESSAGE })
 
 export const DocumentVersionAuthor = z.strictObject({
   id: Id,
@@ -217,7 +217,7 @@ export const SpecRestoreDocument = z.strictObject({
   action: z.enum(['restore', 'unchanged']),
   /** `same_text`: the version at that time holds the current text; `no_version`: the document has no version that old. */
   reason: z.enum(['same_text', 'no_version']).nullable(),
-  /** The latest version at or before `at`. */
+  /** The latest version whose text was written at or before `at`. */
   version: DocumentVersionSummary.nullable(),
 })
 export type SpecRestoreDocument = z.infer<typeof SpecRestoreDocument>

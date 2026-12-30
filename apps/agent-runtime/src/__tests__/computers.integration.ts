@@ -4,6 +4,8 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { ACCOUNT, PORTAL, PRICES } from '../../../../infra/dev/fake-web/portal.ts'
+import { lookAtApproval } from '../inbox/cards/approval.ts'
+import { CardWriter } from '../inbox/cards/values.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { at, buyer, hasBrowser, PortalDesk, portalIn, runsWith } from './portal-desk.ts'
@@ -81,13 +83,16 @@ describe.skipIf(!hasBrowser)('an agent with a computer', () => {
     // nothing is sent as long as nobody has said yes
     expect(desk.portal.orders).toHaveLength(before)
     expect(asked).toMatchObject({
-      state: 'open', title: 'Fetch prices from the portal: "Order"', effect: 'final', action: 'computer:fetch', askedBy: 'computer:fetch', you: { may: true }, amount: null,
+      state: 'open', title: 'Fetch prices from the portal: press "Order"', effect: 'final', action: 'computer:fetch', askedBy: 'computer:fetch', you: { may: true }, amount: null,
       input: { for: 'buy', on: 'Order', fields: [{ name: 'Amount', value: '3' }], to: `POST ${PORTAL}/orders`, says: [], address: at('/order?article=NW-1010') },
       computer: { step: 'fetch', picture: { mark: expect.any(Object), covered: 0 } },
     })
     const shown = await picture(run, asked.computer.picture.digest, paul)
     expect([shown.status, shown.headers.get('content-type')]).toEqual([200, 'image/webp'])
     expect(await runs.computer(run, paul)).toMatchObject({ state: 'asks', approval: asked.id, mayTake: true, seen: { asks: { for: 'buy', on: 'Order' } } })
+    // a card in a chat program has no picture, so it leads to the page and takes no yes, also where everything may be answered there
+    const card = await lookAtApproval(program.runtime, { areaId: 'finance', channel: 'teams', personId: paul.id, about: 'approval', id: asked.id, language: 'en', onlyName: false }, new CardWriter('en', 'Europe/Berlin', new Date()), { approvals: 'all', alsoForGood: true, questions: true, tellsWhatWaits: true }, false)
+    expect(card).toEqual({ kind: 'none', link: expect.stringContaining(asked.id) })
     expect(await runs.decide(asked.id, olga, 'yes')).toMatchObject({ outcome: 'refused', problem: { code: 'not_asked' } })
     expect(desk.portal.orders).toHaveLength(before)
 
@@ -197,7 +202,7 @@ describe.skipIf(!hasBrowser)('an agent with a computer', () => {
     try {
       const run = await runs.start({ number: 'V-2' })
       const asked = await runs.question(run, paul)
-      expect(asked).toMatchObject({ title: `Fetch prices from the portal: "${PORTAL}"`, text: expect.stringContaining('asks for a code that only a person gets'), state: 'open' })
+      expect(asked).toMatchObject({ title: `Fetch prices from the portal: a code for ${PORTAL}`, details: { answer: { options: { done: 'It is done', cannot: 'It cannot be done' } } }, text: expect.stringContaining('asks for a code that only a person gets'), state: 'open' })
       await until('its computer says so', async () => (await runs.computer(run, paul)).question === asked.id)
       expect(await runs.computer(run, paul)).toMatchObject({ state: 'asks', questionFor: 'code', mayTake: true, seen: { title: 'Your code' } })
       expect((await runs.post(run, 'take', { step: 'fetch' }, paul)).status).toBe(204)

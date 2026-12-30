@@ -81,11 +81,12 @@ export function isApiPath(pathname: string): boolean {
   return pathname.startsWith('/.well-known/') && !DOT_PATHS_SERVED.includes(pathname)
 }
 
-// path.extname: the last segment's extension, none for a leading dot alone.
+// web:serve's namesFile: letters and digits behind the last dot of the last segment, none for a leading dot alone. A link in a
+// chat takes the full stop of its sentence along, and that is a page of the app.
 function hasExtension(pathname: string): boolean {
   const segments = pathname.split('/').filter((s) => s !== '')
   const base = segments[segments.length - 1] ?? ''
-  return base.lastIndexOf('.') > 0
+  return base.lastIndexOf('.') > 0 && /\.[A-Za-z0-9]+$/.test(base)
 }
 
 /**
@@ -96,8 +97,8 @@ function hasExtension(pathname: string): boolean {
 export function fileFor(site: Site, pathname: string): string | null {
   if (pathname === '/') return site.root
   const dotPath = pathname.split('/').some((s) => s.charAt(0) === '.')
-  // A shell route (web:serve: no extension, not under /assets/, no dot segment).
-  if (site.fallback !== null && !hasExtension(pathname) && !pathname.startsWith('/assets/') && !dotPath) return site.fallback
+  // A shell route (web:serve: no extension, not under /assets/ or /button/, no dot segment).
+  if (site.fallback !== null && !hasExtension(pathname) && !pathname.startsWith('/assets/') && !pathname.startsWith('/button/') && !dotPath) return site.fallback
   if (NEVER_SERVED.includes(pathname) || pathname.startsWith(PARTS_PREFIX) || pathname.endsWith('.map') || /[\\\0]/.test(pathname)) return null
   if (dotPath && !DOT_PATHS_SERVED.includes(pathname)) return null
   return pathname

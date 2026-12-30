@@ -275,7 +275,7 @@ test('a Commenter and a Viewer read, the approver is told, another organisation 
   await test.step('somebody of another organisation finds nothing', async () => {
     const context = await browser.newContext()
     const page = await context.newPage()
-    await signInAs(page, 'owner@globex.test')
+    await signInAs(page, 'owner@globex.test', '/account')
     for (const path of [`spec-projects/${target.project.id}/topics`, 'spec-topics']) {
       expect((await page.request.get(`/api/v1/orgs/${team.orgId}/${path}`)).status()).toBe(404)
     }
@@ -365,7 +365,8 @@ test('the organisation’s own topics: added, changed and deleted by an Admin, r
     const { own: [topic] } = await clientOf(team).call('specs.ownTopics.list', { params: { orgId: team.orgId } })
     await clientOf(team).call('specs.ownTopics.put', { params: { orgId: team.orgId, topicId: topic!.id }, body: { revision: topic!.revision, topic: { ...topic!.topic, name: 'Closed cellars' } } })
     await save.click()
-    await expect(dialog(adam, 'own-topic').getByText(en('specs.topics.errors.stale'))).toBeVisible()
+    await expect(dialog(adam, 'own-topic').getByText(en('specs.meanwhile.changed'))).toBeVisible()
+    await expect(dialog(adam, 'own-topic').locator('[data-saved-meanwhile]')).toContainText('Closed cellars')
     await expect(field('name')).toHaveValue('Sealed')
     await adam.keyboard.press('Escape')
     await expect(own).toContainText('Closed cellars')

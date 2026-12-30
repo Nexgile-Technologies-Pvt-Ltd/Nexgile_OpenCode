@@ -18,6 +18,7 @@ import {
   charsLeft,
   draftChanged,
   draftOf,
+  draftOfBoth,
   draftProblem,
   freshName,
   isStatusId,
@@ -183,6 +184,15 @@ describe('views', () => {
     const set = historyWords({ field: 'customStatus', old: null, new: { id: 'b', name: 'QA' } }, t, person)
     expect(t(set.key, set.values)).toBe('set Status to QA')
   })
+
+  test('QAL-1: the history says for which requirements somebody said that the item still fits', () => {
+    const words = (ids: unknown) => {
+      const said = historyWords({ field: 'stillFits', old: null, new: ids }, t, () => null)
+      return t(said.key, said.values)
+    }
+    expect(words(['1.1'])).toBe('said that the item still fits requirement 1.1 as it is now')
+    expect(words(['1.1', '2.3'])).toBe('said that the item still fits requirements 1.1, 2.3 as they are now')
+  })
 })
 
 describe('the settings draft', () => {
@@ -283,12 +293,131 @@ describe('the settings draft', () => {
 
   test('a change made meanwhile has its own sentence', () => {
     const error = (status: number, code: string, details?: Record<string, unknown>) => Object.assign(new Error('x'), { status, code, details })
-    expect(statusesProblem(error(409, 'version_conflict')).key).toBe('specs.workItems.statuses.changedMeanwhile')
-    expect(statusesProblem(error(409, 'conflict', { reason: 'status_gone' })).key).toBe('specs.workItems.statuses.goneMeanwhile')
+    expect(statusesProblem(error(409, 'version_conflict')).key).toBe('web.settings.changedMeanwhile')
+    expect(statusesProblem(error(409, 'conflict', { reason: 'status_gone' })).key).toBe('web.settings.changedMeanwhile')
     expect(statusesProblem(error(403, 'forbidden')).notAllowed).toBe(true)
     expect(statusesProblem(error(400, 'validation_failed')).key).toBe('specs.project.errors.invalidText')
   })
 })
+
+describe('two people change the statuses at once', () => {
+  const names = (draft: StatusDraft, category?: WorkItemStatus) => draft.rows.filter((r) => !category || r.category === category).map((r) => r.name)
+  /** The list as somebody else saved it. */
+  const after = (list: WorkItemStatusList, change: (draft: StatusDraft) => StatusDraft): WorkItemStatusList => {
+    const { rows } = change(draftOf(list, t))
+    const at = new Map<WorkItemStatus, number>()
+    return {
+      ...list,
+      custom: true,
+      revision: 'b'.repeat(32),
+      items: rows.map((r) => {
+        const position = at.get(r.category) ?? 0
+        at.set(r.category, position + 1)
+        return { id: r.id ?? uuid(), name: r.name, category: r.category, position, isDefault: r.isDefault, itemCount: r.itemCount }
+      }),
+    }
+  }
+  const idOf = (list: WorkItemStatusList, name: string) => list.items.find((s) => s.name === name)!.id!
+
+  test('what each of them did stays: names, new statuses, removed ones, the order and the default; the revision is the new one', () => {
+    const before = custom()
+    const now = after(before, (d) => addStatus(renameStatus(d, idOf(before, 'Done'), 'Shipped'), 'done', 'Announced'))
+    let mine = renameStatus(draftOf(before, t), idOf(before, 'Blocked'), 'Stuck')
+    mine = addStatus(mine, 'in_progress', 'Pairing')
+    mine = removeStatus(mine, idOf(before, "Won't do"))
+    mine = moveStatus(mine, idOf(before, 'Ready for release'), -1)
+    mine = setDefaultStatus(mine, idOf(before, 'Ready'))
+    const { draft, both } = draftOfBoth(mine, before, now, t)
+    expect(names(draft)).toEqual(['Backlog', 'Ready', 'Stuck', 'In progress', 'Pairing', 'Ready for release', 'QA', 'Shipped', 'Announced', 'Canceled'])
+    expect(draft.rows.filter((r) => r.isDefault).map((r) => r.name)).toEqual(['Ready'])
+    expect(draft.revision).toBe(now.revision)
+    expect(both).toEqual([])
+    expect(draftProblem(draft)).toBeNull()
+    expect(removedStatuses(draft, now, t).map((r) => r.name)).toEqual(["Won't do"])
+  })
+
+  test('nothing of this person: it is the list as it is now; the same done by both leaves nothing to save', () => {
+    const before = custom()
+    const now = after(before, (d) => moveStatus(renameStatus(d, idOf(before, 'QA'), 'Testing'), idOf(before, 'QA'), 1))
+    expect(draftOfBoth(draftOf(before, t), before, now, t)).toEqual({ draft: draftOf(now, t), both: [] })
+    const same = moveStatus(renameStatus(draftOf(before, t), idOf(before, 'QA'), 'Testing '), idOf(before, 'QA'), 1)
+    const joined = draftOfBoth(same, before, now, t)
+    expect(joined.both).toEqual([])
+    expect(draftChanged(joined.draft, now, t)).toBe(false)
+  })
+
+  test("a name that both changed is this person's, and the other one's is said", () => {
+    const before = custom()
+    const now = after(before, (d) => renameStatus(d, idOf(before, 'QA'), 'Testing'))
+    const joined = draftOfBoth(renameStatus(draftOf(before, t), idOf(before, 'QA'), 'Review'), before, now, t)
+    expect(names(joined.draft, 'in_review')).toEqual(['Review', 'Ready for release'])
+    expect(joined.both).toEqual([{ was: 'QA', theirs: 'Testing' }])
+
+    // somebody saves again, something else or the same name: the person at the page is still told
+    const next = after(now, (d) => renameStatus(d, idOf(before, 'Done'), 'Shipped'))
+    const again = draftOfBoth(joined.draft, now, next, t, joined.both)
+    expect(names(again.draft, 'in_review')).toEqual(['Review', 'Ready for release'])
+    expect(again.both).toEqual([{ was: 'QA', theirs: 'Testing' }])
+    const renamed = after(next, (d) => renameStatus(d, idOf(before, 'QA'), 'Checking'))
+    expect(draftOfBoth(again.draft, next, renamed, t, again.both).both).toEqual([{ was: 'Testing', theirs: 'Checking' }])
+    // they took this person's name: there is nothing to say any more
+    const agreed = after(next, (d) => renameStatus(d, idOf(before, 'QA'), 'Review'))
+    expect(draftOfBoth(again.draft, next, agreed, t, again.both).both).toEqual([])
+  })
+
+  test('a status that the other one removed is gone, with what was changed in it; the default goes to theirs', () => {
+    const before = custom()
+    const now = after(setDefault(before, 'Ready'), (d) => d)
+    const gone = { ...now, items: now.items.filter((s) => s.name !== 'Ready for release') }
+    let mine = renameStatus(draftOf(before, t), idOf(before, 'Ready for release'), 'Waits for the release')
+    mine = moveStatus(mine, idOf(before, 'Ready for release'), -1)
+    const { draft } = draftOfBoth(mine, before, gone, t)
+    expect(names(draft, 'in_review')).toEqual(['QA'])
+    expect(draft.rows.find((r) => r.isDefault)?.name).toBe('Ready')
+    // the status that this person made the default is gone: the default is theirs
+    const withTwo = after(before, (d) => addStatus(d, 'ready', 'Planned'))
+    const planned = setDefaultStatus(draftOf(withTwo, t), idOf(withTwo, 'Planned'))
+    expect(draftOfBoth(planned, withTwo, { ...withTwo, items: withTwo.items.filter((s) => s.name !== 'Planned') }, t).draft.rows.find((r) => r.isDefault)?.name).toBe('Backlog')
+  })
+
+  test('a status that this person removed stays where it may not go any more: it is the default now, or the last of its category', () => {
+    const before = after(custom(), (d) => addStatus(d, 'ready', 'Planned'))
+    const mine = removeStatus(removeStatus(draftOf(before, t), idOf(before, 'Planned')), idOf(before, 'QA'))
+    const now = setDefault({ ...before, items: before.items.filter((s) => s.name !== 'Ready for release') }, 'Planned')
+    const { draft } = draftOfBoth(mine, before, now, t)
+    expect(names(draft, 'ready')).toEqual(['Ready', 'Planned'])
+    expect(names(draft, 'in_review')).toEqual(['QA'])
+    expect(draftProblem(draft)).toBeNull()
+  })
+
+  test('two new statuses of one name: the screen says that the name is there twice', () => {
+    const before = custom()
+    const now = after(before, (d) => addStatus(d, 'done', 'Announced'))
+    const { draft } = draftOfBoth(addStatus(draftOf(before, t), 'done', 'announced'), before, now, t)
+    expect(names(draft, 'done')).toEqual(['Done', 'Announced', 'announced'])
+    expect(draftProblem(draft)?.kind).toBe('repeated')
+  })
+
+  test("the first save of a project's own statuses, and Reset to built-in, by the other one", () => {
+    const own = after(BUILTIN, (d) => addStatus(renameStatus(d, rowOf(d, 'In review').key, 'QA'), 'done', 'Announced'))
+    const first = draftOf(BUILTIN, t)
+    const mine = addStatus(renameStatus(renameStatus(first, rowOf(first, 'Blocked').key, 'Stuck'), rowOf(first, 'In review').key, 'Review'), 'backlog', 'Ideas')
+    const joined = draftOfBoth(mine, BUILTIN, own, t)
+    expect(names(joined.draft)).toEqual(['Backlog', 'Ideas', 'Ready', 'Stuck', 'In progress', 'Review', 'Done', 'Announced', 'Canceled'])
+    expect(joined.both).toEqual([{ was: 'In review', theirs: 'QA' }])
+    expect(statusesBody(joined.draft).statuses.some((s) => 'builtin' in s)).toBe(false)
+    expect(joined.draft.rows.filter((r) => r.name !== 'Ideas').every((r) => r.id !== null)).toBe(true)
+
+    const reset = draftOfBoth(addStatus(renameStatus(draftOf(own, t), idOf(own, 'QA'), 'Review'), 'ready', 'Planned'), own, BUILTIN, t)
+    expect(names(reset.draft)).toEqual(['Backlog', 'Ready', 'Planned', 'Blocked', 'In progress', 'In review', 'Done', 'Canceled'])
+    expect(statusesBody(reset.draft).statuses.filter((s) => 'builtin' in s)).toHaveLength(7)
+  })
+})
+
+/** The same list with another default. */
+function setDefault(list: WorkItemStatusList, name: string): WorkItemStatusList {
+  return { ...list, items: list.items.map((s) => ({ ...s, isDefault: s.name === name })) }
+}
 
 describe('the Statuses tab', () => {
   const noop = () => {}
@@ -349,7 +478,7 @@ describe('the Statuses tab', () => {
     const list = custom()
     expect(textOf(view({ list, done: 'saved' }))).toContain(en('specs.workItems.statuses.saved'))
     expect(textOf(view({ list, done: 'reset' }))).toContain(en('specs.workItems.statuses.resetDone'))
-    expect(textOf(view({ list, problem: { key: 'specs.workItems.statuses.changedMeanwhile' } }))).toContain(en('specs.workItems.statuses.changedMeanwhile'))
+    expect(textOf(view({ list, problem: { key: 'web.settings.changedMeanwhile' }, both: [{ was: 'QA', theirs: 'Testing' }] }))).toMatch(/Their changes and yours .*QA.*Testing/)
     const asking = view({ list, confirmReset: true })
     expect(asking).toContain('data-statuses-reset-confirm=""')
     expect(textOf(asking)).toContain(en('specs.workItems.statuses.resetHint'))

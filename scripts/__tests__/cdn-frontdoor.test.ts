@@ -71,6 +71,7 @@ const HOUR = '01:00:00'
 const KEPT: Record<string, string> = {
   '/assets/app-1a2b.js': YEAR,
   '/assets/missing': YEAR,
+  '/assets/app-1a2b.js.': YEAR,
   '/assets/app-1a2b.js.map': YEAR,
   '/assets/a%5Cb': YEAR,
   '/kit/': HOUR,

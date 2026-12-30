@@ -5,6 +5,7 @@
  * `_dev/pulls/:owner/:repo/:number/merge` leaves the base branch holding the merged files.
  */
 import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { signAppJwt } from '../keys.ts'
@@ -167,7 +168,14 @@ describe('Git Data routes', () => {
     expect(made.status).toBe(201)
     const commit = await api('/git/commits', { method: 'POST', body: { message: 'many', tree: made.body.sha, parents: [main.sha] } })
     const cwd = gh.state.gitDir(REPO)
-    for (const [path, content] of Object.entries(texts)) expect([path, git(['cat-file', 'blob', `${commit.body.sha}:${path}`], { cwd }).stdout]).toEqual([path, content])
+    // Git names a text by its own hash, so one list says that each of the 600 is as given; a program for each would take most of the test's time
+    const kept = new Map(git(['ls-tree', '-r', '-z', commit.body.sha], { cwd }).stdout.split('\0').filter(Boolean).map(line => {
+      const [entry, path] = line.split('\t')
+      return [path!, entry!.split(' ')[2]!]
+    }))
+    const shaOf = (text: string) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex')
+    for (const [path, content] of Object.entries(texts)) expect([path, kept.get(path)]).toEqual([path, shaOf(content)])
+    expect(git(['cat-file', 'blob', `${commit.body.sha}:many/f300.ts`], { cwd }).stdout).toBe(texts['many/f300.ts']!)
     expect(git(['cat-file', 'blob', `${commit.body.sha}:many/by-sha-300.txt`], { cwd }).stdout).toBe('by sha\n')
     expect(git(['ls-tree', commit.body.sha, 'odd/no-newline.txt'], { cwd }).stdout).toStartWith('100755 blob ')
     expect(fileAt(commit.body.sha, 'README.md').code).not.toBe(0)

@@ -11,6 +11,12 @@ team goes on with while nobody knows the answer yet. **A rule that looks wrong**
 The page is **Open points** in the project (`/o/<org>/specs/<KEY>/open-points`); one point is
 `/o/<org>/specs/<KEY>/open-points/OP-12`.
 
+From eight points on, the list has a **search**: words in any order, of the title, the note, the rule, what is assumed, the
+decision and its reason, or a key (`OP-12`). The words of a side are not searched, because not everybody may open its
+source. It looks through all points of the chosen state and filters, not only the ones on the page. When only points of
+other states have the words, the page says how many, and **Show them** lists them. The words stand in the address with the
+other filters, so a copied address, a reload and Back show the same list. **Oddities** has the same search.
+
 ## What a point is
 
 - **Its key**: `OP-1`, `OP-2`, … in each project. A document can name it: "[open: which limit holds, OP-12]".
@@ -150,7 +156,7 @@ its words changed meanwhile, nothing is decided and the person reads the new one
 | | |
 | --- | --- |
 | **Keep the rule** | This is how it stays, and why. The reason stands beside the rule, in the text as "Stays so: …" and in the section **Rules**. The list of open points shows everything that was kept with **It stays as it is** under **Answer** (`?state=all&kind=behaviour&verdict=keep`) |
-| **Fix the code** | The code is wrong, what is right and why. A [bug](tests.md#bugs) is filed with the rule, its files and lines, what is right and the way back to the point. The text gets the mark "Will change: BUG-31" |
+| **Fix the code** | The code is wrong, what is right and why. A [bug](tests.md#bugs) is filed with the rule, its files and lines, what is right and the way back to the point. The text gets the mark "Will change: BUG-31", or "Code is wrong: BUG-31" when it says already what is right |
 | **Not known yet** | The point stays open; who finds out and until when are needed |
 
 A point that stands for one difference of a [comparison with old specs](old-specs.md#deciding) is decided on its own page in the words of
@@ -179,7 +185,7 @@ of code named for the rule were then named for its earlier words, and nothing sh
 
 - the page of the point, the list and the dialogs head it with **What the rule says**, not with "What the product does today";
 - **Fix the code** takes the rule's own words as what is right: they need no change, and the bug says that the code is to follow;
-- the mark "Will change: BUG-31" stays until the bug is resolved **and** a push changed the lines. The same holds when the right
+- the mark "Will change: BUG-31" (or "Code is wrong: BUG-31") stays until the bug is resolved **and** a push changed the lines. The same holds when the right
   words are written into the text by hand while the bug is open. A declined bug is still said beside the rule: the text says
   what is right, and the code does something else.
 
@@ -292,7 +298,9 @@ when they ask the same question: capitals, spaces and the mark at the end do not
 One sentence of an old handbook can speak against three rules and two designs. Those are five points, because each is about another place, but
 who says that the sentence is out of date has answered all of them. So the page of a point has the section **Other points about the same
 sentence**: each with its rule or the words of the document, its state, and what was decided there: the sentence is out of date, the sentence
-is right, or something else holds, with the reason, the name and the day. The list of the open points says "Same sentence as OP-13, OP-30".
+is right, or something else holds, with the reason, the name and the day. In the list of the open points, those that wait stand below
+the first of them ("5 more about the same sentence. One answer can settle them all."), and a point whose sentence somebody has decided about
+already names that decision. A search shows each point that has the words. (By the API: `alike`, and `alikeDecided` for those that are decided.)
 
 - **One decision for several.** The dialogs of a decision list the others that wait, below the reason, with what becomes of each. They are
   chosen at first; take out what is another question. Then the same press decides them:
@@ -355,7 +363,7 @@ All below `/api/v1/orgs/:orgId/spec-projects/:projectId/open-points`, for a brow
 
 | Route | |
 | --- | --- |
-| `GET /` | `state` (`open` by default, `proposed`, `decided`, `confirmed`, `wrong`, `dismissed`, `all`), `kind` (`contradiction`, `assumption`, `behaviour`, `oddity`), `view` (`oddities`: [both kinds that look wrong](oddities.md#api)), `verdict` (of a rule or an oddity: `keep`, `fix`, `unknown`), `owner` (`me`, `none`, a person), `specId`, `documentId`, `limit` up to 50, `cursor`. Open ones by their date, the others the newest first; `counts` for each state |
+| `GET /` | `state` (`open` by default, `proposed`, `decided`, `confirmed`, `wrong`, `dismissed`, `all`), `kind` (`contradiction`, `assumption`, `behaviour`, `oddity`), `view` (`oddities`: [both kinds that look wrong](oddities.md#api)), `verdict` (of a rule or an oddity: `keep`, `fix`, `unknown`), `owner` (`me`, `none`, a person), `specId`, `documentId`, `q` (words, or a key), `limit` up to 50, `cursor`. Open ones by their date, the others the newest first; `counts` for each state |
 | `POST /` | `{ kind?, title, sides?, ruleId? (a rule that looks wrong), assumed?, howToCheck?, ifWrong?, note?, ownerId?, dueOn?, links?, evenIfThere? }`; `Idempotency-Key` |
 | `POST /from-questions` | `{ chatId }`: the questions of one's own chat that nobody answered, as assumptions; answers `{ created, existing }`; `Idempotency-Key` |
 | `GET /:number` | the point, its history, `log`: the document of the decision log that has its decision, and `alike`: other points about [the same sentence](#the-same-sentence-beside-something-else) |

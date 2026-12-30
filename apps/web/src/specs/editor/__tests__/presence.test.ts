@@ -72,6 +72,18 @@ describe('the outline', () => {
     expect(outlineOf(tr.doc).map(e => e.text)).toEqual(['Requirements Document', 'Introduction', 'Requirements', 'Requirement 1: Toggle', 'Requirement 2: Save'])
   })
 
+  test('after a change it says what the text says now, though only the headings that changed are read', () => {
+    let state = EditorState.create({ doc })
+    outlineOf(state.doc)
+    let at = -1
+    state.doc.descendants((n, pos) => { if (at < 0 && n.isText && n.text!.includes('Toggle')) at = pos + n.text!.indexOf('Toggle') })
+    state = state.apply(state.tr.insertText('Switch', at, at + 'Toggle'.length))
+    expect(outlineOf(state.doc).map(e => e.text)).toEqual(['Requirements Document', 'Introduction', 'Requirements', 'Requirement 1: Switch', 'Requirement 2: Save'])
+    state = state.apply(state.tr.delete(0, state.doc.child(0).nodeSize))
+    expect(outlineOf(state.doc)).toEqual(outlineOf(state.schema.nodeFromJSON(state.doc.toJSON())))
+    expect(outlineOf(state.doc)[0]).toEqual({ level: 2, text: 'Introduction', pos: 0 })
+  })
+
   test('the section of a position is the nearest heading before it', () => {
     const outline = outlineOf(doc)
     expect(sectionAt(outline, 0)).toBe('Requirements Document')

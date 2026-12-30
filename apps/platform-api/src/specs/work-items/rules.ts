@@ -41,13 +41,33 @@ export function statusRefusal(input: { source: SpecsSource; from: WorkItemStatus
 /** A section's history value: the field is recorded, its text is not (descriptions are customer content). */
 const TEXT_FIELDS: ReadonlySet<WorkItemField> = new Set(['purpose', 'acceptance', 'outOfScope'])
 
+/** A section of the description, whose earlier text is kept beside the history (`old_words`) and never sent with it. */
+export const isSection = (field: WorkItemField): boolean => TEXT_FIELDS.has(field)
+
 /** What a history event keeps of a value (null for description sections; long text cut to 2,000 characters). */
 export function historyValue(field: WorkItemField, value: unknown): unknown {
   if (TEXT_FIELDS.has(field)) return null
   if (value === undefined) return null
-  if (typeof value === 'string' && value.length > 2000) return `${value.slice(0, 2000)}…`
-  return value
+  return typeof value === 'string' ? historyText(value) : value
 }
+
+/** The first 2,000 characters of a long text, and never half of an emoji. */
+export const historyText = (text: string): string => (text.length > 2000 ? `${text.slice(0, 2000).toWellFormed().replace(/\uFFFD$/, '')}…` : text)
+
+const bytes = (text: string) => Buffer.byteLength(text)
+
+/**
+ * A section that the platform wrote itself, from a request, a theme or a finding, in the room that a section has: what is too long ends with "…". What
+ * a person or a program sends for it is refused by the route's schema before.
+ */
+export function sectionThatFits(text: string): string {
+  if (bytes(text) <= WORK_ITEM_LIMITS.sectionBytes) return text
+  const start = Buffer.from(text).subarray(0, WORK_ITEM_LIMITS.sectionBytes - bytes('…')).toString()
+  // the last character may have lost some of its bytes
+  return `${start.replace(/\uFFFD+$/, '').trimEnd()}…`
+}
+
+export const isTooLongForSection = (text: string | null | undefined): boolean => Boolean(text) && bytes(text as string) > WORK_ITEM_LIMITS.sectionBytes
 
 /** Equal as stored: arrays element by element, everything else by value. */
 export function sameValue(a: unknown, b: unknown): boolean {

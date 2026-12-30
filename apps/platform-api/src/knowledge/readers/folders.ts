@@ -5,7 +5,7 @@
  * place where everyone reads every source nothing is hidden, also not a folder that a sync left empty. A source that is shared
  * with some projects (SRC-8) is not read by everyone.
  */
-import type { OrgTx } from '@nexgile/db'
+import { forNobody, type OrgTx } from '@nexgile/db'
 import { countsIn } from '../shared/rule.ts'
 import { API_SOURCE } from '../source-kind.ts'
 
@@ -45,6 +45,20 @@ export async function unreadFolders(tx: OrgTx, projectId: string | null, inProje
     )
     select id, parent_id as "parentId" from place where id not in (select id from told)`
   return new Map(rows.map((r) => [r.id, r.parentId]))
+}
+
+/**
+ * Which of these deletions (`knowledge_deletions`) the list of deleted things leaves out for the transaction's reader (`../tree/deletions.ts`): what
+ * was below a page that they may not open, and what had such a file in it. The rows themselves are there for everybody who reads the project.
+ */
+export async function untoldDeletions(tx: OrgTx, ids: readonly string[]): Promise<string[]> {
+  if (ids.length === 0 || tx.fileReader === 'platform') return []
+  const [closed] = await tx.named('knowledge.tree.closed')<{ ids: string[] | null }>`select array_to_json(hidden_knowledge_files()) as ids`
+  const shut = `{${(closed?.ids ?? []).join(',')}}`
+  const rows = await forNobody(tx, () => tx.readFilesAs('platform', () => tx.named('knowledge.tree.untold')<{ id: string }>`
+    select d.id from knowledge_deletions d where d.org_id = ${tx.orgId} and d.id = any(${`{${ids.join(',')}}`}::uuid[])
+      and (d.above && ${shut}::uuid[] or exists (select 1 from knowledge_files f where f.org_id = d.org_id and f.deletion_id = d.id and f.id = any(${shut}::uuid[])))`))
+  return rows.map((r) => r.id)
 }
 
 /** Whether the folder of this place is there for the transaction's reader. */

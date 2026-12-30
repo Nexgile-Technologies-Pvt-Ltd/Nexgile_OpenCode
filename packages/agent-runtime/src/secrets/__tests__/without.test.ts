@@ -52,7 +52,7 @@ describe('a secret in the text of somebody else', () => {
   })
 
   describe('in base64 as a whole', () => {
-    const TOKEN = 'x7Rk2mPq9TfWc4YbZs8LhNd3VgJe6UaQ1oKi5CtBw0EuXrSyHnMvDzGpFlAj'
+    const TOKEN = 'x7Rk2mPq9TfWc4YbZs8LhNd3VgJe6UaQ1oKi5CtBw0EuXrSyHnMvDzGpFlAj' // gitleaks:allow: a test value, not a secret (OPS-05)
     const inLines = (text: string, signs: number, end: string) => text.replaceAll(new RegExp(`.{${signs}}`, 'g'), (line) => line + end) + end
     const ends: Array<[string, (text: string) => string]> = [
       ['as they are', (text) => text],

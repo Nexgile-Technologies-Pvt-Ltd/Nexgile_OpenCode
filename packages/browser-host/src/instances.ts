@@ -80,6 +80,8 @@ export interface LivePage {
   scripts: PageScripts
   /** Saves a `main` profile every 60 s while it lives. */
   saveTimer: ReturnType<typeof setInterval> | null
+  /** The host closes the page itself: its end is no loss. */
+  closing?: true
   /** Requests started and not finished, for `wait network-idle`. */
   inFlight: number
   lastNetworkActivityAt: number
@@ -127,8 +129,8 @@ export interface HeadlessInstance {
   memoryState?: StorageState
   /** Calls on the page under way: a busy browser is never parked. */
   busy: number
-  /** An element picker asked for and not running yet: a cancel before it runs ends it before it starts. */
-  pickStarting?: { cancelled: boolean } | null
+  /** An element picker asked for and not running yet: a cancel before it runs ends it before it starts, and its member's input waits for `over`. */
+  pickStarting?: { sub: string; cancelled: boolean; over: Promise<void> } | null
   /** A change the next call waits for (a new page size). */
   settling: Promise<void> | null
   canGoBack: boolean

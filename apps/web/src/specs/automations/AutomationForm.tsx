@@ -37,6 +37,7 @@ import {
   isPhaseTriggerType,
 } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
+import { WithoutPrice } from '../agent/without-price'
 import { ROLE_KEYS } from '../components/parts'
 import { SPECS_SECTION } from '../components/specs-styles'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -127,13 +128,15 @@ export interface AutomationFormProps {
   knowledgeFiles?: readonly KnowledgeFileOption[] | null
   /** CWK-7: what stands behind Recommended, Strong and Quick; null: no choice of a model. */
   modelWords?: ProjectModelWords | null
+  /** Nobody entered a price for the model that the project's agent works with when no other is chosen. */
+  isUnpriced?: boolean
   /** AUTO-1.3: the tool the server refused at Allow (the person it runs as may not make that write). */
   toolProblem?: string | null
   /** SGN-4.2: the project is a programme, which has tools of its own. */
   programme?: boolean
   busy: boolean
   isNew: boolean
-  /** What came of Save, said beside the button (new screens). */
+  /** What came of Save, said beside the button. */
   said?: ReactNode
   onSubmit(): void
   onCancel(): void
@@ -824,6 +827,7 @@ export function AutomationForm(p: AutomationFormProps) {
             </>
           )}
         </div>
+        {p.isUnpriced && d.actionType !== 'webhook' && (d.modelWord || 'recommended') === 'recommended' && <p className="text-label-sm"><WithoutPrice of="amount" /></p>}
         {builds && (
           <>
             <Check id={`${uid}-hours`} field="hoursOn" label={t('specs.automations.editor.hours')} hint={t('specs.automations.editor.hoursHint')} checked={d.hoursOn} disabled={off} onChange={(hoursOn) => set({ hoursOn })} />

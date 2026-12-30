@@ -2,7 +2,7 @@
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import type { Answer } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
-import { type Draft, inputOf, needs, takesFiles } from '../starts/input.ts'
+import { type Draft, inputOf, missingIn, needs, takesFiles } from '../starts/input.ts'
 import { linesOf, USUAL_WHEN, type When, whenOf, type WhenProblem } from './when.ts'
 
 export type OneSchedule = Answer<'schedules.get'>
@@ -146,17 +146,18 @@ function fieldsOf({ fields }: ScheduleDraft, input: ObjectData, ofPackage: OneSc
   const found: NonNullable<ScheduleValue['input']> = {}
   const problems = new Map<string, TextKey>()
   for (const [name, schema] of Object.entries(input.properties)) {
-    const { from, value, time } = fields[name] ?? fieldDraft(name, input, ofPackage)
+    const { from, value: draft, time } = fields[name] ?? fieldDraft(name, input, ofPackage)
     if (from === 'package' || from === 'empty') continue
     if (from === 'time') {
       found[name] = { time }
       continue
     }
-    const written = inputOf({ ...input, properties: { [name]: schema }, required: [name] }, { [name]: value })
+    const written = inputOf({ ...input, properties: { [name]: schema }, required: [name] }, { [name]: draft })
     for (const place of written.unclear) problems.set(place, 'inbox.field.unclear')
     if (written.unclear.length > 0) continue
-    if (Object.hasOwn(written.input, name)) found[name] = { value: written.input[name] }
-    else problems.set(name, 'starts.field.missing')
+    const value = written.input[name]
+    for (const place of missingIn(schema, value, name)) problems.set(place, 'starts.field.missing')
+    if (value !== undefined) found[name] = { value }
   }
   return { fields: found, problems }
 }

@@ -27,6 +27,7 @@ const MISSING: Readonly<Record<LabelStartMissing, string>> = {
   criteria: 'specs.cloudRun.label.missing.criteria',
   waits_for: 'specs.cloudRun.label.missing.waitsFor',
   repository: 'specs.cloudRun.label.missing.repository',
+  repository_archived: 'specs.cloudRun.label.missing.repositoryArchived',
   which_repository: 'specs.cloudRun.label.missing.whichRepository',
   workspace: 'specs.cloudRun.label.missing.workspace',
   run_active: 'specs.cloudRun.label.missing.runActive',

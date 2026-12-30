@@ -59,6 +59,7 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
   const [search, agent] = useSearchAndAgent(org, project)
   const mayChange = mayTriage(project) && !project.switchedOff
   const isOn = useFlag('specs.feedback_button', org.orgId)
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const [store] = useState(() => new SendersStore(client, { orgId: org.orgId, projectId: project.id }))
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   const [now, setNow] = useNow()
@@ -308,7 +309,7 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
                   address={typed}
                   fieldRef={addressField}
                   busy={busy === 'address'}
-                  onLater={isAskedWhere ? () => void addWithCowork(true) : null}
+                  onLater={isAskedWhere && usesAi ? () => void addWithCowork(true) : null}
                   allowed={allowed}
                   unsaved={place.open === 'settings' ? null : unsaved}
                   onAddress={(value) => setTyped({ typed: value, problem: null })}
@@ -320,7 +321,7 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
                   }}
                 />
               )}
-              <CoworkCard
+              {usesAi && <CoworkCard
                 workItem={sender?.workItem ?? null}
                 itemHref={(key) => workItemPath(org.slug, project.key, key)}
                 hasRepository={hasRepository}
@@ -333,7 +334,7 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
                 problem={coworkProblem}
                 onAdd={() => void addWithCowork()}
                 onPrompt={() => void copyPrompt()}
-              />
+              />}
               <TwoLines
                 sender={sender}
                 lines={lines}

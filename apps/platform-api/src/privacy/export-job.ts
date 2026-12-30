@@ -11,7 +11,7 @@
  *   workspaces/<workspaceId>/sessions/<sessionId>.json   session bundles from the runner's `sessions:export`
  *   tables/<table>.jsonl                            the organisation's other rows, one per line (export-tables.ts)
  *   audit-log.jsonl                                 PLT-10's export of the organisation's sealed audit rows
- *   objects/<class>/<objectId>-<file name>          objects of lasting classes that the person who asked may read (SRC-6)
+ *   objects/<class>/<objectId>-<file name>          objects of lasting classes that the person who asked may read (SRC-6), but for files of people's own chats
  *
  * What people keep for themselves in their private areas (KNW-3) is in none of these, that of the person who asks neither: it is
  * theirs, and in their own archive.
@@ -41,7 +41,7 @@
  * Attempts: 3. A failure on the last one marks the export `failed` with a short reason (never a secret) and counts
  * `privacy_exports_total{result="failed"}` (alert `PrivacyExportsFailing`); the job itself is then done.
  */
-import type { Db, Tx } from '@nexgile/db'
+import type { Db, OrgTx, Tx } from '@nexgile/db'
 import { errorText, withoutPrivateArea } from '@nexgile/db'
 import type { PlatformConfig } from '../config.ts'
 import { startAuditExport, AUDIT_EXPORT_MAX_ROWS } from '../audit/export-stream.ts'
@@ -58,7 +58,7 @@ import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { ObjectStoreUnavailableError } from '../modules/storage/object-store.ts'
 import type { Logger } from '../observability/logger.ts'
 import { ExportArchive, redactExportValue, redactSessionBundle, safeSegment } from './export-archive.ts'
-import { tablesPart } from './export-tables.ts'
+import { asWhoAsked, TABLE_COUNT, tablesPart } from './export-tables.ts'
 import { EXPORT_JOB, EXPORT_JOB_ATTEMPTS, exportById, markFailed, markReady, markRunning, type ExportKind, type ExportRow } from './exports.ts'
 import type { PrivacyMetrics } from './metrics.ts'
 import { DAY_MS } from './requests.ts'
@@ -198,8 +198,8 @@ async function orgPart(ctx: ExportPartContext): Promise<void> {
 async function membersPart(ctx: ExportPartContext): Promise<void> {
   const rows = await ctx.db.withOrg(
     ctx.orgId!,
-    (tx) => tx.named('privacy.export_members')<{ user_id: string; email: string | null; display_name: string | null; role: string; created_at: Date; invited_by: string | null; ends_at: Date | null; studio_approver: boolean; auditor: boolean }>`
-      select m.user_id, u.primary_email as email, u.display_name, m.role, m.created_at, m.invited_by, m.ends_at, m.studio_approver, m.auditor
+    (tx) => tx.named('privacy.export_members')<{ user_id: string; email: string | null; display_name: string | null; role: string; created_at: Date; invited_by: string | null; ends_at: Date | null; ends_set_by: string | null; role_group: string | null; studio_approver: boolean; auditor: boolean }>`
+      select m.user_id, u.primary_email as email, u.display_name, m.role, m.created_at, m.invited_by, m.ends_at, m.ends_set_by, m.role_group, m.studio_approver, m.auditor
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId}
       order by m.created_at, m.user_id`,
@@ -207,7 +207,7 @@ async function membersPart(ctx: ExportPartContext): Promise<void> {
   )
   ctx.archive.addJson(
     'members.json',
-    rows.map((r) => ({ userId: r.user_id, email: r.email, displayName: r.display_name, role: r.role, joinedAt: iso(r.created_at), invitedBy: r.invited_by, endsAt: r.ends_at ? iso(r.ends_at) : null, studioApprover: r.studio_approver, auditor: r.auditor })),
+    rows.map((r) => ({ userId: r.user_id, email: r.email, displayName: r.display_name, role: r.role, roleGroup: r.role_group, joinedAt: iso(r.created_at), invitedBy: r.invited_by, endsAt: r.ends_at ? iso(r.ends_at) : null, endsSetBy: r.ends_set_by, studioApprover: r.studio_approver, auditor: r.auditor })),
   )
   ctx.count('members', rows.length)
 }
@@ -404,9 +404,15 @@ async function auditPart(ctx: ExportPartContext): Promise<void> {
   ctx.count('auditEvents', out.rows)
 }
 
+/** SQL: whether the object `o` holds rows of real data that somebody brought in for tests (OLD-8). An archive would outlive their last day. */
+const isRealTestData = (tx: OrgTx) => tx.fragment`exists (
+            select 1 from test_data_tables d join test_data_sets s on s.org_id = d.org_id and s.id = d.set_id
+            where d.org_id = o.org_id and d.object_id = o.id and s.way = 'real')`
+
 /**
  * Objects of lasting classes (no `retentionDays`): SPC-17's attachments, SAG-02's knowledge files and later classes.
- * SRC-6: without the knowledge files that the person who asked may not read; the notes say how many.
+ * SRC-6, SCP-2: without the knowledge files that the person who asked may not read, without what people gave to their own chats with the agent,
+ * and without real test data; the notes say how many.
  */
 export async function objectsPart(ctx: ExportPartContext): Promise<void> {
   const lasting = Object.entries(ctx.deps.objects.classes)
@@ -414,17 +420,20 @@ export async function objectsPart(ctx: ExportPartContext): Promise<void> {
     .map(([name]) => name)
   let n = 0
   let closed = 0
+  let ofChats = 0
   if (lasting.length > 0) {
     const rows = await ctx.db.withOrg(
       ctx.orgId!,
       (tx) => withoutPrivateObjects(tx, (isOfOthers) => tx.named('privacy.export_objects')<{ id: string; class: string; file_name: string; closed: boolean }>`
         select o.id, o.class, o.file_name, not ${objectIsReadable(tx)} as closed from objects o where o.org_id = ${tx.orgId} and o.state = 'ready' and o.class = any(${textArray(lasting)}::text[]) and ${isOfOthers}
+          and not ${isRealTestData(tx)}
         order by o.class, o.created_at, o.id`),
-      { name: 'privacy.export_objects', files: { userId: ctx.userId } },
+      { name: 'privacy.export_objects', ...asWhoAsked(ctx) },
     )
     for (const r of rows) {
       if (r.closed) {
-        closed++
+        if (r.class === 'agent_chat_attachment') ofChats++
+        else closed++
         continue
       }
       const body = await ctx.deps.objects.read(ctx.orgId!, r.id)
@@ -436,10 +445,17 @@ export async function objectsPart(ctx: ExportPartContext): Promise<void> {
   const elsewhere = await ctx.db.withOrg(
     ctx.orgId!,
     (tx) => tx.named('privacy.export_at_source')<{ n: number }>`select count(*)::int as n from knowledge_versions where org_id = ${tx.orgId} and original_ref is not null`,
-    { name: 'privacy.export_at_source', files: { userId: ctx.userId } },
+    { name: 'privacy.export_at_source', ...asWhoAsked(ctx) },
   )
-  if (elsewhere[0]!.n > 0) ctx.note('objects', `knowledge files not included: ${elsewhere[0]!.n} (every version counts), whose originals stay in their document system`)
-  if (closed > 0) ctx.note('objects', `knowledge files not included: ${closed} (every version counts), copied from a document system where the person who asked may not open them`)
+  const [real] = await ctx.db.withOrg(
+    ctx.orgId!,
+    (tx) => tx.named('privacy.export_real_test_data')<{ n: number }>`select count(*)::int as n from objects o where o.org_id = ${tx.orgId} and o.state = 'ready' and ${isRealTestData(tx)}`,
+    { name: 'privacy.export_real_test_data' },
+  )
+  if (closed > 0) ctx.note('objects', `knowledge files not included: ${closed} (every version counts), which the person who asked may not open: they are for named people here, closed to them in the document system they come from, deleted, or wait for a decision about personal data in them`)
+  if (elsewhere[0]!.n > 0) ctx.note('objects_elsewhere', `knowledge files not included: ${elsewhere[0]!.n} (every version counts), whose originals stay in their document system`)
+  if (real!.n > 0) ctx.note('objects_test_data', `tables of real test data not included: ${real!.n}, which are promised to be deleted on the last day of their set`)
+  if (ofChats > 0) ctx.note('objects_chats', `files that people gave to their own chats with the agent not included: ${ofChats}. Each person finds theirs in their personal export`)
   ctx.count('objects', n)
 }
 
@@ -701,6 +717,28 @@ export interface ExportRunResult {
   row?: ExportRow
 }
 
+/**
+ * The projects that the export reads. Each table is read on its own, so a project that is deleted for good meanwhile, or closed to the person who
+ * asked, has its tests in the archive and not their results.
+ */
+async function projectsOf(ctx: ExportPartContext): Promise<Set<string>> {
+  const read = (tx: OrgTx) => tx.named('privacy.export_projects')<{ id: string }>`select id from spec_projects where org_id = ${tx.orgId}`
+  return new Set((await withoutPrivateArea(() => ctx.db.withOrg(ctx.orgId!, read, { name: 'privacy.export_projects', ...asWhoAsked(ctx) }))).map((p) => p.id))
+}
+
+/**
+ * The numbers that are kept in the row of the export and logged: those of the parts, and of the table files how many there are and their
+ * rows together. A number for each of some 400 tables would not fit in the row (`data_exports_counts_check`, 16 KB); `manifest.json` has them.
+ */
+export function countsOfRow(counts: Readonly<Record<string, number>>): Record<string, number> {
+  const all = Object.entries(counts)
+  const tables = all.filter(([name]) => name.startsWith(TABLE_COUNT))
+  return {
+    ...Object.fromEntries(all.filter(([name]) => !name.startsWith(TABLE_COUNT))),
+    ...(tables.length > 0 ? { tables: tables.length, tableRows: tables.reduce((sum, [, n]) => sum + n, 0) } : {}),
+  }
+}
+
 /** Builds and stores one export. Throws to be retried (the attempts are not all used yet); else marks it failed. */
 export async function runExport(deps: ExportDeps, rawPayload: Record<string, unknown>, job: Pick<JobContext, 'orgId' | 'attempt' | 'maxAttempts' | 'log' | 'signal'>): Promise<ExportRunResult> {
   const payload = payloadOf(rawPayload)
@@ -747,11 +785,17 @@ export async function runExport(deps: ExportDeps, rawPayload: Record<string, unk
       now: at,
       deps,
     }
+    const projects = row.kind === 'org' ? await projectsOf(ctx) : new Set<string>()
     for (const [name, fn] of parts) {
       if (job.signal.aborted) throw new Error('the job was taken over by another worker')
       const t0 = deps.now()
       await (row.kind === 'org' ? withoutPrivateArea(() => fn(ctx)) : fn(ctx))
       log.info('Export part done', { event: 'privacy.export.part', part: name, duration_ms: deps.now() - t0 })
+    }
+    if (projects.size > 0) {
+      const there = await projectsOf(ctx)
+      const gone = [...projects].filter((id) => !there.has(id)).length
+      if (gone > 0) ctx.note('projects', `projects that went away while this export was made: ${gone}. What is here of them is not whole`)
     }
     const manifest = {
       formatVersion: ARCHIVE_FORMAT_VERSION,
@@ -781,15 +825,16 @@ export async function runExport(deps: ExportDeps, rawPayload: Record<string, unk
       ownerRef: `data_export:${row.id}`,
     })
     const finishedAt = new Date(deps.now())
+    const kept = countsOfRow(counts)
     const expiresAt = object.expiresAt ?? new Date(object.createdAt.getTime() + OBJECT_RETENTION_DAYS * DAY_MS)
     const marked = await inScope(deps.db, scope, 'privacy.export_ready', (tx) =>
-      markReady(tx, row.id, { objectId: object.id, fileName, sizeBytes: object.sizeBytes, counts, at: finishedAt, expiresAt }),
+      markReady(tx, row.id, { objectId: object.id, fileName, sizeBytes: object.sizeBytes, counts: kept, at: finishedAt, expiresAt }),
     )
     const seconds = (deps.now() - started) / 1000
     deps.metrics.exportSeconds.observe({ kind: row.kind }, seconds)
     deps.metrics.exports.inc({ kind: row.kind, result: 'ready' })
-    log.info('Export ready', { event: 'privacy.export.ready', size_bytes: object.sizeBytes, entries: done.entries, duration_seconds: Math.round(seconds), counts, object_id: object.id, marked })
-    return { status: 'ready', row: { ...row, status: 'ready', objectId: object.id, fileName, sizeBytes: object.sizeBytes, counts, finishedAt, expiresAt } }
+    log.info('Export ready', { event: 'privacy.export.ready', size_bytes: object.sizeBytes, entries: done.entries, duration_seconds: Math.round(seconds), counts: kept, object_id: object.id, marked })
+    return { status: 'ready', row: { ...row, status: 'ready', objectId: object.id, fileName, sizeBytes: object.sizeBytes, counts: kept, finishedAt, expiresAt } }
   } catch (err) {
     const last = err instanceof ExportRefused || job.attempt >= job.maxAttempts
     log.warn(last ? 'Export failed' : 'Export attempt failed; the job tries again', {

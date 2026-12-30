@@ -124,7 +124,7 @@ that is changed later changes it.
 
 Whoever takes one says for each agent whether it reads it always, when it needs it, or not at all.
 
-The page of a skill says who answers for it, which projects have it and in which version, and compares any two of its versions. A project with an older version has a button beside its name
+The page of a skill says who answers for it (nobody, once that person has left the organisation), which projects have it and in which version, and compares any two of its versions. A project with an older version has a button beside its name
 there that takes the newer one. **Share with…** says who answers for the skill, and whether all projects may take it or only those that you choose. In a project that has it already it stays,
 also when the skill is deleted.
 

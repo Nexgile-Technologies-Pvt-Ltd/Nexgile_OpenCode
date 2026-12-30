@@ -45,7 +45,7 @@ import { ConsoleGuard, OFFLINE_ERRORS } from '../support/guards.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED } from '../support/load.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, specsPaths, test as specsTest, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, test as specsTest, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { itemRow, setItemField } from './support/item-screen.ts'
 import { aboveList, inOptions, seedLarge } from './support/work-items.ts'
@@ -126,8 +126,8 @@ const COMMENTER = 'member@acme.test'
 /** For the one test with a real model; read from the environment, never printed. */
 const DEEPSEEK_KEY = process.env.DEEPSEEK_API_KEY ?? ''
 
-/** The table: on the new screens the page itself is the list by phase, unless a saved view is opened. */
-const itemsPath = (team: SpecsTeam, key: string, query = '') => `${specsPaths.project(team.orgSlug, key)}/items${query}${HAS_NEW_SCREENS && !query.includes('view=') ? `${query ? '&' : '?'}look=table` : ''}`
+/** The table: the page itself is the list by phase, unless a saved view is opened. */
+const itemsPath = (team: SpecsTeam, key: string, query = '') => `${specsPaths.project(team.orgSlug, key)}/items${query}${!query.includes('view=') ? `${query ? '&' : '?'}look=table` : ''}`
 const myWorkPath = (team: SpecsTeam) => `${specsPaths.home(team.orgSlug)}/my-work`
 const rows = (page: Page) => page.locator('[data-work-item-row]')
 const row = (page: Page, key: string) => page.locator(`[data-work-item-row="${key}"]`)
@@ -261,13 +261,11 @@ test('AC1, AC2: 5,000 items: first rows under 1 s, every row in the server\'s du
   console.log(`[specs-views] 5,000 items, first rows after ${times.map((t) => Math.round(t)).join(', ')} ms (waited ${Math.round(timed.waitedMs / 1000)} s for the machine, CPUs ${Math.round((timed.busy ?? 0) * 100)} % busy then)`)
   for (const t of times) expect(t).toBeLessThan(1_000)
   await expectNoSeriousViolations(page)
-  await at360(page, HAS_NEW_SCREENS ? 'the list By phase at 360 px' : 'the table at 360 px')
+  await at360(page, 'the list By phase at 360 px')
 
-  // Work opens By phase on the new screens; the table is one of its looks
-  if (HAS_NEW_SCREENS) {
-    await open(page, itemsPath(team, 'LOAD'), rows(page).first())
-    await at360(page, 'the table at 360 px')
-  }
+  // Work opens By phase; the table is one of its looks
+  await open(page, itemsPath(team, 'LOAD'), rows(page).first())
+  await at360(page, 'the table at 360 px')
   // sorted by due date: every row, in the server's order
   await page.locator('[data-sort-column="due"]').click()
   await expect(page).toHaveURL(/sort=due_date/)
@@ -282,7 +280,7 @@ test('AC1, AC2: 5,000 items: first rows under 1 s, every row in the server\'s du
   await tick(page, 'status', ['ready', 'in_progress'])
   await tick(page, 'assignee', ['me'])
   await (await inOptions(page, '[data-group-by]')).selectOption('priority')
-  await expect(page).toHaveURL(HAS_NEW_SCREENS ? /\?view=all&status=ready,in_progress&assignee=me&group=priority$/ : /\?status=ready,in_progress&assignee=me&group=priority$/)
+  await expect(page).toHaveURL(/\?view=all&status=ready,in_progress&assignee=me&group=priority$/)
   await expect(page.locator('[data-group-row]').first()).toBeVisible()
   const grouped = await scrollAll(page)
   const counted = await clientOf(team).call('specs.workItems.groups', { params: { orgId: team.orgId, projectId: project.id }, query: { status: ['ready', 'in_progress'], assignee: ['me'], groupBy: 'priority' } })
@@ -505,6 +503,20 @@ test('AC4 in the page: Shift+click selects a range, one change sets assignee and
   expect(history.items.filter((e) => e.field === 'priority')).toHaveLength(1)
   await expect(cell(page, 'BK-6', 'priority')).toHaveValue('high')
 
+  // #1865: Undo gives each item back what it had; the one that somebody changed meanwhile stays, and is named
+  await clientOf(team, team.people[EDITOR]!).call('specs.workItems.update', { params: { orgId: team.orgId, key: 'BK-2' }, body: { priority: 'urgent', version: (await itemOf(team, 'BK-2')).version } })
+  consoleGuard.allow(/status of 409/)
+  await page.locator('[data-bulk-undo]').press('Enter')
+  const said = page.locator('[data-bulk-done="back"]')
+  await expect(said).toHaveText('Taken back, except for BK-2: somebody changed it meanwhile, so it stays as it is now.')
+  await expect(said).toBeFocused()
+  await expectNoSeriousViolations(page)
+  for (let n = 1; n <= 6; n++) {
+    const it = await itemOf(team, `BK-${n}`)
+    expect([it.assigneeId, it.priority], `BK-${n} after Undo`).toEqual(n === 2 ? [userIdOf(team, EDITOR), 'urgent'] : [null, 'low'])
+  }
+  await expect(cell(page, 'BK-6', 'priority')).toHaveValue('low')
+
   // BK-8 changes after it was selected (its live read again is held back): nothing changes, BK-8 is named
   consoleGuard.allow(OFFLINE_ERRORS)
   consoleGuard.allow(/status of 409/)
@@ -574,8 +586,8 @@ const WIDE = { width: 2400, height: 1000 }
 const boardPath = (team: SpecsTeam, key: string, query = '') => `${specsPaths.project(team.orgSlug, key)}/items/board${query}`
 const roadmapPath = (team: SpecsTeam, key: string, query = '') => `${specsPaths.project(team.orgSlug, key)}/items/roadmap${query}`
 const card = (page: Page, key: string) => page.locator(`[data-board-card="${key}"]`)
-/** The way to the work items: the tab, or the place in the menu of the new screens. */
-const ITEMS_LINK = '[data-project-tab="items"], nav[data-project-menu] [data-place="items"]'
+/** The way to the work items: the place in the side menu. */
+const ITEMS_LINK = 'nav[data-project-menu] [data-place="items"]'
 const column = (page: Page, value: string) => page.locator(`[data-column-cards="${value}"]`)
 const cardsIn = (page: Page, value: string) => column(page, value).locator('[data-board-card]').evaluateAll((els) => els.map((e) => e.getAttribute('data-board-card')))
 const bar = (page: Page, key: string) => page.locator(`[data-roadmap-bar="${key}"]`)
@@ -919,22 +931,14 @@ test('AC8, AC9 on the roadmap: a bar dragged 3 days, a late line in red, an unsc
   // and its dates typed: Enter opens them
   await bar(page, 'RM-3').focus()
   await page.keyboard.press('Enter')
-  if (HAS_NEW_SCREENS) {
-    // in the item, beside the roadmap
-    const sheet = page.locator('[data-side-sheet="item:RM-3"]')
-    await expect(itemRow(sheet, 'dueDate')).toBeVisible()
-    await expectNoSeriousViolations(page)
-    await setItemField(sheet, 'dueDate', plusDays(t, 9))
-    await expect.poll(async () => (await itemOf(team, 'RM-3')).dueDate).toBe(plusDays(t, 9))
-    await page.keyboard.press('Escape')
-    await expect(sheet).toHaveCount(0)
-  } else {
-    const dates = page.locator('[data-settings-dialog="roadmap-dates"]')
-    await expect(dates).toBeVisible()
-    await expectNoSeriousViolations(page)
-    await dates.locator('[data-dates-due]').fill(plusDays(t, 9))
-    await dates.locator('[data-dates-save]').click()
-  }
+  // in the item, beside the roadmap
+  const sheet = page.locator('[data-side-sheet="item:RM-3"]')
+  await expect(itemRow(sheet, 'dueDate')).toBeVisible()
+  await expectNoSeriousViolations(page)
+  await setItemField(sheet, 'dueDate', plusDays(t, 9))
+  await expect.poll(async () => (await itemOf(team, 'RM-3')).dueDate).toBe(plusDays(t, 9))
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
   await expect.poll(async () => (await itemOf(team, 'RM-3')).dueDate).toBe(plusDays(t, 9))
 
   // a 503 on a bar's change puts it back with Try again
@@ -951,7 +955,7 @@ test('AC8, AC9 on the roadmap: a bar dragged 3 days, a late line in red, an unsc
   await expect.poll(async () => (await itemOf(team, 'RM-2')).startDate).toBe(plusDays(t, 4))
 
   // the phases dialog: a new phase with its dates gets its lane and band
-  await (HAS_NEW_SCREENS ? await aboveList(page, '[data-manage-phases]') : page.locator('[data-roadmap-phases]')).click()
+  await (await aboveList(page, '[data-manage-phases]')).click()
   const phases = page.locator('[data-settings-dialog="phases"]')
   await expect(phases.locator('[data-phase-row]')).toHaveCount(1)
   await expectNoSeriousViolations(page)
@@ -1467,7 +1471,7 @@ test('WI-6: Export CSV saves exactly the rows and columns of the view; a formula
   })
   const slow = page.waitForEvent('download')
   // the menu closes with the first of the two, and is opened again
-  await (await aboveList(page, '[data-export-csv]')).dblclick({ force: HAS_NEW_SCREENS })
+  await (await aboveList(page, '[data-export-csv]')).dblclick({ force: true })
   await expect(await aboveList(page, '[data-export-csv]')).toHaveText(en('specs.views.export.running'))
   await expect(await aboveList(page, '[data-export-csv]')).toBeDisabled()
   await slow
@@ -1488,16 +1492,11 @@ test('WI-6: Export CSV saves exactly the rows and columns of the view; a formula
   await page.setViewportSize({ width: 320, height: 720 })
   await open(page, itemsPath(team, 'EX'), rows(page).first())
   const csv = page.locator('[data-export-csv]')
-  if (HAS_NEW_SCREENS) {
-    // among the entries behind the three dots
-    await page.locator('[data-page-bar-menu]').focus()
-    await page.keyboard.press('Enter')
-    await expect(csv).toBeVisible()
-    for (let n = 0; n < 9 && !(await csv.evaluate((el) => el === document.activeElement)); n++) await page.keyboard.press('ArrowDown')
-  } else {
-    await page.locator('[data-check-against-code]').focus()
-    for (let tabs = 0; tabs < 5 && !(await csv.evaluate((el) => el === document.activeElement)); tabs++) await page.keyboard.press('Tab')
-  }
+  // among the entries behind the three dots
+  await page.locator('[data-page-bar-menu]').focus()
+  await page.keyboard.press('Enter')
+  await expect(csv).toBeVisible()
+  for (let n = 0; n < 9 && !(await csv.evaluate((el) => el === document.activeElement)); n++) await page.keyboard.press('ArrowDown')
   await expect(csv).toBeFocused()
   await expect(csv).toBeInViewport()
 })

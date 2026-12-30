@@ -2,6 +2,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 const AREA = 'priory'
 /** The area counts mail addresses in what comes in and hides them from models already, and refuses the worst threats. */
@@ -14,7 +15,6 @@ const REFUNDS = {
 }
 const LONG = `<b>${'Donaudampfschifffahrt'.repeat(5)}</b> مراجعة`
 
-const isWide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const picture = async (of: Locator, name: string): Promise<void> => {
   if (process.env.PICTURES) await of.screenshot({ path: `${process.env.PICTURES}/package-${name}.png` })
 }
@@ -74,7 +74,7 @@ for (const [locale, words] of Object.entries(WORDS)) {
   test(`whoever has a role in the area reads what each package adds, and where it comes from: ${locale}`, async ({ browser, bench }) => {
     await bench.tell('packageRules', { area: AREA, name: 'refunds', title: 'Refunds', rules: REFUNDS })
     await bench.tell('packageRules', { area: AREA, name: 'long-name', title: LONG, rules: { data: [{ kinds: ['ip_address'], then: 'note' }] } })
-    for (const [role, colorScheme, width] of [['auditor', 'light', 1440], ['operator', 'dark', 390], ['administrator', 'light', 320]] as const) {
+    for (const [role, colorScheme, width] of [['auditor', 'light', 1440], ['operator', 'dark', 390], ['administrator', 'light', 320], ['operator', 'light', 820]] as const) {
       const context = await browser.newContext({ locale, colorScheme, viewport: { width, height: 900 }, reducedMotion: 'reduce' })
       await bench.signInAs(context, 'Ada', { [AREA]: [role] })
       const page = await context.newPage()
@@ -87,7 +87,7 @@ for (const [locale, words] of Object.entries(WORDS)) {
       // what a package writes is only ever text
       await expect(adds.getByRole('region', { name: LONG })).toBeVisible()
       await expect(adds.locator('b')).toHaveCount(0)
-      expect(await isWide(page)).toBeLessThanOrEqual(0)
+      await fits(page)
       await expectAccessible(page)
       await picture(adds, `${locale}-${width}`)
       await context.close()

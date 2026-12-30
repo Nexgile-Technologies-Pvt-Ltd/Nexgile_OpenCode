@@ -63,6 +63,7 @@ import { frontMatterGuardPlugin } from '../product-docs/front-matter-guard'
 import { coalescedAwareness, type CaretAwareness } from './presence'
 import { caretLabelColours, pasteByteLimit, pasteRefusal } from './status'
 import { SteadyCollaboration } from './steady-sync'
+import { SpecTextLanguage } from './text-language'
 import { addTypedDetail, cycleTaskState, deleteInTasks, dropTypedTaskStart, duplicateTasks, enterInListLine, enterInTask, indentTask, startTaskAt, taskLineAtSelection, useNextFreeId } from './task-ids'
 import { checkDecorationsPlugin } from '../checks/CheckDecorations'
 import { criterionNumbersPlugin } from '../checks/criterion-numbers'
@@ -111,6 +112,8 @@ export interface SpecEditorSetup {
   provider: Pick<CollabProvider, 'awareness'>
   /** The person's own name on their caret (the server sets everyone's name and colour for the others). */
   user: { name: string; color: string }
+  /** Whose page it is: their caret of another tab or device is named so, not like somebody else's. */
+  selfId?: string
   /**
    * A paste was refused (`pasteTooLarge`), text that its program hides was left out (`hiddenLeftOut`), its pictures were left out (`picturesLeftOut`: only their addresses came with
    * it; `picturesEditingOnly`: a suggestion holds text only), or an edit that would change the front matter (`frontMatter`).
@@ -688,6 +691,22 @@ function specTableResizing(t: Translate): AnyExtension {
  */
 export const LARGE_DOCUMENT_BLOCKS = 400
 
+/**
+ * Keeps React from reading the text of `dom` whenever it draws something. Before each change of the page React notes the selection in the
+ * field that has the focus (`contentEditable` "true"), to put it back, and for that it walks through every node of the field: 5 ms in
+ * 200 KB, for each thing that is drawn while the caret is in the text. ProseMirror keeps the selection of its text by itself. The
+ * attribute stays as it is, so for the browser, for a screen reader and for ProseMirror nothing is different.
+ */
+export function unreadByReact(dom: HTMLElement): void {
+  const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'contentEditable')
+  if (!own?.get || !own.set) return
+  Object.defineProperty(dom, 'contentEditable', {
+    configurable: true,
+    get: () => (own.get!.call(dom) === 'true' ? 'inherit' : own.get!.call(dom)),
+    set: (value: string) => own.set!.call(dom, value),
+  })
+}
+
 /** Marks a large document's editor element (`is-large-document`); `childCount` is kept by the document, so this is free. */
 export const SpecLargeDocument = Extension.create({
   name: 'specLargeDocument',
@@ -698,14 +717,18 @@ export const SpecLargeDocument = Extension.create({
         props: {
           attributes: (state): Record<string, string> => (state.doc.childCount > LARGE_DOCUMENT_BLOCKS ? { class: 'is-large-document' } : {}),
         },
+        view(view) {
+          unreadByReact(view.dom)
+          return {}
+        },
       }),
     ]
   },
 })
 
-/** A remote caret: the person's colour behind a readable label with their name (text only). */
-export function renderCaret(user: Record<string, unknown>, doc: Document = document): HTMLElement {
-  const name = typeof user.name === 'string' && user.name.trim() ? user.name.slice(0, 100) : '?'
+/** A remote caret: the person's colour behind a readable label with their name (text only). `own`: whose page this is, and what their caret of another tab or device is called. */
+export function renderCaret(user: Record<string, unknown>, doc: Document = document, own?: { id: string; label: string }): HTMLElement {
+  const name = own && user.id === own.id ? own.label : typeof user.name === 'string' && user.name.trim() ? user.name.slice(0, 100) : '?'
   const { background, text } = caretLabelColours(typeof user.color === 'string' ? user.color : '')
   const caret = doc.createElement('span')
   caret.className = 'collaboration-carets__caret'
@@ -732,8 +755,9 @@ export function specPageExtensions(setup: SpecEditorSetup): AnyExtension[] {
   return [
     ...withNodeViews(setup.kind, setup.t, setup.attachments).map(extension => (guest && extension.name === N.link ? linkForGuests(extension, guest) : extension)),
     ...(kindIsSource(setup.kind) ? [SourceBehaviour(setup)] : [SpecBlockEdgeKeys, SpecTaskKeys, SpecListKeys, SpecDocumentEdgeKeys, ...specTableEditing(), specTableResizing(setup.t), SpecHints, SpecPageBehaviour(setup), SpecLargeDocument]),
+    SpecTextLanguage,
     SteadyCollaboration.configure({ document: setup.doc, field: SPEC_COLLAB_FIELD, ySyncOptions: { onInvalidContent: error => setup.onInvalidContent?.(error) } }),
     // the carets are drawn again, and the person's own is sent, at most every 50 ms (`coalescedAwareness`)
-    CollaborationCaret.configure({ provider: { awareness: coalescedAwareness(setup.provider.awareness as unknown as CaretAwareness) }, user: setup.user, render: user => renderCaret(user), selectionRender: renderSelection }),
+    CollaborationCaret.configure({ provider: { awareness: coalescedAwareness(setup.provider.awareness as unknown as CaretAwareness) }, user: setup.user, render: user => renderCaret(user, document, setup.selfId === undefined ? undefined : { id: setup.selfId, label: setup.t('specs.editor.presence.elsewhere') }), selectionRender: renderSelection }),
   ]
 }

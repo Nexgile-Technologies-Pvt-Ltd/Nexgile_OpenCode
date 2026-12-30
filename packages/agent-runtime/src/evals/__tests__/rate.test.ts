@@ -50,14 +50,14 @@ describe('what a model is asked', () => {
   })
   test('each scale says which answer it takes', () => {
     const said = (scale: JudgeScale) => textFor(toRate({ judge: judge({ scale }) }))
-    expect(said('yes_no')).toContain('Answer with {"reason": "why", "yes": true} or {"reason": "why", "yes": false}.')
+    expect(said('yes_no')).toContain('Answer with {"to_judge": [], "reason": "why", "yes": true} or {"to_judge": [], "reason": "why", "yes": false}.')
     expect(said('percent')).toContain('a whole number from 0 to 100 percent')
     expect(said(LEVELS)).toContain('choose the one level that fits.\n1. Nobody understands it.\n2. One word')
   })
   test('the words of the package stand before the answer, so the beginning is the same for each answer', () => {
     const [a, b] = ['One letter.', 'Another one.'].map((answer) => textFor(toRate({ answer, input: answer })))
     const same = [...a!].findIndex((letter, index) => letter !== b![index])
-    expect(same).toBeGreaterThan(a!.indexOf('Answer with {"reason"'))
+    expect(same).toBeGreaterThan(a!.indexOf('Answer with {"to_judge"'))
   })
   test('the role, the area, no tool, and not one word of the answer among the instructions', async () => {
     const model = inTurn(points(true, true, true))

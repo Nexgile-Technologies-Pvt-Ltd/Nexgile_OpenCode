@@ -62,7 +62,7 @@ export interface WorkItemProblem extends SpecsProblem {
   conflict?: boolean
   /** 409 `conflict` `has_children`: the keys of the open sub-tasks canceling would cancel too. */
   children?: string[]
-  /** 409 `conflict` `reworded` (WRK-3): the line says something else by now, so the item is read again and the person decides anew. */
+  /** 409 `conflict` `reworded` (WRK-3) or `changed_again` ("It still fits"): the line says something else by now, so the item is read again and the person decides anew. */
   isReworded?: boolean
 }
 
@@ -92,6 +92,7 @@ export function workItemProblem(error: unknown): WorkItemProblem {
     return { key: 'specs.workItems.errors.hasChildren', values: { keys: children.join(', ') }, children }
   }
   if (isReworded(error)) return { key: 'specs.workItems.lines.reworded', isReworded: true }
+  if (code === 'conflict' && reasonOf(error) === 'changed_again') return { key: 'specs.workItems.lines.changedAgain', isReworded: true }
   if (code === 'limit_reached') {
     const limit = detailString(error, 'limit')
     return limit && Object.hasOwn(LIMIT_WORDS, limit) ? LIMIT_WORDS[limit]! : (limitWords(error) ?? { key: 'specs.workItems.errors.limitReached' })

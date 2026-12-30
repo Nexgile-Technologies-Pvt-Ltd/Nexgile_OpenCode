@@ -64,7 +64,7 @@ function numbersIn(text: string): Found[] {
 
 const trimZeros = (whole: string, decimals: string) => {
   const w = whole.replace(/^0+(?=\d)/, '');
-  const d = decimals.replace(/0+$/, '');
+  const d = decimals.replace(/(?<!0)0+$/, '');
   return d ? `${w}.${d}` : w;
 };
 
@@ -93,16 +93,18 @@ export function checkCaseNumbers(text: string, sources: ReadonlyMap<string, stri
   const marks = [...text.matchAll(MARK)].map((m) => ({ at: m.index, says: m[1]! }));
   const ends = [...text.matchAll(SENTENCE_END)].map((m) => m.index);
   const out: CaseNumberProblem[] = [];
+  let [nextEnd, nextMark] = [0, 0];
   for (const { number, at } of numbersIn(text)) {
     // a stop inside or right after the number (`3.5`) is not the end of its sentence, but one after it (`40. Then`) is
-    const end = ends.find((e) => e >= at + number.length) ?? text.length;
-    const mark = marks.find((m) => m.at > at && m.at < end);
-    if (!mark) {
+    while (nextEnd < ends.length && ends[nextEnd]! < at + number.length) nextEnd++;
+    while (nextMark < marks.length && marks[nextMark]!.at <= at) nextMark++;
+    const mark = marks[nextMark];
+    if (!mark || mark.at >= (ends[nextEnd] ?? text.length)) {
       out.push({ kind: 'unmarked', number, source: null });
       continue;
     }
     if (mark.says.toLowerCase() === 'guess') continue;
-    const keys = ascii(mark.says.toUpperCase()).split(/\s*,\s*/);
+    const keys = ascii(mark.says.toUpperCase()).split(/(?:(?<!\s)\s+)?,\s*/);
     const unknown = keys.find((k) => !sources.has(k));
     if (unknown) out.push({ kind: 'unknown_source', number, source: unknown });
     else if (!keys.some((k) => textHasNumber(sources.get(k)!, number))) out.push({ kind: 'not_in_source', number, source: keys.join(', ') });
@@ -113,7 +115,7 @@ export function checkCaseNumbers(text: string, sources: ReadonlyMap<string, stri
 /** The keys a text's marks name (`FB-12`, `THM-3`), once each: the sources to read before the check. */
 export function caseSourceKeys(text: string): string[] {
   const out = new Set<string>();
-  for (const m of text.matchAll(MARK)) if (m[1]!.toLowerCase() !== 'guess') for (const k of ascii(m[1]!.toUpperCase()).split(/\s*,\s*/)) out.add(k);
+  for (const m of text.matchAll(MARK)) if (m[1]!.toLowerCase() !== 'guess') for (const k of ascii(m[1]!.toUpperCase()).split(/(?:(?<!\s)\s+)?,\s*/)) out.add(k);
   return [...out];
 }
 

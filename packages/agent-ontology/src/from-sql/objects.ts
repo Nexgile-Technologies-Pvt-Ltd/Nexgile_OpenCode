@@ -147,6 +147,7 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
 /** What agents may do with each field, what people say for it and for its values, and a few values. Gives what only a person can answer. */
 function addRights(table: TableDescription, fields: Record<string, FieldDraft>, names: ReadonlyMap<string, string>, joins: ReadonlySet<string>, meaning: TableMeaning | undefined): OpenPoint[] {
   const unsaid: string[] = []
+  const times: string[] = []
   for (const column of table.columns) {
     const name = names.get(column.name)
     const field = name === undefined ? undefined : fields[name]
@@ -157,6 +158,7 @@ function addRights(table: TableDescription, fields: Record<string, FieldDraft>, 
     if (right === null) unsaid.push(name!)
     else field.agents_may = right === 'never' || isAmount ? right : right.filter((one) => one !== 'add_up')
     if (right === 'never') continue
+    if (field.type === 'string' && field.format === 'date-time') times.push(name!)
     const said = meaning?.columns.get(column.name)
     if (said?.also) field.also = said.also
     if (field.type !== 'integer' && (field.type !== 'string' || field.format !== undefined)) continue
@@ -168,6 +170,7 @@ function addRights(table: TableDescription, fields: Record<string, FieldDraft>, 
   }
   return [
     ...(unsaid.length === 0 ? [] : [{ kind: 'question' as const, code: 'agents_may', field: 'fields', risk: 'middle' as const, text: `What may agents do with ${listed(unsaid.map((name) => `"${name}"`))}? People may write anything there, also about others, so no question touches ${unsaid.length === 1 ? 'it' : 'them'} until you say so.` }]),
+    ...(times.length === 0 ? [] : [{ kind: 'question' as const, code: 'time_zone', field: 'questions.time_zone', risk: 'middle' as const, text: `By which clock does a day begin, for ${listed(times.map((name) => `"${name}"`))}? Until you say it, it is UTC, and what happens in the first hours of a month can count for the month before.` }]),
     { kind: 'question', code: 'rows_of_roles', field: 'questions', risk: 'high', text: 'Which rows may each role see? Until you say it, nobody gets an answer out of this table.' },
   ]
 }

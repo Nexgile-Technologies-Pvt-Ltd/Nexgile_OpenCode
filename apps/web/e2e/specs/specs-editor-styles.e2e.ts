@@ -2,7 +2,7 @@
  * The styles of the documents' editor (`apps/web/src/specs/editor/editor-styles.ts`): a sixth of all that the first page
  * loaded, so they come with the first page that can show a document.
  *
- * - Home and the settings have none of them.
+ * - Home and the settings have none of them, until the areas of the app are fetched ahead (`warmProduct`, 2 seconds after a page is there).
  * - Whatever pages were open before, they stand right behind the app's own, before those of the pages, which change them
  *   with rules of the same weight. Another document does not load them again.
  * - Without them there is no page of a document: it says that it could not be loaded, and Reload brings it.
@@ -19,30 +19,35 @@ const sheetsWith = (page: Page, selector: string) => page.evaluate((wanted) => {
   return [...document.styleSheets].flatMap((sheet, place) => (names(sheet.cssRules) ? [place] : []))
 }, selector)
 
-test('the styles of the editor come with the first document, right behind the app\'s own, whatever was open before', async ({ page, browser, specsTeam }) => {
-  const team = await specsTeam(browser, [])
-  const project = await createProject(team, { name: 'Styles', key: 'ST' })
-  const [one, two] = [await createSpec(team, project.id, { name: 'One', type: 'feature' }), await createSpec(team, project.id, { name: 'Two', type: 'feature' })]
+for (const isAhead of [false, true]) {
+  test(`the styles of the editor come ${isAhead ? 'when Specs is fetched ahead' : 'with the first document'}, right behind the app's own, whatever was open before`, async ({ page, browser, specsTeam }) => {
+    // Without idle time, as in Safari, nothing is fetched ahead
+    if (!isAhead) await page.addInitScript(() => Object.defineProperty(window, 'requestIdleCallback', { value: undefined }))
+    const team = await specsTeam(browser, [])
+    const project = await createProject(team, { name: 'Styles', key: 'ST' })
+    const [one, two] = [await createSpec(team, project.id, { name: 'One', type: 'feature' }), await createSpec(team, project.id, { name: 'Two', type: 'feature' })]
 
-  await openStill(page, `/o/${team.orgSlug}/home`)
-  expect(await sheetsWith(page, '#root')).toHaveLength(1)
-  expect(await sheetsWith(page, '.spec-tools')).toEqual([])
-  // Its pieces are those of the Specs area, with styles that a document has too
-  await openStill(page, `/o/${team.orgSlug}/settings/knowledge`, { inApp: true })
-  expect(await sheetsWith(page, '.spec-tools')).toEqual([])
+    await openStill(page, `/o/${team.orgSlug}/home`)
+    const [atHome] = await sheetsWith(page, '#root')
+    if (isAhead) await expect.poll(() => sheetsWith(page, '.spec-check-badge'), { timeout: 20_000 }).toEqual([atHome! + 1])
+    else expect(await sheetsWith(page, '.spec-check-badge')).toEqual([])
+    // Its pieces are those of the Specs area, with styles that a document has too
+    await openStill(page, `/o/${team.orgSlug}/settings/knowledge`, { inApp: true })
+    if (!isAhead) expect(await sheetsWith(page, '.spec-check-badge')).toEqual([])
 
-  await openStill(page, specsPaths.spec(team.orgSlug, 'ST', one.slug, 'requirements'), { inApp: true })
-  await expect(editorContent(page)).toBeVisible()
-  const [app] = await sheetsWith(page, '#root')
-  expect(await sheetsWith(page, '.spec-tools')).toEqual([app! + 1])
-  const frame = await sheetsWith(page, '.document-frame')
-  expect(frame.length).toBeGreaterThan(0)
-  expect(Math.min(...frame)).toBeGreaterThan(app! + 1)
+    await openStill(page, specsPaths.spec(team.orgSlug, 'ST', one.slug, 'requirements'), { inApp: true })
+    await expect(editorContent(page)).toBeVisible()
+    const [app] = await sheetsWith(page, '#root')
+    expect(await sheetsWith(page, '.spec-check-badge')).toEqual([app! + 1])
+    const frame = await sheetsWith(page, '.document-frame')
+    expect(frame.length).toBeGreaterThan(0)
+    expect(Math.min(...frame)).toBeGreaterThan(app! + 1)
 
-  await openStill(page, specsPaths.spec(team.orgSlug, 'ST', two.slug, 'requirements'), { inApp: true })
-  await expect(editorContent(page)).toBeVisible()
-  expect(await sheetsWith(page, '.spec-tools')).toHaveLength(1)
-})
+    await openStill(page, specsPaths.spec(team.orgSlug, 'ST', two.slug, 'requirements'), { inApp: true })
+    await expect(editorContent(page)).toBeVisible()
+    expect(await sheetsWith(page, '.spec-check-badge')).toHaveLength(1)
+  })
+}
 
 test('without its styles a document says that it could not be loaded, and Reload brings it', async ({ page, browser, specsTeam, consoleGuard }) => {
   consoleGuard.allow(/Unable to preload CSS|Failed to load resource/)
@@ -60,5 +65,5 @@ test('without its styles a document says that it could not be loaded, and Reload
   await page.unroute(styles)
   await page.getByRole('button', { name: en('web.shell.crash.reload') }).click()
   await expect(editorContent(page)).toBeVisible()
-  expect(await sheetsWith(page, '.spec-tools')).toHaveLength(1)
+  expect(await sheetsWith(page, '.spec-check-badge')).toHaveLength(1)
 })

@@ -26,14 +26,15 @@ describe('the ready judges', () => {
   })
   test('a version that is not there is none', () => {
     expect(readyJudge('tone', 1)?.title).toBe('Tone')
-    expect(readyJudge('tone', 2)).toBeNull()
+    expect(readyJudge('tone', 3)).toBeNull()
     expect(judgeOf({ id: 'tone', title: 'Tone', ready: 'tone', version: 9_999 })).toBeNull()
   })
   test('an update changes no test: the older version of a judge goes on asking what it has asked', () => {
     const sources = (version: number) => judgeOf({ id: 'x', title: 'X', ready: 'rests-on-sources', version }) as ModelJudge
     expect([sources(1).question, sources(1).bySentences, sources(1).sees]).toEqual([expect.stringContaining('How many of the claims in the answer'), undefined, ['input', 'sources']])
     expect([sources(2).question, sources(2).bySentences, sources(2).sees]).toEqual([expect.stringContaining('How many of the sentences of the answer'), true, ['input', 'instructions', 'sources']])
-    expect(READY.map(({ id, version, bySentences = false }) => [id, version, bySentences])).toEqual(READY_JUDGES.map((id) => (id === 'rests-on-sources' ? [id, 2, true] : [id, 1, false])))
+    expect(READY.map(({ id, version, bySentences = false }) => [id, version, bySentences])).toEqual(READY_JUDGES.map((id) => [id, ['rests-on-sources', 'tone', 'complete'].includes(id) ? 2 : 1, id === 'rests-on-sources']))
+    for (const [id, more] of [['tone', 'Look only at how it is written.'], ['complete', 'a wrong sum is a sum']] as const) expect([1, 2].map((version) => readyJudge(id, version)!.question.includes(more))).toEqual([false, true])
   })
   test('only the one that compares needs a known answer', () => {
     expect(READY_JUDGES.filter((ready) => judgeNeedsKnown({ id: 'x', title: 'X', ready, version: 1 }))).toEqual(['same-meaning'])

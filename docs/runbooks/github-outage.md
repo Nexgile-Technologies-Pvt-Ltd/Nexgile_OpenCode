@@ -45,10 +45,10 @@ limit waits for its reset.
    - Check that webhooks arrive again (`github_webhooks_total{outcome="accepted"}` grows) and that the dead and failed
      jobs drain: `select kind, status, count(*) from jobs where kind like 'github.%' or kind like 'specs.pr_sync.%'
      group by 1, 2`.
-   - GitHub does not resend deliveries that failed on its side: compare its **Recent Deliveries** (the App's
-     settings) for the outage window with `webhook_deliveries`, and press **Redeliver** for those that failed
-     ([github-app.md](github-app.md), "A delivery that seems lost"). The 6-hourly repository sync and SPC-12's
-     6-hourly reconciliation repair the rest by themselves.
+   - Deliveries that GitHub sent and that did not arrive are asked for again by the job `github.deliveries.lost`, every 15
+     minutes ([github-app.md](github-app.md), "A delivery that seems lost"): `github_webhooks_total{outcome="asked_again"}`
+     grows. What GitHub never made a delivery of (an incident on its webhooks) is in no list: the 6-hourly repository sync and
+     SPC-12's 6-hourly reconciliation repair it by themselves.
    - Threads whose push or pull request failed: nothing retries a push by itself. Their people ask the agent to try
      again (or resume the thread) once GitHub is back; the status page's "Resolved" text says so.
 5. **Close the notice** with "Resolved" from [comms-templates.md](comms-templates.md), once the jobs have drained.

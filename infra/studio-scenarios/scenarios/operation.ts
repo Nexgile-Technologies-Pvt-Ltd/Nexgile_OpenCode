@@ -247,7 +247,7 @@ const operators: Scenario[] = [
     await compare(own, all)
     return `${all.length} refunds and ${all.length} pages, none lost`
   }), 6),
-  row('OPS-012', 'Boundary', 'P1', 'The disk is full', 'The folder for large values lies on a disk of 3 MB. Fill it, order 10 refunds and 5 runs with a large result, and make room after 15 seconds.', 'The program does not end and says that it is not ready. Nothing is lost: all 15 runs end well when there is room again.', async () => {
+  row('OPS-012', 'Boundary', 'P1', 'The disk is full', 'The folder for large values lies on a disk of 3 MB. Fill it, order 10 refunds and 5 runs with a large result, and make room after 15 seconds.', 'The program does not end and stays ready, so that everybody can still read, and says that the disk of its files is full. Nothing is lost: all 15 runs end well when there is room again.', async () => {
     const disk = mkdtempSync(join(tmpdir(), 'full-disk-'))
     const isSmall = (await Bun.spawn(['mount', '-t', 'tmpfs', '-o', 'size=3m,mode=777', 'tmpfs', disk], { stderr: 'ignore' }).exited) === 0
     must(isSmall, 'this machine lets nobody make a small disk')
@@ -259,13 +259,14 @@ const operators: Scenario[] = [
         await Bun.spawn(['dd', 'if=/dev/zero', `of=${filler}`, 'bs=1k', 'count=4096'], { stderr: 'ignore' }).exited
         const small = order(own, 10, 20), large = Promise.all(range(5).map(() => own.begin('many', { ref: ref('many'), numbers: range(900) })))
         await Bun.sleep(15_000)
-        const isReady = await own.ready()
+        const isReady = await own.ready(), parts = await own.parts()
         must(own.works(), `the program ended: ${own.lastLines()}`)
         rmSync(filler)
         await compare(own, await small)
         same((await Promise.all((await large).map((id) => own.toEnd(id, 100_000)))).map(({ state }) => state), range(5).map(() => 'done'), 'the runs with a large result')
-        must(!isReady, 'it said that it is ready with a full disk')
-        return '15 of 15 runs ended well'
+        must(isReady, 'it said that it is not ready, so nobody could read any more')
+        same(parts.objects, 'full', 'the disk of its files')
+        return '15 of 15 runs ended well, and it said that the disk is full'
       })
     } finally {
       await Bun.spawn(['umount', disk]).exited

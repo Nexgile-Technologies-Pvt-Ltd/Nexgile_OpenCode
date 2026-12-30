@@ -161,7 +161,9 @@ export async function calculate(call: CalculateCall): Promise<Calculated> {
   const kept = (ran?.kept ?? null) as unknown as KeptRun | null
   if (kept) await write(call, kept)
   const ms = ran ? ran.times.startMs + ran.times.tookMs : 0
-  const outcome: ToolOutcome = { kind: 'told', text: tell(answer, kept?.written ?? []), isError: answer.kind !== 'ended' || answer.exit !== 0, receipt: kept?.receipt ?? null, ms: Math.round(ms) }
+  const isDone = answer.kind === 'ended' && answer.exit === 0
+  const onlyPrints = isDone && answer.output.trim() !== '' && (kept?.written ?? []).length === 0
+  const outcome: ToolOutcome = { kind: 'told', text: tell(answer, kept?.written ?? []), isError: !isDone, receipt: kept?.receipt ?? null, ms: Math.round(ms), ...(onlyPrints && { onlyPrints }) }
   return { outcome, folder: withFiles(folder, (kept?.written ?? []).flatMap(({ name, bytes, digest, from }) => (from ? [{ name, bytes, digest, from }] : []))) }
 }
 

@@ -27,7 +27,7 @@ import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { canAdd, doWithSkill, openAdd, openSkillOf, skillDeeds, skillRow } from './support/skills-page.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 
@@ -109,7 +109,6 @@ test('SSK-4: publish from A, approve, add in B with its source; version 2: Merge
   expect(librarySkillId).toBeTruthy()
   await expect(publishDialog.locator('[data-publish-skill-library]')).toHaveAttribute('href', `${libraryPage(team)}/${librarySkillId}`)
   await publishDialog.locator('[data-publish-skill-close]').click()
-  if (!HAS_NEW_SCREENS) await expect(row.locator('[data-skill-library-source]')).toHaveAttribute('data-skill-library-source', librarySkillId!)
   // a second press of Publish with nothing changed is a new version, so the dialog is closed first: nothing ran twice
   expect((await owner.call('skills.library.get', { params: { orgId: team.orgId, skillId: librarySkillId! } })).versions.map((v) => [v.version, v.review])).toEqual([[1, 'pending']])
 
@@ -168,10 +167,6 @@ test('SSK-4: publish from A, approve, add in B with its source; version 2: Merge
   await expect(from).toBeFocused()
   const bRow = skillRow(editor.page, NAME)
   await expect(bRow).toBeVisible()
-  if (!HAS_NEW_SCREENS) {
-    await expect(bRow.locator('[data-skill-library]')).toHaveText(en('specs.skills.page.library'))
-    await expect(bRow.locator('[data-skill-library-source]')).toHaveText(en('specs.skills.page.libraryLink', { name: NAME }))
-  }
   await expect(bRow.locator('[data-skill-newer]')).toHaveCount(0)
   const bCopy = await skillNamed(team, b.id, NAME)
   expect(bCopy).toMatchObject({ source: `library/${librarySkillId}`, sourceVersion: 1, newerVersion: null })
@@ -191,7 +186,6 @@ test('SSK-4: publish from A, approve, add in B with its source; version 2: Merge
   await editor.page.reload()
   const notice = bRow.locator('[data-skill-newer="2"]')
   await expect(notice).toBeVisible()
-  if (!HAS_NEW_SCREENS) await expect(notice).toContainText(en('specs.skills.page.newerLibraryVersion', { version: 2 }))
   expect(await skillDeeds(bRow)).toEqual(['update', 'merge', 'keep', 'publish', 'rename', 'delete'])
   await expectNoSeriousViolations(editor.page)
   await editor.page.setViewportSize({ width: 320, height: 900 })
@@ -360,7 +354,6 @@ test('SSK-4 corner cases: a coding agent\'s name and a key are refused; other sc
       .toBe('feature_disabled')
     await editor.page.reload()
     await expect(row).toBeVisible()
-    if (!HAS_NEW_SCREENS) await expect(row.locator('[data-skill-library]')).toBeVisible()
     await expect(row.locator('[data-skill-newer]')).toHaveCount(0)
     expect(await skillDeeds(row)).not.toContain('publish')
     expect(await canAdd(editor.page, 'library')).toBe(false)

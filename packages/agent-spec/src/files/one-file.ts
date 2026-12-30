@@ -20,7 +20,7 @@ export function unreadableBecause(path: string, bytes: Uint8Array): FileProblem[
   if (PACKAGE_PARTS[part].format === 'file') return bytes.byteLength > PACKAGE_LIMITS.fileBytes ? [problem('too_large', tooLarge(bytes.byteLength))] : []
   const decoded = decode(bytes)
   if (!decoded.ok) return [problem(decoded.code, decoded.message)]
-  const content = contentOf(PACKAGE_PARTS[part].format, decoded.file.text)
+  const content = contentOf(PACKAGE_PARTS[part], decoded.file.text)
   if ('message' in content) return [problem('wrong_value', content.message, { line: 1, column: 1 })]
   if (!content.yaml?.unreadable) return []
   const at = placesOf(decoded.file.text)
@@ -32,7 +32,7 @@ export function valueOfFile(path: string, bytes: Uint8Array): unknown {
   if (unreadableBecause(path, bytes).length > 0) return undefined
   if (PACKAGE_PARTS[partOfPath(path)!.part].format === 'file') return wordsOf(bytes)
   const decoded = decode(bytes)
-  const content = decoded.ok ? contentOf(PACKAGE_PARTS[partOfPath(path)!.part].format, decoded.file.text) : undefined
+  const content = decoded.ok ? contentOf(PACKAGE_PARTS[partOfPath(path)!.part], decoded.file.text) : undefined
   return content && 'value' in content ? content.value : undefined
 }
 

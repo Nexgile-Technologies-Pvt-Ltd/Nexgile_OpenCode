@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const TRIGGERS = `- { id: desk, kind: manual, title: Taken back at the desk }
@@ -234,6 +235,32 @@ test('what a check of the area refuses, and what is too large, is said below the
   await expect(page.getByLabel('order')).toHaveValue('E-1')
 })
 
+test('of a text that a program has to read, the field says the line, the place and what belongs there', async ({ context, bench }) => {
+  const more = `
+    query: { type: string, title: Your query, format: sql, database: mysql }
+    contract: { type: string, title: The contract, format: openapi }
+`
+  await bench.tell('starts', { area: 'library', triggers: TRIGGERS, more })
+  const page = await open(bench, context, 'library')
+  await page.goto(`${bench.address}/areas/library/starts/orders.returns.desk`)
+  await settled(page)
+  await page.getByLabel('order').fill('Q-1')
+  await page.getByLabel('Your query').fill('select name\nfrom customers\nwhere limit 5')
+  await page.getByLabel('The contract').fill('openapi: 3.1.0\ninfo: { title: Orders }')
+  await startButton(page).click()
+  await expect(page.getByLabel('Your query')).toBeFocused()
+  await expect(page.getByLabel('Your query')).toHaveAccessibleDescription(/^A program has to read this, and it cannot\. Line 3, place 7: /)
+  await expect(page.getByLabel('The contract')).toHaveAccessibleDescription(/^A program has to read this, and it cannot\. .*version/)
+  await expectAccessible(page)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await page.getByRole('button', { name: 'Lauf starten' }).click()
+  await expect(page.getByLabel('Your query')).toHaveAccessibleDescription(/^Das muss ein Programm lesen können, und so geht es nicht\. Die Prüfung sagt auf Englisch: Line 3, place 7: /)
+  await page.getByLabel('Your query').fill('select name from customers limit 5')
+  await page.getByLabel('The contract').fill('')
+  await page.getByRole('button', { name: 'Lauf starten' }).click()
+  await expect(page).toHaveURL(/\/runs\//)
+})
+
 test('when another release became active meanwhile, the page says so and shows its fields', async ({ context, bench }) => {
   await bench.tell('starts', { area: 'yard', triggers: TRIGGERS })
   const page = await open(bench, context, 'yard')
@@ -299,7 +326,7 @@ test('in German, on a phone, in the dark: nothing is wider than the page, and al
   await expect(add).toBeDisabled()
   await page.getByRole('button', { name: 'Lauf starten' }).click()
   await expect(page.getByText('Das muss ausgefüllt sein.')).toHaveCount(5)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
   await expectAccessible(page)
   await context.close()
 })
@@ -344,7 +371,7 @@ test('in a Runtime for trials an example fills the form in: that of the address,
   await expect(part(2)).toHaveCount(0)
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 800 })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    await fits(page)
   }
   await page.setViewportSize({ width: 1280, height: 800 })
 

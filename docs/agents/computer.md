@@ -58,8 +58,8 @@ accepting terms always need one.
 | `browser.without_asking` | Buttons that send something and need no question, by their words |
 | `files` | It has a folder. What the sites give and what the agent writes [belongs to the case](files.md) at the end |
 | `commands` | It writes [small programs](calculate.md) for the files of its folder. They run in another box, which reaches nothing |
-| `ask` | Who sees the page and says yes, who gives a code, and who may take the computer over. Left out: the agent only reads |
-| `budget`, `timeout` | For the whole step. The time in which it waits for a person does not count |
+| `ask` | Who sees the page and says yes, who gives a code, and who may take the computer over. Whoever stands in (`stand_in`) can do all of this once they are asked, after the `deadline`. Left out: the agent only reads |
+| `budget`, `timeout` | For the whole step. The time in which it waits for a person or for a free computer, and the time in which a person works on it, do not count |
 
 `${steps.fetch.output.result}` is what the agent answers in the shape of its `output`, and `${steps.fetch.output.files}` are the numbers of the files.
 
@@ -76,6 +76,9 @@ works and what it has cost, and its files. The picture changes after each act.
   before it goes on. What you did is in the record with your name. A computer that nobody touches for 30 minutes goes back by itself.
 - **Without a mouse**, the buttons below the picture move the keyboard of the page: "Next field", "Enter" and the others. The Console says at which
   field, link or button it is, also to a screen reader. A text goes into the field that it names.
+
+What the [rules of the area](content-rules.md) hide is a sign in the text of the page and black in its picture, before either is kept. This works for each
+word that the page writes as text. What stands inside a photo or a scan on the page is not read, so it is not hidden there.
 
 Who sees the values of a run sees the pictures. The pages that open with the account of the area are different: somebody who starts a run and may not
 see what this account sees gets no picture and no text of them. Only somebody who is asked by this step, or who may decide for them, can take the
@@ -125,6 +128,11 @@ nobody is asked twice for it.
 A browser that was open before the restore is not used any more. Another one begins on the page of the backup, with the fields filled in as they were
 then.
 
+## Try it without a key
+
+On your own machine the scripted model plays the buyer of the example package, on the portal of a made-up supplier:
+[an agent on a computer of its own](local-stack.md#an-agent-on-a-computer-of-its-own).
+
 ## Turn it on
 
 An area has it with `features: [computers, web]` in its settings, and `files` for the folder. Without `computers`, a release that has such a step is not
@@ -151,7 +159,8 @@ start:
 ```
 
 A try in Studio works in the same way: with its made-up pages it opens no site. A try with the connections of a test area opens them, and nothing is sent
-without a yes there either.
+without a yes there either: whoever tries it reads what would be pressed and where it goes, and says yes or no in Studio. Nobody can take over the computer
+in a try. When a site asks for a sign-in or a code there, answer that it cannot be done and see how the agent goes on.
 
 ## Install it
 
@@ -176,6 +185,9 @@ On a machine with Docker, write `computers: {}` into `boxes.yaml`, beside `brows
 A computer is open for as long as its step works, also while its agent thinks. So plan about 1 GB of memory for each. One that nobody asks for
 anything ends after the time limit of its step, and a computer whose `seconds` are over ends as well. The step then goes on in another one.
 `boxes state` says how many are open and whether they work.
+
+Install the image of the browser in the same version as the Runtime. When their versions differ, a step may fail with `no_computer`, and the log of the
+service has a line `computer_unclear`, which names the place in the answer that it could not read and nothing of the page.
 
 ## For developers
 

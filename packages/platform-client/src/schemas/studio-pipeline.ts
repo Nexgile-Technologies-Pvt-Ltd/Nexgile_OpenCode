@@ -12,7 +12,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id } from './common.ts'
-import { StudioFinding } from './studio-assistant.ts'
+import { StudioFinding } from './studio-finding.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioMessage, StudioSaved } from './studio-projects.ts'
 import { STUDIO_RELEASE_LIMITS, StudioRelease, StudioTestReport, StudioTestRun } from './studio-releases.ts'
 import { studioRead, studioRelease, studioWrite } from './studio-rights.ts'

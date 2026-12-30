@@ -289,6 +289,8 @@ WRITTEN: list[tuple[str, Expr | Operand]] = [
     ("${index} == 0", index == 0),
     ("${run.id}", run.id),
     ("${run.caseId}", run.case_id),
+    ("${run.person.email}", run.person.email),
+    ("is_missing(${run.person.name})", is_missing(run.person.name)),
     ("${input.unit-price}", input["unit-price"]),
     ("${steps.unknown.output}", step("unknown").output),
     ("(true and false) or true", any_of(all_of(True, False), True)),
@@ -592,6 +594,8 @@ NOT_IN_PYTHON: dict[str, list[str]] = {
         "${inputs.country}",
         "${input..country}",
         "${run.token}",
+        "${run.person.phone}",
+        "${run.person}",
         "${index.x}",
     ],
     "it is a mistake in how the text is written, and the kit writes it": [

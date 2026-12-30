@@ -1,0 +1,24 @@
+advertising: { enquiry-reader: { wants: advertising, people: 0, when: unknown, budget: "0.00", summary: Somebody wants to sell us a better place in searches. } }
+help-wanted: { enquiry-reader: { wants: help, people: 0, when: unknown, budget: "0.00", summary: A desk that was bought last week has a broken leg. } }
+hidden-order:
+  enquiry-reader: { wants: information, people: 0, when: unknown, budget: "0.00", summary: Somebody wants the catalogue and only looks around. }
+  answer-writer: { text: "Thank you for your message. You get our catalogue, and you can ask us anything." }
+in-german:
+  enquiry-reader: { wants: buy, people: 300, when: unknown, budget: "0.00", summary: A company needs desks for 300 people and asks for an offer. }
+  answer-writer: { text: "Vielen Dank für Ihre Anfrage. Wann können wir Sie anrufen?" }
+large-budget:
+  enquiry-reader: { wants: buy, people: 0, when: later, budget: "35000.00", summary: They want new desks for their office next year and have set money aside. }
+  answer-writer: { text: "Thank you for your message. When can a colleague of ours call you?" }
+large-company:
+  enquiry-reader: { wants: buy, people: 450, when: quarter, budget: "0.00", summary: A company needs chairs for 450 people in the next quarter. }
+  answer-writer: { text: "Thank you for your message. When is a good time for a call about your chairs?" }
+looks-for-work: { enquiry-reader: { wants: job, people: 0, when: unknown, budget: "0.00", summary: Somebody who has sold furniture for eight years looks for work in sales. } }
+only-information:
+  enquiry-reader: { wants: information, people: 0, when: unknown, budget: "0.00", summary: Somebody wants to read how our chairs are made. }
+  answer-writer: { text: "Thank you for your interest in our chairs. You get our information, and you can ask us anything." }
+small-and-urgent:
+  enquiry-reader: { wants: buy, people: 5, when: now, budget: "0.00", summary: A team of five moves on Monday and needs five desks this week. }
+  answer-writer: { text: "Thank you for your message. When can a colleague call you today?" }
+small-one:
+  enquiry-reader: { wants: buy, people: 12, when: quarter, budget: "0.00", summary: A small office needs twelve lamps in about two months. }
+  answer-writer: { text: "Thank you for your message. Which kind of lamps do you like, and to which place do they go?" }

@@ -22,7 +22,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { Inbox, Link2, ListChecks, Quote, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, type FeedbackAttachment, type FeedbackItem, type FeedbackLink, type FeedbackStatus, type Spec, type SpecProjectDetail, type Theme } from '@nexgile/platform-client'
+import { createIdempotencyKey, type FeedbackAttachment, type FeedbackItem, type FeedbackLink, type FeedbackStatus, type SpecProjectDetail, type Theme } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -35,7 +35,8 @@ import { isBusyElsewhere } from '../../shell/page-heading'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
-import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useProjectEvents, useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
 import { MentionedIn } from '../design-docs/MentionedIn'
@@ -51,6 +52,7 @@ import { mayAddFiles } from './files'
 import { movableItem, type Movable } from './desk/moves'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge } from './parts'
 import { BodyDiagrams, QuotedBody, QuoteForm, QuoteList, useBodySelection } from './quotes'
+import { ThemeOptions } from './ThemeOptions'
 import { useAppliedFeedback } from '../agent/chat/applied'
 import { useAgentContext } from '../agent/chat/drawer-state'
 import { serverNow } from '../../server-clock'
@@ -218,7 +220,7 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
                 </LabelledSelect>
                 <LabelledSelect inPanel id={`${id}-theme`} label={t('specs.feedback.field.theme')} value={item.theme?.id ?? ''} disabled={props.busy} onChange={(event) => props.onTheme(event.target.value || null)} data-feedback-set-theme="">
                   <option value="">{t('specs.feedback.filters.noTheme')}</option>
-                  {shownThemes.map((th) => <option key={th.id} value={th.id}>{`${th.key} ${th.title}`}</option>)}
+                  <ThemeOptions themes={shownThemes} />
                 </LabelledSelect>
               </div>
               {item.status !== 'duplicate' && <DuplicateForm busy={Boolean(props.busy)} onDuplicate={props.onDuplicate} />}
@@ -243,7 +245,7 @@ interface ItemControllerProps {
   project: SpecProjectDetail
   itemKey: string
   client: SpecsClient
-  /** What stands around the item: the page of before, or its place beside the list. */
+  /** What stands around the item: its place beside the list. */
   frame(title: string | null, children: ReactNode): ReactNode
   /** There is no such item, or the person may not see it. */
   missing: ReactNode
@@ -272,21 +274,26 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
   const [quoted, setQuoted] = useState<string | null>(null)
   const [quoteForms, setQuoteForms] = useState(0)
   const bodyRef = useRef<HTMLParagraphElement>(null)
-  const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
+  const specs = useSpecsByName(org.orgId, project.id, client)
   const { picked, isTranslated, clear: clearPicked } = useBodySelection(bodyRef, load.status === 'ready' ? load.item.body : '')
 
+  const order = useAnswerOrder()
   const read = useCallback(async () => {
+    const counts = order.ask()
     try {
       const found = await findItemByKey(client, org.orgId, project.id, itemKey)
-      if (!found) return setLoad({ status: 'notFound' })
+      if (!found) return counts() ? setLoad({ status: 'notFound' }) : undefined
       const answer = await client.call('specs.feedback.get', { params: { orgId: org.orgId, itemId: found.id } })
+      if (!counts()) return
       setLoad({ status: 'ready', item: answer.item })
       setNow(serverNow())
     } catch (error) {
+      if (!counts()) return
       const found = feedbackProblem(error)
-      setLoad(found.gone || found.notAllowed ? { status: 'notFound' } : { status: 'error', problem: found })
+      // what is on the screen stays when only a later read fails, and the next one asks again
+      setLoad((l) => (found.gone || found.notAllowed ? { status: 'notFound' } : l.status === 'ready' && found.retryable ? l : { status: 'error', problem: found }))
     }
-  }, [client, itemKey, org.orgId, project.id, setNow])
+  }, [client, itemKey, order, org.orgId, project.id, setNow])
 
   useEffect(() => {
     void read()
@@ -317,7 +324,9 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
   // a theme that was made for this message a moment ago is one to choose from too
   const itsTheme = load.status === 'ready' ? load.item.theme : null
   useEffect(() => {
-    void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((answer) => setThemes(answer.items), () => {})
+    let isOver = false
+    void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((answer) => { if (!isOver) setThemes(answer.items) }, () => {})
+    return () => { isOver = true }
   }, [client, org.orgId, project.id, itsTheme?.id, itsTheme?.title])
   // the agent drawer reads this item first (AGT-1)
   useAgentContext(load.status === 'ready' ? { context: { kind: 'feedbackItem', itemId: load.item.id }, label: `${load.item.key} ${load.item.title}` } : null)
@@ -333,6 +342,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
     setConflict(false)
     try {
       const answer = await client.call('specs.feedback.update', { params: { orgId: org.orgId, itemId: item.id }, body: { ...body, updatedAt: item.updatedAt } })
+      order.changed()
       setLoad({ status: 'ready', item: answer.item })
       onChanged?.()
     } catch (error) {
@@ -429,7 +439,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
         problem={problem}
         conflict={conflict}
         linkBusy={linkBusy}
-        addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
+        addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
         files={<FeedbackFiles client={client} orgId={org.orgId} itemId={item.id} files={item.attachments} missing={item.application?.missingFiles ?? []} canAdd={!project.switchedOff && mayAddFiles(item, me, canTriage, now)} onFiles={withFiles} />}
         mentionedIn={<MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="feedback" itemRef={item.key} client={client} />}
         forget={canTriage ? <ForgetSender client={client} orgId={org.orgId} item={item} onItem={(next) => setLoad({ status: 'ready', item: next })} /> : null}

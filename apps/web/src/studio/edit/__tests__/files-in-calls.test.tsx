@@ -5,9 +5,9 @@ import { I18nextProvider } from 'react-i18next'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { edit } from '@nexgile/agent-spec/edit'
 import { readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
+import { groupsOfWord } from '@nexgile/agent-spec/new-parts'
 import type { Json } from '@nexgile/agent-spec/schema'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { kindNeeds } from '../../form/labels'
 import { ThingForm } from '../ThingForm'
 import type { Editing } from '../use-editing'
 import { example } from './examples'
@@ -23,7 +23,7 @@ const without = (file: string, path: (string | number)[]): PackageFiles => {
 }
 const formOf = (files: PackageFiles, file: string, hasFiles: boolean) => {
   const { model } = readPackage(files).package
-  const editing = { files, model, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, hasFiles, run: () => null } as unknown as Editing
+  const editing = { files, model, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, groupsOn: new Set(hasFiles ? ['fil'] : []), run: () => null } as unknown as Editing
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={file} path={[]} title="It" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
 }
 const offersAs = (html: string) => html.includes('data-more-field="as"') || html.includes('data-field="call.as"')
@@ -55,7 +55,7 @@ test('files in ServiceNow, in SharePoint and on a server are ways to read and to
   expect(['Put a file there', 'Make a folder', 'Take a file away'].map((word) => off.includes(word))).toEqual([true, false, false])
   const reads = (hasFiles: boolean) => ['Which files are there', 'One file<'].map((word) => formOf(contracts, 'ontology/reads/find-ticket.yaml', hasFiles).includes(word))
   expect([reads(true), reads(false)]).toEqual([[true, true], [false, false]])
-  expect(['sftp', 'app', 'tables', 'http'].map((kind) => kindNeeds('connections', ['connections', 'archive', 'kind'], kind))).toEqual(['hasFiles', 'hasConnections', 'hasQuestions', undefined])
+  expect(['sftp', 'app', 'tables', 'http'].map((kind) => groupsOfWord('connections', ['connections', 'archive', 'kind'], kind))).toEqual([['fil'], ['cnx'], ['dat'], undefined])
 })
 
 describe('for how long the files of a case are kept (FIL-7)', () => {

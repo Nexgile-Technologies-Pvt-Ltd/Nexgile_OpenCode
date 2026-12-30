@@ -169,5 +169,5 @@ describe('the program', () => {
   test('says the version that an image names', () => {
     const say = (version: string) => Bun.spawnSync([process.execPath, join(import.meta.dir, '../main.ts'), 'version'], { env: { ...process.env, NEXGILE_AGENTS_VERSION: version } }).stdout.toString().trim()
     expect([say('1.2.3'), say('')]).toEqual(['1.2.3', manifest.version])
-  })
+  }, 30_000)
 })

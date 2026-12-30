@@ -193,7 +193,7 @@ test('who may only read, a file for one person, and the same people on a phone',
     await viewer.keyboard.press('Alt+ArrowDown')
     await rowOf(viewer, 'For all.md').getByRole('link').click()
     await viewer.locator('[data-bar-part="menu"]').click()
-    expect(await menuOf(viewer)).toEqual(['Show what was decided', 'About this file'])
+    expect(await menuOf(viewer)).toEqual(['Show what was decided', 'About this file', 'Copy link'])
     await viewer.keyboard.press('Escape')
     await expect(aboutOf(viewer).getByRole('button')).toHaveCount(0)
     await expectNoSeriousViolations(viewer)
@@ -434,6 +434,31 @@ test('what one person changes, another one sees without loading the page again',
   expect(await viewer.evaluate(() => document.body.dataset.e2eSame), 'the page was never loaded again').toBe('yes')
 })
 
+test('what a colleague adds while the page is still being read is there with the first answer, and what they add later too', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const shop = await knowledgeShop(team)
+  let answer = () => {}
+  const isAnswered = new Promise<void>((resolve) => (answer = resolve))
+  await page.route(ANSWERS, async (route) => {
+    await isAnswered
+    await route.continue().catch(() => undefined)
+  })
+  await page.setViewportSize(DESK)
+  const listens = page.waitForResponse((response) => response.url().includes(`/spec-projects/${shop.params.projectId}/events`))
+  await page.goto(shop.path)
+  await expect(page.locator('[data-knowledge-tree]').getByText('Loading…')).toBeAttached({ timeout: 20_000 })
+  await listens
+  // the numbers of the menu are asked for again: the page has heard of the folder
+  const hears = page.waitForRequest((request) => request.url().includes('/menu-counts'))
+  await shop.folder('Interviews')
+  await hears
+  answer()
+  await expectLines(page, ['Ours', '  Interviews'])
+  await shop.folder('Later')
+  await expectLines(page, ['Ours', '  Interviews', '  Later'])
+})
+
 test('somebody with a part of the project has a list of the files that are linked to their part, and no other', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
@@ -460,7 +485,7 @@ test('somebody with a part of the project has a list of the files that are linke
   await rowOf(their, 'Parcels.md').getByRole('link').click()
   await expect(fileOf(their)).toContainText('refused twice')
   await their.locator('[data-bar-part="menu"]').click()
-  expect(await menuOf(their)).toEqual(['About this file'])
+  expect(await menuOf(their)).toEqual(['About this file', 'Copy link'])
   await their.keyboard.press('Escape')
   // the search and the address of the other file say nothing of it
   await their.locator('[data-tree-filter-button]').click()

@@ -29,7 +29,7 @@ const texts: Record<string, string> = {
     `id: orders-of-${name}\ntitle: Read the open orders of a country\nconnection: ${name}\ncall:\n  table: shop.orders\n  columns: { orderNo: order_no }\n  where:\n    - { column: country, is: equals, value: "\${input.country}" }\n    - { column: is_open, is: equals, value: true }\n  order: [{ column: order_no, direction: up }]\n  limit: 50\ninput:\n  type: object\n  properties: { country: { type: string } }\n  required: [country]\noutput:\n  type: array\n  items: { type: object, properties: { orderNo: { type: string } }, required: [orderNo] }\n${isApproved.replace('snowflake', name)}`,
   ])),
   'workflows/list-open-orders.yaml': `id: list-open-orders\ntitle: List the open orders\ntime_zone: Europe/Berlin\ncase: { key: "\${input.request}" }\ntriggers: [{ id: by-hand, kind: manual }]\ndeadline: 1h\ninput:\n  type: object\n  properties:\n    request: { type: string, minLength: 1, maxLength: 40, title: Request }\n    country: { type: string, minLength: 2, maxLength: 2, title: Country }\n  required: [request, country]\nsteps:\n${SYSTEM_NAMES.map((name) => `  - { id: ${name}, title: Read the orders, kind: read, read: orders-of-${name}, after: [], with: { country: "\${input.country}" } }\n`).join('')}  - { id: done, title: Done, kind: end, result: listed, after: [${SYSTEM_NAMES.join(', ')}] }\noutput:\n${SYSTEM_NAMES.map((name) => `  ${name}: \${steps.${name}.output}\n`).join('')}`,
-  'tests/germany.yaml': `id: germany\ntitle: The orders of Germany\nworkflow: list-open-orders\nstart:\n${SYSTEM_NAMES.map((name) => `  ${name}: { shop.orders: [{ order_no: A-1, country: DE, is_open: true }] }\n`).join('')}input: { request: R-1, country: DE }\nexpect: { result: listed }\n`,
+  'tests/germany.yaml': `id: germany\ntitle: The orders of Germany\nworkflow: list-open-orders\ninput: { request: R-1, country: DE }\nexpect: { result: listed }\n`,
 }
 const rowsOf = (country: string) => ORDERS.filter((order) => order.country === country && order.is_open).map(({ order_no }) => ({ orderNo: order_no }))
 
@@ -79,7 +79,7 @@ test(`${KILLS} killed programs in the middle of ${KILLS * RUNS_OF_A_KILL} runs: 
   let program = await startProcess(t, settings)
   for (let kill = 0; kill < KILLS; kill++) {
     // asleep for another while each time, so that the kill meets the reads at another place
-    for (const name of SYSTEM_NAMES) warehouses[name].sleep(kill * 130)
+    for (const name of SYSTEM_NAMES) warehouses[name].sleep(100 + kill * 130)
     const country = ['DE', 'AT', 'CH', 'FR'][kill % 4]!
     const mine = await Promise.all(Array.from({ length: RUNS_OF_A_KILL }, async (_, at) => {
       const { status, body } = await call(program, 'POST', 'workflows/list-open-orders/runs', { input: { request: `R-${kill}-${at}`, country } })
@@ -87,6 +87,9 @@ test(`${KILLS} killed programs in the middle of ${KILLS * RUNS_OF_A_KILL} runs: 
       return body.runId as string
     }))
     for (const run of mine) runs.set(run, country)
+    // a machine with other work needs a while until the first question is there
+    const isOfMine = ({ label }: { label: unknown }) => mine.some((run) => JSON.stringify(label).includes(run))
+    await until('the warehouses are asked', async () => asked().some(isOfMine), 60_000)
     await Bun.sleep(40 + kill * 60)
     const open = asked().filter((question) => !isOver(question)).map(({ label }) => JSON.stringify(label))
     cutWhileAsked += mine.filter((run) => open.some((label) => label.includes(run))).length

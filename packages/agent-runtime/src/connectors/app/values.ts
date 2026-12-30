@@ -4,16 +4,16 @@ import type { ActionDescription } from '@nexgile/agent-connectors/schema'
 import { valuesFor } from '@nexgile/agent-spec/apps'
 import { type Filled, fillFromInput, parseExpression } from '@nexgile/agent-spec/expr'
 import { type AppCall, type DataSchema, fitData, type ObjectData, pathText, sentData } from '@nexgile/agent-spec/schema'
-import type { Json, JsonObject } from '../../contracts/index.ts'
+import type { Json, JsonObject, ToolCall } from '../../contracts/index.ts'
 import type { CallFailure } from '../failure.ts'
 
 /**
  * The values by the names of the action, still in our words (`codes`). `bad` says what the input lacks, without its value. What the company's own
  * fields can hold only the system knows. So they go through as they are, and the function of the system holds them against its fields.
  */
-export function valuesOf(call: Pick<AppCall, 'action' | 'values'>, { input: schema, own_fields: own }: Pick<ActionDescription, 'input' | 'own_fields'>, input: JsonObject, bad: (message: string) => CallFailure): JsonObject {
+export function valuesOf(call: Pick<AppCall, 'action' | 'values'>, { input: schema, own_fields: own }: Pick<ActionDescription, 'input' | 'own_fields'>, { input, person }: Pick<ToolCall, 'input' | 'person'>, bad: (message: string) => CallFailure): JsonObject {
   const values = valuesFor(call, Object.keys(input), { input: schema })
-  const all = withEmpty(fillFromInput(values, input), values, schema, input)
+  const all = withEmpty(fillFromInput(values, input, { person }), values, schema, input)
   const group = own?.input
   if (group === undefined || !all.ok || !Object.hasOwn(all.value as JsonObject, group)) return fittedValues(call, schema, all, bad)
   const { [group]: ofCompany, ...others } = all.value as JsonObject

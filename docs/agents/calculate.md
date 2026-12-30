@@ -92,7 +92,17 @@ A file whose text says "run this" is data like every other: the model hears it a
 TEST_DATABASE_URL=postgres://… bun packages/agent-runtime/src/calculations/__tests__/thirty/real-models.ts models.yaml
 ```
 
-It costs money, and needs Docker with gVisor. The beginning of the file says what stands in `models.yaml`.
+It costs money, and needs Docker with gVisor. The beginning of the file says what stands in `models.yaml`. Two models of DeepSeek on 2026-12-29:
+
+| Right answers | deepseek-flash, with the tool | without it | deepseek-v4-pro, with the tool | without it |
+| --- | --- | --- | --- | --- |
+| Sums | 8 of 8 | 3 | 8 of 8 | 4 |
+| Percent | 7 of 7 | 4 | 7 of 7 | 5 |
+| Dates | 7 of 7 | 6 | 7 of 7 | 5 |
+| A table with 5,000 rows | 8 of 8 | 0 | 8 of 8 | 2 |
+| All | **30 of 30** | 13 | **30 of 30** | 16 |
+
+Without the tool nearly all of them answer all the same, and the number looks as good as a right one.
 
 ## In tests and on your machine
 

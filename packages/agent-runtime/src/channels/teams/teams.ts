@@ -101,7 +101,12 @@ export class TeamsChannel implements Channel {
       case 'messageDelete':
         return change === 'softDeleteMessage' ? event({ kind: 'deleted', key: `${message}:${wordIn(said.timestamp)}`, about: message }) : { kind: 'nothing' }
       case 'installationUpdate':
-        return event({ kind: wordIn(said.action).startsWith('add') ? 'added' : 'removed', key: message, person: null })
+        if (!wordIn(said.action).startsWith('add')) return event({ kind: 'removed', key: message, person: null })
+        // Whoever installs an app in their own chats sees an empty one until it writes. Teams also installs one by itself, for somebody who writes to it or has it
+        // from their administrator ("backgroundInstall"), and nobody waits then. In a group and in a team, the app is quiet until somebody names it
+        return place.isPrivate && person !== null && said.action === 'add' && objectIn(objectIn(said.channelData).settings).backgroundInstall !== true
+          ? event({ kind: 'added', key: message, isWaitingForWords: true })
+          : event({ kind: 'added', key: message, person: null })
       case 'invoke':
         return this.asked(said, place, person!, language, event)
       default:

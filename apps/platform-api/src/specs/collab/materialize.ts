@@ -33,6 +33,7 @@ import { followScopeInTx } from '../scope/rows.ts'
 import { followSharedInTx } from '../shared-requirements/follow.ts'
 import { followRuleChangesInTx, hasLinkedCriteria } from '../rule-change-rows.ts'
 import { followSourcesInTx } from '../source-rows.ts'
+import { followWordsInTx, hasKeptWords } from '../work-items/begun-with.ts'
 
 /** A new revision of a document's Markdown, as handlers receive it. */
 export interface DocumentMaterialized {
@@ -92,8 +93,10 @@ export type MaterializeOutcome =
 export interface MaterializeInput {
   documentId: string
   markdown: string
-  /** The person whose edits these are (the last writer), or null for a server change. */
+  /** The person whose edits these are: the last writer, or who made the server change; null when nobody is known. */
   actorUserId: string | null
+  /** What made the server change these come from, when that was a program; a person or Nexgile itself without it. */
+  program?: 'agent' | 'automation' | 'mcp' | 'api' | undefined
   /** SPECS_MAX_DOCUMENT_BYTES. */
   maxBytes: number
   /** The last stored update the Markdown holds (a room's); absent when it was read from the database in this transaction. */
@@ -115,7 +118,7 @@ async function touchSpecInTx(tx: OrgTx, specId: string): Promise<void> {
 
 /** Writes the Markdown of a document when it changed (one row lock, `for update`), in the caller's transaction. */
 export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: MaterializeInput): Promise<MaterializeOutcome> {
-  const [row] = await tx.named('specs.collab.materialize.read')<{ projectId: string; specId: string | null; kind: SpecDocumentKind; sha: string; revision: string; size: number; deleted: boolean; previous: string | null; sourced: string | null; linked: string | null; demanded: string | null; scoped: string | null; goaled: string | null; shared: string | null; differs: string | null }>`
+  const [row] = await tx.named('specs.collab.materialize.read')<{ projectId: string; specId: string | null; kind: SpecDocumentKind; sha: string; revision: string; size: number; deleted: boolean; previous: string | null; sourced: string | null; linked: string | null; demanded: string | null; scoped: string | null; goaled: string | null; shared: string | null; differs: string | null; built: boolean }>`
     select project_id as "projectId", spec_id as "specId", kind, markdown_sha256 as sha, revision::text as revision, size_bytes as size, deleted_at is not null as deleted,
            case when kind in ('product', 'steering') then markdown end as previous,
            (select d.markdown where exists (select 1 from requirement_sources r where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is null)) as sourced,
@@ -124,7 +127,8 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
            (select d.markdown where d.kind = 'requirements' and exists (select 1 from requirement_scope r where r.org_id = d.org_id and r.document_id = d.id)) as scoped,
            (select d.markdown where d.kind = 'requirements' and exists (select 1 from requirement_goals r where r.org_id = d.org_id and r.document_id = d.id)) as goaled,
            (select d.markdown where d.kind = 'requirements' and exists (select 1 from shared_requirements r where r.org_id = d.org_id and r.document_id = d.id)) as shared,
-           (select d.markdown where exists (select 1 from drift_difference_places x where x.org_id = d.org_id and x.document_id = d.id)) as differs
+           (select d.markdown where exists (select 1 from drift_difference_places x where x.org_id = d.org_id and x.document_id = d.id)) as differs,
+           ${hasKeptWords(tx)} as built
     from spec_documents d where id = ${input.documentId} and org_id = ${tx.orgId} for update`
   if (!row || row.deleted) return { status: 'gone' }
   const current = Number(row.revision)
@@ -150,12 +154,13 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
   if (row.specId) await touchSpecInTx(tx, row.specId)
   if (row.sourced !== null) await followSourcesInTx(tx, { documentId: input.documentId, kind: row.kind, previous: row.sourced, markdown: input.markdown })
   if (row.linked !== null && row.specId && hasLinkedCriteria(row.kind)) await followRuleChangesInTx(tx, { specId: row.specId, kind: row.kind, previous: row.linked, markdown: input.markdown })
-  const who = { source: input.actorUserId ? ('person' as const) : ('system' as const), actorUserId: input.actorUserId }
+  const who = { source: input.program ?? (input.actorUserId ? ('person' as const) : ('system' as const)), actorUserId: input.actorUserId }
   if (row.scoped !== null) await followScopeInTx(tx, { documentId: input.documentId, kind: row.kind, previous: row.scoped, markdown: input.markdown })
   if (row.goaled !== null) await followGoalLinksInTx(tx, { documentId: input.documentId, kind: row.kind, previous: row.goaled, markdown: input.markdown })
   if (hasGoalDocumentKind(row.kind) && (mayHaveGoals(row.previous ?? '') || mayHaveGoals(input.markdown))) await followGoalsInTx(tx, ctx, await writerOf(tx, input.documentId, who), row.projectId)
   if (row.shared !== null) await followSharedInTx(tx, { documentId: input.documentId, kind: row.kind, previous: row.shared, markdown: input.markdown })
   if (row.differs !== null) await followDifferencesInTx(tx, ctx, who, { documentId: input.documentId, kind: row.kind, previous: row.differs, markdown: input.markdown, revision, actorUserId: input.actorUserId ?? null, at: new Date() })
+  if (row.built && row.specId) await followWordsInTx(tx, { specId: row.specId, kind: row.kind, markdown: input.markdown })
   if (row.demanded !== null) await followDemandLinksInTx(tx, ctx, who, { documentId: input.documentId, kind: row.kind, previous: row.demanded, markdown: input.markdown })
   await recordSpecsEvent(tx, ctx, {
     projectId: row.projectId,
@@ -164,8 +169,7 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
     objectId: input.documentId,
     ...(row.specId ? { specId: row.specId } : {}),
     documentId: input.documentId,
-    source: input.actorUserId ? 'person' : 'system',
-    actorUserId: input.actorUserId,
+    ...who,
     data: { project_id: row.projectId, revision, size_bytes: size, previous_size_bytes: row.size },
   })
   if (row.previous !== null && (row.kind === 'product' || row.kind === 'steering')) {
@@ -177,8 +181,7 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
         objectType: 'spec_document',
         objectId: input.documentId,
         documentId: input.documentId,
-        source: input.actorUserId ? 'person' : 'system',
-        actorUserId: input.actorUserId,
+        ...who,
         data: { project_id: row.projectId, kind: row.kind, revision, fields },
       })
     }

@@ -30,6 +30,22 @@ describe('specsNotificationLink', () => {
     expect(link(type, FULL)).toBe('/o/acme-dev/specs/NEX/s/dark-mode-toggle/requirements')
   })
 
+  test('a decided suggestion opens the document with it, which is not in the text any more; a wrong id, or one of another notice, the document', () => {
+    const suggestionId = '0195D8A4-6c1e-7a00-8000-0000000000b2'
+    const at = `?suggestion=${suggestionId.toLowerCase()}`
+    const home = '/o/acme-dev/specs/NEX'
+    expect(link('specs.suggestion.decided', { ...FULL, suggestionId })).toBe(`${home}/s/dark-mode-toggle/requirements${at}`)
+    expect(link('specs.suggestion.decided', { ...FULL, specSlug: null, documentKind: 'feature', docName: 'returns', suggestionId })).toBe(`${home}/features/returns${at}`)
+    const documentId = '0195d8a4-6c1e-7a00-8000-0000000000f9'
+    expect(link('specs.suggestion.decided', { ...FULL, documentKind: 'contract', documentId, suggestionId })).toBe(`${home}/s/dark-mode-toggle/contract/${documentId}${at}`)
+    expect(link('specs.suggestion.decided', { ...FULL, documentKind: 'knowledge', documentId, suggestionId })).toBe(`/o/acme-dev/specs/knowledge/${documentId}${at}`)
+    // no document to open it in
+    expect(link('specs.suggestion.decided', { ...FULL, specSlug: null, documentKind: 'feature', suggestionId })).toBe(home)
+    for (const wrong of ['../x', '', null, 7]) expect(link('specs.suggestion.decided', { ...FULL, suggestionId: wrong })).toBe(`${home}/s/dark-mode-toggle/requirements`)
+    // the first of those that came may be decided long ago: the page opens at one that waits
+    expect(link('specs.suggestion.proposed', { ...FULL, suggestionId })).toBe(`${home}/s/dark-mode-toggle/requirements`)
+  })
+
   test('#1284: a document of the project itself opens on its own page, a comment with its thread', () => {
     const doc = { ...FULL, specSlug: null, docName: 'returns' }
     expect(link('specs.comment.mentioned', { ...doc, documentKind: 'feature' })).toBe('/o/acme-dev/specs/NEX/features/returns?thread=c0ffee-1')
@@ -295,6 +311,12 @@ describe('specsNotificationLink', () => {
     expect(link('specs.question_set.done', { ...done, projectKey: '../x' })).toBe('/o/acme-dev/specs')
   })
 
+  test('QAL-1: a requirement that changed after the work began opens the item, and of several the own work', () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', itemKey: 'NEX-7', actorName: 'Eddie Editor' }
+    expect(link('specs.work_item.reworded', payload)).toBe('/o/acme-dev/specs/NEX/items/NEX-7')
+    expect(link('specs.work_item.reworded', { ...payload, more: 2 })).toBe('/o/acme-dev/specs/NEX/items?view=mine&assignee=me')
+  })
+
   test('FDB-2: a theme that waits again opens the theme; asked to start Cowork the item with what that costs; never a URL of the payload', () => {
     const payload = { projectId: 'p', projectKey: 'NEX', themeKey: 'THM-12', itemKey: 'NEX-7' }
     expect(link('specs.theme_answer.returned', payload)).toBe('/o/acme-dev/specs/NEX/feedback/themes/THM-12')
@@ -380,6 +402,15 @@ describe('automationsNotificationLink (SAG-04)', () => {
 
   test.each(['automations.run_as_requested', 'automations.paused'])('%s opens the automation', (type) => {
     expect(alink(type, { ...AUTOMATION_PAYLOAD, reason: 'failing' })).toBe(`/o/acme-dev/specs/NEX/automations/${AUTOMATION}`)
+  })
+
+  test('what waits for approval and what failed opens the page of the run, a limit the automation', () => {
+    const RUN = '00000000-0000-4000-8000-000000000777'
+    expect(alink('automations.run_waits', { ...AUTOMATION_PAYLOAD, runId: RUN, kind: 'first' })).toBe(`/o/acme-dev/specs/NEX/automations/runs/${RUN}`)
+    expect(alink('automations.run_waits', { ...AUTOMATION_PAYLOAD, runId: RUN, kind: 'last_day' })).toBe(`/o/acme-dev/specs/NEX/automations/runs/${RUN}`)
+    expect(alink('automations.needs_look', { ...AUTOMATION_PAYLOAD, runId: RUN, reason: 'failed' })).toBe(`/o/acme-dev/specs/NEX/automations/runs/${RUN}`)
+    for (const reason of ['month_limit', 'day_limit']) expect(alink('automations.needs_look', { ...AUTOMATION_PAYLOAD, runId: RUN, reason })).toBe(`/o/acme-dev/specs/NEX/automations/${AUTOMATION}`)
+    for (const runId of [undefined, '../x', `${RUN}/x`]) expect(alink('automations.run_waits', { ...AUTOMATION_PAYLOAD, runId })).toBe(`/o/acme-dev/specs/NEX/automations/${AUTOMATION}`)
   })
 
   test('a missing or invalid id gives the project automations; a missing or invalid key the Specs home', () => {

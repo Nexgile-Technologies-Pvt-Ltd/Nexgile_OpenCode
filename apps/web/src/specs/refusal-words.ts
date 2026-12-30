@@ -4,12 +4,14 @@
  * when it gives a reason that nothing in the app knows.
  */
 import { formatNumber } from '../format'
-import { codeOf, detailNumber, detailString, reasonOf, statusOf } from '../shell/errors'
+import { codeOf, detailNumber, detailsOf, detailString, reasonOf, statusOf } from '../shell/errors'
 
 /** Where a try a moment later may work. */
-const SOON: ReadonlySet<string> = new Set(['scope_changing', 'object_not_ready', 'at_work'])
+const SOON: ReadonlySet<string> = new Set(['scope_changing', 'object_not_ready', 'at_work', 'disk_full'])
 
 export const REFUSAL_KEYS: Readonly<Record<string, string>> = {
+  // the disk of the database or of the files is full: everything can be read, and nothing can be saved
+  disk_full: 'specs.refusals.noRoom',
   // a document, a feature, a file
   feature_retired: 'specs.refusals.featureRetired',
   landed: 'specs.refusals.changeLanded',
@@ -106,9 +108,21 @@ export const PLAN_KEYS: Readonly<Record<string, string>> = {
   'specs.agent.daily_cost': 'specs.agent.errors.dailyCost',
 }
 
+/**
+ * The day's cost of the agent is not reached: what runs now holds the rest of it until it ends, as when many people ask at the same
+ * time. So nobody is told to come back tomorrow. Null for every other refusal.
+ */
+export function heldDayWords(error: unknown): { key: string } | null {
+  const details = detailsOf(error)
+  if (details.held !== true || details.limitKey !== 'specs.agent.daily_cost') return null
+  return { key: details.raisable === true ? 'specs.agent.errors.dailyCostHeldRaisable' : 'specs.agent.errors.dailyCostHeld' }
+}
+
 /** What the plan does not allow any more, or null for another refusal. */
 export function planWords(error: unknown): { key: string } | null {
   if (codeOf(error) !== 'quota_exceeded' && statusOf(error) !== 402) return null
+  const held = heldDayWords(error)
+  if (held) return held
   const limit = detailString(error, 'limitKey') ?? ''
   return { key: Object.hasOwn(PLAN_KEYS, limit) ? PLAN_KEYS[limit]! : 'specs.refusals.limits.plan' }
 }

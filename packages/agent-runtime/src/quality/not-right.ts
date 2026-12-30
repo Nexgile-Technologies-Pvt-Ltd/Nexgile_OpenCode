@@ -1,9 +1,9 @@
 /** An answer out of tables was wrong: whoever answers for the meaning of its numbers and tables hears of it (DAT-6, docs/agents/questions.md, "Was that right?"). */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../contracts/index.ts'
-import { namesOf, peopleNamed, whoOf } from '../people/index.ts'
+import { missedOf, namesOf, peopleNamed, whoOf } from '../people/index.ts'
 import { addAreaEvent } from '../record/index.ts'
-import { addNotices, addTrouble, type AreaTx, type AskedEntry, getPersonInArea, listEventsOfFamily, putNotRight, setNotRightSeen, type Store, type WrongAnswer } from '../store/index.ts'
+import { addNotices, addTrouble, type AreaTx, type AskedEntry, getPersonInArea, listEventsOfFamily, listNotRightTold, putNotRight, setNotRightSeen, type Store, tellNotRightIn, type Told, type WrongAnswer } from '../store/index.ts'
 
 export interface Releases { load(areaId: string, digest: string): Promise<AgentPackage | null> }
 
@@ -31,10 +31,28 @@ export async function askedIn(store: Store, releases: Releases, areaId: string, 
 export async function tellNotRight(tx: AreaTx, about: { runId: string; personId: string; wrong: WrongAnswer; entries: readonly AskedEntry[]; at: Date }): Promise<void> {
   for (const { owner, messageId } of await putNotRight(tx, about)) {
     const people = await peopleNamed(tx, [owner])
+    if (people.length === 0) await tellNobody(tx, owner, [{ owner, messageId }], about.at)
     // who said it knows it
-    await addNotices(tx, { about: 'map', id: messageId }, 'not_right', people.map(({ id }) => id).filter((id) => id !== about.personId), about.at)
-    if (people.length === 0) await addTrouble(tx, { code: 'map.nobody', about: { owner }, message: `Entries of the business map need their owner, and there is nobody here who is "${owner}". Give somebody the role, or have another owner written into the entries.`, at: about.at })
+    else await addNotices(tx, { about: 'map', id: messageId }, 'not_right', people.map(({ id }) => id).filter((id) => id !== about.personId), about.at)
   }
+}
+
+/** Once a minute: who answers for an entry since its owner left, or since nobody did, hears what still waits. */
+export async function tellNotRightAgain(tx: AreaTx, at: Date): Promise<void> {
+  for (const { owner, people, missed } of await missedOf(tx, await listNotRightTold(tx))) {
+    if (people.length === 0) {
+      await tellNobody(tx, owner, missed, at)
+      continue
+    }
+    const id = Bun.randomUUIDv7()
+    await tellNotRightIn(tx, missed, id)
+    await addNotices(tx, { about: 'map', id }, 'not_right', people.map((one) => one.id), at)
+  }
+}
+
+async function tellNobody(tx: AreaTx, owner: string, told: readonly Told[], at: Date): Promise<void> {
+  await tellNotRightIn(tx, told, null)
+  await addTrouble(tx, { code: 'map.nobody', about: { owner }, message: `Entries of the business map need their owner, and there is nobody here who is "${owner}". Give somebody the role, or have another owner written into the entries.`, at })
 }
 
 export type SeenAnswer = 'seen' | 'not_owner' | 'not_there'

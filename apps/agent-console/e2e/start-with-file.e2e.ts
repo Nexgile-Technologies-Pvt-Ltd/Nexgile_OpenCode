@@ -3,8 +3,11 @@ import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page, Req
 import { readFile } from 'node:fs/promises'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test, TOO_LARGE_FOR_NGINX } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
+import { walkTo } from './support/walk.ts'
 
 const MB = 1024 * 1024
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -36,7 +39,6 @@ const field = (page: Page, name: string): Locator => page.getByRole('group', { n
 const row = (page: Page, name: string): Locator => page.getByRole('listitem').filter({ hasText: name })
 const choose = (page: Page, name: string, files: Chosen | Chosen[]) => field(page, name).locator('[data-chooser]').setInputFiles(files)
 const clean = (page: Page, name: string) => expect(row(page, name)).toContainText('No virus found')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const isPiece = (request: Request): boolean => request.method() === 'PATCH' && /\/files\/file-/.test(request.url())
 
 /** Files that a person drags from another program over this part of the page. */
@@ -196,6 +198,9 @@ test('dropped on the field; what falls beside it or is a folder harms nothing', 
   await expect(field(page, 'Papers')).toContainText('A folder cannot be taken. Open it, and take the files that are in it.')
   await expect(field(page, 'Papers').getByRole('listitem')).toHaveCount(2)
   await expectAccessible(page)
+  // on the narrowest phone, what became of a file stands below its name, and leaves it its place
+  await page.setViewportSize({ width: 320, height: 800 })
+  await fits(page)
 })
 
 test('what is not taken says why in words, is not sent, and holds nothing up', async ({ context, bench }) => {
@@ -297,12 +302,11 @@ test('the session ends in the middle, and somebody presses "Try again"; the prog
   await page.unrouteAll()
 
   // signed out: a dialog asks, and the file goes on after it
-  let isSignedOut = true
-  await page.route(/\/api\//, (route) => (isSignedOut ? route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }) : route.continue()))
+  const signIn = await signInEnds(page)
   await choose(page, 'Invoice', pdf('second.pdf'))
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
   await bench.tell('scanner', { says: 'stream: Nothing goes at the moment. ERROR\0' })
-  isSignedOut = false
+  await signIn()
   await expect(page.getByRole('dialog')).toBeHidden()
   await expect(row(page, 'second.pdf')).toContainText('Is being looked at', { timeout: 20_000 })
   await expect(startButton(page)).toBeDisabled()
@@ -320,13 +324,7 @@ test('30 files at once, one more is left out, and all of it with the keyboard al
   // as long as somebody listens, Playwright takes the place of the window of the system
   page.on('filechooser', () => {})
   await page.getByLabel('order').focus()
-  const keyboardTo = async (name: string | RegExp): Promise<void> => {
-    for (let at = 0; at < 60; at++) {
-      if (await page.getByRole('button', { name }).first().evaluate((one) => one === document.activeElement).catch(() => false)) return
-      await page.keyboard.press('Tab')
-    }
-    throw new Error(`The keyboard does not come to ${name}`)
-  }
+  const keyboardTo = (name: string | RegExp) => walkTo(page, page.getByRole('button', { name }).first())
   const chooseByKeyboard = async (files: Chosen[]): Promise<void> => {
     const chooser = page.waitForEvent('filechooser')
     await page.keyboard.press('Enter')

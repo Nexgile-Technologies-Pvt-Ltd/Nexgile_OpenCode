@@ -15,6 +15,8 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../../cloud/agents/relative-time'
 import { formatDateTime } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { useFlag } from '../../../shell/flags'
+import { useOptionalCurrentOrg } from '../../../shell/OrgRoute'
 import { ShellLink } from '../../components/parts'
 import { SPECS_AREA, SPECS_CONTROL, SPECS_FIELD, SPECS_LINK_ACTION } from '../../components/specs-styles'
 import { specPath, workItemPath } from '../../paths'
@@ -63,7 +65,10 @@ const LOOK: Readonly<Record<'suggested' | 'plain', string>> = {
 function Verdict({ theme, canTriage, isAsking, onAsk }: Pick<WhatNextProps, 'theme' | 'canTriage' | 'isAsking' | 'onAsk'>) {
   const { t } = useTranslation()
   const { verdict, pending, problem } = theme.look
-  const ask = canTriage && theme.status !== 'archived' && !pending && (
+  const usesAi = useFlag('cloud.ai', useOptionalCurrentOrg()?.orgId ?? null)
+  // nobody waits for an agent's opinion where there is none
+  if (!usesAi && !verdict) return null
+  const ask = usesAi && canTriage && theme.status !== 'archived' && !pending && (
     <button type="button" className={SPECS_LINK_ACTION} disabled={isAsking} aria-busy={isAsking || undefined} onClick={onAsk} data-desk-ask="">{t(verdict || problem ? 'specs.feedback.desk.look.again' : 'specs.feedback.desk.look.ask')}</button>
   )
   return (
@@ -188,7 +193,9 @@ export function WhatNext(props: WhatNextProps) {
   // What the links alone say of the item that this decision made, the decision says itself. So it does what the agent says of the item that
   // is built for it, and as it stands now: "SHOP-2 repairs it and is not started yet" stood above "SHOP-2 is being built" (QAL-1)
   const ofDecision = current?.workItem && !asks ? current.workItem : null
-  const saysNew = !(ofDecision && verdict?.verdict === 'known_gap' && (verdict.source === 'rule' || (current?.answer === 'fix' && verdict.restsOn.some((ref) => ref.kind === 'work_item' && ref.label === ofDecision.key))))
+  // The links call the item a gap or, when it is a bug, a bug; what the agent says of a bug is why it is one, and stays
+  const ofLinks = verdict?.source === 'rule' && (verdict.verdict === 'known_gap' || verdict.verdict === 'bug')
+  const saysNew = !(ofDecision && (ofLinks || (verdict?.verdict === 'known_gap' && current?.answer === 'fix' && verdict.restsOn.some((ref) => ref.kind === 'work_item' && ref.label === ofDecision.key))))
 
   return (
     <section aria-labelledby={`${id}-question`} className="flex min-w-0 flex-col gap-3 rounded-xl border-2 border-accent/60 bg-raised p-4" data-desk-question={current ? 'decided' : 'open'}>

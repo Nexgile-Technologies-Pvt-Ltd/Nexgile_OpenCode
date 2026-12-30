@@ -37,7 +37,9 @@ whole step, with counts and never with titles.
 | Work items | the assignee, while the item is open |
 | Open points, assumptions | the person responsible, while it is open |
 | Approval steps | a person named in the approval rules of a project or a spec |
+| Change requests | who is named for the decision and has not decided yet. The request goes on where it is: what others decided stays ([change-requests.md](change-requests.md)) |
 | Reviews | the person asked, while the review is open |
+| Absences they stand in for | the deputy of somebody who is away, until the last day ([deputies.md](deputies.md)). Owners and admins of the organisation give them on: the new deputy has the rest of the days, in the same projects |
 | Demands, terms, feedback themes, bugs, test cases, test runs, tests to run | the person named on it, while something is to do |
 | Urgent fixes | who owes the spec |
 | Parity checks | who checks the element |
@@ -77,6 +79,10 @@ handed over silently:
   same step): the things wait on the home page of their project, and its Owners and Admins get
   a notice with a count. What belongs to no project waits on **Settings > Members**, and the owners and admins of the
   organisation are told.
+
+Whoever they **stood in for while away** is told at once that nobody stands in any more, and can name somebody else themselves.
+It leaves the list when somebody else stands in on those days, or when the days are over. Back in the organisation, they stand in
+for nobody until somebody asks them again.
 
 ### When somebody deletes their account
 

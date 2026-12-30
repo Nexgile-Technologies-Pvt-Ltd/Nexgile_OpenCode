@@ -14,7 +14,9 @@ import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { OWN_AUDIT, traceProject, WRITES } from '../specs/http.ts'
 import { EXPORTS } from '../specs/work-items/view-routes.ts'
 import { allowedTestsActions, testRunResource, testsProjectResource } from './authz.ts'
-import { importResults, readResults, ResultsFault, ruleNamesOf, runCasesCsv } from './results-csv.ts'
+import { readTable } from '../specs/table-text/thread.ts'
+import { importResults, ruleNamesOf, runCasesCsv } from './results-csv.ts'
+import { ResultsFault, type ResultsFile } from './results-file.ts'
 import { FILE_READS, testsActorOf, testsEnv } from './routes.ts'
 import { caseRulesOn, requireRuleTests } from './rule-tests.ts'
 import { runExportFileName } from './run-csv.ts'
@@ -36,9 +38,9 @@ export function ruleTestHandlers(deps: AppDeps): Handlers<typeof SPECS_RULE_TEST
         const env = testsEnv(deps, ctx)
         requireRuleTests(env, params.orgId, actor.userId)
         const bytes = new Uint8Array(await new Response(bodyStream ?? null).arrayBuffer())
-        let file: ReturnType<typeof readResults>
+        let file: ResultsFile
         try {
-          file = readResults(bytes)
+          file = await readTable('testResults', bytes)
         } catch (err) {
           if (err instanceof ResultsFault) throw new ApiError('validation_failed', undefined, { details: { reason: err.fault, ...(err.column ? { column: err.column } : {}) } })
           throw err

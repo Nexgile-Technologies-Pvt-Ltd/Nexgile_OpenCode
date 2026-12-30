@@ -238,6 +238,7 @@ export async function letGoDrafting(tx: AreaTx, holder: string): Promise<void> {
 }
 
 export interface PartToAsk {
+  document: string
   name: string
   title: string
   place: string
@@ -254,14 +255,14 @@ export async function partToAsk(tx: AreaTx, { id, shelf, inUse }: Pick<BaseRow, 
   if (there.documents === 0 || number >= there.documents * there.most) return { end: true, part: null }
   const round = Math.floor(number / there.documents)
   const part = one(await sql<PartToAsk & { isTaken: boolean }>`
-    select d.name, d.title, p.place, p.text, exists (select 1 from knowledge_marks m where m.area_id = ${tx.area} and m.base_id = ${id} and m.name = d.name and m.passage = p.text) as "isTaken"
+    select d.id::text as document, d.name, d.title, p.place, p.text, exists (select 1 from knowledge_marks m where m.area_id = ${tx.area} and m.base_id = ${id} and m.name = d.name and m.passage = p.text) as "isTaken"
     from (
       select id, name, title, parts, hashtext(id::text || ${seed}) as shuffled from search_documents
       where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and editions @> ${inUse}::int and readers is null order by md5(id::text || ${seed}) limit 1 offset ${number % there.documents}) d
     cross join lateral (
       select place, text from search_parts where area_id = ${tx.area} and document_id = d.id and ${round}::int < d.parts and number = 1 + (abs(d.shuffled::bigint) + ${round}::int) % d.parts limit 1) p`)
   if (!part || part.isTaken || part.text.length < leastLetters) return { end: false, part: null }
-  return { end: false, part: { name: part.name, title: part.title, place: part.place, text: part.text } }
+  return { end: false, part: { document: part.document, name: part.name, title: part.title, place: part.place, text: part.text } }
 }
 
 // --- Documents that a question names --------------------------------------------------------------------------------------------

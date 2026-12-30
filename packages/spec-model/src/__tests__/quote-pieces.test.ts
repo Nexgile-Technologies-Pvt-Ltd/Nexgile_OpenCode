@@ -29,6 +29,14 @@ describe('the pieces of a text', () => {
     expect(quotePieces([...POLICY, POLICY[1]!], { limit: 100 }).items).toHaveLength(11);
   });
 
+  test('the rows of a PDF, whose cells stand apart, each on its own with its wrapped lines', () => {
+    const rows = [at([], 'No.   Requirement   Kind\nREQ-001   The system must print. It must copy too.   must\nREQ-002   The supplier must deliver every part\non time.   must\nREQ-003   Data must be kept   should\nThe rest of the page.')]
+    expect(texts(undefined, 100, rows)).toEqual(['No. Requirement Kind', 'REQ-001 The system must print.', 'It must copy too. must', 'REQ-002 The supplier must deliver every part on time. must', 'REQ-003 Data must be kept should The rest of the page.'])
+    const { text } = rows[0]!
+    const from = text.indexOf('REQ-002')
+    expect(wholeSentences(text, from, from + 12)).toEqual({ from, to: text.indexOf('\nREQ-003') })
+  })
+
   test('a sentence that begins or ends with a quoted word keeps both of its quotation marks', () => {
     const steps = [at(['Steps'], '1. Open the panel "Compactor".\n2. Look at the panel "Compactor"\n3. Read the log for \u201Elevel=error\u201C\n\n"Paid" is the last state of an order\n\n"The whole sentence is somebody\u2019s words."\n\nThe users\u2019 orders stay')];
     const pieces = texts(undefined, 100, steps);

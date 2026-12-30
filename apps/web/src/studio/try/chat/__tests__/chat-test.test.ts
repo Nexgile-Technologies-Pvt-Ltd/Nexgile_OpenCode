@@ -9,7 +9,7 @@ import { answer, asked, HELPDESK, MODEL, OF_RULES, RULES, source, talk, tool } f
 
 const INVOICE = tool({ key: 'invoice' })
 const BOOKED = tool({ key: 'book', kind: 'action', id: 'book-refund', input: { value: { invoiceId: 'INV-1', amount: '120.00' } }, output: { value: { refundId: 'R-1' } } })
-const CHAT_OF = { agent: 'refunds', roles: ['employee'] }
+const CHAT_OF: Parameters<typeof chatTestOf>[1] = { agent: 'refunds', as: { roles: ['employee'] } }
 const nothingKept = () => null
 const read = (text: string) => TestSchema.parse(parse(text))
 
@@ -66,7 +66,9 @@ describe('the file', () => {
   })
   test('says who writes when that is not the one whom the package names first', () => {
     expect(make([said1([])]).test.person).toBeUndefined()
-    expect(make([said1([])], { chat: { agent: 'refunds', roles: ['finance-lead'] } }).test.person).toEqual({ account: 'somebody', roles: ['role:finance-lead'] } as never)
+    expect(make([said1([])], { chat: { agent: 'refunds', as: { roles: ['finance-lead'] } } }).test.person).toEqual({ account: 'somebody', roles: ['role:finance-lead'] } as never)
+    // what they were called belongs to what the agent heard and did (FIN-7)
+    expect(make([said1([])], { chat: { agent: 'refunds', as: { roles: ['employee'], name: 'Mia Member', email: 'mia.member@example.test' } } }).test.person).toEqual({ account: 'somebody', roles: ['role:employee'], name: 'Mia Member', email: 'mia.member@example.test' } as never)
   })
   test('leaves out a message that was stopped or failed, for nobody can say what its answer holds', () => {
     const stopped = turnOf(2, 'Tell me everything', answer(talk('Well'), { one: asked(2, 2, { state: 'stopped' }) }))

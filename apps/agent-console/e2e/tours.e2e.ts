@@ -121,6 +121,13 @@ for (const name of NAMES) {
       await at(page, step, i + 1, steps.length)
       await shot(page, `${name}-${i + 1}-${step}`)
       await looksRight(page)
+      // where the place is a link, it is seen that the keyboard is on it, and not only that the tour speaks of it
+      if (step === 'about_me') {
+        await expect(place(page)).toHaveCSS('outline-width', '2px')
+        await page.keyboard.press('F8')
+        await expect(place(page)).toBeFocused()
+        await expect(place(page)).toHaveCSS('outline-width', '5px')
+      }
       await press(page, i === steps.length - 1 ? 'done' : 'next')
     }
     await expect(card(page)).toHaveCount(0)
@@ -483,6 +490,22 @@ test('pressed twice, and a window that changes its size and is zoomed in the mid
   await at(page, 'list', 1, 6)
   await button(page, 'next').dblclick()
   await at(page, 'documents', 2, 6)
+  await press(page, 'back')
+  await at(page, 'list', 1, 6)
+  // and when the next step stands there already before the second press comes, as on a quick machine
+  await page.evaluate(() => {
+    const step = () => document.querySelector<HTMLElement>('[data-tour-step]')?.dataset.tourStep
+    const go = (detail: number) => document.querySelector('[data-tour-press="next"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }))
+    const before = step()
+    const changes = new MutationObserver(() => {
+      if (step() === before) return
+      changes.disconnect()
+      go(2)
+    })
+    changes.observe(document.body, { subtree: true, childList: true, attributes: true })
+    go(1)
+  })
+  await at(page, 'documents', 2, 6)
   await expect(page).toHaveURL(/\/knowledge-bases\/[\w-]+$/)
   await press(page, 'next')
   await at(page, 'how', 3, 6)
@@ -550,6 +573,7 @@ test('nothing of a tour comes from the address, and another area has its own pag
   await expect(page.locator('body')).not.toContainText('evil')
   await press(page, 'start')
   await press(page, 'next')
+  await at(page, 'documents', 2, 6)
   await press(page, 'next')
   await at(page, 'how', 3, 6)
   // that base is not in the other area: it begins where one is chosen

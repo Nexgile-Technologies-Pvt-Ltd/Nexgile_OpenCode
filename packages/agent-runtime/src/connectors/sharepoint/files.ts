@@ -34,7 +34,7 @@ const PART_BYTES = 16 * 327_680
 const PLACE_KNOWN_MS = 10 * 60_000
 
 export const RULES: NameRules = {
-  signs: /["*:<>?|]|_vti_/gi, end: /[. ]+$/, isTaken: (name) => /^(?:~\$.*|\.lock|con|prn|aux|nul|com\d|lpt\d|desktop\.ini)$/i.test(name),
+  signs: /["*:<>?|]|_vti_/gi, end: /(?<![. ])[. ]+$/, isTaken: (name) => /^(?:~\$.*|\.lock|con|prn|aux|nul|com\d|lpt\d|desktop\.ini)$/i.test(name),
   most: 255, length: (name) => name.length,
 }
 const OFFICE = /\.(?:docx|docm|dotx|dotm|xlsx|xlsm|xlsb|xltx|pptx|pptm|potx|ppsx|doc|xls|ppt)$/i

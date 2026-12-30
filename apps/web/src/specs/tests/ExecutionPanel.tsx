@@ -40,6 +40,7 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { evidenceFailureKey } from '../editor/attachments/upload'
 import { useHeldRights } from '../hooks/use-own-rights'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { EVIDENCE_ACCEPT, ItemAttachmentsView, useItemAttachments, type ItemAttachmentsState } from '../items/ItemAttachments'
 import { testBugPath, testCasePath } from '../paths'
 import { BugFields, BugStatusBadge, NewBugDialog, useBugList, type BugValues } from './bug-parts'
@@ -481,7 +482,7 @@ export function ExecutionPanel({
   const [resetting, setResetting] = useState(false)
   const [logging, setLogging] = useState(false)
   const [logged, setLogged] = useState<{ key: string } | null>(null)
-  const opened = useRef(new Date().toISOString())
+  const opened = useRef(new Date(serverNow()).toISOString())
   const sending = useRef(false)
   const alive = useRef(true)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -502,16 +503,18 @@ export function ExecutionPanel({
   const begunNow = useRef(begun)
   begunNow.current = begun
 
+  const order = useAnswerOrder()
   const load = useCallback(async (quietly = false) => {
+    const counts = order.ask()
     try {
       const next = await client.call('specs.testExecutions.get', { params: { orgId, executionId } })
-      if (!alive.current || (quietly && (begunNow.current || sending.current))) return null
+      if (!alive.current || (quietly && (begunNow.current || sending.current)) || !counts()) return null
       setAnswer(next)
       setStatus('ready')
       setLoadProblem(null)
       return next
     } catch (error) {
-      if (!alive.current) return null
+      if (!alive.current || !counts()) return null
       const p = testsProblem(error)
       if (p.gone) onGone()
       else {
@@ -520,7 +523,7 @@ export function ExecutionPanel({
       }
       return null
     }
-  }, [client, executionId, onGone, orgId])
+  }, [client, executionId, onGone, order, orgId])
 
   const seenReadings = useRef(readings)
   useEffect(() => {
@@ -554,6 +557,7 @@ export function ExecutionPanel({
         body: { version: e.version, ...body, ...(first ? { startedAt: opened.current } : {}) },
       })
       if (!alive.current) return true
+      order.changed()
       setAnswer(next)
       if (body.result !== undefined && body.result !== 'untested') {
         onRecorded({ key: e.caseKey, result: body.result, nextId: next.nextUntestedId, testerName: next.execution.tester?.name ?? null, bug: next.filedBug ?? null })

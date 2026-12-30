@@ -13,10 +13,12 @@ when the pull request is open. It reaches Done only when a person merges the pul
 
 ## The button
 
-**Run in cloud** is on the item page's header. The address `?runInCloud=1` on an item's page opens the dialog (the way
+**Run in cloud** is on the item's page, under what the item says. The address `?runInCloud=1` on an item's page opens the dialog (the way
 back from a new workspace uses it).
 
 - While the item has a run that has not ended, the button reads **View run** and goes to the item's **Cloud run** panel.
+- While the item is In review, what was built waits for somebody to read it. The button is then not on the page: **Build it again in the cloud**
+  in the "…" menu of the item begins one more run.
 - It is turned off for a Done or Canceled item ("Done and canceled items cannot run in the cloud.") and for people who
   may not change the item, Viewers and Commenters ("Only people who may change this item can run it in the cloud.").
   The reason is shown next to the button and read with it by screen readers.
@@ -41,7 +43,7 @@ there is a provider. A workspace that is there may have a key of its own, so the
 
 | Field | What it does |
 |---|---|
-| Repository | One of the repositories connected to the project. The first choice is where the work of the item's spec went so far: the repository of the last run that opened a pull request, for this item or another of the spec, else of the last run; when nothing of the spec ran yet, the repository the spec was written for, else where the project's last pull request of a run is. A project without one shows **Connect a repository** (Project settings → Repositories). |
+| Repository | One of the repositories connected to the project. The first choice is where the work of the item's spec went so far: the repository of the last run that opened a pull request, for this item or another of the spec, else of the last run; when nothing of the spec ran yet, the repository the spec was written for, else where the project's last pull request of a run is. A project without one shows **Connect a repository** (Project settings → Repositories). One that is archived on its Git host is named and not offered, because nothing can be pushed there; a run that waited for its turn meanwhile ends with that reason |
 | Workspace | Your workspaces (you are their owner or an editor) that hold the repository. The first choice is where you ran last, else the one you used last. A stopped workspace starts for the run. None of them holds it: **Create a workspace** opens the new workspace page with the repository chosen; the new workspace's page then starts it and asks you to trust the repository, and comes back to this dialog with the new workspace chosen. |
 | Base branch | The branch the thread starts from, as it is on the Git host now, and its pull request goes into. Empty: the base branch of the workspace's project, else the repository's default branch. A branch the repository does not have fails the run and says so. |
 | Budget (USD) | The thread stops when it has spent this much and asks in the thread whether it may spend as much again: **Approve** lets it go on, with the budget raised here too; after **Deny** the run is Stopped ("Stopped at its budget."). The default is `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` (5 USD), at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (50 USD). When the model stands on the organisation's own server and nobody entered a price for it, what the run spends counts as 0 dollars and no budget stops it: the dialog, and the card that hands over stories, say so before the start. The price is entered in **Settings**, under **AI**. |
@@ -365,9 +367,11 @@ workspace reports the cost every 15 seconds.
   not a commit that another branch holds too.
 - It may delete what it made itself, and a single file that git has in the last commit as it is now: the deletion is in the
   pull request, and git keeps the file. A folder of the repository's files, and a file with changes that no commit has, ask.
-- **The AI model does not answer**: the run waits, says what the provider said, and asks again by itself: after a quarter of a minute, a minute
-  and four, and then it has failed. At a limit of the provider it asks less and less often, up to once an hour, for a day. Once the bill is paid
-  or the limit is over, **Try now** has it asked at once. It shows to whoever may change the work item and work in the run's workspace.
+- **The AI model does not answer**: the item says **Cowork waits for the AI model**; the run waits, says what the
+  provider said, and asks again by itself: after a quarter of a minute, a minute and four, and then it has failed. At a
+  limit of the provider it asks less and less often, up to once an hour, for a day. Once the bill is paid or the limit
+  is over, **Try now** has it asked at once. It shows to whoever may change the work item and work in the run's
+  workspace.
 - **Stop** ends the run at once and stops its thread. The person who started it, the workspace's owner and an Admin or
   Owner of the project may stop it.
 - **Trust the repository** shows when a run was refused because nobody trusted the repository in that workspace yet (one

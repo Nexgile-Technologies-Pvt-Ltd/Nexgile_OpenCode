@@ -6,6 +6,7 @@
  * It is for the person for whom the work is done, or else for the operators. The words are those of the system: they stand in the question
  * as what they are, words from outside.
  */
+import { askedAbout } from '@nexgile/agent-spec/own-questions'
 import type { AnsweredBack, AskedBack, Clock, Json, JsonObject, Questions, RunScope } from '../contracts/index.ts'
 import { OPERATOR_ROLE } from '../people/index.ts'
 import { addAskedRound, type AskedRound, type AskedWork, type AreaTx, getAskedWork, getQuestion, listAskedRounds, noteAskedRead, type Store, unsaveableIn } from '../store/index.ts'
@@ -44,8 +45,7 @@ export class StoredAsksBack implements AsksBack {
         const question = await questions.ask({
           scope,
           requestKey: questionKey(workOf(work), round, at),
-          title: `The system "${about.connection}" asks something back`,
-          text: `"${about.title}" goes on when this is answered. The system "${about.connection}" wrote the words below and the names of the fields, and nobody here has checked them. Never write a password or a key into this form.\n\n${message}`,
+          ...askedAbout('system', { system: about.connection, tool: about.title, message }),
           form: form as unknown as JsonObject,
           details,
           system: about.connection,

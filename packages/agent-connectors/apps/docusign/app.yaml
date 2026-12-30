@@ -45,6 +45,9 @@ sign_in:
     account: { title: { en: "User ID of the user as whom it works, on the page Apps and Keys", de: "User ID des Benutzers, als der es arbeitet, auf der Seite Apps and Keys" }, example: 0a3f8c52-1111-4c1c-9c55-bbbbbbbbbbbb, pattern: "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$" }
     told_in: nowhere
     page: https://admin.docusign.com/authenticate?goTo=apiIntegratorKey
+    # https://developers.docusign.com/platform/configure-app/ and the first step of the page above
+    makes_key: Generate RSA
+    agree: https://${settings.sign_in}/oauth/auth?response_type=code&scope=signature%20impersonation&client_id={client}&redirect_uri={callback}
 rights_page: https://admin.docusign.com/authenticate?goTo=apiIntegratorKey
 # one right for everything. What the user may do and see over there is what the account gives them
 rights:
@@ -229,7 +232,7 @@ actions:
       en: "Everybody in it gets a mail from Docusign when it is their turn. Each envelope counts in the plan of the account. All documents have at most 25 MB together."
       de: "Jede Person darin bekommt eine E-Mail von Docusign, wenn sie an der Reihe ist. Jeder Umschlag zählt im Tarif des Kontos. Alle Dokumente zusammen haben höchstens 25 MB."
     words:
-      en: [get a contract signed, request a signature, send a contract, let a customer sign, new envelope]
+      en: [get a contract signed, request a signature, send a contract, let a customer sign, new envelope, have a contract signed]
       de: [Vertrag unterschreiben lassen, Unterschrift einholen, Vertrag senden, Kunde soll unterschreiben, neuer Umschlag]
     docs: https://developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopes/create/
     changes: true

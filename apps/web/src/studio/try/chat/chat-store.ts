@@ -5,7 +5,8 @@
  */
 import type { StudioTry, StudioTryChat } from '@nexgile/platform-client'
 import type { StudioClient } from '../../home-store'
-import { isForGood, TryStore, type SeenTry, type TryStoreDeps } from '../try-store'
+import type { SeenTry } from '../seen'
+import { isForGood, TryStore, type TryStoreDeps } from '../try-store'
 import { isOpenTry, type SeenAnswer, type SeenChat, type SeenTurn } from './talk'
 
 export interface ChatSnapshot {
@@ -83,14 +84,14 @@ export class ChatStore {
   }
 
   /** A message that this page has sent. An answer that is on its way does not know it, so it is asked for again. */
-  sent(tries: readonly StudioTry[], { text, files, roles, version }: Pick<SentTurn, 'text' | 'files'> & { roles: readonly string[]; version: number }): void {
+  sent(tries: readonly StudioTry[], { text, files, as, version }: Pick<SentTurn, 'text' | 'files'> & { as: SeenChat['as']; version: number }): void {
     const [first] = tries
     this.forget()
     const before = this.chat
     const turns = [...(before?.turns ?? []).filter(({ group }) => group !== first!.group), { group: first!.group, turn: first!.chat!.turn, text, files, tries }]
     this.chat = before
       ? { ...before, turns, newestVersion: Math.max(before.newestVersion, version) }
-      : { id: this.id, agent: first!.start.id, runtime: first!.runtime, area: first!.area, models: tries.map(({ model }) => model), roles, turns, newestVersion: version }
+      : { id: this.id, agent: first!.start.id, runtime: first!.runtime, area: first!.area, models: tries.map(({ model }) => model), as, turns, newestVersion: version }
     this.follow()
     this.publish(null)
     this.tabs?.postMessage('said')
@@ -108,7 +109,7 @@ export class ChatStore {
     else this.read()
   }
 
-  private take({ as: { roles }, ...chat }: StudioTryChat): void {
+  private take(chat: StudioTryChat): void {
     for (const { tries } of chat.turns) {
       for (const { try: one, look } of tries) {
         const known = this.over.get(one.id)
@@ -122,7 +123,7 @@ export class ChatStore {
         })
       }
     }
-    this.chat = { ...chat, roles, turns: chat.turns.map(({ tries, ...turn }) => ({ ...turn, tries: tries.map((one) => one.try) })) }
+    this.chat = { ...chat, turns: chat.turns.map(({ tries, ...turn }) => ({ ...turn, tries: tries.map((one) => one.try) })) }
     this.follow()
     this.publish(null)
   }

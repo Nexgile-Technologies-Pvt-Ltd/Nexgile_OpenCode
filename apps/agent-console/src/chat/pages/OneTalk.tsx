@@ -4,6 +4,7 @@ import { addressOf, type Answer, ApiError } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { workPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { FileMenu } from '../../ui/FileMenu.tsx'
@@ -12,6 +13,7 @@ import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { refusalWords } from '../words.ts'
+import { draftOfNew, hasDraft, moveDraft } from './Composer.tsx'
 import { TalkView, useTalk } from './TalkView.tsx'
 
 type Conversation = Answer<'conversations.get'>
@@ -63,10 +65,36 @@ export function OneTalk({ area, me, id, above, isFirst, onChange, onKnown }: One
   useEffect(() => {
     if (isGone && isUnsure.current) gone()
   }, [isGone])
+  /** As this page has shown it last. */
+  const shown = useRef<Conversation | null>(null)
+  if (about.data) shown.current = about.data
   const title = about.data?.title ? visible(about.data.title) : t('chat.title')
+  if (isGone && !isUnsure.current && shown.current) return <Gone area={area.id} was={shown.current} above={above} onChange={onChange} />
   return (
     <Page title={title} known={known} above={above} actions={about.data && !known.error && <Actions area={area.id} about={about.data} shown={about} onChange={onChange} isUnsure={isUnsure} onGone={gone} />}>
       {about.data && <TalkView place={{ area, me }} about={about.data} onChange={about.refresh} talk={talk} state={state} isFirst={isFirst} />}
+    </Page>
+  )
+}
+
+/** It was here, and is not any more: deleted in another window, or its time was over while the page stood open. */
+function Gone({ area, was, above, onChange }: Pick<OneTalkProps, 'above' | 'onChange'> & { area: string; was: Conversation }) {
+  const { t } = useTexts()
+  const { address } = useConsole()
+  const hasWords = useRef(hasDraft(was.id)).current
+  useEffect(() => onChange?.(), [])
+  const begin = (): void => {
+    moveDraft(was.id, draftOfNew(was))
+    address.go(workPath(area, 'chat', 'new', was.package, was.agent))
+  }
+  return (
+    <Page title={was.title ? visible(was.title) : t('chat.title')} above={above}>
+      <div role="alert" className="max-w-prose space-y-4">
+        <Notice>{t('chat.gone')}{hasWords && ` ${t('chat.gone.words')}`}</Notice>
+        <Button look="main" onClick={begin}>
+          {t('chat.gone.new')}
+        </Button>
+      </div>
     </Page>
   )
 }

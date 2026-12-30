@@ -38,10 +38,11 @@ export const frameDeps = (deps: Pick<AppDeps, 'db' | 'knowledgeConnections' | 'a
 
 type Verb = 'specs.figma.file_added' | 'specs.figma.file_removed' | 'specs.figma.settings_changed'
 
-async function record<V extends Verb>(tx: OrgTx, deps: Pick<FrameDeps, 'auditSink'>, caller: ConnectionCaller, action: V, projectId: string, details: AuditDetailsOf<V>): Promise<void> {
+async function record<V extends Verb>(tx: OrgTx, deps: Pick<FrameDeps, 'auditSink'>, caller: ConnectionCaller, action: V, projectId: string, details: AuditDetailsOf<V>, name?: string): Promise<void> {
   await deps.auditSink.record(
     {
       action,
+      ...(name ? { feed: { name } } : {}),
       orgId: caller.orgId,
       actor: { type: 'user', id: caller.userId },
       target: { type: 'spec_project', id: projectId },
@@ -177,7 +178,7 @@ export async function removeFile(deps: FrameDeps, caller: ConnectionCaller, proj
           update figma_files set removed_at = ${now}, connection_id = null, due_at = null, wait_until = null, lease_until = null, failures = 0, problem = null, hook_id = null, hook_secret = null, hook_external_id = null, updated_at = ${now}
           where org_id = ${tx.orgId} and id = ${id}`
       } else await tx.named('specs.figma.file_delete')`delete from figma_files where org_id = ${tx.orgId} and id = ${id}`
-      await record(tx, deps, caller, 'specs.figma.file_removed', projectId, { project_id: projectId, file_id: id, frames: file.frames })
+      await record(tx, deps, caller, 'specs.figma.file_removed', projectId, { project_id: projectId, file_id: id, frames: file.frames }, file.name)
       return file.connectionId && had?.externalId ? { connectionId: file.connectionId, externalId: had.externalId } : null
     },
     { name: 'specs.figma.remove' },

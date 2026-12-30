@@ -6,7 +6,6 @@
 import { Suspense, type ReactNode } from 'react'
 import { lazyPart } from '@nexgile/ui/lazy-part'
 import { useOptionalCurrentOrg, type CurrentOrg } from '../../shell/OrgRoute'
-import { useNewScreens } from '../hooks/useNewScreens'
 
 export type MissingAi = 'none' | 'failing' | 'notShared'
 
@@ -27,8 +26,7 @@ const AgentMissesAi = lazyPart(() => import('./AgentMissesAi'))
 
 export function OrConnectAi({ problem, children }: { problem: { key: string }; children: ReactNode }) {
   const org = useOptionalCurrentOrg()
-  const isNew = useNewScreens()
   const missing = missingAiOf(problem.key)
-  if (!missing || !isNew || !org || !mayConnect(org)) return children
+  if (!missing || !org || !mayConnect(org)) return children
   return <Suspense fallback={null}><AgentMissesAi org={org} missing={missing} /></Suspense>
 }

@@ -45,7 +45,8 @@ import { HostUnavailableError } from '../../modules/git/gitlab.ts'
 import { followedOf, REQUESTS_PAGE, whenOf, type FollowedHost, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, type GitFileAt, type GitCommitText, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
-import { outermost, rootsOf } from './gitlab-host-client.ts'
+import { besideFolders, outermost, rootsOf } from './gitlab-host-client.ts'
+import { folderOf } from './paths.ts'
 import { TreeParts } from './tree-parts.ts'
 import { unifiedDiff } from './unified-diff.ts'
 
@@ -413,13 +414,13 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
     }
   }
 
-  async readTree(repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<GitTreeEntry[]> {
-    const t = await this.readTreeListing(repo, treeSha, roots)
+  async readTree(repo: RepoRef, treeSha: string, roots?: readonly string[], files?: readonly string[]): Promise<GitTreeEntry[]> {
+    const t = await this.readTreeListing(repo, treeSha, roots, files)
     if (t.truncated) throw new AzureHostRequestError('trees.get', 200, 'The list of files is too large for one read.', false)
     return t.entries
   }
 
-  async readTreeListing(_repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
+  async readTreeListing(_repo: RepoRef, treeSha: string, roots?: readonly string[], files: readonly string[] = []): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
     const folders = roots && roots.length > 0 ? outermost(roots) : ['']
     if (folders[0] === '') return this.listTree(treeSha, true)
     // the folders on the way down are read once, however many roots are below them
@@ -430,18 +431,32 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
     }
     const entries: GitTreeEntry[] = []
     let truncated = false
-    for (const folder of folders) {
+    /** The id of a folder's tree; null when it is no folder there. */
+    const treeAt = async (folder: string): Promise<string | null> => {
       let tree: string | null = treeSha
-      for (const name of folder.split('/')) {
+      for (const name of folder === '' ? [] : folder.split('/')) {
         const list: { entries: GitTreeEntry[]; truncated: boolean } = await listed(tree)
         truncated ||= list.truncated
         tree = list.entries.find((e) => e.type === 'tree' && e.path === name)?.sha ?? null
         if (!tree) break
       }
+      return tree
+    }
+    for (const folder of folders) {
+      const tree = await treeAt(folder)
       if (!tree) continue
       const below = await this.listTree(tree, true)
       truncated ||= below.truncated
       for (const e of below.entries) entries.push({ ...e, path: `${folder}/${e.path}` })
+    }
+    // a file beside the folders is found in the list of its own folder
+    for (const path of besideFolders(files, folders)) {
+      const tree = await treeAt(folderOf(path))
+      if (!tree) continue
+      const list = await listed(tree)
+      truncated ||= list.truncated
+      const e = list.entries.find((l) => l.path === path.slice(path.lastIndexOf('/') + 1))
+      if (e) entries.push({ ...e, path })
     }
     return { entries, truncated }
   }
@@ -588,7 +603,7 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
     const current = await this.refOf(branch)
     if (current && current !== c.parentSha) throw new GitHostBranchMovedError(branch)
     // add or edit: what is a file at the parent
-    const listing = await this.readTreeListing(repo, c.baseTreeSha, c.roots && c.roots.length > 0 ? c.roots : rootsOf(c.files.map((f) => f.path)))
+    const listing = await this.readTreeListing(repo, c.baseTreeSha, c.roots && c.roots.length > 0 ? c.roots : rootsOf(c.files.map((f) => f.path)), c.files.map((f) => f.path))
     const there = new Set(listing.entries.filter((e) => e.type === 'blob').map((e) => e.path))
     const changes: Array<{ changeType: 'add' | 'edit' | 'delete'; item: { path: string }; newContent?: { content: string; contentType: string } }> = []
     for (const f of c.files) {

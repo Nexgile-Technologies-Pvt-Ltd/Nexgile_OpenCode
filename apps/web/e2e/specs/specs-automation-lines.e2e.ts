@@ -1,5 +1,5 @@
 /**
- * LRN-1: the Automations page of the new screens: the numbers of the month, the six lines **From idea to live code**, the list of runs behind each
+ * LRN-1: the Automations page: the numbers of the month, the six lines **From idea to live code**, the list of runs behind each
  * number, and the other automations as rows (docs/specs/automations.md). On the local stack with the fake GitHub and a scripted model.
  *
  * - The lines (no runner needed): what is missing with the way to it; a line in two presses and by keyboard; an answer of three seconds and a
@@ -10,7 +10,6 @@
  *   a cost nobody knows; a limit that is used up; three failures in a row; the filters keep over a reload.
  * - The runs (runner containers): all six switched on in a new project with a repository, each with its first run by the model; one switched off.
  * - The fifth number (no runner needed): it opens the differences that it counts.
- * - With the new screens off the page is the one of before.
  */
 import type { Page } from '@playwright/test'
 import type { AutomationLineId, AutomationRun, PlatformClient } from '@nexgile/platform-client'
@@ -28,7 +27,7 @@ import { holds } from '../support/waits.ts'
 import { deleteWorkspaces, trustRepositories } from '../support/workspace.ts'
 import { BEHIND, behindTheCode, decideDifference } from './support/differences.ts'
 import { editorSpec, seedDocument, writeFromOutside } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const VIC = 'viewer@acme.test'
@@ -123,15 +122,8 @@ test('LRN-1: the six lines: what is missing, two presses, a slow answer, a secon
   const list = async () => (await client.call('specs.automations.list', { params: at })).items
   const [owner, eddie, vic] = [team.owner.page, team.people[EDDIE]!.page, team.people[VIC]!.page]
 
-  // the page of before, as long as the new screens are off
-  await setNewScreens(team, false)
-  await openShown(owner, team, pageOf(team, 'ORD'), owner.locator('[data-automations-empty]'))
-  await expect(owner.locator('[data-automations-empty]')).toHaveText(en('specs.automations.empty'))
-  await expect(lines(owner)).toHaveCount(0)
-  await setNewScreens(team, true)
-
   // a new project has nothing: each line says what it needs, with the way to it
-  await reloadShown(owner, team, lines(owner))
+  await openShown(owner, team, pageOf(team, 'ORD'), lines(owner))
   await expect(lines(owner).getByRole('switch')).toHaveCount(6)
   expect(await lines(owner).locator('[data-automation-line]').evaluateAll((all) => all.map((el) => [el.getAttribute('data-automation-line'), el.querySelector('[data-line-missing]')?.getAttribute('data-line-missing') ?? null]))).toEqual([
     ['sort', 'ai'],
@@ -345,7 +337,6 @@ test('LRN-1: each number equals the list that it opens, this month and the month
   await connectModel(team, await scriptedModel(() => undefined, { reply: 'ok' }))
   const project = await createProject(team, { name: 'Order app', key: 'NUM' })
   const at = { orgId: team.orgId, projectId: project.id }
-  await setNewScreens(team, true)
   await client.call('specs.automations.switchLine', { params: { ...at, lineId: 'sort' }, body: { on: true, maxCostUsdPerMonth: 1 } })
   await client.call('specs.automations.switchLine', { params: { ...at, lineId: 'weekly' }, body: { on: true, maxCostUsdPerMonth: 10 } })
   const { items } = await client.call('specs.automations.list', { params: at })
@@ -439,7 +430,6 @@ test('LRN-1: the other automations of a team are rows with their numbers: run no
   const client = clientOf(team)
   const project = await createProject(team, { name: 'Order app', key: 'OTH', visibility: 'organisation' })
   await addProjectMember(team, project.id, VIC, 'viewer')
-  await setNewScreens(team, true)
   const page = team.owner.page
   await openShown(page, team, pageOf(team, 'OTH'), page.locator('[data-automation-others]'))
   const others = page.locator('[data-automation-others]')
@@ -494,7 +484,6 @@ test('SHL-6: somebody is asked to take over an automation: they see it above the
   const project = await createProject(team, { name: 'Order app', key: 'ASK', visibility: 'organisation' })
   await addProjectMember(team, project.id, EDDIE, 'editor')
   await addProjectMember(team, project.id, VIC, 'viewer')
-  await setNewScreens(team, true)
   const [asked, past] = [await ownAutomation(team, project.id, 'Look for new security problems', { runAsUserId: userIdOf(team, EDDIE) }), await ownAutomation(team, project.id, 'Check the big release')]
   // its one time was in the past week; the platform takes no such time any more
   await systemSql([`update automations set trigger = '{"type":"once","runAt":"2026-12-01T09:00:00.000Z"}'::jsonb, triggers = null, next_run_at = null where org_id = '${team.orgId}' and id = '${past}'`])
@@ -549,7 +538,6 @@ test('SHL-6: somebody is asked to take over an automation: they see it above the
 test('LRN: the fifth number opens the differences that it counts, a decided one too; an automation that is still being read is not called a new one', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   const shop = await behindTheCode(team, fakeGithub)
   await decideDifference(shop, { answer: 'not_a_difference', reason: 'It is meant so.' })
   const id = await ownAutomation(team, shop.project.id, 'Look for new security problems')
@@ -639,7 +627,6 @@ test.describe('LRN-1: from idea to live code, with runner containers', () => {
       await expect.poll(async () => (await client.call('workspaces.get', { params: { orgId: team.orgId, workspaceId: workspace.id } })).workspace.state, { timeout: 180_000, intervals: [1_000] }).toBe('running')
       await openShown(page, team, `/o/${team.orgSlug}/agents/w/${workspace.id}`, page.locator('[data-workspace-app]'))
       await trustRepositories(page)
-      await setNewScreens(team, true)
       await openShown(page, team, pageOf(team, 'SIX'), lines(page))
 
       // each in two presses, one after the other

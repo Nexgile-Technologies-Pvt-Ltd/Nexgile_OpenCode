@@ -300,6 +300,6 @@ const MOST_BEFORE_A_NUMBER = 150
 function stemOf(given: string, isItsEnding: (ending: string) => boolean): string | null {
   const plain = given.replace(/\s+/g, ' ').replace(NOT_IN_A_NAME, '-').trim()
   const ending = /\.([a-z]{2,4})$/i.exec(plain)?.[1]
-  const stem = (ending !== undefined && isItsEnding(ending.toLowerCase()) ? plain.slice(0, -ending.length - 1) : plain).replace(/[. ]+$/, '')
+  const stem = (ending !== undefined && isItsEnding(ending.toLowerCase()) ? plain.slice(0, -ending.length - 1) : plain).replace(/(?<![. ])[. ]+$/, '')
   return stem.replace(/[-. ]/g, '') === '' ? null : stem
 }

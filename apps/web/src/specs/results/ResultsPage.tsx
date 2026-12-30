@@ -20,6 +20,7 @@ import { RequestError } from '../../notifications/RequestError'
 import { Notice } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { saveBlobAs } from '../../settings/audit-export'
+import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useCurrentOrg, type CurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -32,16 +33,15 @@ import { SheetLink } from '../components/SideSheet'
 import { useSpecsTitle } from '../components/page-title'
 import { SpecsProblemNotice } from '../components/parts'
 import { keepSheet, useSheet } from '../components/sheet-address'
-import { SPECS_AREA, SPECS_PAGE, SPECS_SELECT } from '../components/specs-styles'
+import { SPECS_AREA, SPECS_LINK, SPECS_PAGE, SPECS_SELECT } from '../components/specs-styles'
 import { keptPaper } from '../connections/evidence'
 import { fileNameOf } from '../demands/model'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { resultsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { askOf, neighbours, ofKind, pointNames, readResultsView, RESULT_SHEET, resultsSearch, resultsText, sortProjects, type ResultsView } from './model'
+import { askOf, isHardlyCounted, neighbours, ofKind, pointNames, readResultsView, RESULT_SHEET, resultsSearch, resultsText, shownNumbers, sortProjects, type ResultsView } from './model'
 import { ResultCards, type CardLink } from './ResultCards'
 import { numberOfSheet, ResultSheet } from './ResultSheet'
 import { ResultsTable } from './ResultsTable'
@@ -165,19 +165,41 @@ const PERIOD_WORDS: Record<ResultPeriodKind, { name: string; about: string }> = 
 }
 const STEP = 'inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-disabled:opacity-40 aria-disabled:hover:bg-background pointer-coarse:size-11'
 
-/** Which months, what they are compared with, and the way to others. */
-function PeriodLine({ name, view, since, now, isRunning, onPeriod }: { name: string; view: ResultsView; since: string | null; now: number; isRunning: boolean; onPeriod(period: ResultPeriod): void }) {
+/**
+ * Which months, what they are compared with, and the way to others. A time that has just begun has little to show: then the one before it, which
+ * people look for on the first days of a year, is offered by its name.
+ */
+export function PeriodLine({ name, view, results, now, isRunning, onPeriod }: { name: string; view: ResultsView; results: ProjectResults | OrgResults | null; now: number; isRunning: boolean; onPeriod(period: ResultPeriod): void }) {
   const { t, i18n } = useTranslation()
   const words = { t, locale: i18n.language || 'en' }
   const { period } = view
   const said = (p: ResultPeriod) => resultPeriodWords(p.kind, `${resultPeriodName(p)}-01`, words)
-  const { earlier, later } = neighbours(period, since, now)
+  const { earlier, later } = neighbours(period, results?.since ?? null, now)
+  const about = useRef<HTMLParagraphElement>(null)
+  const offered = isRunning && results && isHardlyCounted(results.numbers) ? earlier : null
   // at an end a button stays where it is and keeps the focus: `aria-disabled`, not `disabled`
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <p className="min-w-0 text-label-sm wrap-anywhere text-foreground/80" data-results-period={`${period.kind}:${resultPeriodName(period)}`}>
+      <p ref={about} tabIndex={-1} className="min-w-0 rounded-sm text-label-sm wrap-anywhere text-foreground/80 outline-none focus-visible:ring-2 focus-visible:ring-accent" data-results-period={`${period.kind}:${resultPeriodName(period)}`}>
         {t(PERIOD_WORDS[period.kind].about, { name, period: said(period) })}
-        {isRunning && <span className="text-muted-foreground"> {t('specs.results.about.running')}</span>}
+        {isRunning && <span className="text-muted-foreground"> {t(offered ? 'specs.results.about.begun' : 'specs.results.about.running')}</span>}
+        {offered && (
+          <>
+            {' '}
+            <button
+              type="button"
+              className={`text-accent ${SPECS_LINK}`}
+              onClick={() => {
+                onPeriod(offered)
+                // the button goes away with what it offered
+                about.current?.focus()
+              }}
+              data-results-offered=""
+            >
+              {t('specs.results.about.before', { period: said(offered) })}
+            </button>
+          </>
+        )}
       </p>
       <div role="group" aria-label={t('specs.results.period.label')} className="flex shrink-0 items-center gap-1.5">
         <button type="button" aria-disabled={!earlier} onClick={() => earlier && onPeriod(earlier)} className={STEP} aria-label={earlier ? t('specs.results.period.earlier', { period: said(earlier) }) : t('specs.results.period.noEarlier')} title={earlier ? said(earlier) : t('specs.results.period.noEarlier')} data-results-earlier=""><ChevronLeft aria-hidden="true" className="size-4 rtl:rotate-180" /></button>
@@ -213,10 +235,12 @@ function ProjectResultsView({ org, project, client }: { org: CurrentOrg; project
   const key = `${ask.period}:${ask.from}`
   const own = useCounted(key, () => client.call('specs.results.get', { params: { orgId: org.orgId, projectId: project.id }, query: ask }))
   const all = useCounted(key, () => client.call('specs.results.org', { params: { orgId: org.orgId }, query: ask }))
+  const usesAi = useFlag('cloud.ai', org.orgId)
+  const ownShown = shownNumbers(own.results?.numbers ?? null, usesAi)
   const { actions, news } = useTakeAway(
     {
       counted: own,
-      text: () => (own.results ? resultsText({ name: project.name, results: own.results }, [], 0, words) : ''),
+      text: () => (own.results ? resultsText({ name: project.name, results: own.results }, [], 0, words, ownShown) : ''),
       file: (query) => client.download('specs.results.file', { params: { orgId: org.orgId, projectId: project.id }, query }),
     },
     period,
@@ -229,14 +253,14 @@ function ProjectResultsView({ org, project, client }: { org: CurrentOrg; project
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="results" title={title} bar={<PageBar title={title} headingRef={heading} fact={useCountedAt(own)} actions={actions} />}>
       <section aria-label={title} aria-busy={own.isCounting} className="@container flex min-w-0 flex-col gap-4" data-results-page={project.key}>
-        <PeriodLine name={project.name} view={view} since={own.results?.since ?? null} now={now} isRunning={period.end.getTime() > now} onPeriod={(next) => show({ period: next })} />
+        <PeriodLine name={project.name} view={view} results={own.results} now={now} isRunning={period.end.getTime() > now} onPeriod={(next) => show({ period: next })} />
         {news}
         {own.isCounting && <p role="status" className="sr-only">{t('specs.results.counting')}</p>}
-        {own.problem ? <SpecsProblemNotice problem={own.problem} onRetry={own.retry} retrying={own.isCounting} /> : <ResultCards numbers={own.results?.numbers ?? null} points={points} linkOf={linkOf} isCounting={own.isCounting} onRetry={own.retry} />}
-        <ResultsTable results={all.results} problem={all.problem} isRetrying={all.isCounting} onRetry={all.retry} current={project.id} sort={sort} onSort={(next) => show({ sort: next })} hrefOf={(p) => `${resultsPath(org.slug, p.key)}${resultsSearch(view, now)}`} />
+        {own.problem ? <SpecsProblemNotice problem={own.problem} onRetry={own.retry} retrying={own.isCounting} /> : <ResultCards shown={ownShown} numbers={own.results?.numbers ?? null} points={points} linkOf={linkOf} isCounting={own.isCounting} onRetry={own.retry} />}
+        <ResultsTable shown={shownNumbers(all.results?.numbers ?? null, usesAi)} results={all.results} problem={all.problem} isRetrying={all.isCounting} onRetry={all.retry} current={project.id} sort={sort} onSort={(next) => show({ sort: next })} hrefOf={(p) => `${resultsPath(org.slug, p.key)}${resultsSearch(view, now)}`} />
         <PeopleLine />
       </section>
-      {sheet && number && <ResultSheet key={`${number}:${key}`} place={{ orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }} sheet={sheet} number={number} period={period} results={own.results} points={points} client={client} />}
+      {sheet && number && <ResultSheet shown={ownShown} key={`${number}:${key}`} place={{ orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }} sheet={sheet} number={number} period={period} results={own.results} points={points} client={client} />}
     </ProjectFrame>
   )
 }
@@ -249,10 +273,11 @@ function OrgResultsView({ org, client }: { org: CurrentOrg; client: ResultsClien
   const { period, sort } = view
   const ask = askOf(period)
   const all = useCounted(`${ask.period}:${ask.from}`, () => client.call('specs.results.org', { params: { orgId: org.orgId }, query: ask }))
+  const shown = shownNumbers(all.results?.numbers ?? null, useFlag('cloud.ai', org.orgId))
   const { actions, news } = useTakeAway(
     {
       counted: all,
-      text: () => (all.results ? resultsText({ name: org.personal ? t('specs.results.yourProjects') : org.name, results: all.results }, sortProjects(all.results.projects, sort, words.locale), all.results.moreProjects, words) : ''),
+      text: () => (all.results ? resultsText({ name: org.personal ? t('specs.results.yourProjects') : org.name, results: all.results }, sortProjects(all.results.projects, sort, words.locale), all.results.moreProjects, words, shown) : ''),
       file: (query) => client.download('specs.results.orgFile', { params: { orgId: org.orgId }, query }),
     },
     period,
@@ -272,7 +297,7 @@ function OrgResultsView({ org, client }: { org: CurrentOrg; client: ResultsClien
       {/* no frame of a project around it: the bar is as wide as what stands below it */}
       <div className="min-w-0 [&>.page-bar]:px-0!"><PageBar title={title} headingRef={heading} fact={useCountedAt(all)} actions={actions} /></div>
       <section aria-label={title} aria-busy={all.isCounting} className="@container flex min-w-0 flex-col gap-4">
-        <PeriodLine name={t('specs.results.allOf', { org: org.name })} view={view} since={all.results?.since ?? null} now={now} isRunning={period.end.getTime() > now} onPeriod={(next) => show({ period: next })} />
+        <PeriodLine name={t('specs.results.allOf', { org: org.name })} view={view} results={all.results} now={now} isRunning={period.end.getTime() > now} onPeriod={(next) => show({ period: next })} />
         {news}
         {all.isCounting && <p role="status" className="sr-only">{t('specs.results.counting')}</p>}
         {isEmpty ? (
@@ -281,8 +306,8 @@ function OrgResultsView({ org, client }: { org: CurrentOrg; client: ResultsClien
           <SpecsProblemNotice problem={all.problem} onRetry={all.retry} retrying={all.isCounting} />
         ) : (
           <>
-            <ResultCards numbers={all.results?.numbers ?? null} points={pointNames(period, words)} linkOf={linkOf} isCounting={all.isCounting} onRetry={all.retry} />
-            <ResultsTable results={all.results} problem={null} isRetrying={false} onRetry={all.retry} current={null} sort={sort} onSort={(next) => show({ sort: next })} hrefOf={(p) => `${resultsPath(org.slug, p.key)}${resultsSearch({ ...view, sort: { by: 'name', isDown: false } }, now)}`} headingRef={table} />
+            <ResultCards shown={shown} numbers={all.results?.numbers ?? null} points={pointNames(period, words)} linkOf={linkOf} isCounting={all.isCounting} onRetry={all.retry} />
+            <ResultsTable shown={shown} results={all.results} problem={null} isRetrying={false} onRetry={all.retry} current={null} sort={sort} onSort={(next) => show({ sort: next })} hrefOf={(p) => `${resultsPath(org.slug, p.key)}${resultsSearch({ ...view, sort: { by: 'name', isDown: false } }, now)}`} headingRef={table} />
           </>
         )}
         <PeopleLine />
@@ -293,13 +318,10 @@ function OrgResultsView({ org, client }: { org: CurrentOrg; client: ResultsClien
 
 export function OrgResultsPage({ client = platform }: { client?: ResultsClient }) {
   const org = useCurrentOrg()
-  if (!useNewScreens()) return <NotFoundPage />
   return <OrgResultsView key={org.orgId} org={org} client={client} />
 }
 
 export default function ResultsPage({ projectKey, client = platform }: { projectKey: string; client?: ResultsClient }) {
-  // part of the new screens
-  if (!useNewScreens()) return <NotFoundPage />
   return <WithProject projectKey={projectKey} client={client} render={(org, project) => (project.kind === 'programme' ? <NotFoundPage /> : <ProjectResultsView key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />)} />
 }
 

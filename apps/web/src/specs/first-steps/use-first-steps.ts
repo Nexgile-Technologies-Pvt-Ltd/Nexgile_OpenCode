@@ -10,6 +10,7 @@
  *   The entry in the menu says how many are done, and opens them; the panel then folds, until the person asks for something in it.
  * - When all six are done they are finished: at once when the drawer is closed, else when the person closes it or goes to another page.
  *   From then on nothing is read and the menu has no entry, until the person opens them from Help.
+ * - Somebody who came when the project had finished work already (`cameLater`) finds no entry either, from the first answer on.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -21,8 +22,10 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellHash } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { DRAWER_BESIDE_MIN_PX, DRAWER_WITH_STEPS_MIN_PX, makeRoomForSteps, useAgentDrawer, whenDocumentOpens } from '../agent/chat/drawer-state'
+import { useMayAsk } from '../agent/may-ask'
 import { holdPanel, isRoomForSteps, useFrameChoice, usePanelRoom, type PanelOfPage } from '../editor/document-frame'
 import { useMedia } from '../hooks/use-media'
+import { roomInWindow, windowFrom } from '../components/text-scale'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { useStepsChoice } from '../menu/menu-choices'
 import { atMostEvery } from '../menu/use-menu-counts'
@@ -64,12 +67,13 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   const mine = org && project && hasFirstSteps(project) ? { org, project } : null
   const orgId = mine?.org.orgId ?? ''
   const projectId = mine?.project.id ?? null
+  const mayAsk = useMayAsk(mine?.org ?? null, projectId ?? '')
   const [choice, choose] = useStepsChoice({ userId: session?.user.id ?? null, orgId, projectId })
 
   // ── the room ────────────────────────────────────────────────────────────────
   const drawer = useAgentDrawer()
   const isAgentShown = drawer.project !== null && drawer.open && !drawer.folded
-  const fitsAgent = useMedia(`(min-width: ${DRAWER_WITH_STEPS_MIN_PX}px)`)
+  const fitsAgent = useMedia(windowFrom(DRAWER_WITH_STEPS_MIN_PX))
   const frame = useFrameChoice(session?.user.id ?? null)
   const hasRoom = isRoomForSteps(panel, frame, usePanelRoom())
   const isOpen = mine !== null && choice === 'open' && (fitsAgent || (!isAgentShown && hasRoom)) && !drawer.sheet
@@ -115,18 +119,20 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
 
   // ── the end ─────────────────────────────────────────────────────────────────
   const isDone = now !== null && isAllDone(now.steps)
+  // The project had finished work before they came: its first change is not theirs, and the steps are there from Help only
+  const isOver = isDone || now?.cameLater === true
   /** The page on which the person was told that the sixth step is done. */
   const toldOn = useRef<string | null>(null)
   useEffect(() => {
+    if (isOver && choice === 'closed') return choose('finished')
     if (!isDone || choice === 'finished') {
       toldOn.current = null
       return
     }
-    if (choice === 'closed') return choose('finished')
     if (!isShown) return
     toldOn.current ??= page
     if (toldOn.current !== page) choose('finished')
-  }, [isDone, choice, choose, isShown, page])
+  }, [isDone, isOver, choice, choose, isShown, page])
 
   // ── what the person does ────────────────────────────────────────────────────
   const openedFrom = useRef<HTMLElement | null>(null)
@@ -134,7 +140,7 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   const open = useCallback((from: Element | null = null) => {
     openedFrom.current = from instanceof HTMLElement ? from : null
     choose('open')
-    if (window.innerWidth < DRAWER_WITH_STEPS_MIN_PX) {
+    if (roomInWindow() < DRAWER_WITH_STEPS_MIN_PX) {
       makeRoomForSteps()
       if (hasPanel) holdPanel(true)
     }
@@ -150,10 +156,10 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   const leave = useCallback(() => choose('closed'), [choose])
   const goOn = (step: ProjectFirstStep, from: Element | null) => {
     if (!mine || !now) return
-    const to = stepPlace(step, now.next, { orgSlug: mine.org.slug, projectKey: mine.project.key, mayConnect: projectAllows(mine.project, 'repositories.manage') })
+    const to = stepPlace(step, now.next, { orgSlug: mine.org.slug, projectKey: mine.project.key, mayConnect: projectAllows(mine.project, 'repositories.manage'), mayAsk })
     if (!to) return
     // Over the page it would hide what it leads to
-    if (window.innerWidth < DRAWER_BESIDE_MIN_PX) choose('closed')
+    if (roomInWindow() < DRAWER_BESIDE_MIN_PX) choose('closed')
     if (to.ask) {
       const request = t(to.ask.key, { title: to.ask.title })
       const watch = watchDrawerClose()
@@ -174,5 +180,5 @@ export function useFirstSteps(org: CurrentOrg | null, project: SpecProjectDetail
   }, [isAskedFor, open])
 
   if (!mine) return null
-  return { now, isFailed: known?.isFailed ?? false, hasEntry: hasSteps && choice !== 'finished' && !(isDone && choice === 'closed'), isShown, retry: ask, open, close, leave, goOn }
+  return { now, isFailed: known?.isFailed ?? false, hasEntry: hasSteps && choice !== 'finished' && !(isOver && choice === 'closed'), isShown, retry: ask, open, close, leave, goOn }
 }

@@ -33,6 +33,11 @@ export interface ToolCall {
   outputSchema: JsonObject | null
   /** The person with whose own access the system is called; null: with the account of the connection. */
   forPerson: string | null
+  /**
+   * The person for whom the run works, when `operation` names them (`${run.person.email}`). Not the one of `forPerson`: a system that is called
+   * with the account of the connection can be told whose work it is too. Not there: the call does not say it.
+   */
+  person?: { id: string; name: string | null; email: string | null }
   /** For a write: the number of the attempt, for a system without keys to keep beside the record. Null for a read. */
   attemptId: string | null
   /** For a write: the key against repeats, when the package says how the system takes one. */
@@ -380,7 +385,7 @@ export interface ToolConnector {
    * - Restart: call again.
    * - Cancel: does not concern it.
    */
-  isSameRecord?(read: Pick<ToolCall, 'operation' | 'input'>, write: Pick<ToolCall, 'operation' | 'input'>): boolean
+  isSameRecord?(read: Pick<ToolCall, 'operation' | 'input' | 'person'>, write: Pick<ToolCall, 'operation' | 'input' | 'person'>): boolean
 
   /**
    * Why an administrator of the area does not let this operation be used, for a connection that says what of a system is open: words for a person,
@@ -404,7 +409,7 @@ export interface ToolConnector {
    * - Restart: call again.
    * - Cancel: does not concern it.
    */
-  opens?(call: Pick<ToolCall, 'areaId' | 'operation' | 'input'>, way: 'read' | 'write'): string[]
+  opens?(call: Pick<ToolCall, 'areaId' | 'operation' | 'input' | 'person'>, way: 'read' | 'write'): string[]
 
   /**
    * Those of `opens` for which the system gets an address in place of the bytes, and fetches them by itself. They come with `SentFile.link`, or the
@@ -414,7 +419,7 @@ export interface ToolConnector {
    * - Restart: call again.
    * - Cancel: does not concern it.
    */
-  linksTo?(call: Pick<ToolCall, 'operation' | 'input'>, way: 'read' | 'write'): string[]
+  linksTo?(call: Pick<ToolCall, 'operation' | 'input' | 'person'>, way: 'read' | 'write'): string[]
 
   /**
    * The files of which a call says only what they are called, of which kind and how large they are, and what their digest is. They are handed over in
@@ -424,7 +429,7 @@ export interface ToolConnector {
    * - Restart: call again.
    * - Cancel: does not concern it.
    */
-  tellsOf?(call: Pick<ToolCall, 'operation' | 'input'>, way: 'read' | 'write'): string[]
+  tellsOf?(call: Pick<ToolCall, 'operation' | 'input' | 'person'>, way: 'read' | 'write'): string[]
 
   /**
    * Looks for what a write has done, by the number of the attempt (`attemptId`) that the connector left beside the record. It gets the same

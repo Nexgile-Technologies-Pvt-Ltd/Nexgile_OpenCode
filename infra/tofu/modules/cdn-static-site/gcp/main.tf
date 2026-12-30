@@ -4,8 +4,8 @@
 # request, so what CloudFront's two functions do on AWS is written into the URL
 # map's route rules here:
 # - which file a path gets (web:serve's rules): / is the default document; on
-#   web-static a path with no file extension, outside /assets/ and with no dot
-#   segment is a shell route and gets index.html. Build files, source maps,
+#   web-static a path with no file extension, outside /assets/ and /button/ and
+#   with no dot segment is a shell route and gets index.html. Build files, source maps,
 #   dot paths (except /.well-known/security.txt) and paths with a backslash
 #   are refused with a 404 by the buckets' edge security policy, even if a
 #   deploy left one in the bucket;
@@ -139,14 +139,14 @@ locals {
     # to the path it rewrote); then every exact path.
     { "30000" = { full = "/", prefix = null, regex = null, service = local.class_key["exact:/${local.default_document}"], rewrite = "/${local.default_document}" } },
     { for i, e in local.exact_paths : format("3%04d", i + 1) => { full = e, prefix = null, regex = null, service = local.class_key["exact:${e}"], rewrite = null } },
-    # Prefixes under /assets/ before shell routes, which never are.
-    { for i, c in local.prefixes : format("4%04d", i) => { full = null, prefix = c, regex = null, service = local.class_key["prefix:${c}"], rewrite = null } if startswith(c, "/assets/") },
+    # Prefixes under /assets/ and /button/ before shell routes, which never are.
+    { for i, c in local.prefixes : format("4%04d", i) => { full = null, prefix = c, regex = null, service = local.class_key["prefix:${c}"], rewrite = null } if startswith(c, "/assets/") || startswith(c, "/button/") },
     # A shell route (web:serve: no extension in its last segment, no dot
     # segment) gets the fallback document and its headers.
     local.fallback_document == null ? {} : { "50000" = {
-      full = null, prefix = null, regex = "^(/[^/.][^/]*)*/[^/.]+/?$", service = local.class_key["exact:/${local.fallback_document}"], rewrite = "/${local.fallback_document}"
+      full = null, prefix = null, regex = "^(/[^/.][^/]*)*/([^/.]+|[^/.][^/]*\\.([^/.]*[^/.A-Za-z0-9][^/.]*)?)/?$", service = local.class_key["exact:/${local.fallback_document}"], rewrite = "/${local.fallback_document}"
     } },
-    { for i, c in local.prefixes : format("6%04d", i) => { full = null, prefix = c, regex = null, service = local.class_key["prefix:${c}"], rewrite = null } if !startswith(c, "/assets/") },
+    { for i, c in local.prefixes : format("6%04d", i) => { full = null, prefix = c, regex = null, service = local.class_key["prefix:${c}"], rewrite = null } if !startswith(c, "/assets/") && !startswith(c, "/button/") },
   )
 }
 

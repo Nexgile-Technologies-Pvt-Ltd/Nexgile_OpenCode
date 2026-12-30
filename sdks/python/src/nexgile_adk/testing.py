@@ -55,6 +55,7 @@ __all__ = [
     "answer",
     "case",
     "checked",
+    "event",
     "expect",
     "fault",
     "filled",
@@ -109,6 +110,21 @@ def filled(
 ) -> Answer:
     """What a person fills in: ``testing.filled("ask-finance", {"note": "We told the customer why."})``."""
     return _answer(step, by, reason, after, value=form)
+
+
+@dataclass(frozen=True, slots=True)
+class EventThen:
+    value: Mapping[str, Json]
+
+
+def event(step: StepReference | str, brings: Values | None = None, *, after: Duration | None = None) -> EventThen:
+    """An event for which a step of the workflow waits: ``testing.event("parcel", {"weight": 3}, after="2d")``.
+
+    ``brings`` is what comes with it, as the ``output`` of the step says it. For a file, its name and its text. ``after`` is how long it takes until
+    it comes. Without it, it comes at once.
+    """
+    id = step.id if isinstance(step, StepReference) else step
+    return EventThen(written(step=id, brings=brings, after=maybe_duration(after)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -435,12 +451,13 @@ class Person:
     value: Mapping[str, Json]
 
 
-def person(account: str, *, roles: Sequence[Role] | None = None) -> Person:
+def person(account: str, *, roles: Sequence[Role] | None = None, name: str | None = None, email: str | None = None) -> Person:
     """The person for whom the run works: ``testing.person("mia.member", roles=[role("clerk")])``.
 
-    ``account`` is the name of their account at the business systems where each person has an account of their own.
+    ``account`` is the name of their account at the business systems where each person has an account of their own. ``name`` and ``email`` are
+    what the list of people says of them; without them, both are the account.
     """
-    return Person(written(account=account, roles=roles))
+    return Person(written(account=account, roles=roles, name=name, email=email))
 
 
 @dataclass(frozen=True, slots=True)
@@ -510,6 +527,7 @@ def package_test(
     input: Values | None = None,
     talk: Sequence[str | Said] | None = None,
     answers: Sequence[Answer] | None = None,
+    events: Sequence[EventThen] | None = None,
     faults: Sequence[Fault] | None = None,
     recorded: Sequence[Recorded] | None = None,
     others: Sequence[OtherAnswer] | None = None,
@@ -524,6 +542,7 @@ def package_test(
     what the workflow has kept from earlier runs. Without it, this is the first run.
     ``input`` is needed, unless a person talks with an agent that has ``chat``: then ``talk`` holds their messages, one after the other, and the
     agent gets no input. A message that says more than its text is a ``said``. Without ``person``, somebody with the first role of ``open_to`` writes.
+    ``events`` are those for which the workflow waits. One that is not there does not come: the step fails at its deadline.
     With ``recorded``, what the systems answered in a real case, the test reaches no system at all, and ``start`` holds documents alone.
     ``others`` is what flows and agents of other packages answer. One without an answer there is asked for real, when the test is given its package.
     """
@@ -537,6 +556,7 @@ def package_test(
         kept=None if kept is None else [one.value for one in kept], input=input or {},
         talk=None if talk is None else [one if isinstance(one, str) else one.value for one in talk],
         answers=None if answers is None else [one.value for one in answers],
+        events=None if events is None else [one.value for one in events],
         faults=None if faults is None else [one.value for one in faults],
         recorded=None if recorded is None else [one.value for one in recorded],
         others=None if others is None else [one.value for one in others], expect=expect.value,

@@ -79,6 +79,110 @@ describe('several tables on a sheet', () => {
   })
 })
 
+describe('an empty row between two groups of rows', () => {
+  const head = ['No.', 'Requirement', 'Kind']
+  const demand = (n: number, kind = 'must') => [`REQ-00${n}`, `The system must do ${n}.`, kind]
+  /** The first cell of each heading row and row, and the lines between the tables. */
+  const readOf = (rows: Value[][], more: Partial<SheetParts> = {}) =>
+    textOf(rows, more)
+      .split('\n')
+      .filter((line) => line !== '' && !/^\|(?: --- \|)+$/.test(line))
+      .map((line) => (line.startsWith('|') ? line.split(' | ').slice(0, 2).join(' ').slice(2) : line))
+
+  test('the row behind it is no heading: its number, its sentence or its word is as those above', () => {
+    expect(readOf([head, demand(1), demand(2), [], demand(3), demand(4), [], [], demand(5)])).toEqual(['Row No.', '2 REQ-001', '3 REQ-002', 'Row No.', '5 REQ-003', '6 REQ-004', 'Row No.', '9 REQ-005'])
+    expect(readOf([head, ['1.1.1', 'Sign in', 'must'], [], ['2.1.1', 'Sign out', 'must']])).toEqual(['Row No.', '2 1.1.1', 'Row No.', '4 2.1.1'])
+    expect(readOf([['Requirement', 'Kind'], ['The door must be blue.', 'must'], [], ['The roof must be green.', 'agreed']])).toEqual(['Row Requirement', '2 The door must be blue.', 'Row Requirement', '4 The roof must be green.'])
+    expect(readOf([['Name', 'Kind'], ['Sign in', 'must'], ['Print', 'must'], [], ['Sign out', 'must'], ['Copy', 'should'], ['Paste', 'must']])).toEqual(['Row Name', '2 Sign in', '3 Print', 'Row Name', '5 Sign out', '6 Copy', '7 Paste'])
+  })
+
+  test('the name of the group stays a line above its rows', () => {
+    expect(readOf([head, demand(1), demand(2), [], ['Part two'], demand(3), [], ['Part three'], [], demand(4)])).toEqual(['Row No.', '2 REQ-001', '3 REQ-002', 'Part two', 'Row No.', '6 REQ-003', 'Part three', 'Row No.', '10 REQ-004'])
+  })
+
+  test('a count goes on, and a column that nobody filled before has no heading', () => {
+    expect(readOf([head, [1, 'Sign in', 'must'], [], ['Part two'], [2, 'Sign out', 'must']])).toEqual(['Row No.', '2 1', 'Part two', 'Row No.', '5 2'])
+    expect(textOf([['No.', 'Requirement'], ['A.1', 'Sign in'], [], ['B.1', 'Sign out', 'agreed']])).toContain(table('| Row | No. | Requirement | (column C) |', '| 4 | B.1 | Sign out | agreed |'))
+    expect(textOf([['A.1', 'Sign in'], [], ['B.1', 'Sign out', 'agreed']])).toContain(table('| Row | A | B | C |', '| 3 | B.1 | Sign out | agreed |'))
+  })
+
+  test('a day in the first column goes on with the days above', () => {
+    const { markdown } = convertXlsx(excelFile({ sheets: [{ name: 'S', rows: [['Day', 'What'], [formatted(46204, 14), 'Kick-off'], [], [formatted(46235, 14), 'Test']] }] }), NO_LIMIT)
+    expect(markdown.match(/\| Row \| Day \| What \|/g)).toHaveLength(2)
+  })
+
+  test('a table with headings of its own keeps them', () => {
+    expect(readOf([head, demand(1), [], head, demand(2)])).toEqual(['Row No.', '2 REQ-001', 'Row No.', '5 REQ-002'])
+    expect(readOf([['Person', 'Role'], ['Ann', 'Owner'], ['Ben', 'Owner'], [], ['System', 'Owner'], ['Shop', 'Ann'], ['Stock', 'Ben']])).toContain('Row System')
+    expect(readOf([['Task', 'Phase'], ['Sign in', 'Phase 1'], [], ['Team', 'Phase 2'], ['A', 'May'], ['B', 'June']])).toContain('Row Team')
+    expect(readOf([['Name', 'Text'], ['Ann', 'Is it to be there at night?'], [], ['Limit', 'What was agreed at the meeting'], [19, 'Rome keeps the list for a year.'], [20, 'Oslo keeps the list for a year.']])).toContain('Row Limit')
+    expect(readOf([['Quarter', 'Sales'], ['Q1 2025', 5], [], ['Q1 2026', 'Q2 2026'], [6, 7]])).toContain('Row Q1 2026')
+  })
+
+  test('a row that looks as the rows above, under headings that look different, goes on with them', () => {
+    const styled = (style: number) => (text: string) => ({ attributes: `s="${style}" t="str"`, inside: `<v>${text}</v>` })
+    const [bold, body] = [styled(2), styled(1)]
+    const cities = [[bold('Country'), bold('City')], [body('France'), body('Paris')], []]
+    expect(readOf([...cities, [body('Spain'), body('Madrid')]])).toEqual(['Row Country', '2 France', 'Row Country', '4 Spain'])
+    expect(readOf([...cities, [bold('Port'), bold('Sea')], [body('Oslo'), body('North')]])).toEqual(['Row Country', '2 France', 'Row Port', '5 Oslo'])
+  })
+
+  test('rows that only cells from above reach into are not empty', () => {
+    expect(readOf([head, demand(1), [], demand(2)], { merged: ['A2:A3', 'B2:B3', 'C2:C3'] })).toEqual(['Row No.', '2 REQ-001', '4 REQ-002'])
+    expect(readOf([head, [], demand(1), demand(2)], { merged: ['A1:A2', 'B1:B2', 'C1:C2'] })).toEqual(['Row No.', '3 REQ-001', '4 REQ-002'])
+  })
+})
+
+describe('a table without headings', () => {
+  test('has the letters of its columns, so that its first row is a row', () => {
+    expect(textOf([['REQ-001', 'Sign in'], ['REQ-002', 'Sign out']])).toBe(table('| Row | A | B |', '| 1 | REQ-001 | Sign in |', '| 2 | REQ-002 | Sign out |'))
+    expect(textOf([['Demands'], [1, 'The door must be blue'], [null, 'and new'], [2, 'The roof must be green']])).toBe(`Demands\n\n${table('| Row | A | B |', '| 2 | 1 | The door must be blue |', '| 3 |  | and new |', '| 4 | 2 | The roof must be green |')}`)
+  })
+
+  test('numbers over numbers, years and names are headings', () => {
+    expect(textOf([[1, 2, 3], [2, 4, 6]])).toContain('| Row | 1 | 2 | 3 |')
+    expect(textOf([[2025, 'Sales of the year'], [2026, 'Sales of the year']])).toContain('| Row | 2025 |')
+    expect(textOf([['Q2', 'Goal'], ['Q1', 'Open']])).toContain('| Row | Q2 | Goal |')
+  })
+})
+
+describe('a title with several cells above a table', () => {
+  const ROWS: Value[][] = [['A1', 'Northtown', 94.2, 27, 173.3], ['A2', 'Southtown', 198.1, 51, 418.3], ['A3', 'Westtown', 241, 66, 393.3]]
+  const BODY = ['| 4 | A1 | Northtown | 94.2 | 27 | 173.3 |', '| 5 | A2 | Southtown | 198.1 | 51 | 418.3 |', '| 6 | A3 | Westtown | 241 | 66 | 393.3 |']
+
+  test('is text, with everything that stands in it, and the row over the values has the headings', () => {
+    expect(textOf([['Use of electricity', null, null, 'Corrected 5 April'], ['Back to contents', 'See notes'], ['Code', 'Area', 'Sales', 'Meters', 'Trade'], ...ROWS])).toBe(
+      `Use of electricity | Corrected 5 April\n\nBack to contents | See notes\n\n${table('| Row | Code | Area | Sales | Meters | Trade |', ...BODY)}`,
+    )
+  })
+
+  test('the row that groups the headings stays with them: merged over its columns, or over the first of them alone', () => {
+    const rows = [['Use of electricity', null, null, 'Corrected 5 April'], [null, null, 'Homes', null, 'Trade'], ['Code', 'Area', 'Sales', 'Meters', 'Sales'], ...ROWS]
+    expect(textOf(rows, { merged: ['C2:D2'] })).toBe(`Use of electricity | Corrected 5 April\n\n${table('| Row | Code | Area | Homes / Sales | Homes / Meters | Trade / Sales |', ...BODY)}`)
+    expect(textOf(rows)).toBe(`Use of electricity | Corrected 5 April\n\n${table('| Row | Code | Area | Homes / Sales | Meters | Trade / Sales |', ...BODY)}`)
+  })
+
+  test('a group alone in its row, over some of the headings, and a title alone in its row, over all of them', () => {
+    const [head, ...rows] = [['Year', 'All', 'Women', 'Men'], [2025, 10, 6, 4], [2026, 12, 7, 5]] as Value[][]
+    expect(textOf([[null, null, 'By gender'], head!, ...rows], { merged: ['C1:D1'] })).toBe(table('| Row | Year | All | By gender / Women | By gender / Men |', '| 3 | 2025 | 10 | 6 | 4 |', '| 4 | 2026 | 12 | 7 | 5 |'))
+    expect(textOf([['People who care'], head!, ...rows], { merged: ['A1:D1'] })).toStartWith('People who care\n\n| Row | Year | All | Women | Men |')
+    // nobody says what a word beside a title stands over
+    expect(textOf([[null, null, 'thousands'], head!, ...rows])).toStartWith('thousands\n\n| Row | Year | All | Women | Men |')
+  })
+
+  test('a table with few headings and rows that are fuller keeps them', () => {
+    expect(textOf([['Name', 'Role'], ['Ann', 'clerk'], ['Ben', 'cook', 'since May', 'in Oslo', 'half days'], ['Cleo', 'cook']])).toStartWith('| Row | Name | Role | (column C) | (column D) | (column E) |')
+    expect(textOf([['Name', 'Days'], ['Ann', 5], ['Ben', 6, 7, 8, 9], ['Cleo', 4]])).toStartWith('| Row | Name | Days | (column C) | (column D) | (column E) |')
+  })
+
+  test('a row alone with an amount in it names nothing, also when the one below it has other cells', () => {
+    expect(textOf([['Relief', 'Paid', 'Due'], ['Rural', 'none', 'none'], [], ['37. Amount due', null, -143_745, 39]])).toEndWith(`\n\n${table('| Row | A | C | D |', '| 4 | 37. Amount due | -143745 | 39 |')}`)
+    expect(textOf([['Total', 5]])).toBe(table('| Row | A | B |', '| 1 | Total | 5 |'))
+    // words alone may be the headings of what somebody still writes below them
+    expect(textOf([['Name', 'Days']])).toBe(table('| Row | Name | Days |'))
+  })
+})
+
 describe('merged cells', () => {
   test('a heading over several columns stands over each, with the headings below it', () => {
     const rows = [['Country', '2025', null, '2026', null], [null, 'Q1', 'Q2', 'Q1', 'Q2'], ['France', 1, 2, 3, 4]]

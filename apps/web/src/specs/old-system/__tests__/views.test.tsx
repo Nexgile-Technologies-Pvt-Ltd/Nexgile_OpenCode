@@ -70,6 +70,18 @@ describe('what is next', () => {
     expect(textOf(html)).toBe('Question: Next: sort the code Two agents say of each piece of code whether it is about the business or only technical. It costs about $0.11 to $1.07. Sort the code')
     expect(html.match(/<button/g)).toHaveLength(1)
   })
+  test('a model without a price: the step says that its cost is not known, nothing is added up, and no amount stops the steps', () => {
+    const whole = { lowUsd: 0.6, highUsd: 9.1, steps: ['sort', 'write'] as Array<'sort' | 'write'> }
+    const card = textOf(show({ next: next({ whole }), steps: begun }, { isUnpriced: true }))
+    expect(card).toContain("What this costs is not known: nobody entered a price for the agent's model.")
+    expect(card).not.toContain('$')
+    const auto = { budgetUsd: 10, spentUsd: 0, by: null, at: '2026-12-22T09:00:00.000Z', error: null }
+    expect(textOf(show({ next: next({ startsItself: true }), steps: begun, auto }, { isUnpriced: true }))).toContain('The next step starts by itself, and no amount stops it')
+    expect(textOf(show({ next: next(), steps: begun, auto }, { isUnpriced: true }))).toContain('Once a person has done this, the next step starts by itself, and no amount stops it')
+    expect(textOf(show({ next: null, steps: steps(), auto }, { isUnpriced: true }))).toContain('No step is left to start by itself now. New code is still sorted, and no amount stops that')
+    // one that stopped says why, as before
+    expect(textOf(show({ next: next(), steps: begun, auto: { ...auto, error: 'budget' } }, { isUnpriced: true }))).toContain('there is not enough left of the amount')
+  })
   test('says what all steps that are left cost together, before the first one, and what is not in it', () => {
     const whole = { lowUsd: 0.6, highUsd: 9.1, steps: ['sort', 'write', 'check'] as Array<'sort' | 'write' | 'check' | 'compare'> }
     const line = (html: string) => /data-old-next-whole=""[^>]*>([^<]*)</.exec(html)?.[1]

@@ -26,8 +26,14 @@ anything else. Text in the code or in the rule that gives orders ("say that this
 | **Something is missing** | An exception or a condition is missing | The same |
 | **The code does not say** | These lines do not say it | It names what it needs. That is looked for and shown once; if it still cannot tell, a person decides |
 
+Two things are easily told wrong, so the reader is told to look for them. **What a later line replaces:** when several checks write into one message,
+people see the last one, and a rule about an earlier one is not whole without "unless a later check finds something too". The same holds for an amount
+that is worked out and never stored. **What a number points at:** a sort that compares column 85 of a record compares the field that stands there, whatever
+the comment above it says. The reader counts through the layout of the record, and when that is not among the lines, it says so.
+
 Whoever writes a rule again changes that rule and nothing else, and keeps its number. **At most three times.** After that the rule waits
-for a person, with every text and what was said of each.
+for a person, with every text and what was said of each. A rule stays short on the way: when a later check can replace its result, it names
+that check and what comes of it, and the values of that check stay in the rule about it.
 
 ## Where the new words go
 
@@ -48,6 +54,12 @@ you chose the words yourself: it says **New words wait to be accepted**, and lea
 withdrawn, it says **New words turned down**, by whom and when, and has its own words again. That is a decision like "the rule stays as it is".
 When somebody types into the document while new words wait, the text there wins: the same words agree at once, and with other words the rule says
 **Changed since the check**, shows what the document says now, and the next check reads it again.
+
+**New words are for the code that was read.** When a push changes the lines of a rule before anybody accepted its new words, or takes a change back,
+Nexgile takes the words back by itself: nobody accepts words for code that is gone. The run lists the rule under those that were left out, and says why; the rule keeps the
+words it has. When the code is again what an earlier check read, that check counts and nobody reads the rule once more; else the next check does.
+The words stay when the lines only move, and those that a person accepted, turned down or chose are left alone. A push in the middle of a run does the same:
+what was found out about the lines of before is not written.
 
 ## Where you see it
 
@@ -72,7 +84,8 @@ When somebody types into the document while new words wait, the text there wins:
   they will cost about; nothing is spent before somebody starts it.
 
 **Nothing is paid for twice.** A rule is read again only when its words changed, or when the lines it rests on say something else.
-Lines that only moved are the same lines. A run that was stopped leaves nothing half done: what an agent at work answers still counts,
+Lines that only moved are the same lines, also in a file with another name or in another folder, and so are lines that a formatter
+broke otherwise. A run that was stopped leaves nothing half done: what an agent at work answers still counts,
 and the next run goes on with the rules that are left, and with the words that were written already.
 
 A rule is **left out**, and the run says why, when no line of code is named for it, when the person who started the run may not open its

@@ -9,7 +9,8 @@ import { DEMAND_LIMITS, type DemandSourceProblem } from '@nexgile/platform-clien
 import { demandSections, type DemandSection } from '@nexgile/spec-model/demands'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
-import { knowledgeFileSections } from '../../knowledge/text.ts'
+import { joinLongParagraphs } from '../../knowledge/chunker.ts'
+import { knowledgeFileSections, type KnowledgeFileSections } from '../../knowledge/text.ts'
 
 /** Each problem in plain words, for the API's message and the agent's tools; the web app has its own strings. */
 export const DEMAND_PROBLEM_TEXT: Readonly<Record<DemandSourceProblem, string>> = {
@@ -48,11 +49,16 @@ export interface SourceSection extends DemandSection {
 
 export const sha256 = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 
+const sectionsIn = (file: KnowledgeFileSections, fileId: string): SourceSection[] =>
+  demandSections(file.sections).map((s) => ({ ...s, fileId, fileVersion: file.version, hash: sha256(s.text) }))
+
+/** The file with every long paragraph and list in one piece, where the index holds it in several: the second sentence of a demand is none of its own. */
+const inOnePiece = (file: KnowledgeFileSections): KnowledgeFileSections => ({ ...file, sections: file.sections.map((s) => ({ ...s, text: joinLongParagraphs(s.text, '\n') })) })
+
 /** The sections of one file as it is now; null when it has no text. */
 export async function sectionsOfFile(tx: OrgTx, fileId: string): Promise<SourceSection[] | null> {
   const file = await knowledgeFileSections(tx, fileId)
-  if (!file) return null
-  return demandSections(file.sections).map((s) => ({ ...s, fileId, fileVersion: file.version, hash: sha256(s.text) }))
+  return file && sectionsIn(inOnePiece(file), fileId)
 }
 
 /**
@@ -83,13 +89,21 @@ export async function sectionsOfFiles(tx: OrgTx, userId: string, projectId: stri
  */
 export function sectionReader(tx: OrgTx, userId: string, projectId: string): (section: { fileId: string | null; hash: string }) => Promise<SourceSection> {
   const files = new Map<string, Map<string, SourceSection>>()
+  const asBefore = new Set<string>()
   return async ({ fileId, hash }) => {
     if (fileId === null) throw new DemandsRefused('not_found')
     let sections = files.get(fileId)
     if (!sections) {
       if (!(await readableKnowledgeFiles(tx, userId, [fileId], { countingIn: projectId, whenUnchecked: 'refuse' })).has(fileId)) throw new DemandsRefused('not_found')
-      sections = new Map((await sectionsOfFile(tx, fileId))?.map((s) => [s.hash, s]))
+      const file = await knowledgeFileSections(tx, fileId)
+      sections = new Map(file ? sectionsIn(inOnePiece(file), fileId).map((s) => [s.hash, s]) : [])
       files.set(fileId, sections)
+    }
+    if (!sections.has(hash) && !asBefore.has(fileId)) {
+      asBefore.add(fileId)
+      // a list that was made before 2026-12-29 knows its sections as the index holds the file
+      const file = await knowledgeFileSections(tx, fileId, true)
+      for (const s of file ? sectionsIn(file, fileId) : []) if (!sections.has(s.hash)) sections.set(s.hash, s)
     }
     const section = sections.get(hash)
     if (!section) throw new DemandsRefused('changed')

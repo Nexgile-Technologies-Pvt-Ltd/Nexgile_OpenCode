@@ -79,7 +79,8 @@ export function lookWith(server: CloudServer, parts: AskParts & AccessParts): Cl
     ...service,
     async lookAt(text, look) {
       try {
-        return await service.look(text, look.place, askFor(look))
+        // half a character is no text to them, and they answer with a mistake of their own again and again. Every place stays where it is
+        return await service.look(text.toWellFormed(), look.place, askFor(look))
       } catch (err) {
         throw err instanceof CloudUnclear ? new NoAnswer('wrong_answer', err.message) : err
       }

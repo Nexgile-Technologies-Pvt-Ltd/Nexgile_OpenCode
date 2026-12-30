@@ -569,20 +569,18 @@ describe('who may', () => {
     expect(await summariesIn(s.id)).toEqual([])
   })
 
-  test('the switch is off, or the new screens are: the tool is not listed, a call and a card of before make nothing', async () => {
+  test('the switch is off: the tool is not listed, a call and a card of before make nothing', async () => {
     const s = await aShop()
     const turn = await turnOf(P.editor, s.id)
     const listed = () => withClient(turn, async (client) => (await client.listTools()).tools.some((t) => t.name === 'propose_summary'))
     expect([await listed(), (await tool(turn, { statements: statementsOf(s) })).code]).toEqual([true, null])
-    for (const key of ['specs.one_page_summaries', 'specs.new_screens']) {
-      await flag(key, false)
-      try {
-        expect([key, await listed(), (await tool(turn, {})).code]).toEqual([key, false, expect.any(String)])
-        const res = await press(P.editor, turn)
-        expect([key, res.status, res.body.error?.code]).toEqual([key, 403, 'feature_disabled'])
-      } finally {
-        await flag(key, true)
-      }
+    await flag('specs.one_page_summaries', false)
+    try {
+      expect([await listed(), (await tool(turn, {})).code]).toEqual([false, expect.any(String)])
+      const res = await press(P.editor, turn)
+      expect([res.status, res.body.error?.code]).toEqual([403, 'feature_disabled'])
+    } finally {
+      await flag('specs.one_page_summaries', true)
     }
     expect(await summariesIn(s.id)).toEqual([])
     // the card is still there, and works once the switch is on

@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { RULE_TEST_LIMITS, TEST_RUN_LIMITS } from '@nexgile/platform-client'
 import { NO_TABLES, PICTURE, savedTables } from '@nexgile/file-readers/testing/saved-tables'
-import { readResults, ResultsFault, runCasesCsv } from '../results-csv.ts'
+import { runCasesCsv } from '../results-csv.ts'
+import { readResults, ResultsFault } from '../results-file.ts'
 
 const read = (text: string) => readResults(new TextEncoder().encode(text))
 const rows = (text: string) => read(text).rows.map((r) => [r.row, r.number, r.result, r.comment])

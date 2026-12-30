@@ -7,7 +7,7 @@
 const MADE = 'Who made, changed, asked for or decided it: a fact about the past, which nobody takes over.'
 const ACCOUNT = 'Their own account, sign-ins, settings, agreements and notices: they go with them.'
 const PRIVATE = 'Their private chats and files, which nobody else may read: the list never says that there are any.'
-const ACCESS = 'What they may see or do: it ends with them.'
+export const ACCESS = 'What they may see or do: it ends with them.'
 const RUNNING = 'Work of the moment, which ends by itself.'
 
 export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
@@ -526,7 +526,6 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'org_group_members.user_id',
     'org_guests.user_id',
     'org_unit_people.user_id',
-    'person_deputies.deputy_user_id',
     'person_deputies.user_id',
     'spec_document_shares.user_id',
     'spec_project_area_members.user_id',
@@ -548,4 +547,18 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   'What they are asked (SCP-6): the set says that they cannot answer any more, and whoever sent it asks somebody else.': ['question_set_people.user_id'],
   'The second name beside the person who does the step: the plan shows that it is free.': ['cutover_steps.deputy_id'],
   "This module's own: who had it, who was asked and who looks after what has no column for that.": ['handover_things.asked_user_id', 'handover_things.from_user_id', 'handover_things.owner_user_id'],
+}
+
+/**
+ * How a line of `ACCESS` ends when the database does not delete it with the membership. A row that stays would open the
+ * same things again, in silence, for somebody who is invited again later.
+ */
+export const ENDED_BY: Record<string, string> = {
+  'demand_list_members.user_id': 'specs/leavers-access.ts',
+  'spec_document_shares.user_id': 'specs/leavers-access.ts',
+  'person_deputies.user_id': 'specs/deputies/service.ts',
+  'workspace_access.user_id': 'modules/runners/hooks.ts',
+  'memberships.user_id': 'It is the membership.',
+  'org_guests.user_id': 'A guest has no membership; the stay has its own end (specs/guests/service.ts).',
+  'knowledge_principals.user_id': 'Who a source says that a person is, by their address: it is read again with the source.',
 }

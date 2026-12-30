@@ -16,6 +16,7 @@ import { Findings } from '../Findings'
 import { ListView } from '../ListView'
 import { PictureView } from '../PictureView'
 import { StepDetails } from '../StepDetails'
+import { TalkInstead, talkingIn } from '../TalkInstead'
 
 setupI18n()
 const { t } = i18n
@@ -192,6 +193,21 @@ describe('the picture and the list', () => {
   test('text from a file is text, whatever it holds', () => {
     const nasty = look(file('w', { id: 'w', title: '<img src=x>', steps: [{ id: 'a', title: '<script>alert(1)</script>', kind: '<b>', when: '"<i>" == \'x\'' }] }), 'w')
     for (const draw of [drawPicture, drawList]) expect(draw(nasty)).not.toMatch(/<(img|script|b|i)\b[^>]*(src|>alert)/)
+  })
+})
+
+describe('a project in which people talk (#2087)', () => {
+  const talking = talkingIn(readPackage(fixture('helpdesk')).package.model)
+  const shown = (tryPath: string | null) => renderToStaticMarkup(<I18nextProvider i18n={i18n}><TalkInstead agents={talking} tryPath={tryPath}><button>Open it</button></TalkInstead></I18nextProvider>)
+
+  test('names who answers, and leads to a talk only where one can be tried', () => {
+    expect(talking.map(({ id }) => id)).toEqual(['refunds'])
+    expect(shown('/o/acme-dev/studio/projects/1/try?chat=new')).toContain('href="/o/acme-dev/studio/projects/1/try?chat=new"')
+    const without = shown(null)
+    expect(without).toContain('People talk with: ')
+    expect(without).toContain('Open it')
+    expect(without).not.toContain('<a ')
+    expect(without).not.toContain(t('studio.canvas.talk.try'))
   })
 })
 

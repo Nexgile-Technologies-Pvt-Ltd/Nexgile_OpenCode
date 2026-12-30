@@ -52,8 +52,8 @@ run "files_are_kept_as_their_cache_rules_say" {
   command = plan
 
   assert {
-    condition     = toset(keys(google_compute_backend_bucket.files)) == toset([local.class_key["prefix:/assets/"], local.class_key["prefix:/"]])
-    error_message = "web-static has two classes: hashed assets, and everything else (the document among it)."
+    condition     = toset(keys(google_compute_backend_bucket.files)) == toset([local.class_key["prefix:/assets/"], local.class_key["prefix:/button/"], local.class_key["prefix:/"]])
+    error_message = "web-static has three classes: hashed assets, the feedback button's files, and everything else (the document among it)."
   }
   assert {
     condition     = local.class_key["exact:/index.html"] == local.class_key["prefix:/"] && local.class_key["exact:/.well-known/security.txt"] == local.class_key["prefix:/"]
@@ -91,6 +91,14 @@ run "each_class_carries_the_build_s_headers" {
   }
   assert {
     condition = (
+      contains(google_compute_backend_bucket.files[local.class_key["prefix:/button/"]].custom_response_headers, "Access-Control-Allow-Origin: *") &&
+      contains(google_compute_backend_bucket.files[local.class_key["prefix:/button/"]].custom_response_headers, "Cross-Origin-Resource-Policy: cross-origin") &&
+      !contains(google_compute_backend_bucket.files[local.class_key["prefix:/button/"]].custom_response_headers, "Cross-Origin-Resource-Policy: same-origin")
+    )
+    error_message = "/button/ may be loaded by any page."
+  }
+  assert {
+    condition = (
       contains(google_compute_backend_bucket.files[local.class_key["prefix:/"]].custom_response_headers, "Cache-Control: no-cache") &&
       contains(google_compute_backend_bucket.files[local.class_key["prefix:/"]].custom_response_headers, "X-Frame-Options: DENY") &&
       anytrue([for h in google_compute_backend_bucket.files[local.class_key["prefix:/"]].custom_response_headers : startswith(h, "Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'")]) &&
@@ -104,8 +112,8 @@ run "the_url_map_follows_web_serve" {
   command = apply
 
   assert {
-    condition     = toset([for r in one(google_compute_url_map.this.path_matcher).route_rules : r.priority]) == toset([10000, 20000, 20001, 20002, 30000, 30001, 40000, 50000, 60001])
-    error_message = "security.txt, the three API routes, /, the document, /assets/, shell routes, then everything else."
+    condition     = toset([for r in one(google_compute_url_map.this.path_matcher).route_rules : r.priority]) == toset([10000, 20000, 20001, 20002, 30000, 30001, 40000, 40001, 50000, 60002])
+    error_message = "security.txt, the three API routes, /, the document, /button/, /assets/, shell routes, then everything else."
   }
   assert {
     condition = alltrue([for r in one(google_compute_url_map.this.path_matcher).route_rules : (
@@ -117,8 +125,8 @@ run "the_url_map_follows_web_serve" {
   }
   assert {
     condition = alltrue([for r in one(google_compute_url_map.this.path_matcher).route_rules : (
-      one(r.match_rules).regex_match == "^(/[^/.][^/]*)*/[^/.]+/?$" &&
-      one(one(one(r.route_action).url_rewrite).regex_rewrite).path_pattern == "^(/[^/.][^/]*)*/[^/.]+/?$" &&
+      one(r.match_rules).regex_match == "^(/[^/.][^/]*)*/([^/.]+|[^/.][^/]*\\.([^/.]*[^/.A-Za-z0-9][^/.]*)?)/?$" &&
+      one(one(one(r.route_action).url_rewrite).regex_rewrite).path_pattern == "^(/[^/.][^/]*)*/([^/.]+|[^/.][^/]*\\.([^/.]*[^/.A-Za-z0-9][^/.]*)?)/?$" &&
       one(one(one(r.route_action).url_rewrite).regex_rewrite).path_substitution == "/index.html" &&
       one(one(r.route_action).url_rewrite).path_prefix_rewrite == null
     ) if r.priority == 50000])
@@ -128,8 +136,15 @@ run "the_url_map_follows_web_serve" {
     condition = alltrue([for r in one(google_compute_url_map.this.path_matcher).route_rules : (
       one(r.match_rules).prefix_match == "/assets/" && length(r.route_action) == 0 &&
       r.service == google_compute_backend_bucket.files[local.class_key["prefix:/assets/"]].id
-    ) if r.priority == 40000])
+    ) if r.priority == 40001])
     error_message = "/assets/ is served as it is, before shell routes."
+  }
+  assert {
+    condition = alltrue([for r in one(google_compute_url_map.this.path_matcher).route_rules : (
+      one(r.match_rules).prefix_match == "/button/" && length(r.route_action) == 0 &&
+      r.service == google_compute_backend_bucket.files[local.class_key["prefix:/button/"]].id
+    ) if r.priority == 40000])
+    error_message = "/button/ (the feedback button's files, BTN-2) is served as it is, before shell routes."
   }
   assert {
     condition = alltrue([for r in one(google_compute_url_map.this.path_matcher).route_rules : (

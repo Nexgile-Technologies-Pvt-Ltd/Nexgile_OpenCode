@@ -9,7 +9,7 @@
  */
 import { expect } from 'bun:test'
 import type { ModelClient, ModelRequest, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
-import { stepAtWork } from '../../engine/index.ts'
+import { attemptAtWork, stepAtWork } from '../../engine/step-at-work.ts'
 import { attemptEvents, Gateway, StoredFacts } from '../../gateway/index.ts'
 import { PostgresLedger, sweepArea } from '../../ledger/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
@@ -192,7 +192,9 @@ export class TeamStory {
   private async mayGoOn(...names: string[]): Promise<void> {
     if (this.stops.size === 0) return
     const { runId, key, name } = this.at()
-    const [step] = (await this.w.sql`select extract(epoch from started_at)::float8 * 1000 as at from agent_engine.steps where run_id = ${runId} and step_key = ${key}`) as [{ at: number }]
+    const [step] = (await this.w.sql`select extract(epoch from started_at)::float8 * 1000 as at, attempt from agent_engine.steps where run_id = ${runId} and step_key = ${key}`) as [{ at: number; attempt: number }]
+    // A program that has ended can still be at this call when the next program begins the step again. The time is that of the new attempt then, which comes here itself
+    if (step.attempt !== attemptAtWork()!.number) return this.count('begun again by the next program')
     for (const { covers, id, since } of this.stops.values()) if (since < step.at && [...names, runId].includes(id)) this.wrong.push(`${name} went on, and the ${covers} "${id}" was stopped`)
   }
 

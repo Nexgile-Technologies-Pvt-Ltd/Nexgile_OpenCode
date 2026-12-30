@@ -36,6 +36,7 @@ const HEADER_VALUE = /^[\x21-\x7e]+(?: [\x21-\x7e]+)*$/
 const isValue = (value: string): boolean => value.length <= 4_000 && HEADER_VALUE.test(value)
 
 export interface ReadyCallBack {
+  /** For sure once it is written. */
   id: string
   write: AlsoWrite
 }
@@ -56,27 +57,35 @@ export async function readCallBack(asking: Asking, asked: CallBackAsked, at: str
   if (host.kind === 'refused') violations.push({ field: `${at}url`, description: host.message })
   if (host.kind === 'refused' || violations.length > 0) throw invalid(violations)
   const known: Known = { ...(host.question !== '' && { question: host.question }), ...(token !== undefined && { token }), ...(scheme !== undefined && { scheme }), ...(credentials !== undefined && { credentials }) }
-  return { id, async write(tx, runId) {
+  const ready: ReadyCallBack = { id, async write(tx, runId) {
     await holdAskedTask(tx, runId)
-    const others = (await listCallBacks(tx, [runId])).filter((one) => one.id !== id)
+    const there = await listCallBacks(tx, [runId])
+    // the same request once more, because its answer got lost: without this each change would be told twice from now on
+    if (asked.id === undefined) ready.id = there.find((one) => one.webhookId === host.webhookId && one.url === host.address && Bun.deepEquals(knownIfReadable(runtime, area, one), known))?.id ?? id
+    const others = there.filter((one) => one.id !== ready.id)
     if (others.length >= MOST_OF_A_TASK) throw new AskedError('TOO_MANY', `A task calls ${MOST_OF_A_TASK} addresses at most. Take one away first.`, { about: { taskId: runId } })
-    const secrets = Object.keys(known).length === 0 ? null : sealSecret(runtime.settings.encryptionKeys, placeOf(area, { runId, id }), JSON.stringify(known))
-    await putCallBack(tx, { runId, id, webhookId: host.webhookId, url: host.address, secrets }, runtime.clock.now())
+    const secrets = Object.keys(known).length === 0 ? null : sealSecret(runtime.settings.encryptionKeys, placeOf(area, { runId, id: ready.id }), JSON.stringify(known))
+    await putCallBack(tx, { runId, id: ready.id, webhookId: host.webhookId, url: host.address, secrets }, runtime.clock.now())
   } }
+  return ready
 }
 
 /** What was given to know a call again. Throws `SecretUnreadable` when its key is not here. */
 const knownOf = ({ settings }: Pick<Runtime, 'settings'>, area: string, row: CallBackRow): Known => (row.secrets ? (JSON.parse(openSecret(settings.encryptionKeys, placeOf(area, row), row.secrets)) as Known) : {})
 
-/** Never with the credentials: whoever reads this has given them. */
-function configOf({ runtime, offer: { area } }: Asking, row: CallBackRow): CallBackConfig {
-  let known: Known = {}
+/** Null: its key is not here. */
+function knownIfReadable(runtime: Pick<Runtime, 'settings'>, area: string, row: CallBackRow): Known | null {
   try {
-    known = knownOf(runtime, area, row)
+    return knownOf(runtime, area, row)
   } catch (error) {
     if (!(error instanceof SecretUnreadable)) throw error
+    return null
   }
-  const { question = '', scheme } = known
+}
+
+/** Never with the credentials: whoever reads this has given them. */
+function configOf({ runtime, offer: { area } }: Asking, row: CallBackRow): CallBackConfig {
+  const { question = '', scheme } = knownIfReadable(runtime, area, row) ?? {}
   return { id: row.id, taskId: row.runId, url: row.url + question, ...(scheme !== undefined && { authentication: { scheme } }) }
 }
 

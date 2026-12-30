@@ -5,7 +5,7 @@
  * value was lost, and a case that needs a lost value ends. So before that answer counts, and before anything is written or deleted, this looks
  * for the mark of the installation. Without it the store is away, and what needs it waits until the right one is back.
  */
-import { type ObjectStore, StoreError } from '../store/index.ts'
+import { isFull, type ObjectStore, StoreError } from '../store/index.ts'
 
 const WHY = 'it is another one, or is empty'
 /** So long after the mark was seen, bytes are written without another look. A folder is asked in no time, and a disk can go while the program works. */
@@ -58,7 +58,13 @@ export class OwnObjects implements ObjectStore {
   }
 
   async check(): Promise<void> {
-    await this.objects.check()
+    try {
+      await this.objects.check()
+    } catch (err) {
+      // what is full can still be read, so it has to be the right one
+      if (isFull(err)) await this.look()
+      throw err
+    }
     await this.look()
   }
 

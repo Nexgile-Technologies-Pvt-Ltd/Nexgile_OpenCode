@@ -28,8 +28,9 @@ import { needsSetup, readinessStoreFor, useAgentReadiness } from '../agent/readi
 import { AgentSetupCard, setupCardOf } from '../agent/AgentSetupCard'
 import { useConnectAi } from '../agent/connect-ai'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
+import { NothingWritten } from '../agent/chat/NothingWritten'
 import { ConnectionTrouble } from '../agent/chat/ConnectionTrouble'
-import { answerProblemKey } from '../agent/chat/model'
+import { answerProblemKey, isEmptyAnswer } from '../agent/chat/model'
 import { createdHref } from '../agent/chat/proposals'
 import { refOfFile } from '../agent/chat/references'
 import { createChatStore, filesBusy, streamingAnswer, type ChatClient, type ChatState, type ChatStore } from '../agent/chat/store'
@@ -48,13 +49,14 @@ import { NewSpecInFolders } from '../pages/SpecsSection'
 import { WithProject } from '../pages/ProjectHomePage'
 import { knowledgeFilePath, startChangePath, specPath } from '../paths'
 import { projectAllows } from '../permissions'
-import { useManagerNames } from '../project-people'
+import { MANAGERS_NAMED, useManagerNames } from '../project-people'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { twinOf } from '../start/start-spec'
 import { AI_FEATURES_FLAG } from '../tests/ai/test-sets'
 import { askForDraft, askNow, goOnInPanel } from './ask-agent'
 import type { AgreedChange, ChangeProposal } from './change-card'
 import { ChangeCard } from './ChangeCard'
+import { followPanel, panelOf } from './follow-panel'
 import { FromCode, REVERSE_ENGINEERING } from './FromCode'
 import { takeHandedOver } from './hand-over'
 import { asQuestion, changeViewOf, CHANGE_TEXT_MAX, keepWords, ownPage, pageThere, readKept, saidLast, startOfForm, stateKey } from './new-change'
@@ -63,7 +65,8 @@ import { useChangeFiles, type ChangeFile } from './use-change-files'
 const FILE_STATE = { reading: 'specs.newChange.files.reading', ready: 'specs.newChange.files.ready', unreadable: 'specs.newChange.files.unreadable', gone: 'specs.newChange.files.gone' } as const
 const STARTER_FLAG = { data_migration: 'specs.data_migration', ai_feature: AI_FEATURES_FLAG } as const
 const PAGE = { kind: 'page', page: 'specs' } as const
-const MANAGERS_NAMED = 3
+/** How long "Write it myself" waits for the names of the pages that are there; a server that is slower holds nobody up. */
+const PAGES_WAIT_MS = 4_000
 const CARD_ACTION = `${SPECS_LINK_ACTION} min-h-9 text-label-sm max-sm:min-h-11 pointer-coarse:min-h-11`
 
 interface OfProject {
@@ -94,6 +97,7 @@ function useOwnChat({ org, project, client }: OfProject, chatId: string | null, 
   useEffect(() => {
     if (state.chatId) say.current(state.chatId)
   }, [state.chatId])
+  useEffect(() => followPanel(store, panelOf(org.orgId, project.id)), [store, org.orgId, project.id])
   // an answer that ended says nothing any more: what was agreed or sent in another tab shows when the person comes back to this one
   useEffect(() => {
     let isLooking = false
@@ -269,6 +273,14 @@ function NewChange({ org, project, client }: OfProject) {
     void goOn.current()
   }, [isTime])
 
+  // Nobody helps here, and their words were sent on the page before: the page begins with them, without the same question again
+  const writeNow = useRef(writeIt)
+  writeNow.current = writeIt
+  const isBegun = waits && handed !== null && !isChatOn
+  useEffect(() => {
+    if (isBegun) void writeNow.current()
+  }, [isBegun])
+
   async function writeIt(isAnother = false) {
     // a question that does not get through, or an answer that takes long, holds nobody up
     if (isMaking) return
@@ -278,6 +290,9 @@ function NewChange({ org, project, client }: OfProject) {
     if (there) return setTwin(there)
     setIsMaking(true)
     try {
+      // pressed before the pages of the project were read: the one of nearly the same name is offered then too
+      const late = isAnother || !words.trim() || specs.snapshot.complete ? null : pageThere(words, await specs.store.whole(PAGES_WAIT_MS))
+      if (late) return setTwin(late)
       const spec = await makePage(isAnother)
       if (!spec) return
       forget()
@@ -344,8 +359,12 @@ function NewChange({ org, project, client }: OfProject) {
         {state.opening && state.messages.length === 0 && <p role="status" className="flex items-center justify-center gap-2 text-label-sm text-secondary"><LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />{t('specs.newChange.opening')}</p>}
         {view.at === 'said' && (
           <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised p-4 text-label" data-change-said="">
-            <p className="font-semibold">{t('specs.newChange.said.title')}</p>
-            <div className="max-h-60 min-w-0 overflow-y-auto" tabIndex={0} role="group" aria-label={t('specs.newChange.said.title')}><AnswerMarkdown text={view.message.text} citations={view.message.citations} place={place} /></div>
+            <p className="font-semibold">{t(view.message.nothingWritten || isEmptyAnswer(view.message) ? 'specs.newChange.said.nothing' : 'specs.newChange.said.title')}</p>
+            {/* the words are the model's, which says "It is on the page" also then */}
+            {!!view.message.nothingWritten && <NothingWritten messageId={view.message.id} tries={view.message.nothingWritten} hasSteps={false} />}
+            {isEmptyAnswer(view.message) && <p className="text-label-sm">{t('specs.agent.chat.noAnswer')}</p>}
+            {(!!view.message.nothingWritten || isEmptyAnswer(view.message)) && <p className="text-label-sm text-secondary">{t('specs.newChange.said.nothingNow')}</p>}
+            {!isEmptyAnswer(view.message) && <div className="max-h-60 min-w-0 overflow-y-auto" tabIndex={0} role="group" aria-label={t('specs.newChange.said.title')}><AnswerMarkdown text={view.message.text} citations={view.message.citations} place={place} /></div>}
             <SecondaryButton className="self-start" onClick={() => void goOnInPanel({ client, orgId: org.orgId, projectId: project.id }, view.message.chatId)}>{t('specs.newChange.said.goOn')}</SecondaryButton>
           </div>
         )}

@@ -85,7 +85,9 @@ async function answersFor(tx: OrgTx, userId: string): Promise<{ items: StudioAns
         join studio_projects p on p.org_id = n.org_id and p.id = n.project_id and p.deleted_at is null where n.org_id = ${tx.orgId} and n.owner_id = ${userId}
       union all select 2, 'outside', o.id::text, o.name, null, null from studio_registry_outside o where o.org_id = ${tx.orgId} and o.owner_id = ${userId}
       union all select 3, 'skill', t.id::text, t.name, null, null from studio_texts t where t.org_id = ${tx.orgId} and t.owner_id = ${userId}
-      union all select 4, 'tests', s.id::text, s.title, p.id, p.title from studio_test_sets s
+      union all select 4, 'table', t.id::text, coalesce(v.title, t.name), null, null from studio_decision_tables t
+        left join studio_decision_table_versions v on v.org_id = t.org_id and v.table_id = t.id and v.version = t.version where t.org_id = ${tx.orgId} and t.owner_id = ${userId}
+      union all select 5, 'tests', s.id::text, s.title, p.id, p.title from studio_test_sets s
         join studio_projects p on p.org_id = s.org_id and p.id = s.project_id and p.deleted_at is null where s.org_id = ${tx.orgId} and s.owner_id = ${userId}
     ) x order by x.place, lower(x.name), x."projectId", x.id limit ${L.shown}`
   return firsts(rows, ({ kind, id, name, projectId, projectTitle }) => ({ kind, id, name, project: projectId === null ? null : { id: projectId, name: projectTitle ?? '' } }))

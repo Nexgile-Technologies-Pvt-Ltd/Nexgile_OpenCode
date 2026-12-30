@@ -92,7 +92,8 @@ WORKDIR /
 RUN bun build /app/infra/dr/dump-job.ts --target=bun --outfile=/out/dump-job.js
 RUN bun build /app/infra/dr/drill.ts --target=bun --outfile=/out/drill.js
 
-# PostgreSQL 16's official image, for pg_dump 16 (the server's major version, OPS-02's postgres module). It has no
+# PostgreSQL 16's official image, for pg_dump 16 (the server's major version, OPS-02's postgres module). Never a newer
+# one than the databases: a dump of pg_dump 19 can be restored into 16 neither with pg_restore 16 nor with 19. It has no
 # pgvector (LNG-1.1): pg_dump writes `CREATE EXTENSION vector` and reads the vectors through the server that has it, and
 # the server a dump is restored into needs the extension (docs/cloud/database.md, "Search by meaning").
 FROM postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a

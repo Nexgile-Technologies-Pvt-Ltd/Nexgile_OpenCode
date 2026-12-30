@@ -8,10 +8,12 @@
  * PATCH  /api/v1/orgs/:orgId/ai-connections/:connectionId  ai.connections.update     secret.org.manage
  * PUT    /api/v1/orgs/:orgId/ai-connections/:connectionId/key  ai.connections.rotateKey  secret.org.manage
  * DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId  ai.connections.delete     secret.org.manage
+ * POST   /api/v1/orgs/:orgId/ai-connections/:connectionId/check  ai.connections.check  secret.org.manage
  * GET    /api/v1/orgs/:orgId/ai-policy                     ai.policy.get             org.read
  * PUT    /api/v1/orgs/:orgId/ai-policy                     ai.policy.put             org.update
  * GET    /api/v1/orgs/:orgId/ai-hosted-model               ai.hostedModel.get        org.read
  * PUT    /api/v1/orgs/:orgId/ai-hosted-model               ai.hostedModel.put        billing.manage (owners)
+ * PUT    /api/v1/orgs/:orgId/ai-use                        ai.use.put                org.update
  *
  * The key is write-only: no answer carries it. Owners and admins see its last four characters (`keyLast4`) and the
  * last error a workspace reported for the connection (`lastError`); other members see `null` there, and the name,
@@ -262,7 +264,18 @@ export const PutAiPolicyBody = z.strictObject({
 })
 export type PutAiPolicyBody = z.input<typeof PutAiPolicyBody>
 
-export const AiPolicyAnswer = z.strictObject({ policy: AiPolicy })
+export const AiPolicyAnswer = z.strictObject({
+  policy: AiPolicy,
+  /**
+   * False: the organisation uses no AI (`ai.use.put`), so no agent works and nothing goes to a model. No part of the policy, which a form
+   * reads and saves whole. Left out by a service of before it existed.
+   */
+  usesAi: z.boolean().optional(),
+})
+
+/** Whether the organisation uses AI at all. The connections and the other policies are kept while it uses none. */
+export const PutAiUseBody = z.strictObject({ usesAi: z.boolean() })
+export type PutAiUseBody = z.input<typeof PutAiUseBody>
 
 /** `details` of the 409 a write with an old `expectedVersion` answers. */
 export const AiVersionConflictDetails = z.object({ reason: z.literal('version_conflict'), currentVersion: z.number().int().min(0) })
@@ -307,6 +320,25 @@ export const CoworkModels = z.strictObject({
   answers: z.enum(['here', 'workspace', 'nowhere']),
 })
 export type CoworkModels = z.infer<typeof CoworkModels>
+
+/** The most seconds that a provider has to answer the question of a check. */
+export const AI_KEY_CHECK_SECONDS = 20
+
+/**
+ * Whether the provider answers with the connection's key (`ai.connections.check`): one tiny question to one of its models.
+ *
+ * `works`: it answered. `credentials`: it does not take the key. The key is right, but `balance`: the account has no credit left;
+ * `limited`: it takes no more requests for now; `model`: this account does not have the model. `no_answer`: it did not answer in time,
+ * or failed, so nothing is known of the key. `not_tried`: nobody was asked, because only a workspace reaches the address, or the
+ * organisation allows none of its models.
+ */
+export const AI_KEY_CHECK_RESULTS = ['works', 'credentials', 'balance', 'limited', 'model', 'no_answer', 'not_tried'] as const
+export const AiKeyCheck = z.strictObject({
+  result: z.enum(AI_KEY_CHECK_RESULTS),
+  /** The model that was asked; null when nobody was. */
+  model: AiModelId.nullable(),
+})
+export type AiKeyCheck = z.infer<typeof AiKeyCheck>
 
 const KEY_IN_BODY = 'the body holds an API key, which is never stored with an idempotent answer'
 
@@ -390,6 +422,17 @@ export const AI_SETTINGS_ROUTES = {
     auth: 'session',
     scope: 'org',
   }),
+  'ai.connections.check': defineRoute({
+    id: 'ai.connections.check',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/ai-connections/:connectionId/check',
+    params: AiConnectionParams,
+    response: AiKeyCheck,
+    auth: 'session',
+    scope: 'org',
+    answerSeconds: AI_KEY_CHECK_SECONDS + 10,
+    idempotency: { refuse: 'A check changes nothing, and its answer is about now: a stored one would speak of the key before.' },
+  }),
   'ai.policy.get': defineRoute({
     id: 'ai.policy.get',
     method: 'GET',
@@ -405,6 +448,16 @@ export const AI_SETTINGS_ROUTES = {
     path: '/api/v1/orgs/:orgId/ai-policy',
     params: z.strictObject({ orgId: Id }),
     body: PutAiPolicyBody,
+    response: AiPolicyAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'ai.use.put': defineRoute({
+    id: 'ai.use.put',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/ai-use',
+    params: z.strictObject({ orgId: Id }),
+    body: PutAiUseBody,
     response: AiPolicyAnswer,
     auth: 'session',
     scope: 'org',

@@ -196,6 +196,17 @@ describe.each(services)('%s', (_name, of) => {
     expect(vendors.refused).toEqual([])
   })
 
+  test('half a character, which a real service answers with a mistake of its own, goes as a sign that says so, and every place stays where it is', async () => {
+    const { server, vendor } = of()
+    const { look } = setUp(server)
+    const { value, verdict } = await look('\ud83d write to mia@acme.test \ude00.', 'to_system')
+    expect([value, verdict]).toEqual([expect.stringMatching(/^\ud83d write to \S.* \ude00\.$/), 'pass'])
+    // Azure hides nothing
+    if (vendor !== 'azure') expect(value).not.toContain('mia@')
+    expect(textsOf(vendor)).toEqual(['\ufffd write to mia@acme.test \ufffd.'])
+    expect(vendors.refused).toEqual([])
+  })
+
   test('the same text is not sent again for five minutes, in the same place', async () => {
     const { server, vendor } = of()
     const { look, later } = setUp(server)

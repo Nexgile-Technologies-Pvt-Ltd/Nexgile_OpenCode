@@ -245,6 +245,11 @@ export const CODES = codes({
     says: 'A test compares groups of people, and nothing in what comes out can be compared.',
     why: 'A model writes other words each time, whoever asks. The test would pass whatever happens to people.',
   },
+  ALIKE_SAYS_SEX: {
+    group: 'groups', severity: 'warning',
+    says: 'A test compares women and men, and a case says "she", "his" or "Kundin" beside the name.',
+    why: 'Only the name and the salutation change. "Mr Berger asks for her card" is a case that nobody has, and an agent can answer it in another way only because of that.',
+  },
   ALIKE_TOO_MANY_RUNS: {
     group: 'groups', severity: 'error',
     says: 'A test that compares groups of people would run more than 10,000 cases.',
@@ -319,7 +324,7 @@ export const CODES = codes({
   START_WITHOUT_PERSON: {
     group: 'rights', severity: 'warning',
     says: 'A workflow needs a person for whom it works, and a program, an event or the clock starts it.',
-    why: 'Such a run works for nobody. The first call with the access of a person, with a limit for each person, or with a question about tables, is refused.',
+    why: 'Such a run works for nobody. The first call with the access of a person, with a limit for each person, with a question about tables, or that tells a system who the person is, is refused.',
   },
   READ_WITHOUT_RULE: {
     group: 'rights', severity: 'error',
@@ -606,6 +611,11 @@ export const CODES = codes({
     group: 'mails', severity: 'error',
     says: 'What the page shows as a file is no file that a person gave.',
     why: 'The page would show a file that nobody can open.',
+  },
+  OUTSIDE_FILE_UNSEEN: {
+    group: 'mails', severity: 'warning',
+    says: 'What somebody outside reads on the page names a file that they do not get.',
+    why: 'They read a long number in place of its name, and find nothing to open.',
   },
   SCRIPT_UNREADABLE: {
     group: 'scripts', severity: 'error',

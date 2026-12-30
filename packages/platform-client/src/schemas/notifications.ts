@@ -32,6 +32,8 @@ export const NotificationTypeName = z.string().regex(/^[a-z_]+(\.[a-z_]+)+$/).ma
 export const NotificationChannelSchema = z.enum(['in_app', 'email'])
 /** Of a longer title the inbox shows the beginning. */
 export const NOTIFICATION_NAME_CHARS = 200
+/** Characters of `comment` (longer ones end with "…"). */
+export const NOTIFICATION_COMMENT_CHARS = 100
 
 export const NotificationItem = z.strictObject({
   id: Id,
@@ -51,6 +53,8 @@ export const NotificationItem = z.strictObject({
    * whole project.
    */
   name: z.string().max(NOTIFICATION_NAME_CHARS).optional(),
+  /** The first line of the comment that began the thread, without its Markdown, as it reads now: two questions in one document are told apart by it. Absent as `name` is, and when that comment is deleted. */
+  comment: z.string().max(NOTIFICATION_COMMENT_CHARS).optional(),
 })
 export type NotificationItem = z.infer<typeof NotificationItem>
 
@@ -92,6 +96,8 @@ export const NotificationStreamEvents = {
   notification: NotificationItem,
   unread: z.strictObject({ count: z.number().int().min(0).max(1000) }),
   resync: z.strictObject({}),
+  /** The person is no member of an organisation any more, or it was deleted: read `me.get` again. */
+  me: z.strictObject({}),
 } as const
 
 export const NOTIFICATION_ROUTES = {

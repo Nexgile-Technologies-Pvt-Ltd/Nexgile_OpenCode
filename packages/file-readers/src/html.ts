@@ -11,6 +11,8 @@
  * - **Confluence's macros** keep their words; one whose content is not in the page is named (`confluence.ts`), and
  *   `macros` lists the names.
  * - **Tables that only place text**, which the pages of emails are full of (`mail`), are read as the text in them.
+ * - **What is there for the eye or for a click** (`html-of-sites.ts`): code whose lines are elements gets its lines back, a link beside a heading that leads
+ *   to this very heading is no text, and a word that labels a box is one, also when it is `aria-hidden`.
  * - **Tasks** keep whether they are done: `[x]`, `[ ]`. A table's caption stands in front of it.
  *
  * Runs in the converter's child process only. It loads nothing: pictures, styles and frames of the page stay where they
@@ -19,6 +21,7 @@
 import { isFoldLabel, isHiddenExcerpt, readableStorage, readConfluence, TASK_LIST } from './confluence.ts'
 import { childElement, childrenOf, element, elementsOf, hasClass, hasWords, inlineStyle, isBlock, isElement, parseHtml, remove, replace, textNode, type HtmlElement, type HtmlNode } from './html-dom.ts'
 import { htmlToMarkdown, TASK_ELEMENT } from './html-markdown.ts'
+import { dropLinksToThemselves, isLabelOfABox, linesOfCode } from './html-of-sites.ts'
 import { markUnseen } from './html-unseen.ts'
 import { renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
 import type { ReadingNote } from './notes.ts'
@@ -26,7 +29,7 @@ import type { ReadingNote } from './notes.ts'
 /** What a browser never shows as text of the page. */
 const NOT_SHOWN = new Set(['script', 'style', 'noscript', 'template', 'iframe'])
 
-const isHidden = (el: HtmlElement): boolean => el.hasAttribute('hidden') || el.getAttribute('aria-hidden')?.trim().toLowerCase() === 'true' || /^none\b/.test(inlineStyle(el, 'display')) || isHiddenExcerpt(el)
+const isHidden = (el: HtmlElement): boolean => el.hasAttribute('hidden') || (el.getAttribute('aria-hidden')?.trim().toLowerCase() === 'true' && !isLabelOfABox(el)) || /^none\b/.test(inlineStyle(el, 'display')) || isHiddenExcerpt(el)
 
 /** Takes out what nobody sees; how many hidden parts had words. */
 function dropHidden(page: HtmlElement): number {
@@ -101,6 +104,7 @@ function prepare(page: HtmlElement): void {
       replace(el, box)
     } else if (el.localName === 'pre') {
       for (const line of elementsOf(el)) if (line.localName === 'br') line.parentNode!.insertBefore(textNode(line, '\n'), line)
+      linesOfCode(el)
     } else if (el.localName === 'caption') {
       const table = parent.localName === 'table' ? parent : null
       table?.parentNode?.insertBefore(element(el, 'p', childrenOf(el)), table)
@@ -151,6 +155,7 @@ export const hasStyles = (html: string): boolean => /<style\b|<link\b[^>]*styles
 
 /** The same for a page that is a tree already, or for one part of it. The tree is another one afterwards. */
 export function convertPage(page: HtmlElement, { mail = false, hasStyleSheet }: { mail?: boolean; hasStyleSheet: boolean }): { markdown: string; notes: ReadingNote[] } {
+  dropLinksToThemselves(page)
   const hidden = dropHidden(page)
   markUnseen(page, hasStyleSheet)
   const macros = readConfluence(page)

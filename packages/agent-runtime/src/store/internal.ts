@@ -55,11 +55,20 @@ export function one<T>(rows: readonly T[]): T | null {
   return rows[0] ?? null
 }
 
-/** How many rows a page has: `asked` between 1 and `most`. */
-export function pageSize(asked: number | undefined, most = 200, usual = 50): number {
+/** How many rows a page has: `asked` between 1 and `most`. A list has at most 200 on a page, and asks for one more to see whether it goes on. */
+export function pageSize(asked: number | undefined, most = 201, usual = 50): number {
   if (asked === undefined) return usual
   if (!Number.isInteger(asked) || asked < 1) throw new TypeError('the size of a page is a whole number of at least 1')
   return Math.min(asked, most)
+}
+
+/**
+ * One page out of what was found, when the question asked for one more than the page has. `last`: the entry behind which the next page goes on.
+ * Undefined: there is none. So a list that ends with its page says so, and does not lead to an empty one.
+ */
+export function pageOf<T>(found: readonly T[], limit: number): { page: T[]; last: T | undefined } {
+  const page = found.slice(0, limit)
+  return { page, last: found.length > limit ? page.at(-1) : undefined }
 }
 
 /** The rows of each run, or of whatever else `of` names, in their order. One without any is not in it. */

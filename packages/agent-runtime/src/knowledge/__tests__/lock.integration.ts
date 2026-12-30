@@ -80,6 +80,19 @@ describe('an action behind which no clear decision stands', () => {
     expect(await approval(await waiting(other))).not.toHaveProperty('hasOpenDocuments')
   })
 
+  test('that somebody asks for themselves alone is still theirs to decide after the agent has read a page, and they hear that nobody has approved it', async () => {
+    const action = w.package.actions['book-small-refund']!
+    const { approval: before } = action
+    await w.people.give('ada', 'employee')
+    Object.assign(action, { approval: { when: 'always', by: 'role:employee', deadline: '24h', stand_in: 'role:finance-head', own: { reason: 'It is their own request.', only: true } } })
+    w.restart()
+    const request = small([await find('explain')], { agentId: 'refund-agent', forPerson: 'ada' })
+    const asked = await waiting(request).finally(() => (Object.assign(action, { approval: before }), w.restart()))
+    expect(await approval(asked)).toMatchObject({ askedBy: 'action:book-small-refund', hasOpenDocuments: true, people: { role: 'person:ada', ofRole: 'role:employee', standInRole: 'role:finance-head' } })
+    nothingWasDone()
+    await yes(asked, 'ada')
+  })
+
   test('is not done after the yes, when the page has changed since the person looked', async () => {
     const request = small([await find('explain')])
     request.approvalId = await waiting(request)

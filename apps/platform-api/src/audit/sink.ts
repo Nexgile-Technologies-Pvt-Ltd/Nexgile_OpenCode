@@ -13,7 +13,8 @@
  * The row then goes through PLT-02's `AuditWriter` (packages/db), which redacts `details` and inserts it. A successful
  * event whose catalogue entry has `activity` also writes its activity row (activity.ts) in the same transaction: the
  * verb's summary fields taken from `details`. In staging and production a summary that does not match its verb's
- * schema leaves the activity row out (counted and logged) rather than failing the change.
+ * schema leaves the activity row out (counted and logged) rather than failing the change. In the same way an action that a
+ * project's page "What happened" has to tell writes that row (project-feed.ts).
  */
 import { createAuditWriter, type AuditWriter, type Db, type Tx } from '@nexgile/db'
 import type { NexgileEnv } from '../config.ts'
@@ -22,6 +23,7 @@ import { MetricsRegistry, type Counter, type Gauge, type Histogram } from '../ob
 import { ACTIVITY_VERBS, recordActivity, summaryFromDetails, type ActivityInput } from './activity.ts'
 import { AUDIT_ACTIONS, isAuditAction, type AuditAction, type AuditActionSpec, type AuditDetailsOf } from './catalogue.ts'
 import { cleanText, cleanValue } from './clean-text.ts'
+import { type FeedHint, toldInProject, writeProjectFeed } from './project-feed.ts'
 
 export type AuditActorType = 'user' | 'api_token' | 'runner' | 'system' | 'webhook' | 'anonymous' | 'operator'
 export type AuditOutcome = 'success' | 'denied' | 'failure'
@@ -40,6 +42,11 @@ export interface AuditEventInput<A extends AuditAction = AuditAction> {
   ip?: string | null
   userAgent?: string | null
   requestId?: string | null
+  /**
+   * For an action that a project's page **What happened** tells too (`project-feed.ts`): what the entry does not say, such as the agent that did it
+   * for the person. `null` from whoever wrote the project's row already (`recordSpecsEvent`).
+   */
+  feed?: FeedHint | null
 }
 
 export interface AuditSink {
@@ -177,8 +184,11 @@ export function createAuditSink(options: AuditSinkOptions): AuditSink {
         options.logger?.warn('Activity summary does not match its verb', { event: 'activity_summary_invalid', action: event.action, verb: activity.verb })
         writeActivity = false
       }
+      const orgId = event.orgId
+      const told = event.outcome === 'success' && orgId !== null && event.feed !== null && !detailsInvalid ? toldInProject(event.action, details, target?.id ?? null) : []
       const both = async (t: Tx) => {
         await writer.record(row, t)
+        for (const one of told) await writeProjectFeed(t, orgId!, one, { actor: { type: event.actor.type, id: row.actorId }, target: target ?? { type: 'spec_project', id: one.projectId }, details, feed: event.feed ?? undefined })
         if (writeActivity && activity && event.orgId !== null) {
           await writeActivityRow(t, {
             orgId: event.orgId,
@@ -191,7 +201,7 @@ export function createAuditSink(options: AuditSinkOptions): AuditSink {
         }
       }
       if (tx) await both(tx)
-      else if (writeActivity && event.orgId !== null) await options.db.withOrg(event.orgId, both, { name: 'audit.insert' })
+      else if ((writeActivity || told.length > 0) && orgId !== null) await options.db.withOrg(orgId, both, { name: 'audit.insert' })
       else await writer.record(row)
       metrics.written.inc({ outcome: event.outcome })
     },

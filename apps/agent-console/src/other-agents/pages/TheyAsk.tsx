@@ -3,6 +3,7 @@ import { type ReactNode, useDeferredValue, useId, useMemo, useState } from 'reac
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -43,6 +44,7 @@ export function TheyAsk({ area }: { area: AreaOfMe }) {
       </div>
       <KnownPart known={known} isSecond>
         {asked && <Offers area={area} asked={asked} known={known} mayChange={mayChange} />}
+        <AreaClock timeZone={asked?.timeZone} />
       </KnownPart>
       {turns && asked && <TurnArea area={area.id} asked={asked} turns={turns} shared={shared} close={() => setTurns(null)} done={() => void known.refresh()} />}
     </section>

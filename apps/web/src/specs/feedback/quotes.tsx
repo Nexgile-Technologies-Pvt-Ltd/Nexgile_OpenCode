@@ -19,10 +19,10 @@ import { ShellLink } from '../components/parts'
 import { parseCommentMarkdown } from '../comments/read-markdown'
 import { SPECS_AREA, SPECS_CONTROL, SPECS_LIST, SPECS_PANEL } from '../components/specs-styles'
 import { Diagram } from '../design-docs/Diagram'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { feedbackItemPath, themePath } from '../paths'
 import { bodyParts, fieldProblem, quotePlace, type FeedbackProblem } from './model'
 import { FeedbackProblemNotice, LabelledSelect } from './parts'
+import { ThemeOptions } from './ThemeOptions'
 
 /** The item's text with its quoted parts marked. */
 export function QuotedBody({ body, quotes, bodyRef }: { body: string; quotes: readonly FeedbackQuote[]; bodyRef?: RefObject<HTMLParagraphElement> }) {
@@ -47,7 +47,6 @@ export function QuotedBody({ body, quotes, bodyRef }: { body: string; quotes: re
  * letters.
  */
 export function BodyDiagrams({ body }: { body: string }) {
-  if (!useNewScreens()) return null
   return parseCommentMarkdown(body).map((block, n) => (block.type === 'code' && block.isDiagram ? <Diagram key={n} source={block.text} withText={false} /> : null))
 }
 
@@ -176,7 +175,7 @@ export function QuoteForm({ body, themes, picked, isTranslated = false, busy, pr
           data-quote-theme=""
         >
           <option value="">{t('specs.feedback.quotes.pickTheme')}</option>
-          {open.map((th) => <option key={th.id} value={th.id}>{`${th.key} ${th.title}`}</option>)}
+          <ThemeOptions themes={open} />
         </LabelledSelect>
         <PrimaryButton type="submit" className={`${SPECS_CONTROL} shrink-0 text-label-sm`} disabled={busy || open.length === 0} data-quote-submit="">
           {busy ? t('specs.feedback.quotes.quoting') : t('specs.feedback.quotes.submit')}

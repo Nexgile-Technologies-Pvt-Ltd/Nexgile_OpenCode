@@ -17,7 +17,7 @@ import { CARD, SECTION_TITLE } from '../../layout'
 import { entryName, titlesOfColumns } from '../entry-words'
 import { LINK } from '../parts'
 import { isWaiting } from './asked-store'
-import { columnsOf, numberWords, placeOfTable, rolesOf, rowsWords, wordsTwice, type ColumnRow } from './asked-words'
+import { clockWords, columnsOf, numberWords, placeOfTable, rolesOf, rowsWords, wordsTwice, type ColumnRow } from './asked-words'
 
 /** More columns than this are folded in, so that what comes behind them is found. */
 const MOST_COLUMNS = 40
@@ -87,14 +87,15 @@ export function TableCards({ entry, asked, heading, hrefOf, beside, onAnswer }: 
   )
 }
 
-/** Who answers for the table, and since when. A number says it with its other words. */
+/** Who answers for the table, since when, and by which clock its days begin. A number says it with its other words. */
 function Standing({ content, owner }: Pick<StudioMapEntry, 'content' | 'owner'>) {
   const { t } = useTranslation()
   const { from } = (content.valid ?? {}) as { from?: unknown }
-  if (owner === null && typeof from !== 'string') return null
+  const clock = clockWords(t, content)
+  if (owner === null && typeof from !== 'string' && clock === null) return null
   return (
     <p className="text-label-sm text-secondary wrap-anywhere" data-table-owner={owner ?? ''}>
-      {[owner !== null && t('studio.map.questions.number.owner', { owner: written(owner.replace(/^(role|person):/, '')) }), typeof from === 'string' && t('studio.map.questions.table.from', { day: formatDay(from) })].filter(Boolean).join(' ')}
+      {[owner !== null && t('studio.map.questions.number.owner', { owner: written(owner.replace(/^(role|person):/, '')) }), typeof from === 'string' && t('studio.map.questions.table.from', { day: formatDay(from) }), clock].filter(Boolean).join(' ')}
     </p>
   )
 }

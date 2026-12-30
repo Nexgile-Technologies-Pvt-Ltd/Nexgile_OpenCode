@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -10,7 +11,6 @@ const table = (page: Page) => main(page).getByRole('table', { name: /^(January|F
 const row = (page: Page, name: string) => table(page).getByRole('row').filter({ has: page.getByRole('rowheader').getByText(name, { exact: true }) })
 const by = (page: Page, name: string) => main(page).getByRole('radio', { name, exact: true })
 const box = (page: Page) => main(page).getByRole('region', { name: 'For finance programs' })
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** `2026-12-25` in Tokyo, where these areas are, so many days ago. */
 const dayAgo = (days: number) => new Date(Date.now() + 9 * 3_600_000 - days * 86_400_000).toISOString().slice(0, 10)
 const thisMonth = () => dayAgo(0).slice(0, 7)
@@ -117,6 +117,18 @@ test('a month by agent, workflow, model, person and cost centre: each adds up to
   await expect(table(page)).toBeVisible()
 })
 
+test('the file for a spreadsheet is written as the computer of the person takes it: 0,5 and semicolons in France, 0.5 and semicolons in Zurich', async ({ browser, bench }) => {
+  const area = 'centime'
+  await bench.tell('used', { area, month: thisMonth(), lines: [{ payer: await newPerson(bench, area, 'Mia Member'), usd: '3.5' }] })
+  for (const [locale, ends] of [['fr-FR', ';3,5'], ['en-GB', ',3.5'], ['de-CH', ';3.5'], ['de-DE', ';3,5']] as const) {
+    const context = await browser.newContext({ locale })
+    const { page } = await open(bench, context, area, { asked: '?by=person' })
+    const [head, line] = (await saved(page)).text.split('\r\n')
+    expect([locale, head!.split(ends[0]!).length > 8, line!.slice(-4)]).toEqual([locale, true, ends])
+    await context.close()
+  }
+})
+
 test('who builds agents sees no person, also not by the address; an auditor sees all; whoever has only a role of a package sees nothing', async ({ browser, bench }) => {
   const area = 'farthing'
   const mia = await newPerson(bench, area, 'Mia Member')
@@ -154,8 +166,8 @@ test('the address for a finance program, and a key that opens it and nothing els
   const { page } = await open(bench, context, area, { asked: '?by=person' })
   await main(page).getByRole('button', { name: 'For programs' }).click()
   await expect(box(page).getByRole('heading')).toBeFocused()
-  const address = (await box(page).getByRole('group', { name: 'The address of this report' }).textContent())!
-  expect(address).toBe(`${bench.address}/api/v1/areas/${area}/usage?month=${thisMonth()}&by=person&format=csv`)
+  const address = `${bench.address}/api/v1/areas/${area}/usage?month=${thisMonth()}&by=person&format=csv`
+  await expect(box(page).getByRole('group', { name: 'The address of this report' })).toHaveText(address)
   await box(page).getByRole('link', { name: 'Make such a key' }).click()
   await main(page).getByRole('button', { name: 'Make an access key' }).click()
   await main(page).getByLabel('What is the program called?').fill('SAP')
@@ -163,7 +175,7 @@ test('the address for a finance program, and a key that opens it and nothing els
   await expectAccessible(page)
   await settled(page)
   await main(page).getByRole('button', { name: 'Make the key' }).click()
-  const key = (await main(page).getByText(/^nxc_/).first().textContent())!
+  const key = (await main(page).getByText(/^nxc_[\w-]{20,}$/).first().textContent())!
   const get = (url: string) => fetch(url, { headers: { authorization: `Bearer ${key}` } })
   const answer = await get(address)
   expect(answer.status).toBe(200)

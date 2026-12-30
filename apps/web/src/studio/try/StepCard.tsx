@@ -31,7 +31,7 @@ import { Refused, Shown } from './parts'
 import { PlanBox, planLine } from './Plan'
 import { Answers, hasScores, ScoredOutput, scoreLine } from './Scores'
 import { fieldsOfStep, isOfInterest, needsSomebody, tookMs, wordsOfRule, wordsOfTool, type StepName } from './steps'
-import type { SaidToTry } from './try-store'
+import type { SaidToTry } from './seen'
 import { PinHere } from './Pins'
 import { useSaying, type Say } from './use-saying'
 import { asksTables, TableOfTool, tableIn } from './TableOfTool'
@@ -136,7 +136,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, start, onMo
       {step.state === 'taken_over' && <p className="text-secondary">{t('studio.try.step.takenOverAbout')}</p>}
       {step.state === 'pinned' && <p className="text-secondary" data-step-pinned="">{t('studio.try.step.pinnedAbout')}</p>}
       {step.problem && <p dir="auto" className="text-destructive wrap-anywhere" data-step-problem={step.problem.code}>{step.problem.message}</p>}
-      {open.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={onSay} />)}
+      {open.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={onSay} isAtComputer={step.computer !== undefined} />)}
       {step.waits && <Wait unsent={`try.event.${tryId}.${step.key}`} step={step} waits={step.waits} said={said} onSay={onSay} />}
       {!isInputInAsk && <Shown label={t('studio.try.step.input')} value={step.input} fields={fields.input} name="input" files={step.files} />}
       {step.rules.map((rule, index) => {

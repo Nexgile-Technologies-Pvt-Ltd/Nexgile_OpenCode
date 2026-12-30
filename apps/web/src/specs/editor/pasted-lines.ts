@@ -9,7 +9,7 @@
  *
  * Text in a block of code stays as it is, and so does all of it with Ctrl+Shift+V.
  */
-import { straightAddresses } from '../../straight-address'
+import { straightAddresses } from '@nexgile/ui/straight-address'
 
 /** A line of a page has at least as many characters; shorter ones are an address, a poem, a list of names. */
 const PAGE_LINE = 40

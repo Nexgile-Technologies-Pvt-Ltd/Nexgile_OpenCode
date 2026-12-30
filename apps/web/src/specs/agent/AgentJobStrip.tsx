@@ -4,7 +4,7 @@
  * its result until the person closes it; a form that is cancelled goes at once. After that, and on the next visit, one line says what
  * the last work was and opens it again. Work that left nothing behind (failed, stopped, refused) folds into that line by itself once
  * the text of the page changed, and is no more to be seen once the page is approved: the red "Draft: Failed" stood beside a page
- * that everybody had agreed to long ago (QAL-1). What it shows is the panel of the screens of before. While the agent has no AI connection it
+ * that everybody had agreed to long ago (QAL-1). While the agent has no AI connection it
  * can use there is nothing to start: the chats below say who sets it up, and what leads here goes to that card.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'

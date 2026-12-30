@@ -34,7 +34,10 @@ export async function setAgreement(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
     update spec_overlaps set agreed_at = ${agreement ? new Date(ctx.now()) : null}::timestamptz, agreed_by = ${agreement ? actor.userId : null}::uuid,
       agreed_how = ${agreement?.how ?? null}::text, agreed_key = ${agreement?.key ?? null}::text, reopened_at = null
     where org_id = ${tx.orgId} and id = ${pair.id}`
-  const other = (await openSpecs(tx, [pair.otherId])).get(pair.otherId)!
+  const other = (await openSpecs(tx, [pair.otherId])).get(pair.otherId)
+  const after = await read()
+  // one of the two specs, or its project, was taken away a moment ago
+  if (!other || !after) throw new ApiError('not_found')
   const sides = [{ id: spec.id, projectId: spec.projectId, otherId: other.id }, ...(other.projectId === spec.projectId ? [] : [{ id: other.id, projectId: other.projectId, otherId: spec.id }])]
   for (const side of sides) {
     await recordSpecsEvent(tx, ctx, {
@@ -48,5 +51,5 @@ export async function setAgreement(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
       meta: actor.meta,
     })
   }
-  return { spec, overlap: (await read())! }
+  return { spec, overlap: after }
 }

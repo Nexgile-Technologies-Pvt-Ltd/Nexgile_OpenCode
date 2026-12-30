@@ -541,9 +541,25 @@ export const AgentChatNewChange = z.strictObject({
 })
 export type AgentChatNewChange = z.infer<typeof AgentChatNewChange>
 
-/** What happened when the person pressed the proposal's button (each proposal is applied at most once). */
+/** How long what a card made or changed can be taken back in one press (`specs.agentChats.takeBack`). */
+export const AGENT_CHAT_TAKE_BACK_MS = 24 * 60 * 60_000
+
+/**
+ * What the last press of **Take back** did (#1865): `gone` things that the card made went, or have again what they had before the card. The
+ * ones that somebody worked on since `stay` as they are, each with its name (`NEX-13`, `TC-4`).
+ */
+export const AgentChatTakenBack = z.strictObject({
+  at: Timestamp,
+  gone: z.number().int().min(0),
+  stays: z.array(z.strictObject({ id: Id, name: z.string().max(40) })).max(AGENT_CHAT_LIMITS.itemChangesPerProposal),
+})
+export type AgentChatTakenBack = z.infer<typeof AgentChatTakenBack>
+
+/** What happened when the person pressed the proposal's button (each proposal is applied at most once, unless it is taken back). */
 export const AgentChatApplied = z.strictObject({
   at: Timestamp,
+  /** Until when it can be taken back. Absent: it cannot. */
+  backUntil: Timestamp.optional(),
   /**
    * Suggest this change: the suggestions made, and how many changes found no unique place in the document. A new
    * document (AGT-2): the suggestions its sections became, and how many could not be made.
@@ -566,6 +582,11 @@ export const AgentChatApplied = z.strictObject({
   changed: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(AGENT_CHAT_LIMITS.itemChangesPerProposal).optional(),
   /** TST-2: Create drafts: the Draft test cases made, by id and number (`TC-<number>`), in the proposal's order. */
   testCases: z.array(z.strictObject({ id: Id, number: z.number().int().min(1) })).max(AGENT_CHAT_LIMITS.testCasesPerProposal).optional(),
+  /**
+   * The acceptance criteria that what was made is for, and that somebody worded anew after the agent proposed it (`1.2`), in their
+   * order: to be looked at. One that was taken out refuses the proposal (409 `conflict`, `criterion_gone`).
+   */
+  reworded: z.array(z.string().max(TEST_LIMITS.criterionIdChars)).optional(),
   /** FB-3: the feedback theme a `feedback` proposal made or changed (a triage's theme, a merge's `into`), for its link. */
   theme: z.strictObject({ id: Id, number: z.number().int().min(1) }).optional(),
   /** FDB-1: the themes that quote the item for its further wishes. */
@@ -703,6 +724,7 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     phase: z.strictObject({ id: Id.nullable(), name: z.string().min(1).max(100) }).optional(),
     items: z.array(AgentChatProposedItem).min(1).max(AGENT_CHAT_LIMITS.workItemsPerProposal),
     applied: AgentChatApplied.nullable(),
+    takenBack: AgentChatTakenBack.optional(),
   }),
   z.strictObject({
     id: ProposalId,
@@ -779,6 +801,8 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     kind: z.literal('delete'),
     summary: z.string().max(300),
     target: AgentChatTarget,
+    /** A work item, which goes for good, as it was when proposed: applying it once the item changed answers 409 `version_conflict`. */
+    version: z.number().int().min(1).optional(),
     applied: AgentChatApplied.nullable(),
   }),
   z.strictObject({
@@ -808,6 +832,7 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     /** TST-7: the bug the cases guard against: applying links each case to it (the bug's page lists them). */
     bug: z.strictObject({ id: Id, number: z.number().int().min(1) }).optional(),
     applied: AgentChatApplied.nullable(),
+    takenBack: AgentChatTakenBack.optional(),
   }),
   z.strictObject({
     id: ProposalId,
@@ -820,6 +845,7 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     summary: z.string().max(300),
     changes: z.array(AgentChatItemChange).min(1).max(AGENT_CHAT_LIMITS.itemChangesPerProposal),
     applied: AgentChatApplied.nullable(),
+    takenBack: AgentChatTakenBack.optional(),
   }),
   z.strictObject({
     id: ProposalId,
@@ -1164,6 +1190,13 @@ export const AgentChatMessage = z.strictObject({
    * not one of them worked: whatever its words say, nothing of it is there. Absent for any other answer.
    */
   nothingWritten: z.number().int().min(1).max(AGENT_CHAT_STEP_LIMITS.steps).optional(),
+  /**
+   * QAL-1: a finished answer that wrote something, and whose last tries to write did not work, this many of them: what they were to write
+   * may be missing. A try that failed and was made again with success is none of them. Absent for any other answer.
+   */
+  lastWritesFailed: z.number().int().min(1).max(AGENT_CHAT_STEP_LIMITS.steps).optional(),
+  /** QAL-1: a question that a button for something long sent (`task` of the send), so that asking it again asks the same. Absent for any other. */
+  task: z.enum(AGENT_CHAT_TASKS).optional(),
   /** LIV-3: the helpers of the answer as they are now, in the order they were asked. Absent for none (and on questions). */
   helpers: z.array(AgentChatHelper).max(AGENT_CHAT_HELPER_LIMITS.perAnswer).optional(),
   /** TRC-8: the knowledge files of which the answer read some chapters and not others. Absent when there is none (and on questions). */
@@ -1410,6 +1443,8 @@ export const SentAgentChatMessage = z.strictObject({
   answer: AgentChatMessage,
   /** AGT-9: what the send did (absent before AGT-9 clients asked: `started`). */
   delivered: z.enum(AGENT_CHAT_DELIVERED).optional(),
+  /** How many messages the chat has with these: more than a page shows, when the person asked on another device meanwhile (absent from an older server). */
+  messageCount: z.number().int().min(0).optional(),
 })
 export type SentAgentChatMessage = z.infer<typeof SentAgentChatMessage>
 
@@ -1448,6 +1483,9 @@ export const ApplyAgentChatProposalBody = z.strictObject({
     .optional(),
 })
 export type ApplyAgentChatProposalBody = z.infer<typeof ApplyAgentChatProposalBody>
+
+export const TakeBackAgentChatProposalBody = z.strictObject({ proposalId: ProposalId })
+export type TakeBackAgentChatProposalBody = z.infer<typeof TakeBackAgentChatProposalBody>
 
 export const AppliedAgentChatProposal = z.strictObject({ message: AgentChatMessage, proposal: AgentChatProposal })
 export type AppliedAgentChatProposal = z.infer<typeof AppliedAgentChatProposal>
@@ -1822,6 +1860,23 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     path: '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply',
     params: z.strictObject({ orgId: Id, chatId: Id, messageId: Id }),
     body: ApplyAgentChatProposalBody,
+    response: AppliedAgentChatProposal,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+    maxBodyBytes: 1024,
+  }),
+  /**
+   * Takes back what a card of work items, of changes to work items or of test cases did, within a day (`applied.backUntil`): what nobody
+   * touched since goes, or has again what it had; the rest stays and is named (`takenBack`). The card can be applied again afterwards.
+   * 409 `conflict` with `details.reason` `not_kept` later than that; pressed twice it is done once.
+   */
+  'specs.agentChats.takeBack': defineRoute({
+    id: 'specs.agentChats.takeBack',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/take-back',
+    params: z.strictObject({ orgId: Id, chatId: Id, messageId: Id }),
+    body: TakeBackAgentChatProposalBody,
     response: AppliedAgentChatProposal,
     auth: 'session',
     scope: 'org',

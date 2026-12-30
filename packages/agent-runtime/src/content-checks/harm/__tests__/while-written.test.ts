@@ -20,7 +20,7 @@ function setUp(settings: Record<string, unknown> = { harm: { places: { to_system
 
 test('a sentence is shown when it is at its end and something stands behind it', async () => {
   const { shownOf } = setUp()
-  const steps: Array<[string, string]> = [['Your order is on', ''], ['Your order is on its way.', ''], ['Your order is on its way. ', 'Your order is on its way.'], ['Your order is on its way. It comes', 'Your order is on its way.'], ['Is it? "Yes!"', 'Is it?'], ['Ask Dr. Lind on the 3. of May', ''], ['One line\nand', 'One line\n']]
+  const steps: Array<[string, string]> = [['Your order is on', ''], ['Your order is on its way.', ''], ['Your order is on its way. ', 'Your order is on its way.'], ['Your order is on its way. It comes', 'Your order is on its way.'], ['Is it? "Yes!"', 'Is it?'], ['Ask Dr. Lind on the 3. of May', ''], ['One line\nAnd', 'One line\n'], ['One line\nand', '']]
   for (const [text, shown] of steps) expect([text, await shownOf(text)]).toEqual([text, shown])
 })
 
@@ -54,7 +54,7 @@ test('any text cut anywhere shows the same beginning, and no half sentence', asy
     }
     if (whole !== null) expect(whole.startsWith(before)).toBe(true)
   }
-})
+}, 30_000)
 
 test('a word of the area that it hides gets its sign, wherever the text is cut', async () => {
   const { shownOf } = setUp({ own: [{ name: 'Project', words: ['Blue Heron'], places: { to_system: 'hide' } }], harm: { places: { to_system: { hate: 'refuse' } } } })

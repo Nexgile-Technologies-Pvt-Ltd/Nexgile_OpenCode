@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 const ADMIN = ['administrator']
 const REASON = 'Reason, for the record'
@@ -21,7 +22,6 @@ const waiting = (page: Page) => main(page).getByRole('region', { name: 'Waits fo
 const dialog = (page: Page) => page.getByRole('dialog')
 /** Whoever does not see the page hears it. */
 const hears = (page: Page, words: string) => expect(page.getByRole('status').first()).toContainText(words)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 async function open(bench: Bench, context: BrowserContext, area: string, { name = 'Adam Admin', roles = ADMIN, path = 'changes' }: { name?: string; roles?: string[]; path?: string } = {}) {
   const { id } = await bench.signInAs(context, name, { [area]: roles })

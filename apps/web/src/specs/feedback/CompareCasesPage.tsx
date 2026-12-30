@@ -43,7 +43,7 @@ export function CompareCasesView({ orgSlug, projectKey, cases, filters, problem,
     onFilters({ ...filters, themes: now.includes(number) ? now.filter((n) => n !== number) : [...now, number] })
   }
   return (
-    <div className="flex min-w-0 flex-col gap-4" data-compare-cases="">
+    <div className="flex min-w-0 flex-col gap-4" data-compare-cases="" data-wide="">
       <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current="themes" />
       <h3 className="text-label font-semibold">{t('specs.cases.compare.heading')}</h3>
       {cases === null ? (

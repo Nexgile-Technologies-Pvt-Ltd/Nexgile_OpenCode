@@ -250,7 +250,7 @@ describe('what holds the others up', () => {
     await change(one.id, { status: 'in_review' })
     expect(await way()).toMatchObject({ key: one.key, heldBy: 'review' })
     const said = textOf(await tool(P.editor, 'get_next_work_item', { project: p.key }))
-    expect(said).toMatch(new RegExp(`waits for a review of its pull request\\.\\nhttps?://\\S+/items/${one.key}$`))
+    expect(said).toMatch(new RegExp(`is in review\\.\\nhttps?://\\S+/items/${one.key}$`))
     const refused = await start(P.editor, p)
     expect([refused.item, refused.way]).toEqual([null, { key: one.key, title: 'One', url: expect.stringContaining(`/items/${one.key}`), heldBy: 'review' }])
     await change(one.id, { status: 'ready', assigneeId: null, description: { acceptance: [] } })

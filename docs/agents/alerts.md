@@ -10,7 +10,7 @@ areas:
     features: [alerts, settings]   # "settings": administrators change alerts in the Console
 ```
 
-Nobody is told anything before the first alert is there. **Turn on the proposed alerts** on the page makes six that are useful in most areas. For customers with Prometheus there are also [rules](telemetry.md#charts-and-alerts). Where both ask the same, both have the same numbers.
+Nobody is told anything before the first alert is there. The page proposes six that are useful in most areas, and **Turn on all 6** makes them. For customers with Prometheus there are also [rules](telemetry.md#charts-and-alerts). Where both ask the same, both have the same numbers.
 
 ## Setting one up on the page
 
@@ -56,7 +56,7 @@ The Runtime asks every 15 seconds, and a connection once a minute. So somebody h
 
 | Way | Whom it reaches |
 | --- | --- |
-| `{ by: email, roles: [operator] }` | Everybody with this role in the area, each in an email of their own. Also `people` with addresses, `owner: true` for whoever answers for the agent it is about, and `group: true` for those who may decide about the approval that waits |
+| `{ by: email, roles: [operator] }` | Everybody with this role in the area, each in an email of their own. Also `people` with addresses (that of somebody who has [left](runtime.md#when-somebody-leaves) is left out), `owner: true` for whoever answers for the agent it is about, and `group: true` for those who may decide about the approval that waits |
 | `{ by: teams, name: Finance agents }` | A channel or a chat in Microsoft Teams. [How to get its address](#a-chat-in-teams-or-slack) |
 | `{ by: slack, name: "#agents" }` | A channel in Slack |
 | `{ by: webhook, address: https://on-call.example.com/agents }` | A program, with a [signed call](#for-the-program-that-is-called) |
@@ -72,7 +72,7 @@ A message can come twice, when a program is killed at the moment at which it sen
 - **Once for each cause.** The same cause opens an alert once, however often it is found, and however many programs run.
 - **Again.** When nobody takes it, it is told again after `againMinutes`, which is 240. `null` tells it once.
 - **A budget that is used up.** Whoever heard that a budget is at 80 % hears of it once more, at once, when nothing is left. The message says what the budget does now: new runs wait or are refused, and until when. When somebody gives more and that is used up too, it is told again.
-- **"I take it"** on its page: nobody hears of it again before the end, and everybody sees who looks after it. Whoever has it can give it back, and so can an operator or an administrator.
+- **"I take it"** on its page: nobody hears of it again before the end, and everybody sees who looks after it. Whoever has it can give it back, and so can an operator or an administrator. When they [leave](runtime.md#when-somebody-leaves), it is given back by itself and told again at once, also when it is told only once.
 - **Over.** When the cause is gone for five minutes, everybody who was told hears that it is over and how long it lasted. A cause that comes back within two hours has to be gone for half an hour the next time, so one that comes and goes is not told every few minutes.
 - **Many at once.** When a network is down, a hundred connections are away. The first five are told one by one, and all others together in one message.
 - **Quiet times.** With `quiet`, such as from 22:00 to 07:00 or on weekends, in the time zone of the area, nobody is told. What still lasts afterwards is told then. The end is not told in quiet times either, but after them.
@@ -101,7 +101,7 @@ areas:
         quiet: { from: "18:00", to: "08:00", weekends: true }
 ```
 
-An area has at most 100 alerts. A change counts at the next look, within 15 seconds. When a budget or a connection that an alert names is gone, the page says so, because the alert never comes then.
+An area has at most 100 alerts. A change counts at the next look, within 15 seconds. When a budget, a connection, an agent or a package that an alert names is gone, the page says so, because the alert never comes then. For an agent or a package the page [Problems](releases.md#when-an-agent-is-gone) says it too.
 
 ## A chat in Teams or Slack
 

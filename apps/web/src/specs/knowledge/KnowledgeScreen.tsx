@@ -1,5 +1,5 @@
 /**
- * KNW-1: **Knowledge** of a project on the new screens, `/o/:orgSlug/specs/:projectKey/knowledge`: its files in a tree at the left, what
+ * KNW-1: **Knowledge** of a project, `/o/:orgSlug/specs/:projectKey/knowledge`: its files in a tree at the left, what
  * is open in the middle, the agent and what is known of the file at the side. The page stays from file to file; the address says what is
  * open:
  *
@@ -106,7 +106,9 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const canErase = canEraseKnowledge(org.role)
   const canConnect = useCanConnectPlaces(org) && !isPart
   const canAsk = useCanAskForSources(org, project.myRole)
-  const hasOldSpecs = useFlag('specs.old_specs', orgId) && !isPart && !isGuest
+  // the agent compares them
+  const [oldSpecsOn, usesAi] = [useFlag('specs.old_specs', orgId), useFlag('cloud.ai', orgId)]
+  const hasOldSpecs = oldSpecsOn && usesAi && !isPart && !isGuest
   const withOwners = useFlag(KNOWLEDGE_OWNERS_FLAG, orgId)
   const mayErase = useFlag('specs.knowledge_removals', orgId) && canErase
   const { headingRef, focusNext, focusHere } = useMiddleHeading()

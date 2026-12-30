@@ -261,8 +261,10 @@ describe.skipIf(!live)('infra/db/bootstrap-roles.sql against PostgreSQL', () => 
     expect(write.stderr).toContain('permission denied for table organizations')
     const dump = spawnSync('pg_dump', ['--format=custom', '--enable-row-security', '--no-sync', '-f', '/dev/null', urlFor('nexgile_backup', TEST_DB)], { encoding: 'utf-8' })
     expect({ status: dump.status, stderr: dump.stderr }).toEqual({ status: 0, stderr: '' })
-    // Without the policy, nexgile_system sees nothing: no attribute is doing the work.
+    // Without the policy, nexgile_system sees nothing: no attribute is doing the work. The policy for guests on this table
+    // then asks a function that only nexgile_app may run, so the read is refused.
     query(`drop policy platform_roles on organizations`, urlFor('postgres', TEST_DB))
-    expect(query(`select count(*) from organizations`, urlFor('nexgile_system', TEST_DB))).toBe('0')
+    const without = psql(urlFor('nexgile_system', TEST_DB), ['-At', '-c', 'select count(*) from organizations'])
+    expect(without.status === 0 ? without.stdout.trim() : without.stderr).toMatch(/^0$|permission denied for function guest_/)
   }, 180_000)
 })

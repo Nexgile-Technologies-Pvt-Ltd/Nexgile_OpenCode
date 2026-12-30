@@ -3,7 +3,7 @@
  * an action goes through the same gateway, with its approval, its limit and its key.
  */
 import { chatWorkflowId } from '@nexgile/agent-spec/chats'
-import { type AgentPackage, type ObjectData, type PackageTest, type Step, testedBy, withoutLimits, type Workflow } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, type ObjectData, type PackageTest, type Step, testedBy, withoutLimits, withoutPerson, type Workflow } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { CannotTest } from './check.ts'
 
@@ -50,6 +50,6 @@ function partOf(pkg: AgentPackage, kind: 'agent' | 'rule' | 'action', id: string
     return { title: agent.title, input: agent.input ?? NOTHING, hasOutput: true }
   }
   const entry = kind === 'rule' ? pkg.rules[id]! : pkg.actions[id]!
-  // the step itself has to refuse a wrong input
-  return { title: entry.title, input: withoutLimits(entry.input), hasOutput: entry.output !== undefined }
+  // the step itself has to refuse a wrong input. For whom the test runs is written in by the Runtime, as for every action
+  return { title: entry.title, input: withoutLimits(withoutPerson(entry.input)), hasOutput: entry.output !== undefined }
 }

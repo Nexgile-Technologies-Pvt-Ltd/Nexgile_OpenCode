@@ -10,13 +10,15 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Shield } from 'lucide-react'
-import { cloudRunAiWait, isActiveCloudRunStatus, type CloudRun, type SpecProjectDetail, type WorkItemDetail } from '@nexgile/platform-client'
+import { isActiveCloudRunStatus, type CloudRun, type SpecProjectDetail, type WorkItemDetail } from '@nexgile/platform-client'
+import { CopyLinkButton } from '../../../cloud/agents/CopyLinkButton'
 import { relativeTime } from '../../../cloud/agents/relative-time'
 import { formatDate } from '../../../format'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
 import { nameProps } from '../../../shell/display'
 import NotFoundPage from '../../../shell/NotFoundPage'
+import { useFlag } from '../../../shell/flags'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
@@ -50,14 +52,13 @@ import './run.css'
 /** The item of the run, for its title and what became of the pull request; null until it is read, and when it cannot be. */
 function useItemOf(client: SpecsClient, orgId: string, itemKey: string): { item: WorkItemDetail | null; reload(): void } {
   const [item, setItem] = useState<WorkItemDetail | null>(null)
-  const isThere = useRef(true)
-  useEffect(() => {
-    isThere.current = true
-    return () => { isThere.current = false }
-  }, [])
+  // the newest reading; none once the page is left
+  const round = useRef(0)
+  useEffect(() => () => { round.current++ }, [])
   const reload = useCallback(() => {
+    const mine = ++round.current
     client.call('specs.workItems.get', { params: { orgId, key: itemKey } }).then(
-      (read) => { if (isThere.current) setItem(read) },
+      (read) => { if (mine === round.current) setItem(read) },
       () => {}, // the run says the rest, with the item's key for a title
     )
   }, [client, orgId, itemKey])
@@ -81,12 +82,13 @@ function RunPage({ org, project, itemKey, runId, client }: { org: CurrentOrg; pr
     if (status) reloadItem()
   }, [status, run?.prUrl, reloadItem])
   const actions = useSearchAndAgent(org, project)
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const isOfItem = !run || run.itemKey === itemKey || run.itemKeys.includes(itemKey)
   if (state.is === 'missing' || !isOfItem || (run && run.projectId !== project.id)) return <NotFoundPage />
   const now = serverNow()
   const allowed = project.allowed
   const me = session?.user.id ?? ''
-  const next = run && <NextAfterRun client={client} org={org} project={project} run={run} seen={`${run.status} ${run.round} ${item?.status ?? ''} ${item?.version ?? ''}`} />
+  const next = run && usesAi && <NextAfterRun client={client} org={org} project={project} run={run} seen={`${run.status} ${run.round} ${item?.status ?? ''} ${item?.version ?? ''}`} />
   return (
     <ProjectFrame
       orgSlug={org.slug}
@@ -166,16 +168,19 @@ function WhereToMerge({ orgSlug, run }: { orgSlug: string; run: CloudRun }) {
   const look = 'inline-flex min-h-6 items-center underline underline-offset-2 pointer-coarse:min-h-11'
   if (!host && !thread) return null
   return (
-    <p className="flex flex-wrap gap-x-4 gap-y-1" data-run-merge="">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1" data-run-merge="">
       {host && <a href={run.prUrl!} target="_blank" rel="noopener noreferrer" className={look} data-run-merge-host={host}>{t('specs.cloudRun.page.mergeOnHost', { host })}</a>}
       {thread && <ShellLink href={thread} className={look} data-run-merge-thread="">{t('specs.cloudRun.page.mergeInThread')}</ShellLink>}
-    </p>
+      {/* the one who merges is often somebody else */}
+      {host && <CopyLinkButton label={t('specs.cloudRun.page.copyForMerge')} url={() => run.prUrl!} failedKey="web.settings.members.copyFailed" />}
+    </div>
   )
 }
 
 /** The page as data (unit tests render it with `react-dom/server`). */
 export function RunOnPage({ org, project, itemKey, item, run, me, now, client, isStopping, onStop, onAsk, onReload, next }: OfRun & { me: string; client: SpecsClient; /** Which item would be next, once the run is over. */ next?: ReactNode; isStopping: boolean; onStop(): void; onAsk(text: string, key: string): Promise<void>; onReload(): void }) {
   const { t, i18n } = useTranslation()
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const locale = i18n.language || 'en'
   const [isAsking, setIsAsking] = useState(false)
   const [draft, setDraft] = useState('')
@@ -200,29 +205,30 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, client, i
             </SecondaryButton>
           )}
           <ReadPullRequest run={run} />
-          {item && mayTryAgain(run, item, itemRights(project.allowed).edit) && <ShellLink href={runInCloudHref(org.slug, project.key, itemKey)} className={`${PRIMARY_BUTTON_CLASS} h-8 !px-3 text-label-sm`} data-run-try-again="">{t('specs.cloudRun.page.tryAgain')}</ShellLink>}
+          {item && usesAi && mayTryAgain(run, item, itemRights(project.allowed).edit) && <ShellLink href={runInCloudHref(org.slug, project.key, itemKey)} className={`${PRIMARY_BUTTON_CLASS} h-8 !px-3 text-label-sm`} data-run-try-again="">{t('specs.cloudRun.page.tryAgain')}</ShellLink>}
         </div>
       </div>
+      {/* above the steps: at their end it was out of sight, and whoever does not work with code took the pull request for their own part (QAL-1) */}
+      {stage === 'ready' && (
+        <div className="flex min-w-0 flex-col gap-1 text-label-sm">
+          <p className="font-medium" data-run-left="">{t(run.mayAskForChange ? 'specs.cloudRun.page.leftOrChange' : 'specs.cloudRun.page.left')}</p>
+          <WhereToMerge orgSlug={org.slug} run={run} />
+        </div>
+      )}
       <p aria-live="polite" aria-atomic="true" className="sr-only" data-run-aloud="">{t(chip.key)}{atWork ? `. ${barWords(steps, steps.indexOf(atWork), t)}` : ''}</p>
       <div className="run-columns">
-        <section aria-labelledby="run-did" className="run-card" data-run-did="">
+        <section aria-labelledby="run-did" className="run-card" data-run-did="" data-stage={stage}>
           <header>
             <h2 id="run-did" className="text-body font-semibold">{t(isActiveCloudRunStatus(run.status) ? 'specs.cloudRun.page.doing' : 'specs.cloudRun.page.did')}</h2>
             {effort && <span className="text-label-sm text-foreground/70" data-run-effort="">{effort}</span>}
           </header>
-          {stage === 'works' && run.status === 'running' && !cloudRunAiWait(run) && <p className="text-label-sm font-medium" data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale, steps) })}</p>}
+          {stage === 'works' && run.status === 'running' && <p className="text-label-sm font-medium" data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale, steps) })}</p>}
           {stage === 'starting' && <p className="text-label-sm" data-run-starting="">{t('specs.cloudRun.now.starting')}</p>}
           {awaitsPullRequest(run, now) && <p className="text-label-sm" data-run-pr-pending="">{t('specs.cloudRun.steps.reason.awaitsPullRequest')}</p>}
           <RunNotes client={client} orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} run={run} now={now} />
           <RunAiTrouble client={client} orgId={org.orgId} orgSlug={org.slug} run={run} />
           {replaced.length > 0 && <p className="text-label-sm" title={replaced.join('\n')} data-run-replaced="">{t('specs.cloudRun.models.notOffered')}</p>}
           <Rounds run={run} now={now} path={path} triedRound={shownTry(run, place.round)?.tried.round ?? null} />
-          {stage === 'ready' && (
-            <div className="flex min-w-0 flex-col gap-1 text-label-sm">
-              <p className="font-medium" data-run-left="">{t(run.mayAskForChange ? 'specs.cloudRun.page.leftOrChange' : 'specs.cloudRun.page.left')}</p>
-              <WhereToMerge orgSlug={org.slug} run={run} />
-            </div>
-          )}
           {stage === 'merged' && <p className="text-label-sm font-medium" data-run-in-code="">{t('specs.cloudRun.page.mergedNow')}</p>}
           {next}
           <p className="run-only-people"><Shield aria-hidden="true" className="size-3.5 shrink-0" /><span>{t('specs.cloudRun.page.onlyPeople')}</span></p>

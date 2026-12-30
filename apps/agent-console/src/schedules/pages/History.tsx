@@ -83,7 +83,7 @@ function OneTime({ area, start, timeZone }: { area: string; start: Start; timeZo
         {endedWords(texts, start)}
         {why && <span className="block text-secondary">{why}</span>}
       </Cell>
-      <Cell className="whitespace-nowrap sm:text-end max-sm:mt-2">
+      <Cell className="whitespace-nowrap @xl:text-end @max-xl:mt-2">
         {run && (
           <LinkButton to={areaPath(area, 'runs', run.id)} aria-label={t(run.made > 0 ? 'schedules.history.runs.of' : 'schedules.history.run.of', { at: planned })}>
             {t(run.made > 0 ? 'schedules.history.runs' : 'schedules.history.run')}

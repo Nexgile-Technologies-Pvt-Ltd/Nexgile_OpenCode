@@ -9,6 +9,27 @@ export interface Shown<T> {
   reading: boolean
 }
 
+/** So often it begins again when the list changes while it is read. After that it takes what there is. */
+const BEGINS = 3
+
+/**
+ * The first `count` parts of a list. A part begins at a number: when somebody comes in or goes between two parts, another one moves over the border, and would be
+ * missing or stand there twice. So it begins again then.
+ */
+export async function readParts<T extends { total: number }, I>(ask: (part: number) => Promise<T>, itemsOf: (part: T) => readonly I[], count: number): Promise<{ first: T; items: I[] }> {
+  for (let begins = 0; ; begins++) {
+    const first = await ask(0)
+    const items = [...itemsOf(first)]
+    let isSame = true
+    for (let part = 1; (isSame || begins === BEGINS) && part < count && items.length < first.total; part++) {
+      const answer = await ask(part)
+      isSame &&= answer.total === first.total
+      items.push(...itemsOf(answer))
+    }
+    if (isSame || begins === BEGINS) return { first, items }
+  }
+}
+
 export class AccessStore<T> {
   private snapshot: Shown<T> = { value: null, error: null, reading: true }
   /** Counts what was asked for: only the answer to the last question counts. */

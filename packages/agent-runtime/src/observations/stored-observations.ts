@@ -4,10 +4,10 @@
  * values of its run. Before that it goes after the days that the area sets.
  */
 import { Turns } from '../clock/index.ts'
-import type { AskedObservation, Clock, Comparison, Json, JsonObject, Observation, Observations, RunScope } from '../contracts/index.ts'
+import type { AskedObservation, Clock, Comparison, Json, JsonObject, Observation, Observations, RunScope, SeenThrough } from '../contracts/index.ts'
 import { canonicalJson, inputDigest, largeDigest } from '../ledger/key.ts'
 import { decrypt, encrypt, openCaseKey, readCaseKey, type RuntimeKeys, unwrapCaseKey } from '../record/index.ts'
-import { addObservation, forgetObservation, getArea, getObservations, type ObservationRow, overdueObservations, ownChanges, sha256, type Store } from '../store/index.ts'
+import { addObservation, type AreaTx, forgetObservation, getArea, getObservations, listTalkers, type ObservationRow, overdueObservations, ownChanges, sha256, type Store } from '../store/index.ts'
 import { Eyes } from './later.ts'
 import { changesIn, questionOf, type Seen, versionFor, whatCounts } from './what-counts.ts'
 
@@ -56,17 +56,18 @@ export class StoredObservations implements Observations {
     return observation
   }
 
-  async compare({ scope, observationIds, seenBy, about, countsOf, readAgain }: Parameters<Observations['compare']>[0]): Promise<Comparison> {
+  async compare({ scope, observationIds, seenBy, about, countsOf, namesPerson, readAgain }: Parameters<Observations['compare']>[0]): Promise<Comparison> {
     const { store, keys } = this.options
-    const { rows, key, own } = await store.inArea(scope.areaId, async (tx) => ({
-      rows: await getObservations(tx, scope.runId, observationIds), key: await readCaseKey(keys, tx, scope), own: seenBy ? await ownChanges(tx, scope.runId) : [],
-    }), 'observations.compare')
+    const { rows, talkers, key, own } = await store.inArea(scope.areaId, async (tx) => {
+      const rows = await getObservations(tx, scope.runId, observationIds)
+      return { rows, talkers: await talkersOf(tx, rows, namesPerson), key: await readCaseKey(keys, tx, scope), own: seenBy ? await ownChanges(tx, scope.runId) : [] }
+    }, 'observations.compare')
     const there = new Set(rows.map(({ id }) => id))
     const lost = [...new Set(observationIds)].filter((id) => !there.has(id))
     if (lost.length > 0) return { kind: 'changed', changes: lost.map((observationId) => ({ observationId, record: null, field: null, isGone: true })) }
 
     // nobody can ask a program again whether its answer still holds: what it has read is among these reads itself
-    const counted = rows.flatMap((row) => (row.tool.kind === 'code' ? [] : [{ row, observation: { ...asObservation(scope, row), tool: row.tool } }])).map((one) => ({ ...one, counts: countsOf(one.observation) })).filter(({ counts }) => counts.length > 0)
+    const counted = rows.flatMap((row) => (row.tool.kind === 'code' ? [] : [{ row, observation: { ...asObservation(scope, row), ...talkers(row), tool: row.tool } }])).map((one) => ({ ...one, counts: countsOf(one.observation) })).filter(({ counts }) => counts.length > 0)
     const seen = await eachOf(counted, async ({ row, ...one }): Promise<Seen> => ({ ...one, answer: await this.answerOf(row, scope.areaId, key) }))
     // two steps may have asked the same: that is one question now
     const asked = new Map<string, ReturnType<typeof readAgain>>()
@@ -110,6 +111,13 @@ export class StoredObservations implements Observations {
 const asObservation = (scope: RunScope, row: ObservationRow): Observation => ({
   observationId: row.id, scope, tool: row.tool, input: row.input satisfies JsonObject, forPerson: row.forPerson, at: row.at.toISOString(), version: row.version, digest: row.digest, ...(row.documents && { documents: row.documents }),
 })
+
+/** Who wrote in the channel when each of these reads was made, for those that say it to their system. */
+export async function talkersOf(tx: AreaTx, rows: readonly ObservationRow[], namesPerson: ((tool: SeenThrough) => boolean) | undefined): Promise<(row: ObservationRow) => { worksFor?: string }> {
+  const isOne = ({ tool, forPerson }: ObservationRow): boolean => forPerson === null && namesPerson?.(tool) === true
+  const talkers = await listTalkers(tx, [...new Set(rows.filter(isOne).map(({ runId }) => runId))])
+  return (row) => (isOne(row) && talkers.has(row.runId) ? { worksFor: talkers.get(row.runId)! } : {})
+}
 
 /** A few at a time, and all of them end before the first failure is told: no read is left alone. */
 async function eachOf<T, R>(all: readonly T[], work: (one: T) => Promise<R>): Promise<R[]> {

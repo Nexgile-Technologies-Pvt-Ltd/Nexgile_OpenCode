@@ -1,6 +1,6 @@
 /** The pages on which a person connects their own account of a business system, or an administrator the account of an area. */
 import type { Lacking } from '@nexgile/agent-runtime/connectors'
-import { escape, languageOf, smallPage } from './pages.ts'
+import { escape, languageFor, smallPage } from './pages.ts'
 
 /** `begin`: the button that leads to the service. `lacks`: the person agreed, and their account may not do everything that the connection needs. */
 export type ConnectPage = 'begin' | 'done' | 'denied' | 'lacks' | 'ended' | 'down' | 'wrong' | 'unknown'
@@ -78,7 +78,7 @@ export interface ConnectPageOptions {
 }
 
 export function connectPage(kind: ConnectPage, options: ConnectPageOptions): Response {
-  const language = languageOf(options.request.headers.get('accept-language'))
+  const language = languageFor(options.request)
   const texts = TEXTS[language]
   const { area: ofArea } = texts
   // what is the same for both stands only once

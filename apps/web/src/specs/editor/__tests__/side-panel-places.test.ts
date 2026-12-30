@@ -1,5 +1,5 @@
 /**
- * PGE-3: where each panel of a document stands on the new screens. The four tabs are the same for every document, so a panel that is
+ * PGE-3: where each panel of a document stands in its frame. The four tabs are the same for every document, so a panel that is
  * registered somewhere needs a line in `side-panel-places.ts`: one without it fails here, and so does a line for a panel that is gone.
  */
 import { describe, expect, test } from 'bun:test'
@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { SPEC_DOCUMENT_KINDS, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { SpecDocumentContext } from '../registries'
-import { PANEL_PLACES, panelsOfTab, placeOfPanel, SIDE_TABS, type SideTab } from '../side-panel-places'
+import { PANEL_PLACES, panelsOfTab, placeOfPanel, type SideTab } from '../side-panel-places'
 
 const WHOLE_PROJECT: readonly SpecDocumentKind[] = ['product', 'steering', 'skill', 'knowledge', 'feature', 'system_design']
 const ctx = (kind: SpecDocumentKind, more: Partial<SpecDocumentContext> = {}): SpecDocumentContext => ({
@@ -100,7 +100,7 @@ describe('who sees what', () => {
   })
 })
 
-/** What stands under one of the four tabs, and the places of a project, which the menu has. The words have to be true on the screens of before too. */
+/** What stands under one of the four tabs, and the places of a project, which the menu has. */
 const NO_TAB = /\b(Checks|Links|Suggestions|Connected|Rules|Rule changes|Front matter|Skill|Standards|Sources|Changes|Approvals|Analysis|Specs|Work items|Product|Design|Features|Tests|Feedback|Knowledge|Automations|Skills|Repositories) tab\b/
 
 test('no sentence sends a person to a tab that is not one of the four', () => {

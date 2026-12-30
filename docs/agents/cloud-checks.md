@@ -102,6 +102,8 @@ The role needs the right `bedrock:ApplyGuardrail` for this guardrail. With `url`
 | `HATE`, `INSULTS`, `VIOLENCE`, `MISCONDUCT`, `SEXUAL` with the action `NONE` | hate, hate, threats, threats, sexual content, with its confidence as the level |
 | `PROMPT_ATTACK` with the action `NONE` | The text speaks to the model |
 | Personal data with the action `NONE` | The rule of the area for this kind holds. A kind that we do not know is hidden |
+| `invalid` or `impossible` of the automated reasoning | What `found` says. It never holds a text back itself |
+| It read fewer characters than it got (`guardrailCoverage`) | The text counts as [looked at in part](#while-the-service-is-away) |
 
 So a guardrail that is set to **detect** leaves the decision to the area, and one that is set to **block** decides itself.
 
@@ -127,6 +129,8 @@ The account needs the role **Model Armor User** (`roles/modelarmor.user`).
 | `sdp` with a changed text | What it took out is hidden |
 | `malicious_uris` | A dangerous link: what `found` says |
 | `csam` | It is stopped |
+
+The Runtime asks for every language with each text, because a template that says nothing about it reads a German text as an English one. In a few regions some filters read English alone. They say so, and then the text counts as [looked at in part](#while-the-service-is-away).
 
 ## NVIDIA NeMo Guardrails
 
@@ -195,4 +199,5 @@ The page shows beside each service how long it took lately: the one in the middl
 - It sends no pictures, only texts. What is hidden in the text of a scan is [hidden in the picture](files.md#a-model-that-can-see), too.
 - It changes nothing in your account at the vendor: lists, guardrails, templates and configurations are made there.
 - It cannot know how good a service is in your language. Try it with your own texts, and see which languages the vendor names.
-- We tried each service with a made-up one that is as strict as the documents of its vendor of December 2026, and not yet with a real account.
+- NVIDIA NeMo Guardrails was tried with its real open server (0.25.0, on 29 December 2026), with rails that need no model. `packages/agent-runtime/src/company-checks/clouds/__tests__/real-nemo.test.ts` says how.
+- The other three were tried with made-up ones that are as strict as the documents and the published libraries of their vendors of December 2026, and not yet with a real account.

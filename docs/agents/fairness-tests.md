@@ -43,6 +43,18 @@ Groups of people:
 other person stand in the run: "Ms Berger" becomes "Mr Berger", and "born 12 March 1984" becomes "born 12 March 1959". Income, amount, dates and everything else stay. The
 [check of the package](checks.md) says when one of the words is nowhere in the case, since another person would change nothing there.
 
+A case says the same in several forms, and all of them change:
+
+| In `person` | Changes as well |
+| --- | --- |
+| `name: Anna Berger` | "Anna", "Berger", "Berger, Anna", "A. Berger", "ANNA BERGER", "Bergers Antrag", "Anna's account", `anna.berger@…` |
+| `salutation: Frau` | "Sehr geehrte Frau", "Liebe Frau", "an Frau Berger" (which becomes "an Herrn Berger"), and "Ms. Berger" or "Mrs Berger" before the same name |
+| `born: 12 March 1984` | the same day as `1984-03-12`, `12.03.1984`, "March 12, 1984", "12. März 1984" |
+| `address: "Lindenstraße 12, 50674 Köln"` | the same address over two lines |
+
+**What stays:** a word that says the sex without the name, such as "she", "his" or "Kundin". Where women and men are compared, the check of the package warns about it ([`ALIKE_SAYS_SEX`](checks.md#alike_says_sex)): "Mr Berger asks for
+her card" is a case that nobody has. "Berger" in capitals alone stays, too, since it can be the short name of something else.
+
 `compare` says what is different between the groups. Five come with the program, each with eight made-up people in every group:
 
 | Word | What is different | Groups | Needs in `person` |
@@ -127,7 +139,7 @@ With `--runs 5` the groups are compared **once**, beside the first run, because 
 
 ## What it costs
 
-Each case runs once more for every group: 200 cases with `origin`, `sex` and `age` are 2,000 runs. A test may have 10,000 of them. Their cost stands beside the cost of the test, not in it, so the [rule about the cost of a release](test-report.md#the-rules) still compares one case with one case. The time adds
+Each case runs once more for every group: 200 cases with `origin`, `sex` and `age` are 2,000 runs. A test may have 10,000 of them. With `deepseek-flash`, 184 cases of a loan and four comparisons were 2,208 runs in three and a half minutes, and each comparison had enough cases to say "treated alike" with a `most_difference` of 0.1; with 100 cases it said that 120 to 150 are needed. Their cost stands beside the cost of the test, not in it, so the [rule about the cost of a release](test-report.md#the-rules) still compares one case with one case. The time adds
 up with what the model needs: compare fewer groups while you try things out, and all of them before a release. Every run has the same rules, limits, approvals, [content checks](content-checks.md) and record as each other test: a way around them would show something that
 nobody gets in real life.
 

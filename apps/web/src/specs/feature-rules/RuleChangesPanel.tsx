@@ -25,7 +25,8 @@ import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { useFocusWhenFree } from '../knowledge/useRowForm'
 import { featurePath } from '../paths'
 import { ACTION_CHOICE_KEYS, actionKey, ruleLabel, specStateWords } from './model'
-import { RULE_FIELD_CLASS, RulesError, rulesProblemKey } from './RulesPanel'
+import { RulesError, rulesProblemKey } from './RulesError'
+import { RULE_FIELD_CLASS } from './RulesPanel'
 import { useQuietRead, type ReadState } from './useQuietRead'
 
 type Client = Pick<SpecsClient, 'call'>

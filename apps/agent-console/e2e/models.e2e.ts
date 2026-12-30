@@ -2,6 +2,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { become, studioOfModels } from './support/studio-of-models.ts'
 
 const REASON = 'Reason, for the record'
@@ -13,7 +14,6 @@ const handle = (page: Page, number: number) => row(page, number).getByRole('butt
 const dialog = (page: Page) => page.getByRole('dialog')
 /** Whoever does not see the page hears it. */
 const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('status').first()).toContainText(words)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** The models of a role in their order: `large · azure`. */
 const order = (page: Page, of = 'main') => rows(role(page, of)).locator('p:first-child').filter({ hasText: '·' }).filter({ has: page.locator('strong') })
 const LIST = [/^large\s*·\s*azure/, /^large\s*·\s*bedrock/, /^medium\s*·\s*in-our-network/] as const
@@ -228,6 +228,7 @@ test('the first model of a role has no price: the page says that no agent works 
   await dialog(page).getByRole('textbox', { name: 'Reads at most' }).fill('32,000')
   await dialog(page).getByRole('textbox', { name: 'Writes at most, with what it thinks' }).fill(' 4000 ')
   await expect(dialog(page)).toContainText(/Empty: the list that comes with the Runtime, of \d{1,2} \w+ \d{4}, says \d[\d.]* in and \d[\d.]* out\./)
+  await expect(dialog(page)).toContainText('In Azure, “Data Zone” and “Regional” cost 10 to 21 percent more')
   await dialog(page).getByLabel('Which model this deployment is').fill('')
   // under another name the list says something else, and nobody has asked it yet
   await expect(dialog(page)).not.toContainText('Empty: the list that comes with the Runtime, of')
@@ -247,6 +248,8 @@ test('the first model of a role has no price: the page says that no agent works 
 
 test('a model is drawn to another place, and Escape puts it back', async ({ context, bench }) => {
   const { page } = await open(bench, context, 'bellows')
+  // all three rows are in the window: Firefox without one says of a pointer below the lower edge that it is above the upper one
+  await page.setViewportSize({ width: 1280, height: 1100 })
   const middle = async (at: Locator) => {
     const { x, y, width, height } = (await at.boundingBox())!
     return [x + width / 2, y + height / 2] as const
@@ -285,7 +288,7 @@ test('a model that is away says since when and when the next try is, by the cloc
     await route.fulfill({ response, json: said })
   })
   const { page } = await open(bench, context, 'forge', { name: 'Otto Operator', roles: ['operator'] })
-  await expect(row(page, 1)).toContainText(/Away since (29 Dec 2026, )?08:15\. The next try is at 08:23\./)
+  await expect(row(page, 1)).toContainText(/Away since (29 December 2026 at )?08:15\. The next try is at 08:23\./)
   await expect(row(page, 2)).not.toContainText('Away since')
   await expect(main(page)).toContainText('Days and times on this page are those of Asia/Tokyo, the time zone of this area.')
   await expectAccessible(page)

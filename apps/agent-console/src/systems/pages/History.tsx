@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { Texts } from '../../i18n/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
@@ -14,8 +15,8 @@ export function changeWords(t: Texts['t'], { what, by }: Answer<'connections.cha
   return what === 'old_secret_ended' && by === null ? t('connections.history.old_secret_over') : t(`connections.history.${what}`, { name: by?.name ? visible(by.name) : t('connections.history.somebody') })
 }
 
-/** `timeZone`: where the page shows other times in the one of the area. Without it, the one of the person. */
-export function History({ area, connection, timeZone }: { area: string; connection: string; timeZone?: string }) {
+/** `timeZone`: of the area. */
+export function History({ area, connection, timeZone }: { area: string; connection: string; timeZone: string | undefined }) {
   const { t, language } = useTexts()
   const [before, setBefore] = useState<number | null>(null)
   const known = useAnswer('connections.changes', { params: { area, connection }, query: before === null ? {} : { before } })
@@ -27,7 +28,7 @@ export function History({ area, connection, timeZone }: { area: string; connecti
       </h2>
       <KnownPart known={known} isSecond>
         {changes.length === 0 ? (
-          <p>{t('connections.history.none')}</p>
+          <p>{nothingOn(t, before, t('connections.history.none'))}</p>
         ) : (
           <ol className="max-w-3xl divide-y divide-subtle rounded-lg border bg-paper">
             {changes.map((one) => (

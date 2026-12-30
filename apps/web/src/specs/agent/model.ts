@@ -5,11 +5,11 @@
  *
  * The words are `specs.agent.*` keys, never the API's English `message` (PLT-01).
  */
-import { numberFormat } from '../../format'
+import { formatDollars } from '../../format'
 import { AGENT_JOB_ERRORS, AGENT_JOB_LIMITS, ERROR_CODES, isFinalAgentJobStatus, type AgentJob, type AgentJobSelection, type AgentJobStatus, type AgentJobTarget, type Suggestion } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { personalDataErrorKey } from '../personal-data/model'
-import { refusalWords } from '../refusal-words'
+import { heldDayWords, refusalWords } from '../refusal-words'
 import { specsProblem } from '../specs-errors'
 import type { SpecDocumentContext } from '../editor/registries'
 
@@ -207,11 +207,8 @@ export function durationWords(seconds: number, t: (key: string, values?: Record<
   return t('specs.agent.panel.hours', { h: Math.floor(seconds / 3600), m: String(Math.floor((seconds % 3600) / 60)).padStart(2, '0') })
 }
 
-/** US dollars with 2 to 4 decimals ("$0.0123", "$1.20"). */
-export function costWords(usd: number, locale: string): string {
-  const options: Intl.NumberFormatOptions = { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4 }
-  return numberFormat(locale, options).format(usd)
-}
+/** What the agent's work cost, in US dollars ("$1.20", "$0.0042"). */
+export const costWords = (usd: number, locale: string): string => formatDollars(usd, { locale })
 
 /** Whether `userId` may cancel the job: the person who asked, or a project Admin (the server checks the same). */
 export function canCancel(job: Pick<AgentJob, 'status' | 'requestedBy'>, userId: string | null, allowed: readonly string[]): boolean {
@@ -297,7 +294,7 @@ export function agentProblem(error: unknown): AgentProblem {
   if (code === 'feature_disabled' && detailString(error, 'flag') === 'specs.agent_job_sources') return { key: 'specs.agent.errors.sourcesDisabled' }
   if (code === 'feature_disabled') return { key: AGENT_JOB_ERRORS.feature_disabled }
   if (code === 'quota_exceeded' || status === 402) {
-    return { key: detailString(error, 'limitKey') === 'specs.agent_jobs.daily' ? 'specs.agent.errors.jobsDaily' : raisable(error) ? DAY_COST_RAISABLE : 'specs.agent.errors.dailyCost' }
+    return heldDayWords(error) ?? { key: detailString(error, 'limitKey') === 'specs.agent_jobs.daily' ? 'specs.agent.errors.jobsDaily' : raisable(error) ? DAY_COST_RAISABLE : 'specs.agent.errors.dailyCost' }
   }
   // SGN-10: a guest has a number of answers for each month
   if (code === 'rate_limited' && detailString(error, 'reason') === 'guest_month') return { key: 'specs.agent.errors.guestMonth', values: { count: detailNumber(error, 'limit') ?? 0 } }

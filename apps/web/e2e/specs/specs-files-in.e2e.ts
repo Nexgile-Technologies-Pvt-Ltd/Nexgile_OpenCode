@@ -198,6 +198,8 @@ test('what is no table says what it is, nothing is recorded, and what was typed 
   const { page } = person
   // a file that is refused answers 400, which the browser logs, and so does a connection that is cut
   person.consoleGuard.allow(/\/(results|runs|measurements\/imports)(\?|$)/)
+  // WebKit reads a chosen file through an address of its own and logs that the deleted one can no longer be read
+  person.consoleGuard.allow(/^blob:/)
   const bad: Array<[Chosen, string]> = [
     [file('foto.csv', PICTURE), en('specs.tableFile.unreadable')],
     [file('geheim.xlsx', LOCKED_EXCEL), en('specs.tableFile.locked')],

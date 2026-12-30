@@ -69,4 +69,4 @@ export function answerWords(question: AskedQuestion & { unit: string | null }, s
 }
 
 /** A number as a person writes it into a requirement: never `1e+21`, no digits that nobody typed. */
-export const plainNumber = (n: number): string => n.toFixed(6).replace(/\.?0+$/, '')
+export const plainNumber = (n: number): string => String(Number(n.toFixed(6)))

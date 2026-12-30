@@ -111,16 +111,25 @@ export const TEST_EXECUTION_DEFAULT_RULES: readonly string[] = [
   '   **Expected:** … **Actual:** … **Environment:** the address and the account fill name you used … **Evidence:** the recording and what it shows.',
 ];
 
+/**
+ * A case that holds a password was recorded as blocked, as it should be, with the password in the comment: to say that the agent had not used
+ * it. A comment is shared, copied and exported, so a secret is named and never repeated. `record_test_result` and `file_bug` refuse it too.
+ */
+export const TEST_EXECUTION_SECRETS_LINE =
+  'When a password, a code, a key or another secret stands in the case, in its test data or on a page, never quote it: not in the comment, not in a bug, and not to say that you did not use it either. Say that one stands there, and where, such as "the preconditions hold a password".';
+
 function accountsLines(env: string | null): string[] {
   if (!env) {
     return [
       'No test accounts were chosen for this run. If a step needs a sign-in you cannot do without one, record **blocked** and say that a test account is needed.',
+      TEST_EXECUTION_SECRETS_LINE,
     ];
   }
   return [
     `Sign in with the test accounts of the environment "${untrustedAttr(oneLine(env))}" of the project's \`.nexgile/browser.json\`: type an account's fill name (as the browser tools list them) where the value goes, and the browser puts the value in.`,
     'You never see a password or a code, and you never type, read out or write one: not in a field, not in a comment, not in a bug. If a sign-in needs a value no fill name gives, record **blocked** with that reason.',
     'When the app refuses an account, try it once more at most: many systems lock an account after a few wrong passwords, and then nobody can use it. Refused twice: record **blocked** with the words of the page, and look for no way around the sign-in.',
+    TEST_EXECUTION_SECRETS_LINE,
   ];
 }
 

@@ -15,7 +15,8 @@ import type { Program } from '../src/program.ts'
 import { ROUTES } from '../src/routes/index.ts'
 
 const TAX = { name: 'tax', version: '1', kind: 'read' as const }
-const CONNECTIONS = `    connections:
+const CONNECTIONS = `    connectionHosts: [127.0.0.1]
+    connections:
       prices: { kind: worker }
 `
 

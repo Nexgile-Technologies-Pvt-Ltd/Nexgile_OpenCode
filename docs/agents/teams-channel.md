@@ -91,7 +91,8 @@ The page **Channels** of the Console then says **Works**, or what Microsoft Entr
 1. Get the app file from the Runtime. It is a ZIP file with the name of the bot, its pictures and its address, and there is no secret in it. An administrator of the area presses **Download the app file** on the page **Channels**, under **Settings**. A program gets it from `GET /api/v1/areas/<area>/channels/teams/app-file`.
 2. In the [Teams admin center](https://admin.teams.microsoft.com/policies/manage-apps), under **Teams apps**, **Manage apps**, choose **Upload new app** and the file. Microsoft says that it can take a few hours until everybody finds it, under **Built for your org**.
 3. To try it at once, somebody who may upload apps does the same in Teams itself: **Apps**, **Manage your apps**, **Upload an app**.
-4. Write to the bot. It asks you once to [show who you are](channels.md#for-the-people-who-ask).
+4. Whoever adds the app in their own chats reads who answers there and what to do first. The bot says it once for each person, and says nothing when Teams installs the app by itself or puts it into a group.
+5. Write to the bot. It asks you once to [show who you are](channels.md#for-the-people-who-ask).
 
 When you change the name, the company, the colour or `knowsPeople`, get the file anew and upload it to the same app with **Upload file**. The agents, the secret, `inChannels` and what people may answer there need no new file.
 

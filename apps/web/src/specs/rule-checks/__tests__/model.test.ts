@@ -1,7 +1,7 @@
 /** RUL-3.2: who gets which rules of a send, what a correction is, and what a refusal says. */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, RULE_CHECK_LIMITS, SendRuleChecksBody } from '@nexgile/platform-client'
-import { answeredOf, areasToChoose, checkProblem, chosenFor, correctionOf, inheritedFor, offeredPeople, OFFER_ALL, planOf, refusalOf, rulesOf, withProposed, type Choices } from '../model'
+import { answeredOf, areasToChoose, changesRule, checkProblem, chosenFor, correctionOf, inheritedFor, offeredPeople, OFFER_ALL, planOf, refusalOf, rulesOf, withProposed, type Choices } from '../model'
 import { area, areasOf, id, person } from './world'
 
 const refusal = (code: string, details: Record<string, unknown> = {}) => new PlatformApiError({ status: 409, code, message: 'no', details } as ConstructorParameters<typeof PlatformApiError>[0])
@@ -108,4 +108,12 @@ describe('an answer', () => {
   test('what is answered counts every answer and not what waits', () => {
     expect(answeredOf({ waiting: 50, confirmed: 1, corrected: 2, rejected: 3, unknown: 4, not_mine: 5 })).toBe(15)
   })
+})
+
+test('QAL-1: which events may change the rule that somebody reads: those of its own feature, its text, new words for it, and its lines of code', () => {
+  const event = (type: string, documentId?: string) => ({ type, ...(documentId ? { documentId } : {}) })
+  for (const type of ['requirement_source.changed', 'document.changed', 'document.restored', 'suggestion.changed']) {
+    expect([type, changesRule(event(type, id(10)), id(10)), changesRule(event(type, id(11)), id(10)), changesRule(event(type), id(10)), changesRule(event(type), undefined)]).toEqual([type, true, false, false, false])
+  }
+  expect(changesRule(event('comment.changed', id(10)), id(10))).toBe(false)
 })

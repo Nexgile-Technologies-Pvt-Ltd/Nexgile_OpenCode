@@ -2,8 +2,8 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
-const isWide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const card = (page: Page): Locator => page.getByRole('region', { name: /^(Check of your cloud|Prüfung Ihrer Cloud)$/ })
 const ownCard = (page: Page): Locator => page.getByRole('region', { name: 'Checks of your own' })
 const picture = async (page: Page, name: string, of: Page | Locator = page): Promise<void> => {
@@ -62,7 +62,7 @@ for (const [locale, words] of Object.entries(WORDS)) {
         await expect(rules.getByRole('button')).toHaveCount(3)
         await expect(rules.locator('select')).toHaveCount(0)
       }
-      expect(await isWide(page)).toBeLessThanOrEqual(0)
+      await fits(page)
       await expectAccessible(page)
       await picture(page, `read-${locale}-${width}`, rules)
       await context.close()
@@ -125,6 +125,16 @@ test('both cards change one setting: what is chosen in one stays while the other
   const own = ownCard(page)
   await one(rules, AMAZON).check()
   await one(own, /^Export control HTTP$/).check()
+  // what holds since then comes late, and whoever saves the other card before that is not told about somebody else
+  let areLate = false
+  await page.route('**/areas/weir/settings', async (route) => {
+    if (areLate) await new Promise((then) => setTimeout(then, 2_000))
+    await route.fallback()
+  })
+  await page.route('**/areas/weir/settings/checks', async (route) => {
+    areLate = true
+    await route.fallback()
+  }, { times: 1 })
   await save(page, own)
   await expect(own).toContainText('Saved.')
   // the draft of the other card is still there, and nobody else was faster
@@ -132,13 +142,16 @@ test('both cards change one setting: what is chosen in one stays while the other
   await expect(rules.getByRole('alert')).toHaveCount(0)
   await save(page, rules)
   await expect(rules).toContainText('Saved.')
+  areLate = false
   expect(await checksOf(page, bench, 'weir')).toEqual({ 'export-control': { places: ['to_system'], away: 'stop', found: null }, guardrail: { places: ['input', 'from_outside', 'to_system'], away: 'stop', found: 'ask' } })
   // somebody else changes this one meanwhile
   await one(rules, AZURE).check()
   await bench.tell('settings', { area: 'weir', by: 'person-1', changes: [{ name: 'checks', value: { 'export-control': { places: ['to_system'], away: 'stop' }, guardrail: { places: ['input', 'from_outside', 'to_system'], away: 'stop', found: 'refuse' } }, reason: 'For a test' }] })
   await expect(await save(page, rules)).toContainText('Somebody else has changed this since.')
   await page.getByRole('dialog').getByRole('button', { name: 'Go back' }).click()
-  await expect(rules.getByRole('alert')).toContainText('Undo your changes to see what holds now.')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  // an alert when it comes after the dialog has closed. What came behind the dialog is said by the voice of the page and stands here without a role (`ui/open-dialog.ts`)
+  await expect(rules.getByText('Undo your changes to see what holds now.')).toBeVisible()
   await expect(one(rules, AZURE)).toBeChecked()
   await rules.getByRole('button', { name: 'Undo my changes' }).click()
   await expect(one(rules, AZURE)).not.toBeChecked()
@@ -166,7 +179,7 @@ test('to look at less needs a second administrator, on a telephone and with the 
   const other = await open(theirs, bench, 'sluice')
   await expect(other).toContainText('It stops too much')
   await expect(other).toContainText('What it finds from “medium” on: Note.')
-  expect(await isWide(theirs)).toBeLessThanOrEqual(0)
+  await fits(theirs)
   await expectAccessible(theirs)
   await picture(theirs, 'agree-390', other)
   await other.getByRole('button', { name: 'Agree' }).click()

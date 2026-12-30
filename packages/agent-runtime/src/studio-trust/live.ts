@@ -11,7 +11,7 @@ import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent, type AreaEventInput, type RuntimeKeys } from '../record/index.ts'
 import { addStudioTrust, type AdminTx, type AreaActor, holdStudioTrust, listStudioTrust, lookAtStudioTrust, type Store, takeTrustForRecord, type TrustRow } from '../store/index.ts'
 import { checkTrustSeal, sealTrust, type UnsealedTrust } from './seal.ts'
-import { isTooOld, type PageKey, stateOf, type TrustRequest, type TrustState } from './state.ts'
+import { isTooOld, type LostLine, type PageKey, stateOf, type TrustRequest, type TrustState } from './state.ts'
 
 export interface StudioTrustOptions {
   store: Pick<Store, 'inArea' | 'asAdministrator'>
@@ -40,7 +40,7 @@ export class StudioTrust {
   /** Of the settings file, by their ids. */
   private inFile: Map<string, TrustedKey> | null = null
   private change = -1
-  private readonly told = new Set<number>()
+  private readonly told = new Set<string>()
   private readonly listeners = new Set<() => void>()
   private looking: Promise<void> | undefined
 
@@ -89,8 +89,12 @@ export class StudioTrust {
     const { store } = this.options
     this.inFile ??= await idsOf(this.options.inFile)
     const { change, behind } = await store.asAdministrator(lookAtStudioTrust, 'studio_trust.look')
+    if (change < this.change) {
+      this.tellOnce(`before ${change}`, 'studio_trust_lines_missing', { change: change + 1, missing: this.change - change })
+      return
+    }
     if (change !== this.change) {
-      const rows = await store.asAdministrator((tx) => this.ours(tx), 'studio_trust.read')
+      const rows = await store.asAdministrator((tx) => this.ours(tx, change), 'studio_trust.read')
       const isFirst = this.change === -1
       this.state = stateOf(rows)
       this.change = change
@@ -99,18 +103,34 @@ export class StudioTrust {
     for (const areaId of behind) await this.writeInRecord(areaId, change)
   }
 
-  /** The changes that this Runtime has sealed, and those of others that only take trust away. */
-  private async ours(tx: AdminTx): Promise<TrustRow[]> {
-    const { keys, log } = this.options
-    return (await listStudioTrust(tx)).filter((row) => {
-      const seal = checkTrustSeal(keys, row)
-      if (seal === 'right') return true
-      if (!this.told.has(row.change)) {
-        this.told.add(row.change)
-        log.warn('studio_trust_not_ours', { change: row.change, kind: row.kind, why: seal === 'no_key' ? `it was sealed with the key "${row.keyId}", which the settings do not have` : 'its seal does not fit: somebody has written into the database' })
+  /**
+   * The changes up to this one. In place of one that is gone, or that this Runtime has not sealed, stands that it is lost. One that only takes
+   * trust away counts all the same, whoever wrote it.
+   */
+  private async ours(tx: AdminTx, last: number): Promise<Array<TrustRow | LostLine>> {
+    const { keys } = this.options
+    const rows = new Map((await listStudioTrust(tx)).map((row) => [row.change, row]))
+    const gone: number[] = []
+    const all = Array.from({ length: last }, (_, at): TrustRow | LostLine => {
+      const change = at + 1
+      const row = rows.get(change)
+      if (!row) {
+        gone.push(change)
+        return { kind: 'lost', change }
       }
-      return row.kind === 'key_ended' || row.kind === 'key_refused'
+      const seal = checkTrustSeal(keys, row)
+      if (seal === 'right') return row
+      this.tellOnce(`${change}`, 'studio_trust_not_ours', { change, kind: row.kind, why: seal === 'no_key' ? `it was sealed with the key "${row.keyId}", which the settings do not have` : 'its seal does not fit: somebody has written into the database' })
+      return row.kind === 'key_ended' || row.kind === 'key_refused' ? row : { kind: 'lost', change }
     })
+    if (gone.length > 0) this.tellOnce(`gone ${gone.join()}`, 'studio_trust_lines_missing', { change: gone[0]!, missing: gone.length })
+    return all
+  }
+
+  private tellOnce(what: string, event: string, details: Record<string, string | number | null>): void {
+    if (this.told.has(what)) return
+    this.told.add(what)
+    this.options.log.warn(event, details)
   }
 
   // ── the keys ───────────────────────────────────────────────────────────────
@@ -159,7 +179,7 @@ export class StudioTrust {
 
   /** Two keys that count and have the same name could not be told apart in the record. */
   private isNameTaken({ keys }: TrustState, name: string, signingKey: string): boolean {
-    const same = (other: string): boolean => other.trim().toLowerCase() === name.trim().toLowerCase()
+    const same = (other: string): boolean => asRead(other) === asRead(name)
     return [...keys.values()].some((one) => one.ended === null && one.signingKey !== signingKey && same(one.name)) || [...this.inFile!].some(([id, one]) => id !== signingKey && one.state !== 'revoked' && same(one.name))
   }
 
@@ -188,8 +208,9 @@ export class StudioTrust {
     const { clock, keys } = this.options
     this.inFile ??= await idsOf(this.options.inFile)
     await holdStudioTrust(tx)
-    const { change } = await lookAtStudioTrust(tx)
-    const decided = decide(stateOf(await this.ours(tx)), change + 1, clock.now())
+    // a number is never given twice, also when the last lines are gone
+    const change = Math.max((await lookAtStudioTrust(tx)).change, this.change)
+    const decided = decide(stateOf(await this.ours(tx, change)), change + 1, clock.now())
     if (!('row' in decided)) return { result: decided, row: null }
     await addStudioTrust(tx, sealTrust(keys, decided.row))
     return decided
@@ -199,8 +220,9 @@ export class StudioTrust {
 
   /** Whichever copy comes first writes what the record of an area lacks, so none is missing after a copy was killed. */
   private async writeInRecord(areaId: string, change: number): Promise<void> {
-    const { store, clock } = this.options
-    const all = await store.asAdministrator(listStudioTrust, 'studio_trust.record')
+    const { store, clock, keys } = this.options
+    // the record is signed, so nobody who writes a line by hand gets it in there
+    const all = (await store.asAdministrator(listStudioTrust, 'studio_trust.record')).filter((row) => checkTrustSeal(keys, row) === 'right')
     await store.inArea(areaId, async (tx) => {
       const last = await takeTrustForRecord(tx, change)
       if (last === null) return
@@ -208,6 +230,9 @@ export class StudioTrust {
     }, 'studio_trust.record')
   }
 }
+
+/** Two spaces, wide letters and large ones look like the usual ones to whoever reads a name in a hurry. */
+const asRead = (name: string): string => name.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase()
 
 type Decide<Result> = (state: TrustState, change: number, at: Date) => Result | { result: Result; row: UnsealedTrust }
 

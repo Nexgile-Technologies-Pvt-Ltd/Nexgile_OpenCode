@@ -113,7 +113,8 @@ export function spawnPlatform(cmd: string[], options: { cwd?: string; env?: Reco
     lines,
     entries,
     waitFor,
-    async waitForListening(timeoutMs = 15_000) {
+    // four seconds on a quiet machine, and half a minute beside other tests
+    async waitForListening(timeoutMs = 60_000) {
       const pub = await waitFor((e) => e.event === 'listening' && e.listener === 'public', timeoutMs)
       const internal = await waitFor((e) => e.event === 'listening' && e.listener === 'internal', timeoutMs)
       return { publicPort: Number(pub.port), internalPort: Number(internal.port) }

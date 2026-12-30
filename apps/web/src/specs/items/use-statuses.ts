@@ -1,7 +1,7 @@
 /**
  * WI-4: the project's work item statuses for a page (the views, the item page, the settings screen).
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WorkItemStatusList } from '@nexgile/platform-client'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { rememberStatusOrder } from './statuses'
@@ -12,9 +12,13 @@ import { rememberStatusOrder } from './statuses'
  */
 export function useProjectStatuses(client: SpecsClient, orgId: string, projectId: string): [WorkItemStatusList | null, () => void] {
   const [statuses, setStatuses] = useState<WorkItemStatusList | null>(null)
+  const round = useRef(0)
   const reload = useCallback(() => {
+    const mine = ++round.current
     void client.call('specs.workItemStatuses.list', { params: { orgId, projectId } }).then(
       (answer) => {
+        // one that was asked for earlier and answers later knows less
+        if (mine !== round.current) return
         rememberStatusOrder(answer)
         setStatuses(answer)
       },

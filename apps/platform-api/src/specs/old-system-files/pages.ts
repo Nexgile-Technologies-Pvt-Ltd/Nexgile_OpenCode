@@ -66,7 +66,9 @@ export function pagesOf(data: OldSystemData, t: Translate): Uint8Array<ArrayBuff
   const list = (items: readonly string[]) => (items.length === 0 ? '' : `<ul>${items.join('')}</ul>`)
   const by = (who: string | null, at: string) => html([...(who === null ? [] : [who]), minute(at)].join(', '))
 
-  const ruleHtml = (r: DataRule, home: string) => `<article id="${r.id}"><h3>${html(ruleName(r))}</h3><p class="rule">${said(r.text)}</p>${w.codeToday(r).map((words) => `<p class="careful"><strong>${html(labelled(t('specs.codeToday.label')))}</strong>${said(words)}</p>`).join('')}${facts([
+  const careful = (r: DataRule): string[] => w.codeToday(r).map(said)
+
+  const ruleHtml = (r: DataRule, home: string) => `<article id="${r.id}"><h3>${html(ruleName(r))}</h3><p class="rule">${said(r.text)}</p>${careful(r).map((words) => `<p class="careful"><strong>${html(labelled(t('specs.codeToday.label')))}</strong>${words}</p>`).join('')}${facts([
     [t('specs.oldSystemFiles.file.column.heading'), r.heading ? said(r.heading) : ''],
     [t('specs.oldSystemFiles.file.column.state'), `${html(w.stateOf(r))}${r.confirmed ? `, ${by(r.confirmed.by, r.confirmed.at)}` : ''}`],
     [t('specs.oldSystemFiles.file.column.otherwise'), list(r.otherwise.map((o) => `<li>${by(o.by, o.at)}: ${said(w.otherwise(o))}</li>`))],
@@ -90,6 +92,7 @@ export function pagesOf(data: OldSystemData, t: Translate): Uint8Array<ArrayBuff
       [t('specs.oldSystemFiles.file.column.area'), d.area ? html(titles.get(d.area) ?? '') : ''],
       [t('specs.oldSystemFiles.file.column.today'), d.today.text ? said(d.today.text) : ''],
       [t('specs.oldSystemFiles.file.column.since'), d.today.changed ? said(w.since(d, rule)) : ''],
+      [t('specs.oldSystemFiles.file.column.codeToday'), rule ? careful(rule).join('<br>') : ''],
       [t('specs.oldSystemFiles.file.column.code'), list(d.today.code.map(link))],
       [t('specs.oldSystemFiles.file.column.quote'), d.leftOut ? html(t('specs.oldSystemFiles.file.leftOut')) : d.handbook[0]?.quote ? said(d.handbook[0].quote) : ''],
       [t('specs.oldSystemFiles.file.column.handbook'), list(d.handbook.map((h) => `<li>${html(w.passage(h))}</li>`))],

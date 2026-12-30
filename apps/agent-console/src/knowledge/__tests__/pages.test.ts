@@ -1,7 +1,8 @@
 /** The record of a run leads to the document as it was then: which addresses do, and what the page reads from them. */
 import { describe, expect, test } from 'bun:test'
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
-import { pageOfDocument, sentenceOf } from '../../runs/sentence.ts'
+import { pageOfDocument } from '../../chat/source-place.ts'
+import { sentenceOf } from '../../runs/sentence.ts'
 import { views, wordsFor } from '../../runs/__tests__/made-up.ts'
 import { documentOf } from '../address.ts'
 

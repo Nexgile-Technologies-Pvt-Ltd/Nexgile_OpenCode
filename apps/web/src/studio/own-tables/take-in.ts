@@ -5,15 +5,16 @@
  */
 import type { TFunction } from 'i18next'
 import { rightInFile } from '@nexgile/agent-ontology/columns'
-import { edit, idFrom, rightOf, type Command } from '@nexgile/agent-spec/edit'
+import { idFrom, type Command } from '@nexgile/agent-spec/edit'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { columnTypeOf, tableId } from '@nexgile/agent-spec/own-tables'
 import {
-  filePath, MOST_PARTS, nameOfPart, PACKAGE_LIMITS, QUESTION_INPUT, QUESTION_OUTPUT, sameWord, type Agent, type BusinessObject, type ColumnType, type Json, type ObjectField, type Read,
+  filePath, MOST_PARTS, nameOfPart, PACKAGE_LIMITS, sameWord, type Agent, type BusinessObject, type ColumnType, type Json, type ObjectField,
 } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
 import { ownerOf } from '../edit/new-things'
 import { toolsOf } from '../documents/shelf'
+import { allowAsking, askingRead, freeRead, has, readsOn, runAll } from './asking'
 import type { HowMeant, SeenColumn, SeenTable } from './table-file'
 
 type Fields = { [name: string]: Json }
@@ -156,11 +157,7 @@ function titlesOf(names: ReadonlyArray<string>, taken: Iterable<string> = []): s
 
 // --- Who may ask --------------------------------------------------------------------------------------------------------------------------
 
-const readsOf = (model: PackageModel): Read[] => {
-  const connection = connectionOf(model)
-  return Object.values(model.reads).filter((read) => connection !== undefined && read.connection === connection && 'question' in read.call)
-}
-const has = (agent: Agent, { id }: Read): boolean => toolsOf(agent).includes(`read:${id}`)
+const readsOf = (model: PackageModel) => readsOn(model, connectionOf(model))
 /** The agents that ask tables from files already. A new table comes to the same read, so they can ask about it too. */
 export const askersOf = (model: PackageModel): Agent[] => { const reads = readsOf(model); return Object.values(model.agents).filter((agent) => reads.some((read) => has(agent, read))) }
 
@@ -266,54 +263,28 @@ export function takeIn(t: TFunction, { files: before, model }: { files: PackageF
   let shared = [...wanted][0]?.id ?? reads[0]?.id
   if (reads[0] && asking.some((agent) => !reads.some((read) => has(agent, read)))) wanted.add(reads.find(({ id }) => id === shared)!)
   for (const { id, call } of wanted) {
-    const asked = [...('question' in call ? call.question : []), ...added]
+    const asked = [...call.question, ...added]
     if (asked.length > PACKAGE_LIMITS.askedTables) return { ok: false, code: 'too_many_tables', most: PACKAGE_LIMITS.askedTables }
     if (added.length > 0) commands.push({ do: 'setField', file: filePath('reads', id), path: ['call', 'question'], value: asked })
   }
   if (asking.length > 0 && shared === undefined) {
     if (added.length > PACKAGE_LIMITS.askedTables) return { ok: false, code: 'too_many_tables', most: PACKAGE_LIMITS.askedTables }
-    shared = idFrom('ask-tables', 'ask-tables', new Set([...Object.keys(model.reads), ...Object.keys(model.actions)]))
-    commands.push({
-      do: 'addThing', part: 'reads', id: shared,
-      value: {
-        title: t('studio.ownTables.made.read'), description: t('studio.ownTables.made.readAbout'), connection, call: { question: objects, limit: MOST_LINES },
-        input: structuredClone(QUESTION_INPUT) as unknown as Json, output: structuredClone(QUESTION_OUTPUT) as unknown as Json, ...asDraft(),
-      },
-    })
+    shared = freeRead(model, 'ask-tables')
+    commands.push({ do: 'addThing', part: 'reads', id: shared, value: askingRead(connection, objects, { title: t('studio.ownTables.made.read'), description: t('studio.ownTables.made.readAbout') }, asDraft()) })
   }
-  const allowed: Array<[string, string]> = []
+  const allowed: Array<{ agent: string; read: string }> = []
   for (const agent of asking) {
     const own = reads.find((read) => has(agent, read))?.id ?? shared!
     if (own === shared && !toolsOf(agent).includes(`read:${own}`)) commands.push({ do: 'setField', file: filePath('agents', agent.id), path: ['tools'], value: [...toolsOf(agent), `read:${own}`] })
-    allowed.push([agent.id, own])
+    allowed.push({ agent: agent.id, read: own })
   }
 
-  let files = before
-  const run = (command: Command): string | null => {
-    const done = edit(files, command)
-    if (!done.ok) return done.problem.message
-    files = done.files
-    return null
-  }
-  for (const command of commands) {
-    const problem = run(command)
-    if (problem !== null) return { ok: false, code: 'refused', message: problem }
-  }
-  // the policies are asked about the agent and about the person who asks it. What one of them forbids stays forbidden, and the page of the agent says so
-  const seeing = added.length === 0 ? [] : roles.filter((role) => role.startsWith('role:')).map((role) => role.slice('role:'.length))
-  const rights = allowed.flatMap(([agent, read]) => [
-    { who: { part: 'agents' as const, id: agent }, read }, ...seeing.map((id) => ({ who: { part: 'roles' as const, id }, read })),
-  ])
-  for (const { who, read } of rights) {
-    if (rightOf(files, who, read) !== 'nobody') continue
-    const problem = run({ do: 'allow', who, id: read })
-    if (problem !== null) return { ok: false, code: 'refused', message: problem }
-  }
-  return { ok: true, files, tables, objects }
+  const done = runAll(before, commands)
+  if (!done.ok) return { ok: false, code: 'refused', message: done.problem.message }
+  const open = allowAsking(done.files, allowed, added.length === 0 ? [] : roles)
+  if (!open.ok) return { ok: false, code: 'refused', message: open.problem.message }
+  return { ok: true, files: open.files, tables, objects }
 }
-
-/** Lines of one answer. */
-const MOST_LINES = 1000
 
 /** The files with the rows of one table, and those of its rows from before that nobody needs any more. */
 export function rowFiles(files: PackageFiles, id: string, texts: readonly string[]): { set: Array<{ path: string; content: string }>; gone: string[] } {

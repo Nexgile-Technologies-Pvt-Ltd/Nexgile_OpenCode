@@ -74,11 +74,12 @@ async function entriesOfList(tx: OrgTx, id: string): Promise<UsageEntry[]> {
 }
 
 /** Whether the project had the list. */
-export async function deleteList(tx: OrgTx, projectId: string, id: string): Promise<boolean> {
-  const gone = await tx.named('specs.unused_code.list_delete')`delete from usage_lists where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${id} returning id`
-  if (gone.length === 0) return false
+/** Deletes a list and answers its name; null when it is gone already. */
+export async function deleteList(tx: OrgTx, projectId: string, id: string): Promise<string | null> {
+  const [gone] = await tx.named('specs.unused_code.list_delete')<{ name: string }>`delete from usage_lists where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${id} returning name`
+  if (!gone) return null
   await tx.named('specs.unused_code.unsay')`update unused_code_looks set said = said - ${id}::text where org_id = ${tx.orgId} and project_id = ${projectId}`
-  return true
+  return gone.name
 }
 
 // ── looks ────────────────────────────────────────────────────────────────────

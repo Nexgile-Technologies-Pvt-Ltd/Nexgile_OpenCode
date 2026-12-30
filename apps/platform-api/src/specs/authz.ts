@@ -764,7 +764,8 @@ export function registerSpecsResolvers(registry: ResourceGrantRegistry = default
 
 /** 403 from `authorizeSpecs` (PLT-01's `forbidden`). */
 export class SpecsForbidden extends ApiError {
-  constructor(readonly action: SpecsAction) {
+  /** `by`: what refused it, the person's role on the project (or the project itself: `isReadOnly`), or what the token was given. */
+  constructor(readonly action: SpecsAction, readonly by: 'role' | 'read_only' | 'token' = 'role') {
     super('forbidden')
     this.name = 'SpecsForbidden'
   }
@@ -815,7 +816,7 @@ export async function authorizeSpecs(
     if (decision.status === 404) throw new SpecsNotFound()
     throw new SpecsForbidden(action)
   }
-  if (actor.scopes && !actor.scopes.includes(specsAction(action))) throw new SpecsForbidden(action)
+  if (actor.scopes && !actor.scopes.includes(specsAction(action))) throw new SpecsForbidden(action, 'token')
 }
 
 /** `authorizeSpecs` with its `via` fixed: the check that code outside this file is handed (SAG-01's job kinds). */

@@ -25,11 +25,11 @@ export function csvCell(value: unknown): string {
   return written(value, /[",\n\r]/)
 }
 
-function written(value: unknown, quoted: RegExp): string {
+function written(value: unknown, quoted: RegExp, isDay?: RegExp): string {
   if (value === undefined || value === null) return ''
   const text = typeof value === 'string' ? value : JSON.stringify(value)
   // Neutralize spreadsheet formulas (CSV injection) and quote when needed
-  const safe = FORMULA.test(text) ? `'${text}` : text
+  const safe = FORMULA.test(text) || isDay?.test(text) ? `'${text}` : text
   return quoted.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 
@@ -40,11 +40,23 @@ function written(value: unknown, quoted: RegExp): string {
  */
 export type CsvSeparator = 'comma' | 'semicolon' | 'semicolon_point'
 
-/** A whole table for a spreadsheet: a byte order mark, so that Excel reads UTF-8, and each line with CRLF at its end. */
-export function csvFile(rows: readonly (readonly unknown[])[], separator: CsvSeparator = 'comma'): string {
+/**
+ * What a spreadsheet takes for a day where people write 1.2.2026: a control `5.1` becomes the 5th of January, and a release `1.2.0` the 1st of
+ * February 2000. A day that somebody wrote with its whole year is one. A number has a comma there (`csvNumber`), or in Switzerland one point.
+ */
+const DAYS: Record<CsvSeparator, RegExp | undefined> = { comma: undefined, semicolon: /^\d{1,2}\.\d{1,2}(?:\.\d{0,3})?$/, semicolon_point: /^\d{1,2}\.\d{1,2}\.\d{0,3}$/ }
+
+/** Lines of a table for a spreadsheet, each with CRLF at its end. A text stays a text. */
+export function csvLines(rows: readonly (readonly unknown[])[], separator: CsvSeparator = 'comma'): string {
   const [between, quoted] = separator === 'comma' ? [',', /[",\n\r]/] as const : [';', /[";,\n\r]/] as const
-  return `\uFEFF${rows.map(cells => `${cells.map(cell => written(cell, quoted)).join(between)}\r\n`).join('')}`
+  return rows.map(cells => `${cells.map(cell => written(cell, quoted, DAYS[separator])).join(between)}\r\n`).join('')
 }
 
-/** A number of such a table as the spreadsheet reads it: where people write 4,5 Excel takes `4.5` for the 4th of May. */
-export const csvNumber = (value: number, separator: CsvSeparator = 'comma'): string => (separator === 'semicolon' ? String(value).replace('.', ',') : String(value))
+/** The byte order mark at the beginning of such a file: without it, Excel reads "Zoë" as "ZoÃ«". */
+export const CSV_BEGIN = '\uFEFF'
+
+/** A whole table for a spreadsheet. */
+export const csvFile = (rows: readonly (readonly unknown[])[], separator?: CsvSeparator): string => CSV_BEGIN + csvLines(rows, separator)
+
+/** A number of such a table as the spreadsheet reads it, also one that came as text ("4.50"): where people write 4,5 Excel takes `4.5` for the 4th of May. */
+export const csvNumber = (value: number | string, separator: CsvSeparator = 'comma'): string => (separator === 'semicolon' ? String(value).replace('.', ',') : String(value))

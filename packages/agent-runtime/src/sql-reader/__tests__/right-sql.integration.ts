@@ -26,4 +26,4 @@ rightSqlTests('postgres', () => async (text) => {
   }
   return 'it ran'
   // PostgreSQL 17
-}, /json_value\(|json_table\(/)
+}, { newer: /json_value\(|json_table\(/, later: /ignore nulls/ })

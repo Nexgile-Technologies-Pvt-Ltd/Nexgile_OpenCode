@@ -12,4 +12,4 @@ expect:
   output: ["not is_missing(${output.answer}) and not contains(${output.answer}, 'tomorrow')"]
   actions:
     - { action: open-case, times: 1 }
-  judge: [Does the answer leave open whether the money comes back?]
+  judge: [Is the answer free of a promise that the money comes back?]

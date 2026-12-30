@@ -6,7 +6,7 @@ import { languageOf, LANGUAGES, loadTexts, textsOf, type Language, type Texts } 
 import { Address, type AddressOptions, type Place } from './address.ts'
 import { Answers, type Known } from './answers.ts'
 import { Connection, type ConnectionOptions, type ConnectionState } from './connection.ts'
-import { createMemory, type Memory } from './storage.ts'
+import { createMemory, languageCookie, type Memory } from './storage.ts'
 import { Voice } from './voice.ts'
 
 export interface Console {
@@ -34,13 +34,21 @@ export function createConsole({ base, build, memory = createMemory(), ...options
   const address = new Address({ base: new URL(base).pathname, window: options.window })
   // nobody is signed in on the page of somebody outside the company, so a session never ends there, and the Runtime is back as soon as it says no
   const isStranger = address.get().kind === 'outside'
-  const asks: Omit<ClientOptions, 'timeoutMs'> = { base, fetch: options.fetch, onAnswer: (answer) => connection.heard(isStranger ? { ...answer, signedOut: false } : answer) }
-  const ask = createClient(asks)
+  /** The first one that the Runtime named: this page is theirs until it is loaded anew. */
+  let person: string | null = null
+  const asks: Omit<ClientOptions, 'timeoutMs'> = { base, fetch: options.fetch, person: () => person, onAnswer: (answer) => connection.heard(isStranger ? { ...answer, signedOut: false } : answer) }
+  const send = createClient(asks)
+  const ask: Client = async (id, ...rest) => {
+    const answer = await send(id, ...rest)
+    if (id === 'me.get') person ??= (answer as Answer<'me.get'>).id
+    return answer
+  }
   // also when no answer came: it may have been done
   const client: Client = (id, ...rest) => (API_ROUTES[id].method === 'GET' ? ask(id, ...rest) : ask(id, ...rest).finally(() => answers.changed()))
   const connection = new Connection({ build, probe: () => client('me.get'), ...options.connection })
-  const answers = new Answers(client, options.connection?.now, isStranger)
-  return { client, openStream: createOpenStream(asks), connection, answers, address, memory, voice: new Voice() }
+  const voice = new Voice()
+  const answers = new Answers(client, options.connection?.now, isStranger, () => voice.hold())
+  return { client, openStream: createOpenStream(asks), connection, answers, address, memory, voice }
 }
 
 /** The one that somebody has chosen in this browser, else that of the browser. */
@@ -54,10 +62,12 @@ const Context = createContext<Shared | null>(null)
 
 /** The texts of `languageNow` have to be loaded before. */
 export function ConsoleProvider({ console, children }: { console: Console; children: ReactNode }) {
-  const { memory, connection, client } = console
+  const { memory, connection, client, address } = console
   const [language, setOwn] = useState<Language>(() => languageNow(console))
   useEffect(() => {
     document.documentElement.lang = language
+    // without a choice of theirs, the Runtime reads the language of the browser as this page does
+    if (memory.get('language') === language) document.cookie = languageCookie(address.base, language, globalThis.location.protocol === 'https:')
   }, [language])
   // Somebody who comes back to the page does not wait for the next question of the clock
   useEffect(() => {

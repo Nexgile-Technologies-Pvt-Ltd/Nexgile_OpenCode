@@ -110,6 +110,13 @@ export function readYaml(text: string): YamlFile {
   const problems: TextProblem[] = []
   let bad = false
   let count = 0
+  /** A text that comes again is kept once: the steps of a large workflow name each other thousands of times, and each name needs three times its size. */
+  const texts = new Map<string, string>()
+  const once = (text: string): string => {
+    const kept = texts.get(text)
+    if (kept === undefined) texts.set(text, text)
+    return kept ?? text
+  }
   const stop = (offset: number, message: string, path: ProblemPath) => {
     bad = true
     if (problems.length < MOST_PROBLEMS) problems.push(refused(offset, message, 'wrong_value', path))
@@ -150,7 +157,7 @@ export function readYaml(text: string): YamlFile {
       if (problems.length < MOST_PROBLEMS) problems.push(refused(offset, `Without quotes, ${source} is read as the number ${value}. Put it in quotes: ${quoted(source)}.${number}`, 'wrong_type', path))
       return source
     }
-    return value
+    return typeof value === 'string' ? once(value) : value
   }
   const value = valueOf(document.contents, [], 0)
   return { value: bad ? undefined : value, document, problems, unreadable: bad }

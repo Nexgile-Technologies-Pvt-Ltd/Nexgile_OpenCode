@@ -16,6 +16,7 @@ import { allowedTestsActions, testsProjectResource } from '../authz.ts'
 import { cleanerOf } from '../imports/service.ts'
 import { testsActorOf, testsEnv } from '../routes.ts'
 import { runExportFileName } from '../run-csv.ts'
+import { readTable } from '../../specs/table-text/thread.ts'
 import { AiFileRefused, readAiCases, readAiRun } from './file.ts'
 import { countResult, deleteResult, deleteTestSet, exportCases, importResult, importTestSet, renameTestSet, testSetDetail } from './service.ts'
 import { casesPage, groupsByPosition, listSets, readSet } from './store.ts'
@@ -57,7 +58,7 @@ export function aiTestHandlers(deps: AppDeps): Handlers<typeof SPECS_AI_TEST_ROU
         const bytes = await bytesOf(bodyStream)
         const policy = personalDataOn(params.orgId) ? await deps.db.withOrg(params.orgId, (tx) => personalDataPolicy(tx), inOrg) : null
         return orRefused(async () => {
-          const read = await readAiCases(bytes, query.sheet, cleanerOf(policy))
+          const read = await readAiCases(await readTable('aiTable', bytes, query.sheet, 'cases'), cleanerOf(policy))
           return deps.db.withOrg(params.orgId, (tx) => importTestSet(tx, testsEnv(deps, ctx), actor, params.projectId, read, query), inOrg)
         })
       },
@@ -157,7 +158,7 @@ export function aiTestHandlers(deps: AppDeps): Handlers<typeof SPECS_AI_TEST_ROU
         )
         if (of.groups.length === 0) throw new ApiError('validation_failed', 'The test set has no such version.', { details: { reason: 'version_unknown' } })
         return orRefused(async () => {
-          const read = readAiRun(bytes, query.sheet, of.groups)
+          const read = readAiRun(await readTable('aiTable', bytes, query.sheet, 'run'), of.groups)
           return deps.db.withOrg(params.orgId, (tx) => importResult(tx, testsEnv(deps, ctx), actor, params.projectId, params.setId, of.version, read, of.groups.length, query), inOrg)
         })
       },

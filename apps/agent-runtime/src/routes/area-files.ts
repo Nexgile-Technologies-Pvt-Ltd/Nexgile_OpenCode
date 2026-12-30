@@ -3,8 +3,8 @@
  * how long they stay, and the holds that keep a case for a legal case. docs/agents/files.md#all-files-of-an-area is the page.
  */
 import { type Deletion, FILE_COLUMNS, type FileLine, filesCsv, type ListedFile, MOST_FILES_DELETED, TIGHT } from '@nexgile/agent-runtime/area-files'
-import { type AreaFilesFilter, getRecordTime, namesOfIds } from '@nexgile/agent-runtime/store'
-import { CSV_LANGUAGES } from '@nexgile/agent-runtime/usage'
+import { type AreaFilesFilter, getRecordTime, namesOfIds, pageOf } from '@nexgile/agent-runtime/store'
+import { CSV_LANGUAGES, CSV_SEPARATORS } from '@nexgile/agent-runtime/usage'
 import { KIND_WORDS } from '@nexgile/agent-spec/file-kinds'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
@@ -81,7 +81,7 @@ const Listed = z.object({
   kept: Kept,
   /** The kinds of personal data that the checks of the content found when an agent read it, never a value. Empty: none, or no agent has read it. */
   personal: z.array(z.string()),
-  /** So many other cases have a file with the same bytes. Each has its own copy, so deleting one leaves the others. */
+  /** So many other cases have a file with the same bytes. Each has its own copy, so deleting one leaves the others. 100: so many or more. */
   sameElsewhere: z.int(),
   /** Whether the caller may open it (`files.content`). */
   mayOpen: z.boolean(),
@@ -190,23 +190,27 @@ export const areaFileRoutes = [
       limit: z.coerce.number().int().min(1).max(200).default(50),
       /** `csv`: all files that fit, and not one page. */
       format: z.enum(['json', 'csv']).default('json'),
-      /** Of a file for people: headings and words in this language, times of the area, and for `de` a semicolon. Without it, the file is for programs: names of columns that never change, a comma, and times in UTC. */
+      /** Of a file for people: headings and words in this language, times of the area. Without it, the file is for programs: names of columns that never change, a comma, and times in UTC. */
       language: z.enum(CSV_LANGUAGES).optional(),
+      /** What the spreadsheet of the person takes between two cells, by the region of their computer. Without it, `semicolon` for `de` and else `comma`. */
+      separator: z.enum(CSV_SEPARATORS).optional(),
     }),
     answer: {
       own: `The page. With \`format=csv\` a file with one line for each file that fits, and these columns: ${FILE_COLUMNS.join(', ')}`,
       json: { 200: z.object({ files: z.array(Listed), next: z.string().nullable(), timeZone: z.string() }) },
     },
-    async handle({ runtime, area, caller, query: { before, limit, format, language, ...query } }) {
+    async handle({ runtime, area, caller, query: { before, limit, format, language, separator, ...query } }) {
+      // another copy of the Runtime may have changed how long files stay a moment ago
+      await runtime.areaSettings.look()
       const timeZone = zoneOf(runtime, area)
       if (format === 'csv') {
         const { filter, files, titles } = await first(runtime, area, query, { limit: LINES_AT_ONCE })
         runtime.log.info('files_listed_as_csv', { area, by: caller.kind === 'nobody' ? null : caller.id })
-        return new Response(asBody(linesOf(runtime, area, filter, filesCsv(language ?? null, timeZone), titles, files)), { headers: { 'content-type': 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="files-${area}.csv"` } })
+        return new Response(asBody(linesOf(runtime, area, filter, filesCsv(language ?? null, timeZone, separator), titles, files)), { headers: { 'content-type': 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="files-${area}.csv"` } })
       }
-      const { files, titles } = await first(runtime, area, query, { after: before && { addedAt: before.at, id: before.id }, limit })
+      const { files: found, titles } = await first(runtime, area, query, { after: before && { addedAt: before.at, id: before.id }, limit: limit + 1 })
+      const { page: files, last } = pageOf(found, limit)
       const [names, open] = await Promise.all([namesFor(runtime, area, files), openTo(runtime, area, caller, files.map(({ id }) => id))])
-      const last = files.length === limit ? files.at(-1) : undefined
       return Response.json(z.object({ files: z.array(Listed), next: z.string().nullable(), timeZone: z.string() }).parse({
         files: files.map((file) => shown(file, whoOf(file, names, titles), titles, open.has(file.id))), next: last ? cursorOf(last.addedAt, last.id) : null, timeZone,
       }))
@@ -237,6 +241,8 @@ export const areaFileRoutes = [
       const isFiltered = Object.values(query).some((value) => value !== undefined)
       const roles = rolesOf(caller, area)
       if (isFiltered && !READERS.roles.some((role) => roles.has(role))) throw new HttpError('forbidden', `This needs the role ${READERS.roles.join(' or ')} in this area.`)
+      // another copy of the Runtime may have changed how long files stay a moment ago
+      await runtime.areaSettings.look()
       const now = runtime.clock.now()
       const [{ files, bytes, most }, found, time, record] = await Promise.all([
         ofArea.space(area), isFiltered ? ofArea.space(area, filterOf(query, now)) : null, ofArea.time(area), runtime.store.inArea(area, (tx) => getRecordTime(tx, now), 'area_files.time'),

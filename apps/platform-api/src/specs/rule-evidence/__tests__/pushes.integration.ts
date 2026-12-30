@@ -9,6 +9,7 @@
  *   later push brings back is right again.
  * - A forced push that takes the commit away; a commit of a branch that is not merged yet; credentials; two runs at once; a
  *   host that is silent; a repository that was connected again.
+ * - The numbers of a mainframe's cards are no code, and what was said of a rule holds while its code only moves.
  * - "Still right": who may say it, what it takes over, a push in between.
  * - The files of a document: how many of those its links cover hold evidence.
  *
@@ -35,12 +36,16 @@ import type { GitEvent } from '../../../modules/git/event-bus.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { rebuildDocumentLinks } from '../../design-docs/store.ts'
+import { syncProjectRules } from '../../feature-rules.ts'
+import { saysKey } from '../../open-points/behaviour-rows.ts'
 import { codeSource, insertSources } from '../../requirement-sources.ts'
+import { codeKey, decidingLines, rulesWithCode } from '../../rule-verdicts/evidence.ts'
+import { codeChecksOf } from '../../rule-verdicts/marks.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { codeFileText } from '../file-text.ts'
 import { codeCheckEnv } from '../env.ts'
 import { rulesInWords } from '../in-words.ts'
-import { EVIDENCE_CHECK_JOB } from '../jobs.ts'
+import { checkWaitingEvidence, EVIDENCE_CHECK_JOB } from '../jobs.ts'
 import { EVIDENCE_PUSH_JOB, evidenceJobsForPush, evidencePushDedupeKey, followEvidence, registerEvidencePushes, registerEvidencePushJobs, type FollowCounts } from '../pushes.ts'
 
 setDefaultTimeout(90_000)
@@ -69,6 +74,10 @@ const REFUND = [
   '}',
   '',
 ].join('\n')
+
+/** A program of a mainframe, and the same with numbers on its cards: behind the code, and `front` before it. */
+const PROGRAM = ['       IDENTIFICATION DIVISION.', '       PROGRAM-ID. PRMDUE.', '       PROCEDURE DIVISION.', '           IF WS-DAYS-LATE > 14 AND POL-REMINDERS = 0', '              MOVE 5 TO WS-FEE', '           END-IF.', '           MOVE WS-FEE TO POL-FEE.', '           GOBACK.']
+const numbered = (lines: readonly string[], front = '') => `${lines.map((l, i) => `${front && l[6] !== '*' ? front + l.slice(6) : l}`.padEnd(72) + String((i + 1) * 100).padStart(8, '0')).join('\n')}\n`
 
 let gh: FakeGitHub
 let gitlab: FakeGitLab
@@ -524,6 +533,102 @@ describe.each(HOSTS)('a push on %s', (host) => {
     expect((await states(f.documentId, ids))[0]).toStartWith(`changed sys_remote_update_set_0b.xml:${at[0]} now sys_remote_update_set_0d.xml:`)
     expect((await sources(f.documentId)).get(ids[0]!)!.code!.now!.text).toContain('Amount (u_amount) > 30000')
   })
+  test('the numbers of the cards of a mainframe are no code: numbered, numbered anew or taken off, a rule rests on the same lines', async () => {
+    const f = await aFeature(host)
+    const [program, job] = [`${f.dir}/PRMDUE.cbl`, `${f.dir}/DUNNING.jcl`]
+    const jcl = ["//DUNNING  JOB (ACCT),'DUNNING',CLASS=A", '//SORT     EXEC PGM=SORT', '//SYSIN    DD *', '  INCLUDE COND=(21,3,ZD,GT,14)', '/*']
+    await commit(host, { [program]: `${PROGRAM.join('\n')}\n`, [job]: `${jcl.join('\n')}\n` })
+    const ids = [await name(f.documentId, 1, program, 4, 5), await name(f.documentId, 2, program, 7), await name(f.documentId, 3, job, 4)]
+    await push(host, { [program]: numbered(PROGRAM), [job]: numbered(jcl) })
+    expect(await states(f.documentId, ids)).toEqual(['checked PRMDUE.cbl:4-5', 'checked PRMDUE.cbl:7', 'checked DUNNING.jcl:4'])
+    // a line more above, and every card below it has another number; marks of who changed one, in front
+    const longer = [...PROGRAM.slice(0, 2), '      * T4711 THE THIRD REMINDER', ...PROGRAM.slice(2)]
+    await push(host, { [program]: numbered(longer, 'T4711 ') })
+    expect(await states(f.documentId, ids)).toEqual(['checked PRMDUE.cbl:5-6', 'checked PRMDUE.cbl:8', 'checked DUNNING.jcl:4'])
+    expect(await told(f.documentId)).toEqual([])
+    expect((await sources(f.documentId)).get(ids[0]!)!.code!.text).toBe(PROGRAM.slice(3, 5).join('\n'))
+    // another value on a card that got another number with it marks its rule alone, and says the value and no number
+    const later = longer.map((l) => l.replace('> 14', '> 21'))
+    await push(host, { [program]: numbered(['      * T4712', ...later]) })
+    expect(await states(f.documentId, ids)).toEqual(['changed PRMDUE.cbl:5-6 now PRMDUE.cbl:6-7', 'checked PRMDUE.cbl:9', 'checked DUNNING.jcl:4'])
+    expect((await sources(f.documentId)).get(ids[0]!)!.code!.now!.text).toBe(later.slice(4, 6).join('\n'))
+    // no news in the numbers of what is marked already
+    const { changedAt } = (await sources(f.documentId)).get(ids[0]!)!.code!
+    await push(host, { [program]: `${later.join('\n')}\n` })
+    expect(await states(f.documentId, ids)).toEqual(['changed PRMDUE.cbl:5-6 now PRMDUE.cbl:5-6', 'checked PRMDUE.cbl:8', 'checked DUNNING.jcl:4'])
+    expect((await sources(f.documentId)).get(ids[0]!)!.code!.changedAt).toBe(changedAt)
+    // a check goes to a program of its own, which has numbers of its own
+    const fee = ['       IDENTIFICATION DIVISION.', '       PROGRAM-ID. DUEFEE.', '       PROCEDURE DIVISION.', ...PROGRAM.slice(3, 5), '           GOBACK.']
+    await push(host, { [program]: numbered([...PROGRAM.slice(0, 3), "           CALL 'DUEFEE'.", ...PROGRAM.slice(5)]), [`${f.dir}/DUEFEE.cbl`]: numbered(fee) })
+    expect(await states(f.documentId, ids)).toEqual(['checked DUEFEE.cbl:4-5', 'checked PRMDUE.cbl:6', 'checked DUNNING.jcl:4'])
+  })
+
+  test('evidence that was kept with the numbers of its cards is followed as well, and its words can be copied with them or without', async () => {
+    const f = await aFeature(host)
+    const program = `${f.dir}/PRMDUE.cbl`
+    await commit(host, { [program]: numbered(PROGRAM) })
+    const written = numbered(PROGRAM).split('\n').slice(3, 5).join('\n')
+    const ids = [await name(f.documentId, 1, program, 4, 5, { quote: written }), await name(f.documentId, 2, program, 4, 5, { quote: PROGRAM.slice(3, 5).join('\n') })]
+    expect([...(await sources(f.documentId)).values()].map((s) => s.code!.text)).toEqual([PROGRAM.slice(3, 5).join('\n'), PROGRAM.slice(3, 5).join('\n')])
+    const wrong = await app.call(P.editor, 'POST', `${org()}/documents/${f.documentId}/sources`, { anchor: 'REQ-BIL-003', target: { kind: 'code', path: program, lineFrom: 1, lineTo: 2, quote: written } })
+    expect([wrong.status, JSON.stringify(wrong.body)]).toEqual([422, expect.stringContaining('4-5')])
+    // as they were kept before the numbers were left out
+    await w.t.admin`update requirement_source_code set lines = ${written} where source_id = ${ids[0]!}`
+    await push(host, { [program]: numbered(['      * T4711', ...PROGRAM]) })
+    expect(await states(f.documentId, ids)).toEqual(['checked PRMDUE.cbl:5-6', 'checked PRMDUE.cbl:5-6'])
+    expect(await told(f.documentId)).toEqual([])
+    // the words that others know it by are the same until the code is another one
+    expect((await sources(f.documentId)).get(ids[0]!)!.code!.text).toBe(written)
+    await push(host, { [program]: numbered(PROGRAM.map((l) => l.replace('> 14', '> 21'))) })
+    expect(await states(f.documentId, ids)).toEqual(['changed PRMDUE.cbl:5-6 now PRMDUE.cbl:4-5', 'changed PRMDUE.cbl:5-6 now PRMDUE.cbl:4-5'])
+    await push(host, { [program]: `${PROGRAM.join('\n')}\n` })
+    expect(await states(f.documentId, ids)).toEqual(['checked PRMDUE.cbl:4-5', 'checked PRMDUE.cbl:4-5'])
+  })
+
+  test('what an agent found and what was decided holds when the code only moves, and no longer when it says something else', async () => {
+    const f = await aFeature(host, 3)
+    const [program, java] = [`${f.dir}/cobol/PRMDUE.cbl`, `${f.dir}/Fee.java`]
+    const lines = ['class Fee {', '  int fee(int days) {', '    if (days > 14) {', '      return 5;', '    }', '    return 0;', '  }', '}', '']
+    await commit(host, { [program]: `${PROGRAM.join('\n')}\n`, [java]: lines.join('\n') })
+    await name(f.documentId, 1, program, 4, 5)
+    await name(f.documentId, 2, java, 3)
+    await name(f.documentId, 2, java, 4)
+    await name(f.documentId, 3, java, 6)
+    await w.t.db.withOrg(A, (tx) => syncProjectRules(tx, f.projectId, new Date(w.clock.now)))
+    const rules = () => w.t.db.withOrg(A, (tx) => rulesWithCode(tx, f.projectId))
+    const run = Bun.randomUUIDv7()
+    await w.t.admin`insert into recovery_runs (id, org_id, project_id, state, files_per_area, kind, repository_ids, ended_at) values (${run}, ${A}, ${f.projectId}, 'done', 10, 'check', array[${f.repositoryId}]::uuid[], now())`
+    for (const [i, r] of (await rules()).entries())
+      await w.t.admin`
+        insert into rule_verdicts (id, org_id, project_id, run_id, document_id, rule_id, position, anchor, under, rule_text, before_key, wording_key, code_key, state, verdict, checked_at, versions)
+        values (${Bun.randomUUIDv7()}, ${A}, ${f.projectId}, ${run}, ${f.documentId}, ${r.id}, ${i}, ${r.anchor}, 'Requirements', ${r.text}, ${r.textKey}, ${r.textKey}, ${codeKey(decidingLines(r.evidence))}, 'agrees', 'agrees', now(),
+          ${{ v: [{ text: r.text, verdict: 'agrees', says: 'It does.', why: null, at: new Date().toISOString() }] }}::jsonb -> 'v')`
+    const point = Bun.randomUUIDv7()
+    const second = (await rules())[1]!
+    await w.t.admin`
+      insert into open_points (id, org_id, project_id, number, kind, state, title, rule_id, rule_ref, rule_text, rule_key, evidence_keys, verdict, decision, decided_by, decided_at, source, created_by)
+      values (${point}, ${A}, ${f.projectId}, 900, 'behaviour', 'decided', 'Is five right?', ${second.id}, 'REQ-BIL-002', ${second.text}, ${second.textKey}, ${`{${second.evidence.map((e) => saysKey(e.text!)).toSorted().join(',')}}`}::text[], 'keep', 'It stays.', ${P.owner.userId}, now(), 'person', ${P.owner.userId})`
+    /** Of each rule: whether its code is another one than was checked; and whether the decision is still about this code. */
+    const holds = async () => {
+      const checks = await w.t.db.withOrg(A, (tx) => codeChecksOf(tx, f.projectId, f.documentId))
+      const now = await rules()
+      const [{ keys }] = (await w.t.admin`select evidence_keys as keys from open_points where id = ${point}`) as [{ keys: string[] }]
+      return [...now.map((r) => checks.get(r.id)!.codeChanged), keys.every((k) => now[1]!.evidence.some((e) => saysKey(e.text!) === k))]
+    }
+    expect(await holds()).toEqual([false, false, false, true])
+    // to another folder, with numbers
+    await push(host, { [program]: null, [`${f.dir}/batch/src/PRMDUE.cbl`]: numbered(PROGRAM) })
+    expect(await holds()).toEqual([false, false, false, true])
+    // a formatter puts three lines into one
+    await push(host, { [java]: null, [`${f.dir}/src/Fee.java`]: ['class Fee {', '  int fee(int days) {', '    if (days > 14) { return 5; }', '    return 0;', '  }', '}', ''].join('\n') })
+    expect(await holds()).toEqual([false, false, false, true])
+    // another value is another code, and its rule alone
+    await push(host, { [`${f.dir}/src/Fee.java`]: null, [`${f.dir}/Fee.java`]: lines.join('\n').replace('return 5', 'return 6') })
+    expect(await holds()).toEqual([false, true, false, false])
+    await push(host, { [`${f.dir}/Fee.java`]: lines.join('\n') })
+    expect(await holds()).toEqual([false, false, false, true])
+  })
+
   test('lines with a credential, and a file in another encoding', async () => {
     const f = await aFeature(host)
     const key = `ghp_${'a1B2'.repeat(9)}`
@@ -735,6 +840,55 @@ describe('which pushes are followed', () => {
     const rows = await w.t.admin<{ id: string; line: number; state: string }[]>`select source_id as id, line_from as line, state from requirement_source_code where project_id = ${f.projectId}`
     expect(new Map(rows.map((r) => [r.id, `${r.state} ${r.line}`]))).toEqual(new Map([[waiting, 'unchecked 4'], [removed, 'checked 4'], [w1.body.id, 'checked 14']]))
     expect((await w.t.admin<{ documentId: string }[]>`select payload ->> 'documentId' as "documentId" from jobs where kind = ${EVIDENCE_CHECK_JOB}`).map((r) => r.documentId)).toEqual([f.documentId])
+  })
+
+  test('QAL-1: evidence that was read before a push and named after it is followed at the next full minute, once for all of it', async () => {
+    const f = await aFeature('github')
+    const other = await aFeature('github')
+    const path = `${f.dir}/refund.ts`
+    const before = await commit('github', { [path]: REFUND })
+    /** What the webhook keeps of a push (modules/git/repository-heads.ts). */
+    const told = (commitSha: string | null, branch = 'main') => w.t.admin`update repositories set head_branch = ${commitSha && branch}, head_commit = ${commitSha}, head_source = ${commitSha && 'd-test'}, head_checked_at = ${commitSha && new Date()} where id = ${git.github}`
+    const waiting = async () => (await jobsOf(f.repositoryId)).filter((j) => j.status === 'queued').length
+    try {
+      // nothing is known of a push, and then the last one is the commit that was read, or is of another branch
+      const ids = [await name(f.documentId, 1, path, 4, 4, { commit: before })]
+      await told(before)
+      ids.push(await name(f.documentId, 2, path, 13, 13, { commit: before }))
+      await told('a'.repeat(40), 'another')
+      ids.push(await name(f.documentId, 3, path, 9, 9, { commit: before }))
+      expect(await waiting()).toBe(0)
+
+      const after = await commit('github', { [path]: `// refunds\n${REFUND.replace('500', '900')}` })
+      await told(after)
+      // read at the head itself: that is of now
+      ids.push(await name(f.documentId, 4, path, 14))
+      expect(await waiting()).toBe(0)
+      w.clock.now = Math.ceil(w.clock.now / 60_000) * 60_000
+      ids.push(await name(f.documentId, 5, path, 5, 7, { commit: before }), await name(f.documentId, 6, path, 4, 5, { commit: before }))
+      const [job, ...more] = (await w.t.admin`select payload, run_at as "runAt" from jobs where kind = ${EVIDENCE_PUSH_JOB} and status = 'queued' and payload ->> 'repositoryId' = ${f.repositoryId}`) as Array<{ payload: unknown; runAt: Date }>
+      expect([job!.payload, job!.runAt.getTime(), more]).toEqual([{ projectId: f.projectId, repositoryId: f.repositoryId, commit: after, before: null }, Math.floor(w.clock.now / 60_000) * 60_000 + 60_000, []])
+      expect((await run()).filter(Boolean)).toEqual([])
+      expect(await states(f.documentId, ids)).toEqual(['changed refund.ts:4 now refund.ts:5', 'checked refund.ts:14', 'checked refund.ts:10', 'checked refund.ts:14', 'checked refund.ts:6-8', 'changed refund.ts:4-5 now refund.ts:5-6'])
+      expect((await sources(f.documentId)).get(ids[0]!)!.code!.now!.text).toContain('const limit = 900')
+      // more in the next minute gets a job of its own
+      w.clock.now += 60_000
+      await name(f.documentId, 1, path, 12, 12, { commit: before })
+      expect(await waiting()).toBe(1)
+      expect((await run()).filter(Boolean)).toEqual([])
+      // evidence that the host confirms later, at the commit that was named
+      const late = await name(f.documentId, 2, path, 4, 4, { commit: before })
+      await run()
+      await w.t.admin`update requirement_source_code set state = 'unchecked', line_from = 4, line_to = 4, commit_sha = ${before}, lines = '  const limit = 500', now_path = null, now_commit_sha = null, now_line_from = null, now_line_to = null, now_lines = null, checked_at = null, seen_commit_sha = null where source_id = ${late}`
+      w.clock.now += 60_000
+      expect(await checkWaitingEvidence(codeCheckEnv(deps), A, f.documentId)).toMatchObject({ checked: 1, wrong: 0 })
+      expect(await waiting()).toBe(1)
+      expect((await run()).filter(Boolean)).toEqual([])
+      expect(await states(f.documentId, [late])).toEqual(['changed refund.ts:4 now refund.ts:5'])
+      expect(await jobsOf(other.repositoryId)).toEqual([])
+    } finally {
+      await told(null)
+    }
   })
 
   test('a repository that was connected again takes its evidence back, and what happened meanwhile is followed', async () => {

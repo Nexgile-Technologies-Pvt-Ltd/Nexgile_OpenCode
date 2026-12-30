@@ -1,7 +1,7 @@
 /** The pages of a file, while the program that reads them is killed 50 times at a random moment: each is kept once, and none is lost. */
 import { SQL } from 'bun'
 import { expect, test } from 'bun:test'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createTestStore } from '../../store/testing/index.ts'
 import { newOwner } from './support.ts'
@@ -16,15 +16,22 @@ test(`${PAGES} pages and ${KILLS} kills of two programs that read the same file:
     const owner = await newOwner(t.store)
     const log = join(t.folder, 'reader.log')
     writeFileSync(log, '')
+    const most = join(t.folder, 'most')
+    const mayRead = (pages: number) => {
+      writeFileSync(`${most}.new`, String(pages))
+      renameSync(`${most}.new`, most)
+    }
     const work = async () => {
-      const program = Bun.spawn([process.execPath, '--no-env-file', `${import.meta.dir}/killed-reader.ts`], { env: { ...process.env, READER: JSON.stringify({ url: t.ownerUrl, folder: t.folder, owner, file: 'file-1', pages: PAGES, log, leaseMs: 400 }) }, stdout: 'pipe', stderr: 'inherit' })
+      const program = Bun.spawn([process.execPath, '--no-env-file', `${import.meta.dir}/killed-reader.ts`], { env: { ...process.env, READER: JSON.stringify({ url: t.ownerUrl, folder: t.folder, owner, file: 'file-1', pages: PAGES, log, most, leaseMs: 400 }) }, stdout: 'pipe', stderr: 'inherit' })
       await program.stdout.getReader().read()
       return program
     }
-    const programs = await Promise.all([work(), work()])
     // so that something is left for each kill
     const share = (PAGES * 0.9) / KILLS
+    mayRead(20)
+    const programs = await Promise.all([work(), work()])
     for (let kills = 0; kills < KILLS; kills++) {
+      mayRead(kills * share + 20)
       while (readFileSync(log, 'utf8').split('read ').length < kills * share) await Bun.sleep(5)
       await Bun.sleep(Math.random() * 60)
       const at = kills % 2
@@ -33,6 +40,7 @@ test(`${PAGES} pages and ${KILLS} kills of two programs that read the same file:
       await programs[at]!.exited
       programs[at] = await work()
     }
+    mayRead(PAGES + 1)
     expect(await Promise.all(programs.map(({ exited }) => exited))).toEqual([0, 0])
 
     const rows = (await sql`select page, state, words, tries from read_pages where file_id = 'file-1' order by page`) as Array<{ page: number; state: string; words: number; tries: number }>

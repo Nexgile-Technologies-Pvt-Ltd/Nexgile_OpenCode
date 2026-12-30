@@ -64,11 +64,11 @@ export const QUALITY_WORDS: Readonly<Record<SpecLanguage, QualityWords>> = {
 
 const all = (field: 'target' | 'measuredBy' | 'title' | 'notRelevant' | 'system') => Object.values(QUALITY_WORDS).map((w) => w[field].replace(/ /g, '\\s+')).join('|');
 
-const NOTE = new RegExp(`^\\s*(?:[-*+]\\s+)?([_*])(?:${all('target')})\\s*:\\s*(.*?)\\s*\\1\\s*$`, 'iu');
-const MEASURED = new RegExp(`(?:^|[.;,]?\\s+)(?:${all('measuredBy')})\\s*:\\s*(.*)$`, 'iu');
+const NOTE = new RegExp(`^\\s*(?:[-*+]\\s+)?([_*])(?:${all('target')})\\s*:\\s*(?!\\s)(|.*?\\S)\\s*\\1\\s*$`, 'iu');
+const MEASURED = new RegExp(`(?:^|[.;,]\\s+|(?<!\\s)\\s+)(?:${all('measuredBy')})\\s*:\\s*(?!\\s)(.*)$`, 'iu');
 const TITLE = new RegExp(`^(?:${all('title')})$`, 'iu');
 const NOT_RELEVANT = new RegExp(`^(?:${all('notRelevant')})\\s*:?$`, 'iu');
-const SYSTEM = new RegExp(`^\\s*(?:\\*\\*|__)(?:${all('system')})\\s*:?(?:\\*\\*|__)\\s*:?\\s*(.+?)\\s*$`, 'iu');
+const SYSTEM = new RegExp(`^\\s*(?:\\*\\*|__)(?:${all('system')})\\s*:?(?:\\*\\*|__)\\s*(?::\\s*)?(?!\\s(?!$))(.*\\S|.)\\s*$`, 'iu');
 
 /** A line that is a target's note, read; undefined for every other line. */
 export function readQualityNote(line: string): QualityNote | undefined {
@@ -91,7 +91,7 @@ export function oneLine(text: string): string {
 }
 
 /** The marks that would close the note's emphasis, taken off the ends of what is written into it. */
-const plainEnd = (text: string) => oneLine(text).replace(/^[_*\s]+|[_*\s]+$/g, '');
+const plainEnd = (text: string) => oneLine(text).replace(/^[_*\s]+|(?<![_*\s])[_*\s]+$/g, '');
 
 /** The note's text, `_…_`, in the document's language. */
 export function formatQualityNote(note: QualityNote, language: SpecLanguage): string {

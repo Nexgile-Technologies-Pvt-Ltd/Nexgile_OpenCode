@@ -52,7 +52,7 @@ const IS_NUMBER = /^-?\d+(?:\.\d+)?$/
 /** With the mark at its beginning by which Excel knows that the letters are UTF-8. */
 export function writeCsv({ rows, fields }: RowsToWrite, writing: Writing): Written {
   // Excel splits by the sign that does not stand in the numbers of its language
-  const sign = writing.language === undefined || writing.language === 'en' ? ',' : ';'
+  const sign = writing.between ?? (writing.language === undefined || writing.language === 'en' ? ',' : ';')
   const cell = (text: string) => {
     const safe = LIKE_A_FORMULA.test(text) && !IS_NUMBER.test(text) ? `'${text}` : text
     return /["\r\n]/.test(safe) || safe.includes(sign) ? `"${safe.replaceAll('"', '""')}"` : safe

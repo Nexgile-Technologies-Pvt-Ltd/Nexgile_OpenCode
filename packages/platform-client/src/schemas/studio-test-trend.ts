@@ -12,7 +12,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { Id, SpreadsheetQuery, Timestamp } from './common.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS } from './studio-projects.ts'
 import { STUDIO_FAIRNESS_VERDICTS, STUDIO_REPORT_SOURCES, StudioReportJudge, StudioTestReport } from './studio-releases.ts'
 import { studioRead } from './studio-rights.ts'
@@ -116,6 +116,6 @@ export const STUDIO_TREND_ROUTES = {
   'studio.testReports.get': defineRoute({ ...studioRead, id: 'studio.testReports.get', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PROJECT}/test-reports/:reportId`, params: ofProject.extend({ reportId: Id }), response: StudioTrendDetails }),
   'studio.testReports.file': defineRoute({
     ...studioRead, id: 'studio.testReports.file', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PROJECT}/test-reports-table`, params: ofProject,
-    query: z.strictObject({ format: z.enum(STUDIO_TREND_FORMATS) }), response: { kind: 'stream', contentTypes: ['text/csv', 'application/json'] },
+    query: SpreadsheetQuery.extend({ format: z.enum(STUDIO_TREND_FORMATS) }), response: { kind: 'stream', contentTypes: ['text/csv', 'application/json'] },
   }),
 } as const

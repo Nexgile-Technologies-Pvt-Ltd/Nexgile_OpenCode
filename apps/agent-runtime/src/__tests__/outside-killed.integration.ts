@@ -143,7 +143,8 @@ async function whileFalling<T>(forMs: number, work: () => Promise<T>): Promise<{
     await Bun.sleep(n * 700)
     for (let program = await start(); ; program = await start()) {
       await Bun.sleep(300 + Math.random() * 2_000)
-      if (Date.now() > calm) return program
+      // on a slow machine a program needs so long to start that the time alone would leave too few falls
+      if (Date.now() > calm && falls > 5) return program
       running.delete(program)
       await killProcess(program)
       falls++

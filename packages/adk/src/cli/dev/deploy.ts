@@ -122,6 +122,11 @@ export class Deployer {
     const switches = [...new Set(missingConnections.flatMap((name) => SWITCH_OF[pkg.connections?.connections[name]?.kind ?? 'http'] ?? []))].sort()
     if (missingConnections.length > 0 || missingModels.length > 0 || missingFeatures.length > 0) {
       await this.remove(release.id)
+      // a recording has no place in which somebody could write that
+      if (this.isReplay && missingModels.length === 0) throw new NotDeployed([
+        ...(missingConnections.length === 0 ? [] : [`The package uses ${listed(missingConnections, 'connection')}, and a replay cannot stand in for ${missingConnections.length === 1 ? 'it' : 'them'}: there each person agrees with an account of their own.`]),
+        ...(missingFeatures.length === 0 ? [] : [`The package uses ${listed(missingFeatures, 'part')} of the Runtime, and ${missingFeatures.length === 1 ? 'that was' : 'those were'} off when the runs were recorded. Record them again with what the package needs now.`]),
+      ])
       throw new NotDeployed([
         ...(missingModels.length === 0 ? [] : [`There is no model for ${listed(missingModels, 'role')}. Set ANTHROPIC_API_KEY or OPENAI_API_KEY and start again, or name one with --model and --model-service.`]),
         ...(missingConnections.length === 0 ? [] : [

@@ -5,6 +5,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
 const panel = (page: Page): Locator => main(page).getByRole('region', { name: 'Ask about runs' })
@@ -15,7 +16,7 @@ const rows = (page: Page): Locator => main(page).getByRole('region', { name: 'Li
 /** So many the page says that there are: `257 runs`. */
 const shown = async (page: Page): Promise<string> => (await main(page).getByText(/^[\d,]+ runs?$/).textContent())!
 const noSideways = async (page: Page): Promise<void> => {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
 }
 /** So many runs in the last seven days. The reads got ten times slower two days ago. */
 async function filled(bench: Bench, area: string, count = 280, more: object = {}): Promise<void> {
@@ -31,6 +32,8 @@ async function open(bench: Bench, context: BrowserContext, area: string, roles: 
 }
 async function ask(page: Page, question: string): Promise<Locator> {
   const before = await questions(page).count()
+  // whoever types has the field in sight; in WebKit `fill` does not bring it there
+  await field(page).scrollIntoViewIfNeeded()
   await field(page).fill(question)
   await field(page).press('Enter')
   await expect(questions(page)).toHaveCount(before + 1)
@@ -61,7 +64,8 @@ test('a question from the keyboard: the reason, the numbers with their runs, the
   const said = (await chips.first().textContent())!
   expect(said).toMatch(/^\d+ runs$/)
   await chips.first().click()
-  await expect(main(page).getByText(new RegExp(`^${said.replace(' runs', '')} of \\d+ runs$|^${said}$`))).toBeVisible()
+  // above the list, and not on the button that was pressed
+  await expect(main(page).getByRole('paragraph').filter({ hasText: new RegExp(`^${said.replace(' runs', '')} of \\d+ runs$|^${said}$`) })).toBeVisible()
   expect(new URL(page.url()).searchParams.get('from')).toMatch(/^\d{4}-\d\d-\d\d/)
   await expect(answered).toBeVisible()
   // an example run, and back again to the same conversation

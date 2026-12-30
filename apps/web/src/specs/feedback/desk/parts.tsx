@@ -34,7 +34,7 @@ export function DotsMenu({ label, actions, isBusy = false, isQuiet = false, ...d
         ref={menu.trigger}
         disabled={isBusy}
         aria-label={label}
-        className={`relative z-[1] flex size-8 shrink-0 items-center justify-center rounded-md text-secondary outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-accent-tint data-[state=open]:text-accent data-[state=open]:opacity-100 pointer-coarse:size-11 ${isQuiet && !isBusy ? 'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100' : ''}`}
+        className={`relative z-[1] flex size-8 shrink-0 items-center justify-center rounded-md text-secondary outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:bg-accent-tint data-[state=open]:text-accent data-[state=open]:opacity-100 pointer-coarse:size-11 ${isQuiet && !isBusy ? 'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100 finger:opacity-100' : ''}`}
         {...data}
       >
         {isBusy ? <LoaderCircle aria-hidden="true" className="size-4 text-accent motion-safe:animate-spin" /> : <Ellipsis aria-hidden="true" className="size-4" />}

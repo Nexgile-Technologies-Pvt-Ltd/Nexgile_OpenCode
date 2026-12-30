@@ -1,5 +1,5 @@
 /**
- * PGE-1 (#1876): the page of a document with the new screens (`setNewScreens`): tree, text and panel.
+ * PGE-1 (#1876): the page of a document: tree, text and panel.
  *
  * - The first line of the text stands above 160 pixels at 1440×900, with the agent open and closed. Tree, text and panel
  *   scroll by themselves, the bar stays, the page does not scroll. Nothing jumps while the parts load (CLS).
@@ -16,7 +16,6 @@
  * - A guest of the project has the tree and the text, and no agent. A second tab shows the same. What is typed while suggesting is a suggestion.
  * - The tree cannot be read: it says so with Try again, and the text is there. Slow answers: the parts wait, each at its place.
  * - On paper there is the text and nothing else, all of it.
- * - With the switch off it is the page of before.
  * - axe finds nothing serious, light and dark, with each tab, over the text and on a phone.
  */
 import type { Page } from '@playwright/test'
@@ -29,7 +28,7 @@ import { approvedNotice, chooseMode, inDocumentMenu, isInDocumentMenu, modesOffe
 import { controlsAbove, firstTextLine } from './support/measure.ts'
 import type { SideTab } from '../../src/specs/editor/side-panel-places.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, documentText, editorContent, lockDocument, offlineCopySaved, seedDocument, untilStored } from './support/spec-editor.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -81,7 +80,7 @@ interface Shop {
   url(document?: string, query?: string): string
 }
 
-/** A project with the new screens and a few specs; the first one's requirements hold `text`. */
+/** A project and a few specs; the first one's requirements hold `text`. */
 async function shop(team: SpecsTeam, text = requirements(12)): Promise<Shop> {
   const project = await createProject(team, { name: 'Storefront checkout', key: 'SHOP' })
   await addProjectMember(team, project.id, EDDIE, 'editor')
@@ -91,7 +90,6 @@ async function shop(team: SpecsTeam, text = requirements(12)): Promise<Shop> {
   for (const title of ['Card payment', 'Delivery address', 'Order confirmation', 'Gift cards', 'Returns', 'Search', 'Invoices', 'Stock', 'Vouchers']) await createSpec(team, project.id, { name: title, type: 'feature' })
   const documents = Object.fromEntries(spec.documents.map((d) => [d.kind, d.id]))
   await seedDocument(team, documents.requirements!, text)
-  await setNewScreens(team, true)
   return { team, projectId: project.id, spec: { id: spec.id, slug: spec.slug, documents }, next: { slug: next.slug, title: 'Basket merge' }, url: (document = 'requirements', query = '') => `${specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, document)}${query}` }
 }
 
@@ -105,6 +103,36 @@ async function watchShifts(page: Page): Promise<() => Promise<number>> {
     }).observe({ type: 'layout-shift', buffered: true })
   })
   return () => page.evaluate(() => (window as unknown as { __shifts: { value: number } }).__shifts.value)
+}
+
+interface Opening {
+  /** Where the first line of the text stood, as often as it moved. */
+  tops: number[]
+  /** Pictures in which what stands for the text was still there beside the text. */
+  both: number
+  /** Pictures in which it stood alone. */
+  waited: number
+}
+/** Looks at every picture that the browser draws while a document opens. */
+async function watchOpening(page: Page): Promise<() => Promise<Opening>> {
+  await page.addInitScript(() => {
+    const seen = { tops: [] as number[], both: 0, waited: 0 }
+    ;(window as unknown as { __opening: typeof seen }).__opening = seen
+    const look = () => {
+      requestAnimationFrame(look)
+      const first = [...document.querySelectorAll('[data-spec-editor-content] > :not(.spec-under-title)')].find((block) => block.textContent !== '')
+      const stands = document.querySelector('[data-editor-ready] [data-editor-loading]')?.getClientRects().length ?? 0
+      if (!first) {
+        seen.waited += stands
+        return
+      }
+      seen.both += stands
+      const top = Math.round(first.getBoundingClientRect().top)
+      if (seen.tops.at(-1) !== top) seen.tops.push(top)
+    }
+    requestAnimationFrame(look)
+  })
+  return () => page.evaluate(() => (window as unknown as { __opening: Opening }).__opening)
 }
 
 test.afterEach(closeGuests)
@@ -272,6 +300,35 @@ test.describe('the page of a document', () => {
     await reloadShown(page, team, ready(page))
     await expect(tab(page, 'comments')).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('[data-frame-edge]')).toHaveCount(0)
+  })
+
+  test('the text stands where it stays from its first moment, also when it takes long, and what stood for it is gone then', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(180_000)
+    const { team, projectId, spec, url } = await shop(await specsTeam(browser, TEAM), requirements(3))
+    await seedDocument(team, spec.documents.design!, '# Saved basket\n\nEvery basket has one owner.')
+    const feature = await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId }, body: { kind: 'feature', name: 'saved-baskets', title: 'Saved baskets' } })
+    await seedDocument(team, feature.id, '# Saved baskets\n\nThe basket is there again on every device.')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const opening = await watchOpening(page)
+    // The text comes long after the page: as over a slow line
+    await page.route(/\/collab-ticket$/, async (route) => {
+      await new Promise((done) => setTimeout(done, 1_500))
+      await route.continue()
+    })
+    // `Requirements Document` under the name that the page writes, and texts that begin with the name itself
+    const at = { requirements: url(), design: url('design'), feature: url().replace(/\/s\/.*$/, '/features/saved-baskets') }
+    for (const [document, address] of Object.entries(at)) {
+      for (const isAgain of [false, true]) {
+        const which = `${document}, ${isAgain ? 'opened again' : 'opened'}`
+        if (isAgain) await reloadShown(page, team, ready(page))
+        else await openShown(page, team, address, ready(page))
+        await expect(page.locator('[data-under-title]')).toContainText(document === 'feature' ? 'You look after it' : 'Looks after this: you')
+        const seen = await opening()
+        expect(seen.tops, `${which}: where its first line stood`).toHaveLength(1)
+        expect(seen.both, `${which}: pictures with the text and what stood for it`).toBe(0)
+        if (!isAgain) expect(seen.waited, `${which}: it says that it waits`).toBeGreaterThan(0)
+      }
+    }
   })
 
   test('what belongs to the name stands under it and is no part of the text, whether the page writes the name or the text begins with it', async ({ page, browser, specsTeam }) => {
@@ -831,18 +888,9 @@ test.describe('the page of a document', () => {
     await check()
   })
 
-  test('the switch: off is the page of before, on again the new one; light and dark', async ({ page, browser, specsTeam }) => {
+  test('axe finds nothing serious, light and dark, with each tab', async ({ page, browser, specsTeam }) => {
     test.setTimeout(240_000)
     const { team, url } = await shop(await specsTeam(browser, TEAM), requirements(3))
-    await setNewScreens(team, false)
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await openShown(page, team, url(), ready(page))
-    await expect(frame(page)).toHaveCount(0)
-    await expect(page.locator('.specs-project-heading h1')).toHaveText('Saved basket')
-    await expect(page.locator('[data-editor-sidebar]')).toBeVisible()
-    await expect(page.locator('[data-spec-documents]')).toBeVisible()
-
-    await setNewScreens(team, true)
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       await openShown(page, team, url(), ready(page))

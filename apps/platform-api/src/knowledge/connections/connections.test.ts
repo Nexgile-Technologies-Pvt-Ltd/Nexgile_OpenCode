@@ -16,7 +16,7 @@ import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-ne
 import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
 import { checkConnection, sitePath } from './check.ts'
 import { developmentRules, FAKE_DOCUMENT_HOSTS } from './development.ts'
-import { baseAddressOf, BusyProblem, ConnectionProblem, mayCall, placesOf, siteOf, spaceKeyOf, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
+import { baseAddressOf, BusyProblem, ConnectionProblem, gitlabAddressOf, mayCall, mcpAddressOf, placesOf, siteOf, spaceKeyOf, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
 import { endOf } from './service.ts'
 import { openSession, readCertificate, userAgentOf } from './session.ts'
 
@@ -61,6 +61,16 @@ describe('what a person gives', () => {
   test('what is no site: another host, a OneDrive of nobody, a port, a name in the address, half an address', () => {
     for (const given of ['http://contoso.sharepoint.com/sites/a', 'https://sharepoint.com/sites/a', 'https://contoso.sharepoint.com.evil.test/sites/a', 'https://evil.test/contoso.sharepoint.com', 'https://contoso-my.sharepoint.com', 'https://contoso-my.sharepoint.com/personal', 'https://contoso-my.sharepoint.com/sites/a', 'https://contoso-my.sharepoint.com/personal/..', 'https://contoso.sharepoint.com:8443/sites/a', 'https://a:b@contoso.sharepoint.com/sites/a', 'https://contoso.sharepoint.com/sites', 'https://contoso.sharepoint.com/sites/a%2F..%2Fb', 'handbook', '', 'https://'])
       expect(siteOf(given)).toBeNull()
+  })
+
+  test('an address that is too long as it is stored, where a sign of Japanese takes nine, is refused and not kept', () => {
+    const long = '語'.repeat(120)
+    for (const at of ['contoso.sharepoint.com/sites', 'contoso-my.sharepoint.com/personal']) expect([siteOf(`https://${at}/${long}`), siteOf(`https://${at}/語`)]).toEqual([null, `https://${at}/%E8%AA%9E`])
+    expect(() => placesOf('sharepoint', [`https://contoso.sharepoint.com/sites/${long}`])).toThrow(expect.objectContaining({ code: 'place_invalid' }))
+    for (const read of [mcpAddressOf, gitlabAddressOf, (text: string) => baseAddressOf('jira_datacenter', text)]) {
+      expect(() => read(`https://intranet.fabrikam.test/${long}`)).toThrow(expect.objectContaining({ code: 'address_invalid', message: 'The address is too long.' }))
+      expect(read('https://intranet.fabrikam.test/語')).toBe('https://intranet.fabrikam.test/%E8%AA%9E')
+    }
   })
 
   test('a space: its key, or an address in it', () => {

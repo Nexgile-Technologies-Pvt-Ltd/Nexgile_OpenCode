@@ -521,9 +521,16 @@ describe('naming the speakers', () => {
     expect((await name(u.fileId, 1, { 'Speaker 1': 'Anna' }, P.viewer)).status).toBe(403)
     expect((await name(u.fileId, 1, { 'Speaker 1': 'Anna' }, P.outsider)).status).toBe(404)
     expect((await on.call(P.outsider, 'GET', `${file(u.fileId)}/speakers`)).status).toBe(404)
-    // two people at once: the second is told
-    const both = await Promise.all([name(u.fileId, 1, { 'Speaker 1': 'Anna' }), name(u.fileId, 1, { 'Speaker 1': 'Zoë 王' })])
-    expect(both.map((r) => r.status).sort()).toEqual([200, 409])
+    // two people at once: the second is told that the file changed, not that there is none; several times, for the moment between two reads
+    let label = 'Speaker 1'
+    for (let version = 1; version <= 10; version++) {
+      const [mine, theirs] = [`Anna ${version}`, `Zoë 王 ${version}`]
+      const both = await Promise.all([name(u.fileId, version, { [label]: mine }), name(u.fileId, version, { [label]: theirs })])
+      expect([version, both.map((r) => r.status).sort()]).toEqual([version, [200, 409]])
+      expect(both.find((r) => r.status === 409)!.body.error.details).toEqual({ reason: 'changed' })
+      label = both[0].status === 200 ? mine : theirs
+      await convert(u.fileId)
+    }
   })
 
   test('the transcript that Teams wrote is read at once, and a hit names the time and who spoke', async () => {

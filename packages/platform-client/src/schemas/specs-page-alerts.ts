@@ -14,12 +14,9 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { PAGE_ALERT_KINDS } from './names-in-addresses.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
 import { FINDING_KINDS } from './specs-comments.ts'
-
-/** In the order of their weight, the heaviest first; the list "Waits for you" of the home has the same order. */
-export const PAGE_ALERT_KINDS = ['difference', 'contradiction', 'flags', 'value_elsewhere', 'untested', 'source_changed', 'summary_behind', 'design_behind', 'ready'] as const
-export type PageAlertKind = (typeof PAGE_ALERT_KINDS)[number]
 
 export const PAGE_ALERT_LIMITS = {
   /** Alerts of one answer; `total` counts all. */
@@ -36,6 +33,8 @@ export const PAGE_ALERT_LIMITS = {
   places: 3,
   /** Of an earlier value: "14 days". */
   valueChars: 40,
+  /** Work items that are named. */
+  workItems: 3,
   /** Sources of a summary that are named. */
   sources: 3,
   /** Rows of `hidden`. */
@@ -99,6 +98,15 @@ export const PageAlert = z.discriminatedUnion('kind', [
     because: z.enum(['requirements', 'finished_specs']),
     source: z.strictObject({ documentId: Id, kind: z.enum(['requirements', 'bugfix']), versionId: Id.nullable() }).nullable(),
     spec: z.strictObject({ title: z.string().max(200), slug: z.string().max(64) }).nullable(),
+  }),
+  /**
+   * QAL-1: work items that somebody began, or finished, with other words of these requirements than they have now. `items`: the first of
+   * them, those that are still being built before those that are done.
+   */
+  z.strictObject({
+    kind: z.literal('work_behind'),
+    ...Common,
+    items: z.array(z.strictObject({ key: z.string().max(40), title: z.string().max(300), isDone: z.boolean() })).min(1).max(PAGE_ALERT_LIMITS.workItems),
   }),
   /** Written, left alone, nothing else open, and nobody was asked to approve it yet. */
   z.strictObject({ kind: z.literal('ready'), ...Common, phase: SpecPhaseSchema }),

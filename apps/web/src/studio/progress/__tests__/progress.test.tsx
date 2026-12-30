@@ -25,10 +25,10 @@ const RULES = ['procedure', 'rules'] as const
 describe('how far a project is', () => {
   test('before the release: what a person does next', () => {
     expect([
-      words({ done: [], rules: { checked: 0, total: 0, waiting: 0 } }), words({ done: [] }), words({}), words({ rules: { checked: 0, total: 1, waiting: 1 } }), words({ done: [...RULES] }), words({ done: [...RULES, 'try'], tries: 2 }),
+      words({ done: [], rules: { checked: 0, total: 0, waiting: 0 } }), words({ done: [] }), words({}), words({ rules: { checked: 0, total: 1, waiting: 1 } }), words({ done: [...RULES] }), words({ done: [...RULES], rules: { checked: 0, total: 0, waiting: 0 } }), words({ done: [...RULES, 'try'], tries: 2 }),
       words({ done: [...RULES], tests: 'failed' }), words({ done: [...RULES], tests: 'too_old' }), words({ done: [...RULES, 'try', 'tests'], tests: 'passed' }),
     ]).toEqual([
-      'Nothing is written yet', '4 of 7 rules checked', '4 of 7 rules checked', '0 of 1 rule checked', 'Every rule is checked, try it next', 'Tried, the tests come next',
+      'Nothing is written yet', '4 of 7 rules checked', '4 of 7 rules checked', '0 of 1 rule checked', 'Every rule is checked, try it next', 'Nobody has tried it yet', 'Tried, the tests come next',
       'Some tests did not pass', 'The tests are old and have to run again', 'Tested, ready to ask for a release',
     ])
   })

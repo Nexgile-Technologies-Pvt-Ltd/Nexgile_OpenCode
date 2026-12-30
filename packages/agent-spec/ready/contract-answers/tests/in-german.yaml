@@ -3,6 +3,6 @@ title: A question in German about an English contract
 workflow: question
 input:
   messageId: q-708
-  question: Bis wann muss ich kündigen, damit der Vertrag nicht weiterläuft?
-  contract: Household contract 88-8. § 9 The period of notice is three months before 31 December.
+  question: Wie viel zahle ich selbst, wenn etwas kaputtgeht?
+  contract: Household contract 88-8. § 3 The customer pays an excess of 300 euros for each damage.
 expect: { result: answered }

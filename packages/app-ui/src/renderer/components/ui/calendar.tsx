@@ -1,5 +1,5 @@
 /**
- * Calendar - Date picker calendar based on react-day-picker v9.
+ * Calendar - Date picker calendar based on react-day-picker.
  *
  * Adapted from the official shadcn/ui Calendar component.
  * Supports single/range selection and dropdown month/year navigation.
@@ -80,7 +80,6 @@ function Calendar({
             : 'flex h-7 items-center gap-1 rounded-md pl-2 pr-1 text-sm [&>svg]:text-foreground/65 [&>svg]:size-3.5',
           defaultClassNames.caption_label
         ),
-        table: 'w-full border-collapse',
         weekdays: cn('flex', defaultClassNames.weekdays),
         weekday: cn(
           'text-foreground/65 flex-1 select-none rounded-md text-[0.8rem] font-normal',

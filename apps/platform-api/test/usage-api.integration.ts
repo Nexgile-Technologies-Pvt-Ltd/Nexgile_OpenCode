@@ -181,6 +181,20 @@ describe('usage.summary', () => {
     expect((await summaryOf(o, o.owner, '?period=current&x=1')).status).toBe(400)
   })
 
+  test('QAL: the AI cost names the models that were used and have no price, in its period only; one with a cost, or that nobody used, is not named', async () => {
+    const o = await org()
+    const today = new Date(w.clock.now).toISOString().slice(0, 10)
+    const costOf = async (query = '') => (await summaryOf(o, o.owner, query)).body.meters.find((m: { meter: string }) => m.meter === 'ai.cost_estimate_microusd')
+    expect(Object.keys(await costOf())).not.toContain('withoutPrice')
+    await rec(o, 'ai.tokens.input', 100, today, { model: 'priced', connectionKind: 'byok' })
+    await rec(o, 'ai.cost_estimate_microusd', 40, today, { model: 'priced', connectionKind: 'byok' })
+    expect(Object.keys(await costOf())).not.toContain('withoutPrice')
+    await rec(o, 'ai.tokens.input', 100, today, { model: 'own=large', connectionKind: 'byok' })
+    await rec(o, 'ai.tokens.output', 5, today, { model: 'a-small', connectionKind: 'byok' })
+    expect(await costOf()).toMatchObject({ used: 40, withoutPrice: ['a-small', 'own=large'] })
+    expect(Object.keys(await costOf('?period=previous'))).not.toContain('withoutPrice')
+  })
+
   test('p95 under 200 ms with 2 million events (the summary reads usage_daily only)', async () => {
     const o = await org()
     const start = period().start
@@ -294,6 +308,15 @@ describe('usage.export', () => {
       expect(/^[=+\-@]/.test(r[2]!)).toBe(false)
     }
     expect((await w.t.admin`select count(*)::int as n from audit_events where org_id = ${o.org.id} and action = 'usage.exported'`)[0].n).toBe(1)
+
+    // for the spreadsheet of a person
+    await rec(o, 'ai.tokens.output', 15, today, { model: 'zoë', connectionKind: 'platform' })
+    const file = async (separator: string) => (await w.fetch(`${BASE}/api/v1/orgs/${o.org.id}/usage/export?from=${today}&to=${today}&separator=${separator}`, { headers: { cookie: o.owner.cookie } })).arrayBuffer()
+    const german = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await file('semicolon'))
+    expect(german).toStartWith('\uFEFFday;meter;dimension;quantity\r\n')
+    expect(german).toContain(`\r\n${today};ai.tokens.output;model=zoë;15\r\n`)
+    expect(new TextDecoder().decode(await file('semicolon_point'))).toContain(`${today};ai.tokens.output;model=zoë;15`)
+    expect(new TextDecoder().decode(await file('comma'))).toContain(`${today},ai.tokens.output,model=zoë,15`)
 
     // 6000 dimension keys on one day: two pages, every row once, in order
     await w.t.admin`

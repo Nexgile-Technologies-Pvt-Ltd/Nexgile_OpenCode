@@ -353,7 +353,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   connections: { key: 'shop', value: { kind: 'http', settings: { url: 'https://shop.example.com/v1', sign_in: 'bearer' }, secret: 'stored' } },
   content: { value: { places: { to_model: { email: 'hide' } } } },
   doorRequestsPerMinute: { value: 30 },
-  eventAddresses: { key: 'nights_returns__k3f9a2xy', value: { title: 'Returned orders', sign: { form: 'shopify' }, take: ['refunds/create'], input: { order: { value: 'R-1' } } } },
+  eventAddresses: { key: 'nights_returns__k3f9a2xy', value: { title: 'Returned orders', sign: { form: 'shopify' }, take: ['refunds/create'], input: { order: { value: 'R-1' } } } }, // gitleaks:allow: a test value, not a secret (OPS-05)
   fileDays: { value: 60 },
   improvesIn: { value: 'trials' },
   memoryServices: { key: 'mem0', value: { address: 'https://api.mem0.ai', key: { vault: 'agents/memory#key' }, textsLeaveTheNetwork: true } },
@@ -364,7 +364,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   pageOwners: { value: ['finance-lead'] },
   quality: { key: 'clerk', value: { package: 'help-desk', agent: 'clerk', judges: [{ ready: 'tone', version: 1 }], percent: 5, atMost: 20, money: '1.00' } },
   runQuestions: { value: { model: 'main', money: '0.50' } },
-  schedules: { key: 'nights_returns__k3f9a2xy', value: { title: 'Each night', at: ['0 2 * * *'], timeZone: 'Europe/Berlin', input: { order: { time: 'day' } } } },
+  schedules: { key: 'nights_returns__k3f9a2xy', value: { title: 'Each night', at: ['0 2 * * *'], timeZone: 'Europe/Berlin', input: { order: { time: 'day' } } } }, // gitleaks:allow: a test value, not a secret (OPS-05)
   testsFromCases: { value: false },
   usage: { value: { months: 12, byPerson: false } },
   work: { value: { name: 'Acme agents' } },

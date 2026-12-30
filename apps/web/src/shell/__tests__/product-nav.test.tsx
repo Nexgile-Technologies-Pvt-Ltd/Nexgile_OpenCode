@@ -47,6 +47,15 @@ function links(html: string): { area: string; href: string; current: boolean; te
   }))
 }
 
+describe('an organisation that uses no AI', () => {
+  test('has no Cowork in its menu; whoever is there for the files of a workspace sees where they are', () => {
+    const areas = (current: 'specs' | 'agents' | null, aiOn: boolean) => links(render({ slug: 'acme-dev', current, specsOn: true, aiOn, screens: {} })).map(link => link.area)
+    expect(areas('specs', false)).toEqual(['home', 'specs'])
+    expect(areas('agents', false)).toEqual(['home', 'agents', 'specs'])
+    expect(areas('specs', true)).toEqual(['home', 'agents', 'specs'])
+  })
+})
+
 describe('productAreaOf', () => {
   test('Home for the first page, Agents for the Agents home and every page under it, Specs for every Specs page', () => {
     for (const path of ['/o/acme-dev/home', '/o/acme-dev/home/', '/o/home/home']) expect(productAreaOf(path), path).toBe('home')

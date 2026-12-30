@@ -99,7 +99,7 @@ const NUMBERS: Record<number, SimpleKind> = { 16: 'boolean', 20: 'integer', 21: 
 const NUMERIC = 1700
 
 /** Blanks at the end of a text say nothing when it compares two of them. */
-const comparedText = (text: string): string => text.replace(/ +$/, '')
+const comparedText = (text: string): string => text.replace(/(?<! ) +$/, '')
 
 /** `numeric(18,2)`, `character varying(100)`, as the catalogue writes a type. */
 export function redshiftColumn(name: string, said: string, canBeEmpty = true): TableColumn {

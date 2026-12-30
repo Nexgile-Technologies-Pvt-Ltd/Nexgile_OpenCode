@@ -4,7 +4,7 @@
  * organisation. Nothing of it is stored with the notice. Run by `bun run test:platform notifications/__tests__/names`.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { NOTIFICATION_NAME_CHARS } from '@nexgile/platform-client'
+import { NOTIFICATION_COMMENT_CHARS, NOTIFICATION_NAME_CHARS } from '@nexgile/platform-client'
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { uniqueEmail, type Person } from '../../../test/helpers/two-orgs.ts'
 import { areaWorld, type AreaWorld } from '../../specs/areas/__tests__/world.ts'
@@ -30,7 +30,7 @@ async function tell(who: Person, type: string, payload: Record<string, unknown>,
   await s.w.t.admin`insert into notifications (id, org_id, user_id, type, payload, created_at) values (${id}, ${orgId}, ${who.userId}, ${type}, ${payload}::jsonb, ${new Date(s.w.clock.now + sent++)})`
   return id
 }
-const inbox = async (who: Person): Promise<Map<string, { name?: string; payload: unknown }>> => new Map((await ok(who, 'GET', '/api/v1/me/notifications?limit=100')).items.map((i: { id: string }) => [i.id, i]))
+const inbox = async (who: Person): Promise<Map<string, { name?: string; comment?: string; payload: unknown }>> => new Map((await ok(who, 'GET', '/api/v1/me/notifications?limit=100')).items.map((i: { id: string }) => [i.id, i]))
 const ofProject = (more: Record<string, unknown>) => ({ projectId: s.project.id, projectKey: s.project.key, ...more })
 
 describe('what a notice is about, by the name it has now', () => {
@@ -82,6 +82,60 @@ describe('what a notice is about, by the name it has now', () => {
     // the title is never kept beside the notice
     const [{ n }] = (await s.w.t.admin`select count(*)::int as n from notifications where payload::text like '%Weigh the parcel%'`) as [{ n: number }]
     expect(n).toBe(0)
+  })
+})
+
+describe('which comment a notice is about', () => {
+  const documentOf = () => ({ projectKey: s.project.key, specSlug: s.shipping.slug, documentKind: 'requirements', documentId: s.shipping.docs.requirements!, actorName: 'Mia' })
+  const ask = async (who: Person, body: string, more: Record<string, unknown> = {}) =>
+    (await ok(who, 'POST', `/api/v1/orgs/${s.A}/documents/${s.shipping.docs.requirements!}/comment-threads`, { anchor: { type: 'document' }, body, ...more })) as { id: string; comments: Array<{ id: string }> }
+
+  test('two questions in one document are told apart by their first line, as it reads now, without its Markdown', async () => {
+    const { whole, lead } = s.P
+    const minutes = await ask(lead, `> they had 15\n\nWhy **15** minutes, @[Kim Roe](user:${whole.userId})?\n\nPeople read their mail in the evening.`)
+    const phone = await ask(lead, 'Also those on the phone?')
+    await ok(whole, 'POST', `/api/v1/orgs/${s.A}/comment-threads/${minutes.id}/comments`, { body: 'The auditor wants it.' })
+    const [first, second, other] = [
+      await tell(whole, 'specs.comment.replied', { ...documentOf(), threadId: minutes.id }),
+      await tell(whole, 'specs.comment.resolved', { ...documentOf(), threadId: phone.id }),
+      // a thread that is not there (any more)
+      await tell(whole, 'specs.comment.mentioned', { ...documentOf(), threadId: Bun.randomUUIDv7() }),
+    ]
+    const list = await inbox(whole)
+    expect([list.get(first)?.comment, list.get(second)?.comment, list.get(other)?.comment]).toEqual(['Why 15 minutes, @Kim Roe?', 'Also those on the phone?', undefined])
+    expect(new Set([first, second, other].map((id) => list.get(id)!.name)).size).toBe(1)
+    expect(list.get(first)!.name).toBeString()
+
+    const comment = async () => (await inbox(whole)).get(second)?.comment
+    const its = `/api/v1/orgs/${s.A}/comments/${phone.comments[0]!.id}`
+    await ok(lead, 'PATCH', its, { body: `Also ${'word '.repeat(80)}` })
+    expect((await comment())!.length).toBeLessThanOrEqual(NOTIFICATION_COMMENT_CHARS)
+    expect(await comment()).toEndWith('word…')
+    await ok(lead, 'PATCH', its, { body: '![](https://example.test/a.png)' })
+    expect(await comment()).toBeUndefined()
+    await ok(lead, 'PATCH', its, { body: 'Also those on the phone?' })
+    // answered, so the thread stays when its question goes
+    await ok(whole, 'POST', `/api/v1/orgs/${s.A}/comment-threads/${phone.id}/comments`, { body: 'Yes.' })
+    await ok(lead, 'DELETE', its)
+    expect(await comment()).toBeUndefined()
+    expect((await inbox(whole)).get(second)!.name).toBeString()
+    // the words are never kept beside the notice
+    const [{ n }] = (await s.w.t.admin`select count(*)::int as n from notifications where payload::text like '%on the phone%'`) as [{ n: number }]
+    expect(n).toBe(0)
+  })
+
+  test('nobody reads it who does not see the whole project, nor under a notice of another organisation', async () => {
+    const thread = await ask(s.P.lead, 'What does the shop pay for it?')
+    const guest = await s.w.signIn(uniqueEmail('names-comment', 'client.test'))
+    await guestRows(s.w.t.admin, { orgId: s.A, projectId: s.project.id, by: s.P.lead.userId, userId: guest.userId, email: guest.email, role: 'editor', now: s.w.clock.now })
+    for (const who of [s.P.sue, s.P.vic, guest]) {
+      const id = await tell(who, 'specs.comment.replied', { ...documentOf(), threadId: thread.id })
+      const list = await inbox(who)
+      expect([...list.values()].filter((i) => i.comment !== undefined)).toEqual([])
+      if (list.has(id)) expect(list.get(id)!.payload).toMatchObject({ threadId: thread.id })
+    }
+    const wrong = await tell(s.P.outsider, 'specs.comment.replied', { ...documentOf(), threadId: thread.id }, s.c.orgB.id)
+    expect((await inbox(s.P.outsider)).get(wrong)?.comment).toBeUndefined()
   })
 })
 

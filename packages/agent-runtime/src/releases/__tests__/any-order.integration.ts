@@ -251,6 +251,7 @@ class Story {
   }
 
   private readonly orderNames = new Map<string, string>()
+  private lifts = 0
   private orderOf(run: string): string {
     const { plain } = this
     const release = plain.releases.find(({ runs }) => runs.some(({ id }) => id === run))
@@ -263,12 +264,14 @@ class Story {
     const open = this.plain.stops.length > 0 && random.below(100) < 60 ? random.pick(this.plain.stops) : null
     if (open) {
       const { release, by, form } = open
+      // two of the same moment are two people: the same one, asking once more, would hear that it is done
+      const who = { kind: 'person', id: `lifts-${++this.lifts}` } as const
       return {
         says: `a person takes away the stop "${form}" of ${by} on ${this.called(release)}`,
         real: async () => {
           const heard = await this.inArea(async (tx) => {
             const stop = (await listOpenStops(tx)).find((one) => one.target === release && one.setBy === by && one.form === form)
-            return stop ? await liftStopIn(tx, clock, stop.id, 'I know this one.', { kind: 'person', id: 'otto' }) : 'over'
+            return stop ? await liftStopIn(tx, clock, stop.id, 'I know this one.', who) : 'over'
           })
           return { heard }
         },

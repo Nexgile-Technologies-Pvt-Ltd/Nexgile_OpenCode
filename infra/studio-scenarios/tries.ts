@@ -76,7 +76,7 @@ export async function testProject(id: string, version: number, area: string, { b
     await Bun.sleep(1_000)
   }
 }
-export const runTests = async (files: TextFile[], area: string): Promise<Report> => testProject((await project(files)).id, 1, area)
+export const runTests = async (files: TextFile[], area: string, limitMs?: number): Promise<Report> => testProject((await project(files)).id, 1, area, limitMs === undefined ? {} : { limitMs })
 
 export const valueOf = (value: TryStep['input']): any => (value && 'value' in value ? value.value : value)
 /** What the tools of a try gave, from those whose id fits: a read of an agent stands inside its step. */

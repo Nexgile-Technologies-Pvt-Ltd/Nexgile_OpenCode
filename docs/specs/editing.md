@@ -103,7 +103,7 @@ Above the text stands one bar, the same on every document (`editor/DocumentPageB
 |---|---|
 | **The bar** | the name, the state (Draft, In review, Approved, Needs a new look; Suggesting or Viewing while one of them is chosen), one fact, the people who are here, **Connections**, **Share**, and three dots for the menu. Two buttons at most, whatever else is added |
 | **The line of the phases** | Requirements, Design and Tasks of the spec, with a tick at what is approved. **Build** stands there while it is open. An API contract is named as a part of the design. A document without phases has no line |
-| **The menu** (the three dots, or Shift+F10 on the name) | everything else, in groups that always stand in the same order: **Work on it** (approve, send back, ask for approval, Editing, Suggesting and Viewing), **Add to the text**, **Agent**, **See** (history, a comparison with the last version, the outline, impact, the API contracts, Build), **Take it with you** (the downloads and Copy link), **Place** (rename, folder), **Repository**, **Danger**. The field at its top searches in it: type two letters and press Enter |
+| **The menu** (the three dots, or Shift+F10 on the name) | everything else, in groups that always stand in the same order: **Work on it** (approve, send back, ask for approval, Editing, Suggesting and Viewing), **Add to the text**, **Agent**, **See** (history, a comparison with the last version, the outline, impact, the API contracts, Build), **Take it with you** (the downloads, Copy link and Copy link to this place), **Place** (rename, folder), **Repository**, **Danger**. The field at its top searches in it: type two letters and press Enter |
 | **`/` in the text** | what can be added to the text, at the start of a line or after a space. Go on typing to search, Enter adds it, Escape leaves the `/` as a letter. The same entries are in the menu under Add to the text |
 | **At selected text** | a small bar: Comment, Ask agent, bold, a link, and **More**, with a work item made of the words. Alt+F10 goes into it, the arrow keys go along it, Escape goes back to the text. At a change that was opened for you, from a link or as the next one of a review, it waits for that key, so that it covers nothing |
 | **Needs you**, at the top of the panel | one card for each thing that a person has to do: an approval that you are asked for, a document that was sent back, a draft of the agent that waits, a change in the repository. Two are in sight, the others behind a button. A card that you close stays closed for you in this browser |
@@ -148,7 +148,7 @@ Above the text stands one bar, the same on every document (`editor/DocumentPageB
 - The avatars above the document show who has it open (a person with two tabs counts once; past eight, the rest are
   counted). Each other person's cursor shows in the text with their name, in a colour chosen so the name stays
   readable. Cursors are redrawn at most every 50 ms, however often they move, and your own cursor is sent at most
-  every 50 ms (the text itself is sent at once).
+  every 50 ms (the text itself is sent at once). When you have the document open twice, the cursor of the other place says "You, elsewhere".
 - Screen readers hear "<name> is editing <section>" when someone moves to another section, at most once every 10
   seconds.
 
@@ -344,10 +344,11 @@ To write in italics yourself, press Ctrl+I (Cmd+I on macOS) first.
 Type `@` at the start of a line, or after a space or an opening bracket, to mention something of the project
 (DOC-4); in Chinese, Japanese and Thai text no space is needed before it. A picker opens and searches as you type: documents (specs' documents, features, product, steering and system
 design documents, skills), work items (by title, by key such as `NEX-41`, or by its number), knowledge files (the project's and the
-organisation's), feedback items and themes, at most eight of each, grouped by kind. Arrow keys move, Enter chooses,
+organisation's), feedback items and themes, at most eight of each, grouped by kind. When more match, the picker says so
+under the list: more of the name finds the others. Arrow keys move, Enter chooses,
 Escape closes the picker and keeps the `@` as typed. An `@` inside a word (an email address such as
 `ana@example.com`) or in code never opens it. **Mention** in the document's menu, under **Add to the text**, opens the same picker, and puts the
-mention at the cursor.
+mention at the cursor. Of two documents of one name each has its short name below it, or its file where that is the same too.
 
 Choosing a document offers its headings next: **Whole document**, then each heading in order (Backspace or **Back**
 returns to the search). The `@` becomes an ordinary Markdown link, so the repository, GitHub and the desktop app read

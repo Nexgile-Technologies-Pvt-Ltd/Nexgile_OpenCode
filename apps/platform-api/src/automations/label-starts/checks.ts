@@ -12,7 +12,7 @@ import {
 } from '@nexgile/platform-client'
 import { openWaitsOf } from '../../handoff/service.ts'
 import { activeRunOfItem } from '../../handoff/store.ts'
-import { projectRepositories, runnableWorkspaces, usualRepository } from '../../handoff/workspaces.ts'
+import { archivedRepositories, projectRepositories, runnableWorkspaces, usualRepository } from '../../handoff/workspaces.ts'
 import { partRoleOn } from '../../specs/areas/reach.ts'
 import { effectiveAccess, findLiveProject } from '../../specs/authz.ts'
 import type { WorkItemRow } from '../../specs/work-items/records.ts'
@@ -71,7 +71,10 @@ export async function missingOf(tx: OrgTx, item: WorkItemRow, runAs: string | nu
   const open = await openWaitsOf(tx, [item])
   if (open.length > 0) miss('waits_for', open)
   const repositories = await projectRepositories(tx, item.projectId)
-  if (repositories.length === 0) miss('repository')
+  if (repositories.length === 0) {
+    const archived = await archivedRepositories(tx, item.projectId)
+    miss(archived.length > 0 ? 'repository_archived' : 'repository', archived)
+  }
   else {
     const usual = repositories.length === 1 ? repositories[0]!.id : await usualRepository(tx, item, repositories.map((r) => r.id))
     if (!usual) miss('which_repository', repositories.map((r) => r.fullName))

@@ -1,7 +1,6 @@
 /** QAL-1: a refusal for want of an AI connection. Who reads the button and who the old sentence, and what each state says. The way through the form is in `specs-agent-setup.e2e.ts`. */
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import type { MySetupHandover } from '@nexgile/platform-client'
-import { flagsStore } from '../../../shell/flags'
 import { HandedOrg } from '../../../shell/OrgRoute'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { SpecsProblemNotice } from '../../components/parts'
@@ -15,11 +14,6 @@ const quiet = { call: () => new Promise<never>(() => undefined) } as never
 const refused = (reason?: string) => Object.assign(new Error('no'), { code: 'agent_not_ready', status: 409, details: { reason } })
 /** The page of an organisation whose administrator the person is. */
 const asAdmin = (node: JSX.Element) => render(<HandedOrg handover={{ ...ORG, orgName: 'Acme', step: 'git' } as unknown as MySetupHandover}>{node}</HandedOrg>)
-
-const before = flagsStore.isSetOn
-let isNew = true
-beforeEach(() => { isNew = true; flagsStore.isSetOn = () => isNew })
-afterEach(() => void (flagsStore.isSetOn = before))
 
 describe('which refusals are about it, and whose they are to repair', () => {
   test('the three that a connection repairs; not that guests work without the agent, and no other', () => {
@@ -39,11 +33,9 @@ describe('which refusals are about it, and whose they are to repair', () => {
   const sentence = en('specs.agent.errors.agentNotReady')
   const page = <SpecsProblemNotice problem={{ key: 'specs.agent.errors.agentNotReady' }} />
 
-  test('the old sentence outside an organisation and on the screens of before, and never beside the new words', () => {
+  test('the old sentence outside an organisation, and never beside the new words', () => {
     expect(textOf(render(page))).toContain(sentence)
     expect(textOf(asAdmin(page))).not.toContain(sentence)
-    isNew = false
-    expect(textOf(asAdmin(page))).toContain(sentence)
   })
 
   test('every other refusal keeps its sentence, for an administrator too', () => {

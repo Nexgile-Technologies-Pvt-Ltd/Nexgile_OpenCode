@@ -7,7 +7,7 @@
  *
  * 1. checks it again: the address is not suppressed; for a person, they are still a member, their address is still
  *    their verified primary address, email is still on for the type, and they may still see the resource; for an
- *    invitation, it is still open with the same token; for an agent's suggestions, at least one still waits. A row
+ *    invitation, it is still open with the same token; for an agent's suggestions and an automation's calls, at least one still waits. A row
  *    that fails a check ends `cancelled` (or `suppressed`);
  * 2. applies the limits: 3 invitation emails per address a day (a fourth is `cancelled`, `daily_invitation_limit`),
  *    20 emails per person an hour (the rest join their next digest), 1,000 per organisation an hour (the rest wait),
@@ -128,6 +128,8 @@ interface OrgInfo {
   /** A person's personal space (ADR 0014): its emails say "your personal space", not its stored name. */
   personal: boolean
   detail: EmailDetail
+  /** False where the organisation uses no AI: its emails offer no agent. */
+  usesAi: boolean
 }
 
 const HOUR = 3_600_000
@@ -213,10 +215,12 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
   /** The organisation of an email; null when it is deleted, unless the type is sent for a deleted one (OPS-07). */
   async function orgInfo(tx: OrgTx, type: NotificationType): Promise<OrgInfo | null> {
     const deletedToo = notificationTypeSpec(type).sentForDeletedOrg === true
-    const [org] = await tx.named('email.org')<{ name: string; slug: string; personal: boolean; detail: string | null }>`
-      select name, slug, personal, settings->'notifications'->>'emailDetail' as detail from organizations where id = ${tx.orgId} and (deleted_at is null or ${deletedToo})`
+    const [org] = await tx.named('email.org')<{ name: string; slug: string; personal: boolean; detail: string | null; uses_ai: boolean }>`
+      select name, slug, personal, settings->'notifications'->>'emailDetail' as detail,
+        not exists (select from org_ai_policies p where p.org_id = organizations.id and not p.uses_ai) as uses_ai
+      from organizations where id = ${tx.orgId} and (deleted_at is null or ${deletedToo})`
     if (!org) return null
-    return { name: org.name, slug: org.slug, personal: org.personal, detail: org.detail === 'minimal' ? 'minimal' : 'full' }
+    return { name: org.name, slug: org.slug, personal: org.personal, detail: org.detail === 'minimal' ? 'minimal' : 'full', usesAi: org.uses_ai }
   }
 
   async function dataOf(tx: OrgTx, row: OutboxRow): Promise<unknown> {
@@ -253,6 +257,13 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
       // the theme came back, or the person's address was deleted since
       const may = await mayStillTell(tx, (data as NotificationPayload<'feedback.live'>).toldId, row.to_address)
       if (!may.ok) return { ok: false, status: 'cancelled', reason: may.reason }
+    }
+    if (type === 'automations.run_waits') {
+      // somebody has approved or rejected all of it since, or the run ended (QAL-1)
+      const { runId } = data as NotificationPayload<typeof type>
+      const [waits] = await tx.named('email.automation_call_waits')<{ id: string }>`
+        select id from automation_pending_calls where org_id = ${tx.orgId} and run_id = ${runId}::uuid and status = 'pending' limit 1`
+      if (!waits) return { ok: false, status: 'cancelled', reason: 'nothing_waits' }
     }
     if (type === 'specs.suggestion.proposed' && (data as NotificationPayload<typeof type>).reason === 'proposed') {
       // the email tells of all that was suggested there in its window: somebody has decided the last one since (QAL-1)
@@ -445,6 +456,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         orgName: org.name,
         orgSlug: org.slug,
         personal: org.personal,
+        usesAi: org.usesAi,
         ...(product ? { product } : {}),
         // a guest's email names no spec and no project of an organisation that is not theirs
         detail: leaderCheck.guest ? 'minimal' : org.detail,

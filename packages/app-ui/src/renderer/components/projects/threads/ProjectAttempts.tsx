@@ -357,7 +357,7 @@ function Changes({ column }: { column?: SideBySideColumn }) {
           <li key={file.path} className="flex items-baseline gap-2 font-mono text-label-sm" data-file={file.path}>
             {/* A long path is cut at its start, so that the file's name stays */}
             <span className="min-w-0 flex-1 truncate text-left [direction:rtl]" title={file.path}><bdi>{file.path}</bdi></span>
-            <span aria-label={t('threads.sideBySide.counts', { added: file.added, removed: file.removed })}>
+            <span role="img" aria-label={t('threads.sideBySide.counts', { added: file.added, removed: file.removed })}>
               <span className="text-success">+{file.added}</span> <span className="text-destructive">−{file.removed}</span>
             </span>
           </li>

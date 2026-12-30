@@ -35,7 +35,7 @@ export const hasWebAddress = (text: string): boolean => WEB_ADDRESS.test(text) |
 
 /** The number of a version, from the name of a release, when there is nothing else to it: `v4.12`, `Release 4.12` → `4.12`; `Falcon (4.12)` → null. */
 export function publicVersion(name: string | null | undefined): string | null {
-  return /^\s*(?:version|release|v)?\s*(\d{1,6}(?:\.\d{1,6}){1,4})\s*$/i.exec(name ?? '')?.[1] ?? null;
+  return /^\s*(?:(?:version|release|v)\s*)?(\d{1,6}(?:\.\d{1,6}){1,4})\s*$/i.exec(name ?? '')?.[1] ?? null;
 }
 
 const CONTROL = /[\p{Cc}\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]+/gu;
@@ -46,7 +46,7 @@ const cut = (text: string, max: number): string => {
 
 /** The theme's title as the message may hold it; null when it names an address or a person's data, or nothing is left. */
 function sayable(title: string): string | null {
-  const text = title.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim().replace(/[.…]+$/, '');
+  const text = title.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim().replace(/(?<![.…])[.…]+$/, '');
   return text === '' || hasWebAddress(text) || withoutContactData(text) !== text ? null : cut(text, 200);
 }
 
@@ -82,15 +82,17 @@ export function liveDraft(m: LiveMessageAbout): LiveDraft {
   if (title === null) return plainLiveDraft(m);
   // in quotes: a theme is mostly named after what was wrong, and "Fixed: the basket is empty" reads as if it still was
   const draft = (begins: string, words: string): LiveDraft => ({ subject: `${begins}: “${cut(title, LIVE_MESSAGE_LIMITS.subjectChars - begins.length - 4)}”`, words });
-  if (m.kind === 'bug') return draft('Fixed', `You told us about this: “${title}”.\n\n${thanks('It is fixed', m)}`);
-  if (m.kind === 'wish') return draft('It is there', `You asked us for this: “${title}”.\n\n${thanks('It is there', m)}`);
+  // in the message it is what the team calls it, and without quotes: nobody of those who read it wrote these words (QAL-1)
+  const sentence = /[.!?…]$/.test(title) ? title : `${title}.`;
+  if (m.kind === 'bug') return draft('Fixed', `You told us about this: ${sentence}\n\n${thanks('It has been fixed', m)}`);
+  if (m.kind === 'wish') return draft('It is there', `You asked us for this: ${sentence}\n\n${thanks('It has been there', m)}`);
   // a theme has the name of what people miss or suffer from: "Done: people are signed out" would say the opposite
-  return draft('Solved', `You wrote to us about this: “${title}”.\n\n${thanks('It is solved', m)}`);
+  return draft('Solved', `You wrote to us about this: ${sentence}\n\n${thanks('It has been solved', m)}`);
 }
 
 /** What goes out by itself: nothing in it was read by a person first. */
 export function plainLiveDraft(m: Omit<LiveMessageAbout, 'title'>): LiveDraft {
-  if (m.kind === 'bug') return { subject: 'What you told us about is fixed', words: `You wrote to us that something did not work. ${thanks('It is fixed', m)}` };
-  if (m.kind === 'wish') return { subject: 'What you asked us for is there', words: `You wrote to us what you would like to have. ${thanks('It is there', m)}` };
-  return { subject: 'What you wrote to us about is done', words: `You wrote to us. ${thanks('What you wrote about is done', m)}` };
+  if (m.kind === 'bug') return { subject: 'What you told us about is fixed', words: `You wrote to us that something did not work. ${thanks('It has been fixed', m)}` };
+  if (m.kind === 'wish') return { subject: 'What you asked us for is there', words: `You wrote to us what you would like to have. ${thanks('It has been there', m)}` };
+  return { subject: 'What you wrote to us about is done', words: `You wrote to us. ${thanks('What you wrote about has been done', m)}` };
 }

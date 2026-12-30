@@ -41,7 +41,7 @@ async function step(said: Said, asked = request(), more: Partial<AgentStepServic
   await proposeAfter(asked, result, parts)
   const events = [...(parts.record as KeptRecord).events.values()]
   return {
-    result, model, memory: parts.memory as MadeUpAgentMemory, asked: model.requests.filter(isProposal), events,
+    result, model, steps: [...parts.ctx.kept.steps.keys()], memory: parts.memory as MadeUpAgentMemory, asked: model.requests.filter(isProposal), events,
     proposed: events.filter((event): event is Extract<RunEvent, { type: 'memory.proposed' }> => event.type === 'memory.proposed'),
   }
 }
@@ -129,7 +129,8 @@ describe('after the answer of an agent', () => {
     expect((await step(factsOf(PAPER), request({}, null)))).toMatchObject({ asked: [], proposed: [] })
     const marked = new MadeUpAgentMemory()
     marked.knownBefore = async () => ({ without: 'marked', entries: [], waiting: [] })
-    expect(await step(factsOf(PAPER), undefined, { memory: marked })).toMatchObject({ asked: [], proposed: [{ without: 'marked', facts: [], memory: null }] })
+    // that is written down in a step of the engine, which waits for a database that is away
+    expect(await step(factsOf(PAPER), undefined, { memory: marked })).toMatchObject({ asked: [], proposed: [{ without: 'marked', facts: [], memory: null }], steps: expect.arrayContaining(['read-letter/facts-before', 'read-letter/facts-kept']) })
     const lost = new MadeUpAgentMemory()
     lost.knownBefore = async () => { throw new TypeError('nobody can say whose memory it is') }
     expect(await step(factsOf(PAPER), undefined, { memory: lost })).toMatchObject({ asked: [], proposed: [{ without: 'no_subject' }] })

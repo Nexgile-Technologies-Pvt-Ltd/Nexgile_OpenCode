@@ -11,7 +11,7 @@
  * - "Mark as live" by hand, with a day and a version that must be right; taken back again; nobody to tell.
  * - The link in the email, signed out: the address goes, and the page says so. An Editor deletes the name and address of a
  *   message; a Viewer cannot. "Send it by itself" can be allowed after a person sent one.
- * - Another organisation is told nothing. Without the new screens the pages of before are there, and say that the theme is live.
+ * - Another organisation is told nothing.
  * - No serious or critical axe issue in light and dark; 1440 to 320 pixels, 200 % zoom and a finger, without a sideways scroll.
  * Joined themes, the versions, refused emails, the 90 days, the limits and the rights in full are in
  * `apps/platform-api/src/feedback/__tests__/live.integration.ts`.
@@ -25,7 +25,7 @@ import { newRequestContext, platformClient } from '../support/platform.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 test.skip(!localStack(), NEEDS_LOCAL_STACK)
 
@@ -67,7 +67,6 @@ interface Shop {
 }
 
 async function shop(team: SpecsTeam, key: string, roles: Record<string, 'editor' | 'viewer'>): Promise<Shop> {
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: `Storefront ${key}`, key })
   for (const [email, role] of Object.entries(roles)) await addProjectMember(team, project.id, email, role)
   const owner = clientOf(team)
@@ -188,7 +187,7 @@ test('FDB-3: sent, fixed, released, told once; an older version is fixed by upda
       await expect(adds).toContainText(en('web.notifications.email.feedback.live.stop'))
       // the draft names what people said, and nothing of the team's own work
       await expect(field(page, 'words')).toHaveValue(/The basket is empty/)
-      await expect(field(page, 'words')).toHaveValue(/It is fixed since/)
+      await expect(field(page, 'words')).toHaveValue(/It has been fixed since/)
       for (const name of ['subject', 'words'] as const) expect(await field(page, name).inputValue()).not.toMatch(/4711|30 days|LIV-/)
       await expectNoSeriousViolations(page)
       await page.screenshot({ path: test.info().outputPath('live.png') })
@@ -384,7 +383,7 @@ test('FDB-3: "Mark as live" by hand, a wrong day and a wrong version, taken back
   }
 })
 
-test('FDB-3: the link in the email deletes the address; an Editor deletes a sender on request; "by itself" after the first; another organisation; the screens of before', async ({ browser, specsTeam }) => {
+test('FDB-3: the link in the email deletes the address; an Editor deletes a sender on request; "by itself" after the first; another organisation', async ({ browser, specsTeam }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   const s = await shop(team, 'LIW', { [EDITOR]: 'editor', [VIEWER]: 'viewer' })
@@ -478,14 +477,6 @@ test('FDB-3: the link in the email deletes the address; an Editor deletes a send
       }
     })
 
-    await test.step('without the new screens the pages of before are there, and say Live', async () => {
-      await setNewScreens(team, false)
-      await openShown(page, team, s.path(`/themes/${theme.key}`), page.locator('h1'))
-      await expect(box(page)).toHaveCount(0)
-      await expect(page.locator('body')).toContainText(en('specs.feedback.themes.status.shipped'))
-      await openShown(owner, team, settings, owner.locator('[data-form-setting="enabled"]'))
-      await expect(byItself).toHaveCount(0)
-    })
   } finally {
     await s.dispose()
   }

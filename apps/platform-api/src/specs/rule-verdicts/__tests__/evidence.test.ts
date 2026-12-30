@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { RULE_VERDICT_LIMITS } from '@nexgile/platform-client'
 import { rulesOfProposal } from '../collect.ts'
-import { codeKey, decidingLines, lastVerdict, type EvidenceLines } from '../evidence.ts'
+import { codeKey, decidingLines, hasOtherCode, lastVerdict, type EvidenceLines } from '../evidence.ts'
 
 const line = (more: Partial<EvidenceLines> = {}): EvidenceLines => ({ repositoryId: 'r', repository: 'Acme/Policies', path: 'cobol/POLNEW01.cbl', from: 68, to: 69, commit: 'a'.repeat(40), text: 'IF WS-AGE > 65\n   MOVE 1 TO X', isTest: false, ...more })
 
@@ -31,6 +31,31 @@ describe('the same code', () => {
   test('of lines that nobody could compare with their file only their place is known', () => {
     expect(codeKey([line({ text: null })])).toBe(codeKey([line({ text: null, commit: null })]))
     expect(codeKey([line({ text: null })])).not.toBe(codeKey([line({ text: null, from: 60 })]))
+  })
+})
+
+describe('whether the code is another one since a rule was read', () => {
+  const [then, later] = [new Date(1000), new Date(3000)]
+  const read = (...lines: EvidenceLines[]) => ({ codeKey: codeKey(decidingLines(lines)), code: lines, createdAt: new Date(2000) })
+  const mine = line({ addedAt: then })
+  test('when its lines say something else, or are gone; not when they only stand elsewhere in the file', () => {
+    expect(hasOtherCode({ evidence: [mine] }, read(mine))).toBe(false)
+    expect(hasOtherCode({ evidence: [{ ...mine, from: 168, to: 169, commit: 'b'.repeat(40) }] }, read(mine))).toBe(false)
+    expect(hasOtherCode({ evidence: [{ ...mine, text: 'IF WS-AGE > 60' }] }, read(mine))).toBe(true)
+    expect(hasOtherCode({ evidence: [] }, read(mine))).toBe(true)
+    expect(hasOtherCode({ evidence: [mine] }, read(mine, line({ addedAt: then, path: 'cobol/OTHER.cbl' })))).toBe(true)
+  })
+  test('lines that somebody named later count only when there are no others: those of a proposal are named when its document is created', () => {
+    const more = line({ addedAt: later, path: 'cobol/OTHER.cbl' })
+    expect(hasOtherCode({ evidence: [mine, more] }, read(mine))).toBe(false)
+    expect(hasOtherCode({ evidence: [{ ...mine, text: 'IF WS-AGE > 60' }, more] }, read(mine))).toBe(true)
+    expect(hasOtherCode({ evidence: [line({ addedAt: later })] }, read(line()))).toBe(false)
+    expect(hasOtherCode({ evidence: [line({ addedAt: later, text: 'IF WS-AGE > 60' })] }, read(line()))).toBe(true)
+    // the same moment: they were there
+    expect(hasOtherCode({ evidence: [line({ addedAt: new Date(2000), text: 'IF WS-AGE > 60' }), mine] }, read(mine))).toBe(true)
+  })
+  test('of lines that no host had said nobody knows it', () => {
+    expect(hasOtherCode({ evidence: [mine] }, read(line({ text: null, commit: null })))).toBe(false)
   })
 })
 

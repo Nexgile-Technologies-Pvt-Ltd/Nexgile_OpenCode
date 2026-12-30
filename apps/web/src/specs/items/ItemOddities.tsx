@@ -1,8 +1,7 @@
 /**
  * IMP-7: what the code of a work item does that looks wrong and that somebody may rely on, each a link to its page, with
- * whether it stays or is to be fixed. In the item's Context, and in the dialog that starts a run, which is told the same.
+ * whether it stays or is to be fixed. Under the item's talk, and in the dialog that starts a run, which is told the same.
  */
-import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { WorkItemOddity } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
@@ -32,18 +31,5 @@ export function OddityList({ orgSlug, projectKey, oddities }: OddityListProps) {
         </li>
       ))}
     </ul>
-  )
-}
-
-/** In the item's Context. */
-export function ItemOddities(props: OddityListProps) {
-  const { t } = useTranslation()
-  const id = useId()
-  if (props.oddities.length === 0) return null
-  return (
-    <div role="group" aria-labelledby={id} className="flex flex-col gap-1" data-item-oddities={props.oddities.length}>
-      <h3 id={id} className="text-label-sm font-medium text-foreground/70">{t('specs.oddities.item.heading')}</h3>
-      <OddityList {...props} />
-    </div>
   )
 }

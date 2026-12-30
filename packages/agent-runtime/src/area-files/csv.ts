@@ -1,5 +1,5 @@
 /** The list of the files of an area as a file with commas (CSV): for a program, or for a person in their language, as the reports of the use have it (../usage/csv.ts). */
-import { type CsvLanguage, csvRow } from '../usage/csv.ts'
+import { type CsvLanguage, csvRow, separatorFor } from '../usage/csv.ts'
 
 /** One file, as the list shows it. Every word of it can come from outside. */
 export interface FileLine {
@@ -71,14 +71,14 @@ const COLUMNS: readonly Column[] = [
 export const FILE_COLUMNS: readonly string[] = COLUMNS.map(({ id }) => id)
 
 /** The heading and the lines. `language` null: for a program, with times in UTC. A person reads those of the area. */
-export function filesCsv(language: CsvLanguage | null, timeZone: string): { head: string; line(file: FileLine): string } {
+export function filesCsv(language: CsvLanguage | null, timeZone: string, separator = separatorFor(language)): { head: string; line(file: FileLine): string } {
   const columns = language === null ? COLUMNS : COLUMNS.filter((column) => column[language] !== '')
   // a spreadsheet takes `2026-12-28 14:05` for a time in every country
   const parts = new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   const form: Form = { words: language && WORDS[language], time: (at) => (language === null ? at.toISOString() : parts.format(at)) }
   return {
     // without this mark, Excel takes the letters of a file for those of its own country
-    head: `${language === null ? '' : '\ufeff'}${csvRow(columns.map((column) => (language === null ? column.id : column[language])), language)}`,
-    line: (file) => csvRow(columns.map(({ cell }) => cell(file, form)), language),
+    head: `${language === null ? '' : '\ufeff'}${csvRow(columns.map((column) => (language === null ? column.id : column[language])), separator)}`,
+    line: (file) => csvRow(columns.map(({ cell }) => cell(file, form)), separator),
   }
 }

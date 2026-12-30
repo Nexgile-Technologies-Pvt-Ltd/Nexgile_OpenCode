@@ -22,6 +22,7 @@ import { platform } from '../../shell/platform'
 import { sessionStore } from '../../shell/session'
 import type { ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { lookSoon } from '../hooks/looks-in-a-row'
 import { onProjectEvent } from '../versions/store'
 
 export type LinksView =
@@ -157,32 +158,25 @@ export function useProjectEventsOf(orgId: string, projectId: string | null, rele
   latest.current = { relevant, onChange }
   useEffect(() => {
     if (!projectId) return
-    let timer: ReturnType<typeof setTimeout> | null = null
     let dropped = false
-    const soon = () => {
-      if (timer) return
-      timer = setTimeout(() => {
-        timer = null
-        latest.current.onChange()
-      }, 250)
-    }
+    const looks = lookSoon(() => latest.current.onChange())
     const stop = onProjectEvent(
       orgId,
       projectId,
       event => {
-        if (isOwnRole(event) || latest.current.relevant(event)) soon()
+        if (isOwnRole(event) || latest.current.relevant(event)) looks.soon()
       },
       undefined,
       status => {
         if (status === 'reconnecting') dropped = true
         if (status === 'open' && dropped) {
           dropped = false
-          soon()
+          looks.soon()
         }
       },
     )
     return () => {
-      if (timer) clearTimeout(timer)
+      looks.stop()
       stop()
     }
   }, [orgId, projectId])

@@ -1,10 +1,15 @@
 /** RUL-3: the words of checks of single rules, what a refused change says, and who gets which rules of a send. */
 import { CHECKABLE_CERTAINTIES, RULE_CHECK_LIMITS, type RuleCheckArea, type RuleCheckAreas, type RuleCheckCounts, type RuleCheckState, type SendRuleChecksBody } from '@nexgile/platform-client'
+import type { ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import { codeOf, detailsOf, invalidFields, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import type { QueueNote } from './queue'
 
 export type Checkable = (typeof CHECKABLE_CERTAINTIES)[number]
+
+const RULE_EVENTS: ReadonlySet<string> = new Set(['requirement_source.changed', 'document.changed', 'document.restored', 'suggestion.changed'])
+/** Whether what a reader sees of a rule of this feature may be another one now: its words, new words for it, or its lines of code after a push. */
+export const changesRule = (event: Pick<ProjectEvent, 'type' | 'documentId'>, featureId: string | undefined): boolean => featureId !== undefined && event.documentId === featureId && RULE_EVENTS.has(event.type)
 
 /** An answer, in the words of the button that gives it. */
 export const ANSWER_WORDS: Readonly<Record<Exclude<RuleCheckState, 'waiting'>, string>> = {

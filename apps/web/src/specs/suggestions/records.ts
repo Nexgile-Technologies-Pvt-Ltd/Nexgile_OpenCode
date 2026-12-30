@@ -18,13 +18,21 @@ export const RECORDS_RETRIES = 5
 /** So many that wait no more are remembered. */
 const GONE_KEPT = 1000
 
+/** What was read again: one that is as it was stays the same object, so that whoever draws a long list draws only what changed. */
+export const keptWhereSame = (items: readonly Suggestion[], before: (id: string) => Suggestion | undefined): Suggestion[] =>
+  items.map((now) => {
+    const known = before(now.id)
+    return known && JSON.stringify(known) === JSON.stringify(now) ? known : now
+  })
+
 export interface SuggestionRecords {
   get(id: string): Suggestion | undefined
   /** Every record read, in the order the server listed them. */
   list(): readonly Suggestion[]
   /** Reads the records again if one of `ids` is unknown, once the last read is at least the gap old. */
   want(ids: Iterable<string>): void
-  refresh(): Promise<void>
+  /** Reads them now, or waits for the reading that is on its way; `isNews`: something changed since that began, so they are read once more after it. */
+  refresh(isNews?: boolean): Promise<void>
   subscribe(listener: () => void): () => void
   /** Increases with every read that changed something. */
   version(): number
@@ -54,6 +62,7 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
   let lastRead = -Infinity
   let isRead = false
   let reading: Promise<void> | null = null
+  let isOld = false
   // when the queued read is due (a timer cannot be moved, so a sooner one is added and the later one does nothing)
   let queued: number | null = null
   // ids the document shows that no read has had yet, and the reads made for them since one was first asked for
@@ -83,14 +92,18 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
     }, delay)
   }
 
-  const refresh = (): Promise<void> => {
-    if (reading) return reading
+  const refresh = (isNews = false): Promise<void> => {
+    if (reading) {
+      isOld ||= isNews
+      return reading
+    }
+    isOld = false
     lastRead = now()
     reading = options
       .list()
       .then(
         (items) => {
-          const next = new Map(items.map((s) => [s.id, s]))
+          const next = new Map(keptWhereSame(items, (id) => byId.get(id)).map((s) => [s.id, s]))
           const same = next.size === byId.size && [...next].every(([id, s]) => byId.get(id)?.updatedAt === s.updatedAt)
           for (const [id, record] of byId) if (!next.has(id)) gone.set(id, record)
           for (const id of [...gone.keys()].slice(0, Math.max(0, gone.size - GONE_KEPT))) gone.delete(id)
@@ -106,6 +119,7 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
       )
       .finally(() => {
         reading = null
+        if (isOld) return void refresh()
         for (const id of [...unknown]) if (byId.has(id)) unknown.delete(id)
         if (unknown.size === 0) retries = 0
         else if (retries < RECORDS_RETRIES) schedule(gap * 2 ** retries++)

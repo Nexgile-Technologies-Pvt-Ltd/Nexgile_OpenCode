@@ -2,12 +2,12 @@
  * One page of a site as a knowledge base takes it: its text in Markdown, its links, and what it asks of programs (`@nexgile/file-readers/web-page`).
  * This runs only in the process of `page-child.ts`: a page comes from anybody, and some of them are made to do harm.
  */
-import { convertText, cut, decoded } from '@nexgile/agent-spec/documents'
+import { convertText, cut, decoded, placeOfHeadings } from '@nexgile/agent-spec/documents'
 import { orderSigns, readingOf } from '@nexgile/agent-spec/orders'
 import { withoutUnseen, withoutUnseenMarks } from '@nexgile/file-readers/unseen-words'
 import { readWebPage, type WebPage } from '@nexgile/file-readers/web-page'
 import type { OrderMark } from '../contracts/index.ts'
-import { plainText } from '../documents/whole/plain-text.ts'
+import { plainTextBut } from '../documents/whole/plain-text.ts'
 import { type Noticed, sentenceOf } from '../documents/whole/said.ts'
 import { pageAddress } from './addresses.ts'
 
@@ -57,7 +57,8 @@ export function readPage(bytes: Uint8Array, { address, charset }: PageOrder): Re
   const base = URL.parse(page.base ?? '', address) ?? new URL(address)
   const full = (written: string | null): string | null => (written === null ? null : (pageAddress(written, base)?.href ?? null))
   const { text: seen, places } = withoutUnseen(page.markdown)
-  const text = seen.replaceAll('~~ (removed)', '~~').split(/\n{3,}/).join('\n\n').split('\n').map((line) => (/^\s*\\#/.test(line) ? line : plainText(line))).join('\n').trim()
+  // a line that begins with "#" and is no heading stays marked as that
+  const text = plainTextBut(seen.replaceAll('~~ (removed)', '~~').split(/\n{3,}/).join('\n\n'), (line) => /^\s*\\#/.test(line)).trim()
   const noticed: Noticed[] = [...page.notes, ...(places > 0 ? [{ code: 'unseen' as const, count: places, places: [] }] : []), ...(signs.isGuessed ? [{ code: 'encoding_guessed' as const, count: 1, places: [] }] : [])]
   // the words that a person does not see are the ones that somebody would hide
   const read = orderSigns(text, readingOf(text))
@@ -84,7 +85,7 @@ function anchorsOf(text: string, headings: WebPage['headings']): Record<string, 
   for (const { level, text: words, anchor } of headings) {
     while (open.length > 0 && open.at(-1)!.level >= level) open.pop()
     open.push({ level, text: words })
-    const path = plain(open.map((one) => one.text).join(' > '))
+    const path = plain(placeOfHeadings(open))
     if (anchor !== null && !byPath.has(path)) byPath.set(path, anchor)
   }
   const found: Record<string, string> = {}

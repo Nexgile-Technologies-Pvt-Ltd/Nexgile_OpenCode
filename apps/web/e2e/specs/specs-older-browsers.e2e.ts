@@ -1,10 +1,10 @@
 /**
- * The new screens in a browser of last year (docs/cloud/supported-browsers.md, "What is optional"): Safari before 26.2 does not know
+ * The pages in a browser of last year (docs/cloud/supported-browsers.md, "What is optional"): Safari before 26.2 does not know
  * `field-sizing: content`, so a field of one line would stay one line however much somebody writes. Its height comes from
  * `useFieldSizingFallback` there. The property is taken away here, in each browser that the tests run in.
  */
 import type { Locator, Page } from '@playwright/test'
-import { addProjectMember, clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const LINES = Array.from({ length: 6 }, (_, i) => `Line ${i + 1}: customers find their basket again.`).join('\n')
@@ -27,7 +27,6 @@ test('a field grows with what is written, and is small again when it is empty, w
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
   await addProjectMember(team, project.id, EDITOR, 'editor')
-  await setNewScreens(team, true)
   await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Merge the older basket at sign-in' } })
   const { page } = team.people[EDITOR]!
   await withoutFieldSizing(page)

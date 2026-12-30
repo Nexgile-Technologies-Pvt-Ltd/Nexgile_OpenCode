@@ -44,7 +44,7 @@ export function createHttpConnector(options: HttpConnectorOptions): HttpConnecto
       const request = requestOf(kind, operation, call, system.settings.url)
       return system.ask(request, async (response, at, secrets) => {
         const turns = new Turns()
-        const read = await answerIn(response, operation, schema, system.name, secrets, { name: calledIn(operation, call.input, request.url), ...(call.takeFile && { takeFile: call.takeFile }) })
+        const read = await answerIn(response, operation, schema, system.name, secrets, { name: calledIn(operation, call, request.url), ...(call.takeFile && { takeFile: call.takeFile }) })
         await turns.rest()
         const answer = withNumbers(schema, read)
         await turns.rest()
@@ -85,10 +85,10 @@ export function createHttpConnector(options: HttpConnectorOptions): HttpConnecto
 }
 
 /** What a file is called when its system does not say it: as the package writes, or the end of the address. */
-function calledIn({ answer }: Operation, input: JsonObject, url: string): string | null {
+function calledIn({ answer }: Operation, { input, person }: Pick<ToolCall, 'input' | 'person'>, url: string): string | null {
   if (answer?.kind !== 'file') return null
   if (answer.name !== undefined) {
-    const filled = fillFromInput(answer.name, input)
+    const filled = fillFromInput(answer.name, input, { person })
     if (filled.ok && filled.value !== null) return String(filled.value)
   }
   const [last = ''] = new URL(url).pathname.split('/').filter((part) => part !== '').slice(-1)

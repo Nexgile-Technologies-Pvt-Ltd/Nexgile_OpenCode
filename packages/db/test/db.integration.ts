@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDb } from '../src/connect.ts'
 import type { Tx } from '../src/db.ts'
 import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError } from '../src/errors.ts'
+import { COPY_LOOK_MS } from '../src/pool.ts'
 import { ORG_A, startTcpProxy, twoOrgFixture } from '../src/testing.ts'
 import { testDb, waitFor } from './helpers.ts'
 
@@ -191,6 +192,91 @@ describe('outage', () => {
     }
   }, 15_000)
 
+  test('a server whose place another one has taken answers and takes no changes: every pool leaves it, and says so', async () => {
+    const own = new SQL(t.url, { max: 1 })
+    const name = new URL(t.url).pathname.slice(1)
+    // Each connection that begins now is one to the copy, and stays one after the name of the database leads to the new server
+    const copy = async (work: () => Promise<void>) => {
+      await own.unsafe(`alter database "${name}" set default_transaction_read_only = on`)
+      try {
+        await work()
+      } finally {
+        await own.begin(async (sql) => {
+          await sql`set transaction read write`
+          await sql.unsafe(`alter database "${name}" reset default_transaction_read_only`)
+        })
+      }
+    }
+    const replaced: string[] = []
+    const observer = { onPoolReplaced: (pool: string, why: string) => replaced.push(`${pool} ${why}`) }
+    const open: Array<Awaited<ReturnType<typeof createDb>>> = []
+    const write = (db: (typeof open)[number]) => db.withOrg(ORG_A.id, (tx) => tx.sql`update organizations set name = name where id = ${ORG_A.id}`).then(() => 'written', (err: unknown) => err)
+    try {
+      let refused: unknown
+      await copy(async () => {
+        for (const _ of ['writes', 'reads']) open.push(await createDb({ url: t.url, env: 'test', poolMax: 2, observer }))
+        for (const db of open) {
+          await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1`)
+          await db.system('db.server_stats', (tx) => tx.sql`select 1`)
+          await db.ping()
+        }
+        // a pool that is younger would lead to the same server again
+        refused = await write(open[0]!)
+        expect(refused).toBeInstanceOf(DbUnavailableError)
+        expect(refused).toMatchObject({ reason: 'connection', message: 'The database takes no changes now', maybeDone: false })
+        expect(replaced).toEqual([])
+        await Bun.sleep(COPY_LOOK_MS)
+      })
+      const [writes, reads] = open as [(typeof open)[number], (typeof open)[number]]
+      expect(await write(writes)).toBeInstanceOf(DbUnavailableError)
+      expect(replaced.splice(0)).toEqual(['app no_changes', 'system no_changes', 'ping no_changes'])
+      expect(await write(writes)).toBe('written')
+      // an instance that only reads hears it from its readiness check
+      await reads.ping()
+      expect(replaced.splice(0).sort()).toEqual(['app no_changes', 'ping no_changes', 'system no_changes'])
+      expect(await write(reads)).toBe('written')
+      for (const db of open) await db.ping()
+      expect(replaced).toEqual([])
+    } finally {
+      await Promise.all(open.map((db) => db.close()))
+      await own.close()
+    }
+  }, 20_000)
+
+  test('as few connections stay open as work at the same time: the first free one works, and one that nobody needs ends', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 6, idleSeconds: 1 })
+    const looks = new SQL(t.url, { max: 1 })
+    try {
+      const pid = () => db.withOrg(ORG_A.id, async (tx) => {
+        const [row] = await tx.sql<{ pid: number }>`select pg_backend_pid() as pid, pg_sleep(0.02)`
+        return row!.pid
+      })
+      const together = async (n: number) => new Set(await Promise.all(Array.from({ length: n }, pid)))
+      const open = async (pids: ReadonlySet<number>) => (await looks`select pid from pg_stat_activity where pid = any(${`{${[...pids].join(',')}}`}::int[])`).length
+      const six = await together(6)
+      expect(six.size).toBe(6)
+      // one after the other: always the same one, however many there are
+      const alone = new Set<number>()
+      for (let i = 0; i < 12; i++) alone.add(await pid())
+      expect(alone.size).toBe(1)
+      // more than there are share them
+      expect(await together(20)).toEqual(six)
+      // a second later only the one that still works is there
+      const until = Date.now() + 10_000
+      while ((await open(six)) > 1 && Date.now() < until) {
+        await pid()
+        await Bun.sleep(100)
+      }
+      expect(await open(six)).toBe(1)
+      expect(await together(1)).toEqual(alone)
+      expect((await together(6)).size).toBe(6)
+    } finally {
+      await looks.close()
+      await db.close()
+    }
+    await expect(db.withOrg(ORG_A.id, (tx) => tx.sql`select 1`)).rejects.toMatchObject({ closed: true })
+  }, 20_000)
+
   test('a statement that the server ends itself, and time between two statements, are no silence', async () => {
     const replaced: string[] = []
     const db = await createDb({ url: t.url, env: 'test', poolMax: 2, statementTimeoutMs: 400, observer: { onPoolReplaced: (pool) => replaced.push(pool) } })
@@ -243,6 +329,21 @@ describe('client', () => {
       // Never run on its own: a fragment that is not interpolated does nothing.
       tx.fragment`select pg_sleep(${10})`
     })
+  })
+
+  test('a text that was cut in the middle of an emoji is stored without the half, as text and in jsonb; in its middle and in a key the half stays as a sign', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 1 })
+    const cut = '👍👍'.slice(0, 3)
+    try {
+      const [row] = await db.withOrg(ORG_A.id, (tx) => tx.sql<Record<string, unknown>>`select ${cut}::text as text, ${{ v: [cut] }}::jsonb as json, ${cut}::jsonb as one, (${tx.fragment`${{ [cut]: cut }}::jsonb`}) as key`)
+      // `one` is bound as a JSON text, which is not looked at as a text that somebody cut.
+      expect(row).toEqual({ text: '👍', json: { v: ['👍'] }, one: '👍\ufffd', key: { '👍\ufffd': '👍' } })
+      const inside = `${cut}end`
+      const [kept] = await db.withOrg(ORG_A.id, (tx) => tx.sql<Record<string, unknown>>`select ${inside}::text as text, ${{ v: [inside] }}::jsonb as json`)
+      expect(kept).toEqual({ text: '👍\ufffdend', json: { v: ['👍\ufffdend'] } })
+    } finally {
+      await db.close()
+    }
   })
 
   test('transaction names are checked', async () => {

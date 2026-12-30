@@ -7,7 +7,7 @@
  * The page leads away in the middle, to the Git accounts and to other systems, and what was begun waits (`begun-start.ts`); an AI provider
  * is connected right here (QAL-1).
  *
- * On the new screens the project and what is there already are made ready here, and the project's page **New change** goes on with the
+ * The project and what is there already are made ready here, and the project's page **New change** goes on with the
  * words and the files that were read (HLP-2): the agent proposes the page there, and none is made before the person agrees.
  */
 import { ArrowRight, Check, LoaderCircle } from 'lucide-react'
@@ -23,6 +23,7 @@ import { takeDraft } from '../../home/draft'
 import { StartLayout } from '../../home/StartLayout'
 import { isAboutOldSystem } from '../../home/suggest-product'
 import { AskForEditor } from '../../pages/AskForEditor'
+import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
@@ -31,22 +32,22 @@ import { useKnownSession } from '../../shell/session'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { useConnectAi } from '../agent/connect-ai'
 import { mayConnect } from '../agent/missing-ai'
-import { useNewScreens } from '../hooks/useNewScreens'
+import { projectsApart, withNames } from '../by-name'
 import { useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import { useCanConnectPlaces, usePlacesOffered } from '../knowledge/use-can-connect'
 import { useCanConnectSystems, useProjectSystems } from '../knowledge/use-connected-systems'
 import { pasteQuestion } from '../markdown-paste'
 import { SPEC_DESCRIPTION_MAX } from '../new-spec-form'
 import { handOverChange } from '../new-change/hand-over'
-import { newSpecPath, oldSystemPath, specPath, specsHomePath, startChangePath } from '../paths'
+import { oldSystemPath, specsHomePath, startChangePath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { AlreadyThere, CodeThere, DocumentsThere, mayConnectCode, type Already } from './AlreadyThere'
 import { forgetStart, keepStart, readStart } from './begun-start'
-import { addDocuments } from './documents'
+import { addDocuments, type ReadDocuments } from './documents'
 import { ProjectSpecs } from './ProjectSpecs'
-import { SpecStarter, specNameOf, startableProjects, twinOf, type StartedSpec, type StartStep, type Twin } from './start-spec'
+import { ProjectStarter, startableProjects, type StartStep } from './start-spec'
 import './spec-start.css'
 
 const ChoosePlaceDialog = lazyPart(() => import('../knowledge/ChoosePlaceDialog').then(module => ({ default: module.ChoosePlaceDialog })))
@@ -66,7 +67,6 @@ const NEW = ''
 export default function SpecStartPage({ client = platform }: { client?: SpecsClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const newScreens = useNewScreens()
   const id = useId()
   const heading = usePageHeadingFocus()
   const { snapshot, store } = useSpecsProjects(org.orgId, client)
@@ -76,9 +76,11 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   const mayConnectPlaces = useCanConnectPlaces(org)
   const [isConnected, setConnected] = useState(false)
   /** No agent can write here yet: the button promises no draft, and it is said before the press. */
-  const noModel = useMissingModel(org.orgId, true)
-  const missingModel = isConnected ? null : noModel
-  const starter = useMemo(() => new SpecStarter(client, org.orgId), [client, org.orgId])
+  const usesAi = useFlag('cloud.ai', org.orgId)
+  const noModel = useMissingModel(org.orgId, usesAi)
+  const missingModel = isConnected || !usesAi ? null : noModel
+  const isAlone = !usesAi || missingModel !== null
+  const starter = useMemo(() => new ProjectStarter(client, org.orgId), [client, org.orgId])
   const userId = useKnownSession().session?.user.id ?? ''
   // what comes from the first page is newer than what was begun here
   const [begun] = useState(() => {
@@ -107,8 +109,6 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   const [step, setStep] = useState<StartStep | null>(null)
   const [missing, setMissing] = useState<'text' | 'name' | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
-  /** The project has a spec of this name: it is opened, or another one begins beside it. */
-  const [twin, setTwin] = useState<Twin | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const nameField = useRef<HTMLInputElement>(null)
   const here = useRef(true)
@@ -129,7 +129,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
 
   const go = useRef<HTMLButtonElement>(null)
   const connect = useConnectAi(client, org.orgId, {
-    isMissing: newScreens && missingModel !== null && mayConnect(org),
+    isMissing: missingModel !== null && mayConnect(org),
     onChanged: async (isDefault) => {
       if (!isDefault) return
       modelConnected(org.orgId)
@@ -147,9 +147,10 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   const isNew = isRead && !project && mayCreate
   const hasCode = already.includes('code')
   const hasDocuments = already.includes('documents')
-  const mayConnectSystems = useCanConnectSystems(org)
+  // other systems are asked by the agent
+  const mayConnectSystems = useCanConnectSystems(org) && usesAi
   const { found: systems, load: readSystems } = useProjectSystems(client, org.orgId, hasDocuments && project ? project.id : null)
-  const systemsOn = systems?.enabled ? systems.systems.filter(one => one.on) : []
+  const systemsOn = usesAi && systems?.enabled ? systems.systems.filter(one => one.on) : []
 
   /** The project it is for, by its id or its name; null once the missing name is asked for. */
   function projectFor(): { id: string; key: string } | { name: string } | null {
@@ -161,7 +162,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   }
 
   /** With `reads` the project goes on with what an old system does: its code is read there, and no page is begun. */
-  async function start(event?: FormEvent, number?: number, reads?: 'oldSystem') {
+  async function start(event?: FormEvent, reads?: 'oldSystem') {
     event?.preventDefault()
     if (busy || !isRead) return
     if (text.trim() === '' && !reads) {
@@ -172,7 +173,6 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
     if (!target) return
     setMissing(null)
     setProblem(null)
-    setTwin(null)
     setBusy(true)
     try {
       const there = {
@@ -183,23 +183,16 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
         systemIds: hasDocuments ? asked.filter(id => !systemsOn.some(one => one.id === id)) : [],
       }
       const onStep = (now: StartStep) => here.current && setStep(now)
-      if (newScreens) {
-        const { project: { id, key }, documents } = await starter.prepare(there, onStep)
-        // The next page lists the files with what became of each; the old system's has no such list
-        sayMissing(reads ? documents : { late: [], unreadable: documents.refused })
-        // whoever went away meanwhile finds their words, for the project that has the code and the documents now
-        if (!here.current) return keepStart(userId, org.orgId, { text, already: [], repository: undefined, chosen: id, name: null, places: [], asked: [], files: [] })
-        sent()
-        // Back leads to where they came from: this form would make a second project
-        if (reads) return navigateShell(oldSystemPath(org.slug, key), { replace: true })
-        handOverChange(id, { text, files: documents.files.map(file => ({ id: file.id, name: file.name })) })
-        return navigateShell(startChangePath(org.slug, key), { replace: true })
-      }
-      const started = await starter.start({ ...there, text, number }, onStep)
-      sayMissing(started.missing)
+      const { project: { id, key }, documents } = await starter.prepare(there, onStep)
+      // The next page lists the files with what became of each; the old system's has no such list
+      sayMissing(reads ? documents : { late: [], unreadable: documents.refused })
+      // whoever went away meanwhile finds their words, for the project that has the code and the documents now
+      if (!here.current) return keepStart(userId, org.orgId, { text, already: [], repository: undefined, chosen: id, name: null, places: [], asked: [], files: [] })
       sent()
-      if (!here.current) return
-      navigateShell(newSpecPath(org.slug, started.projectKey, started.spec.slug), { replace: true })
+      // Back leads to where they came from: this form would make a second project
+      if (reads) return navigateShell(oldSystemPath(org.slug, key), { replace: true })
+      handOverChange(id, { text, files: documents.files.map(file => ({ id: file.id, name: file.name })) })
+      navigateShell(startChangePath(org.slug, key), { replace: true })
     } catch (error) {
       // a project that was made before it failed is there now, and is taken from now on
       const made = 'name' in target ? starter.madeAs(target.name) : null
@@ -208,17 +201,15 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
         await store.refresh()
         setChosen(made.id)
       }
-      const same = project ? twinOf(error) : null
-      setTwin(same)
-      setProblem(same ? null : specsProblem(error))
+      setProblem(specsProblem(error))
       setBusy(false)
       setStep(null)
     }
   }
 
-  function sayMissing({ late, unreadable }: StartedSpec['missing']) {
+  function sayMissing({ late, unreadable }: Pick<ReadDocuments, 'late' | 'unreadable'>) {
     if (late.length > 0) toast.info(t('specs.start.documents.late', { count: late.length, names: formatList(late) }), { duration: SAID_MS })
-    if (unreadable.length > 0) toast.warning(t('specs.start.documents.unreadable', { count: unreadable.length, names: formatList(unreadable) }), { duration: SAID_MS })
+    if (unreadable.length > 0) toast.warning(usesAi ? t('specs.start.documents.unreadable', { count: unreadable.length, names: formatList(unreadable) }) : t('specs.start.documents.notSearched', { names: formatList(unreadable) }), { duration: SAID_MS })
   }
 
   /** A place is connected to a project that is there, so a new one is made now. */
@@ -268,7 +259,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   }
   return (
     <StartLayout
-      product="specs" title={t('specs.start.title')} line={t(missingModel ? 'specs.start.lineAlone' : 'specs.start.line')} heading={heading} aside={aside}
+      product="specs" title={t('specs.start.title')} line={t(isAlone ? 'specs.start.lineAlone' : 'specs.start.line')} heading={heading} aside={aside}
       below={project && <ProjectSpecs key={project.id} client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />}
     >
       <form className="start-box" onSubmit={event => void start(event)} aria-busy={busy} data-spec-start="" {...(hasDocuments && !busy ? files.drop : {})}>
@@ -277,7 +268,6 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
           aria-label={t('specs.start.title')} placeholder={t('specs.start.placeholder')} data-keeps-itself="" aria-invalid={missing === 'text' || undefined} aria-describedby={missing === 'text' ? `${id}-missing` : undefined}
           onChange={(event) => {
             setText(event.target.value)
-            setTwin(null)
             if (missing === 'text') setMissing(null)
           }}
           onPaste={pasteQuestion}
@@ -303,12 +293,11 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
                   id={`${id}-project`} value={selected} disabled={busy || !isRead} data-spec-start-project=""
                   onChange={(event) => {
                     setChosen(event.target.value)
-                    setTwin(null)
                     if (missing === 'name') setMissing(null)
                   }}
                 >
                   {!isRead && <option value={NEW}>{t('specs.start.projectsLoading')}</option>}
-                  {projects.map(one => <option key={one.id} value={one.id}>{one.name}</option>)}
+                  {withNames(projects, projectsApart(projects)).map(one => <option key={one.id} value={one.id}>{one.name}</option>)}
                   {isRead && mayCreate && <option value={NEW}>{t('specs.start.newProject')}</option>}
                 </select>
               </div>
@@ -328,22 +317,15 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
               </div>
             )}
           </div>
-          {newScreens && isAboutOldSystem(text) && (
+          {usesAi && isAboutOldSystem(text) && (
             <div className="spec-twin" role="status" data-spec-start-old="">
               <p>{t('specs.start.oldSystem.says')}</p>
-              <button type="button" className="chat-tool" disabled={busy || !isRead} onClick={() => void start(undefined, undefined, 'oldSystem')}>{t('specs.start.oldSystem.go')}</button>
+              <button type="button" className="chat-tool" disabled={busy || !isRead} onClick={() => void start(undefined, 'oldSystem')}>{t('specs.start.oldSystem.go')}</button>
             </div>
           )}
           <SpecsProblemNotice problem={problem} />
-          {twin && project && (
-            <div className="spec-twin" role="alert" data-spec-start-twin={twin.slug}>
-              <p>{t('specs.start.twin.there', { name: specNameOf(text), project: project.name })}</p>
-              <ShellLink href={specPath(org.slug, project.key, twin.slug)} className="chat-tool">{t('specs.start.twin.open')}</ShellLink>
-              <button type="button" className="chat-tool" onClick={() => void start(undefined, twin.number)}>{t('specs.start.twin.another')}</button>
-            </div>
-          )}
           {missingModel && (
-            <NoModelNote orgSlug={org.slug} mayConnect={mayConnect(org)} {...(newScreens && connect.usable.length === 0 ? { onConnect: connect.onSetUp, isBusy: connect.busy } : {})} {...missingModel}>
+            <NoModelNote orgSlug={org.slug} mayConnect={mayConnect(org)} {...(connect.usable.length === 0 ? { onConnect: connect.onSetUp, isBusy: connect.busy } : {})} {...missingModel}>
               {t('specs.start.noModel')}
             </NoModelNote>
           )}
@@ -353,7 +335,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
               {step ? stepWords(step) : project && !org.personal ? (project.visibility === 'private' ? t('specs.start.seenByMembers') : t('specs.start.seenByAll')) : t('specs.start.seenByYou')}
             </p>
             <button ref={go} type="submit" className="start-button" disabled={busy || !isRead} data-spec-start-go="">
-              {busy ? t('specs.start.starting') : t(missingModel ? 'specs.start.goAlone' : 'specs.start.go')}
+              {busy ? t('specs.start.starting') : t(isAlone ? 'specs.start.goAlone' : 'specs.start.go')}
               {busy ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : <ArrowRight aria-hidden="true" className="size-4 rtl:rotate-180" />}
             </button>
           </div>
@@ -379,6 +361,6 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
     if (now.at === 'documents') return t('specs.start.steps.documents', { read: now.read, total: now.total })
     if (now.at === 'places') return t('specs.start.steps.places')
     if (now.at === 'systems') return t('specs.start.steps.systems')
-    return t(now.at === 'code' ? 'specs.start.steps.code' : now.at === 'spec' ? 'specs.start.steps.spec' : 'specs.start.steps.project')
+    return t(now.at === 'code' ? 'specs.start.steps.code' : 'specs.start.steps.project')
   }
 }

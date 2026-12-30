@@ -3,11 +3,22 @@
  * the row still says that a signal is due, and the clockwork sends it. The engine knows a signal by its id, so twice is once.
  */
 import { approvalSignal, questionSignal, type Json, type JsonObject, type Question, type QuestionRequest } from '../contracts/index.ts'
+import { orLater } from '../engine/outage.ts'
 import { endSignal, getApproval, getQuestion, type InboxKind, type QuestionRow } from '../store/index.ts'
 import { type PeopleDeps, scopeOf } from './deps.ts'
 
-/** True when there is nothing left to tell. */
+/**
+ * True when there is nothing left to tell. The answer of the person is written down before, so a database that is away now makes this only late:
+ * nobody may hear "it was not done" of what holds.
+ */
 export async function tellRun(deps: PeopleDeps, areaId: string, kind: InboxKind, id: string): Promise<boolean> {
+  let isTold = false
+  if (await orLater(async () => void (isTold = await tell(deps, areaId, kind, id)))) return isTold
+  deps.log.warn('people.signal_failed', { about: kind, id, error: 'database_away' })
+  return false
+}
+
+async function tell(deps: PeopleDeps, areaId: string, kind: InboxKind, id: string): Promise<boolean> {
   const signal = await deps.store.inArea(areaId, async (tx): Promise<{ runId: string; name: string; state: string; value: Json } | null> => {
     if (kind === 'approval') {
       const row = await getApproval(tx, id)

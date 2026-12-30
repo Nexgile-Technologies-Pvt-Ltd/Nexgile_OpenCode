@@ -33,7 +33,7 @@ export async function closeStudio(request: APIRequestContext, org: StudioOrg): P
  * A group of new parts of Studio (plan #1959, `studio.gaps.<group>`), off by default like Studio. Close what a test opened. With `lib`, no short tour
  * comes to whoever asks: its card would lie on a page that the test is not about. A test of the tours (tours.e2e.ts) wants them.
  */
-export async function setGaps(request: APIRequestContext, org: StudioOrg, group: 'org' | 'lib' | 'kbs' | 'qua' | 'fil' | 'flw' | 'sbx' | 'opn' | 'dat' | 'mem' | 'saf' | 'cht' | 'hst' | 'obs' | 'cnx' | 'mdl', on: boolean, { tours = false } = {}): Promise<void> {
+export async function setGaps(request: APIRequestContext, org: StudioOrg, group: 'org' | 'lib' | 'kbs' | 'qua' | 'fil' | 'flw' | 'sbx' | 'opn' | 'dat' | 'mem' | 'saf' | 'cht' | 'chn' | 'hst' | 'obs' | 'cnx' | 'mdl', on: boolean, { tours = false } = {}): Promise<void> {
   const key = `studio.gaps.${group}` as const
   await setFlag(key, on ? '--allow-org' : '--remove-allow-org', org.slug)
   const client = platformClient(request)
@@ -57,4 +57,47 @@ export const productLink = (page: Page, area: 'home' | 'agents' | 'specs' | 'stu
 export async function expectNoSidewaysScroll(page: Page, what: string): Promise<void> {
   const boxes = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('main, [data-shell-frame] > header')].map(e => ({ tag: e.tagName.toLowerCase(), scroll: e.scrollWidth, client: e.clientWidth })))
   for (const box of boxes) expect(box.scroll, `${what}: ${box.tag} is ${box.scroll} px wide in ${box.client} px`).toBeLessThanOrEqual(box.client + 1)
+  await expectWholeWords(page, what)
+}
+
+/**
+ * No number and no word of up to 14 letters is broken in its middle: a box that is too narrow for "Finance" shows it as six lines, and nothing is wide for
+ * it. Text that is meant to break anywhere (code, addresses, what a person made up with many letters) is no such word.
+ */
+export async function expectWholeWords(page: Page, what: string): Promise<void> {
+  const broken = await page.evaluate(() => {
+    const found: string[] = []
+    /** Such as the head of a table whose rows stand below each other. */
+    const isForEarsOnly = (box: Element | null): boolean => box !== null && (getComputedStyle(box).clipPath === 'inset(50%)' || isForEarsOnly(box.parentElement))
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    const range = document.createRange()
+    for (let node = texts.nextNode() as Text | null, looked = 0; node && looked < 5000; node = texts.nextNode() as Text | null) {
+      const box = node.parentElement
+      if (!box || node.data.trim() === '' || box.closest('script, style, svg, pre, code, textarea, .cm-editor, details:not([open]) > :not(summary)')) continue
+      const { fontSize, visibility } = getComputedStyle(box)
+      const { width, height } = box.getBoundingClientRect()
+      if (visibility !== 'visible' || width < 3 || height < 1.8 * Number.parseFloat(fontSize)) continue
+      for (const { 0: word, index } of node.data.matchAll(/(?<![^\s“”„‘’(])(?:\p{L}{3,14}|\d[\d.,]{1,12}\d)(?=[,.;:!?]*(?:[\s“”’)]|$))/gu)) {
+        looked++
+        range.setStart(node, index)
+        range.setEnd(node, index + word.length)
+        const lines = new Set([...range.getClientRects()].filter((part) => part.width > 0).map((part) => Math.round(part.top)))
+        if (lines.size > 1 && !isForEarsOnly(box)) found.push(`"${word}" stands in ${lines.size} lines of "${node.data.trim().slice(0, 60)}", in ${Math.round(width)} px`)
+      }
+    }
+    return found.slice(0, 5)
+  })
+  expect(broken, `${what}: words that are broken in their middle`).toEqual([])
+}
+
+/** What the keyboard is on can be seen: nothing lies over it, such as a bar that stays at the bottom. */
+export async function expectFocusInSight(page: Page): Promise<void> {
+  const isSeen = () => page.evaluate(() => {
+    const on = document.activeElement!
+    const box = on.getBoundingClientRect()
+    const at = document.elementFromPoint(box.x + box.width / 2, box.y + Math.min(box.height / 2, 10))
+    return at !== null && (on.contains(at) || at.contains(on) || at.closest('label')?.contains(on) === true)
+  })
+  // a message of the test beside this one, such as an approval of the same owner, lies over the end of the page for some seconds
+  await expect.poll(isSeen, { message: await page.evaluate(() => document.activeElement!.outerHTML.slice(0, 200)), timeout: 15_000 }).toBe(true)
 }

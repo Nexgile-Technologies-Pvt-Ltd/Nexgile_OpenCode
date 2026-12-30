@@ -28,6 +28,8 @@ describe('the answers that come with the ready judges', () => {
 
   test('have other marks where a version counts in another way, and a sentence that a program finds wrong is wrong there', () => {
     expect(markedAnswers('tone')).toEqual(markedAnswers('tone', 1))
+    // only the judge that compares gets the known answer: another one would mark a wrong sum that it was told not to look at
+    expect(READY_JUDGES.filter((id) => markedAnswers(id).some(({ known }) => known !== undefined))).toEqual(['same-meaning'])
     const [claims, sentences] = [1, 2].map((version) => markedAnswers('rests-on-sources', version))
     expect(markedAnswers('rests-on-sources')).toEqual(sentences!)
     // "You get 40 euros back on 14 March, and a voucher of 20 euros": two of three claims, and no whole sentence

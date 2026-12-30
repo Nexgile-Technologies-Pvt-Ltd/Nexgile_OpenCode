@@ -3,8 +3,9 @@ import { describe, expect, test } from 'bun:test'
 import { RECHECK_LIMITS } from '@nexgile/platform-client'
 import type { TreeFile } from '../../design-docs/tree-cache.ts'
 import { changesOfTrees } from '../../new-code/changes.ts'
+import type { GitHostClient, RepoRef } from '../../repo-sync/git-host.ts'
 import type { FeatureCode, PairToRead, TwoTrees } from '../feature-files.ts'
-import { compareFeature, isWrittenDifferently, together } from '../look.ts'
+import { compareFeature, isWrittenDifferently, readPairs, together } from '../look.ts'
 
 type Files = Record<string, string>
 const tree = (files: Files) => new Map<string, TreeFile>(Object.entries(files).map(([path, text]) => [path, { sha: String(Bun.hash(text)), size: text.length, type: 'blob' }]))
@@ -68,6 +69,20 @@ describe('compareFeature', () => {
     expect(moved.got).toMatchObject({ verdict: 'moved', changed: 0, gone: 1, pairs: [{ path: null, previousPath: 'src/a.ts' }], others: [{ path: 'lib/gift.ts', previousPath: 'lib/gift.ts' }] })
     // with evidence that was there before, the file is the feature's
     const own = await compare({ ...targets('src'), evidence: { now: ['lib/gift.ts'], gone: [] } }, before, now, { lines: { 'lib/gift.ts': 'export function giftCard(card: string) {' } })
+    expect(own.got).toMatchObject({ verdict: 'changed', changed: 1, others: [] })
+  })
+
+  test('the numbers of a mainframe\'s cards are read by nobody: a program with new ones is the same, and lines that were kept with them are found', async () => {
+    const program = ['       IDENTIFICATION DIVISION.', '       PROCEDURE DIVISION.', '           IF WS-DAYS > 14', '              MOVE 5 TO WS-FEE.']
+    const numbered = (step: number, lines = program) => lines.map((l, i) => l.padEnd(72) + String((i + 1) * step).padStart(8, '0')).join('\n')
+    const files: Record<string, string> = { before: program.join('\n'), after: numbered(100), other: numbered(10, program.map((l) => l.replace('14', '21'))) }
+    const host = { readFileAt: async (_: unknown, commit: string) => ({ bytes: new TextEncoder().encode(files[commit]!), sha: commit }) } as unknown as GitHostClient
+    const read = (from: string, to: string) => readPairs(host, {} as RepoRef, { codePage: null }, { from, to }, [{ path: 'DUE.cbl', previousPath: 'DUE.cbl' }])
+    const [same] = await read('before', 'after')
+    expect(same!.after).toEqual(same!.before)
+    expect((await read('after', 'other'))[0]).toMatchObject({ before: program, after: program.map((l) => l.replace('14', '21')) })
+    // a file of others that the lines went into: with evidence that was there before, whenever it was kept, the file is the feature's
+    const own = await compare({ ...targets('src'), evidence: { now: ['lib/DUE.cbl'], gone: [] } }, { 'src/a.ts': LIMIT, 'lib/DUE.cbl': files.before! }, { 'lib/DUE.cbl': files.before!.replace('14', '21') }, { lines: { 'lib/DUE.cbl': files.after!.split('\n')[3]! } })
     expect(own.got).toMatchObject({ verdict: 'changed', changed: 1, others: [] })
   })
 

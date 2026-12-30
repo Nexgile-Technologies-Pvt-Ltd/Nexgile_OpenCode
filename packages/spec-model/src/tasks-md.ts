@@ -87,8 +87,8 @@ export interface ParsedTasksMd {
 }
 
 // `- [ ]` / `* [x]` / `1. [-]`, optional `*` (optional task), optional number, then the title.
-const TASK_LINE_RE = /^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX~-])\](\*)?\s+(?:(\d+(?:\.\d+)*)\.?\s+)?(.*?)\s*$/;
-const META_RE = /^\s*(?:[-*+]\s+)?_?\s*(requirements?|depends(?:\s+on)?|files?)\s*:\s*(.*?)\s*_?\s*$/i;
+const TASK_LINE_RE = /^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX~-])\](\*)?\s+(?!\s)(?:(\d+(?:\.\d+)*)\.?\s+(?!\s))?(|.*?\S)\s*$/;
+const META_RE = /^\s*(?:[-*+]\s+)?(?:_\s*)?(requirements?|depends(?:\s+on)?|files?)\s*:\s*(?!\s)(|.*?\S)\s*_?\s*$/i;
 
 /** A metadata line someone put in backticks: "- `_Requirements: 1.1_`". */
 const CODED_META_RE = /^(\s*(?:[-*+]\s+)?)(`+)\s*(_\s*[a-z]+(?:\s+on)?\s*:[^`]*_)\s*\2\s*$/i;
@@ -140,7 +140,7 @@ function indentWidth(ws: string): number {
 function splitList(value: string): string[] {
   return value
     .replace(/[_`*]/g, ' ')
-    .split(/[,;]|\s+and\s+/)
+    .split(/[,;]|(?<!\s)\s+and\s+/)
     .map((s) => s.trim())
     .filter(Boolean);
 }
@@ -435,7 +435,7 @@ export function taskNodeId(taskId: string): string {
   const slug = taskId
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/^-+|(?<!-)-+$/g, '');
   return `task-${slug || 'x'}`;
 }
 

@@ -89,7 +89,7 @@ async function adminOf({ input: { colleague }, ask }: Asks & { input: JsonObject
 const byAdmin: Prepare = async (parts) => ({ admin: await adminOf(parts) })
 
 /** `{{user.name|fallback:"there"}}`: Intercom fills such a gap in on its own pages, and nobody says that it does so here. The customer would read it as it stands. */
-const GAP = /\{\{\s*[a-z_]+[.\w]*\s*(?:\|[^{}]*)?\}\}|<attribute\b[^<>]*>/i
+const GAP = /\{\{\s*[a-z_][.\w]*\s*(?:\|[^{}]*)?\}\}|<attribute\b[^<>]*>/i
 function written(text: Json | undefined): string {
   if (!isText(text)) throw new BadInput('The text is empty.')
   const found = GAP.exec(text)

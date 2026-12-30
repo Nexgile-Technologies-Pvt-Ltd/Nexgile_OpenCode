@@ -5,7 +5,7 @@
  * not fit is said. Ctrl+Shift+V gives the plain text: then the browser hands over nothing else.
  */
 import type { ClipboardEvent } from 'react'
-import { putInstead } from '../paste-instead'
+import { putInstead } from '@nexgile/ui/paste-instead'
 import { textForMarkdown, type FieldKind } from './editor/page-markdown'
 
 /** Whether the caret stands in a block of code, where a text is what it is. */

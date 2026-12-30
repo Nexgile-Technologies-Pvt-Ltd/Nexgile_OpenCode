@@ -87,6 +87,19 @@ describe('the shipped rubrics', () => {
       ['card 2 (the defaults): question 7', '2.7'],
     ] as const) expect([...questionRefs(note)], note).toEqual([ref]);
     expect([...questionRefs('The second card (defaults) says so. Question 1 of the review is another one.')]).toEqual([]);
+    // several questions in one note: a real run's, and other ways to say it
+    for (const [note, refs] of [
+      ['Follows from the answers to first card questions 3, 4 and 5 and second card questions 1, 2 and 4: tests cover the newly decided behaviours.', ['1.3', '1.4', '1.5', '2.1', '2.2', '2.4']],
+      ['First card, questions 1 & 2', ['1.1', '1.2']],
+      ['Card 2 (defaults), items 3, 4, and 6: the limits', ['2.3', '2.4', '2.6']],
+      ['Questions 2 and 5 of the first card', ['1.2', '1.5']],
+      ['First card, question 3, and second card, question 1', ['1.3', '2.1']],
+      // a number after one question is not a question
+      ['First card, question 3, 4 members at most', ['1.3']],
+      ['First card, question 2 and 3 days later', ['1.2']],
+      ['First card, questions 1 and 20 more', ['1.1']],
+      ['The first card. Questions about 3, 4 and 5 are open.', []],
+    ] as const) expect([...questionRefs(note)], note).toEqual([...refs]);
   });
 
   it("Get started's rubric as written (GRN-1.2, version 4 of GRN-1): 12 criteria, 20 points, 15 to pass, six Musts, two for the judge, a second run", () => {

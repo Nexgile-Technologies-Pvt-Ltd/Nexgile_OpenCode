@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { OLD_SPEC_DIFFERENCE_KINDS, OLD_SYSTEM_LIMITS, OLD_SYSTEM_STEPS, OldSystemStep, type CodeSortPause, type CodeSortState, type OldSpecKindCounts, type OldSpecPause, type OldSpecPlanState, type RecoveryPause, type RecoveryRunState } from '@nexgile/platform-client'
 import { stepsOf } from '../facts.ts'
-import { checkStep, compareStep, expertsStep, nextOf, nextOfWriting, publishStep, readStep, shownLanguages, sortStep, unavailable, writeStep, type CheckFacts, type CompareFacts, type LanguageCount, type ReadFacts, type SortFacts, type Steps, type WriteFacts } from '../steps.ts'
+import { checkStep, compareStep, expertsStep, nextOf, nextOfWriting, publishStep, readStep, shownLanguages, sortStep, unavailable, writeStep, type ByHand, type CheckFacts, type CompareFacts, type LanguageCount, type ReadFacts, type SortFacts, type Steps, type WriteFacts } from '../steps.ts'
 import { waitingStep } from '../waiting.ts'
 
 const ID = '01a2273d-97a2-7000-9e62-918f72541c90'
@@ -51,6 +51,10 @@ describe('read', () => {
     // a repository that was added later and that nobody has read yet
     expect(says(read({ repositories: 2 }))).toBe('needs_you')
     expect(says(read({ repositories: 2, isOn: false }))).toBe('done: switched_off')
+    // turned off, no repository gets its turn: nothing goes on, and nobody is asked
+    expect([waits, reads, failed].map((one) => says(read({ sorted: [one], languages: [], isOn: false })))).toEqual(Array(3).fill('not_begun: switched_off'))
+    expect(says(read({ repositories: 2, sorted: [isRead, waits], isOn: false }))).toBe('done: switched_off')
+    expect(says(read({ isOn: false }))).toBe('done')
     expect(says(read({ languages: [] }))).toBe('done: no_code')
   })
 
@@ -106,6 +110,11 @@ describe('sort', () => {
     for (const pause of ['budget', 'failures', 'agent_unavailable'] as const) expect(paused(pause)).toBe(`needs_you: ${pause}`)
     expect(says(sort(aSort({ person: 2, sorted: 8 })))).toBe('needs_you: pieces_to_decide')
     expect(says(sort(aSort()))).toBe('done')
+    // turned off, nothing of it goes on and nobody can: it is done with what is sorted
+    const off = (one: Partial<SortFacts['sorts'][number]>) => says(sortStep({ isOn: false, sorts: [aSort(one)] }))
+    expect([off({ state: 'running', waiting: 4, sorted: 6 }), off({ state: 'paused', pause: 'budget', waiting: 4, sorted: 6 }), off({ state: 'paused', pause: 'daily_limit', waiting: 4, sorted: 6 }), off({ person: 2, sorted: 8 })]).toEqual(Array(4).fill('done: switched_off'))
+    expect(off({ state: 'stopped', waiting: 10, sorted: 0 })).toBe('not_begun: switched_off')
+    expect(off({})).toBe('done')
     // no code in it
     expect(says(sort(aSort({ state: 'draft', pieces: 0, sorted: 0, lines: { sorted: 0, business: 0 } })))).toBe('not_begun')
   })
@@ -144,6 +153,18 @@ describe('write', () => {
     expect(says(write(run('done')))).toBe('done')
     expect(says(write(run('paused', { pause: 'daily_limit' })))).toBe('going: daily_limit')
     for (const pause of ['person', 'budget', 'failures', 'agent_unavailable'] satisfies RecoveryPause[]) expect(says(write(run('paused', { pause })))).toBe(`needs_you: ${pause}`)
+  })
+
+  test('while it is turned off, as in an organisation that uses no AI, nobody is asked for what only an agent goes on with', () => {
+    const off = (r: WriteFacts['run'], more: Partial<Omit<WriteFacts, 'run'>> = {}) => says(write(r, { ...more, isOn: false }))
+    const failed = run('done', { areas: { all: 3, done: 2, failed: 1 } })
+    const stuck = [run('planned'), run('failed'), run('stopped'), failed, ...(['person', 'budget', 'failures', 'agent_unavailable', 'daily_limit'] as const).map((pause) => run('paused', { pause }))]
+    expect(new Set(stuck.map((r) => off(r, { rules: 4 })))).toEqual(new Set(['done: switched_off']))
+    expect(new Set(stuck.map((r) => off(r)))).toEqual(new Set(['not_begun: switched_off']))
+    // what a person does stays theirs
+    expect(off(run('stopped', { toReview: 2 }), { rules: 4 })).toBe('needs_you: documents_to_review')
+    expect(off(run('done'), { rules: 4, toAccept: { ...NONE, toAccept: 1 } })).toBe('needs_you: texts_to_accept')
+    expect(off(run('done'), { rules: 4 })).toBe('done')
   })
 
   test('40 areas of which 3 failed: the documents to look at come first, then the areas', () => {
@@ -186,6 +207,7 @@ describe('check, compare, experts, publish', () => {
     expect(says(check(3, { running: 1 }))).toBe('going')
     expect(says(check(3, { looked: 3, running: 1 }))).toBe('going')
     expect(says(check(3, { looked: 2 }))).toBe('needs_you: features_left')
+    expect([says(check(3, { looked: 2 }, false)), says(check(3, { looked: 3 }, false))]).toEqual(['done: switched_off', 'done'])
     const step = check(3, { looked: 3, same: 20, different: 2, onlyDocument: 1, onlyCode: 4 })
     expect(says(step)).toBe('done')
     expect(step.numbers).toEqual({ rules: null, runId: null, features: 3, looked: 3, same: 20, different: 2, onlyDocument: 1, onlyCode: 4 })
@@ -254,6 +276,11 @@ describe('check, compare, experts, publish', () => {
     // one that nobody decided is enough; those that experts are asked about, or that are decided, are nobody's work
     expect(compare(plan('done', null, 1))).toBe('needs_you: differences_to_decide')
     expect(compare(plan('running', null, 1))).toBe('going')
+    // turned off: what only an agent goes on with is nobody's, and what was found is still decided
+    expect([compare(plan('stopped'), false), compare(plan('paused', 'budget'), false), compare(plan('paused', 'daily_limit'), false)]).toEqual(Array(3).fill('done: switched_off'))
+    expect(compare({ ...plan('stopped')!, compared: 0 }, false)).toBe('not_begun: switched_off')
+    expect(compare(plan('stopped', null, 1), false)).toBe('needs_you: differences_to_decide')
+    expect(compare({ ...plan('done', null, 1)!, rules: { all: 30, looked: 27, left: 3 } }, false)).toBe('needs_you: differences_to_decide')
     expect(compareStep({ isOn: true, plan: null }).numbers).toEqual({ planId: null, name: null, files: 0, compared: 0, rules: null, kinds: [], same: 0 })
   })
 
@@ -307,8 +334,8 @@ const steps = (more: Partial<Steps> = {}): Steps => ({
   publish: publishStep({ isOn: true, isMaking: false, newest: null }),
   ...more,
 })
-const next = (more: Partial<Steps> = {}, on = ON) => {
-  const n = nextOf(steps(more), on)
+const next = (more: Partial<Steps> = {}, on = ON, byHand?: ByHand) => {
+  const n = nextOf(steps(more), on, byHand)
   return n && `${n.step} ${n.action}${n.mayStartItself ? ' by itself' : ''}`
 }
 
@@ -367,6 +394,18 @@ describe('what is next', () => {
     expect(compared('paused', 'budget')).toBe('compare start by itself')
     // the points of the project are decided first
     expect(compared('paused', 'points')).toBeNull()
+  })
+
+  test('QAL-1: a run that a person planned by hand starts and goes on by a person, and holds the steps after it', () => {
+    const hand = (write: boolean, check: boolean, more: Partial<Steps>) => next({ compare: compareStep({ isOn: true, plan: HANDBOOK }), ...more }, ON, { write, check })
+    expect(hand(true, false, { write: write(run('planned'), { rules: 5 }) })).toBe('write start')
+    expect(hand(true, false, { write: write(run('paused', { pause: 'budget' }), { rules: 5 }) })).toBe('write continue')
+    const planned = checkOf({ withCode: 5, left: 5 }, { run: { id: ID, state: 'planned', pause: null } })
+    expect(hand(false, true, { check: planned })).toBe('check start')
+    // the one says nothing about the other, and a run that is over holds nobody up
+    expect(hand(false, true, { write: write(run('planned'), { rules: 5 }) })).toBe('write start by itself')
+    expect(hand(true, false, { check: planned })).toBe('check start by itself')
+    expect(hand(true, true, {})).toBe('compare start by itself')
   })
 
   test('a step that is switched off is passed over; one that cannot be read holds everything', () => {
@@ -431,6 +470,16 @@ describe('the step that waits on the home of the project (SHL-3)', () => {
     expect(waits({ check: checkOf({ withCode: 5, agree: 4, person: 1 }) })).toBe('check')
     expect(waits({ check: checkOf({ withCode: 5, agree: 4, toAccept: 1 }) })).toBe('check')
     expect(waits({ compare: compareStep({ isOn: true, plan: { ...HANDBOOK, state: 'done', kinds: kinds(2) } }), publish: published })).toBe('compare')
+  })
+
+  test('QAL-2: experts who answer are people and take days: what waits at another step waits meanwhile, and nobody is told of the experts themselves', () => {
+    const decide = compareStep({ isOn: true, plan: { ...HANDBOOK, state: 'done', kinds: kinds(2) } })
+    const experts = expertsStep({ isOn: true, asked: 5, confirmed: 0, waiting: 5, toRead: 0, sample: null })
+    expect(experts.state).toBe('going')
+    expect(waits({ compare: decide, experts, publish: published })).toBe('compare')
+    expect(waits({ experts, publish: published })).toBeNull()
+    // an agent that works is another thing: its step may bring what waits
+    expect(waits({ compare: decide, experts, publish: publishStep({ isOn: true, isMaking: true, newest: null }) })).toBeNull()
   })
 
   test('the documents of a run are created by whom it worked for: nobody else is told', () => {

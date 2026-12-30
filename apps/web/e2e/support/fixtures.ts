@@ -37,7 +37,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { startFakeLlmServer, type FakeResponder, type RecordedRequest } from '../../../electron/e2e/support/fake-llm-server.ts'
-import { DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, startRealModelProxy, type RealModelProxy } from '../../../electron/e2e/support/real-model-proxy.ts'
+import { DEEPSEEK_BASE_URL, startRealModelProxy, type RealModelProxy } from '../../../electron/e2e/support/real-model-proxy.ts'
 import { signAppJwt } from '../../../../infra/dev/fake-github/keys.ts'
 import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
 import { enterTest, leaveTest } from './alone.ts'
@@ -50,7 +50,7 @@ import { stack } from './stack.ts'
 import { withSizeShown } from './window-size.ts'
 
 export { expect }
-export { signInAs, signInNew, signedInRequestContext, signInPath, waitForSignedIn } from './people.ts'
+export { signInAs, signInEnds, signInNew, signedInRequestContext, signInPath, waitForSignedIn } from './people.ts'
 
 export interface TestOrg {
   id: string
@@ -92,6 +92,8 @@ export interface FakeGithubHelpers {
   setCollaboratorRole(repo: string, login: string, role: 'admin' | 'maintain' | 'write' | 'triage' | 'read' | 'none'): Promise<void>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/merge`. */
   mergePullRequest(repo: string, number: number): Promise<void>
+  /** `POST /_dev/pulls/:owner/:repo/:number/revert`: what the Revert button makes of a merged pull request; resolves with the new one's number. */
+  revertPullRequest(repo: string, number: number): Promise<number>
   /** SAG-06's `POST /_dev/pulls/:owner/:repo/:number/push`: one commit on the head branch (null deletes a path), `synchronize` sent; resolves with the new head. */
   pushToPullRequest(repo: string, number: number, files: Record<string, string | null>, message?: string): Promise<string>
   /** The check runs the fake recorded on a commit (`GET /repos/:owner/:repo/commits/:ref/check-runs`). */
@@ -164,9 +166,12 @@ export interface ScriptedModelOptions {
 /**
  * The providers a nightly run can name in `NEXGILE_E2E_MODEL_PROVIDER` (`NEXGILE_E2E_MODEL_ID` picks another model), and how
  * many tokens their models read at once. A long skill needs more than the 131,072 that a model of an own server gets.
+ * DeepSeek's is the model as people use it, which thinks first. `deepseek-chat` is a name that DeepSeek retired in July
+ * 2026; it still answers, as the same model without thinking, and then a skill leaves out a step of its text more often
+ * (29 December 2026: 13 of 20 runs of the built-in skills passed, against 16 of 17 with thinking the night before).
  */
 export const REAL_MODEL_PROVIDERS: Readonly<Record<string, { baseUrl: string; model: string; contextWindow: number }>> = {
-  deepseek: { baseUrl: DEEPSEEK_BASE_URL, model: DEEPSEEK_MODEL, contextWindow: 1_000_000 },
+  deepseek: { baseUrl: DEEPSEEK_BASE_URL, model: 'deepseek-flash', contextWindow: 1_000_000 },
   openai: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', contextWindow: 128_000 },
 }
 
@@ -325,6 +330,10 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
       const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/merge`, { method: 'POST' })
       await json(r, `POST /_dev/pulls/${repo}/${number}/merge`)
     },
+    async revertPullRequest(repo, number) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/revert`, { method: 'POST' })
+      return ((await json(r, `POST /_dev/pulls/${repo}/${number}/revert`)) as { number: number }).number
+    },
     async pushToPullRequest(repo, number, files, message) {
       const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/push`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ files, ...(message ? { message } : {}) }) })
       await json(r, `POST /_dev/pulls/${repo}/${number}/push`)
@@ -458,12 +467,12 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
   // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing)
   browser: [async ({ browser }, use) => use(withSizeShown(withPhones(withErrorsInWords(withLateDrawing(browser, lateDrawing()))))), { scope: 'worker' }],
 
-  machineShare: [async ({}, use, testInfo) => {
-    const waited = await enterTest()
-    if (waited > 0) testInfo.setTimeout(testInfo.timeout + waited)
+  // Without a limit of its own the wait took the time of the test: beside a timing of three minutes, each test that waited failed after two
+  machineShare: [async ({}, use) => {
+    await enterTest()
     await use()
     leaveTest()
-  }, { auto: true }],
+  }, { auto: true, timeout: 0 }],
 
   consoleGuard: [async ({ page }, use) => {
     const guard = new ConsoleGuard().attach(page)

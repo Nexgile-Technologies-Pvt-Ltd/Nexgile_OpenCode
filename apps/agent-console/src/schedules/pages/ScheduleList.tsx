@@ -26,7 +26,7 @@ export function ScheduleList({ data, asked, ...shared }: ScheduleListProps) {
   return (
     <Table
       label={t('schedules.title')}
-      look="box"
+      look="many"
       columns={[
         { id: 'schedule', name: t('schedules.column.schedule'), className: 'w-[21%]' },
         { id: 'when', name: t('schedules.column.when'), className: 'w-[18%]' },

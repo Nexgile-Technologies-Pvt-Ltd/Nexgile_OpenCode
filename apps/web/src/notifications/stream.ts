@@ -15,7 +15,7 @@
  *   When the browser is online again, or the computer slept, the leader opens the stream again at once: the old one may be
  *   dead without a word.
  * - **Between tabs.** "Mark all as read" and the other changes a tab makes go to the other tabs on
- *   the same channel (PLT-12 does not tell streams about reads), so every tab's count follows.
+ *   the same channel, so every tab's count follows. What the person reads on another device comes as PLT-12's `unread` event.
  * - **Sign-out.** `stop()` closes the stream and leaves the election (the shell calls it when the
  *   session ends, in every tab, through WEB-03's `signed-out` broadcast).
  *
@@ -46,6 +46,8 @@ export type CenterEvent =
   | { kind: 'unread'; count: number }
   /** Read everything again (PLT-12 lost its listener, or the stream reopened with nothing to resume from). */
   | { kind: 'resync' }
+  /** The person is no member of an organisation any more, or it was deleted: every tab reads the session again. */
+  | { kind: 'me' }
   /** This or another tab marked items read: these ids, or every item (of one organisation, or of all). */
   | { kind: 'read'; ids: string[] | 'all'; orgId: string | null; at: string }
   /** This or another tab archived an item. */
@@ -369,6 +371,8 @@ export class NotificationCenter {
       if (parsed.success) this.relay({ kind: 'unread', count: parsed.data.count })
     } else if (name === 'resync') {
       this.relay({ kind: 'resync' })
+    } else if (name === 'me') {
+      this.relay({ kind: 'me' })
     }
   }
 

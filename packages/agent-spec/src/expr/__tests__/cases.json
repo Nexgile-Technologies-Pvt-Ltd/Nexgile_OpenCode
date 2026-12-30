@@ -874,7 +874,8 @@
       "id": "run-1",
       "caseId": "case-9",
       "startedAt": "2027-03-27T23:30:00Z",
-      "timeZone": "Europe/Berlin"
+      "timeZone": "Europe/Berlin",
+      "person": {"id": "person-1", "name": null, "email": "mia.member@example.test"}
     }
   },
   "cases": [
@@ -1400,6 +1401,10 @@
     {"id": "exchange-115", "text": "parse_number(\"1.5\", \"de\")", "fails": "wrong_value"},
     {"id": "exchange-116", "text": "parse_number(\" -12,5 \", \"pl\")", "gives": "-12.5"},
     {"id": "exchange-117", "text": "sum(parse_csv(\"part,price\\nA-1,1.10\\nB-2,2.20\", \"part, price: decimal\"), \"price\")", "gives": "3.30"},
-    {"id": "exchange-118", "text": "len(merge(${input.orderLines}, ${input.priceList}, \"part = number\", \"both\")) > 2", "gives": true}
+    {"id": "exchange-118", "text": "len(merge(${input.orderLines}, ${input.priceList}, \"part = number\", \"both\")) > 2", "gives": true},
+    {"id": "person-1", "text": "${run.person.email}", "gives": "mia.member@example.test"},
+    {"id": "person-2", "text": "is_missing(${run.person.name})", "gives": true},
+    {"id": "person-3", "text": "${run.person.phone}", "refused": "bad_reference"},
+    {"id": "person-4", "text": "${run.person}", "refused": "bad_reference"}
   ]
 }

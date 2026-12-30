@@ -40,8 +40,20 @@ describe('utils/redaction', () => {
     ] as const) expect(redactSecretsInText(text)).toBe(hidden.replace('*', REDACTED_VALUE));
   });
 
+  it('leaves a rule about passwords as it is, and what the built-in skills say about secrets (QAL-4)', () => {
+    for (const said of [
+      'Password: at least 12 characters, one of them a digit.', 'Password: minimum 8 characters', 'Password: between 8 and 64 characters', 'Token: must end after 15 minutes', 'Password: max 64',
+      'Never write a password, token, key or other secret: write where the tester finds it.', 'Passwort: mindestens 12 Zeichen', 'Passwort: muss eine Ziffer haben',
+      'Mot de passe : au moins 12 caractères', 'Contraseña: al menos 12 caracteres', 'Contraseña: debe tener una cifra', 'Password: if it is wrong three times, wait a minute',
+    ]) expect(redactSecretsInText(said)).toBe(said);
+    for (const [text, hidden] of [
+      ['password: must', 'password: *'], ['password: minimum9 is it', 'password: * is it'], ['password: min 12ab34cd', 'password: * 12ab34cd'], ['password: write', 'password: *'],
+      ['password=write where', 'password=* where'], ['password: "at least 12"', 'password: "* least 12"'], ['secret: useWhere a', 'secret: * a'], ['password: atleast12 characters', 'password: * characters'],
+    ] as const) expect(redactSecretsInText(text)).toBe(hidden.replace('*', REDACTED_VALUE));
+  });
+
   it('takes time with the length of a text only: what somebody sends must not hold up a server (#1619)', () => {
-    const pieces = ['a-', 'a.', '+a', '-DE', '-eyJ1', 'eyJ--', 'eyJabcdefgh.', '-eyJabcdefgh', 'https://', '://a:', 'a://', 'password=', 'password ', 'password: the ', '="', '<add ', '<', '&quot;', 'N\'', 'bearer ', 'sig=', '=', ' ', '\n'];
+    const pieces = ['a-', 'a.', '+a', '-DE', '-eyJ1', 'eyJ--', 'eyJabcdefgh.', '-eyJabcdefgh', 'https://', '://a:', 'a://', 'password=', 'password ', 'password: the ', 'password: at least ', 'secret: write ', '="', '<add ', '<', '&quot;', 'N\'', 'bearer ', 'sig=', '=', ' ', '\n'];
     for (const piece of pieces) {
       const text = piece.repeat(200_000 / piece.length);
       const begun = performance.now();

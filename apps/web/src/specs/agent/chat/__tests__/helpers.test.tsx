@@ -214,7 +214,7 @@ describe('in the copy of a chat on a work item', () => {
     steps: [readDocument(1, 1), { ...readDocument(2, 2, { helper: 'h1' }), target: null, name: 'Read a document' }],
     helpers: [{ id: 'h1', state: 'done', ...at0 }, { id: 'h2', state: 'stopped', ...at0 }],
   }
-  const shown = (message: SharedAgentChatMessage, withHelpers = true) => render(<ol><SharedMessage message={message} place={PLACE} id={ANSWER} withHelpers={withHelpers} /></ol>)
+  const shown = (message: SharedAgentChatMessage) => render(<ol><SharedMessage message={message} place={PLACE} id={ANSWER} /></ol>)
 
   test('only that there were helpers and how they ended: no title, no result, nothing to stop', () => {
     expect(words(shown(copy))).toContain('2 helpers, 1 stopped , 1 min 00 s')
@@ -228,8 +228,7 @@ describe('in the copy of a chat on a work item', () => {
     for (const part of ['data-helper-told', 'data-helper-stop=', 'data-answer-cost']) expect(html).not.toContain(part)
   })
 
-  test('the screens of before, and a copy that was made before there were helpers, are as they were', () => {
-    expect(shown(copy, false)).not.toMatch(/data-(answer-fold|helper)/)
+  test('a copy that was made before there were helpers is as it was', () => {
     expect(shown({ ...copy, helpers: undefined })).not.toMatch(/data-(answer-fold|helper)/)
   })
 })
@@ -239,7 +238,7 @@ describe('what the answer cost', () => {
 
   test('small under a finished answer, with its helpers', () => {
     expect(cost({ costUsd: 0.42, helpers: [helper(1), helper(2), helper(3)] })).toBe('This answer cost $0.42, 3 helpers included')
-    expect(cost({ costUsd: 0.4167, helpers: [helper(1)] })).toBe('This answer cost $0.4167, 1 helper included')
+    expect(cost({ costUsd: 0.0041, helpers: [helper(1)] })).toBe('This answer cost $0.0041, 1 helper included')
     expect(cost({ costUsd: 1.2 })).toBe('This answer cost $1.20')
   })
 
@@ -249,7 +248,7 @@ describe('what the answer cost', () => {
     expect(cost({ costUsd: 0 })).toBe('')
   })
 
-  test('in the chat only on the new screens', () => {
+  test('in the chat only where the work of an answer is shown', () => {
     const message = answer({ status: 'done', text: 'Done.', finishedAt: at(9), costUsd: 0.42, helpers: [helper(1)] })
     const chat = (progress: ChatProgress | undefined) =>
       render(

@@ -86,6 +86,14 @@ export default function WelcomePage() {
   const personal = personalSpaceOf(memberships)
   const organisations = organisationsOf(memberships)
   const spaces = personal ? [personal, ...organisations] : organisations
+  // Whoever waits to be let in goes in as soon as they are. The page hears of it in more than one way (a look of its own,
+  // the stream of the notifications), and with the membership the page that waited is gone
+  const [waited, setWaited] = useState(false)
+  const hasWaited = useCallback(() => setWaited(true), [])
+  const letIn = waited ? organisations[0]?.slug : undefined
+  useEffect(() => {
+    if (letIn) navigateShell(orgHomePath(letIn), { replace: true })
+  }, [letIn])
   const step = session ? welcomeStep(session) : null
   const OptionHeading = step === 'spaces' ? 'h3' : 'h2'
 
@@ -111,8 +119,9 @@ export default function WelcomePage() {
       {notAdded && session && <Notice tone="info">{t('web.welcome.ssoNotAdded', { email: session.user.email })}</Notice>}
     </>
   )
+  if (letIn) return <LoadingScreen />
   if (session && spaces.length === 0 && guests.length === 0) {
-    return guestsKnown ? <FirstRunPage person={session.user} notice={notices} /> : <LoadingScreen />
+    return guestsKnown ? <FirstRunPage person={session.user} notice={notices} onWaits={hasWaited} /> : <LoadingScreen />
   }
 
   return (

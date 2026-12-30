@@ -51,6 +51,8 @@ const Shown = z.object({
   memory: z.array(z.object({ agent: z.string(), title: z.string(), about: Text.nullable(), text: Text })),
   kept: z.array(z.object({ name: z.string(), when: z.enum(['before', 'after']), value: Text })),
   answers: z.array(z.object({ step: z.string(), title: z.string(), by: z.string().nullable(), answer: z.enum(['yes', 'no', 'none']).nullable(), after: z.string().nullable(), value: Text.nullable(), reason: Text.nullable() })),
+  /** What came from outside while a step waited for it. `isLate`: after its deadline, so it came in vain. */
+  events: z.array(z.object({ step: z.string(), title: z.string(), after: z.string().nullable(), isLate: z.boolean(), brings: z.array(Field) })),
   end: z.object({ result: z.string().nullable(), state: z.string(), actions: z.array(z.object({ action: z.string(), title: z.string(), times: z.int(), fields: z.array(Field) })) }),
   /** How many different values were replaced, by their kind. */
   replaced: z.array(z.object({ kind: z.enum(REPLACED_KINDS), count: z.int() })),
@@ -192,6 +194,8 @@ export const caseTestRoutes = [
       counts: z.object({ draft: z.int(), asked: z.int(), agreed: z.int(), sent: z.int() }),
     }),
     async handle({ runtime, area, query: { state, search, before } }) {
+      // another copy of the Runtime may have switched it a moment ago
+      await runtime.areaSettings.look()
       const { rows, counts, timeZone } = await runtime.store.inArea(area, async (tx) => ({
         timeZone: (await getArea(tx))!.timeZone,
         rows: await listCaseTests(tx, { ...(state && { states: [state] }), ...(search && { search }), ...(before && { before: { madeAt: before.at, id: before.id } }), limit: ON_A_PAGE + 1 }), counts: await countCaseTests(tx),
@@ -234,6 +238,8 @@ export const caseTestRoutes = [
     async handle({ runtime, area, caller, params: { test: id } }) {
       const { row, timeZone } = await runtime.store.inArea(area, async (tx) => ({ row: await getCaseTest(tx, id), timeZone: (await getArea(tx))!.timeZone }), 'case_tests.get')
       if (!row) throw noSuchTest()
+      // another copy of the Runtime may have switched it a moment ago
+      await runtime.areaSettings.look()
       const words = await wordsFor(runtime, area, row.runId, caller)
       const found = await runtime.caseTests.open(area, id)
       if (!found) throw noSuchTest()

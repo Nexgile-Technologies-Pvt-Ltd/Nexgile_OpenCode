@@ -62,11 +62,23 @@ export interface OpenAsk {
   standInAskedAt: Date | null
 }
 
+/** A step stands still until an event comes from outside. */
+export interface OpenWait {
+  id: string
+  /** The key of the step, such as `parcel/2`. */
+  step: string
+  /** As for a question: `one-letter/3>parcel`. */
+  place: string
+  /** The name of the event, as the workflow has it. */
+  event: string
+  since: Date
+}
+
 export type Look =
   /** Something is at work. */
   | { kind: 'busy' }
   /** Nothing is at work. `next`: when it goes on by itself, such as a deadline. */
-  | { kind: 'waiting'; asks: OpenAsk[]; next: Date | null; waitsFor: string }
+  | { kind: 'waiting'; asks: OpenAsk[]; waits: OpenWait[]; next: Date | null; waitsFor: string }
   | { kind: 'over' }
 
 export interface RunFacts {
@@ -159,6 +171,8 @@ export interface Room {
   look(runId: string): Promise<Look>
   /** Somebody with this role answers, or with `outside` one of the people outside the company whom the step asks. A file in `value` has its name and its text, as in the test. `refused`: the Runtime does not take the answer. */
   answer(ask: OpenAsk, by: { role: string; answer: 'yes' | 'no' | null; value: JsonObject | null; reason: string | null }): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }>
+  /** The event comes for which this step waits. A file in `brings` has its name and its text, as in the test. What does not fit makes the step fail, as in every area. */
+  bring(wait: OpenWait, brings: JsonObject): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }>
   /** Goes to this moment at once. Only when nothing is at work. */
   forwardTo(time: Date): Promise<void>
   /** Asks a system through a read of the package, as nobody of the run does. */
@@ -193,10 +207,17 @@ export interface Bench {
   open(pkg: AgentPackage, test: PackageTest, files: GivenFiles): Promise<Room>
 }
 
+/** One message of a whole conversation, as a judge reads it. `did`: what the agent looked up and did for this answer, the first one first, by the titles that people read. */
+export type JudgedMessage = { by: string; did?: string[]; text: string }
+/** The agent in it. */
+export const AGENT_IN_TALK = 'the program'
+
 /** What a model gets that says how good an answer is. */
 export interface ToRate {
   judge: ModelJudge
   answer: Json
+  /** The answer is a whole conversation, with what everybody in it said: a list of `JudgedMessage`. */
+  talk?: true
   /** What the program had to work with. */
   input: Json
   /** What the agents were told, when the judge sees it. */

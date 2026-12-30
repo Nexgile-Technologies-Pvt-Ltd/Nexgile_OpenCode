@@ -37,9 +37,9 @@ export function contractLanguage(name: string): ContractLanguage {
 export function contractNameFor(title: string, format: ContractFormat, language: ContractLanguage = 'yaml'): string {
   const stem = plainLetters(title)
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/^-+|(?<!-)-+$/g, '')
     .slice(0, 60)
-    .replace(/-+$/, '');
+    .replace(/(?<!-)-+$/, '');
   return stem ? `${besideDeviceNames(stem)}.${format}.${language}` : '';
 }
 

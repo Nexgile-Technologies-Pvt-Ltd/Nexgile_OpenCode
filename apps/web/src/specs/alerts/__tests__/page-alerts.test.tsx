@@ -43,6 +43,7 @@ const ALERTS: { [K in PageAlertKind]: Extract<PageAlert, { kind: K }> } = {
   source_changed: { ...common, kind: 'source_changed' },
   summary_behind: { ...common, kind: 'summary_behind', count: 2, titles: ['Saved basket', 'Payments'], gone: 0 },
   design_behind: { ...common, kind: 'design_behind', because: 'requirements', source: { documentId: ID(2), kind: 'requirements', versionId: ID(3) }, spec: null },
+  work_behind: { ...common, kind: 'work_behind', count: 2, items: [{ key: 'NEX-3', title: 'Keep the basket', isDone: false }, { key: 'NEX-4', title: 'Clear old baskets', isDone: true }] },
   ready: { ...common, kind: 'ready', phase: 'requirements' },
 }
 const words = (alert: PageAlert, on: SpecDocumentKind = 'requirements') => alertWords(alert, on, en)
@@ -59,8 +60,15 @@ describe('the words', () => {
       source_changed: ['A source of this page has changed', 'See whether this page still says the right thing.'],
       summary_behind: ['2 sources changed', 'Saved basket and Payments are newer than this page.'],
       design_behind: ['The design is out of date', 'The requirements were changed on Dec 20, 2026, after the design was written.'],
+      work_behind: ['2 work items were begun with other words', 'See whether what was built still fits: NEX-3 Keep the basket and NEX-4 Clear old baskets (done).'],
       ready: ['Ready for approval', 'Nothing is open on this page. Ask somebody to approve it.'],
     })
+  })
+
+  test('of one work item, and of more than the card names', () => {
+    const { work_behind: behind } = ALERTS
+    expect(words({ ...behind, count: 1, items: behind.items.slice(0, 1) })).toEqual({ title: '1 work item was begun with other words', text: 'See whether what was built still fits: NEX-3 Keep the basket.' })
+    expect(words({ ...behind, count: 9 }).text).toBe('See whether what was built still fits: NEX-3 Keep the basket, NEX-4 Clear old baskets (done) and 7 more.')
   })
 
   test('a page that is ready asks whoever may approve it, and nobody else, to do so', () => {
@@ -174,10 +182,10 @@ describe('what was put aside', () => {
 
 describe('the cards', () => {
   const card = (n: number, weight: number, over: Partial<DocumentAlert> = {}): DocumentAlert => ({ id: `card-${n}`, weight, kind: 'warning', title: `Card ${n}`, text: 'Something.', main: { label: 'Decide', onPress: () => undefined }, ...over })
-  const drawn = (alerts: DocumentAlert[], isWorking = false, hasLittleRoom = false, tab: SideTab = 'agent') => {
+  const drawn = (alerts: DocumentAlert[], isReading = false, hasLittleRoom = false, tab: SideTab = 'agent') => {
     const list = new PageList<DocumentAlert>()
     list.give('test', alerts)
-    return render(<DocumentAlertsView list={list} tab={tab} isWorking={isWorking} hasLittleRoom={hasLittleRoom} />)
+    return render(<DocumentAlertsView list={list} tab={tab} isReading={isReading} hasLittleRoom={hasLittleRoom} />)
   }
   const ids = (html: string) => [...html.matchAll(/data-document-alert="([^"]+)"/g)].map((m) => m[1])
 
@@ -209,6 +217,14 @@ describe('the cards', () => {
     // nothing to fold: no line
     expect(drawn([card(3, STOPS_THE_PERSON)], true)).not.toContain('data-document-alerts-folded')
     expect(textOf(drawn([], true))).toBe('')
+  })
+
+  test('only the button of the first card is filled: one next step on the page, whatever the others ask (QAL-1)', () => {
+    const looks = (html: string) => [...html.matchAll(/<button[^>]*data-piece-action="main"[^>]*>/g)].map(([button]) => button.includes('bg-accent'))
+    expect(looks(drawn([card(1, 62), card(2, 61)]))).toEqual([true, false])
+    const quiet = { label: 'Not now', onPress: () => undefined }
+    expect(looks(drawn([card(1, 61, { quiet }), card(2, 62, { quiet })]))).toEqual([true, false])
+    expect(looks(drawn([card(1, 61)]))).toEqual([true])
   })
 
   test('a line for what went wrong is no card: it is not counted, and it says nothing of "no problems"', () => {

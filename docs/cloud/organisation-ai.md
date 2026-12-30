@@ -17,7 +17,7 @@ The organisation role decides ([organisations-and-roles.md](organisations-and-ro
 | See the last four characters of a shared key | | | yes | yes |
 | Add, change, replace the key of or delete a shared connection (`secret.org.manage`) | | | yes | yes |
 | See which model stands behind Recommended, Strong and Quick | yes | yes | yes | yes |
-| Change the policies and those models, see and change what agents may spend (`org.update`) | | | yes | yes |
+| Say whether the organisation uses AI at all, change the policies and those models, see and change what agents may spend (`org.update`) | | | yes | yes |
 
 Nobody sees a key again once it is saved: no answer carries it, only its last four characters for owners and admins.
 A write the role does not allow answers 403 `forbidden`; another organisation's people get 404 for every route.
@@ -88,6 +88,28 @@ only its own servers still gets answers that rest on its documents, and security
 that connection is left out of the match, while it has the address the platform gave it; a source that a person adds in
 a workspace, also one to Nexgile Specs itself, needs an entry (`packages/shared/src/managed-settings/own-servers.ts`).
 
+## An organisation that uses no AI
+
+Some companies may not use AI at all: a contract, a regulator or the works council says so. An owner or admin says it once, at the top of
+**Settings > AI**: **This organisation uses AI**, on until somebody turns it off and confirms it. From then on:
+
+- **No agent works and nothing goes to a language model.** Ask the agent, drafts and checks, automations, cloud runs, Cowork and Studio are off for
+  everybody, the organisation's workspaces get no connection and no model (also none of a member's own), and the MCP server gives nothing of the
+  organisation to anybody's coding agent (`forbidden`, reason `uses_no_ai`). Agent jobs that run are cancelled within 10 seconds, a running
+  workspace learns of it at its next heartbeat.
+- **The pages leave out what needs an agent**, and ask nobody to connect a provider. Everything can be done by people: write, check, approve,
+  plan, test, release.
+- **Its emails offer no agent either**, also one that waited while the switch was turned (`<key>_noAi` of `web.notifications.email.*`). A system with an
+  MCP server, which only agents ask, is not called, and nobody is told that its sign-in ends.
+- **What our own servers do stays**, because nothing leaves them: search by meaning, text recognition in scans, transcripts of recordings, the checks of
+  the texts and of personal data.
+- **Nothing is lost.** The connections, their keys and the policies stay as they are and work again once the switch is on.
+
+The switch is `org_ai_policies.uses_ai`. Every instance of platform-api reads the organisations without AI together with the feature flags (at once on a
+change, else every 10 seconds) and takes every flag with `needsAi` for off (`cloud.ai`, [kill-switches.md](../runbooks/kill-switches.md#cloudai)).
+A new feature where an agent works or a model is asked gets `needsAi: true` in the registry; `apps/platform-api/src/flags/__tests__/needs-ai.test.ts`
+lists the flags that speak of an agent and do not have it, with the reason.
+
 ## What agents may spend
 
 The card **What agents may spend** on the AI page holds seven numbers for the whole organisation. Each has a standard, the
@@ -96,7 +118,7 @@ service. They see beside each how much of it is used now.
 
 | Number | Standard | At most | What happens when it is reached |
 |---|---|---|---|
-| **Specs and Studio in a day** (`specsDayUsd`): what [agent jobs](../specs/agent-jobs.md), Ask the agent and Studio's assistant cost, with the cap of each that is not finished | 25 USD | 1,000 USD | The next request is refused (402 `quota_exceeded`, `details.limitKey: 'specs.agent.daily_cost'`); the message says who can raise it (`details.raisable`) |
+| **Specs and Studio in a day** (`specsDayUsd`): what [agent jobs](../specs/agent-jobs.md), Ask the agent, Studio's assistant, [runs of test cases](../specs/tests.md#running-cases-with-the-agent) and walks through [programs whose source is lost](../specs/lost-programs.md) cost, with the cap of each that is not finished | 25 USD | 1,000 USD | The next request is refused (402 `quota_exceeded`, `details.limitKey: 'specs.agent.daily_cost'`); the message says who can raise it (`details.raisable`), and to try again in a few minutes while only work that goes on now holds the rest of the day (`details.held`): each answer and job holds what it may cost at most until it ends. An automation then tries again every minute for half an hour. A run of test cases ends before its next case, and waits a minute instead while only other work holds the rest |
 | **Reading old systems in a day** (`recoveryDayUsd`): the [long recovery runs](../specs/recovery-runs.md), apart from the number above | 25 USD | 1,000 USD | The runs pause and go on by themselves when there is room again |
 | **Cloud runs in a day** (`runsDayUsd`): what finished [cloud runs](../specs/run-in-cloud.md) spent, with the budget of each that started | 200 USD | 5,000 USD | The next run waits for its turn; an automation's is refused |
 | **One cloud run** (`runUsd`): the largest budget somebody can give one run | 50 USD | 500 USD | 422 `budget_invalid` |
@@ -105,7 +127,10 @@ service. They see beside each how much of it is used now.
 | **Questions a person in a day** (`answersPerPerson`): for the agents of Specs, and as many for those of Studio | 60 | 500 | 429 `rate_limited` until the next day |
 
 - **A day** is a day by UTC; the card says when the next one begins on the reader's clock.
-- **A change holds at once**, for the next piece of work. Work that is going on is never stopped by a lower number. After a change,
+- **A run of test cases** may take a hundred cases and 20 USD, so it holds what it spent and the cap of the case it works on (1 USD), not
+  all of that. Its dialog says before the start what the picked cases cost at most; so does the page of an old program.
+- **A change holds at once**, for the next piece of work. Work that is going on is never stopped by a lower number, but a run of test
+  cases, which looks before each case. After a change,
   cloud runs that waited for a limit start as far as there is room; a run that waited with a larger budget than a whole day has now
   gets that day's budget.
 - **The least** for Specs and Studio is what one job holds for itself (1 USD): with less, none would ever start.
@@ -190,11 +215,11 @@ without the ends of the keys.
   admins), the last error a workspace reported (owners and admins; see [When a shared connection
   fails](#when-a-shared-connection-fails)), and when it was last changed. **Add connection** opens a dialog with the name (the slug is made from it and
   shown), the provider (the presets the cloud can share first; the others under "Cannot be shared" with the reason
-  when picked), the API for a custom endpoint (OpenAI-compatible or Anthropic), the base URL, the models (one a line,
+  when picked; **Another provider**, for an address of your own, is the last one), the API for a custom endpoint (OpenAI-compatible or Anthropic), the base URL, the models (one a line,
   with the preset's known models a click away), for a server of your own [what its models can do and
   cost](#the-models-of-a-server-of-your-own), the default model, the API key (a password field, emptied when the
   dialog closes) and the workspaces. **Edit** changes everything but the slug and the key; **Replace key** stores a new
-  key; **Delete** waits until the connection's name is typed. At 50 connections Add connection is disabled with the
+  key; both say at once [whether the key works](#whether-a-key-works); **Delete** waits until the connection's name is typed. At 50 connections Add connection is disabled with the
   limit's words.
 - **Policies**: each allowed list is off (not managed) or a list, one glob a line, with how many entries it holds and
   a warning when it is empty (nothing allowed); "Test a model id" says whether the allowed-models list lets a model id
@@ -210,6 +235,24 @@ without the ends of the keys.
   changed these settings. Reload to see their change; your edits are kept below." with **Reload**, which shows what
   they saved and keeps what you changed: a field that one of you changed has that change, a list has the changes of both, and
   where you both changed one other field, yours is kept.
+
+### Whether a key works
+
+As soon as a connection is added, or its key replaced, the platform asks the provider one tiny question with that key and
+says what came back. This holds in every place where a connection is added: on this page, in Specs where the agent misses
+one, and on the start page.
+
+| The provider | What happens |
+|---|---|
+| answers | "DeepSeek answered: the key works." |
+| does not accept the key | The dialog asks for another key and stays open. **Later** leaves the connection as it is |
+| accepts it, but the account has no credit left, is over its rate limit, or cannot use the model | The page says so. The key is right |
+| does not answer within 20 seconds, or fails | The page says that nobody knows yet |
+| is not asked: the address is one that only a workspace reaches (Another provider), or the policies allow none of its models | "The key could not be tried from here. The first answer of an agent shows whether it works." |
+
+**Don't wait** closes the dialog while the provider is being asked: the connection is saved already. The question goes only to
+the provider's own address, as in [Cowork's chat](home.md), and its few tokens are counted there too. What the provider wrote is
+neither shown nor stored, and a check changes nothing: not the last error of the connection either.
 
 ### The models of a server of your own
 
@@ -367,6 +410,7 @@ The settings of platform-api (none of them in the repository; [secrets-and-keys.
 | Chosen workspaces of a connection | 500 | 400 `validation_failed` |
 | Reads a person | 120 a minute | 429 `rate_limited` |
 | Writes a person | 30 a minute | 429 `rate_limited` |
+| Checks of a key a person | 10 a minute | 429 `rate_limited` |
 | Nexgile's model, an organisation's agent cost a day | 5 USD (`PLATFORM_HOSTED_MODEL_DAILY_COST_USD`) | 402 `quota_exceeded` with `details.limitKey: 'specs.agent.daily_cost'` |
 | Nexgile's model, the plan's AI cost a month | the plan's `ai.cost_estimate_microusd.monthly` | 402 `quota_exceeded` with `details.limitKey: 'ai.cost_estimate_microusd.monthly'` |
 | The runner's fetches | 120 an hour a runner instance | 429 `rate_limited` |
@@ -382,7 +426,9 @@ The settings of platform-api (none of them in the repository; [secrets-and-keys.
 | `PATCH /api/v1/orgs/:orgId/ai-connections/:connectionId` | `secret.org.manage` | `expectedVersion` and any field but the slug and the key; `null` clears `baseUrl` or `defaultModel` |
 | `PUT /api/v1/orgs/:orgId/ai-connections/:connectionId/key` | `secret.org.manage` | `{ apiKey }` |
 | `DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId` | `secret.org.manage` | 204 |
-| `GET /api/v1/orgs/:orgId/ai-policy` | `org.read` | `{ policy }`, version 0 and `updatedAt: null` before the first save |
+| `POST /api/v1/orgs/:orgId/ai-connections/:connectionId/check` | `secret.org.manage` | No body. `{ result, model }`: `works`, `credentials`, `balance`, `limited`, `model`, `no_answer` or `not_tried`, and the model that was asked (null when nobody was) |
+| `GET /api/v1/orgs/:orgId/ai-policy` | `org.read` | `{ policy, usesAi }`, version 0 and `updatedAt: null` before the first save |
+| `PUT /api/v1/orgs/:orgId/ai-use` | `org.update` | `{ usesAi }` → the policy's answer; the policy, its version and the connections stay as they are |
 | `PUT /api/v1/orgs/:orgId/ai-policy` | `org.update` | `{ expectedVersion, allowedModels, allowedMcpServers, defaultPermissionMode, allowBypassPermissions, allowWorkspaceConnections, defaultConnectionSlug }`, all of them (`null`: not managed) but `allowBypassPermissions`, which stays as it is when it is left out. `allow-all` as the default while `allowBypassPermissions` is `false` answers 400 |
 | `GET /api/v1/orgs/:orgId/agent-limits` | `org.update` | `{ agentLimits: { own, defaults, min, max, today, version, updatedAt } }`; `own` has null where the standard holds |
 | `PUT /api/v1/orgs/:orgId/agent-limits` | `org.update` | `{ expectedVersion, own }`, all seven numbers (`null`: the standard); one out of bounds is 400 `validation_failed` at `body.own.<name>` |
@@ -451,6 +497,7 @@ details):
 | `ai_connection.delivered` | runner instance, version, connection ids, count, `hosted_model` when Nexgile's model was in it (actor: the runner) |
 | `ai_policy.updated` | the policies that changed and their new values |
 | `agent_limits.updated` | `changes`: each number that changed, `limit`, `from` and `to` |
+| `ai_use.updated` | `uses_ai`: an owner or admin said that the organisation uses no AI, or uses it again |
 | `ai_hosted_model.updated` | `enabled`: an owner turned Nexgile's model on or off |
 | `ai_model_words.updated` | the connection and the model behind each word, or that the choice was removed |
 
@@ -460,7 +507,7 @@ No audit row holds a key. [audit-log.md](audit-log.md) has the catalogue.
 
 `org_ai_connections` (the key encrypted, its last four characters, the last error a workspace reported: its code,
 time and workspace), `org_ai_connection_workspaces`, `org_ai_policies`
-(with `hosted_model_enabled`, the owners' switch for Nexgile's model, and `model_words`, the models behind the three words) and `org_ai_settings` (the version, and
+(with `hosted_model_enabled`, the owners' switch for Nexgile's model, `uses_ai`, whether the organisation uses AI at all, and `model_words`, the models behind the three words) and `org_ai_settings` (the version, and
 `hosted_delivered`: a fingerprint of the Nexgile's model settings the agent workspaces were last told, never the key)
 belong to the organisation: row-level security keeps each organisation's rows its
 own, they go when the organisation is deleted, and the organisation's export holds the connections without key data,
@@ -482,8 +529,8 @@ counts and slugs; never a key) and `org_ai_settings.connection_error` (slug, cod
 - `apps/platform-api/src/modules/ai-settings/__tests__/validate.test.ts`: the API's checks.
 - `apps/platform-api/test/ai-settings.integration.ts` (`bun run test:platform`): roles, isolation between
   organisations, the stored key, validation, limits, concurrent edits, the policy, the runner's answer per workspace,
-  the heartbeat version, the delivery audit, and the last error a workspace reported (who sees it, scope, order, the
-  clock, what clears it).
+  the heartbeat version, the delivery audit, the last error a workspace reported (who sees it, scope, order, the
+  clock, what clears it), and the check of a key against a made-up provider.
 - `apps/cloud-runner/src/providers/__tests__/org-ai-settings.test.ts`: how each preset is saved, the apply (keys,
   removal, default, policy file, refresh), the retries and the restart; `provider-channels.test.ts`: the workspace's
   refusals; `org-ai-connection-errors.test.ts`: which errors are reported, for which connection, with no text, and how

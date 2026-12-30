@@ -27,11 +27,13 @@ says how many of the spec's work items are done and opens them.
 
 - **Approve** records your approval of the current phase's document as you see it. The dialog shows the revision you
   approve (read again as it opens, so text you just typed is part of it), how many approvals the phase has and needs,
-  its pending suggestions and open comments, how many of its sources changed since somebody looked at them
+  its pending suggestions and open comments, with the first three comments by their words (a press on one closes the dialog and opens
+  it beside the text), how many of its sources changed since somebody looked at them
   ([sources.md](sources.md#sources-to-check)), and the [open points](open-points.md) that concern the spec. It also says
   how many requirements rest on a draft, on a replaced file or on one that looks like either
   ([knowledge.md](knowledge.md#draft-valid-or-replaced)), and, in a project that asks for a source for every requirement, how many
-  have none ([sources.md](sources.md#requirements-without-a-source)); neither blocks. When the phase has the approvals
+  have none ([sources.md](sources.md#requirements-without-a-source)); neither blocks. While the agent still writes or analyzes the
+  document, the dialog says so and for whom: what it suggests comes after your approval. When the phase has the approvals
   it needs, it is approved: its document becomes read-only for everyone (Editors can still suggest a change), and the
   next phase becomes current. Everyone who has the document open sees it turn read-only within 2 seconds.
 - The approval holds the exact text you looked at: if someone changed the document since, the approval is refused
@@ -54,6 +56,9 @@ says how many of the spec's work items are done and opens them.
 - **Assumptions** ([open-points.md](open-points.md#assumptions)) that concern the spec are counted and named in the
   dialog in the same way. They block nothing, because a team may go on with an assumption, unless the spec's policy
   says so.
+- A dialog that stayed open while the step went on without it (you approved in another tab or on your phone, or a colleague was faster) says
+  **Nothing left to do here**, instead of a button that would be refused. It holds for approving, sending back, reopening and asking for a
+  review, and a reason that you typed there stands below to copy.
 - Once a phase is approved and nothing is written in the next one, the page says so at the top, with a button that goes there (**Next: Tasks**,
   **Go to Tasks**), for everybody who may write it.
 - **Withdraw** takes back your approval while the phase still waits for more.
@@ -61,7 +66,8 @@ says how many of the spec's work items are done and opens them.
   printed, and sign ([signatures.md](signatures.md)). The history and every file of the document show it.
 - **Reopen** an approved phase (with a reason) to change it again. Reopening a phase also reopens every later phase
   that was approved; their approvals are withdrawn and their documents become editable. The people who had approved
-  are told.
+  are told. For the requirements the dialog names the work items that are being built, with who builds them; when the new text is approved,
+  **Approve** names those that were begun with other words, and whoever builds them is told ([work-items.md](work-items.md#when-a-requirement-changes)).
 - Accepting a suggestion on an approved document reopens its phase first, if you may reopen it. The section **Suggestions**
   asks before it does, naming the file. Rejecting one leaves the approved text as it is, so every approval stays; it
   too is for people who may reopen the phase.
@@ -106,6 +112,9 @@ Kim" and counts once ([deputies.md](deputies.md)).
 **In a personal space** nobody else is there, so its owner approves with one press. The settings show what must be settled
 first, and no roles, people or steps, as long as the policy asks for that one approval; asking for a review, sending a
 document back and **Share** are not offered.
+
+**While you are the only person who may approve**, in a project of an organisation, **Request review** says that nobody else is there
+to ask, with the way to the project's members. As long as the policy asks for one approval, yours is enough.
 
 ## Steps
 

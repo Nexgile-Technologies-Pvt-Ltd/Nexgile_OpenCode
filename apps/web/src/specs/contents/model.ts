@@ -18,6 +18,7 @@ import {
   type ContentsTotals,
   type CountedItem,
 } from '@nexgile/spec-model/spec-contents'
+import { documentsApart } from '../by-name'
 import { designDocPath, projectDocPath, specPath } from '../paths'
 import { phaseOf, type PhaseFilter } from '../phase'
 
@@ -37,9 +38,10 @@ export function itemsOf(contents: Pick<SpecContents, 'specs' | 'documents' | 'tr
     const place = places.get(`${kind}:${id}`)
     return { folderId: place?.folderId ?? null, position: place?.position ?? null }
   }
+  const titles = documentsApart(contents.documents)
   return [
     ...contents.specs.map((spec): PartItem => ({ kind: 'spec', id: spec.id, title: spec.title, ...at('spec', spec.id), spec, finished: spec.finished, approved: phaseOf(spec) === 'allApproved', workItems: spec.workItems })),
-    ...contents.documents.map((document): PartItem => ({ kind: 'document', id: document.id, title: document.title, ...at('document', document.id), document })),
+    ...contents.documents.map((document): PartItem => ({ kind: 'document', id: document.id, title: titles.get(document.id)!, ...at('document', document.id), document })),
   ]
 }
 

@@ -22,7 +22,7 @@ export interface ApiRoutes {
     answer: {
       ready: boolean
       stopping: boolean
-      parts: Record<string, "ok" | "down">
+      parts: Record<string, "ok" | "full" | "down">
     }
   }
   /** The description of this API in OpenAPI 3.1. */
@@ -595,6 +595,7 @@ export interface ApiRoutes {
         oldUntil: string | null
         name: string
       }>
+      timeZone: string
     }
   }
   /** What a page asks for each kind of connection that it can save: the fields of its settings, and of each way to sign in. */
@@ -2554,7 +2555,11 @@ export interface ApiRoutes {
           callsWithoutPrice: number
         }
         openRuns: number
-        problems: Array<"unknown_results" | "paused" | "sponsor_gone" | "no_sponsor" | "no_access" | "no_model" | "limit_full" | "limit_near" | "no_price">
+        problems: Array<"unknown_results" | "paused" | "sponsor_gone" | "no_sponsor" | "no_access" | "base_closed" | "no_model" | "limit_full" | "limit_near" | "no_price">
+        closedBases?: Array<{
+          base: string
+          roles: Array<string>
+        }>
         personal: Array<{
           id: string
           title: string
@@ -2619,7 +2624,11 @@ export interface ApiRoutes {
           callsWithoutPrice: number
         }
         openRuns: number
-        problems: Array<"unknown_results" | "paused" | "sponsor_gone" | "no_sponsor" | "no_access" | "no_model" | "limit_full" | "limit_near" | "no_price">
+        problems: Array<"unknown_results" | "paused" | "sponsor_gone" | "no_sponsor" | "no_access" | "base_closed" | "no_model" | "limit_full" | "limit_near" | "no_price">
+        closedBases?: Array<{
+          base: string
+          roles: Array<string>
+        }>
         personal: Array<{
           id: string
           title: string
@@ -3135,6 +3144,7 @@ export interface ApiRoutes {
       by?: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "all"
       format?: "json" | "csv"
       language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
     }
     body: undefined
     answer: {
@@ -3342,9 +3352,11 @@ export interface ApiRoutes {
       judges: Array<{
         id: string
         title: string
-        average: number
+        average: number | null
         judged: number
         low: number
+        noResult: number
+        problem: string | null
       }>
       people: {
         good: number
@@ -3765,6 +3777,23 @@ export interface ApiRoutes {
               kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
             }> | null
           }>
+          events: Array<{
+            step: string
+            title: string
+            after: string | null
+            isLate: boolean
+            brings: Array<{
+              name: Array<{
+                text: string
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              }>
+              value: Array<{
+                text: string
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              }>
+              plain?: string | number | boolean
+            }>
+          }>
           end: {
             result: string | null
             state: string
@@ -4046,7 +4075,8 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them"
+        roles?: Array<string>
       }>
       missingPackages?: Array<{
         package: string
@@ -4146,7 +4176,8 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them"
+        roles?: Array<string>
       }>
       missingPackages?: Array<{
         package: string
@@ -4347,7 +4378,8 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them"
+        roles?: Array<string>
       }>
       missingPackages?: Array<{
         package: string
@@ -4444,7 +4476,7 @@ export interface ApiRoutes {
         workflow: string
         workflowTitle: string | null
         startedAt: string
-        trouble: "program_missing" | "no_worker" | "step_fails" | "step_is_slow"
+        trouble: "program_missing" | "release_missing" | "no_worker" | "step_fails" | "step_is_slow"
         steps: Array<{
           step: string
           attempt: number
@@ -5804,7 +5836,8 @@ export interface ApiRoutes {
       missingBases?: Array<{
         base: string
         connections: Array<string>
-        why: "not_there" | "not_open" | "not_approved"
+        why: "not_there" | "not_open" | "not_approved" | "not_for_them"
+        roles?: Array<string>
       }>
       missingPackages?: Array<{
         package: string
@@ -6149,6 +6182,7 @@ export interface ApiRoutes {
         latest: number
         documents: number
         parts: number
+        from: Array<string>
         waiting: number
         unreadable: number
         worse: {
@@ -6156,12 +6190,14 @@ export interface ApiRoutes {
           version: number
           lost: number
           won: number
+          isOfModel: boolean
         } | null
         slow: {
           since: string
           isBuilding: boolean
           percent: number | null
         } | null
+        readBefore: number | null
         may: {
           search: boolean
           change: boolean
@@ -6227,6 +6263,7 @@ export interface ApiRoutes {
       latest: number
       documents: number
       parts: number
+      from: Array<string>
       waiting: number
       unreadable: number
       worse: {
@@ -6234,12 +6271,14 @@ export interface ApiRoutes {
         version: number
         lost: number
         won: number
+        isOfModel: boolean
       } | null
       slow: {
         since: string
         isBuilding: boolean
         percent: number | null
       } | null
+      readBefore: number | null
       may: {
         search: boolean
         change: boolean
@@ -6293,6 +6332,7 @@ export interface ApiRoutes {
       latest: number
       documents: number
       parts: number
+      from: Array<string>
       waiting: number
       unreadable: number
       worse: {
@@ -6300,12 +6340,14 @@ export interface ApiRoutes {
         version: number
         lost: number
         won: number
+        isOfModel: boolean
       } | null
       slow: {
         since: string
         isBuilding: boolean
         percent: number | null
       } | null
+      readBefore: number | null
       may: {
         search: boolean
         change: boolean
@@ -6371,6 +6413,7 @@ export interface ApiRoutes {
       latest: number
       documents: number
       parts: number
+      from: Array<string>
       waiting: number
       unreadable: number
       worse: {
@@ -6378,12 +6421,14 @@ export interface ApiRoutes {
         version: number
         lost: number
         won: number
+        isOfModel: boolean
       } | null
       slow: {
         since: string
         isBuilding: boolean
         percent: number | null
       } | null
+      readBefore: number | null
       may: {
         search: boolean
         change: boolean
@@ -6461,9 +6506,12 @@ export interface ApiRoutes {
         source: {
           id: string
           title: string
+          kind: string
+          folder: string | null
         } | null
         version: number
         type: string
+        kind: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
         bytes: number
         parts: number
         words: number
@@ -6546,9 +6594,12 @@ export interface ApiRoutes {
       source: {
         id: string
         title: string
+        kind: string
+        folder: string | null
       } | null
       version: number
       type: string
+      kind: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
       bytes: number
       parts: number
       words: number
@@ -6926,13 +6977,13 @@ export interface ApiRoutes {
       inUse: number
       versions: Array<{
         number: number
-        what: "change" | "back" | "refused" | "settings"
+        what: "change" | "back" | "refused" | "settings" | "read_again"
         backTo: number | null
-        added: number
-        changed: number
-        removed: number
-        documents: number
-        parts: number
+        added: number | null
+        changed: number | null
+        removed: number | null
+        documents: number | null
+        parts: number | null
         named: Array<{
           name: string
           title: string
@@ -7031,13 +7082,13 @@ export interface ApiRoutes {
     }
     answer: {
       number: number
-      what: "change" | "back" | "refused" | "settings"
+      what: "change" | "back" | "refused" | "settings" | "read_again"
       backTo: number | null
-      added: number
-      changed: number
-      removed: number
-      documents: number
-      parts: number
+      added: number | null
+      changed: number | null
+      removed: number | null
+      documents: number | null
+      parts: number | null
       named: Array<{
         name: string
         title: string
@@ -7107,13 +7158,13 @@ export interface ApiRoutes {
     }
     answer: {
       number: number
-      what: "change" | "back" | "refused" | "settings"
+      what: "change" | "back" | "refused" | "settings" | "read_again"
       backTo: number | null
-      added: number
-      changed: number
-      removed: number
-      documents: number
-      parts: number
+      added: number | null
+      changed: number | null
+      removed: number | null
+      documents: number | null
+      parts: number | null
       named: Array<{
         name: string
         title: string
@@ -7168,6 +7219,7 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: {
+      version: number
       settings: {
         by: "words" | "meaning" | "both"
         meaning: number
@@ -7211,6 +7263,7 @@ export interface ApiRoutes {
         }
       } | null
       rebuild: {
+        what: "settings" | "read_again"
         settings: {
           by: "words" | "meaning" | "both"
           meaning: number
@@ -7240,6 +7293,7 @@ export interface ApiRoutes {
         read: number
         waiting: number
       } | null
+      readBefore: number | null
       drafts: {
         day: string
         usd: string
@@ -7281,6 +7335,7 @@ export interface ApiRoutes {
       seen?: string
     }
     answer: {
+      version: number
       settings: {
         by: "words" | "meaning" | "both"
         meaning: number
@@ -7324,6 +7379,7 @@ export interface ApiRoutes {
         }
       } | null
       rebuild: {
+        what: "settings" | "read_again"
         settings: {
           by: "words" | "meaning" | "both"
           meaning: number
@@ -7353,6 +7409,7 @@ export interface ApiRoutes {
         read: number
         waiting: number
       } | null
+      readBefore: number | null
       drafts: {
         day: string
         usd: string
@@ -7366,8 +7423,8 @@ export interface ApiRoutes {
       seen: string
     }
   }
-  /** Gives up the settings for which all documents are being read once more. It is searched as before. For the owner, the editors and an administrator. */
-  'knowledge_bases.stop_rebuild': {
+  /** Has the documents read once more that an older version of the Runtime has read (`readBefore`). Until that is done, everybody finds what they found before; then those with other parts are a new version. Only for them the vectors are made again, which costs money with a model that is paid by use. Nothing happens when there is none. For the owner, the editors and an administrator. */
+  'knowledge_bases.read_again': {
     params: {
       area: string
       base: string
@@ -7375,6 +7432,7 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: {
+      version: number
       settings: {
         by: "words" | "meaning" | "both"
         meaning: number
@@ -7418,6 +7476,7 @@ export interface ApiRoutes {
         }
       } | null
       rebuild: {
+        what: "settings" | "read_again"
         settings: {
           by: "words" | "meaning" | "both"
           meaning: number
@@ -7447,6 +7506,104 @@ export interface ApiRoutes {
         read: number
         waiting: number
       } | null
+      readBefore: number | null
+      drafts: {
+        day: string
+        usd: string
+        drafts: number
+      }
+      models: {
+        meaning: boolean
+        sorts: boolean
+        drafts: boolean
+      }
+      seen: string
+    }
+  }
+  /** Gives up the settings for which all documents are being read once more, or the reading again of those that an older version of the Runtime has read. It is searched as before. For the owner, the editors and an administrator. */
+  'knowledge_bases.stop_rebuild': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      version: number
+      settings: {
+        by: "words" | "meaning" | "both"
+        meaning: number
+        limit: number
+        least: number
+        alike: "keep" | "once"
+        sort: boolean
+        draft: boolean
+        draftUsd: number
+        where: Array<{
+          field: string
+          is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+          values: Array<string>
+          today: boolean
+          orEmpty: boolean
+        }>
+        length: number
+        shared: number
+      }
+      isEarlier: boolean
+      answering: {
+        version: number
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        }
+      } | null
+      rebuild: {
+        what: "settings" | "read_again"
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        }
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        documents: number
+        read: number
+        waiting: number
+      } | null
+      readBefore: number | null
       drafts: {
         day: string
         usd: string
@@ -8061,6 +8218,7 @@ export interface ApiRoutes {
     }
     query: {
       language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
     }
     body: undefined
     answer: unknown
@@ -8145,6 +8303,7 @@ export interface ApiRoutes {
         before: number | null
         lost: number
         won: number
+        isOfModel: boolean
         again: number
         ways: Array<{
           tries: {
@@ -8213,6 +8372,7 @@ export interface ApiRoutes {
         before: number | null
         lost: number
         won: number
+        isOfModel: boolean
         again: number
         ways: Array<{
           tries: {
@@ -8268,6 +8428,7 @@ export interface ApiRoutes {
         version: number
         lost: number
         won: number
+        isOfModel: boolean
       } | null
       most: number
     }
@@ -8378,6 +8539,7 @@ export interface ApiRoutes {
         before: number | null
         lost: number
         won: number
+        isOfModel: boolean
         again: number
         ways: Array<{
           tries: {
@@ -8473,6 +8635,7 @@ export interface ApiRoutes {
       before: number | null
       lost: number
       won: number
+      isOfModel: boolean
       again: number
       ways: Array<{
         tries: {
@@ -8556,6 +8719,7 @@ export interface ApiRoutes {
         before: number | null
         lost: number
         won: number
+        isOfModel: boolean
         again: number
         ways: Array<{
           tries: {
@@ -8659,6 +8823,7 @@ export interface ApiRoutes {
       before: number | null
       lost: number
       won: number
+      isOfModel: boolean
       again: number
       ways: Array<{
         tries: {
@@ -8719,6 +8884,7 @@ export interface ApiRoutes {
     }
     query: {
       language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
     }
     body: undefined
     answer: unknown
@@ -12521,6 +12687,10 @@ export interface ApiRoutes {
           id: string
           title: string
         }>
+        named?: Array<{
+          id: string
+          title: string
+        }>
       } | null
       isInYourName: boolean
       files: {
@@ -13205,6 +13375,7 @@ export interface ApiRoutes {
       limit?: number
       format?: "json" | "csv"
       language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
     }
     body: undefined
     answer: {
@@ -14502,6 +14673,7 @@ export interface ApiRoutes {
           currency: string | null
           currencyField: string | null
         }>
+        people?: Record<string, string>
       }
       data: unknown
       fields: {
@@ -14511,6 +14683,7 @@ export interface ApiRoutes {
           currency: string | null
           currencyField: string | null
         }>
+        people?: Record<string, string>
       }
       documents: Array<{
         title: string
@@ -14534,11 +14707,18 @@ export interface ApiRoutes {
         numbers: Array<{
           id: string
           title: string
+          about: string | null
+          formula: string | null
+          where: string | null
         }>
         example?: {
           id: string
           title: string
         }
+        partly?: Array<{
+          id: string
+          title: string
+        }>
         person: {
           id: string
           name: string
@@ -14547,6 +14727,7 @@ export interface ApiRoutes {
         ms: number | null
         readBytes: number | null
         statedBytes: number | null
+        notes: Array<string>
         most: {
           rows: number
           bytes: number | null
@@ -16675,6 +16856,7 @@ export interface ApiRoutes {
           currency: string | null
           currencyField: string | null
         }>
+        people?: Record<string, string>
       }
       output: unknown
       outputFields: {
@@ -16684,6 +16866,7 @@ export interface ApiRoutes {
           currency: string | null
           currencyField: string | null
         }>
+        people?: Record<string, string>
       }
       undo: {
         action: string
@@ -16695,6 +16878,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
       } | null
       why: {
@@ -16794,6 +16978,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         output: unknown
         outputFields: {
@@ -16803,6 +16988,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         undo: {
           action: string
@@ -16814,6 +17000,7 @@ export interface ApiRoutes {
               currency: string | null
               currencyField: string | null
             }>
+            people?: Record<string, string>
           }
         } | null
         why: {
@@ -16999,6 +17186,7 @@ export interface ApiRoutes {
           currency: string | null
           currencyField: string | null
         }>
+        people?: Record<string, string>
       }
       seen: Array<{
         receipt: string
@@ -17019,6 +17207,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         fields: {
           titles: Record<string, string>
@@ -17027,6 +17216,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
       }>
       sentences: Array<{
@@ -17344,6 +17534,7 @@ export interface ApiRoutes {
       problem: {
         code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
+        say?: string
         fields?: Array<{
           field: string
           code: string
@@ -17380,6 +17571,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         seen: Array<{
           receipt: string
@@ -17400,6 +17592,7 @@ export interface ApiRoutes {
               currency: string | null
               currencyField: string | null
             }>
+            people?: Record<string, string>
           }
           fields: {
             titles: Record<string, string>
@@ -17408,6 +17601,7 @@ export interface ApiRoutes {
               currency: string | null
               currencyField: string | null
             }>
+            people?: Record<string, string>
           }
         }>
         sentences: Array<{
@@ -17700,6 +17894,7 @@ export interface ApiRoutes {
       problem: {
         code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
+        say?: string
         fields?: Array<{
           field: string
           code: string
@@ -17736,6 +17931,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         seen: Array<{
           receipt: string
@@ -17756,6 +17952,7 @@ export interface ApiRoutes {
               currency: string | null
               currencyField: string | null
             }>
+            people?: Record<string, string>
           }
           fields: {
             titles: Record<string, string>
@@ -17764,6 +17961,7 @@ export interface ApiRoutes {
               currency: string | null
               currencyField: string | null
             }>
+            people?: Record<string, string>
           }
         }>
         sentences: Array<{
@@ -18054,6 +18252,7 @@ export interface ApiRoutes {
       problem: {
         code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
+        say?: string
         fields?: Array<{
           field: string
           code: string
@@ -18090,6 +18289,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         seen: Array<{
           receipt: string
@@ -18110,6 +18310,7 @@ export interface ApiRoutes {
               currency: string | null
               currencyField: string | null
             }>
+            people?: Record<string, string>
           }
           fields: {
             titles: Record<string, string>
@@ -18118,6 +18319,7 @@ export interface ApiRoutes {
               currency: string | null
               currencyField: string | null
             }>
+            people?: Record<string, string>
           }
         }>
         sentences: Array<{
@@ -18451,6 +18653,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         files: Array<{
           id: string
@@ -18520,6 +18723,7 @@ export interface ApiRoutes {
         problem: {
           code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
           message: string
+          say?: string
           fields?: Array<{
             field: string
             code: string
@@ -18683,6 +18887,7 @@ export interface ApiRoutes {
       problem: {
         code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
+        say?: string
         fields?: Array<{
           field: string
           code: string
@@ -18838,6 +19043,7 @@ export interface ApiRoutes {
       problem: {
         code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
+        say?: string
         fields?: Array<{
           field: string
           code: string
@@ -18895,6 +19101,7 @@ export interface ApiRoutes {
           currency: string | null
           currencyField: string | null
         }>
+        people?: Record<string, string>
       }
       key: Array<string>
       sentKey: string | null
@@ -19011,6 +19218,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         key: Array<string>
         sentKey: string | null
@@ -19124,6 +19332,7 @@ export interface ApiRoutes {
             currency: string | null
             currencyField: string | null
           }>
+          people?: Record<string, string>
         }
         key: Array<string>
         sentKey: string | null
@@ -19346,6 +19555,7 @@ export interface ApiRoutes {
       problem: {
         code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
+        say?: string
         fields?: Array<{
           field: string
           code: string
@@ -19419,6 +19629,7 @@ export interface ApiRoutes {
       problem: {
         code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
+        say?: string
         fields?: Array<{
           field: string
           code: string
@@ -20169,6 +20380,7 @@ knowledge_bases.withdraw POST ~/knowledge-bases/{base}/withdraw *
 knowledge_bases.back POST ~/knowledge-bases/{base}/back *
 knowledge_bases.settings GET ~/knowledge-bases/{base}/settings *
 knowledge_bases.set_settings PATCH ~/knowledge-bases/{base}/settings *
+knowledge_bases.read_again POST ~/knowledge-bases/{base}/settings/rebuild *
 knowledge_bases.stop_rebuild DELETE ~/knowledge-bases/{base}/settings/rebuild *
 knowledge_bases.search POST ~/knowledge-bases/{base}/search *
 knowledge_bases.index GET ~/knowledge-bases/{base}/index administrator

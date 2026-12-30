@@ -135,7 +135,8 @@ days_between(order_day, shipped_day) > 14
 
 ## Let an agent ask
 
-A read whose `call` has `question` lets an agent ask the tables that it names. This is `ontology/reads/ask-figures.yaml` of the package
+In Studio, **Let an agent ask** above **Tables and numbers** does it: [choose the agent and its tables](#let-an-agent-ask-in-studio). In the files, a read
+whose `call` has `question` lets an agent ask the tables that it names. This is `ontology/reads/ask-figures.yaml` of the package
 [`figures`](../../packages/agent-spec/fixtures/v1/figures):
 
 ```yaml
@@ -230,6 +231,11 @@ What is refused, each time with a sentence that says what to write instead:
 5. **The model gets the lines and the sentences beside them.** A program works out what people ask next: the sum of all lines, the highest and the lowest, and
    for two times the difference and the percentage. A model that adds up numbers itself makes mistakes. Of an answer with many lines the model reads the first
    100, and the person sees them all.
+6. **An answer without a query names no figure that nobody has said.** Asked "And yesterday?" after an answer about last week, two models of a vendor made up a sum in 7 of 48
+   tries, and said it as if they had looked. So a program goes through each answer for which the tables were not asked. A figure in it has to stand in what the agent was told: the
+   messages of the person, its own earlier answers, its instructions, what another tool has said. Else the agent hears which figure it is and that it has to ask first. The person
+   reads nothing of such an answer. After three of them the step ends with `answer_invalid`. Days, years, "the last 12 months" and "the top 10" are no figures here. When the tables
+   were asked, this program no longer looks: a share that the model works out from the lines goes out. With [`sources`](sources-of-answers.md) every sentence is held against them.
 
 **The [record](record.md#what-is-in-it) holds the query that ran**, as the program wrote it, with its values beside it, and what the model wrote. What the
 [content checks](content-checks.md) hide from the model stands there as a sign too.
@@ -247,12 +253,15 @@ release with such a read is not active there.
 
 ### What the person sees
 
-In a [conversation](conversations.md) of the Console the answer stands there in three parts:
+In a [conversation](conversations.md) of the Console the answer stands there in these parts:
 
 - **The sentence** of the agent, such as "In 2027 the turnover in DACH is 312,400.00 EUR so far, 8.1 % more than in the same months of 2026".
 - **The lines** below it, as a table or as a chart. A chart is there when the lines have an order in time, or are few groups of one number: bars for groups, a line for
   many months, and never more than what the eye tells apart. **Table** shows the same numbers with every digit, in the words of the language of the page. **Save as CSV** gives
   the file, in which a text that a spreadsheet would run as a formula is only a text.
+- **Of whom only some rows count** stands above the lines: "Only the rows of Orders count that you may see." It is there when a rule about rows lets this person see
+  only a part of a table, and never when they see all of it. The agent is told the same with the rule, such as `region == "north"`, and says it beside the numbers, so that
+  nobody takes the turnover of their own region for that of the company. A rule that names a column of which agents never hear is not told to it.
 - **How this was asked**: the query that ran, its values, the tables, the numbers with one meaning, how many lines came back, how much was read of how much, and which day was "today".
 
 When a word of the question can mean two things in the map, the agent asks the person back and names them. When the tables do not hold what somebody asks for, it says "I
@@ -321,6 +330,9 @@ number, the time or the rows, and one line why. It goes to whoever answers for t
   what was wrong, and the cases, for whoever may see them. No question, no value and no word of a person stands there or in the email.
 - The owner presses **I have looked at it**. The record of the area keeps that (`map.answers_seen`), and the entry comes back when somebody says it again.
 
+A thumb up in the Console counts for the quality of the agent and makes no example by itself: the question of a person there is about their own work, and it does not leave the Runtime. Whoever
+changes the package asks the same question in a conversation with the draft in Studio, with values that anybody may read, and presses **Right** there.
+
 A meaning is changed in Studio and comes with the next release, as every entry of the map. For a program: `quality.mark` takes `wrong` (`number`, `time` or `rows`), `sources.list_not_right` lists it and
 `sources.end_not_right` ends it ([runtime-openapi.json](runtime-openapi.json)).
 
@@ -336,6 +348,17 @@ TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/sixty/real
 
 It prints for each model how many are right, how many queries were put right, the time, the tokens and the price, and ends with an error below 54 of 60, or when one of the ten gets a number. With `--with-examples` behind it, ten [examples of right answers](#examples-of-right-answers) are
 approved before, and the end is an error below 57.
+
+Two models of DeepSeek on 2026-12-29. An answer counts as right when its lines are the right ones, or when they stand among more and the text names the right numbers:
+
+| Model | Right, of 60 | With ten examples | Of the ten without an answer, those that heard only that | Half of the answers within | US dollars for a question |
+| --- | --- | --- | --- | --- | --- |
+| deepseek-v4-pro | 57 | 58 | 10 | 4.2 seconds | 0.006 |
+| deepseek-flash | 57 | 57 | 8, and with the examples 7 | 2.5 seconds | 0.001 |
+
+To the others of the ten the small model also said that the tables do not hold it, and showed lines that it had found on the way. What was wrong was wrong in one of these ways: the model took another
+period than the one that was meant (all of last year in place of last year up to today), it forgot a condition of the question, or it asked back where the map has one meaning. The page shows the
+query, the days and the condition below each answer, so whoever reads it can see that. Your tables have other names than these: try it with twenty questions of your own whose answers you know.
 
 In a [test of the package](tests.md) a question goes the same way: the map and the rows of the person of the test hold there too. The person needs a role:
 `person: { account: mia, roles: [role:sales-de] }`. A [try in Studio](try-a-draft.md#talk-with-an-agent) shows the same card below the answer. The person of a try is made up and has a role and no
@@ -373,8 +396,9 @@ questions:
 With `given_tables: true` a read of the kind `question` takes in the files of the person too, beside the tables of the package:
 
 ```yaml
-# ontology/reads/ask-our-files.yaml
-call: { connection: our-files, question: [target], given_tables: true }   # question: [] asks nothing but the files of the person
+# ontology/reads/ask-our-files.yaml, shortened
+connection: our-files
+call: { question: [target], given_tables: true, limit: 200 }   # question: [] asks nothing but the files of the person
 ```
 
 The area needs `features: [chat, questions, files]`. Then a CSV file or a workbook in a message is text for the agent, as before, and a table that it can ask:
@@ -401,12 +425,32 @@ that are worked out from its rows, and which rows each role sees. Everything is 
 Whoever changes something makes a draft of it, and the [approval](map-review.md) is the same as for every entry. This part of Studio is behind the
 switch `studio.gaps.dat`; a package can hold tables and numbers whatever the switch says.
 
+**Draft from the database** asks for what no program can know, once for all tables: who is responsible, from which day the entries hold, and by which clock a
+day begins, when a column holds a time. The clock of the organisation (**Settings**, **General**) is suggested, and without one that of the person. It matters
+for every number by month: an order of half past midnight on 1 July is one of 30 June in UTC. The page of a table says by which clock its days begin, and
+**Change** sets another one.
+
+When a table is read again, because it has a new column, what people have said about its questions stays: which rows each role sees, the clock, what an
+agent may do with each column, and their words. A column that somebody has closed is never opened by it. The new column waits beside the entry until
+somebody takes it.
+
 After an approval the page stays at the entry and offers the next one that waits. A question of the draft opens the form at the field that it is
 about, and a guess needs no answer: the approval says that it is right. An amount can be typed as a report has it, `4,812,330.10`, and the form
 shows how it was read.
 
 [Three tables and one number in 20 minutes](questions-in-20-minutes.md) is a script to try all of this with somebody who knows the business and no
 SQL.
+
+### Let an agent ask, in Studio
+
+When the map holds a table, **Let an agent ask** stands beside **Write a number**. A person chooses an agent and ticks the tables that it may ask. An agent
+that asks nothing yet has all of them ticked. **Save** makes one version with everything that the files need: a read for each database, the read among the
+tools of the agent, and a [policy](policies.md) for the agent and for the roles that see rows of these tables, because an agent does only what the person
+behind it may do too. The page then leads to a conversation with this agent in **Try it**.
+
+- A tick that is taken out takes the table away again.
+- Another agent is never changed: when two agents have the same read, the one that is changed gets a read of its own.
+- The page says which tables wait for approval, and of which no role sees a row yet.
 
 ### Add a file with tables
 

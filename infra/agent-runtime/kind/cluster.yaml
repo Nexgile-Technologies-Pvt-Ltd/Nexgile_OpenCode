@@ -5,12 +5,20 @@
 #   kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.33.0/manifests/calico.yaml
 #   kubectl patch ippools.crd.projectcalico.org default-ipv4-ippool --type merge -p '{"spec":{"ipipMode":"Never"}}'
 # (the second line where the kernel has no tunnel between the machines: then no pod reaches one on another machine)
+# Where the machines of the cluster have no way to the internet, "docker save" each of the three images of calico.yaml, "docker cp" it into every
+# machine, and there "ctr -n k8s.io images import" it. "kind load" takes none that names other processors, too.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 nodes:
   - role: control-plane
   - role: worker
   - role: worker
+# also on a machine with the older kind of groups (cgroup v1), where Kubernetes 1.35 and later do not begin otherwise
+kubeadmConfigPatches:
+  - |
+    kind: KubeletConfiguration
+    apiVersion: kubelet.config.k8s.io/v1beta1
+    failCgroupV1: false
 # also on a machine that is a container itself and may not say which program ends last when the memory does, such as a workspace in a cloud
 containerdConfigPatches:
   - |-

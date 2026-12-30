@@ -36,7 +36,8 @@ import { createCapturingLogger } from '../../../observability/logger.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../../specs/store.ts'
 import { WORK_JOB } from '../object-class.ts'
 import { registerTestDataJobs, testDataEnv } from '../routes.ts'
-import { sweepTestData, workOnSet } from '../service.ts'
+import { removeSet, sweepTestData, workOnSet } from '../service.ts'
+import { requireSet } from '../store.ts'
 import { readTable } from '../table-csv.ts'
 
 setDefaultTimeout(60_000)
@@ -556,6 +557,30 @@ describe('files that cannot be used', () => {
     await run(1)
     expect(await runJobs(set.id)).toBe(1)
     expect(await get(set.id)).toMatchObject({ state: 'failed' })
+  })
+
+  test.each(['has come', 'has not come'])('deleted in the moment in which the storage notes that its file %s: it goes, and neither waits for the other', async (what) => {
+    const [file] = BOTH()
+    const { set, uploads } = CreatedTestData.parse(ok(await create(P.editor, await aProject(), bodyOf([file!])), 201).body)
+    const { objectId } = uploads[0]!
+    const [row] = (await w.t.admin`select key from objects where id = ${objectId}`) as Array<{ key: string }>
+    if (what === 'has come') await w.deps.objectStore.put('exports', row!.key, file!.bytes, { contentType: 'text/csv', sizeBytes: file!.bytes.byteLength })
+    ok(await w.call(P.editor, 'POST', `${org()}/objects/${objectId}/complete`))
+    const isWaiting = async () => (await count(w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)) > 0
+    let noted: Promise<{ state: string | null }> | undefined
+    await w.deps.db.withOrg(
+      A,
+      async (tx) => {
+        const held = await requireSet(tx, set.id, { lock: true })
+        noted = w.deps.objects.verify(A, objectId)
+        for (let i = 0; i < 500 && !(await isWaiting()); i++) await Bun.sleep(10)
+        await removeSet(tx, testDataEnv(w.deps), held, null, 'person')
+      },
+      { name: 'test.remove' },
+    )
+    expect(await noted).toMatchObject({ state: 'deleting' })
+    expect((await w.call(P.editor, 'GET', at(set.id))).status).toBe(404)
+    expect(await objectsLeft(set.id)).toBe(0)
   })
 
   test('deleted while the job works on it: nothing comes back', async () => {

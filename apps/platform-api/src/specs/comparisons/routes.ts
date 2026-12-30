@@ -26,6 +26,7 @@ export function comparisonHandlers(deps: AppDeps): Handlers<R> {
   // main.ts configures the process's environment (with the worker's); an app built without it uses its own deps
   const jobs = () => configuredAgentJobsEnv() ?? (own ??= agentJobsEnvOf(deps))
   const isOn = (ctx: RequestContext) => deps.flags.isEnabled(COMPARE_SYSTEMS_FLAG, { orgId: orgScope(ctx).orgId, userId: actorOf(ctx).userId })
+  const hasAgent = (orgId: string, userId: string) => deps.flags.isEnabled('specs.agent_drafting', { orgId, userId })
   const read = { authz: { action: 'org.read', orgFrom: 'params.orgId' }, rateLimit: READS, audit: null } as const
   const write = { ...read, rateLimit: WRITES, audit: { none: OWN_AUDIT } } as const
 
@@ -45,7 +46,7 @@ export function comparisonHandlers(deps: AppDeps): Handlers<R> {
       ...read,
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
-        return comparisonJson(tx, deps, actorOf(ctx).userId, await openComparison(tx, actorOf(ctx).userId, params.comparisonId), isOn(ctx))
+        return comparisonJson(tx, deps, actorOf(ctx).userId, await openComparison(tx, actorOf(ctx).userId, params.comparisonId), isOn(ctx), hasAgent(tx.orgId, actorOf(ctx).userId))
       },
     },
     'specs.comparisons.delete': {
@@ -59,14 +60,14 @@ export function comparisonHandlers(deps: AppDeps): Handlers<R> {
       ...write,
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
-        return comparisonJson(tx, deps, actorOf(ctx).userId, await removeFeature(tx, specsContext(deps, ctx), actorOf(ctx), params.comparisonId, params.documentId), true)
+        return comparisonJson(tx, deps, actorOf(ctx).userId, await removeFeature(tx, specsContext(deps, ctx), actorOf(ctx), params.comparisonId, params.documentId), true, hasAgent(tx.orgId, actorOf(ctx).userId))
       },
     },
     'specs.comparisons.compare': {
       ...write,
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
-        return comparisonJson(tx, deps, actorOf(ctx).userId, await startComparison(tx, specsContext(deps, ctx), jobs(), actorOf(ctx), params.comparisonId), true)
+        return comparisonJson(tx, deps, actorOf(ctx).userId, await startComparison(tx, specsContext(deps, ctx), jobs(), actorOf(ctx), params.comparisonId), true, true)
       },
     },
     'specs.comparisons.export': {
@@ -80,7 +81,7 @@ export function comparisonHandlers(deps: AppDeps): Handlers<R> {
         const comparison = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
-            const json = await comparisonJson(tx, deps, actor.userId, await openComparison(tx, actor.userId, params.comparisonId), enabled)
+            const json = await comparisonJson(tx, deps, actor.userId, await openComparison(tx, actor.userId, params.comparisonId), enabled, hasAgent(params.orgId, actor.userId))
             await said(tx, specsContext(deps, ctx), actor, json.id, 'exported', { rows: json.rows.length })
             return json
           },

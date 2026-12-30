@@ -80,6 +80,20 @@ running workspaces within a minute.
 Subscription sign-ins, and providers that need more than a key, an address and models (Vertex AI, Amazon Bedrock,
 Microsoft Foundry), cannot be shared.
 
+## An organisation that uses no AI
+
+Some companies may not use AI at all. An owner or admin turns it off on the organisation's **Settings > AI** page, with
+**This organisation uses AI**. Nexgile asks once, then:
+
+- no agent works in the organisation, also what runs at that moment stops, and nothing goes to a language model;
+- **Cowork**, **Ask the agent**, drafts, automations and cloud runs are not offered any more. Pages that are open follow
+  within a minute;
+- people do everything else as before: they write and approve specs, plan, test, release and read the results;
+- what agents wrote stays. The connections, their keys and the rules stay too, for the day AI is turned on again.
+
+An automation that only sends a message or calls a web address stops as well. Everybody else reads on the same page
+whether the organisation uses AI.
+
 ## When something goes wrong
 
 | What you see | What to do |
@@ -90,6 +104,7 @@ Microsoft Foundry), cannot be shared.
 | The agent waits or retries because of the provider's limit (429) | Your provider account's rate limit was reached. It goes on by itself when the limit resets; a higher limit is set at the provider. |
 | Errors from the provider for everyone | The provider may be having trouble: check its status page. Your key is not the cause. |
 | "Your organisation only allows its shared AI connections." | Use a connection labelled **Organisation**, or ask an admin. |
+| "This organisation uses no AI" | An owner or admin turned AI off for everybody on the organisation's **Settings > AI** page. |
 | A model is not in the list | The organisation's allowed models do not include it. Ask an admin. |
 | "Too many connection tests. Try again in a few minutes." | Wait a few minutes. |
 

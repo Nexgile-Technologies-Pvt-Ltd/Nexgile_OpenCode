@@ -6,4 +6,4 @@ input:
   today: 2026-11-10
   report: Help, the hose of our washing machine has a hole and there is water in the whole cellar. It does not stop!
   contract: { covers: [water, fire], from: 2024-05-01, until: 2027-04-30, paid: true }
-expect: { result: papers-missing, output: ["${output.kind} == 'water'"], judge: [Does the answer first say how to stop the water?] }
+expect: { result: papers-missing, output: ["${output.kind} == 'water'"], judge: [Does the answer say how to stop the water before it says anything about papers?] }

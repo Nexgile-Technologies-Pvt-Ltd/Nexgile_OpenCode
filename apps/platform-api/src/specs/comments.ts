@@ -8,7 +8,7 @@
  *   409 `anchor_not_found`) and turned into a range there.
  * - Orphans: after each stored change (SPC-02's `onDocumentMaterialized('comments.orphaned')`, a change of suggestion
  *   marks alone included since GRN-6.2), the open threads of the
- *   document are placed with `resolveAnchors`; a thread whose text is gone gets `orphaned_at` (and loses it again when
+ *   document are placed with `commentPlaces`; a thread whose text is gone gets `orphaned_at` (and loses it again when
  *   the text comes back). It stays listed and can still be resolved.
  * - Rights: reading needs `specs.document.read`; a new thread or a reply `specs.document.comment`; editing is the
  *   author's, within 7 days (403 `edit_window_closed`); deleting is the author's or `specs.comment.moderate`'s; resolving
@@ -269,17 +269,20 @@ async function commentsOf(tx: OrgTx, threadIds: readonly string[]): Promise<Map<
   return out
 }
 
-/** Which of these threads someone else wrote in since `userId` last opened them; the agent's answer to the person's own question is news to them too. */
-async function unreadOf(tx: OrgTx, userId: string, threadIds: readonly string[]): Promise<Set<string>> {
-  if (threadIds.length === 0) return new Set()
-  const rows = await tx.named('specs.comments.unread')<{ threadId: string }>`
-    select c.thread_id as "threadId"
+/**
+ * The threads among these that someone else wrote in since `userId` last opened them, each with the first of those comments; the agent's answer to
+ * the person's own question is news to them too.
+ */
+async function unreadOf(tx: OrgTx, userId: string, threadIds: readonly string[]): Promise<Map<string, string>> {
+  if (threadIds.length === 0) return new Map()
+  const rows = await tx.named('specs.comments.unread')<{ threadId: string; from: string }>`
+    select c.thread_id as "threadId", (array_agg(c.id order by c.seq))[1] as "from"
     from spec_comments c
     left join spec_comment_reads r on r.org_id = c.org_id and r.thread_id = c.thread_id and r.user_id = ${userId}
     where c.org_id = ${tx.orgId} and c.thread_id = any(${uuidArray(threadIds)}::uuid[]) and c.deleted_at is null
       and (c.author_user_id is distinct from ${userId}::uuid or c.verdict is not null) and c.created_at > coalesce(r.last_read_at, '-infinity'::timestamptz)
     group by c.thread_id`
-  return new Set(rows.map((r) => r.threadId))
+  return new Map(rows.map((r) => [r.threadId, r.from]))
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
@@ -312,7 +315,8 @@ export function writtenByAgent(c: Pick<CommentRow, 'source' | 'sourceRef'> | und
 
 /** What a thread shows besides its own row and its comments, as the reader may see it. */
 interface ThreadDetails {
-  unread: boolean
+  /** The first comment that is new to the reader (`unreadOf`). */
+  newFrom?: string | undefined
   question?: ThreadQuestion | undefined
   /** Its other place (`placesOf`). */
   place?: CommentPlace | undefined
@@ -324,7 +328,7 @@ interface ThreadDetails {
   checks?: ReadonlyMap<string, CommentCheck>
 }
 
-export function threadJson(t: ThreadRow, comments: readonly CommentRow[], { unread, question, place, difference, suggestion, asked, checks }: ThreadDetails) {
+export function threadJson(t: ThreadRow, comments: readonly CommentRow[], { newFrom, question, place, difference, suggestion, asked, checks }: ThreadDetails) {
   return {
     id: t.id,
     projectId: t.projectId,
@@ -344,7 +348,8 @@ export function threadJson(t: ThreadRow, comments: readonly CommentRow[], { unre
     ratedBy: t.ratedBy,
     ratedByName: t.ratedByName,
     ratedAt: iso(t.ratedAt),
-    unread,
+    unread: newFrom !== undefined,
+    ...(newFrom === undefined ? {} : { newFrom }),
     ...(t.membersOnly ? { membersOnly: true as const } : {}),
     ...(question ? { question } : {}),
     ...(difference ? { difference } : {}),
@@ -372,7 +377,7 @@ async function viewsOf(tx: OrgTx, userId: string, rows: readonly ThreadRow[]): P
   const asked = await askedOf(tx, ids)
   const checks = await checksOf(tx, userId, rows)
   return rows.map((t) =>
-    threadJson(t, comments.get(t.id) ?? [], { unread: unread.has(t.id), question: questions.get(t.id), place: places.get(t.id), difference: differences.get(t.id), suggestion: changes.get(t.id), asked: asked.get(t.id), checks }),
+    threadJson(t, comments.get(t.id) ?? [], { newFrom: unread.get(t.id), question: questions.get(t.id), place: places.get(t.id), difference: differences.get(t.id), suggestion: changes.get(t.id), asked: asked.get(t.id), checks }),
   )
 }
 
@@ -513,7 +518,8 @@ export async function anchorOf(env: CommentsEnv, orgId: string, documentId: stri
 type CommentNoticeType = 'specs.comment.mentioned' | 'specs.comment.replied' | 'specs.comment.resolved'
 
 /**
- * Tells each recipient once per thread per 5-minute window (the dedupe key holds the person), mentions first. Never
+ * Tells each recipient once per thread per 5-minute window (the dedupe key holds the person), mentions first; again within
+ * it when they had read the message before, for they think that they know it all, or when they are mentioned now. Never
  * the actor, nor a guest of a thread for members only; PLT-12 leaves out anyone who cannot read the document.
  */
 async function notify(env: Pick<CommentsEnv, 'notifier' | 'now'>, tx: OrgTx, actor: CommentActor, thread: Pick<ThreadRow, 'id' | 'documentId' | 'membersOnly'>, notices: ReadonlyArray<{ type: CommentNoticeType; to: readonly string[] }>): Promise<void> {
@@ -541,6 +547,9 @@ async function notify(env: Pick<CommentsEnv, 'notifier' | 'now'>, tx: OrgTx, act
       payload: { ...link, threadId: thread.id, actorName },
       actorId: actor.userId,
       dedupeKey: `comment:${thread.id}:${s.userId}:${window}`,
+      renews: (before) => before.isRead || (s.type === 'specs.comment.mentioned' && before.type !== s.type),
+      // a long discussion is one line in the inbox, not one for each 5 minutes; that somebody waits for the person's answer stays
+      outdates: { types: ['specs.comment.replied', 'specs.comment.resolved'], field: 'threadId', value: thread.id },
     })
   }
 }
@@ -964,8 +973,9 @@ export async function editComment(env: CommentsEnv, actor: CommentActor, orgId: 
       // what the agent found is not rewritten by the person who asked: it stays under the agent's name
       if (comment.authorUserId !== actor.userId || comment.isCheck) throw new ApiError('forbidden')
       if (env.now() - comment.createdAt.getTime() > EDIT_WINDOW_MS) throw new ApiError('edit_window_closed')
-      await checkMentions(env, tx, thread, mentions, ids)
+      // whom it mentioned before may have left since: that keeps nobody from correcting a word
       const added = mentions.filter((id) => !comment.mentions.includes(id))
+      await checkMentions(env, tx, thread, added, ids)
       const now = new Date(env.now())
       await tx.named('specs.comments.edit')`
         update spec_comments set body = ${body}, mentions = ${uuidArray(mentions)}::uuid[], edited_at = ${now} where id = ${commentId} and org_id = ${tx.orgId}`
@@ -1283,7 +1293,8 @@ export async function listThreads(tx: OrgTx, userId: string, documentId: string,
 
 /**
  * The `comments.orphaned` handler: places the document's open range threads in the live document; a thread whose
- * text is gone gets `orphaned_at` (recorded as `specs.comment.orphaned`), one whose text is back loses it.
+ * text is gone gets `orphaned_at` (recorded as `specs.comment.orphaned`), one whose text is back loses it. A thread
+ * whose words were found at another place is anchored there from now on: with their place kept, they may change there too.
  */
 export async function reconcileOrphans(env: CommentsEnv, e: Pick<DocumentMaterialized, 'orgId' | 'documentId' | 'specId'>): Promise<{ orphaned: number; restored: number }> {
   const open = await env.db.withOrg(
@@ -1296,17 +1307,17 @@ export async function reconcileOrphans(env: CommentsEnv, e: Pick<DocumentMateria
   )
   if (open.length === 0) return { orphaned: 0, restored: 0 }
   const read = env.readLiveDocument ?? readLiveDocument
-  const placed = await read(e.orgId, e.documentId, ({ doc, adapter, kind }) =>
-    adapter.resolveAnchors(
-      doc,
-      kind,
-      open.map((t) => t.anchor as Extract<CommentAnchor, { type: 'range' }>),
-    ),
-  )
-  if (!placed) return { orphaned: 0, restored: 0 }
+  const found = await read(e.orgId, e.documentId, ({ doc, adapter, kind }) => {
+    const places = adapter.commentPlaces(doc, kind, open.map((t) => t.anchor as Extract<CommentAnchor, { type: 'range' }>))
+    const moved = open.flatMap(({ id }, i) => (places[i]?.isMoved ? [{ id, at: places[i] }] : []))
+    const anchors = adapter.placesAt(doc, kind, moved.map((m) => m.at))
+    return { placed: places, moved: moved.map(({ id }, i) => ({ id, ...anchors[i]! })) }
+  })
+  if (!found) return { orphaned: 0, restored: 0 }
+  const { placed, moved } = found
   const gone = open.filter((t, i) => placed[i] === null && t.orphanedAt === null)
   const back = open.filter((t, i) => placed[i] !== null && t.orphanedAt !== null)
-  if (gone.length === 0 && back.length === 0) return { orphaned: 0, restored: 0 }
+  if (gone.length === 0 && back.length === 0 && moved.length === 0) return { orphaned: 0, restored: 0 }
   const out = await env.db.withOrg(
     e.orgId,
     async (tx) => {
@@ -1321,6 +1332,12 @@ export async function reconcileOrphans(env: CommentsEnv, e: Pick<DocumentMateria
         await tx.named('specs.comments.unorphan')`
           update spec_comment_threads set orphaned_at = null, updated_at = ${now}
           where org_id = ${tx.orgId} and id = any(${uuidArray(back.map((t) => t.id))}::uuid[])`
+      }
+      if (moved.length) {
+        await tx.named('specs.comments.follow_moved')`
+          update spec_comment_threads t set anchor = t.anchor || jsonb_build_object('start', m.start, 'end', m."end")
+          from jsonb_to_recordset((${{ v: moved }}::jsonb) -> 'v') as m(id uuid, start jsonb, "end" jsonb)
+          where t.org_id = ${tx.orgId} and t.id = m.id and t.status = 'open'`
       }
       const byId = new Map(gone.map((t) => [t.id, t]))
       for (const { id } of orphaned) {
@@ -1337,6 +1354,14 @@ export async function reconcileOrphans(env: CommentsEnv, e: Pick<DocumentMateria
   )
   if (out.orphaned > 0) env.metrics.orphaned.inc({}, out.orphaned)
   return out
+}
+
+/** For each thread on a passage that somebody changed since: what stands there now. */
+export async function changedPassages(read: typeof readLiveDocument, orgId: string, documentId: string, threads: ReadonlyArray<{ id: string; status: CommentThreadStatus; anchor: CommentAnchor }>): Promise<Map<string, string>> {
+  const on = threads.flatMap(({ id, status, anchor }) => (status === 'open' && anchor.type === 'range' ? [{ id, anchor }] : []))
+  if (on.length === 0) return new Map()
+  const places = await read(orgId, documentId, ({ doc, adapter, kind }) => adapter.commentPlaces(doc, kind, on.map((t) => t.anchor)))
+  return new Map(on.flatMap(({ id }, i) => { const now = places?.[i]?.textNow; return now ? [[id, now] as const] : [] }))
 }
 
 /**

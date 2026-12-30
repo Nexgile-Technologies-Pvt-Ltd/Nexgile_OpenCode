@@ -64,3 +64,11 @@ test('the page asks for every kind of document that belongs to no spec', () => {
   const answered = (query: { kind?: string }) => (query.kind ? [query.kind] : ['product', 'steering']) // what `specs.projectDocs.list` answers
   expect(PROJECT_DOC_QUERIES.flatMap(answered).sort()).toEqual([...PROJECT_LEVEL_DOC_KINDS].sort())
 })
+
+test('two features of one title are told apart in the history', () => {
+  const docs = timelineDocuments('acme-dev', 'NEX', [], [
+    { id: 'f1', kind: 'feature', name: 'basket', title: 'Basket' },
+    { id: 'f2', kind: 'feature', name: 'basket-2', title: 'Basket' },
+  ])
+  expect([...docs.values()].map((d) => [d.label, d.href])).toEqual([['Basket (basket)', '/o/acme-dev/specs/NEX/features/basket'], ['Basket (basket-2)', '/o/acme-dev/specs/NEX/features/basket-2']])
+})

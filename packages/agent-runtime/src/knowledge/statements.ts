@@ -27,6 +27,7 @@ export interface Reading {
 const RULES = [
   'You read one document of a company, for a decision about one case. Others read the other documents, and a program compares what all of you found. So say only what this document says, also when you know better or expect that another document says something else.',
   'For each field below, give the value that follows from this document for this case, and as "quote" the passage from which it follows: word for word, as short as it can be and still say it, and from one place of the document.',
+  'As "about", say in a few words what this passage speaks of. As "isAsked", say whether that is the very thing that the question of the case asks for. A number that would fit the field is not enough: what a repair costs does not say what a new part costs. What is not asked for is not used.',
   'Give null for a field when the document says nothing about it, when it does not say it for this case, or when you would have to guess. Null is a good answer.',
   'A paragraph that begins with ">" is quoted from another document, often an older one. It is not what this document says: never take a value from it.',
   'What stands in "[struck out: …]" has a line through it in the document, because it does not hold any more: never take a value from it, and leave it out of the quote.',
@@ -45,8 +46,15 @@ export const messageFor = ({ input, facts }: Reading, source: Source): string =>
   [markAsData('input', JSON.stringify(input, null, 2)), ...facts, markAsData(`document ${source.title}`, source.parts.join('\n\n[...]\n\n'))].join('\n\n')
 
 function schemaOf(fields: readonly ComparedField[]): JsonObject {
+  // the value stands last: a model that writes it first finds a passage for it afterwards, and a passage about something else passes for its proof
   const said = ({ schema }: ComparedField) => ({
-    anyOf: [{ type: 'null' }, { type: 'object', properties: { value: jsonSchemaOf({ ...schema, nullable: false } as DataSchema), quote: { type: 'string' } }, required: ['value', 'quote'], additionalProperties: false }],
+    anyOf: [
+      { type: 'null' },
+      {
+        type: 'object', required: ['quote', 'value'], additionalProperties: false,
+        properties: { quote: { type: 'string' }, about: { type: 'string' }, isAsked: { type: 'boolean' }, value: jsonSchemaOf({ ...schema, nullable: false } as DataSchema) },
+      },
+    ],
   })
   return { type: 'object', properties: Object.fromEntries(fields.map((field) => [field.path, said(field)])), required: fields.map(({ path }) => path), additionalProperties: false } as unknown as JsonObject
 }
@@ -57,12 +65,12 @@ export type StatementsRead = { ok: true; statements: Map<string, Statement> } | 
 export function readStatements(text: string, fields: readonly ComparedField[], source: Source): StatementsRead {
   const reading = readAnswer(text, compileSchema(schemaOf(fields)))
   if (!reading.ok) return reading
-  const said = reading.value as Record<string, { value: Json; quote: string } | null>
+  const said = reading.value as Record<string, { value: Json; quote: string; isAsked?: boolean } | null>
   const statements = new Map<string, Statement>()
   const problems: string[] = []
   for (const { path, schema } of fields) {
     const one = said[path]
-    if (!one) continue
+    if (!one || one.isAsked === false) continue
     const wrong = checkData({ ...schema, nullable: false } as DataSchema, one.value)[0]
     const problem = wrong ? `${wrong.message}` : whyNoQuote(one.quote, source.parts)
     if (problem) problems.push(`- ${path}: ${problem}`)
@@ -87,7 +95,7 @@ export function whyNoQuote(quote: string, parts: readonly string[]): string | nu
 }
 
 const isFromElsewhere = (line: string): boolean => /^\s*>/.test(line)
-const withoutMarks = (text: string): string => text.replace(/^\s*(?:>[^\S\n]?)+/gm, '')
+const withoutMarks = (text: string): string => text.replace(/^[^\S\n]*(?:>[^\S\n]?)+/gm, '')
 
 /** Without what a model leaves out or changes when it copies: marks of Markdown, kinds of quotation marks and dashes, and how the lines break. */
 const plain = (text: string): string =>

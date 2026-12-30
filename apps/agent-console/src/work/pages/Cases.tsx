@@ -7,7 +7,7 @@ import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { oftenIn } from '../../inbox/often.ts'
 import { Until } from '../../inbox/pages/parts.tsx'
-import { deedOf } from '../../inbox/words.ts'
+import { nameOfEntry } from '../../inbox/own-question.ts'
 import { Inbox } from '../../pages/Inbox.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { caseInWords, nameOfRun } from '../../runs/name.ts'
@@ -17,6 +17,7 @@ import { Waits } from '../../runs/pages/Waits.tsx'
 import { NoSuchPage } from '../../shell/NoSuchPage.tsx'
 import { workPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
@@ -93,7 +94,7 @@ function ForYou({ area }: { area: AreaOfMe }) {
         {entries.slice(0, FIRST).map((entry) => (
           <li key={entry.id} className="px-4 py-3">
             <Link to={workPath(area.id, 'cases', 'asked', entry.id)} aria-describedby={`${id}-${entry.id}`} className="font-medium break-words underline-offset-2 hover:underline">
-              {deedOf(texts, entry)}
+              {nameOfEntry(texts, entry)}
             </Link>
             <p id={`${id}-${entry.id}`} className="text-label break-words text-secondary">
               <bdi>{visible(caseInWords(t, entry, entry.isTalk))}</bdi> · <Until until={entry.until} times={times} now={now} />
@@ -123,7 +124,7 @@ function OwnCases({ area }: { area: string }) {
   const runs = known.data?.runs ?? []
   const times = useTimes(runs.at(-1)?.createdAt, runs[0]?.createdAt)
   const isAll = search === '' && state === '' && before === ''
-  const nothing = t(isAll ? 'work.cases.none' : 'work.cases.notFound')
+  const nothing = nothingOn(t, before, t(isAll ? 'work.cases.none' : 'work.cases.notFound'))
   const go = (query: Record<string, string>): void => {
     const text = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== '')).toString()
     address.go(workPath(area, 'cases') + (text && `?${text}`))

@@ -14,7 +14,8 @@ import { Inbox } from '../src/notifications/inbox.ts'
 import { NotificationStreams } from '../src/notifications/stream.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { dbAuthorizer } from '../src/authz/authorize.ts'
-import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
+import { tellOpenPages } from '../src/notifications/open-pages.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
 
 let w: OrgsWorld
 let ctx: TwoOrgContext
@@ -204,6 +205,40 @@ describe('the stream', () => {
     expect((await open(null)).status).toBe(401)
   })
 
+  test('event: me within 2 s to every open page of whoever is out of the organisation, removed or by themselves, and to nobody else', async () => {
+    const [gone, leaves] = [await w.signIn(`gone-${Date.now().toString(36)}@a.test`), await w.signIn(`leaves-${Date.now().toString(36)}@a.test`)]
+    for (const who of [gone, leaves]) await addMember(w, A(), who, 'editor')
+    const [first, second, other, owner] = [await open(gone), await open(gone), await open(leaves), await open(ctx.members.A.owner)]
+    for (const s of [first, second, other, owner]) await s.next((e) => e.event === 'unread')
+    const isMe = (e: Event) => e.event === 'me'
+    // a change that is not kept says nothing
+    await w.t.db.withOrg(A(), async (tx) => {
+      await tellOpenPages(tx, [gone.userId])
+      throw new Error('undone')
+    }).catch(() => {})
+    expect((await w.call(ctx.members.A.owner, 'DELETE', `/api/v1/orgs/${A()}/members/${gone.userId}`)).status).toBe(204)
+    for (const s of [first, second]) expect(await s.next(isMe, 2000)).toEqual({ event: 'me', data: {} })
+    // the page that hears it asks who they are, and the organisation is not among theirs any more
+    expect((await w.call(gone, 'GET', '/api/v1/me')).body.memberships.map((m: { orgId: string }) => m.orgId)).not.toContain(A())
+    expect((await w.call(leaves, 'DELETE', `/api/v1/orgs/${A()}/members/${leaves.userId}`)).status).toBe(204)
+    await other.next(isMe, 2000)
+    // the same stream goes on
+    const after = await notifyOne(ctx.members.A.owner, 'after')
+    await owner.next(isNotification(after))
+    expect([first, second, other, owner].map((s) => s.events.filter(isMe).length)).toEqual([1, 1, 1, 0])
+    await Promise.all([first, second, other, owner].map((s) => s.cancel()))
+  })
+
+  test('event: me to the others when the organisation is deleted: whoever deletes it is on the page that brings it back', async () => {
+    const own = await twoOrgs(w, 'gone')
+    const [owner, editor, stranger] = [await open(own.members.A.owner), await open(own.members.A.editor), await open(own.members.B.owner)]
+    for (const s of [owner, editor, stranger]) await s.next((e) => e.event === 'unread')
+    expect((await w.call(own.members.A.owner, 'DELETE', `/api/v1/orgs/${own.orgA.id}`, { confirmSlug: own.orgA.slug })).status).toBeLessThan(300)
+    await editor.next((e) => e.event === 'me', 2000)
+    expect([owner, stranger].flatMap((s) => s.events.filter((e) => e.event === 'me'))).toEqual([])
+    await Promise.all([owner, editor, stranger].map((s) => s.cancel()))
+  })
+
   test('with PLATFORM_SSE_MAX=2 a third stream on the instance answers 503 unavailable', async () => {
     const app = w.app({ config: { notifications: { ...w.config.notifications, sseMax: 2 } } })
     const a = await open(ctx.members.A.owner, app)
@@ -257,6 +292,29 @@ describe('the stream', () => {
     await second.next(isNotification(id), 3000)
     await second.cancel()
     await streams.close()
+  })
+
+  test('what the person reads or archives on one device lowers the count on the other at once; nobody else hears of it, and a read that changes nothing is not told', async () => {
+    const [who, other] = [ctx.members.A.viewer, ctx.members.A.editor]
+    const [one, two] = [await notifyOne(who, 'one'), await notifyOne(who, 'two')]
+    const phone = await open(who)
+    const theirs = await open(other)
+    const counts = (s: Open) => s.events.filter((e) => e.event === 'unread').map((e) => (e.data as { count: number }).count)
+    const before = ((await phone.next((e) => e.event === 'unread')).data as { count: number }).count
+    await theirs.next((e) => e.event === 'unread')
+    const isUnread = (count: number) => (e: Event) => e.event === 'unread' && (e.data as { count: number }).count === count
+    expect((await w.call(who, 'POST', '/api/v1/me/notifications/read', { ids: [one] })).body).toEqual({ updated: 1 })
+    await phone.next(isUnread(before - 1))
+    expect((await w.call(who, 'POST', '/api/v1/me/notifications/read', { ids: [one] })).body).toEqual({ updated: 0 })
+    expect((await w.call(who, 'POST', `/api/v1/me/notifications/${two}/archive`)).status).toBe(200)
+    await phone.next(isUnread(before - 2))
+    await w.call(who, 'POST', '/api/v1/me/notifications/read', { all: true })
+    if (before > 2) await phone.next(isUnread(0))
+    await Bun.sleep(300)
+    expect(counts(phone)).toEqual(before > 2 ? [before, before - 1, before - 2, 0] : [before, before - 1, before - 2])
+    expect(counts(theirs)).toHaveLength(1)
+    expect(phone.events.filter((e) => e.event === 'notification' || e.event === 'resync')).toEqual([])
+    await Promise.all([phone.cancel(), theirs.cancel()])
   })
 
   test('a comment line keeps the stream open; shutdown ends every stream', async () => {

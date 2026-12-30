@@ -33,7 +33,7 @@ export const normalPath = (path: string): string => path.trim().replaceAll('\\',
 
 /** `updatePrice()`, `updatePrice` and `Orders.updatePrice` are one place. */
 const normalPlace = (place: string): string => {
-  const plain = place.trim().replace(/\(.*\)$/, '').trim()
+  const plain = place.trim().replace(/^([^(]*)\(.*\)$/, '$1').trim()
   // a route (`PUT /prices/:id`) keeps its path; a member loses its class
   return (plain.includes('/') ? plain.replace(/\s+/g, ' ') : (plain.split(/[.#]|::/).filter(Boolean).at(-1) ?? plain)).toLowerCase()
 }

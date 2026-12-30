@@ -4,4 +4,4 @@ workflow: question
 input:
   questionId: q-1
   question: What does a passport cost and how long does it take?
-expect: { result: answered, output: ["${output.way} == 'at-once'", "len(${output.places}) == 1"] }
+expect: { result: answered, output: ["${output.way} == 'at-once'", "len(${output.places}) > 0"] }

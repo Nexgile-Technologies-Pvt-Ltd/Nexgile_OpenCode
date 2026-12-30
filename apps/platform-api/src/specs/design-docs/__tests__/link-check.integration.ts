@@ -757,6 +757,29 @@ describe('BRN-3.2: a push that moves or deletes linked files', () => {
     expect(s!.note).toContain(short(c0))
   })
 
+  test('a paragraph that names many files, whose folder moves: one suggestion for it, which remembers where each was', async () => {
+    const m = await aProject()
+    const dir = `src/accounting/receivables/brn32-many-${Date.now().toString(36)}`
+    const names = Array.from({ length: 25 }, (_, i) => `reminder-letter-${i}.ts`)
+    const c0 = await pushFiles(REPO, Object.fromEntries(names.map((n, i) => [`${dir}/${n}`, fileText(`letter${i}_`)])))
+    await write(m.designId, `# Reminders\n\nThe letters: ${names.map((n) => `[${n}](../../${dir}/${n})`).join(', ')}.\n`)
+    await runChecks()
+    const c1 = await pushFiles(REPO, Object.fromEntries(names.flatMap((n, i) => [[`${dir}/${n}`, null], [`${dir}-v2/${n}`, fileText(`letter${i}_`)]])))
+    await pushAndCheck(c1)
+    const [s, ...more] = await suggestionsOf(m.designId)
+    expect(more).toEqual([])
+    expect(s).toMatchObject({ source: 'agent', status: 'pending', sourceRef: { headSha: c1 } })
+    expect(s!.sourceRef.movedPaths).toHaveLength(20)
+    expect(s!.sourceRef.movedPaths).toContainEqual({ from: `${dir}/${names[0]}`, to: `${dir}-v2/${names[0]}`, base: c0 })
+    // accepted a minute later, since a document is checked once a minute: the same names, at their new places
+    w.clock.now += 61_000
+    const accepted = await w.call(P.editor, 'POST', `${org()}/suggestions/${s!.id}/accept`, {})
+    expect(accepted.status).toBe(200)
+    await until(async () => Object.keys(statusesOf(await links(m.designId))).some((l) => l.includes(`${dir}-v2/`)), 'the accepted links')
+    await runChecks()
+    expect(statusesOf(await links(m.designId))).toEqual(Object.fromEntries(names.map((n) => [`../../${dir}-v2/${n}`, 'ok'])))
+  })
+
   test('a file renamed again before its suggestion was decided has one suggestion, to where it is now; one put back has none; one deleted then gets the comment', async () => {
     const m = await aProject()
     const at = (name: string) => `src/brn32-again-${m.projectId.slice(-8)}/${name}.ts`

@@ -93,9 +93,9 @@ const StandsInFor = { standsInFor: Display.nullable().optional() }
 export const ApprovalStepPayload = SpecsDocumentPayload.extend({ actorName: Display.nullable(), stepName: z.string().max(60), ...StandsInFor })
 /** What a deputy did for the recipient in a phase (SGN-8): the phase's document, the step (empty: a phase without steps), and who. */
 export const DoneForYouPayload = SpecsDocumentPayload.extend({ act: z.enum(['approved', 'sent_back', 'reopened']), actorName: Display.nullable(), stepName: z.string().max(60) })
-/** A deputy (SGN-8): what became of it, who the recipient is in it, everybody's name, and its first and last day. */
+/** A deputy (SGN-8): what became of it (`left`: the other one left the organisation), who the recipient is in it, everybody's name, and its first and last day. */
 export const DeputyPayload = z.strictObject({
-  kind: z.enum(['set', 'changed', 'ended']),
+  kind: z.enum(['set', 'changed', 'ended', 'left']),
   you: z.enum(['deputy', 'person']),
   personName: Display.nullable(),
   deputyName: Display.nullable(),
@@ -239,6 +239,15 @@ export const OPEN_POINT_LOOK_AGAIN = ['date_over', 'code_changed', 'code_gone'] 
 export const OpenPointLookAgainPayload = OpenPointRef.extend({ why: z.enum(OPEN_POINT_LOOK_AGAIN), dueOn: z.iso.date().nullable(), ...StandsInFor })
 /** RUL-3: how many rules wait for the recipient, for the link `/o/:orgSlug/specs/:projectKey/checks`. Never a rule's words. */
 export const RuleChecksReminderPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1).max(100_000) })
+/** QAL-1: a run of an automation, for the link `/o/:orgSlug/specs/:projectKey/automations/runs/:runId`. */
+const AutomationRunPayload = z.strictObject({
+  automationId: Id,
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  automationName: Display,
+  runId: Id,
+})
+
 /** LRN-5: a proposed automation for the recipient, for the link `/o/:orgSlug/specs/:projectKey/automations?sheet=proposal::proposalId`. Never what it says. */
 export const SkillProposalForYouPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), proposalId: Id, actorName: z.string().max(200).nullable() })
 /** SCP-6: how many questions of a set wait for the recipient, for the link `/answer/:orgSlug/:setId`. Never their words, nor the project they belong to. */
@@ -719,9 +728,12 @@ export const NOTIFICATION_TYPES = {
     owner: 'SPC-04',
     payload: SpecsDocumentPayload.extend({
       suggestionId: Id,
-      decision: z.enum(['accepted', 'rejected']),
+      // `overtaken`: another suggestion for the same text was accepted, and this one can no longer be applied
+      decision: z.enum(['accepted', 'rejected', 'overtaken']),
       count: z.number().int().min(1).max(500),
       deciderName: Display.nullable(),
+      // whoever rejected it wrote why; the reason itself is in the document only
+      hasReason: z.literal(true).optional(),
     }),
     defaults: { inApp: true, email: true },
     batch: true,
@@ -1230,6 +1242,15 @@ export const NOTIFICATION_TYPES = {
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
     part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
   },
+  // QAL: the requirements of the item were approved again and say something else than when the work on it began. To who has it.
+  'specs.work_item.reworded': {
+    category: 'specs',
+    owner: 'QAL-1',
+    payload: SpecsWorkItemPayload.extend(Several),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+    part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
+  },
   // DFT-4: somebody who may not start Cowork asks for the item to be built. To somebody who may.
   'specs.work_item.start_asked': {
     category: 'specs',
@@ -1245,6 +1266,16 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'FDB-2',
     payload: SpecsWorkItemPayload.extend({ themeKey: z.string().regex(THEME_KEY_PATTERN), reason: z.string().max(THEME_ANSWER_LIMITS.reasonChars).nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+    part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
+  },
+  // SPC-12: a merged pull request took the item's change out of the code again (a "Revert"). To its assignee and whoever made it: the name of the
+  // pull request, and whether the item still says Done (a person closes the items there, or a ticket says its status).
+  'specs.work_item.taken_back': {
+    category: 'specs',
+    owner: 'SPC-12',
+    payload: SpecsWorkItemPayload.omit({ actorName: true }).extend({ ...Several, pullRequest: Display, isStillDone: z.boolean() }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
     part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
@@ -1572,6 +1603,27 @@ export const NOTIFICATION_TYPES = {
       reason: z.enum(['run_as_no_access', 'run_as_left', 'failing']),
     }),
     defaults: { inApp: true, email: true },
+  },
+  // QAL-1: the agent of an automation wants to do something it must ask about first: to the person it runs as, once for each answer of the
+  // agent. On the last day before the run is canceled the project's Owners and Admins, who may decide as well, are told too. Batched, and not
+  // sent when nothing waits any more: whoever looks at the run decides within minutes. How many calls, never which ones.
+  'automations.run_waits': {
+    category: 'specs',
+    owner: 'QAL-1',
+    payload: AutomationRunPayload.extend({ kind: z.enum(['first', 'last_day']), count: z.number().int().positive(), date: z.iso.date() }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+    resource: { action: 'automations.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'automation_project', id: p.projectId, orgId }) },
+  },
+  // QAL-1: an automation started by itself and did not do its work: to whoever made it and to the person it runs as. The first failure of a row
+  // (the fifth pauses it, `automations.paused`), and the first time in a month that a limit of the month or of a day stopped it. `date` is the
+  // day it runs again. Ids and the automation's name only: the run's page says why.
+  'automations.needs_look': {
+    category: 'specs',
+    owner: 'QAL-1',
+    payload: AutomationRunPayload.extend({ reason: z.enum(['failed', 'month_limit', 'day_limit']), date: z.iso.date().nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'automations.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'automation_project', id: p.projectId, orgId }) },
   },
   // SGN-8: a deputy was set, got other days or projects, or was ended by somebody else: to the deputy (`you: 'deputy'`),
   // and to the person who is away when it was not their own doing (`you: 'person'`). Names and days, never a project.

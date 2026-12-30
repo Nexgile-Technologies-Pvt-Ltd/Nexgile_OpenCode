@@ -3,6 +3,7 @@
  * out of it. What stands between the two is the draft that a person looks through: the shape, the data with its marks, and what is behind each mark.
  */
 import { writeFile } from '@nexgile/agent-spec/files'
+import { languageOf } from '@nexgile/agent-spec/judges'
 import { type AgentPackage, PACKAGE_LIMITS, type PackageTest, type RecordedKind } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
@@ -37,18 +38,20 @@ export async function makeUp(pkg: AgentPackage, seen: SeenCase, { shape, data }:
   const began = seen.runs[0].startedAt
   const near: Day = { y: began.getUTCFullYear(), m: began.getUTCMonth() + 1, d: began.getUTCDate() }
   const timeZone = Object.hasOwn(pkg.workflows, shape.workflow) ? pkg.workflows[shape.workflow]!.time_zone : 'UTC'
-  const all: string[] = []
-  mapTexts(data, (text) => (all.push(text), text))
-  const order = orderIn(all) ?? (US_ZONE.test(timeZone) ? 'month_first' : 'day_first')
+  const written: string[] = []
+  mapTexts(data, (text) => (written.push(text), text))
+  const order = orderIn(written) ?? (US_ZONE.test(timeZone) ? 'month_first' : 'day_first')
 
   const oldest = dayNumber({ ...near, y: near.y - YEARS_OF_A_CASE })
-  const days = all.flatMap((text) => datesIn(text, { order, near }).map(({ day }) => dayNumber(day))).filter((day) => day > oldest)
-  const moments = seen.runs.flatMap(({ startedAt, asks }) => [startedAt, ...asks.flatMap(({ askedAt, endedAt }) => (endedAt ? [askedAt, endedAt] : [askedAt]))])
+  const dates = written.flatMap((text) => datesIn(text, { order, near }).map(({ day, isMonth, isYear }) => ({ number: dayNumber(day), isMonth: isMonth ?? isYear ?? false }))).filter(({ number }) => number > oldest)
+  const [months, days] = [true, false].map((which) => dates.filter(({ isMonth }) => isMonth === which).map(({ number }) => number)) as [number[], number[]]
+  const moments = seen.runs.flatMap(({ startedAt, asks, steps }) => [startedAt, ...asks.flatMap(({ askedAt, endedAt }) => (endedAt ? [askedAt, endedAt] : [askedAt])), ...steps.flatMap(({ kind, startedAt: from, endedAt }) => (kind !== 'wait' ? [] : endedAt ? [from, endedAt] : [from]))])
   const named = texts.days(order, near)
   // the day on which a document of the package begins to hold matters less than that the dates move
-  const move = daysToMove({ days, moments, timeZone, fixed: named.all, random }) ?? daysToMove({ days, moments, timeZone, fixed: named.withoutDocuments, random })
+  const all = { days, months, countsInMonths: texts.countsInMonths, moments, timeZone, random }
+  const move = daysToMove({ ...all, fixed: named.all }) ?? daysToMove({ ...all, fixed: named.withoutDocuments })
 
-  const replacer = new CaseReplacer({ find, isInPackage: texts.has, isWordOfPackage: texts.hasWord, days: move, order, near })
+  const replacer = new CaseReplacer({ find, isInPackage: texts.has, isWordOfPackage: texts.hasWord, days: move, order, near, language: languageOf(written.join('\n')) })
   const marked = await replacer.replace(data, [...people, ...knownOf(seen)], signal)
   return { shape: { ...shape, at: new Date(began.getTime() + (move ?? 0) * DAY_MS).toISOString() }, data: marked as CaseData, state: replacer.state }
 }
@@ -133,6 +136,10 @@ function testOf(id: string, title: string, { shape, data }: Pick<MadeUpCase, 'sh
     answers: list(shape.answers.flatMap((one, at) => {
       const { value, reason } = data.answers[at]!
       return !right.isAsItWas && right.unasked?.includes(at) ? [] : [{ ...one, value: value === undefined ? undefined : files(value), reason }]
+    })),
+    events: list((shape.events ?? []).map(({ step, after }, at) => {
+      const { brings } = data.events![at]!
+      return { step, brings: brings && files(brings), after }
     })),
     recorded: list(shape.recorded.map(({ kind, id: what, code, after }, at) => {
       const { with: asked, gave, message } = data.recorded[at]!

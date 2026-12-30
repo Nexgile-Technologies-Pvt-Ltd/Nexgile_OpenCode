@@ -1,7 +1,10 @@
 /** "People and keys": an administrator makes the key of a program, sees it once, and takes it back (#1485). The keys are tried at the real Runtime. */
-import { devices, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { allowClipboard, pasted } from './support/clipboard.ts'
+import { fits } from './support/fits.ts'
+import { phone } from './support/phone.ts'
 import { saidIn } from './support/said.ts'
 import { settled } from './support/settled.ts'
 
@@ -9,7 +12,6 @@ const main = (page: Page) => page.getByRole('main')
 const keys = (page: Page) => page.getByRole('region', { name: 'Access keys of programs' })
 const row = (page: Page, name: string) => keys(page).getByRole('listitem').filter({ hasText: name })
 const form = (page: Page) => page.getByRole('form', { name: 'Make an access key' })
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const dayAfter = (days: number): string => {
   const at = new Date()
   at.setDate(at.getDate() + days)
@@ -33,8 +35,28 @@ async function shownKey(page: Page, name: string): Promise<{ box: Locator; key: 
   return { box, key: (await box.locator('code').textContent())! }
 }
 
-test('the key of a build server: what is missing is said at its field, the key is shown once, works, and is taken back', async ({ context, bench, browserName }) => {
-  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+test('while the disk of the Runtime is full, the page says so and keeps what was written, and the same press makes the key when there is room', async ({ context, bench }) => {
+  const name = `Night run ${crypto.randomUUID().slice(0, 8)}`
+  const page = await open(bench, context, 'marketing')
+  await bench.tell('fullDisk', { key: name })
+  await keys(page).getByRole('button', { name: 'Make an access key' }).click()
+  await form(page).getByLabel('What is the program called?').fill(name)
+  await settled(page)
+  await form(page).getByRole('radio', { name: 'Operator' }).check()
+  await form(page).getByLabel('Last day').fill(dayAfter(30))
+  await form(page).getByRole('button', { name: 'Make the key' }).click()
+  await expect(form(page).getByRole('alert')).toContainText('The disk of the Runtime is full, so this could not be done. The people who run it have to make room. After that, do it once more.')
+  // it answers, and everything can be read
+  await expect(page.getByText('The Runtime has not answered since')).toHaveCount(0)
+  await expect(form(page).getByLabel('What is the program called?')).toHaveValue(name)
+  await expectAccessible(page)
+  await bench.tell('fullDisk', { key: name, isRoom: true })
+  await form(page).getByRole('button', { name: 'Make the key' }).click()
+  await shownKey(page, name)
+})
+
+test('the key of a build server: what is missing is said at its field, the key is shown once, works, and is taken back', async ({ context, bench }) => {
+  await allowClipboard(context)
   const page = await open(bench, context, 'marketing')
   await keys(page).getByRole('button', { name: 'Make an access key' }).click()
   const name = form(page).getByLabel('What is the program called?')
@@ -57,11 +79,9 @@ test('the key of a build server: what is missing is said at its field, the key i
   expect(key).toMatch(/^nxr_[\w-]{43}$/)
   await expect(form(page)).toHaveCount(0)
   await expectAccessible(page)
-  if (browserName === 'chromium') {
-    await box.getByRole('button', { name: 'Copy the key' }).click()
-    await expect(saidIn(box)).toHaveText('Copied.')
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(key)
-  }
+  await box.getByRole('button', { name: 'Copy the key' }).click()
+  await expect(saidIn(box)).toHaveText('Copied.')
+  expect(await pasted(page)).toBe(key)
   // two clicks made one key
   await expect(row(page, 'Build server')).toHaveCount(1)
   await expect(row(page, 'Build server')).toContainText('Not used yet.')
@@ -232,13 +252,11 @@ test('without an answer nobody knows whether it was done, and the list says what
 })
 
 test('in German, on a phone, in the dark: nothing is wider than the page, and all of it can be read', async ({ browser, bench, browserName }) => {
-  test.skip(browserName === 'firefox', 'Playwright has no phone with Firefox')
   await bench.tell('bookings', { area: 'tower', sponsor: 'Paula Sponsor' })
   await bench.tell('workerConnection', { area: 'tower' })
-  const context = await browser.newContext({ ...devices[browserName === 'webkit' ? 'iPhone 13' : 'Pixel 7'], locale: 'de-DE', colorScheme: 'dark' })
+  const context = await browser.newContext({ ...phone(browserName), viewport: { width: 320, height: 700 }, locale: 'de-DE', colorScheme: 'dark' })
   await bench.signInAs(context, 'Dora of keys', { tower: ['administrator'] })
   const page = await context.newPage()
-  await page.setViewportSize({ width: 320, height: 700 })
   await page.goto(`${bench.address}/areas/tower/access`)
   await page.getByRole('button', { name: 'Zugangsschlüssel erstellen' }).click()
   const name = `Kundendienst${'ersatzteilversorgung'.repeat(6)}`

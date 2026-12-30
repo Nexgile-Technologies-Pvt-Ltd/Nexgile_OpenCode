@@ -17,9 +17,11 @@ import { settingsNow } from '../../settings/merge-settings'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useStable } from '../../shell/use-stable'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { SPECS_CONTROL, SPECS_FIELD } from '../components/SpecsScreen'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople } from '../org-people'
 import { projectAllows } from '../permissions'
@@ -44,8 +46,9 @@ export function templateProblem(error: unknown): SpecsProblem {
 type Loaded = { status: 'loading' } | { status: 'ready'; templates: ApprovalTemplate[]; chosen: string | null } | { status: 'error'; problem: SpecsProblem }
 type Open = { kind: 'edit'; template: ApprovalTemplate | null } | { kind: 'delete'; template: ApprovalTemplate } | null
 
-export function ApprovalsSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void }) {
+export function ApprovalsSettings({ org, project, client, onNotAllowed: tellNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void }) {
   const { t } = useTranslation()
+  const onNotAllowed = useStable(tellNotAllowed)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [open, setOpen] = useState<Open>(null)
   const [busy, setBusy] = useState(false)
@@ -70,13 +73,17 @@ export function ApprovalsSettings({ org, project, client, onNotAllowed }: { org:
       ])
       if (mine === round.current) setLoaded({ status: 'ready', templates: list.items, chosen: chosen.templateId })
     } catch (error) {
-      if (mine === round.current) setLoaded({ status: 'error', problem: failed(error) })
+      if (mine !== round.current) return
+      const problem = failed(error)
+      // what is on the screen stays when only a later read fails
+      setLoaded((now) => (quiet && now.status === 'ready' ? now : { status: 'error', problem }))
     }
   }, [client, failed, org.orgId, project.id])
 
   useEffect(() => {
     void load(false)
   }, [load])
+  useChangedSettings(org.orgId, project.id, ['specs.approval_default.changed'], () => void load(true))
 
   async function choose(value: string) {
     if (running.current) return
@@ -97,7 +104,9 @@ export function ApprovalsSettings({ org, project, client, onNotAllowed }: { org:
     }
   }
 
-  const done = () => {
+  /** `changed`: the template as it is saved now. The page has it at once, not only with its next answer: the dialog opened again shows it. */
+  const done = (changed?: ApprovalTemplate) => {
+    if (changed) setLoaded((now) => (now.status === 'ready' ? { ...now, templates: now.templates.map((each) => (each.id === changed.id ? changed : each)) } : now))
     setOpen(null)
     setSaved(false)
     void load(true)
@@ -207,7 +216,7 @@ export function ApprovalsSettingsView({ templates, chosen, canChoose, canManage,
 }
 
 /** Make a template, or change one: its name and the fields of a policy. */
-function TemplateDialog({ org, client, template, onClose, onDone }: { org: CurrentOrg; client: SpecsClient; template: ApprovalTemplate | null; onClose(): void; onDone(): void }) {
+function TemplateDialog({ org, client, template, onClose, onDone }: { org: CurrentOrg; client: SpecsClient; template: ApprovalTemplate | null; onClose(): void; onDone(changed?: ApprovalTemplate): void }) {
   const { t } = useTranslation()
   const id = useId()
   const stepsAllowed = useFlag('specs.approval_steps', org.orgId)
@@ -257,9 +266,10 @@ function TemplateDialog({ org, client, template, onClose, onDone }: { org: Curre
     setChangedMeanwhile(false)
     const body = { name: trimmed, policy: policyOfDraft(draft) }
     try {
-      if (template) await client.call('specs.approvalTemplates.update', { params: { orgId: org.orgId, templateId: template.id }, body: { ...body, expected: before } })
+      let changed: ApprovalTemplate | undefined
+      if (template) changed = await client.call('specs.approvalTemplates.update', { params: { orgId: org.orgId, templateId: template.id }, body: { ...body, expected: before } })
       else await client.call('specs.approvalTemplates.create', { params: { orgId: org.orgId }, body })
-      if (open.current) onDone()
+      if (open.current) onDone(changed)
     } catch (error) {
       if (!open.current) return
       const now = settingsNow<ApprovalPolicy>(error)

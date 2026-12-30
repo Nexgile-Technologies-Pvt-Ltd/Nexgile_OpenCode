@@ -146,7 +146,7 @@ class Line {
         if (pieces.length > 1) this.wrapped(name, pieces.slice(1), done)
         return
       }
-      const after = last.code ? '' : /\s*$/.exec(last.text)![0]
+      const after = last.code ? '' : /(?<!\s)\s*$/.exec(last.text)![0]
       if (after.length === last.text.length) {
         this.wrapped(name, pieces.slice(0, -1), done)
         this.pieces([{ ...last, [name]: undefined }], done)
@@ -192,7 +192,7 @@ class Line {
       if (this.last === '`') this.text += SEPARATOR
       return this.put(`${fence}${room}${this.inTable ? one.replaceAll('|', '\\|') : one}${room}${fence}`)
     }
-    text.split(/\s*\n\s*/).forEach((line, index) => {
+    text.split(/(?<!\s)\s*\n\s*/).forEach((line, index) => {
       if (index > 0) this.put(this.newLine)
       this.put(this.escaped(line, next, within))
     })
@@ -249,7 +249,7 @@ class Line {
 
   private other(piece: Exclude<Inline, Text>, next: Inline | undefined): void {
     if (piece.kind === 'break') {
-      this.text = this.text.replace(/[ \t]+$/, '')
+      this.text = this.text.replace(/(?<![ \t])[ \t]+$/, '')
       // an empty line would end the paragraph
       this.put(this.newLine === '\n' && next?.kind === 'break' ? '<br>' : this.newLine)
     } else if (piece.kind === 'part') this.put(`${partText(piece)}${next?.kind === 'text' && next.text.startsWith('(') ? SEPARATOR : ''}`)

@@ -233,6 +233,22 @@ describe('claiming', () => {
 })
 
 describe('retries', () => {
+  test('an attempt that found no room on the disk is none, until the job is a day old', async () => {
+    const queue = createJobQueue(t.db)
+    const id = await queue.enqueue({ kind: 'test.full', payload: {}, maxAttempts: 2 })
+    for (let round = 0; round < 4; round++) {
+      expect(await queue.claim('w', ['test.full'], 1, 60)).toMatchObject([{ id, attempt: 1 }])
+      expect(await queue.fail(id, 'w', new Error('no room'), { isNotCounted: true, retryAt: new Date(Date.now() + 60_000) })).toMatchObject({ status: 'failed', attempts: 0 })
+      await makeDue(id)
+    }
+    await t.admin`update jobs set created_at = now() - interval '25 hours' where id = ${id}`
+    for (const status of ['failed', 'dead']) {
+      expect(await queue.claim('w', ['test.full'], 1, 60)).toHaveLength(1)
+      expect(await queue.fail(id, 'w', new Error('no room'), { isNotCounted: true })).toMatchObject({ status })
+      if (status === 'failed') await makeDue(id)
+    }
+  })
+
   test('a job that throws is retried with growing delays and ends dead after max_attempts', async () => {
     const queue = createJobQueue(t.db)
     const id = await queue.enqueue({ kind: 'test.flaky', payload: {}, maxAttempts: 4 })

@@ -112,7 +112,7 @@ export function createSharePointConnector({ reader = createDocumentReader(), rea
       const schema = outputSchemaOf(call.outputSchema)
       const begun = performance.now()
       return way.run('read', call, async (system) => {
-        const question = questionOf(search, call.input)
+        const question = questionOf(search, call)
         const words = searchWords(question)
         if (words.length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is searched.')
         const at = now()

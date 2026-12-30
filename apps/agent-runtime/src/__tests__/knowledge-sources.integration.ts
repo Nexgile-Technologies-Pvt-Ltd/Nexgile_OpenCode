@@ -109,10 +109,11 @@ describe('a website', () => {
     const second = await again(base, made.id)
     expect(second.last).toMatchObject({ number: 2, state: 'done', by: { name: 'Eddie' }, change: 2, pages: { same: PAGES - 1, changed: 1 } })
     expect((await ask('What do I do in guide 2?')).found.map(({ text }) => text).join()).toContain('zebra')
-    const { versions } = await good(as('sven', 'GET', `${BASES}/${base}/versions`))
-    expect(versions.map(({ number, by, added, changed, removed }: any) => [number, by, added, changed, removed])).toEqual([
-      [2, { kind: 'system', id: `source:${made.id}`, name: 'Help of the shop' }, 0, 1, 0], [1, { kind: 'system', id: `source:${made.id}`, name: 'Help of the shop' }, PAGES, 0, 0],
-    ])
+    const versionsFor = async (who: 'eddie' | 'sven') => (await good(as(who, 'GET', `${BASES}/${base}/versions`))).versions.map(({ number, by, added, changed, removed }: any) => [number, by, added, changed, removed])
+    const bySource = { kind: 'system', id: `source:${made.id}`, name: 'Help of the shop' }
+    expect(await versionsFor('eddie')).toEqual([[2, bySource, 0, 1, 0], [1, bySource, PAGES, 0, 0]])
+    // whoever only searches learns no number: some of the documents may be closed to them (#2087)
+    expect(await versionsFor('sven')).toEqual([[2, bySource, null, null, null], [1, bySource, null, null, null]])
     // nothing new makes no version
     expect((await again(base, made.id)).last).toMatchObject({ change: null, pages: { same: PAGES } })
     expect((await good(as('eddie', 'GET', `${BASES}/${base}/sources/${made.id}/readings`))).readings.map(({ number, change }: any) => [number, change])).toEqual([[3, null], [2, 2], [1, 1]])

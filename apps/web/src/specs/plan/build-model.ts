@@ -11,8 +11,11 @@ import { specPlanPath } from '../paths'
 /** Who can build a story: an agent in the cloud, one on the person's computer, their own coding agent, somebody else. */
 export const BUILDERS = ['cloud', 'computer', 'agent', 'colleague'] as const
 export type Builder = (typeof BUILDERS)[number]
-/** In a personal space nobody else is there. */
-export const buildersOf = (alone: boolean): readonly Builder[] => (alone ? BUILDERS.filter(builder => builder !== 'colleague') : BUILDERS)
+/** In a personal space nobody else is there; where no AI is used the people build, and each can take the tasks too. */
+export const buildersOf = (alone: boolean, usesAi = true): readonly Builder[] => (!usesAi ? ['colleague'] : alone ? BUILDERS.filter(builder => builder !== 'colleague') : BUILDERS)
+
+/** Who can be given tasks here: with an agent there is a way of one's own for "I build it", and without one a person takes them like anybody else. */
+export const buildingPeople = <P extends { userId: string; onPart?: true }>(people: readonly P[], me: string, usesAi: boolean): P[] => people.filter(p => (p.userId !== me || !usesAi) && !p.onPart)
 
 /** The items of a story that are left. */
 export const leftOf = (story: Pick<WorkPlanStory, 'tasks'>): WorkPlanItem[] =>
@@ -148,17 +151,17 @@ export interface KeptBuild {
   idempotencyKey: string
 }
 
-export const keepBuild = (storage: Pick<Storage, 'setItem'>, build: KeptBuild, now: number): void => keepStart(storage, KEPT, build, now)
+export const keepBuild = (storage: Pick<Storage, 'setItem'> | null, build: KeptBuild, now: number): void => keepStart(storage, KEPT, build, now)
 
 /** What was kept for this spec and workspace; null when it is somebody else's address, or an old one. */
-export function keptBuild(storage: Pick<Storage, 'getItem'>, specId: string, workspaceId: string, now: number): KeptBuild | null {
+export function keptBuild(storage: Pick<Storage, 'getItem'> | null, specId: string, workspaceId: string, now: number): KeptBuild | null {
   const kept = keptStart(storage, KEPT, now) as Partial<KeptBuild> | null
   if (!kept?.idempotencyKey || kept.specId !== specId || kept.body?.workspaceId !== workspaceId || !Array.isArray(kept.body.stories)) return null
   return { specId, body: kept.body, idempotencyKey: kept.idempotencyKey }
 }
 
 /** It is asked for once: whoever loads the page again starts nothing a second time. */
-export const forgetBuild = (storage: Pick<Storage, 'removeItem'>): void => storage.removeItem(KEPT)
+export const forgetBuild = (storage: Pick<Storage, 'removeItem'> | null): void => storage?.removeItem(KEPT)
 
 /** Where the person goes on after they confirmed the repository of `workspaceId`. */
 export const planWithWorkspace = (orgSlug: string, projectKey: string, specSlug: string, workspaceId: string): string =>

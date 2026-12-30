@@ -31,7 +31,7 @@ import { openPanel } from './support/side-panel.ts'
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-const SECRET_ID = '3f2a8c1e-5b7d-4e90-a1c2-0d9e8f7a6b5c'
+const SECRET_ID = '3f2a8c1e-5b7d-4e90-a1c2-0d9e8f7a6b5c' // gitleaks:allow: a test value, not a secret (OPS-05)
 const PLAN = 'Merger plan.docx'
 const PLAN_SAYS = 'The quokkamerger closes in March.'
 const HOURS = 'Opening hours.md'
@@ -47,6 +47,8 @@ const status = (call: Promise<unknown>) => call.then(() => 200, (e: { status?: n
 const noWiderThanScreen = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
 
 async function press(target: Locator): Promise<void> {
+  // a button is off while the row's last change is still saved: a key pressed then does nothing
+  await expect(target).toBeEnabled()
   await target.focus()
   await target.press('Enter')
 }

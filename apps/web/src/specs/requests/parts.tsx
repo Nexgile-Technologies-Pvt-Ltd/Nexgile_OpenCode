@@ -1,11 +1,7 @@
 /** What the pages of requests between projects share (SGN-5): the badge of a state, what to look at, and one request at a time. */
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ProjectRequestState, ProjectRequestWarning, SpecProjectDetail } from '@nexgile/platform-client'
-import { useFlag } from '../../shell/flags'
-import type { CurrentOrg } from '../../shell/OrgRoute'
-import { ShellLink } from '../components/parts'
-import { projectRequestsPath } from '../paths'
+import type { ProjectRequestState, ProjectRequestWarning } from '@nexgile/platform-client'
 import { requestProblem, STATE_KEYS, WARNING_KEYS, type RequestProblem } from './model'
 
 const TONES: Readonly<Record<ProjectRequestState, { mark: string; tone: string }>> = {
@@ -42,12 +38,6 @@ export function RequestWarnings({ warnings }: { warnings: readonly ProjectReques
   )
 }
 
-/** The way to the project's requests, beside the views of its work items. */
-export function ProjectRequestsLink({ org, project }: { org: CurrentOrg; project: Pick<SpecProjectDetail, 'key'> }) {
-  const { t } = useTranslation()
-  if (!useFlag('specs.project_requests', org.orgId)) return null
-  return <ShellLink href={projectRequestsPath(org.slug, project.key)} className="text-label-sm underline underline-offset-2" data-project-requests-link="">{t('specs.projectRequests.title')}</ShellLink>
-}
 
 /** One request at a time in a dialog; a refusal stays there, and a dialog that closed says nothing more. */
 export function useRun(): { busy: boolean; problem: RequestProblem | null; run(action: () => Promise<void>): void } {

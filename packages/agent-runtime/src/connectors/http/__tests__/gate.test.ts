@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { CallFailure } from '../../failure.ts'
-import { Gate } from '../gate.ts'
+import { Gate, type Place } from '../gate.ts'
 
 const never = new AbortController().signal
 const open = { atOnce: 100, perSecond: null }
@@ -135,5 +135,154 @@ describe('the gate of a system', () => {
     ;(await next)()
     await expect(gate.enter(one, AbortSignal.abort(new Error('over')))).rejects.toThrow('over')
     ;(await gate.enter(one, never))()
+  })
+
+  describe('when the system says that it is asked too much', () => {
+    const ten = { atOnce: 10, perSecond: null }
+    /** One call of a piece of work, which the system takes or not. */
+    async function call(gate: Gate, place: Place, isTaken: boolean, turns?: string[], name = ''): Promise<void> {
+      const leave = await gate.enter(ten, never, Infinity, place)
+      turns?.push(name)
+      await Bun.sleep(1)
+      place.isRefused = false
+      if (!isTaken) gate.refused(place, null)
+      leave()
+    }
+
+    test('everybody pauses, twice as long each time, and half as long again when work got done; those that were refused together count once', async () => {
+      const gate = new Gate('the system')
+      const places: Place[] = [{}, {}, {}]
+      const leaves = await Promise.all(places.map((place) => gate.enter(ten, never, Infinity, place)))
+      let began = performance.now()
+      const pauses: number[] = []
+      const refuse = (place: Place, leave: () => void): void => {
+        gate.refused(place, null)
+        leave()
+        gate.over(place)
+      }
+      places.forEach((place, at) => refuse(place, leaves[at]!))
+      const pause = async (place: Place): Promise<() => void> => {
+        const leave = await gate.enter(ten, never, Infinity, place)
+        pauses.push(performance.now() - began)
+        began = performance.now()
+        return leave
+      }
+      for (const place of [{}, {}] as Place[]) refuse(place, await pause(place))
+      // this one gets done, and the one after it is refused
+      const good: Place = {}
+      ;(await pause(good))()
+      gate.over(good)
+      const last: Place = {}
+      refuse(last, await gate.enter(ten, never, Infinity, last))
+      await pause({})
+      expect(pauses).toHaveLength(4)
+      for (const [at, least] of [250, 500, 1_000, 1_000].entries()) {
+        expect(pauses[at]!).toBeGreaterThanOrEqual(least - 5)
+        expect(pauses[at]!).toBeLessThan(least * 1.8)
+      }
+    })
+
+    test('one piece of work goes on alone until it is over, then two, and so on until there are as many as before', async () => {
+      const gate = new Gate('the system')
+      const turns: string[] = []
+      const work = async (name: string): Promise<void> => {
+        const place: Place = {}
+        for (let at = 1; at <= 3; at++) {
+          await call(gate, place, true, turns, `${name}${at}`)
+          // it does something with the answer, and nobody takes its place meanwhile
+          await Bun.sleep(3)
+        }
+        gate.over(place)
+      }
+      const refused: Place = {}
+      await call(gate, refused, false)
+      gate.over(refused)
+      await Promise.all(['a', 'b', 'c', 'd', 'e', 'f'].map(work))
+      expect(turns.slice(0, 3)).toEqual(['a1', 'a2', 'a3'])
+      expect(turns.slice(3, 9).sort()).toEqual(['b1', 'b2', 'b3', 'c1', 'c2', 'c3'])
+      expect(turns.slice(9, 12).sort()).toEqual(['d1', 'e1', 'f1'])
+      expect(turns).toHaveLength(18)
+    })
+
+    test('work that was refused makes no room, and neither does work that never had its turn', async () => {
+      const gate = new Gate('the system')
+      const first: Place = {}
+      await call(gate, first, false)
+      gate.over(first)
+      gate.over({})
+      const [second, third]: Place[] = [{}, {}]
+      const leave = await gate.enter(ten, never, Infinity, second)
+      expect(await gate.enter(ten, never, 30, third).catch((error: unknown) => error)).toMatchObject({
+        kind: 'not_sent', code: 'too_many_calls', message: 'The system was not called: it has said that it is asked too much, and other work was first. Its turn did not come within 30 milliseconds.',
+      })
+      leave()
+      // the second one is not over, so the third one still waits for it
+      await expect(gate.enter(ten, never, 30, third)).rejects.toThrow('other work was first')
+      gate.over(second!)
+      ;(await gate.enter(ten, never, 30, third))()
+    })
+
+    test('a time that the system names is the pause, and one piece of work goes first after it too', async () => {
+      const gate = new Gate('the system')
+      const [first, second]: Place[] = [{}, {}]
+      const leave = await gate.enter(ten, never, Infinity, first)
+      const began = performance.now()
+      gate.refused(first!, 60)
+      leave()
+      ;(await gate.enter(ten, never, Infinity, first))()
+      expect(performance.now() - began).toBeGreaterThanOrEqual(55)
+      expect(performance.now() - began).toBeLessThan(240)
+      await expect(gate.enter(ten, never, 30, second)).rejects.toThrow('other work was first')
+    })
+
+    test('it is one part of the system that is asked too much: the calls to the others go on, also those of the same work, until the system names a time', async () => {
+      const gate = new Gate('the system')
+      const [first, second]: Place[] = [{}, {}]
+      const leave = await gate.enter(ten, never, Infinity, first, 'tables')
+      gate.refused(first!, null, 'tables')
+      leave()
+      const began = performance.now()
+      // it stands before the others in the line
+      const waits = gate.enter(ten, never, Infinity, first, 'tables')
+      for (const place of [first, second]) (await gate.enter(ten, never, 30, place, 'mails'))()
+      expect(performance.now() - began).toBeLessThan(100)
+      ;(await waits)()
+      expect(performance.now() - began).toBeGreaterThanOrEqual(245)
+      await expect(gate.enter(ten, never, 30, second, 'tables')).rejects.toThrow('other work was first')
+
+      const before = performance.now()
+      gate.refused(first!, 60, 'tables')
+      ;(await gate.enter(ten, never, Infinity, second, 'mails'))()
+      expect(performance.now() - before).toBeGreaterThanOrEqual(55)
+    })
+
+    test('the next work for the same thing keeps the turn of the one before, and does not stand behind everybody who came since', async () => {
+      const gate = new Gate('the system')
+      const [refused, first] = [gate.placeOf(undefined), gate.placeOf('row 1')]
+      const leaves = [await gate.enter(ten, never, Infinity, refused), await gate.enter(ten, never, Infinity, first)]
+      gate.refused(refused, 20)
+      leaves[1]!()
+      gate.over(first)
+      const turns: string[] = []
+      const wait = async (name: string, place: Place): Promise<void> => {
+        const leave = await gate.enter(ten, never, Infinity, place)
+        turns.push(name)
+        leave()
+        gate.over(place)
+      }
+      const all = [wait('row 2', gate.placeOf('row 2')), wait('row 3', gate.placeOf('row 3')), wait('row 1', gate.placeOf('row 1'))]
+      leaves[0]!()
+      gate.over(refused)
+      await Promise.all(all)
+      expect(turns).toEqual(['row 1', 'row 2', 'row 3'])
+    })
+
+    test('work with very many calls does not keep the others out', async () => {
+      const gate = new Gate('the system')
+      const long: Place = {}
+      await call(gate, long, false)
+      for (let at = 1; at < 20; at++) await call(gate, long, true)
+      ;(await gate.enter(ten, never, 30, {}))()
+    })
   })
 })

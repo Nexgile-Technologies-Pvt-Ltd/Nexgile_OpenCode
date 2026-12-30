@@ -2081,6 +2081,46 @@ The base tables:
 - `0548_studio_decision_tables.sql` (FLW-4, [Decision tables](../agents/decision-tables.md#the-library-of-the-organisation)) adds, on the tenant convention,
   `studio_decision_tables` and `studio_decision_table_versions`: decision tables that several projects use, with who answers for each and who
   approved which version. Expand only: two new tables.
+- `0551_owner_check_lock.sql` (QAL) lets the check that a project has an Owner lock
+  the project's row `for no key update`, no longer `for update`: whoever takes an Owner off a project and whoever writes into it at that moment
+  do not wait for each other. Expand only: the body of one function.
+- `0552_documents_shared_with.sql` (QAL-1, [notifications.md](notifications.md#the-in-app-api)) adds the function `spec_documents_shared_with`: the
+  documents that are shared with a person, so that their inbox has the notices about them, also when the project is shut to them. Expand only: a new function.
+- `0553_deleted_below_closed_pages.sql` (KNW-2, [../specs/knowledge.md](../specs/knowledge.md#delete-and-bring-back)) makes `hidden_knowledge_files_of`
+  again: a file that was deleted below a page for named people, or together with one, stays closed to everybody else until it is gone for good, with its
+  document and its comments. Expand only.
+- `0556_begun_with.sql` (QAL-1, [../specs/work-items.md](../specs/work-items.md#when-a-requirement-changes)) adds `work_item_requirement_words`: for
+  each criterion that a work item names, what it said when the work on the item began (or, before that, when the item got it), and `changed_at`,
+  since when the document says something else. It is worked out when a new text of the requirements is stored, so that no list reads a document.
+  `told` is a hash of the words that whoever builds it was told of. The policy `area_limit` shows a row with its item. Items of before have no
+  row: they say nothing until somebody begins them again. Expand only.
+- `0559_item_words_before.sql` (QAL-1, [../specs/work-items.md](../specs/work-items.md#take-back-what-a-program-changed)) adds the column
+  `work_item_events.old_words`: what Purpose, Acceptance or Out of scope said before the change, so that what a program wrote over it can be
+  given back. The newest 50 of an item keep it. The routes of the history do not send it. Expand only: a nullable column, empty for the
+  changes of before.
+- `0560_deletion_of_large_organisations.sql` (QAL, [../runbooks/privacy-requests.md](../runbooks/privacy-requests.md)) lets
+  `deletion_requests.targets` hold 64 MB: the volume of each workspace of an organisation with a hundred thousand of them. With the 64 KB of before,
+  one with more than about 420 workspaces could not be deleted. Expand only: a wider check.
+- `0561_version_text_at.sql` (QAL-1, [../specs/versions.md](../specs/versions.md#restore)) adds the column `spec_document_versions.text_at`: when
+  the text that the version holds was written. An automatic version is saved minutes later, and a spec is restored to what its documents said at
+  a time. Expand only: a nullable column, empty for the versions of before, which count by when they were saved.
+- `0562_history_of_long_values.sql` (QAL, [../specs/work-items.md](../specs/work-items.md)) lets `old` and `new` of `work_item_events`,
+  `test_case_events` and `test_bug_events` hold 128 KB instead of 4: a reason of 2,000 characters has 6 KB in Japanese, and the names of 100
+  criteria up to 10 KB. Expand only: wider checks, added `not valid` and validated afterwards.
+- `0563_views_with_many_filters.sql` (QAL, [../specs/work-items.md](../specs/work-items.md)) lets `query` and `layout` of
+  `spec_saved_views` hold 64 KB instead of 16: 50 values for each filter, or 50 folded groups with long names, did not fit. Expand only:
+  wider checks, added `not valid` and validated afterwards.
+- `0564_sources_of_suggestions.sql` (QAL, [../specs/design-docs.md](../specs/design-docs.md)) lets `source_ref` hold 256 KB in
+  `spec_suggestions` and 8 KB in `spec_comments`, `open_points` and `requirement_sources` instead of 2: a suggestion that follows 20 moved
+  files remembers the old and the new path of each. Expand only: wider checks, added `not valid` and validated afterwards.
+- `0565_org_uses_ai.sql` ([organisation-ai.md](organisation-ai.md#an-organisation-that-uses-no-ai)) adds `org_ai_policies.uses_ai`, true until an owner
+  or admin says that the organisation uses no AI, with an index that holds only those organisations. Expand only.
+- `0566_places_of_large_changes.sql` (QAL, [../specs/release-fixes.md](../specs/release-fixes.md)) lets `places` of `release_fixes` hold
+  8 MB instead of 512 KB: the places of a change that touches a line at ten places in each of two hundred files did not fit, and no later
+  change of that release branch was looked at. Expand only: a wider check, added `not valid` and validated afterwards.
+- `0567_weekly_pages_of_large_programmes.sql` (QAL, [../specs/programmes.md](../specs/programmes.md)) lets `markdown` of `programme_weeks`
+  hold 150,000 characters instead of 20,000: a line for each of 100 projects and 200 planned releases. Expand only: a wider check, added
+  `not valid` and validated afterwards.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2139,6 +2179,12 @@ await db.withOrg(orgId, async (tx) => {
   own condition, as `with … as materialized`, and join those (`CODE_OF_RULES` in `specs/rule-certainty.ts`: 1 second in place
   of more than 60). `lateStatistics` in `packages/db/src/testing.ts` holds a test database in that minute, so that a test shows it
   every time and not now and then.
+- Two more guesses go wrong however long the rows are there. A table with a policy has no statistics for `like`: `path like 'agents/%'` counts as one
+  row where there are thousands, and a join behind it reads the other table again for each. And after some requests a connection keeps one plan
+  for all values, which knows nothing of how much this project or organisation has. So begin with the small side and look up the other one for each
+  row (`cross join lateral (… offset 0)`, `newestAgents` in `studio/agents/store.ts`), and write a set to leave out as `not in (select …)` of a column that is
+  never null, which is read once (`changedBy` in `studio/releases/store.ts`: 11 ms in place of 2.6 seconds with 3,000 versions). To see the
+  second kind, set `plan_cache_mode` to `force_generic_plan` in the transaction, as the test of `changedBy` does.
 - `tx.fragment` is the same tagged template without running it: a condition to interpolate into another query of
   the transaction (``const visible = tx.fragment`exists (… where w.user_id = ${userId})` `` then
   ``tx.sql`… where ${visible}` ``). Its values stay bound parameters. PLT-10's activity visibility rules use it.
@@ -2187,8 +2233,9 @@ packages/db/src/migrate.ts up`) applies the pending ones in order:
   file. So does a missing or duplicated number. The one exception is `SUPERSEDED_SHA256` in `migrate.ts`: a migration
   edited after it merged but before staging or production ran it, with the sha256 of its earlier copy. A developer's
   database that ran that copy has the current copy recorded instead (`migration_superseded`), and a later migration
-  repairs the difference. It lists only 0140, whose first copy built its index inside the transaction (#800); 0145
-  drops and rebuilds that index concurrently.
+  repairs the difference. It lists 0140, 0142, 0144, 0511, 0539, 0543, 0544 and 0565, whose first copies
+  built an index inside the transaction on a table that was there already (#800, #803, #1979); 0145, 0147 and 0568 drop
+  those indexes and build them concurrently.
 - Output: `applied 0001_base.sql in 41 ms` per file, or `nothing to apply`. With `--json`, and by default in staging
   and production, each line is a JSON log line instead (`service: "nexgile-migrate"`, the text line as `msg`) with the
   event `migration_applied` (`migration`, `duration_ms`), `migrations_up_to_date`, `migration_failed`,
@@ -2431,13 +2478,18 @@ Channels in use:
   gates each pool. A transaction that waits longer than `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) fails with
   `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`.
 - A lost connection is `DbUnavailableError`: 503 and `db_unavailable`. So is a server that has no connection left (SQLSTATE
-  `53300`). `maybeDone` says that `COMMIT` was sent and no answer came: the change may be stored. The pools reconnect when
+  `53300`). A full disk (`53100`) is one with the reason `disk_full`: 503 and `db_disk_full`, with a sentence that says so. What reads
+  goes on, and what a job or an agent's answer has to write is asked again like after a lost connection. `maybeDone` says that `COMMIT` was sent and no answer came: the change may be stored. The pools reconnect when
   PostgreSQL is back.
 - A server that vanishes (its machine is gone, a standby took over) closes nothing: its connections stay open and
   silent, and Linux gives them up only after about 15 minutes. So a question that has no answer 5 s after its statement
   timeout (20 s in all) ends as `DbUnavailableError`, and the whole pool is replaced: `db_pool_replaced` with `pool`
   `app`, `system` or `ping` (`listen` for the listening connection). Transactions of the old pool that still get answers have 15 s to end
   (`packages/db/src/pool.ts`).
+- A server whose place another one has taken often comes back as its copy: it answers questions and refuses each change (SQLSTATE `25006`).
+  The name of the database leads to the new server a little later, and a connection that was made in between would stay at the copy until it
+  is 30 minutes old. So the first refused change, or the next question of the readiness check, replaces every pool: `db_pool_replaced` with
+  `why` `no_changes`. While the name still leads to the copy, that happens every 5 s. The change itself ends as `DbUnavailableError`.
 - An instance whose machine is gone closes nothing either, and PostgreSQL by itself keeps what its transactions have locked for two hours
   or more. So the first transaction of each connection tells the server to look for a sign of life (`packages/db/src/let-go.ts`): the locks
   of a lost machine are free after about 25 s. The server also ends a transaction that is silent for 60 s, because its process stands
@@ -2448,9 +2500,30 @@ Channels in use:
 - `/readyz` checks `database` with `select 1` on a connection of its own, within 2 s. It answers 503 with
   `"database": "failed"` or `"timeout"` within 3 s of an outage, and 200 again within 5 s of recovery.
 
-Connection budget: Bun's pool opens connections ahead of need. One instance can hold up to
-`2 × DATABASE_POOL_MAX + 2` connections: the app pool, the system pool, the readiness connection and the LISTEN
-connection. PostgreSQL's `max_connections` must cover every instance, the migration task and on-call sessions.
+Connection budget: one instance can hold up to `2 × DATABASE_POOL_MAX + 2` connections: the app pool, the system pool, the
+readiness connection and the LISTEN connection. PostgreSQL's `max_connections` must cover every instance, the migration task and
+on-call sessions.
+
+It opens them only as they are needed, and as few as work at the same time: the first connection that is free does the work, and one
+that nobody needed for 30 s ends (`packages/db/src/pool.ts`).
+
+### The memory of a connection
+
+A connection of the app pool keeps every statement that it has run ready, with its plan and the row rules in it, about 160 KB each, for
+as long as it lives (30 minutes at most, or until it was idle for 30 s). platform-api has more than 1,300 of them. So one that works all
+the time gets to about 200 MB after 8 minutes and 280 MB after 20; one of the system pool stays near 20 MB. New connections start at a
+few MB.
+
+How many work at the same time decides the rest. Measured in walks through Specs, after 20 to 25 minutes:
+
+| | The own memory of all connections of one instance |
+| --- | --- |
+| Three browsers at once, about 20 requests a second | 2.1 to 2.4 GB |
+| One or two browsers | 0.4 to 1.2 GB |
+| Three browsers, when all connections took turns ([before #1979](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1979)) | 4.4 to 4.6 GB |
+
+The more kinds of pages people use at the same time, the nearer a server comes to the most: count **200 MB for each connection of the
+app pool** beside `shared_buffers`, and lower `DATABASE_POOL_MAX` before the server's memory is short.
 
 ## Tests
 
@@ -2465,7 +2538,8 @@ connection. PostgreSQL's `max_connections` must cover every instance, the migrat
   bun run test:platform migrate        # only files whose path contains "migrate"
   bun run test:platform --shard=1/4    # the first of four parts that take about as long, to divide them over four machines
   bun run test:platform --jobs=2       # two files at a time; a test that measures a time can fail then. A file opens about
-                                       # 25 connections and the running local stack 27, of the 100 that PostgreSQL allows
+                                       # 25 connections and the running local stack 27, of the 100 that PostgreSQL allows.
+                                       # Files that count the same databases of the server (COUNT_THE_SAME) never run beside each other
   bun packages/db/src/testing.ts --drop-all   # drop every nexgile_test_* database afterwards (development and test only)
   ```
 
@@ -2483,6 +2557,8 @@ connection. PostgreSQL's `max_connections` must cover every instance, the migrat
   `up()`) or a server that vanished (`silence()`).
 - `drop-all.integration.ts` runs `--drop-all` for real, so run one `test:platform` at a time against one PostgreSQL
   server (a second run's databases would be dropped).
+- Two files of `apps/platform-api/src/studio/hosted` open the pages of a real Runtime. Build them once, in 15 seconds:
+  `bun run --cwd apps/agent-console build`. CI does it before the tests.
 - CI runs `bun run test:platform` with a `pgvector/pgvector:1.0.0-pg16-trixie` service (OPS-03, LNG-1).
 
 Measured on PostgreSQL 16 in Docker (bench.integration.ts and the harness): migration from zero about 40 ms, a test

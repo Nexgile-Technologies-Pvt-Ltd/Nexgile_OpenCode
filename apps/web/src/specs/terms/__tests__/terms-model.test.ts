@@ -127,7 +127,7 @@ describe('refusals', () => {
     // (names of routes and of the server's query names look alike; only the client's calls are left out)
     const calls = new Set(['specs.terms.list', 'specs.terms.create', 'specs.terms.update', 'specs.terms.delete', 'specs.terms.meanings'])
     expect([...named].filter((key) => !has(key) && !calls.has(key))).toEqual([])
-    const written = Object.keys(words).filter((key) => key.startsWith('specs.terms.')).map((key) => key.replace(/_(one|other|personalSpace)$/, ''))
+    const written = Object.keys(words).filter((key) => key.startsWith('specs.terms.')).map((key) => key.replace(/_(one|other|personalSpace|noAi)$/, ''))
     expect([...new Set(written)].filter((key) => !named.has(key))).toEqual([])
   })
 })

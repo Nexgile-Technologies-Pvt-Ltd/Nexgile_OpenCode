@@ -106,14 +106,27 @@ export class SpecsFinder {
   }
 }
 
+/** The specs of a project with their documents: one answer holds 100 of them, and a project has 500 at most. The project's own documents follow on the pages after. */
+async function allSpecs(ask: Ask, project: string) {
+  const all: ReturnType<(typeof SPECS_MCP_TOOLS)['list_spec_documents']['output']['parse']>['specs'] = []
+  let cursor: string | null | undefined
+  for (let page = 0; page < 10; page++) {
+    const answer = await ask('list_spec_documents', { project, ...(cursor ? { cursor } : {}) })
+    all.push(...answer.specs)
+    cursor = answer.nextCursor
+    if (!cursor || all.length >= (answer.total?.specs ?? 0)) break
+  }
+  return all
+}
+
 async function listed(ask: Ask, project: CoworkSpecsProject): Promise<CoworkSpecsFound[]> {
   const [items, documents] = await Promise.all([
     ask('list_work_items', { project: project.id, assignee: 'anyone', limit: 100 }),
-    ask('list_spec_documents', { project: project.id }),
+    allSpecs(ask, project.id),
   ])
   return [
     ...items.items.map((item): CoworkSpecsFound => ({ kind: 'item', title: item.title, project: project.key, text: item.key })),
-    ...documents.specs.flatMap(({ spec, documents: own }) => DOCUMENTS.filter(kind => own.some(document => document.kind === kind))
+    ...documents.flatMap(({ spec, documents: own }) => DOCUMENTS.filter(kind => own.some(document => document.kind === kind))
       .map((kind): CoworkSpecsFound => ({ kind, title: spec.title, project: project.key, text: `${project.key}/${spec.slug}/${kind}` }))),
   ]
 }

@@ -246,7 +246,7 @@ const ERROR_DEFINITIONS: Record<ErrorCode, Omit<AgentError, 'code' | 'originalEr
     canRetry: false,
   },
   // The same end, but because the request left the answer no room: asking to go on would end the same way.
-  // Set by the Pi event adapter, with the two numbers as the original error; parseError never produces it.
+  // Set by the Pi event adapter, with the two numbers as the original error, and where the provider refuses the request for its length.
   context_full: {
     title: 'The model has no room left to answer',
     message: "The chat and the agent's instructions fill the model's context window. Check the context window in the model's settings, choose a model with a larger one, or start a new chat.",
@@ -434,6 +434,9 @@ export function namesHttpStatus(text: string, ...codes: number[]): boolean {
 /** An account without money, also under another status than 402: Anthropic answers 400, OpenAI 429. */
 const UNPAID_PATTERN = /\bcredit balance is too low\b|\binsufficient (?:balance|credits?|funds)\b|\binsufficient_quota\b/;
 
+/** A request that is longer than the model's context window, in the words of OpenAI and its compatible servers, Anthropic, Google and llama.cpp. */
+const CONTEXT_FULL_PATTERN = /\bmaximum context length\b|\bcontext_length_exceeded\b|\bprompt is too long\b|\binput token count\b.{0,40}\bexceeds the maximum\b|\bexceeds? the (?:available |model'?s? )?context (?:size|window|length)\b/;
+
 /** How the providers say that they do not know a model: OpenAI's, DeepSeek's, Ollama's, Google's and Anthropic's words. */
 const UNKNOWN_MODEL_PATTERN = /\bmodel_not_found\b|\bmodels?(?:\/[\w.:@-]+|:?\s+[`'"][\w./:@-]+[`'"]|:?\s+[\w./:@-]*[\d./:-][\w./:@-]*)?\s+(?:(?:is|was|does|do)\s+)?not\s+(?:found|exist)\b|\bnot_found_error\b.{0,40}"message"\s*:\s*"model:/i;
 
@@ -537,6 +540,8 @@ export function parseError(
     } else {
       code = 'service_error';
     }
+  } else if (CONTEXT_FULL_PATTERN.test(lowerMessage)) {
+    code = 'context_full';
   } else if (lowerMessage.includes('invalid_request_error') || hasStatus(400, 404, 422)) {
     // Generic Anthropic-style API validation failures (cache_control ordering, malformed
     // payloads, etc.). Lands here only after all the more specific branches above have

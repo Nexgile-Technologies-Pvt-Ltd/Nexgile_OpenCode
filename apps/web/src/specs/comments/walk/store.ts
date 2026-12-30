@@ -194,7 +194,10 @@ export function createWalkStore({ client, comments, desk, me, drafts }: WalkStor
   const droppedBy = (walk: ReviewWalk, threadId: string) => walk.steps.filter((step) => step.because === threadId).length
   /** On to the next one, with what became of this one. */
   const done = (walk: ReviewWalk, threadId: string, said: WalkSaid | null) => {
-    drafts.set(draftAt(threadId), '')
+    const key = draftAt(threadId)
+    const text = drafts.get(key)
+    drafts.set(key, '')
+    if (text !== '') drafts.sent?.(key, text)
     goTo(nextStep(walk.steps, threadId, me().id), { walk, said })
   }
 

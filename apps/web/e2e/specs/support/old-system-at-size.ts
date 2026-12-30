@@ -1,5 +1,5 @@
 /**
- * QAL-2 (#1955), step 4: an old system of the size of the plan's drawing (`docs/ui/t-legacy.webp`), for how long its pages take to open.
+ * QAL-2 (#1955), step 4: an old system of the size of the plan's drawing (What the old system does, in #1848), for how long its pages take to open.
  *
  * | What | How many |
  * | --- | --- |
@@ -21,7 +21,7 @@ import type { FakeGithubHelpers } from '../../support/fixtures.ts'
 import { literal, systemSql } from './chat-turns.ts'
 import { gradeSome } from './rule-samples.ts'
 import { seedDocuments } from './spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, setNewScreens, type SpecsTeam } from './specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, type SpecsTeam } from './specs-fixtures.ts'
 
 export const SIZE = { programs: 2_140, areas: 8, features: 152, rules: 8_420, rulesOfLargest: 400, files: 300, folders: 12, differences: 266, designs: 60, drift: 90, specs: 40, items: 2_000, tests: 600, openPoints: 120, feedback: 300, threads: 400 } as const
 
@@ -45,7 +45,6 @@ const featureText = (title: string, prefix: string, feature: number, rules: numb
 
 export async function oldSystemAtSize(team: SpecsTeam, fakeGithub: FakeGithubHelpers, key: string, people: ReadonlyArray<readonly [string, 'editor' | 'commenter' | 'viewer']>): Promise<OldSystemAtSize> {
   const client = clientOf(team)
-  await setNewScreens(team, true)
   const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['policy-demo'] })
   const project = await createProject(team, { name: 'Policy administration', key, visibility: 'private' })
   for (const [email, role] of people) await addProjectMember(team, project.id, email, role)

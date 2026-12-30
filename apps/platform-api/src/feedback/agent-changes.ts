@@ -185,6 +185,7 @@ export async function mergeThemes(
         ip: null,
         userAgent: actor.userAgent ?? null,
         requestId: env.requestId ?? null,
+        ...(actor.by ? { feed: actor.by } : {}),
       },
       tx,
     )

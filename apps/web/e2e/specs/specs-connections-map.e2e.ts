@@ -1,6 +1,6 @@
 /**
- * LNK-2 (#1906), and LNK-3 (#1907) at the end: everything connected to a page or a requirement, as a map and as a list beside the text, with the new screens
- * (`setNewScreens`) on the local stack.
+ * LNK-2 (#1906), and LNK-3 (#1907) at the end: everything connected to a page or a requirement, as a map and as a list beside the text
+ * on the local stack.
  *
  * - From a requirement to the line of the meeting, back, to the test, back: with the pointer and with the keys alone. The requirement is
  *   marked in the text; a press on another one changes the map. The text beside it is read, scrolled and written meanwhile.
@@ -11,7 +11,7 @@
  *   names nothing.
  * - Somebody links a thing meanwhile; a reload and a second tab show the same.
  * - 1280 px, twice as large, 390 and 320 px: nothing goes beyond the window, on a phone the list comes first and its buttons are large enough.
- * - axe finds nothing serious, light and dark. With the switch off there is no button.
+ * - axe finds nothing serious, light and dark.
  *
  * The line of one criterion (LNK-3), with a repository on the fake GitHub:
  * - A press on its number, and one more on a box: the minute of the meeting with who said it, and the lines of code. Meeting, requirement,
@@ -32,7 +32,7 @@ import { holds } from '../support/waits.ts'
 import { connectModel } from './support/connect-model.ts'
 import { aFile, anItem, aSource, aTest, EDDIE, results, SAID, shop, TEAM, VICTOR } from './support/connections-shop.ts'
 import { editorContent, openDocument, seedDocument, SPEC_NAME, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const c = (key: string, values?: Record<string, string | number>) => en(`specs.connections.${key}`, values)
 const LONG = `Ask the giver of a gift ${'who sends it back in the name of somebody else '.repeat(3)}`.trim().slice(0, 150)
@@ -484,14 +484,6 @@ test.describe('everything connected', () => {
       }
       await context.close()
     })
-    await test.step('with the switch off there is no button', async () => {
-      await setNewScreens(team, false)
-      await page.setViewportSize({ width: 1440, height: 900 })
-      await openShown(page, team, pages.spec, page.locator('[data-editor-ready="true"]'))
-      await expect(button(page)).toHaveCount(0)
-      await openShown(page, team, `${pages.spec}?sheet=links:document:${s.requirements}`, page.locator('[data-editor-ready="true"]'))
-      await expect(sheet(page)).toHaveCount(0)
-    })
   })
 })
 
@@ -796,11 +788,6 @@ test.describe('the line of one criterion', () => {
         await expect.poll(() => sideways(phone)).toBe(0)
       }
       await context.close()
-    })
-    await test.step('with the switch off the numbers are the ones of the list', async () => {
-      await setNewScreens(team, false)
-      await openShown(page, team, spec, page.locator('[data-editor-ready="true"]'))
-      await expect(page.locator('[data-place-number]')).toHaveCount(0)
     })
   })
 })

@@ -361,7 +361,7 @@ describe('what stays, and for how long', () => {
     const ctx = { db: world.w.t.db, userId: who.userId, signal: new AbortController().signal, archive: { addRedactedJson: (name: string, value: unknown) => files.set(name, value) }, count: () => {} }
     await studioPersonalPart(ctx as unknown as Parameters<typeof studioPersonalPart>[0])
     expect(files.get('studio-chats.json')).toEqual([
-      expect.objectContaining({ id: chatId, project: 'Refunds', title: 'A better name, please', messages: [expect.objectContaining({ role: 'person', text: 'A better name, please' }), expect.objectContaining({ role: 'assistant', text: 'Here it is.', costUsd: 0.02 })], draft: { baseVersion: 1, summary: 'A better name.', files: [TITLE] } }),
+      expect.objectContaining({ id: chatId, project: 'Refunds', title: 'A better name, please', messages: [expect.objectContaining({ role: 'person', text: 'A better name, please' }), expect.objectContaining({ role: 'assistant', text: 'Here it is.', costUsd: 0.02 })], draft: { baseVersion: 1, summary: 'A better name.', testsBecause: '', files: [TITLE] } }),
     ])
     expect([await deleteStudioChatsOf(world.w.t.db, who.userId), await deleteStudioChatsOf(world.w.t.db, who.userId)]).toEqual([1, 0])
   })

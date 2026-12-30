@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { STUDIO_MAP_LIMITS, type StudioAsked, type StudioMapDecide, type StudioMapEntry } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
+import { useKeptBar } from '../kept-bar'
 import { isGroup, isText, keepUnsent, unsentOf } from '../unsent'
 import { ChangeForm } from './ChangeForm'
 import { isUnsavedChange, type UnsavedChange } from './change-values'
@@ -127,7 +128,8 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
   const [open, setOpen] = useState<Open | null>(unsent?.open ?? null)
   const [note, setNote] = useState(unsent !== null && unsent.open !== 'change' && unsent.open !== 'give' ? unsent.note : '')
   const [isMissing, setIsMissing] = useState(false)
-  const bar = useRef<HTMLDivElement>(null)
+  const bar = useRef<HTMLDivElement | null>(null)
+  const barRef = useKeptBar(bar)
   /** The field that the person came for. Another object each time, so that the same one can be asked for again. */
   const [about, setAbout] = useState<{ field: string | null } | null>(null)
   const show = (what: Open) => { setOpen(what); setNote(''); setIsMissing(false); setAbout(null) }
@@ -169,7 +171,7 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
     </div>
   )
   return (
-    <div ref={bar} role="group" aria-label={t('studio.map.decide.title')} className={`flex min-w-0 flex-col gap-3 border-t border-border bg-raised px-3 py-3 sm:px-5 ${open === null ? '[@media(min-height:32rem)]:sticky [@media(min-height:32rem)]:bottom-0' : ''}`} data-map-decisions={open ?? 'buttons'}>
+    <div ref={barRef} data-kept-bar="" role="group" aria-label={t('studio.map.decide.title')} className={`flex min-w-0 flex-col gap-3 border-t border-border bg-raised px-3 py-3 sm:px-5 ${open === null ? '[@media(min-height:32rem)]:sticky [@media(min-height:32rem)]:bottom-0' : ''}`} data-map-decisions={open ?? 'buttons'}>
       {open === null && buttons}
       {isOlder && open !== null && open !== 'change' && <Notice tone="info"><span data-written-before="">{t('studio.map.decide.older')}</span></Notice>}
       {open === 'change' && (

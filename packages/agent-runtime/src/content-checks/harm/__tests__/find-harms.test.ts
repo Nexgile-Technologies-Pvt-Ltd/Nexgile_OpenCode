@@ -99,7 +99,9 @@ describe('two looks', () => {
 
   test('a sentence that stands there ten times counts ten times and is read once', () => {
     const by = fresh()
-    const text = Array.from({ length: 10 }, (_, i) => `We know where you live. ${'The parcel was sent to the new address on Monday, and the invoice came with it as always. '.repeat(2)}Number ${i} is done.`).join(' ')
+    // the same sentence before it each time, because a short one is read together with that, too
+    const others = 'The parcel was sent to the new address on Monday, and the invoice came with it as always. '.repeat(2)
+    const text = Array.from({ length: 10 }, (_, i) => `${others}We know where you live. ${others}Number ${i} is done.`).join(' ')
     const looks = looksIn(by, () => expect(countOf(harmsOf(text, by), 'threats', 'low')).toBe(10))
     expect(looks).toBeLessThanOrEqual(3)
     // and the next text that has it, such as the same answer with one more sentence, is not read again

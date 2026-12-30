@@ -3,11 +3,12 @@
  * tables. A function takes the transaction of an area first (`store.inArea`), so several can share one transaction. The
  * functions of `admin.ts` are over all areas.
  */
-export { isAway, isCertificateCode, isDown, openingError, StoreError, type StoreProblem } from './errors.ts'
-export type { AdminTx, AreaTx } from './internal.ts'
+export { isAway, isCertificateCode, isDown, isFull, openingError, StoreError, storeError, type StoreProblem } from './errors.ts'
+export { pageOf, type AdminTx, type AreaTx } from './internal.ts'
 export { AccessProblem, AzureObjects, S3Objects, type AzureObjectsOptions, type S3ObjectsOptions } from './buckets.ts'
 export { FolderObjects, sha256, type ObjectStore } from './objects.ts'
 export { ACQUIRE_TIMEOUT_MS, assertAreaId, migrateStore, needsOf, openStore, PROGRAM_ROLE, STORE_MIGRATIONS_DIR, usedBy, type MigrateStoreOptions, type NewerTables, type OpenStoreOptions, type Store, type UsedBy } from './open.ts'
+export { withSameLetters } from './letters.ts'
 export { INLINE_BYTES, loadFile, type Kept, type Owner } from './values.ts'
 export { getArea, getTraceContent, setTraceContent, type AreaRow, type TraceContent } from './areas.ts'
 export * from './admin.ts'
@@ -95,7 +96,7 @@ export {
   ANY_MODEL, BAD_RUN_STATES, changeRunTags, changeRunView, countedSince, countOldRuns, deleteRunView, addRunView, factsOfRuns, findRuns, getRunView, type KnownOfRun, listRunChoices, listRunsToCount, listRunTags, listRunViews, LONGEST_TAG, MOST_TAGS, MOST_VIEWS, noteCounted,
   numbersOfRuns, oldestRunAt, roughMs, type RunChoices, type RunFinder, type RunNumbers, type RunTag, type RunUse, type RunView, sumRunUses, type UseNumbers,
 } from './run-facts.ts'
-export { costOfOthers, getRunsAbove, listBelow, listRepeatsOf, listSameWork, listStarters, packagesOfRuns, repeatsOfRuns } from './run-family.ts'
+export { costOfOthers, getRunsAbove, listBelow, listRepeatsOf, listSameWork, listStarters, listTalkers, packagesOfRuns, repeatsOfRuns } from './run-family.ts'
 export * from './run-news.ts'
 export * from './run-questions.ts'
 export * from './run-releases.ts'
@@ -104,6 +105,7 @@ export * from './runs.ts'
 export * from './schedules.ts'
 export * from './search.ts'
 export { type BuildOptions, buildSearchIndexes, type IndexBuild, type IndexProgress } from './build-indexes.ts'
+export { countTables } from './count-tables.ts'
 export { type IndexesMade, MOST_NUMBERS, vectorSizeOf } from './vector-indexes.ts'
 export * from './sources.ts'
 export * from './starts.ts'

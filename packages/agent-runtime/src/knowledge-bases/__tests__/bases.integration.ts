@@ -6,11 +6,13 @@ import { fixture } from '@nexgile/file-readers/testing/fixtures'
 import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import { emlFile } from '@nexgile/file-readers/testing/message-file'
 import { OfficeAway } from '../../documents/index.ts'
+import { NoRoomOnDisk } from '../../own-process/index.ts'
 import { createDocumentReader, type DocumentReader } from '../../documents/reader.ts'
 import { MOST_FOR_BASES, MOST_OF_A_FILE, MOST_UNUSED, USUAL_FILE_RULES } from '../../files/index.ts'
 import { letGoItems, listGoneFiles, listTroubles, takeItem } from '../../store/index.ts'
 import { docxFile, oldWord, paragraph as docxParagraph, pdfFile } from '../../testing/made-up-documents.ts'
 import { type Asker, BaseRefused, type GivenDocument, MOST_IN_A_CHANGE } from '../index.ts'
+import { tellBaseOwners } from '../owners.ts'
 import { ADA, AREA, type BasesWorld, basesWorld, BRITTA, DAY, EDDIE, NILS, OLGA, ROBOT, RULES, SVEN } from './world.ts'
 
 let w: BasesWorld
@@ -96,6 +98,13 @@ describe('A knowledge base', () => {
     const before = (await w.record()).length
     await w.bases.set(AREA, OLGA, base, { title: 'Rules for refunds' })
     expect((await w.record()).length).toBe(before)
+    // of two who have looked at the same the second one hears that somebody was faster. The same request once more, because its answer got lost, is done already
+    const { seen } = await w.bases.get(AREA, OLGA, base)
+    const once = await w.bases.set(AREA, OLGA, base, { title: 'Refunds', searchers: ['clerk'] }, { seen })
+    expect(once).toMatchObject({ title: 'Refunds', searchers: ['clerk'] })
+    expect(await w.bases.set(AREA, OLGA, base, { title: 'Refunds', searchers: ['clerk'] }, { seen })).toEqual(once)
+    expect((await w.record()).length).toBe(before + 1)
+    for (const other of [{ title: 'Mine' }, { title: 'Refunds', searchers: [] }]) expect(await refused(w.bases.set(AREA, OLGA, base, other, { seen }))).toBe('changed')
     expect(await w.bases.set(AREA, ADA, base, { owner: 'clerk' })).toMatchObject({ owner: 'clerk' })
     // she has no role in it any more
     expect(await refused(w.bases.get(AREA, OLGA, base))).toBe('not_there')
@@ -161,7 +170,9 @@ describe('Documents', () => {
     await make()
     await change([text('limits', '# Limits\n\nWe refund at most 80 euros for a night.')])
     const { number } = await w.bases.change(AREA, EDDIE, base, { put: [text('time', '# Time\n\nThe money is there after 14 days.'), text('limits', '# Limits\n\nWe refund at most 95 euros for a night.')] })
-    expect(await w.bases.get(AREA, SVEN, base)).toMatchObject({ state: 'reads', openChanges: 1, waiting: 2, inUse: 1 })
+    expect(await w.bases.get(AREA, EDDIE, base)).toMatchObject({ state: 'reads', openChanges: 1, waiting: 2, inUse: 1 })
+    // whoever only searches hears that something is being read, and not how much
+    expect(await w.bases.get(AREA, SVEN, base)).toMatchObject({ state: 'reads', waiting: 0 })
     // nothing of a change is seen before all of it is
     expect(await ask('How much for a night?')).toEqual(['limits@1: We refund at most 80 euros for a night.'])
     expect(await names()).toEqual(['limits'])
@@ -221,11 +232,12 @@ describe('Documents', () => {
     expect((await w.bases.unreadable(AREA, EDDIE, base)).map(({ name, why }) => [name, why])).toEqual([['film', 'other_file'], ['locked', 'password'], ['out', 'archive_names']])
   }, 30_000)
 
-  test('of old Office programs wait while the service that opens them is away. The others are read, and it counts as no attempt', async () => {
+  test('of old Office programs wait while the service that opens them is away, or the disk for temporary files is full. The others are read, and it counts as no attempt', async () => {
     await make()
     let isAway = true
+    let asked = 0
     const own = createDocumentReader()
-    const reader: DocumentReader = { ...own, readWhole: (type, ...of) => (type !== TYPES.doc ? own.readWhole(type, ...of) : isAway ? Promise.reject(new OfficeAway('it is away.')) : own.readWhole(TYPES.docx, docxFile(docxParagraph('A zeppelin needs a hangar.')))) }
+    const reader: DocumentReader = { ...own, readWhole: (type, ...of) => (type !== TYPES.doc ? own.readWhole(type, ...of) : isAway ? Promise.reject(++asked % 2 === 0 ? new OfficeAway('it is away.') : new NoRoomOnDisk()) : own.readWhole(TYPES.docx, docxFile(docxParagraph('A zeppelin needs a hangar.')))) }
     const program = w.program({ reader, readsEveryKind: () => true })
     await send('old', 'Zeppelins.doc', fixture('old-office/terms.doc'))
     await send('new', 'balloons.txt', new TextEncoder().encode('A balloon needs a basket.'))
@@ -593,6 +605,32 @@ describe('Readers of a document', () => {
   })
 })
 
+describe('A number', () => {
+  test('tells nobody of a document that is not for them: not in the list, not of the base, and not in its versions (#2087)', async () => {
+    await make()
+    await change([text('open', 'Trains are booked in second class.'), text('board', 'The salaries of the board are 5 numbers.', { readers: ['role:finance-head'] })])
+    await change([text('secret', 'The company buys another one.', { readers: ['role:finance-head'] })])
+    const seen = async (by: Asker) => {
+      const { documents, parts, latest } = await w.bases.get(AREA, by, base)
+      expect((await w.bases.list(AREA, by)).find(({ id }) => id === base)).toMatchObject({ documents, parts, latest })
+      return [documents, parts, latest]
+    }
+    expect([await seen(SVEN), (await w.bases.documents(AREA, SVEN, base)).count]).toEqual([[1, 1, 2], 1])
+    // who changes them, and who looks after all bases of the area, hears how it stands
+    for (const by of [OLGA, EDDIE, ADA, BRITTA]) expect([by.id, ...(await seen(by))]).toEqual([by.id, 3, 3, 2])
+    const [newest] = await w.bases.versions(AREA, SVEN, base)
+    expect(newest).toMatchObject({ number: 2, what: 'change', added: null, changed: null, removed: null, documents: null, parts: null, words: null, named: [] })
+    for (const by of [EDDIE, BRITTA]) expect((await w.bases.versions(AREA, by, base))[0]).toMatchObject({ added: 1, changed: 0, removed: 0, documents: 3, parts: 3 })
+
+    // one that nobody could read is a number too
+    await w.bases.change(AREA, EDDIE, base, { put: [text('empty', '   ')] })
+    await w.read()
+    expect(await w.bases.get(AREA, EDDIE, base)).toMatchObject({ state: 'unreadable', unreadable: 1 })
+    const { state, unreadable, waiting } = await w.bases.get(AREA, SVEN, base)
+    expect([state, unreadable, waiting]).toEqual(['ready', 0, 0])
+  })
+})
+
 describe('What has to go', () => {
   test('goes out of every version, with its file', async () => {
     await make()
@@ -722,6 +760,26 @@ describe('The owner', () => {
     await w.bases.set(AREA, ADA, base, { owner: 'finance-head' })
     expect(await problems()).toEqual([])
     expect(await told()).toEqual([{ kind: 'changed', person: 'olga', told: 'waits' }])
+  })
+
+  test('who heard it and left is followed by somebody who hears it too, once', async () => {
+    await make({ needsApproval: true })
+    await change([text('limits', 'We refund 80 euros.')])
+    const before = await count()
+    await w.sql`update area_roles set role = 'was-finance-head' where area_id = ${AREA} and person_id = 'olga' and role = 'finance-head'`
+    await w.sql`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${AREA}, 'sven', 'finance-head', 'hand', 'test', now())`
+    try {
+      const again = () => w.t.store.inArea(AREA, (tx) => tellBaseOwners(tx, w.clock.now()))
+      await again()
+      expect(await told()).toEqual([{ kind: 'changed', person: 'sven', told: 'waits' }])
+      const after = await count()
+      expect(after).toBeGreaterThan(before)
+      await again()
+      expect(await count()).toBe(after)
+    } finally {
+      await w.sql`delete from area_roles where area_id = ${AREA} and person_id = 'sven' and role = 'finance-head'`
+      await w.sql`update area_roles set role = 'finance-head' where area_id = ${AREA} and person_id = 'olga' and role = 'was-finance-head'`
+    }
   })
 
   test('hears before the last day of an approval, and after it', async () => {

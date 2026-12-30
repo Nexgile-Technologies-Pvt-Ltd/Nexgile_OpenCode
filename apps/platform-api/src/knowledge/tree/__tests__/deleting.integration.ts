@@ -391,7 +391,12 @@ describe('two at once, and the same twice', () => {
         t.call('eddie', 'POST', t.tree(shop, '/pages'), { name: own('Just now'), markdown: 'x', under: at(r.page) }),
         t.move(at(r.third), null, undefined, 'eddie'),
       ])
-      if (gone.status === 201) expect([made.status, moved.status]).toEqual([404, 404])
+      // both before it: one page came and one went, so it is the number that was confirmed, and the new page goes with the others
+      if (gone.status === 201 && made.status === 201) {
+        expect(moved.status).toBe(200)
+        expect((await t.call('pia', 'GET', t.org(`/knowledge/${made.body.file.id}`))).status).toBe(404)
+        expect((await t.call('pia', 'GET', t.org(`/knowledge/${r.third.file.id}`))).status).toBe(200)
+      } else if (gone.status === 201) expect([made.status, moved.status]).toEqual([404, 404])
       else expect([gone.status, gone.reason]).toEqual([409, 'changed'])
       expect(await t.broken()).toEqual([])
     }

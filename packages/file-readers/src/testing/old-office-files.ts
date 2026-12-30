@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import CFB from 'cfb'
 import { strToU8, zipSync, type Zippable } from 'fflate'
 import { excelFile, formula } from './excel-file.ts'
 import { cell, change, escaped, heading, p, run, table, wordFile } from './word-file.ts'
@@ -69,6 +70,13 @@ export function macroFile(target: string): Uint8Array {
     ),
   }
   return zipSync(files)
+}
+
+/** An old file, such as `rates.xls`, with the folder in which Excel or Word keeps a macro. */
+export function oldFileWithMacro(name: string): Uint8Array {
+  const file = CFB.read(readFileSync(join(OLD_OFFICE, name)), { type: 'buffer' })
+  CFB.utils.cfb_add(file, `${name.endsWith('.xls') ? '_VBA_PROJECT_CUR' : 'Macros'}/VBA/dir`, Buffer.from('a macro'))
+  return new Uint8Array(CFB.write(file, { type: 'buffer' }) as Buffer)
 }
 
 /** A Word file with a picture that is not in it but at an address, `linked-picture.doc`; `port` is where. */

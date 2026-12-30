@@ -82,7 +82,7 @@ function Head({ helper, steps, now, isSwapped }: { helper: ShownHelper; steps: A
       <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 leading-normal @xs:gap-x-3">
         <span className="min-w-0 basis-full font-semibold text-foreground wrap-anywhere @xs:flex-1 @xs:basis-0" dir="auto" data-helper-title="">{helperTitle(helper, t)}</span>
         <span
-          className={`shrink-0 tabular-nums ${helper.state === 'failed' ? 'font-medium text-destructive' : 'text-foreground/80'} ${isSwapped ? '@xs:pointer-fine:group-hover:opacity-0 @xs:pointer-fine:group-focus-within:opacity-0' : ''}`}
+          className={`shrink-0 tabular-nums ${helper.state === 'failed' ? 'font-medium text-destructive' : 'text-foreground/80'} ${isSwapped ? '@xs:pointer-fine:group-hover:opacity-0 @xs:pointer-fine:group-focus-within:opacity-0 @xs:finger:opacity-0' : ''}`}
           data-helper-state-words=""
         >
           {helperStateWords(helper, now, t)}
@@ -146,7 +146,7 @@ function HelperCard({ helper, message, helpers, steps = NO_STEPS, place, now, on
             aria-label={t(isStopping ? 'specs.agent.chat.helpers.stoppingOf' : 'specs.agent.chat.helpers.stopOf', { title: helperTitle(helper, t) })}
             aria-disabled={isStopping || undefined}
             onClick={() => !isStopping && actions.onStop(message.id, helper.id)}
-            className={`shrink-0 rounded-md px-2 font-medium pointer-fine:absolute pointer-fine:end-1.5 pointer-fine:bottom-0.5 pointer-fine:h-6 @xs:pointer-fine:top-0.5 @xs:pointer-fine:bottom-auto pointer-fine:bg-raised pointer-coarse:min-h-11 ${isStopping ? 'text-foreground/70' : 'text-destructive hover:bg-destructive/10 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100'} ${PRESSED}`}
+            className={`shrink-0 rounded-md px-2 font-medium pointer-fine:absolute pointer-fine:end-1.5 pointer-fine:bottom-0.5 pointer-fine:h-6 @xs:pointer-fine:top-0.5 @xs:pointer-fine:bottom-auto pointer-fine:bg-raised pointer-coarse:min-h-11 ${isStopping ? 'text-foreground/70' : 'text-destructive hover:bg-destructive/10 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 finger:opacity-100'} ${PRESSED}`}
             data-helper-stop=""
           >
             {t(isStopping ? 'specs.agent.chat.helpers.stopping' : 'specs.agent.chat.helpers.stop')}

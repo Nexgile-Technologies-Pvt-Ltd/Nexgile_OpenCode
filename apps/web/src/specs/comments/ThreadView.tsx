@@ -19,16 +19,19 @@
  *
  * RVW-6: **Ask agent** stands beside Reply, and the agent's answer says what it found and where (`AskAgent.tsx`).
  *
+ * A long thread opens with its first comment, a button for the ones that follow, and the last ones; above what is new to
+ * the person it says so.
+ *
  * Where guests read the document, a thread says whether they read it too. Its author and moderators keep it for members,
  * or show it to guests, which asks first: what was written before is then theirs to read.
  */
 import { LockKeyhole } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { COMMENT_LIMITS, type CommentAgentRating, type CommentThreadStatus, type FindingKind, type SpecComment, type SpecCommentThread, type ThreadQuestion } from '@nexgile/platform-client'
 import { hasGoneOn } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../cloud/agents/relative-time'
-import { formatDate } from '../../format'
+import { formatDate, formatNumber } from '../../format'
 import { DangerButton, LOCKED, Notice, SecondaryButton } from '../../pages/page-parts'
 import { shownText } from '../editor/shown-text'
 import { askedWords, reasonWords } from '../source-questions/model'
@@ -39,13 +42,16 @@ import { AttachPicker, CommentAttachmentList } from './CommentAttachments'
 import { KindField } from './KindField'
 import { CommentMarkdown } from './markdown'
 import { CommentComposer, type MentionHere, type SendAgain } from './MentionPicker'
-import { commentAuthor, commentBadge, draftKey, type DraftStore, type MentionCandidate } from './model'
+import { commentAuthor, commentBadge, draftKey, firstAfterGap, type DraftStore, type MentionCandidate } from './model'
 import { NotAProblemButton, NotAProblemForm } from './NotAProblem'
 import { changeWords, OfferActions, SettledLine, WaitingLine } from './OfferActions'
 import { mainChange } from './offers'
 import { DifferenceLine, OpenDifference } from './OpenDifference'
 import type { AskAgent } from './useAskAgent'
 import type { Offers } from './useOffers'
+
+/** Before the page is drawn; there is nothing to draw on the server. */
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 export interface ThreadViewProps {
   thread: SpecCommentThread
@@ -57,6 +63,10 @@ export interface ThreadViewProps {
   canModerate: boolean
   /** Its text is placed in the document now (so "Show in document" can go there). */
   placed: boolean
+  /** What stands there now, where it is not what the thread was started on. */
+  textNow?: string | undefined
+  /** The first comment that was new to the person when they opened the thread; null when they never saw it before, or nothing is new. */
+  newFrom?: string | null | undefined
   people: readonly MentionCandidate[]
   drafts: DraftStore
   busy: boolean
@@ -189,7 +199,7 @@ export function DeleteAsk({ author, busy, onDelete, onKeep }: { author: string; 
   )
 }
 
-function CommentItem({ comment, props, editing, onEditing, onAskPerson }: { comment: SpecComment; props: ThreadViewProps; editing: boolean; onEditing(on: boolean): void; onAskPerson: ((person: MentionCandidate) => void) | null }) {
+function CommentItem({ comment, props, item, editing, onEditing, onAskPerson }: { comment: SpecComment; props: ThreadViewProps; item?: Ref<HTMLLIElement> | undefined; editing: boolean; onEditing(on: boolean): void; onAskPerson: ((person: MentionCandidate) => void) | null }) {
   const { t } = useTranslation()
   const [asking, setAsking] = useState(false)
   const author = commentAuthor(comment, t)
@@ -201,7 +211,12 @@ function CommentItem({ comment, props, editing, onEditing, onAskPerson }: { comm
   const editable = mine && !deleted && !check && props.canComment && props.now - Date.parse(comment.createdAt) <= COMMENT_LIMITS.editDays * 86_400_000
   const deletable = !deleted && ((mine && props.canComment) || props.canModerate)
   return (
-    <li className="flex flex-col gap-1 px-2 py-2" data-comment-id={comment.id} data-comment-source={comment.source} data-comment-deleted={deleted ? '' : undefined}>
+    <li ref={item} tabIndex={item ? -1 : undefined} className="flex flex-col gap-1 px-2 py-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent" data-comment-id={comment.id} data-comment-source={comment.source} data-comment-deleted={deleted ? '' : undefined}>
+      {comment.id === props.newFrom && (
+        <p className="border-b border-accent pb-0.5 text-label-sm font-medium text-accent" data-comment-new-from="">
+          {t('specs.comments.thread.newSince')}
+        </p>
+      )}
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
         <span className="min-w-0 break-words font-medium" dir="auto" data-comment-author="">
           {author}
@@ -425,9 +440,30 @@ export function ThreadView(props: ThreadViewProps) {
   const [dismissing, setDismissing] = useState<string | null>(null)
   const isDismissing = dismissing === thread.id
   const setIsDismissing = (isOpen: boolean) => setDismissing(isOpen ? thread.id : null)
+  // what is behind the button is decided when the thread opens: a comment that comes meanwhile takes none of the shown ones away
+  const [gap, setGap] = useState(() => ({ thread: thread.id, before: firstAfterGap(thread.comments, props.newFrom ?? null) }))
+  if (gap.thread !== thread.id) setGap({ thread: thread.id, before: firstAfterGap(thread.comments, props.newFrom ?? null) })
+  const hidden = gap.before === null ? 0 : Math.max(0, thread.comments.findIndex((c) => c.id === gap.before) - 1)
+  const firstOfGap = useRef<HTMLLIElement>(null)
+  const isFilled = useRef(false)
+  // the button is gone with the press: the keyboard goes on at the first comment that came for it
+  useEffect(() => {
+    if (!isFilled.current || gap.before !== null) return
+    isFilled.current = false
+    firstOfGap.current?.focus()
+  }, [gap.before])
+  // an answer that comes while the person writes theirs moves the box down: it stays in sight
+  const writing = useRef<HTMLDivElement>(null)
+  const drawn = useRef({ thread: thread.id, count: thread.comments.length })
+  useBeforePaint(() => {
+    const more = drawn.current.thread === thread.id && thread.comments.length > drawn.current.count
+    drawn.current = { thread: thread.id, count: thread.comments.length }
+    if (more && writing.current?.contains(document.activeElement)) writing.current.scrollIntoView({ block: 'nearest' })
+  }, [thread.id, thread.comments.length])
   const resolved = thread.status === 'resolved'
   const canStatus = props.canComment && (thread.createdBy === props.userId || props.canModerate)
   const quote = thread.anchor.type === 'range' ? shownText(thread.anchor.quote.exact, t) : null
+  const textNow = props.textNow === undefined ? null : shownText(props.textNow, t)
   const headingId = `spec-comment-thread-${thread.id}`
   // EDT-8: on a thread the agent started, Useful, Not useful, Skip and Reopen replace the buttons they are on, so the
   // keyboard would land on the page; it moves to the first button of what replaced them (Reopen, or Useful)
@@ -471,10 +507,18 @@ export function ThreadView(props: ThreadViewProps) {
           {quote && <blockquote className="border-l-2 border-border pl-2 italic text-foreground/80">{quote}</blockquote>}
         </div>
       ) : quote !== null ? (
-        <button type="button" className="min-h-6 rounded-sm border-l-2 border-accent pl-2 text-left text-label-sm italic pointer-coarse:min-h-11 text-foreground/80 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default" onClick={props.onShow} disabled={!props.placed} data-comment-quote="">
-          <span className="sr-only">{t('specs.comments.thread.showInDocument')} </span>
-          {quote}
-        </button>
+        <>
+          <button type="button" className="min-h-6 rounded-sm border-l-2 border-accent pl-2 text-left text-label-sm italic pointer-coarse:min-h-11 text-foreground/80 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default" onClick={props.onShow} disabled={!props.placed} data-comment-quote="">
+            <span className="sr-only">{t('specs.comments.thread.showInDocument')} </span>
+            {textNow ?? quote}
+          </button>
+          {textNow !== null && (
+            <div className="flex flex-col gap-0.5 text-label-sm" data-comment-changed-note="">
+              <p className="font-medium">{t('specs.comments.thread.textChanged')}</p>
+              <blockquote className="border-l-2 border-border pl-2 italic text-foreground/80">{quote}</blockquote>
+            </div>
+          )}
+        </>
       ) : (
         <p className="text-label-sm text-foreground/70">{t('specs.comments.thread.wholeDocument')}</p>
       )}
@@ -514,8 +558,22 @@ export function ThreadView(props: ThreadViewProps) {
         </div>
       )}
       <ol className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.comments.thread.comments')} data-comment-list="">
-        {thread.comments.map((c) => (
-          <CommentItem key={c.id} comment={c} props={props} editing={editing === c.id} onEditing={(on) => setEditing(on ? c.id : null)} onAskPerson={props.canComment && !resolved ? (person) => mentionHere.current?.(person) : null} />
+        {thread.comments.map((c, i) => i >= 1 && i <= hidden ? i === 1 && (
+          <li key="gap" className="px-2 py-1.5">
+            <button
+              type="button"
+              className="min-h-6 rounded-sm text-label-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11"
+              onClick={() => {
+                isFilled.current = true
+                setGap({ thread: thread.id, before: null })
+              }}
+              data-comment-show-earlier={hidden}
+            >
+              {t('specs.comments.thread.showEarlier', { count: hidden, formatted: formatNumber(hidden) })}
+            </button>
+          </li>
+        ) : (
+          <CommentItem key={c.id} comment={c} item={i === 1 ? firstOfGap : undefined} props={props} editing={editing === c.id} onEditing={(on) => setEditing(on ? c.id : null)} onAskPerson={props.canComment && !resolved ? (person) => mentionHere.current?.(person) : null} />
         ))}
       </ol>
       <AskedHere thread={thread} ask={props.ask} userId={props.userId} />
@@ -526,7 +584,7 @@ export function ThreadView(props: ThreadViewProps) {
         </p>
       )}
       {props.canComment && (
-        <div className="flex flex-col gap-1">
+        <div ref={writing} className="flex flex-col gap-1">
           <CommentComposer
             label={t('specs.comments.thread.replyLabel')}
             sendLabel={t('specs.comments.thread.reply')}

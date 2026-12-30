@@ -5,6 +5,7 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test'
 import type { Bench } from './bench.ts'
 import { settled } from './settled.ts'
+import { signInEnds } from './sign-in-ends.ts'
 
 export interface Story {
   /** `act`: what happens. It ends when the page shows all of it. `listened`: the person listens to the end before they go on. */
@@ -13,6 +14,8 @@ export interface Story {
   hears: RegExp[]
   /** And none of these. */
   not?: RegExp
+  /** What the page says behind an open dialog. A screen reader says nothing of it, so only `heard.e2e.ts` meets it. */
+  behind?: RegExp
 }
 
 const unique = (start: string): string => `${start}-${crypto.randomUUID().slice(0, 8)}`
@@ -127,6 +130,28 @@ export const STORIES: Record<string, Story> = {
     },
     hears: [/^Die Liste zeigt 1 Eintrag\./],
     not: /^The list/,
+  },
+  'a search whose answer comes when the language is another one': {
+    async open(bench, context) {
+      const { page, search } = await crowd(bench, context)
+      let answer = (): void => {}
+      const answered = new Promise<void>((done) => (answer = done))
+      await page.route(/\/people\?.*search=/, async (route) => {
+        await answered
+        await route.continue()
+      })
+      const act = async (listened: () => Promise<unknown>): Promise<void> => {
+        const searched = search('Person 0007', 1)
+        await expect(page.getByRole('main').getByText('Loading…')).toBeVisible()
+        await page.getByRole('combobox', { name: 'Language' }).selectOption('de')
+        await expect(page.getByRole('main').getByText('Wird geladen …')).toBeVisible()
+        await listened()
+        answer()
+        await searched
+      }
+      return { page, act }
+    },
+    hears: [/^Die Liste zeigt 1 Eintrag\./],
   },
   'another view of a run': {
     async open(bench, context) {
@@ -245,6 +270,24 @@ export const STORIES: Record<string, Story> = {
       return { page, act }
     },
     hears: [/^Noted: you have seen it\./, /^Noted: you have seen it\./],
+  },
+  'a press while the session is over, and the person signs in again': {
+    async open(bench, context) {
+      const { page, rows } = await problems(bench, context)
+      const act = async (listened: () => Promise<unknown>): Promise<void> => {
+        await expect(rows[0]!).toBeVisible()
+        const signIn = await signInEnds(page)
+        await rows[0]!.getByRole('button', { name: 'I have seen it' }).press('Enter')
+        await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
+        await listened()
+        await signIn()
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+        await expect(page.getByRole('main').getByText('send it once more')).toBeVisible()
+      }
+      return { page, act }
+    },
+    hears: [/^Your session was over, so nothing was done\./],
+    behind: /^You are not signed in\./,
   },
   'a dialog that opens and closes right after a sentence': {
     async open(bench, context) {

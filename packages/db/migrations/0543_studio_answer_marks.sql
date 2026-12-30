@@ -52,4 +52,4 @@ create policy project_access on studio_answer_marks as restrictive for select to
   using ((select public.studio_projects_open()) or project_id not in (select public.studio_projects_shut()));
 
 alter table studio_tries add column examples text[] not null default '{}';
-create index studio_tries_examples on studio_tries (org_id, project_id) where examples <> '{}';
+-- studio_tries_examples, for the tries that used an example: 0568 builds it, because the table is there already and people write to it meanwhile.

@@ -967,16 +967,16 @@ test('what the application says is cut, never a reason to lose the words', async
   await read(P.editor, item!.id)
 })
 
-test('half an emoji, as `slice` leaves it, breaks nothing: everywhere it is written as the sign for "unreadable"', async () => {
+test('half an emoji, as `slice` leaves it, breaks nothing: it goes where the text was cut, and is the sign for "unreadable" in the middle of a name', async () => {
   const { projectId, s } = await fresh()
   const half = 'a\uD83C'
   const r = await send(s.key, { text: half, kind: 'problem', name: half, email: 'ann@shop.test', agreed: true, page: `/x${half}`, version: half, device: half, person: half, errors: [{ message: half, place: half }], picture: { name: `${half}.png`, contentType: 'image/png', sizeBytes: PNG.length } })
   expect([r.status, r.text.slice(0, 200)]).toEqual([201, expect.any(String)])
   expect((await put(r.body.picture, PNG)).status).toBe(200)
   const item = await read(P.editor, (await itemsOf(projectId))[0]!.id)
-  const whole = 'a\uFFFD'
+  const whole = 'a'
   expect(item.submitter).toMatchObject({ kind: 'external', name: whole, personId: whole })
-  expect([item.title, item.body, item.metadata.version, item.metadata.device, item.application!.errors[0], item.attachments[0]!.name]).toEqual([whole, whole, whole, whole, { message: whole, place: whole }, `${whole}.png`])
+  expect([item.title, item.body, item.metadata.version, item.metadata.device, item.application!.errors[0], item.attachments[0]!.name]).toEqual([whole, whole, whole, whole, { message: whole, place: whole }, 'a\uFFFD.png'])
   // the same again is the same
   await send(s.key, { text: half, kind: 'problem', name: half, email: 'ann@shop.test', agreed: true, person: half })
   expect((await itemsOf(projectId)).map((i) => i.times)).toEqual([2])

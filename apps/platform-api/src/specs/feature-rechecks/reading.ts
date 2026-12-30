@@ -16,6 +16,7 @@
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { RECHECK_LIMITS } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import { rewordedRule } from '@nexgile/spec-model/rule-values'
 import { buildRecheckPrompt, parseRecheckReply, recheckRulesOf, type RecheckEvidence, type RecheckFile, type RecheckRule } from '@nexgile/spec-model/feature-recheck'
 import { ApiError } from '../../http/errors.ts'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
@@ -36,7 +37,8 @@ import type { RepoRef } from '../repo-sync/git-host.ts'
 import { commitsOf, writeCommits } from './commits.ts'
 import { differencesOf, type Difference } from './differences.ts'
 import { FEATURE_RECHECKS_FLAG, said, type RecheckEvents } from './events.ts'
-import { cutText, knownRules, sourcesOf, writeFindings, type FindingsEnv, type KnownRule, type RulePiece } from './findings.ts'
+import { takeBackEarlier } from './earlier.ts'
+import { cutText, knownRules, mask, sourcesOf, writeFindings, type FindingsEnv, type KnownRule, type RulePiece } from './findings.ts'
 import { readPairs } from './look.ts'
 import { itemOfJob, readItems, readRecheck, titlesOfSameFiles, writeItem, writeRecheck, type RecheckItemRow, type RecheckRow } from './store.ts'
 
@@ -299,6 +301,13 @@ export function featureRecheckKind(envOf: () => RecheckReadEnv | null): AgentJob
       const { requestedBy } = job
       if (!requestedBy) return { error: 'target_gone', detail: 'requester_deleted' }
       await reportJobWeaknesses(env.weaknesses, job, requestedBy, reading.weaknesses)
+      const right = reading.right.map((i) => c.known.get(c.rules[i]!.rule.line))
+      const waiting = c.document.approved
+        ? undefined
+        : await takeBackEarlier(env, job, c.document.id, [
+            ...reading.findings.flatMap((f) => (f.verdict === 'new' ? [] : [{ rule: c.known.get(f.rule.line), before: mask(f.rule.text), after: f.verdict === 'gone' ? null : mask(rewordedRule(f.rule.text, f.text)) }])),
+            ...reading.right.map((i, n) => ({ rule: right[n], before: mask(c.rules[i]!.rule.text), after: undefined })),
+          ].flatMap(({ rule, ...x }) => (rule ? [{ rule, ...x }] : [])))
       const { findings, made, error } = await writeFindings(env, {
         job,
         requestedBy,
@@ -307,8 +316,8 @@ export function featureRecheckKind(envOf: () => RecheckReadEnv | null): AgentJob
         rules: c.known,
         findings: reading.findings,
         commits: new Map(c.commits.map((x) => [x.repository, x.to])),
+        ...(waiting ? { waiting } : {}),
       })
-      const right = reading.right.map((i) => c.known.get(c.rules[i]!.rule.line))
       const unsaid = {
         rules: reading.unsaid.length,
         named: reading.unsaid.slice(0, RECHECK_LIMITS.unsaidNamed).map((i) => {

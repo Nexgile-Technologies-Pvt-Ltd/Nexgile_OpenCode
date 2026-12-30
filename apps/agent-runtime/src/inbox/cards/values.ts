@@ -1,5 +1,6 @@
 /** Values of a case as text on a card. A chat program has no pages of ours around them, so every sign that nobody sees is written out here. */
 import type { AskCard, Language } from '@nexgile/agent-runtime/channels'
+import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
 import { decimalIn, type Fields, insideOf, moneyIn, nameOf, type Row, rowsOf } from '@nexgile/agent-spec/values'
 import { type CardWord, sayOnCard } from './words.ts'
@@ -94,7 +95,8 @@ export class CardWriter {
     return rows.length === 0 ? this.say('nothing') : rows.map(({ name, value: one }) => (name === '' ? one : `${name}: ${one}`)).join(', ')
   }
 
-  private value({ value, empty, as }: Row): string {
+  private value({ value, empty, as, person }: Row): string {
+    if (person !== undefined && typeof value === 'string') return this.say('person_known', { person: this.text(person === value ? person : `${person}, ${value}`) })
     if (empty) return this.say(EMPTY[empty])
     if (value === null) return this.say('nothing')
     if (value === '') return this.say('empty_text')
@@ -103,13 +105,20 @@ export class CardWriter {
     if (as?.format === 'decimal') return as.currency === null ? this.text(decimalIn(this.language, value)) : this.money({ value, currency: as.currency })
     // the original stands beside it: it can have seconds, and it is what the system gets
     if (as?.format === 'date-time' && !Number.isNaN(Date.parse(value))) return `${this.moment(value)} (${written(value)})`
-    // somebody can have written the very words that stand here for nothing
+    // somebody can have written the very words that stand here for nothing, or behind the name of the person
     const words = (['nothing', 'empty_text', 'empty_list', 'empty_group'] as const).map((word) => this.say(word))
-    return words.includes(value.trim().toLowerCase()) ? `“${this.text(value)}”` : this.text(value)
+    const isLikeOurs = words.includes(value.trim().toLowerCase()) || value.trim().endsWith(this.say('person_known', { person: '' }).trim())
+    return isLikeOurs ? `“${this.text(value)}”` : this.text(value)
   }
 }
 
 const cut = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most).replace(/[\uD800-\uDBFF]$/, '')}…`)
+
+/** The case that a card is about. That of a conversation has a number that nobody has given it, so it is called what it is, as in the Console. */
+export function caseOnCard({ caseKey, subject, workflow }: { caseKey: string; subject: string | null; workflow: string }, writer: CardWriter): AskCard['rows'][number] {
+  const value = subject === null && chatAgentOf(workflow) !== null ? writer.say('talk') : [caseKey, subject].flatMap((one) => (one ? [written(one)] : [])).join(', ')
+  return { name: writer.say('case'), value }
+}
 
 /** The card with as much as fits, and whether that is all of it. */
 export function fitted(card: AskCard): { card: AskCard; fits: boolean } {

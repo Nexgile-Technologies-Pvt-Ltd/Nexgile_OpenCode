@@ -4,6 +4,7 @@
  */
 import { useEffect } from 'react'
 import type { Editor } from '@tiptap/core'
+import { onLinkWithin } from '../../shell/router'
 import { showSpecSidePanel } from '../editor/registries'
 import { suggestionOf } from '../paths'
 import { askForSuggestion } from './asked'
@@ -66,8 +67,20 @@ export function openSuggestion(editor: Editor | null, id: string): () => void {
 /** On the page of a document of any kind: the suggestion that the page's address names, with the Suggestions tab beside it. */
 export function useSuggestionOfAddress(editor: Editor | null): void {
   useEffect(() => {
-    const asked = editor ? suggestionOf(window.location.search) : null
-    if (!editor || !asked) return
-    return openSuggestion(editor, asked)
+    if (!editor) return
+    let stop = () => {}
+    const look = () => {
+      const asked = suggestionOf(window.location.search)
+      if (!asked) return
+      stop()
+      stop = openSuggestion(editor, asked)
+    }
+    look()
+    // also one that a notice leads to while the document is open
+    const off = onLinkWithin(look)
+    return () => {
+      off()
+      stop()
+    }
   }, [editor])
 }

@@ -259,8 +259,9 @@ describe('the job panel words', () => {
     expect(durationWords(3720, t)).toBe('1 h 02 min')
   })
 
-  test('cost in US dollars with 2 to 4 decimals', () => {
-    expect(costWords(0.0123, 'en')).toBe('$0.0123')
+  test('cost in US dollars, below a cent with the digits that say something', () => {
+    expect(costWords(0.0123, 'en')).toBe('$0.01')
+    expect(costWords(0.0042, 'en')).toBe('$0.0042')
     expect(costWords(1.2, 'en')).toBe('$1.20')
     expect(costWords(0, 'en')).toBe('$0.00')
     expect(costWords(0.5, 'not a locale!')).toBe('$0.50')
@@ -336,6 +337,8 @@ describe('the sentence of a refused request', () => {
     expect(agentProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost' }))).toEqual({ key: 'specs.agent.errors.dailyCost' })
     // the organisation's own limit: who can raise it, and where
     expect(agentProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost', raisable: true }))).toEqual({ key: 'specs.agent.errors.dailyCostRaisable' })
+    expect(agentProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost', raisable: true, held: true }))).toEqual({ key: 'specs.agent.errors.dailyCostHeldRaisable' })
+    expect(agentProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent_jobs.daily', held: true }))).toEqual({ key: 'specs.agent.errors.jobsDaily' })
     expect(agentProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost', raisable: false }))).toEqual({ key: 'specs.agent.errors.dailyCost' })
     expect(agentProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent_jobs.daily' }))).toEqual({ key: 'specs.agent.errors.jobsDaily' })
     expect(agentProblem(err('rate_limited', 429, undefined, 61))).toEqual({ key: 'specs.agent.errors.rateLimited', values: { minutes: 2 } })

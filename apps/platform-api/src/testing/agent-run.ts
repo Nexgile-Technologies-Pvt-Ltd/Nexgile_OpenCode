@@ -13,7 +13,8 @@
  *   `SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS`; 422 `host_not_allowed` (`details.host`, `details.settingsPath`: the
  *   organisation's Network access page) when the address's host is not one the agent workspace's browser may reach
  *   (RUN-09's starting list, the organisation's hosts, the `specs_agent` kind's); 409 `agent_not_ready` (ACC-2's
- *   `details.reason`) without an AI connection the agent can use; 409 `agent_run_active` while the project has an
+ *   `details.reason`) without an AI connection the agent can use; 402 `quota_exceeded` when what the organisation's
+ *   agents may cost in a day has no room for one test case (specs/agent-jobs/limits.ts); 409 `agent_run_active` while the project has an
  *   agent run queued or running (one at a time per project, the table's unique index). Then the row is `queued`, the
  *   first execution's job is enqueued, and the answer is 201 with the agent run.
  * - `POST …/agent-run/stop`: its starter, the run's owner or `tests.manage`. The agent run ends `stopped` / `stopped`;
@@ -25,7 +26,8 @@
  * `test-agent-run:<id>:<position>`, 4 attempts). In the run's organisation it locks the agent run and does nothing
  * unless it is queued or running at that position. It ends the agent run `stopped` with `feature_disabled` (either
  * kill switch off for the organisation and the person), `run_not_in_progress` (the test run was deleted, ended or put
- * back), `run_cost_limit` (it spent `max_cost_usd`); `failed` with `agent_not_ready` or `not_allowed` (the person who
+ * back), `run_cost_limit` (it spent `max_cost_usd`, or, when it spent less, the organisation's agents reached what they may cost in a day: while only
+ * work that goes on now holds the rest of the day, the job looks again a minute later instead); `failed` with `agent_not_ready` or `not_allowed` (the person who
  * started it lost `tests.write`, or their account). An execution recorded meanwhile, or given to someone else, is
  * passed over. Then it marks the execution's turn running, enqueues the watchdog, and outside the transaction finds or
  * makes the project's agent workspace (as agent jobs do), issues the turn's token (HND-06's internal client for the
@@ -125,6 +127,7 @@ import { followProjectRepositories, projectRunnerFacts } from '../specs/agent-jo
 import { opensOnDemand } from '../specs/agent-jobs/project-repositories.ts'
 import { narrowFacts, personScopeCheck, type PersonScope, type PersonScopeCheck } from '../specs/agent-jobs/person-scope.ts'
 import type { PersonAccessDeps } from '../modules/git/person-access.ts'
+import { askDay, lockOrgAgentJobs, needRoomToday, testRunHolds } from '../specs/agent-jobs/limits.ts'
 import { agentReadiness, refuseWhenNotReady } from '../specs/agent-jobs/readiness.ts'
 import { forgetRunnerWorkspace, isUnreachableForGood, runnerWorkspaceId, unreachableCode, type RunnerWorkspace } from '../specs/agent-jobs/runner-workspace.ts'
 import { recordUses } from '../specs/skill-uses/record.ts'
@@ -141,6 +144,8 @@ import type { TestsActor, TestsEnv } from './service.ts'
 
 export const EXECUTION_JOB = 'tests.agent_run.execution'
 export const WATCHDOG_JOB = 'tests.agent_run.watchdog'
+/** When a run looks again whether the day has room, while other work that goes on now holds the rest of it. */
+export const ROOM_AGAIN_MS = 60_000
 /** PLT-02 attempts of one execution's job; after the last, a runner that cannot be reached fails the agent run. */
 export const EXECUTION_MAX_ATTEMPTS = 4
 /** The watchdog takes a turn for lost this long after its timeout, whoever waits for it. */
@@ -187,6 +192,8 @@ export const BLOCKED_COMMENTS = {
 export interface TestAgentEnv {
   db: Db
   config: SpecsTestAgentConfig
+  /** As in `AgentRunRouteDeps`. */
+  orgDailyCostUsd: number
   now: () => number
   logger: Logger
   /** `specs.tests_agent` and `specs.tests` for the organisation and the person who started the agent run. */
@@ -340,6 +347,8 @@ export function agentRunJson(row: AgentRunRow): TestAgentRun {
 /** What the routes need besides the request's transaction. */
 export interface AgentRunRouteDeps {
   config: SpecsTestAgentConfig
+  /** What the organisation's agents may cost in a day when its administrators set nothing (`SPECS_AGENT_ORG_DAILY_COST_USD`). */
+  orgDailyCostUsd: number
   flagEnabled: TestAgentEnv['flagEnabled']
   env: TestsEnv
   /** platform-api's `NEXGILE_ENV`: in development the stack's own test sites pass the port rule (`developmentTestHosts`). */
@@ -430,17 +439,19 @@ async function pickExecutions(tx: OrgTx, run: RunRow, userId: string, manage: bo
 }
 
 /** The answer of the three routes: the latest agent run, and what the caller may do. */
-export async function agentRunAnswer(tx: OrgTx, deps: Pick<AgentRunRouteDeps, 'flagEnabled'>, run: RunRow, viewer: { userId: string | null; allowed: readonly TestsAction[] }): Promise<TestAgentRunAnswer> {
+export async function agentRunAnswer(tx: OrgTx, deps: Pick<AgentRunRouteDeps, 'flagEnabled' | 'config'>, run: RunRow, viewer: { userId: string | null; allowed: readonly TestsAction[] }): Promise<TestAgentRunAnswer> {
   const latest = await latestAgentRun(tx, run.id)
   const writer = viewer.allowed.includes('tests.write') && viewer.userId !== null
   const manage = viewer.allowed.includes('tests.manage')
   const live = latest !== null && !FINAL.has(latest.status)
   const projectBusy = live || (await activeAgentRun(tx, run.projectId)) !== null
   const flagOn = viewer.userId !== null && deps.flagEnabled('specs.tests_agent', { orgId: tx.orgId, userId: viewer.userId })
+  const mayStart = writer && flagOn && run.status === 'in_progress' && !projectBusy
   return {
     agentRun: latest ? agentRunJson(latest) : null,
-    mayStart: writer && flagOn && run.status === 'in_progress' && !projectBusy,
+    mayStart,
     mayStop: writer && latest !== null && live && (latest.startedBy === viewer.userId || mayManageRun(run, { userId: viewer.userId as string }, { manage })),
+    ...(mayStart ? { mostUsd: { perCase: Math.min(deps.config.executionMaxCostUsd, deps.config.runMaxCostUsd), run: deps.config.runMaxCostUsd } } : {}),
   }
 }
 
@@ -471,13 +482,16 @@ export async function startTestAgentRun(tx: OrgTx, deps: AgentRunRouteDeps, acto
     })
   }
   await refuseWhenNotReady(tx, run.projectId)
+  // before the project's row: a new agent job takes the two in this order
+  // what the dialog said before the start: not more than each of its cases may cost
+  const maxCostUsd = Math.min(deps.config.runMaxCostUsd, executionIds.length * deps.config.executionMaxCostUsd)
+  await needRoomToday(tx, deps.orgDailyCostUsd, Math.min(deps.config.executionMaxCostUsd, maxCostUsd), deps.env.now())
 
   // one agent run at a time per project: the project's row serializes two starts, the unique index backs it
   await tx.named('tests.agent_run_project_lock')`select id from spec_projects where org_id = ${tx.orgId} and id = ${run.projectId} for update`
   const busy = await activeAgentRun(tx, run.projectId)
   if (busy) throw new ApiError('agent_run_active', 'The agent is already running test cases in this project: wait for it to finish, or stop it.', { details: { agentRunId: busy.id, runId: busy.runId } })
   const id = Bun.randomUUIDv7()
-  const maxCostUsd = deps.config.runMaxCostUsd
   try {
     await tx.named('tests.agent_run_insert')`
       insert into test_agent_runs (id, org_id, project_id, run_id, status, environment_url, browser_environment, notes, execution_ids, max_cost_usd, started_by, created_at, updated_at)
@@ -694,6 +708,14 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
         return ended ? { kind: 'ended', row: ended } : { kind: 'skip' }
       }
       const at = new Date(env.now())
+      const maxCostUsd = Math.max(0.01, Math.min(env.config.executionMaxCostUsd, row.maxCostUsd - row.costUsd))
+      await lockOrgAgentJobs(tx)
+      const { spend } = await askDay(tx, env.orgDailyCostUsd, maxCostUsd, at.getTime(), testRunHolds(row))
+      if (!spend.allowed) {
+        if (!spend.held) return end('stopped', 'run_cost_limit')
+        await ctx.queue.enqueue({ kind: EXECUTION_JOB, payload: { agentRunId, position, ...(again ? { again } : {}) }, dedupeKey: `test-agent-run:${agentRunId}:${position}:room:${at.getTime()}`, maxAttempts: EXECUTION_MAX_ATTEMPTS, runAt: new Date(at.getTime() + ROOM_AGAIN_MS) }, tx)
+        return { kind: 'skip' }
+      }
       await tx.named('tests.agent_run_turn')`
         update test_agent_runs set status = 'running', started_at = coalesce(started_at, ${at}), current_execution_id = ${execution.id}, turn_started_at = ${at},
           turn_evidence = '{}', turn_recorded = false, updated_at = ${at}
@@ -732,7 +754,7 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
         readingIds: facts.readingIds,
         workspaceReadingIds: facts.workspaceReadingIds,
         accessKey: facts.accessKey,
-        maxCostUsd: Math.max(0.01, Math.min(env.config.executionMaxCostUsd, row.maxCostUsd - row.costUsd)),
+        maxCostUsd,
         variant,
         skill,
         ...(testAccounts ? { testAccounts } : {}),
@@ -1491,7 +1513,7 @@ export function registerTestAgentJobs(registry: JobRegistry): void {
 /** The agent run environment from platform-api's dependencies (main.ts). */
 export function testAgentEnvOf(deps: {
   db: Db
-  config: { specsTestAgent: SpecsTestAgentConfig; specsAgent: { mcpUrl: string } }
+  config: { specsTestAgent: SpecsTestAgentConfig; specsAgent: { mcpUrl: string; orgDailyCostUsd: number } }
   now: () => number
   logger: Logger
   flags: { isEnabled(key: 'specs.tests_agent' | 'specs.tests' | 'specs.open_repository' | 'specs.lost_programs', ctx: { orgId: string; userId?: string }): boolean }
@@ -1506,6 +1528,7 @@ export function testAgentEnvOf(deps: {
   return {
     db: deps.db,
     config: deps.config.specsTestAgent,
+    orgDailyCostUsd: deps.config.specsAgent.orgDailyCostUsd,
     now: deps.now,
     logger: deps.logger,
     flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),

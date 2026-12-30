@@ -10,7 +10,7 @@
  * Where guests read the document (`guestsRead`), a new comment and an open thread say so, and a comment can be for members
  * only (docs/specs/comments.md#only-for-members). A guest is told none of it: no thread of members reaches them.
  *
- * RVW-2, behind `useNewScreens()`: the open findings (threads with a kind) stand above as cards (`FindingCards.tsx`), and Open below lists
+ * RVW-2: the open findings (threads with a kind) stand above as cards (`FindingCards.tsx`), and Open below lists
  * the comments without a kind. Resolved, Mine and Mentions me hold both. RVW-4: between them stands what the last press on an offered change did.
  * RVW-6: the agent answers in the open thread, by its button or `@agent`; the menu of the list has "Look at all comments".
  * RVW-5: below the cards is the way into the questions, one for each finding (`walk/`), which stand in the place of all this while the person goes
@@ -27,7 +27,6 @@ import { useNameFirst } from '../../guest/GuestName'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { copyText } from '../components/copy-text'
 import { KindChip, KIND_LOOK } from '../components/KindChip'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
@@ -52,6 +51,7 @@ import { showThreadText } from './attach'
 import { attachFilesToComment, ownLastComment, withAttachments } from './attach-files'
 import { BesideTheLine } from './BesideTheLine'
 import { COMMENT_BUTTON } from './buttons'
+import { settledPlaces, startsOf, type Placement } from './CommentHighlights'
 import { FindingCards, type FindingCardsProps } from './FindingCards'
 import { showKind } from './FindingsBar'
 import { isOpenFinding, numberKinds } from './kinds'
@@ -70,6 +70,7 @@ import { isUnderWay, leftToAsk } from './walk/model'
 import { useWalk } from './walk/useWalk'
 import { WalkPanel } from './walk/WalkPanel'
 import { WalkStart, type WalkStartProps } from './walk/WalkStart'
+import { shortText } from '../../short-text'
 
 /** A body as one line of plain text (mentions as names, no Markdown), for the list. */
 export function plainSnippet(body: string, max = 140): string {
@@ -78,7 +79,7 @@ export function plainSnippet(body: string, max = 140): string {
     .join('')
     .replace(/\s+/g, ' ')
     .trim()
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+  return shortText(text, max)
 }
 
 export interface CommentsPanelViewProps {
@@ -89,6 +90,8 @@ export interface CommentsPanelViewProps {
   counts: Readonly<Record<CommentFilter, number>>
   /** Threads whose text is placed in the document. */
   placed: ReadonlySet<string>
+  /** Those of them where something else stands now than what they were started on. */
+  changed?: ReadonlySet<string> | undefined
   canComment: boolean
   /** A sentence (an i18n key) shown once. */
   notice: string | null
@@ -112,7 +115,7 @@ export interface CommentsPanelViewProps {
 }
 
 /** One thread of the list. Its button is named by all that it shows: who wrote, that it is unread, the words it is about and the comment. */
-function ThreadItem({ thread, placed, hasKind, onOpen }: { thread: SpecCommentThread; placed: boolean; hasKind: boolean; onOpen(id: string): void }) {
+function ThreadItem({ thread, placed, isChanged, hasKind, onOpen }: { thread: SpecCommentThread; placed: boolean; isChanged: boolean; hasKind: boolean; onOpen(id: string): void }) {
   const { t } = useTranslation()
   const first = thread.comments[0]
   const author = first ? commentAuthor(first, t) : t('specs.comments.someone')
@@ -141,6 +144,7 @@ function ThreadItem({ thread, placed, hasKind, onOpen }: { thread: SpecCommentTh
           <AskedMark thread={thread} />
           {replies > 0 && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.replies', { count: replies })}</span>}
           {removed && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.textRemoved')}</span>}
+          {isChanged && <span className="shrink-0 text-foreground/70" data-comment-text-changed="">{t('specs.comments.panel.textChanged')}</span>}
           {!removed && thread.anchor.type === 'document' && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.onDocument')}</span>}
           {!removed && thread.anchor.type === 'range' && thread.status === 'open' && !placed && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.notPlaced')}</span>}
         </span>
@@ -231,7 +235,7 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
       {props.shown.length > 0 && (
         <ol className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.comments.panel.list')} data-comments-list="">
           {props.shown.map((thread) => (
-            <ThreadItem key={thread.id} thread={thread} placed={props.placed.has(thread.id)} hasKind={findings !== undefined} onOpen={props.onOpen} />
+            <ThreadItem key={thread.id} thread={thread} placed={props.placed.has(thread.id)} isChanged={props.changed?.has(thread.id) === true} hasKind={findings !== undefined} onOpen={props.onOpen} />
           ))}
         </ol>
       )}
@@ -248,6 +252,8 @@ const SAID = {
   resolved: 'specs.comments.said.resolved',
   reopened: 'specs.comments.said.reopened',
 } as const
+
+const NO_PLACES: Placement = new Map()
 
 export interface CommentsPanelDeps {
   client: Pick<PlatformClient, 'call'>
@@ -303,26 +309,36 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const placedMap = store.placed()
   const positions = useMemo(() => new Map([...placedMap].map(([id, r]) => [id, r.from])), [placedMap])
   const placed = useMemo(() => new Set(placedMap.keys()), [placedMap])
-  const hasKinds = useNewScreens()
   const found = useFindings(store)
-  const placeAt = usePlaceAt(ctx, hasKinds && found.all > 0)
+  const placeAt = usePlaceAt(ctx, found.all > 0)
   const offers = useOffers(client, ctx, store)
   const ask = useAskAgent(client, ctx, store)
-  const walk = useWalk(client, ctx, store, hasKinds && found.all > 0)
+  const walk = useWalk(client, ctx, store, found.all > 0)
   // the open findings have their cards above
-  const isListed = useCallback((x: SpecCommentThread, f: CommentFilter) => inFilter(x, f, userId) && !(hasKinds && f === 'open' && isOpenFinding(x)), [hasKinds, userId])
+  const isListed = useCallback((x: SpecCommentThread, f: CommentFilter) => inFilter(x, f, userId) && !(f === 'open' && isOpenFinding(x)), [userId])
   const counts = useMemo(() => Object.fromEntries(COMMENT_FILTERS.map((f) => [f, threads.filter((x) => isListed(x, f)).length])) as Record<CommentFilter, number>, [threads, isListed])
-  const shown = useMemo(() => inDocumentOrder(threads.filter((x) => isListed(x, filter)), positions), [filter, positions, threads, isListed])
+  // the settled ones in the order of the text too: whoever asks later why it says 5 minutes looks for that place
+  const { editor, kind } = ctx
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `placedMap` is another one when the text has changed, and when it has come
+  const settled = useMemo(() => (filter === 'resolved' && editor && !editor.isDestroyed ? settledPlaces(editor.state, kind, threads) : NO_PLACES), [filter, editor, kind, threads, placedMap])
+  const listed = useMemo(() => new Map([...settled, ...placedMap]), [settled, placedMap])
+  const changed = useMemo(() => new Set([...listed].flatMap(([id, r]) => (r.textNow === undefined ? [] : [id]))), [listed])
+  const shown = useMemo(() => inDocumentOrder(threads.filter((x) => isListed(x, filter)), startsOf(listed)), [filter, listed, threads, isListed])
   const selected = store.selected() ? (store.get(store.selected()!) ?? null) : null
   const draft = store.newThread()
   const params = { orgId: ctx.orgId }
   // a comment shows who wrote it: a guest who signed up by email has no name yet
   const { named, dialog: nameDialog } = useNameFirst('web.guest.name.comment', client)
 
+  // what is new in a thread stays marked as long as it is open, though it counts as read from the first moment
+  const [news, setNews] = useState<{ thread: string; from: string | null } | null>(null)
+  const fresh = selected?.newFrom && selected.newFrom !== selected.comments[0]?.id ? selected.newFrom : null
+  if (selected?.id !== news?.thread || (news?.from === null && fresh !== null)) setNews(selected ? { thread: selected.id, from: fresh } : null)
+
   // opening a thread clears its dot, on the server too
   useEffect(() => {
     if (!selected?.unread) return
-    store.upsert({ ...selected, unread: false })
+    store.upsert({ ...selected, unread: false, newFrom: undefined })
     void client.call('specs.comments.markRead', { params: { ...params, threadId: selected.id } }).then(() => commentRead(selected.id), () => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per thread opened unread
   }, [selected?.id, selected?.unread])
@@ -418,6 +434,8 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         canAttach: ctx.shared !== true,
         ...(ctx.guest ? { mayFollow: (href: string) => guestMayFollow(href, ctx.orgId, window.location.origin) } : {}),
         placed: placed.has(selected.id),
+        textNow: placedMap.get(selected.id)?.textNow,
+        newFrom: news?.thread === selected.id ? news.from : null,
         people: selected.membersOnly ? members : people,
         guestsRead: readers.guestsRead,
         ...(selected.membersOnly || (readers.guestsRead && !selected.comments.some((c) => c.authorUserId !== null && readers.guests.has(c.authorUserId)))
@@ -491,25 +509,24 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         onClose: () => {
           setError(null)
           store.select(null)
+          // back to where the thread was opened: its line in the list, or its mark in the text
+          const at = CSS.escape(selected.id)
+          focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-item="${at}"] button`) ?? document.querySelector<HTMLElement>(`[data-comment-marker="${at}"], [data-finding-chip="${at}"]`))
         },
         onRetry: () => error?.retry(),
         sendAgain,
         ...(ask ? { ask } : {}),
-        ...(hasKinds
-          ? {
-              finding: {
-                name: numberOf(selected),
-                onKind: (kind: FindingKind | null) => void write(async () => store.upsert(await client.call('specs.comments.setKind', { params: { ...params, threadId: selected.id }, body: { kind } }))),
-                onNotAProblem: (reason: string) => dismiss(selected.id, reason),
-                offers,
-              },
-            }
-          : {}),
+        finding: {
+          name: numberOf(selected),
+          onKind: (kind: FindingKind | null) => void write(async () => store.upsert(await client.call('specs.comments.setKind', { params: { ...params, threadId: selected.id }, body: { kind } }))),
+          onNotAProblem: (reason: string) => dismiss(selected.id, reason),
+          offers,
+        },
       }
     : null
 
   // kept with the words of the new comment, as who reads it is
-  const newKind = hasKinds ? (FINDING_KINDS.find((one) => one === drafts.get(kindKey(ctx.documentId))) ?? null) : null
+  const newKind = FINDING_KINDS.find((one) => one === drafts.get(kindKey(ctx.documentId))) ?? null
   const keepKind = (kind: FindingKind | null) => {
     drafts.set(kindKey(ctx.documentId), kind ?? '')
     tickChanged()
@@ -540,11 +557,11 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   /** From the list, which may be long: the open comment stands above it, or beside its line. */
   const openFromList = (id: string) => {
     open(id)
-    if (hasKinds) focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] h3`))
+    focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] h3`))
   }
   const existing = error?.existing
   // RVW-5: the questions stand in the place of everything else, as long as the person goes through them
-  if (hasKinds && walk?.state.isOpen && offers) return <WalkPanel ctx={ctx} client={client} comments={store} walk={walk} offers={offers} people={readers} placeAt={placeAt} plain={plainSnippet} />
+  if (walk?.state.isOpen && offers) return <WalkPanel ctx={ctx} client={client} comments={store} walk={walk} offers={offers} people={readers} placeAt={placeAt} plain={plainSnippet} />
   const view = (
     <CommentsPanelView
       status={store.loaded() ? 'ready' : store.failed() ? 'error' : 'loading'}
@@ -552,6 +569,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
       filter={filter}
       counts={counts}
       placed={placed}
+      changed={changed}
       canComment={ctx.allowed.includes('document.comment')}
       notice={store.notice()}
       thread={threadProps}
@@ -577,7 +595,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
               onRetry: () => error?.retry(),
               sendAgain,
               hasAgent: ask !== null,
-              ...(hasKinds ? { kind: { value: newKind, onKind: keepKind } } : {}),
+              kind: { value: newKind, onKind: keepKind },
               ...(existing
                 ? {
                     onExisting: () => {
@@ -592,36 +610,34 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
       onFilter={setFilter}
       onOpen={openFromList}
       findings={
-        hasKinds
-          ? {
-              threads,
-              counts: found.counts,
-              view: found.view,
-              positions,
-              reviewedAt: store.reviewedAt(),
-              active: store.selected(),
-              placeAt,
-              mayReply: ctx.allowed.includes('document.comment'),
-              mayDecide,
-              offers,
-              ...(ctx.guest ? { mayFollow: (href: string) => guestMayFollow(href, ctx.orgId, window.location.origin) } : {}),
-              // a document that is shared with the person has no page of a project around it, which the sheet stands in
-              hasSheet: !ctx.shared && !ctx.guest,
-              onView: (change) => ('kind' in change ? showKind(ctx, store, change.kind ?? null, positions) : store.setView(change)),
-              onOpen: openFromList,
-              onReply: (id) => {
-                open(id)
-                focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] textarea`))
-              },
-              onNotAProblem: dismiss,
-              ...(ask ? { ask } : {}),
-              onAsk: (id) => {
-                open(id)
-                ask?.onAsk(id)
-                focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] [data-ask-agent]`))
-              },
-            }
-          : undefined
+        {
+            threads,
+            counts: found.counts,
+            view: found.view,
+            positions,
+            reviewedAt: store.reviewedAt(),
+            active: store.selected(),
+            placeAt,
+            mayReply: ctx.allowed.includes('document.comment'),
+            mayDecide,
+            offers,
+            ...(ctx.guest ? { mayFollow: (href: string) => guestMayFollow(href, ctx.orgId, window.location.origin) } : {}),
+            // a document that is shared with the person has no page of a project around it, which the sheet stands in
+            hasSheet: !ctx.shared && !ctx.guest,
+            onView: (change) => ('kind' in change ? showKind(ctx, store, change.kind ?? null, positions) : store.setView(change)),
+            onOpen: openFromList,
+            onReply: (id) => {
+              open(id)
+              focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] textarea`))
+            },
+            onNotAProblem: dismiss,
+            ...(ask ? { ask } : {}),
+            onAsk: (id) => {
+              open(id)
+              ask?.onAsk(id)
+              focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] [data-ask-agent]`))
+            },
+          }
       }
       walk={
         walk
@@ -635,7 +651,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
           : undefined
       }
       askAll={ask ? { ask, open: threads.filter((x) => x.status === 'open') } : undefined}
-      place={hasKinds ? (what) => <BesideTheLine ctx={ctx} store={store}>{what}</BesideTheLine> : undefined}
+      place={(what) => <BesideTheLine ctx={ctx} store={store}>{what}</BesideTheLine>}
       onRetry={() => void store.refresh()}
       onFromWord={offersWord ? () => setFromWord(true) : undefined}
     />

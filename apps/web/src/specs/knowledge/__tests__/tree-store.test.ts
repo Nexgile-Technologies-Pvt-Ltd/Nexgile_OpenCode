@@ -176,6 +176,26 @@ describe('reading', () => {
     expect(reads).toBe(2)
   })
 
+  test('an event that comes while everything is read has it read once more, and the next event is heard too', async () => {
+    const w = world(around)
+    stops.push(w.store.subscribe(() => {}))
+    const first = w.store.refresh()
+    w.store.refreshSoon()
+    // it is due at once: nothing was read before
+    await Bun.sleep(5)
+    w.next('tree.level').answer(page([]))
+    await settled()
+    w.next('tree.level').answer(page([file('one')]))
+    await first
+    expect([w.names(), w.asked]).toEqual([['one.md'], []])
+    // a colleague adds the next one, and nobody touches this page
+    w.store.refreshSoon()
+    await Bun.sleep(TREE_GAP_MS + 100)
+    w.next('tree.level').answer(page([file('one'), file('two')]))
+    await settled()
+    expect(w.names()).toEqual(['one.md', 'two.md'])
+  })
+
   test('while files are read only their levels are asked for', async () => {
     const reads: string[] = []
     const w = world({ ...around, 'tree.level': ({ query }) => (reads.push(query.in ?? 'top'), query.in === 'a' ? page([file('x', { status: 'processing' })]) : query.in ? page([file('y')]) : page([folder('a', 1), folder('b', 1)])) })

@@ -28,7 +28,7 @@ export interface SaidSide {
  * character of a language that writes no spaces, a word, a sign of money or of a share.
  */
 const PIECE =
-  /[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+(?:\.\d+)*|[A-Za-z\u00c0-\u024f_$][\w$\u00c0-\u024f]*|\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}(?::\d{2})?|0[xX][0-9a-fA-F]+|\d+(?:[.,_'\u2019\u00a0\u202f]\d+)*|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{M}\p{N}]+|[%€£¥]/gu;
+  /[A-Z][A-Z0-9]*(?:-[A-Z0-9]+){0,9}-\d+(?:\.\d+)*|[A-Za-z\u00c0-\u024f_$][\w$\u00c0-\u024f]*|\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}(?::\d{2})?|0[xX][0-9a-fA-F]+|\d+(?:[.,_'\u2019\u00a0\u202f]\d+)*|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{M}\p{N}]+|[%€£¥]/gu;
 /** A value is at most this many pieces: "ninety-five working days", 下午两点半. */
 const VALUE_PIECES = 6;
 /** Words of a text that are compared with another; a longer one stays without marks. */

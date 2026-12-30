@@ -3,8 +3,11 @@
  * XML parts are unpacked: pictures, fonts and embedded files stay packed, because no converter reads them. More than
  * `OFFICE_XML_MAX_BYTES` of XML is refused before it is unpacked, so a small file cannot unpack to a huge one. A part
  * that may be larger, such as an Excel sheet of a million rows, is read piece by piece instead (`readInPieces`).
+ *
+ * How large a part is stands in the zip's directory, and whoever packed the file wrote it there. So a part is unpacked
+ * only up to that size: a file of 3 MB that says less than it holds would otherwise fill the memory with 3 GB.
  */
-import { Inflate, inflateSync, strFromU8, unzipSync } from 'fflate'
+import { Inflate, strFromU8 } from 'fflate'
 import { attribute, child, children, parseXml, type XmlElement } from './xml.ts'
 
 /** Unpacked XML of one file. The converter's memory limit applies too (KNOWLEDGE_EXTRACT_MAX_RSS_MB). */
@@ -18,15 +21,24 @@ const slashed = (name: string): string => name.replaceAll('\\', '/')
 /** The XML parts, except those `wanted` answers false for. */
 export function openPackage(bytes: Uint8Array, wanted: (path: string) => boolean = () => true): Parts {
   let total = 0
-  const unpacked = unzipSync(bytes, {
-    filter: (file) => {
-      if (!/\.(xml|rels)$/i.test(file.name) || !wanted(slashed(file.name))) return false
-      total += file.originalSize
-      if (total > OFFICE_XML_MAX_BYTES) throw new Error('the file unpacks to too much XML')
-      return true
-    },
-  })
-  return Object.fromEntries(Object.entries(unpacked).map(([name, part]) => [slashed(name), part]))
+  const parts: Array<[name: string, part: Uint8Array]> = []
+  for (const entry of entriesOf(bytes)) {
+    const name = nameOf(entry)
+    if (!isXml(name) || !wanted(name)) continue
+    total += entry.size
+    if (total > OFFICE_XML_MAX_BYTES) throw new Error('the file unpacks to too much XML')
+    parts.push([name, unpack(entry)])
+  }
+  return Object.fromEntries(parts)
+}
+
+const isXml = (name: string) => /\.(xml|rels)$/i.test(name)
+
+/** The bytes of the XML parts once they are unpacked, as the zip's directory says; `wanted` as in `openPackage`. */
+export function xmlSize(bytes: Uint8Array, wanted: (path: string) => boolean = () => true): number {
+  let total = 0
+  for (const entry of entriesOf(bytes)) if (isXml(entry.path) && wanted(entry.path)) total += entry.size
+  return total
 }
 
 /** The name as the package spells it: capital and small letters are the same in it (OPC, 9.1.1). */
@@ -49,8 +61,7 @@ export function partText(parts: Parts, path: string): string | null {
 export function readPart(bytes: Uint8Array, path: string, max: number): Uint8Array | null {
   const part = findPart(bytes, path)
   if (!part || part.size > max) return null
-  if (part.method === 0) return part.packed
-  return part.method === 8 ? inflateSync(part.packed, { out: new Uint8Array(part.size) }) : null
+  return part.method === 0 || part.method === 8 ? unpack(part) : null
 }
 
 /** Packed bytes that are unpacked at a time; they can unpack to about a thousand times as many. */
@@ -69,18 +80,34 @@ export function readInPieces(bytes: Uint8Array, path: string, onText: (text: str
     const text = decoder?.decode(piece, { stream: !last }) ?? ''
     if (text) onText(text)
   }
-  if (part.method === 0) {
-    unpacked(part.packed, true)
-    return true
-  }
+  inPieces(part, unpacked)
+  return true
+}
+
+/** Hands on what the part unpacks to, piece by piece; one that goes on after the size in the directory is refused there. */
+function inPieces(part: Entry, onPiece: (piece: Uint8Array, last: boolean) => void): void {
+  if (part.method === 0) return onPiece(part.packed, true)
   if (part.method !== 8) throw new Error('the file is packed in an unknown way')
-  let ended = false
+  let [ended, size] = [false, 0]
   const inflate = new Inflate((piece, last) => {
     ended ||= last
-    unpacked(piece, last)
+    size += piece.length
+    if (size > part.size) throw new Error('the file unpacks to more than it says')
+    onPiece(piece, last)
   })
   for (let at = 0; at < part.packed.length && !ended; at += PIECE) inflate.push(part.packed.subarray(at, at + PIECE), at + PIECE >= part.packed.length)
-  return true
+}
+
+/** The whole part. */
+function unpack(part: Entry): Uint8Array {
+  if (part.method === 0) return part.packed
+  const whole = new Uint8Array(part.size)
+  let at = 0
+  inPieces(part, (piece) => {
+    whole.set(piece, at)
+    at += piece.length
+  })
+  return whole.subarray(0, at)
 }
 
 /** A part in the zip's directory. */
@@ -100,6 +127,9 @@ export interface Entry {
   note: Uint8Array
   attributes: Uint8Array
 }
+
+/** The name as the zip spells it, with `/`: UTF-8 when a flag says so, else the old signs of one byte. */
+const nameOf = ({ nameBytes, flags }: Entry): string => slashed(strFromU8(nameBytes, (flags & 0x800) === 0))
 
 /** The parts of a zip in the order of its directory (its end record, with the 64-bit one before it if there is one). */
 export function* entriesOf(bytes: Uint8Array): Generator<Entry> {
@@ -165,6 +195,14 @@ function findPart(bytes: Uint8Array, path: string): Entry | null {
 /** The size of a part once unpacked, as the zip's directory says; null when it is not there. */
 export const partSize = (bytes: Uint8Array, path: string): number | null => findPart(bytes, path)?.size ?? null
 
+/** The sizes of all parts, by their path in small letters. */
+export function partSizes(bytes: Uint8Array): Map<string, number> {
+  const sizes = new Map<string, number>()
+  // of two parts with one name the first is read (`findPart`)
+  for (const { path, size } of entriesOf(bytes)) if (!sizes.has(path)) sizes.set(path, size)
+  return sizes
+}
+
 const RELATIONSHIPS = ['http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'http://purl.oclc.org/ooxml/officeDocument/relationships']
 
 /** `r:id`, which names a relationship of the part; SmartArt names four of them, `r:dm` that of its words. */
@@ -204,6 +242,14 @@ export function relationships(parts: Parts, part: string): Relationship[] {
       external,
     }
   })
+}
+
+/** Whether each part that another one names is there. */
+export function hasAllParts(bytes: Uint8Array): boolean {
+  const rels = openPackage(bytes, (path) => /\.rels$/i.test(path))
+  const names = new Set([...partSizes(bytes).keys()].map((path) => path.toLowerCase()))
+  const owners = Object.keys(rels).map((path) => slashed(path).replace(/_rels\/([^/]*)\.rels$/i, '$1'))
+  return owners.length > 0 && owners.every((part) => relationships(rels, part).every(({ target, external }) => external || names.has(target.toLowerCase())))
 }
 
 const STATUS_MAX_CHARS = 100

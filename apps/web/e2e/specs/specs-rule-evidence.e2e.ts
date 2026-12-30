@@ -256,7 +256,7 @@ test('RUL-1.2: a push that changes the code of a rule: the mark, old and new lin
 
   // at 320 px the two stand one above the other, and nothing is cut off
   await editor.setViewportSize({ width: 320, height: 700 })
-  await openPanel(editor, 'sources') // on the new screens a phone has it over the text, on a press
+  await openPanel(editor, 'sources') // a phone has it over the text, on a press
   await expect.poll(() => sideways(editor)).toBeLessThanOrEqual(0)
   const [above, below] = [await changed.locator('[data-source-code="named"]').boundingBox(), await changed.locator('[data-source-code="now"]').boundingBox()]
   expect(below!.y).toBeGreaterThanOrEqual(above!.y + above!.height)
@@ -367,7 +367,7 @@ test('QAL-2: new lines with another number than the rule: the page says so, "No 
   // the rule names the work item that changes the code, in the text and in the tab, and nobody is asked again whether it looks wrong
   const item = (await owner.call('specs.differences.get', { params: { orgId, projectId: project.id, number: 1 } })).item!.key
   const mark = editor.locator('[data-spec-editor-content] [data-rule-decided="code"]')
-  await expect(mark).toHaveText(`Will change: ${item}`)
+  await expect(mark).toHaveText(`Code is wrong: ${item}`)
   await mark.click()
   const wrong = editor.locator('[data-rules] [data-rule-code-wrong="1"]')
   await expect(wrong).toContainText('This text says already what is right.')

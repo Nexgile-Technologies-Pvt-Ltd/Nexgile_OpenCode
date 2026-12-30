@@ -13,8 +13,8 @@ import { JudgedSchema } from './judges.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { TestFileSchema } from './test-files.ts'
 import { RowsBackSchema } from './test-rows.ts'
-import { DescriptionSchema, FieldNameSchema, IdSchema, ReasonSchema, RoleSchema, TitleSchema, reference, text } from './text.ts'
-import { BroughtJsonSchema, DurationSchema, ExpressionSchema, JsonSchema, MomentSchema, Sha256Schema } from './values.ts'
+import { DescriptionSchema, EmailSchema, FieldNameSchema, IdSchema, ReasonSchema, RoleSchema, TitleSchema, reference, text } from './text.ts'
+import { BroughtJsonSchema, durationMs, DurationSchema, ExpressionSchema, JsonSchema, MomentSchema, Sha256Schema } from './values.ts'
 
 /** What a made-up business system does wrong when a test asks for it (AFD-5). */
 export const FAULTS = ['slow', 'lost_answer', 'late', 'twice', 'error_500', 'limit_429', 'wrong_shape'] as const
@@ -41,6 +41,16 @@ export const AnswerSchema = z
   .superRefine((value, ctx) => {
     if ((value.answer === undefined) === (value.value === undefined)) ctx.addIssue({ code: 'custom', message: 'Write either "answer" for an approval, or "value" for a question, or "answer: none" when nobody answers.' })
   })
+
+/** An event for which a step waits, in place of the system or the program that would send it. */
+export const EventInTestSchema = z.strictObject({
+  step: IdSchema.describe('The step that waits for the event. Also one in a workflow that this one starts.'),
+  brings: z.record(FieldNameSchema, BroughtJsonSchema).describe('What the event brings, as the "output" of the step says it. For a file, its name and its text, as in an answer.').optional(),
+  after: DurationSchema.describe('How long it takes until the event comes, counted from the moment when the step begins to wait. Without it, the event comes at once. With more than the deadline of the step, it comes too late, and needs no "brings".').optional(),
+})
+export type EventInTest = z.infer<typeof EventInTestSchema>
+/** Whether it takes longer than the step waits. Then it never comes there, and nobody has to say what it brings. */
+export const comesTooLate = ({ after }: Pick<EventInTest, 'after'>, deadline: string): boolean => after !== undefined && durationMs(after)! > durationMs(deadline)!
 
 /** What is recorded, by the name of the field that says it. */
 export const RECORDED_KINDS = ['read', 'action', 'function'] as const
@@ -180,6 +190,15 @@ export const MadeFromSchema = z.strictObject({
   test: Sha256Schema.describe('The digest of this test as the program made it. A test that a person changed has another one, and the program leaves it alone.'),
 })
 
+/** The made-up person for whom a test runs, or in whose name a simulated user writes: beside their roles. */
+export const ACCOUNT_OF_PERSON = {
+  account: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The name of their account at the business systems where each person has an account of their own.'),
+}
+export const SAID_OF_PERSON = {
+  name: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('What they are called, where the package says something of the person ("${run.person.name}", "from_person", "knows" of a chat). Without it, the account.').optional(),
+  email: EmailSchema.describe('Their email address, where the package says something of the person. Without it, the account.').optional(),
+}
+
 export const TestSchema = z
   .strictObject({
     id: IdSchema.describe('The same as the name of the file.'),
@@ -193,10 +212,7 @@ export const TestSchema = z
     must: z.boolean().describe('This test has to pass in every run before a release. True when nothing is written.').optional(),
     at: MomentSchema.describe('What time it is when the test begins.').optional(),
     person: z
-      .strictObject({
-        account: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The name of their account at the business systems where each person has an account of their own.'),
-        roles: list(RoleSchema).describe('Their roles, when a policy asks for them.').optional(),
-      })
+      .strictObject({ ...ACCOUNT_OF_PERSON, roles: list(RoleSchema).describe('Their roles, when a policy asks for them.').optional(), ...SAID_OF_PERSON })
       .describe('The person for whom the run works. Without this field, the agents work as themselves.')
       .optional(),
     start: z.record(IdSchema, BroughtJsonSchema).describe('What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. For one whose tables agents may ask, the rows of each business object. A test that asks another package for real may name the connections of that one too.').optional(),
@@ -227,6 +243,9 @@ export const TestSchema = z
       .describe('What a person writes to the agent, one message after the other: each goes out when the answer to the one before is there. The agent has "chat", and "input" is empty. Without "person", somebody with the first role of "open_to" writes.')
       .optional(),
     answers: list(AnswerSchema).describe('What people answer.').optional(),
+    events: list(EventInTestSchema)
+      .describe('The events for which the workflow waits. One that is not named here does not come: the test waits until the deadline of the step, which then fails.')
+      .optional(),
     faults: list(
       z.strictObject({
         connection: IdSchema.describe('The business system that has the fault.'),

@@ -175,7 +175,7 @@ export function chatFileName(title: string): string {
       .replace(/[<>:"/\\|?*]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
-      .replace(/^\.+|\.+$/g, ''),
+      .replace(/^\.+|(?<!\.)\.+$/g, ''),
   ]
     .slice(0, 80)
     .join('')
@@ -344,7 +344,7 @@ export function chatMarkdown(chat: AgentChatRow, all: readonly AgentChatMessageR
     else if (m.status === 'canceled') out.push('_Canceled._', '')
     if (m.proposals.length > 0) {
       out.push('Proposed:', '')
-      for (const p of m.proposals) out.push(`- ${linkText(p.summary)}${p.applied ? ' (applied)' : ''}`)
+      for (const p of m.proposals) out.push(`- ${linkText(p.summary)}${p.applied ? ' (applied)' : 'takenBack' in p && p.takenBack ? ' (taken back)' : ''}`)
       out.push('')
     }
     if (m.questions && m.questions.length > 0) {

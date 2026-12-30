@@ -23,7 +23,6 @@ import { writeDocumentVersion } from '../collab/versions.ts'
 import { designRoots, documentFilePath } from '../design-docs/export-path.ts'
 import { rebuildDocumentLinks } from '../design-docs/store.ts'
 import { FOLDERS_FLAG, placeNew } from '../folders/service.ts'
-import { NEW_SCREENS_FLAG } from '../home-stages.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { carryTo } from '../restricted/carry.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
@@ -37,8 +36,8 @@ import { insertSummary, listSummaries, lockSummary, namedSources, readSummaryRow
 export const SUMMARIES_FLAG = 'specs.one_page_summaries' satisfies FlagKey
 
 type Flags = Pick<AppDeps, 'flags'>
-/** Whether summaries are made and confirmed: the switch, for who has the new screens, where their bar is. */
-export const summariesOn = ({ flags }: Flags, who: { orgId: string; userId: string }): boolean => flags.isEnabled(SUMMARIES_FLAG, who) && flags.isEnabled(NEW_SCREENS_FLAG, who)
+/** Whether summaries are made and confirmed. */
+export const summariesOn = ({ flags }: Flags, who: { orgId: string; userId: string }): boolean => flags.isEnabled(SUMMARIES_FLAG, who)
 
 type Of = Pick<OnePageAbout, 'kind' | 'id'>
 

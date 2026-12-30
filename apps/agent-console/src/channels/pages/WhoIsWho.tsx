@@ -4,6 +4,7 @@ import type { Answer } from '../../api/client.ts'
 import { maySee, type AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { useLostRemoval } from '../../state/lost.ts'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
@@ -30,7 +31,7 @@ export function WhoIsWho({ area, asked, go }: { area: AreaOfMe; asked: AskedLink
   const heading = useRef<HTMLHeadingElement>(null)
   const [undone, setUndone] = useState<{ name: string; channel: string } | null>(null)
   const mayUndo = maySee({ needs: 'channel_links.undo' }, area.roles)
-  const nobody = t(isAsked ? 'channels.who.nobody' : 'channels.who.none')
+  const nobody = nothingOn(t, asked.after, t(isAsked ? 'channels.who.nobody' : 'channels.who.none'))
   const isLinked = ({ id }: Link): boolean => data?.links.some((one) => one.id === id && one.person !== null) !== false
   const [onUndone, onLost] = useLostRemoval(JSON.stringify(asked), at, isLinked, ({ name, channelTitle }) => {
     setUndone({ name, channel: channelTitle })
@@ -132,7 +133,7 @@ function OneLink({ area, timeZone, link, mayUndo, ...more }: OneLinkProps) {
         </p>
         <div className="min-w-0">
           <p className="break-words">{person ? <bdi>{visible(person.name)}</bdi> : <span className="text-secondary">{t('channels.who.nobodyYet')}</span>}</p>
-          {person?.email && <p className="text-label break-all text-secondary">{person.email}</p>}
+          {person?.email && <p className="text-label wrap-anywhere text-secondary">{person.email}</p>}
         </div>
         <p className={`self-start justify-self-start rounded-full px-2.5 py-0.5 text-label font-medium ${person ? 'bg-success-tint' : 'bg-info-tint'}`}>{t(person ? 'channels.who.linked' : 'channels.who.not_linked')}</p>
       </div>

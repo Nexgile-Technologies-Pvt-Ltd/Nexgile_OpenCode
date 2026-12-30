@@ -98,8 +98,25 @@ export function Values({ value, fields, times, behind }: ValuesProps) {
 const WORDS = { nothing: 'runs.none', text: 'inbox.values.empty.text', list: 'inbox.values.empty.list', group: 'inbox.values.empty.group' } as const
 
 /** What stands in a row. `most`: so many characters of a text, and nothing to click, for a line that holds several of them. */
-export function One({ row: { name, value, empty, as }, times, most }: { row: Row; times: Times; most?: number }) {
+export function One({ row: { name, value, empty, as, person }, times, most }: { row: Row; times: Times; most?: number }) {
   const { t, language } = useTexts()
+  if (person !== undefined && typeof value === 'string')
+    return (
+      <span className="break-words">
+        <bdi className="font-medium">
+          <OutsideText text={person} />
+        </bdi>
+        {person !== value && (
+          <>
+            {' '}
+            <bdi>
+              (<OutsideText text={value} />)
+            </bdi>
+          </>
+        )}
+        {most === undefined && <span className="block text-secondary">{t('inbox.values.person')}</span>}
+      </span>
+    )
   if (value === null || value === '') return <span className="text-secondary">{t(WORDS[empty ?? (value === '' ? 'text' : 'nothing')])}</span>
   if (typeof value === 'boolean') return t(value ? 'runs.yes' : 'runs.no')
   if (typeof value === 'number') return new Intl.NumberFormat(language, { maximumFractionDigits: 20, useGrouping: false }).format(value)
@@ -193,11 +210,11 @@ export function LongText({ text, label = '', nameFile }: LongTextProps) {
       {isFile && <GivenFiles text={text} hasPages={nameFile !== undefined} />}
       {isLong && isWhole ? (
         // it scrolls, so the keyboard has to reach it
-        <div tabIndex={0} role="region" aria-label={visible(label) || t('inbox.values.text')} dir="auto" className="max-h-96 overflow-auto break-words whitespace-pre-wrap">
+        <div tabIndex={0} role="region" aria-label={visible(label) || t('inbox.values.text')} dir="auto" className="max-h-96 overflow-auto wrap-anywhere whitespace-pre-wrap">
           <Signs text={text} nameFile={named} />
         </div>
       ) : (
-        <p dir="auto" className="break-words whitespace-pre-wrap">
+        <p dir="auto" className="wrap-anywhere whitespace-pre-wrap">
           <Signs text={isLong ? beginning(text) : text} isEnd={!isLong} nameFile={named} />
           {isLong && '…'}
         </p>

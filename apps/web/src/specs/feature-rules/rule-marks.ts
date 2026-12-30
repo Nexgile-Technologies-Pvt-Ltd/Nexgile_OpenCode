@@ -16,7 +16,7 @@ import type { FeatureRuleView } from '@nexgile/platform-client'
 import { editMapping } from '../editor/edit-mapping'
 import type { RuleCertainty } from '@nexgile/spec-model/rule-certainty'
 import { CERTAINTY_WORDS } from './certainty'
-import { placeRules } from './model'
+import { placeRules } from './rule-places'
 
 export interface RuleMark {
   rule: Pick<FeatureRuleView, 'id' | 'ref' | 'text'>

@@ -212,7 +212,7 @@ test('keep private: until somebody else opens it, and a private copy after that'
     // the way to the file itself stands in the menu then
     await expect(page.locator('[data-knowledge-file-download]')).toHaveCount(0)
     await page.locator('[data-bar-part="menu"]').click()
-    expect(await menuOf(page)).toEqual(['Download', 'Find what was decided', 'About this file', words('copy'), 'Rename', 'Move…', 'Make a copy', 'Delete'])
+    expect(await menuOf(page)).toEqual(['Download', 'Find what was decided', 'About this file', 'Copy link', words('copy'), 'Rename', 'Move…', 'Make a copy', 'Delete'])
     await page.keyboard.press('Escape')
     let asked = 0
     await page.route('**/keep-private', async (route) => {
@@ -299,8 +299,9 @@ test('keep private: until somebody else opens it, and a private copy after that'
 test('publish: where it goes, what is asked on the way, and that nothing is half published', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(300_000)
   consoleGuard.allow(/status of (409|422|500)/)
-  // a page that became a requirement is gone from here, and the open one may hear of it before the next one opens
-  consoleGuard.allow(/\/(knowledge|meetings|documents)\/[0-9a-f-]{36}(\/restricted-sources|\/comment-threads\?status=all&limit=500)?$/)
+  // a page that became a requirement is gone from here, and the open one may hear of it before the next one opens: it
+  // reads its note every three seconds while the text is being checked
+  consoleGuard.allow(/\/(knowledge|meetings|documents)\/[0-9a-f-]{36}(\/knowledge-note|\/restricted-sources|\/comment-threads\?status=all&limit=500|\/versions\?limit=25)?$/)
   const team = await specsTeam(browser, [])
   const shop = await knowledgeShop(team)
   const client = clientOf(team)

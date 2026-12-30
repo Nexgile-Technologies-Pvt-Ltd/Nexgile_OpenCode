@@ -112,10 +112,10 @@ describe('an answer that was not stored', () => {
 describe('the code of a rule', () => {
   const client = { call: () => new Promise<never>(nothing) }
   test('is closed until it is asked for, and is not offered where there is none', () => {
-    const html = render(<RuleCode client={client} orgId={id(8)} check={check(1, { code: 2 })} />)
+    const html = render(<RuleCode client={client} orgId={id(8)} projectId={id(9)} check={check(1, { code: 2 })} />)
     expect(html).toContain('aria-expanded="false"')
     expect(textOf(html)).toBe('Show the code The lines of the software that this rule was read from. You do not need them to answer.')
-    expect(render(<RuleCode client={client} orgId={id(8)} check={check(1)} />)).toBe('')
+    expect(render(<RuleCode client={client} orgId={id(8)} projectId={id(9)} check={check(1)} />)).toBe('')
   })
   test('says so when no line is named any more', () => {
     expect(textOf(render(<CodePlaces sources={[]} />))).toBe('No lines of code are named for this rule any more.')

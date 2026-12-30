@@ -5,9 +5,11 @@ import type { RequirementSource, RuleCheck } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useLoaded } from '../../settings/components/use-loaded'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { CodeLines } from '../sources/CodeLines'
 import { specsProblem } from '../specs-errors'
+import { changesRule } from './model'
 
 /** The places in the code among the sources of a rule. */
 export const codePlacesOf = (sources: readonly RequirementSource[]) => sources.filter((s) => s.kind === 'code' && s.code !== null)
@@ -28,9 +30,10 @@ export function CodePlaces({ sources }: { sources: readonly RequirementSource[] 
   )
 }
 
-function ReadCode({ client, orgId, check }: RuleCodeProps) {
+function ReadCode({ client, orgId, projectId, check }: RuleCodeProps) {
   const { t } = useTranslation()
-  const { state, reload } = useLoaded(`rule-code:${check.id}`, () => client.call('specs.sources.list', { params: { orgId, documentId: check.feature.id }, query: { anchor: check.rule.ref ?? undefined } }))
+  const { state, reload, refresh } = useLoaded(`rule-code:${check.id}`, () => client.call('specs.sources.list', { params: { orgId, documentId: check.feature.id }, query: { anchor: check.rule.ref ?? undefined } }))
+  useProjectEventsOf(orgId, projectId, (event) => changesRule(event, check.feature.id), refresh)
   if (state.status === 'loading') return <SkeletonRows rows={2} label={t('specs.ruleChecks.card.codeLoading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={reload} />
   return <CodePlaces sources={state.data.items} />
@@ -39,10 +42,11 @@ function ReadCode({ client, orgId, check }: RuleCodeProps) {
 export interface RuleCodeProps {
   client: Pick<SpecsClient, 'call'>
   orgId: string
+  projectId: string
   check: RuleCheck
 }
 
-export function RuleCode({ client, orgId, check }: RuleCodeProps) {
+export function RuleCode({ client, orgId, projectId, check }: RuleCodeProps) {
   const { t } = useTranslation()
   const id = useId()
   const [open, setOpen] = useState(false)
@@ -56,7 +60,7 @@ export function RuleCode({ client, orgId, check }: RuleCodeProps) {
         <p className="min-w-0 flex-1 basis-48 text-foreground/70">{t('specs.ruleChecks.card.codeHint')}</p>
       </div>
       <div id={`${id}-code`} hidden={!open} className="min-w-0 rounded-lg border border-border bg-sunken p-3">
-        {open && <ReadCode client={client} orgId={orgId} check={check} />}
+        {open && <ReadCode client={client} orgId={orgId} projectId={projectId} check={check} />}
       </div>
     </div>
   )

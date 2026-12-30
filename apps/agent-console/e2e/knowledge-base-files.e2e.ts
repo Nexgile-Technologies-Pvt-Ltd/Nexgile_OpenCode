@@ -6,6 +6,7 @@ import type { BrowserContext, Locator, Page, Route } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { BASE_AREA, madeBase, rule } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
@@ -46,7 +47,8 @@ const THIRTY: Record<string, string> = Object.fromEntries([
   ['nothing.md', ''],
 ])
 
-test('from the menu it takes four presses to the first document, and a folder of thirty files is there at once with the two that nobody can read', async ({ page, context, bench }) => {
+test('from the menu it takes four presses to the first document, and a folder of thirty files is there at once with the two that nobody can read', async ({ page, context, bench, browserName }) => {
+  test.slow()
   await bench.signInAs(context, 'Ada Admin', { [BASE_AREA]: ['administrator', 'support'] })
   await page.goto(`${bench.address}/areas/${BASE_AREA}/overview`)
   let presses = 0
@@ -77,7 +79,8 @@ test('from the menu it takes four presses to the first document, and a folder of
   expect(Date.now() - begun).toBeLessThan(120_000)
   await expect(card(page)).toContainText('28 documents were added.')
   await expect(card(page)).toContainText('2 files could not be added.')
-  await expect(card(page)).toContainText('2 files of the computer itself were left out.')
+  // Safari leaves out a file with a dot in front by itself
+  await expect(card(page)).toContainText(browserName === 'webkit' ? '1 file of the computer itself was left out.' : '2 files of the computer itself were left out.')
   // only what is left to do has a line, with the reason and what helps
   await expect(card(page).locator('[data-file]')).toHaveCount(2)
   await expect(file(page, 'Travel rules/broken.pdf')).toContainText('Open it on your computer, save it anew, and add it again.')
@@ -107,7 +110,7 @@ test('names from everywhere stay as they are, and what a name says is no part of
   await expect(main(page)).not.toContainText('\u202E')
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 700 })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    await fits(page)
   }
   // each of them opens
   for (const name of strange) {
@@ -340,7 +343,7 @@ test.describe('scans and photos (KBS-10)', () => {
     await expectAccessible(page)
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 700 })
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+      await fits(page)
     }
     await page.goto(`${bench.address}/areas/${SCAN_AREA}/knowledge-bases/${id}/document?name=note.webp`)
     await expect(main(page)).toContainText(/Text in 1 picture recognised, \d\d% sure/)
@@ -352,7 +355,8 @@ test.describe('scans and photos (KBS-10)', () => {
     await choose(page, 'files', [mixed, photo])
     await isOver(page)
     await expect(card(page)).toContainText('1 document was added.')
-    await expect(file(page, 'note.webp')).toContainText('No text is read from this kind of file.')
+    await expect(file(page, 'note.webp')).toContainText('No text is read from this kind of file. Save it as PDF, Word or text, and add it again. Excel, PowerPoint and more are read when')
+    await expect(page.locator('[data-drop]')).toContainText('PDF, Word, web pages, tables as CSV and texts')
     await main(page).locator('[data-document="may.pdf"]').getByRole('link').first().click()
     await expect(main(page)).toContainText('Page 2 of 2 is a picture without a text.')
     await expect(main(page)).not.toContainText('recognised')

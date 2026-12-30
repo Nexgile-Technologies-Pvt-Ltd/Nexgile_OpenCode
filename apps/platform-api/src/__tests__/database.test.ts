@@ -5,6 +5,7 @@ import { HEALTH_ROUTES } from '@nexgile/platform-client'
 import { createDbMetrics, createDbObserver, MigrationsMissingError, notConnectedDb, registerDatabaseReadiness, reportVectorSupport, NAMED_QUERIES, NAMED_QUERY_MS, SLOW_QUERY_MS } from '../database.ts'
 import { toolErrorOf } from '../mcp/errors.ts'
 import { ReadinessRegistry } from '../modules/health/readiness.ts'
+import { ObjectStoreUnavailableError } from '../modules/storage/index.ts'
 import { createCapturingLogger, createLogger } from '../observability/logger.ts'
 import { MetricsRegistry } from '../observability/metrics.ts'
 import { fakeDb, FAKE_DB_MESSAGE } from '../../test/helpers/fake-db.ts'
@@ -71,8 +72,13 @@ describe('db observer', () => {
 
   test('a pool that was replaced is an error line with its name', () => {
     const { logger, entries } = createCapturingLogger()
-    createDbObserver(createDbMetrics(new MetricsRegistry()), logger).onPoolReplaced!('app')
-    expect(entries()).toEqual([expect.objectContaining({ level: 'error', event: 'db_pool_replaced', pool: 'app' })])
+    const observer = createDbObserver(createDbMetrics(new MetricsRegistry()), logger)
+    observer.onPoolReplaced!('app', 'silent')
+    observer.onPoolReplaced!('system', 'no_changes')
+    expect(entries()).toEqual([
+      expect.objectContaining({ level: 'error', event: 'db_pool_replaced', pool: 'app', why: 'silent', msg: 'The database went silent on an open connection; the pool has new connections' }),
+      expect.objectContaining({ level: 'error', event: 'db_pool_replaced', pool: 'system', why: 'no_changes', msg: 'The database takes no changes, as the copy of another server does; the pool has new connections' }),
+    ])
   })
 })
 
@@ -106,6 +112,19 @@ describe('database errors in requests', () => {
     const app = appThrowing(new DbUnavailableError('connection', 'The database connection failed', 'things.insert'))
     expect((await post(app)).status).toBe(503)
     expect(app.logs().some((e) => e.event === 'db_unavailable')).toBe(true)
+  })
+
+  test('a full disk answers 503, says so, and stands in the log under a name of its own', async () => {
+    const said = { code: 'unavailable', message: 'There is no room left to save this. Everything can still be read. The people who run this service have to make room.', details: { reason: 'disk_full' } }
+    const app = appThrowing(new DbUnavailableError('disk_full', 'The disk of the database is full', 'things.insert'))
+    const res = await post(app)
+    expect([res.status, res.headers.get('retry-after')]).toEqual([503, '60'])
+    expect(await res.json()).toMatchObject({ error: said })
+    expect(app.logs().find((e) => e.event === 'db_disk_full')).toMatchObject({ level: 'warn', query: 'things.insert', route: 'things.create' })
+    // the folder of the files says it too, by the code of the machine
+    const files = appThrowing(new ObjectStoreUnavailableError('put', 'objects', 'ENOSPC'))
+    expect(await (await post(files)).json()).toMatchObject({ error: said })
+    expect(files.logs().find((e) => e.event === 'storage_unavailable')).toMatchObject({ level: 'warn', op: 'put', code: 'ENOSPC' })
   })
 
   test('a text with U+0000, which PostgreSQL cannot keep, is a 400 of the request and not a 500 (#1123)', async () => {

@@ -34,7 +34,7 @@ const suggestionsOf = async ({ team, pages }: MeetingShop): Promise<string[]> =>
   return all.flat().sort()
 }
 
-/** The cards of the plan's picture (docs/ui/KNW-4). */
+/** The cards of the plan's picture (KNW-4 in #1848). */
 const PICTURE = [
   'Basket merge | Changes 1.2: the higher number is kept | In your tree: Basket / Basket merge | 1:32',
   'Basket merge | Adds: an item no longer sold stays, greyed out | In your tree: Basket / Basket merge | 2:04',

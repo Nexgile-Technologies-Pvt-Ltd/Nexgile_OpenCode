@@ -1,7 +1,7 @@
 /**
  * `list_document_comments` (AGT-2): a document's comment threads through SPC-05's `listThreads`, open ones by default,
  * oldest first, in pages of at most 100 threads: the passage each is on (null for the whole document), whether that
- * passage was removed since, and its comments with author, source and body (empty for a deleted comment). Needs
+ * passage was removed since or what it says now, and its comments with author, source and body (empty for a deleted comment). Needs
  * `specs.document.read`. The bodies are people's text: the agent treats them as data.
  *
  * RVW-1: each thread has its kind, the change it offers and the place it contradicts (as the caller may see it), `kind`
@@ -13,12 +13,12 @@
  * result), each inside an `<untrusted_comment>` tag with its author and source (a closing tag in a body made harmless),
  * so that an agent can read what a comment says: a drift comment's `Source:` line, a teammate's question.
  */
-import { FINDING_KINDS, type CommentOffer, type CommentPlace } from '@nexgile/platform-client'
+import { COMMENT_LIMITS, FINDING_KINDS, type CommentOffer, type CommentPlace } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import { readLiveDocument } from '../../specs/collab/index.ts'
 import { allFindings, dismissedWithReasons, openFindingCounts, wordsAround } from '../../specs/comment-kinds.ts'
-import { listThreads } from '../../specs/comments.ts'
+import { changedPassages, listThreads } from '../../specs/comments.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
 import { authorizeAction, documentPlaceOf, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf, requireScope } from './lookup.ts'
@@ -43,11 +43,14 @@ export const listDocumentCommentsTool = defineSpecsTool('list_document_comments'
   })
   if (!out.where) throw new McpToolFailure('not_found', `The document ${input.document} was not found, or you cannot open it.`)
   const base = documentUrl(deps, found.org.slug, out.where.projectKey, out.where.specSlug, found.hit.kind, found.hit.id, out.where.name)
+  const readLive = commentsEnvOf(deps).readLiveDocument ?? readLiveDocument
+  const changed = await changedPassages(readLive, found.org.id, found.hit.id, out.page.items)
   const threads = out.page.items.map((t) => ({
     id: t.id,
     status: t.status,
     quote: t.anchor.type === 'range' ? t.anchor.quote.exact : null,
     orphaned: t.orphanedAt !== null,
+    ...(changed.has(t.id) ? { textNow: changed.get(t.id)!.slice(0, COMMENT_LIMITS.quoteExact).replace(/[\uD800-\uDBFF]$/, '') } : {}),
     kind: t.kind,
     offer: t.offer,
     other: t.other,
@@ -61,7 +64,7 @@ export const listDocumentCommentsTool = defineSpecsTool('list_document_comments'
     })),
     url: `${base}?thread=${t.id}`,
   }))
-  const marks = await wordsAround(commentsEnvOf(deps).readLiveDocument ?? readLiveDocument, found.org.id, found.hit.id, out.dismissed.map((d) => d.anchor))
+  const marks = await wordsAround(readLive, found.org.id, found.hit.id, out.dismissed.map((d) => d.anchor))
   const dismissed = out.dismissed.map((d, i) => ({
     id: d.id,
     kind: d.kind,
@@ -76,7 +79,7 @@ export const listDocumentCommentsTool = defineSpecsTool('list_document_comments'
   const lines = threads.map((t) => {
     const first = t.comments[0]
     const where = t.quote ? `on "${escapeUntrustedData(t.quote.length > 80 ? `${t.quote.slice(0, 79)}…` : t.quote)}"` : 'on the whole document'
-    const head = `- ${t.status}${t.notAProblem === null ? '' : ' as not a problem'}${t.kind ? `, ${t.kind}` : ''}${t.orphaned ? ' (its text was removed)' : ''}${membersOnly.has(t.id) ? ' (for members only)' : ''} ${where}: ${t.comments.length} comment${t.comments.length === 1 ? '' : 's'}${first ? `, started by ${first.author?.name ?? 'someone'}` : ''} (${t.id})`
+    const head = `- ${t.status}${t.notAProblem === null ? '' : ' as not a problem'}${t.kind ? `, ${t.kind}` : ''}${t.orphaned ? ' (its text was removed)' : t.textNow === undefined ? '' : ` (changed since, now "${short(t.textNow, 80)}")`}${membersOnly.has(t.id) ? ' (for members only)' : ''} ${where}: ${t.comments.length} comment${t.comments.length === 1 ? '' : 's'}${first ? `, started by ${first.author?.name ?? 'someone'}` : ''} (${t.id})`
     return [head, ...aboutFinding(t), ...t.comments.map((c) => commentBlock(c))].join('\n')
   })
   const text =

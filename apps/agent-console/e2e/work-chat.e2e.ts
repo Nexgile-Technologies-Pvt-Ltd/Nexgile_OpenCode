@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
 import { atWork, fits, heightOf, leadsOnlyToWork, PHOTO, WIDTHS } from './support/work.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
@@ -39,6 +40,7 @@ for (const width of WIDTHS) {
 
     await main(page).getByRole('button', { name: 'What are the rules?' }).click()
     await expect(field(page)).toBeFocused()
+    await expect(field(page)).toHaveValue(/./)
     await page.getByRole('button', { name: 'Send', exact: true }).click()
     await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/)
     const answer = messages(page).getByRole('listitem').filter({ hasText: 'Within 30 days.' }).first()
@@ -156,8 +158,22 @@ test('no agent: a sentence says whom to ask. Nothing of the kind in an area wher
   const { page } = await atWork(bench, context, { area: 'desk-four', roles: ['visitor'] })
   await expect(page.getByRole('heading', { level: 1, name: 'There is no agent for you yet' })).toBeVisible()
   await expect(main(page)).toContainText('Ask the people who look after Desk-four for one.')
+  await expect(main(page).getByRole('link')).toHaveCount(0)
   await expectAccessible(page)
   await context.close()
+
+  // somebody has an agent in another area: they are told, and are there with one press (#2087)
+  const both = await browser.newContext({ locale: 'en-GB' })
+  await bench.tell('helpDesk', { area: 'desk-three', isTwo: true, withForms: true, invoices: {} })
+  await bench.signInAs(both, 'Bea', { 'desk-four': ['visitor'], 'desk-three': ['employee'] })
+  const hers = await both.newPage()
+  await hers.goto(`${bench.address}/work/desk-four/chat`)
+  await expect(main(hers)).toContainText('in another area.')
+  await expectAccessible(hers)
+  await main(hers).getByRole('link', { name: 'Go to Desk-three' }).click()
+  await expect(hers).toHaveURL(/\/work\/desk-three\/chat$/)
+  await expect(hers.getByRole('heading', { level: 1, name: 'What do you need?' })).toBeVisible()
+  await both.close()
 
   const other = await browser.newContext({ locale: 'en-GB' })
   await bench.signInAs(other, 'Emma', { purchasing: ['employee'] })
@@ -178,7 +194,8 @@ test('files dropped and pasted go along, a table of a spreadsheet stays a text, 
       const data = new DataTransfer()
       if (name) data.items.add(new File([Uint8Array.from(atob(bytes), (sign) => sign.charCodeAt(0))], name, { type: 'image/png' }))
       for (const [type, text] of Object.entries(texts)) data.setData(type, text)
-      if (kind === 'paste') return one.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+      // Firefox gives an event that a script makes an empty clipboard, whatever stands in its options
+      if (kind === 'paste') return one.dispatchEvent(Object.defineProperty(new ClipboardEvent('paste', { bubbles: true, cancelable: true }), 'clipboardData', { value: data }))
       for (const event of ['dragenter', 'dragover', 'drop']) one.dispatchEvent(new DragEvent(event, { dataTransfer: data, bubbles: true, cancelable: true }))
       return true
     }, [kind, name, PHOTO.toString('base64'), texts] as const)
@@ -265,6 +282,31 @@ test('the own conversations: found by what was said in them, with another name, 
   expect((await get('conversations')).conversations).toHaveLength(1)
 })
 
+test('a conversation in two windows: what one says the other shows, and what is deleted in one leaves the words that wait in the other', async ({ bench, context }) => {
+  const { page } = await atWork(bench, context, { area: 'desk-four' })
+  await say(page, 'Where does the red parcel stand?')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  const other = await context.newPage()
+  await other.goto(page.url())
+  await expect(messages(other).getByText('Where does the red parcel stand?')).toBeVisible()
+  await field(page).fill('It is heavy, and nobody has signed for it.')
+  await say(other, 'And the blue one?')
+  await expect(messages(page).getByText('And the blue one?')).toBeVisible()
+  await expect(field(page)).toHaveValue('It is heavy, and nobody has signed for it.')
+
+  await expect(messages(other).getByText(ENDS)).toHaveCount(2)
+  await other.getByRole('button', { name: 'Delete' }).click()
+  await other.getByRole('dialog').getByRole('button', { name: 'Delete it for ever' }).click()
+  await expect(other).toHaveURL(/\/chat$/)
+  // it says so by itself, and before somebody has sent into nothing
+  await expect(main(page).getByRole('alert')).toContainText('This conversation is not here any more. It was deleted in another window, or its time was over. What you have written and not sent goes along to a new one.')
+  await main(page).getByRole('button', { name: 'New conversation' }).click()
+  await expect(field(page)).toHaveValue('It is heavy, and nobody has signed for it.')
+  await field(page).press('Enter')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  await other.close()
+})
+
 test('what a model says is a text and nothing else: no script, no picture of another address, and no link', async ({ bench, context }) => {
   const asked: string[] = []
   context.on('request', (request) => void (new URL(request.url()).hostname !== '127.0.0.1' && asked.push(request.url())))
@@ -284,10 +326,10 @@ test('signed out while somebody writes, a line that is gone, and an answer witho
   const { page, get } = await atWork(bench, context, { area: 'desk-five' })
   await expect(field(page)).toBeFocused()
   await field(page).fill('Is the shop open?')
-  await context.route(/\/api\//, (route) => route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }))
+  const signIn = await signInEnds(context)
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
-  await context.unroute(/\/api\//)
+  await signIn()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeHidden()
   await expect(field(page)).toHaveValue('Is the shop open?')
 
@@ -365,6 +407,35 @@ test('with the keyboard alone, from signing in to the next question', async ({ b
   await expect(field(page)).toHaveValue('One line\nand one more')
   await page.keyboard.press('Enter')
   await expect(messages(page).getByText(ENDS)).toBeVisible()
+})
+
+test('on a phone nothing that the keyboard is on lies behind the field, which grows with what is written, and writing moves nothing', async ({ bench, context }) => {
+  const { page } = await atWork(bench, context, { area: 'desk-one', name: 'Phone' })
+  await say(page, 'The first one')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  await bench.tell('longTalk', { area: 'desk-one', conversation: page.url().split('/').at(-1), turns: 12 })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await expect(messages(page).getByText('Answer 12.')).toBeInViewport()
+  await field(page).fill('One line\nand another\nand a third\nand a fourth')
+  const seen = () => page.evaluate(() => {
+    const on = document.activeElement!
+    const box = on.getBoundingClientRect()
+    const at = document.elementFromPoint(box.x + box.width / 2, box.y + Math.min(box.height / 2, 10))
+    return (at !== null && (on.contains(at) || at.contains(on))) || `behind: ${on.outerHTML.slice(0, 160)}`
+  })
+  for (const [key, steps] of [['Shift+Tab', 24], ['Tab', 16]] as const) {
+    for (let step = 0; step < steps; step++) {
+      await page.keyboard.press(key)
+      await expect.poll(seen).toBe(true)
+    }
+  }
+  // somebody reads further above and writes on: what they read stays where it is
+  await field(page).evaluate((one: HTMLElement) => one.focus({ preventScroll: true }))
+  await page.evaluate(() => window.scrollTo(0, 300))
+  const top = await page.evaluate(() => window.scrollY)
+  await page.keyboard.type(' and more')
+  expect(await page.evaluate(() => window.scrollY)).toBe(top)
 })
 
 test('the first word on a slow phone network is there within a second and a half', async ({ bench, browser, browserName }) => {

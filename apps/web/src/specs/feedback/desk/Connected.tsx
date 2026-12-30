@@ -9,6 +9,7 @@ import { ShellLink } from '../../components/parts'
 import { useSheet } from '../../components/sheet-address'
 import { SPECS_LINK_ACTION } from '../../components/specs-styles'
 import { connectionsPlace } from '../../connections/connections-address'
+import { twinsTold } from '../../connections/connections-model'
 import { openConnections } from '../../connections/ConnectionsSheet'
 import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
 import { serverNow } from '../../../server-clock'
@@ -82,7 +83,7 @@ export function WhenLive({ theme, now, onMark }: { theme: Pick<ThemeDetail, 'liv
 export function Connected({ org, project, theme, client, onMark }: { org: CurrentOrg; project: SpecProjectDetail; theme: ThemeDetail; client: SpecsClient; onMark?: (() => void) | undefined }) {
   const [connections, setConnections] = useState<Connections | null | undefined>(undefined)
   const read = useCallback(() => {
-    client.call('specs.connections.get', { params: { orgId: org.orgId, projectId: project.id }, query: { of: `theme:${theme.id}`, depth: 2 } }).then(setConnections, () => {
+    client.call('specs.connections.get', { params: { orgId: org.orgId, projectId: project.id }, query: { of: `theme:${theme.id}`, depth: 2 } }).then((answer) => setConnections(twinsTold(answer)), () => {
       // what the theme itself knows is still there
       setConnections((current) => current ?? null)
     })

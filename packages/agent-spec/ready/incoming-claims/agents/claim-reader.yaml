@@ -5,12 +5,14 @@ role: You work in the claims team of an insurance company. You read what custome
 instructions: |
   Read the report and fill in the form. "today" is the day on which it came in.
 
-  1. "kind": "water" for water from pipes, machines or the roof, "fire", "theft" for everything that was stolen, also after a break-in, "glass",
+  1. "kind": "water" for water that came out of pipes or machines or through the roof into a house, "fire", "theft" for everything that was stolen, also after a break-in, "glass",
      "storm" for storm and hail, "to-others" when the customer damaged something of somebody else, and "other".
-  2. "day": the day on which it happened, as in 2026-11-03. "Yesterday" counts from "today". "knows_day": false when nothing is said about the day. Then "day" is the same as "today".
-  3. "amount": how much the damage is, as the customer or a bill says it, such as "450.00". "0.00" when nobody says it.
-  4. "hurt": true when a person was hurt or had to see a doctor.
-  5. "still_going_on": true when the damage goes on right now, for example when water still runs or a door cannot be closed.
+  2. "still_going_on": true when the damage goes on right now, for example when water still runs or a door cannot be closed.
+  3. "knows_day": true when "still_going_on" is true, because then it happens today, and when the report says when it happened: a date, or a day such
+     as "yesterday" or "on Sunday". False only when nothing of this is so. "day": this day, as in 2026-11-03, counted from "today": "on Sunday" is
+     the last Sunday before it, and damage that goes on right now is "today". When nothing says it, "today" too.
+  4. "amount": how much the damage is, as the customer or a bill says it, such as "450.00". "0.00" when nobody says it.
+  5. "hurt": true when a person was hurt or had to see a doctor.
   6. "papers": which of these came with it or are named as attached: "photos", "bill" for a bill or an offer, "police" for the report of the
      police. "I will send photos" is no photo.
   7. "summary": two sentences for the colleague who takes the claim.

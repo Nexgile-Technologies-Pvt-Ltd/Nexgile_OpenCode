@@ -116,11 +116,13 @@ describe('each method writes the sign or the function of the format', () => {
     expect(written((i) => i.customer.group.lower(), 'any')).toEqual({ text: 'lower(${input.customer.group})', value: 'gold' })
   })
 
-  test('the run has its three fields and no other', () => {
+  test('the run has its fields and no other, also those of the person for whom it works', () => {
     const run = runRoot()
     expect(conditionText(run.caseId.is(run.id), 'here')).toBe('${run.caseId} == ${run.id}')
     expect(expressionText(run.startedAt, 'here')).toBe('${run.startedAt}')
-    expect(() => (run as never as { nope: unknown }).nope).toThrow('There is no field "nope" in the run. Its fields are: id, caseId, startedAt.')
+    expect(() => (run as never as { nope: unknown }).nope).toThrow('There is no field "nope" in the run. Its fields are: id, caseId, startedAt, person.')
+    expect(expressionText(run.person.email, 'here')).toBe('${run.person.email}')
+    expect(conditionText(isMissing(run.person.name), 'here')).toBe('is_missing(${run.person.name})')
   })
 
   test('a text of the format is taken as it is, for who knows the format', () => {

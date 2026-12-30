@@ -50,6 +50,16 @@ export interface ComposerProps<Taken> {
 
 const drafts = new Map<string, string>()
 
+/** The place where the words for a new conversation with this agent wait. */
+export const draftOfNew = (agent: { package: string; agent: string }): string => `new ${agent.package} ${agent.agent}`
+/** What waits in one place goes on to wait in another, behind what stands there already. */
+export function moveDraft(from: string, to: string): void {
+  const words = drafts.get(from)
+  drafts.delete(from)
+  if (words !== undefined) drafts.set(to, [drafts.get(to)?.trimEnd(), words].filter(Boolean).join('\n'))
+}
+export const hasDraft = (place: string): boolean => (drafts.get(place) ?? '').trim() !== ''
+
 export function Composer<Taken>({ area, agent, files: rules, send, newest, at, draft, wanted = null, isFirst = false, onTaken, onFailed, children }: ComposerProps<Taken>) {
   const { t } = useTexts()
   const { voice } = useConsole()

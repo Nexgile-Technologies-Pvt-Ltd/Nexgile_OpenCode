@@ -2,8 +2,8 @@
 // OpenTofu. It answers the bucket's paths the way apps/web/scripts/serve-dist.ts
 // serves the build (web:serve):
 // - / is the default document;
-// - on web-static, a path with no file extension, outside /assets/ and with no
-//   dot segment is a shell route of the app (/o/<orgSlug>/...) and gets
+// - on web-static, a path with no file extension, outside /assets/ and
+//   /button/ and with no dot segment is a shell route of the app (/o/<orgSlug>/...) and gets
 //   index.html, the fallback document. The frames origin has none, so anything
 //   not in its bucket is a 404;
 // - build files (_headers.json, the bundle report), source maps, dot files and
@@ -20,11 +20,12 @@ function notFound() {
   return { statusCode: 404, statusDescription: 'Not Found' };
 }
 
-// path.extname: the last segment's extension, none for a leading dot alone.
+// web:serve's namesFile: letters and digits behind the last dot of the last segment, none for a leading dot alone.
+// A link in a chat takes the full stop of its sentence along, and that is a page of the app.
 function hasExtension(path) {
   var segments = path.split('/').filter(function (s) { return s !== ''; });
   var base = segments.length ? segments[segments.length - 1] : '';
-  return base.lastIndexOf('.') > 0;
+  return base.lastIndexOf('.') > 0 && /\.[A-Za-z0-9]+$/.test(base);
 }
 
 function handler(event) {
@@ -40,8 +41,8 @@ function handler(event) {
     return request;
   }
   var dotPath = path.split('/').some(function (s) { return s.charAt(0) === '.'; });
-  // A shell route (web:serve: no extension, not under /assets/, no dot segment).
-  if (FALLBACK !== null && !hasExtension(path) && path.indexOf('/assets/') !== 0 && !dotPath) {
+  // A shell route (web:serve: no extension, not under /assets/ or /button/, no dot segment).
+  if (FALLBACK !== null && !hasExtension(path) && path.indexOf('/assets/') !== 0 && path.indexOf('/button/') !== 0 && !dotPath) {
     request.uri = FALLBACK;
     return request;
   }

@@ -6,6 +6,7 @@
  * cut, and people are their names only: no address. Of the assignee the account's id is kept too, by which a person says
  * once who that is here (JSY-2.1): a name says it for nobody.
  */
+import { wholeText } from '@nexgile/db'
 import { TRACKER_LIMITS, type TrackerCategory, type TrackerChange, type TrackerFieldKind, type TrackerLevel, type TrackerLink } from '@nexgile/platform-client'
 import type { ReadComment, ReadFile, ReadTicket, TrackerShape } from '../client.ts'
 import { adfToMarkdown, renderedToMarkdown } from './adf.ts'
@@ -26,7 +27,7 @@ export function cut(text: string, max: number): string {
 /** One line without control characters and lone surrogates; null when nothing is left. */
 export function lineOf(value: unknown, max = NAME_CHARS): string | null {
   if (typeof value !== 'string') return null
-  const line = cut(value.slice(0, max * 4).toWellFormed().replace(/[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]+/gu, ' ').replace(/\s+/g, ' ').trim(), max)
+  const line = cut(wholeText(value.slice(0, max * 4)).replace(/[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]+/gu, ' ').replace(/\s+/g, ' ').trim(), max)
   return line || null
 }
 /** An id as Jira gives it, a number or a text with one. */

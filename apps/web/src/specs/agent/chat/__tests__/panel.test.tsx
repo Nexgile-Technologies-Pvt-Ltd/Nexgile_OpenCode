@@ -56,6 +56,9 @@ const view = (state: Partial<ChatState> = {}, over: Partial<AskAgentViewProps> =
     }),
   )
 
+/** The text with the names in its sentences, which are links, as one reads it. */
+const sentences = (html: string) => textOf(html.replace(/<a [^>]*data-proposal-made=[^>]*>([^<]*)<\/a>/g, '$1'))
+
 describe('the question box', () => {
   test('Ask is off with no question, on with one, and off past the limit with the reason', () => {
     expect(view()).toMatch(/<button[^>]*disabled=""[^>]*data-chat-send=""/)
@@ -145,7 +148,27 @@ describe('an answer that ended', () => {
     })
     expect(done).not.toContain('data-proposal-apply')
     expect(textOf(done)).toContain(`${en('specs.agent.chat.proposal.suggested', { count: 1 })} ${en('specs.agent.chat.proposal.skipped', { count: 1 })}`)
-    expect(textOf(done)).toContain(en('specs.agent.chat.proposal.created', { keys: 'AGT-12' }))
+    expect(sentences(done)).toContain(en('specs.agent.chat.proposal.created', { keys: 'AGT-12' }))
+    // applied before it could be taken back
+    expect(done).not.toContain('data-proposal-take-back')
+  })
+
+  test('Take back stands on a card for as long as it says, only for whoever may press it; taken back, the card names what stayed and has its button again', () => {
+    const items = { id: 'p2', kind: 'work_items' as const, summary: 'Create the item', specId: null, items: [{ title: 'Lock after five tries' }], applied: null }
+    const until = (ms: number) => new Date(Date.now() + ms).toISOString()
+    const card = (backUntil: string) => ({ messages: [question, answer({ proposals: [{ ...items, applied: { at: AT, backUntil, workItems: [{ id: DOC, key: 'AGT-12' }] } }] })] })
+    const open = view(card(until(60_000)), { onTakeBack: () => {} })
+    expect(open).toContain('data-proposal-take-back="p2"')
+    expect(textOf(open)).toContain(en('specs.agent.chat.proposal.takeBackNote'))
+    expect(open).toContain('href="/o/acme/specs/AGT/items/AGT-12"')
+    // a day later, and where the chat is only read
+    expect(view(card(until(-1)), { onTakeBack: () => {} })).not.toContain('data-proposal-take-back')
+    expect(view(card(until(60_000)))).not.toContain('data-proposal-take-back')
+
+    const back = view({ messages: [question, answer({ proposals: [{ ...items, takenBack: { at: AT, gone: 1, stays: [{ id: DOC, name: 'AGT-12' }] } }] })] }, { onTakeBack: () => {} })
+    expect(sentences(back)).toContain('Taken back. AGT-12 stays: somebody worked on it since.')
+    expect(back).toContain('data-proposal-apply="p2"')
+    expect(back).not.toContain('data-proposal-take-back')
   })
 
   test('WI-1: the items extracted from a design, numbered, each with its purpose, acceptance and out of scope to open; the line names the design', () => {
@@ -184,7 +207,7 @@ describe('an answer that ended', () => {
 
     const done = view({ messages: [question, answer({ proposals: [{ ...extracted, applied: { at: AT, workItems: [{ id: DOC, key: 'SHOP-7' }], duplicates: [{ key: 'SHOP-1', title: 'Show the cart summary' }, { key: 'SHOP-2', title: 'Record the order' }] } }] })] })
     expect(done).not.toContain('data-proposal-apply')
-    expect(textOf(done)).toContain(`${en('specs.agent.chat.proposal.created', { keys: 'SHOP-7' })} ${en('specs.agent.chat.proposal.duplicates_other', { count: 2, keys: 'SHOP-1, SHOP-2' })}`)
+    expect(sentences(done)).toContain(`${en('specs.agent.chat.proposal.created', { keys: 'SHOP-7' })} ${en('specs.agent.chat.proposal.duplicates_other', { count: 2, keys: 'SHOP-1, SHOP-2' })}`)
   })
 
   test('BRN-6: an item imported from a ticket shows the ticket it links to, with its host, in a new tab; an item without one shows none', () => {
@@ -500,7 +523,7 @@ describe('an answer that ended', () => {
 
     // once made: the keys and a link to the Draft list; no note and no button
     const made = view({ testsWrite: true, messages: [question, answer({ proposals: [{ ...proposal, applied: { at: AT, testCases: [{ id: DOC, number: 4 }, { id: CHAT, number: 5 }] } }] })] })
-    expect(textOf(made)).toContain('Created Draft test cases TC-4, TC-5.')
+    expect(sentences(made)).toContain('Created Draft test cases TC-4, TC-5.')
     expect(made).toContain('href="/o/acme/specs/AGT/tests?status=draft"')
     expect(made).not.toContain('data-proposal-apply="p9"')
     expect(made).not.toContain('data-proposal-note')
@@ -607,9 +630,9 @@ describe('AGT-1: the Agent page and the drawer', () => {
     const drawer = view()
     expect(drawer).toContain('data-agent-chat-layout="stack"')
     expect(drawer).toContain('data-chat-history-toggle')
-    expect(drawer).toContain('data-chat-help')
     expect(page).not.toContain('data-chat-history-toggle')
-    expect(page).not.toContain('data-chat-help')
+    // neither has a second heading: the way to the help stands with the settings of the chat
+    for (const shown of [page, drawer]) expect(shown.match(/data-chat-help/g)).toHaveLength(1)
     expect(drawer).not.toContain('data-chat-split')
     expect(drawer).not.toContain('md:max-h-[60vh]')
   })
@@ -868,7 +891,7 @@ describe('AGT-3.2: skills', () => {
     for (const bit of ['data-chat-skill-suggestions', 'aria-autocomplete', 'data-chat-skill-hint']) expect(offChosen).not.toContain(bit)
   })
 
-  test('#1854: in a chat that is under way the box and Cancel have a place of their own; a new chat, the Agent page and the screens of before keep theirs', () => {
+  test('#1854: in a chat that is under way the box and Cancel have a place of their own; a new chat and the Agent page keep theirs', () => {
     const progress = { steps: {}, onRead: () => {}, onGoOn: () => {}, connectingAgain: false } as unknown as NonNullable<AskAgentViewProps['progress']>
     const written = { ...offer(), progress }
     const messages = [question, answer({ status: 'streaming', finishedAt: null })]

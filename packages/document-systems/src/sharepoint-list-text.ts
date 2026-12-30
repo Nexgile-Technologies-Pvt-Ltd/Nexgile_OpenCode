@@ -67,13 +67,16 @@ function numberText(value: unknown, displayAs?: unknown): string {
 const yesNo = (value: unknown): string => (value === true || value === 'true' || value === 1 || value === '1' ? 'Yes' : value === false || value === 'false' || value === 0 || value === '0' ? 'No' : '')
 
 /** Formatted text as SharePoint stores it, without its tags. */
-const plainText = (html: string): string =>
-  decodeEntities(
-    html
-      .replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
-      .replace(/<br\b[^>]*>|<\/(?:p|div|li|tr|h[1-6])\s*>/gi, '\n')
-      .replace(/<[^>]*>/g, ''),
-  ).replace(/[\u200b\ufeff]/g, '')
+const plainText = (html: string): string => {
+  const said = upToLast(upToLast(html, /<\/style\s*>/gi, /<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, ''), /<\/script\s*>/gi, /<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
+  return decodeEntities(upToLast(upToLast(said, />/g, /<br\b[^>]*>|<\/(?:p|div|li|tr|h[1-6])\s*>/gi, '\n'), />/g, /<[^>]*>/g, '')).replace(/[\u200b\ufeff]/g, '')
+}
+/** Replaces up to the last of these ends only. Behind it there is no end, and each beginning would look for one up to the end of the text. */
+function upToLast(text: string, end: RegExp, what: RegExp, by: string): string {
+  const last = [...text.matchAll(end)].at(-1)
+  const to = last ? last.index + last[0].length : 0
+  return text.slice(0, to).replace(what, by) + text.slice(to)
+}
 
 const several = (value: unknown): unknown[] => (Array.isArray(value) ? value : value === null || value === undefined ? [] : [value])
 /** What an entry of another list, a person or a term is called: a text, or an object that says it. */

@@ -42,10 +42,14 @@ export interface RunIndex {
   pressOf(requestKey: string): string | null | undefined
   /** The title of a job in the plan of a step. Undefined: this person may not read it. */
   titleOfJob(planKey: string, job: string): string | undefined
+  /** What a file of this run is called. Undefined: it came from somewhere else, or this person may not read its name. */
+  nameOfFile(id: string): string | undefined
   /** Whether a request has its answer. */
   isAnswered(id: string): boolean
   /** The chat programs in which people said yes or no to this approval, each once. */
   channelsOf(approvalId: string): readonly string[]
+  /** The request with which a question was asked, and its title. Undefined: the event is not among these. */
+  questionOf(questionId: string): { step: string; title: string } | undefined
   /** Whether another model of the list answers from this call on, or the first one again. A run of many calls says that once. */
   isOtherModel(event: RunEvent): boolean
   /** This run repeats another one: who wanted it, and from where. It is the first event of its record. */
@@ -83,7 +87,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   /** Of a step that is done several times, the last one. */
   const newest = new Map<string, StepState>()
   const actions = new Map<string, EventOf<'action.asked'>>()
-  const questions = new Map<string, string>()
+  const questions = new Map<string, { step: string; title: string }>()
   const approvals = new Map<string, string>()
   /** What somebody outside the company was asked about: the step, or the request of the action. */
   const outside = new Map<string, { step: string | undefined } | { requestKey: string | undefined }>()
@@ -98,6 +102,8 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   const asked = new Map<string, string>()
   /** By the step that plans and the id of the job. */
   const jobs = new Map<string, string>()
+  /** By their numbers. */
+  const files = new Map<string, string>()
   /** For each role, the model that answers in the place of the first one. */
   const inPlace = new Map<string, string>()
   const otherModel = new Set<RunEvent>()
@@ -136,6 +142,13 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   for (const view of events) {
     const { event } = view
     switch (event.type) {
+      case 'file.given':
+      case 'file.came':
+      case 'file.made':
+      case 'file.written':
+        // without the right to it, the name is empty
+        if (event.name !== '') files.set(event.file, event.name)
+        break
       case 'helper.asked':
         begin(event.step, 'helper', view)
         break
@@ -201,7 +214,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
         answered.add(event.approvalId)
         break
       case 'question.asked':
-        questions.set(event.questionId, event.step)
+        questions.set(event.questionId, { step: event.step, title: event.title })
         break
       case 'approval.said':
         if (event.v === 2 && event.channel !== null) channels.set(event.approvalId, new Set(channels.get(event.approvalId)).add(event.channel))
@@ -214,7 +227,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
         if (event.approvalId !== null) presses.set(event.approvalId, { step: event.step, on: event.on })
         break
       case 'outside.asked':
-        outside.set(event.outsideId, event.about === 'question' ? { step: questions.get(event.askedId) } : { requestKey: approvals.get(event.askedId) })
+        outside.set(event.outsideId, event.about === 'question' ? { step: questions.get(event.askedId)?.step } : { requestKey: approvals.get(event.askedId) })
         break
       case 'question.answered':
         answered.add(event.questionId)
@@ -244,7 +257,9 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     isAnswered: (id) => answered.has(id),
     pressOf: (requestKey) => pressOf(requestKey)?.on,
     titleOfJob: (planKey, job) => jobs.get(`${planKey} ${job}`),
+    nameOfFile: (id) => files.get(id),
     channelsOf: (approvalId) => [...(channels.get(approvalId) ?? [])],
+    questionOf: (questionId) => questions.get(questionId),
     isOtherModel: (event) => otherModel.has(event),
     repeats,
     finished,
@@ -254,7 +269,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
       if (event.type === 'newer') return null
       const about = 'outsideId' in event ? outside.get(event.outsideId) : undefined
       if (about) return stepOfOutside(about)
-      const key = 'step' in event && event.step !== null ? event.step : 'questionId' in event ? questions.get(event.questionId) : 'requestKey' in event && event.requestKey !== null ? (actions.get(event.requestKey)?.step ?? pressOf(event.requestKey)?.step) : undefined
+      const key = 'step' in event && event.step !== null ? event.step : 'questionId' in event ? questions.get(event.questionId)?.step : 'requestKey' in event && event.requestKey !== null ? (actions.get(event.requestKey)?.step ?? pressOf(event.requestKey)?.step) : undefined
       return key === undefined ? null : stepOfKey(key)
     },
   }

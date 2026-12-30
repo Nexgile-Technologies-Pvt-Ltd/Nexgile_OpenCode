@@ -64,7 +64,7 @@ export function FactsPicture({ map, centre, around, way, more, onPress }: Pictur
             // where the levels are rows, the words stand over the thing to which only they lead, so that they never cover those of the one beside it
             const isAlone = !isAcross && drawn.links.filter((one) => one.to === to).length === 1
             return (
-              <span key={`${from} ${to}`} className="absolute -translate-x-1/2 -translate-y-1/2 truncate rounded bg-sunken px-1 text-label text-secondary" style={{ left: `${isAlone ? x2 : x1 + (x2 - x1) * lead}%`, top: y1 + (y2 - y1) * lead, maxWidth: isAcross ? '9rem' : `calc(${100 / drawn.most}% - 4px)` }}>
+              <span key={`${from} ${to}`} title={arrowed(words, isAcross)} className="absolute -translate-x-1/2 -translate-y-1/2 truncate rounded bg-sunken px-1 text-label text-secondary" style={{ left: `${isAlone ? x2 : x1 + (x2 - x1) * lead}%`, top: y1 + (y2 - y1) * lead, maxWidth: isAcross ? '9rem' : `calc(${100 / drawn.most}% - 4px)` }}>
                 {arrowed(words, isAcross)}
               </span>
             )

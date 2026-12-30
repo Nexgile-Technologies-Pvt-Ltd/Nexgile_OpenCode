@@ -557,7 +557,7 @@ describe('odd cases', () => {
     expect(part).toContain(tight(`The lines were changed since. Now: src/lapse.cbl:75: the code as it was at commit ${'b'.repeat(12)}`))
     // the first page says what the code does, and beside the lines who gave them these words
     const first = file.part('In short')
-    expect(first).toContain(tight(`The code does something else today: “45 days”. A person decided that the code is wrong (difference 1 of “Code and documents”, OP-4). It is to be changed with BUG-7.`))
+    expect(first).toContain(tight(`The code does something else today: “45 days”. A person decided that the code is wrong (difference 1 on the page “Code and documents”, OP-4). It is to be changed with BUG-7.`))
     expect(first).not.toContain(tight('Nobody said where it comes from'))
     await admin`update drift_difference_places set change_commit = ${'e'.repeat(40)}, change_for = md5(says), change_author = 'Renata Ruiz', change_words = 'Lapse earlier', change_at = ${new Date('2026-12-27T10:00:00Z')} where difference_id = ${difference} and kind = 'code'`
     expect((await made(P.viewer, p, { of })).file.part(name)).toContain(tight(`src/lapse.cbl:75, commit ${'a'.repeat(12)}: 45 days Changed by Renata Ruiz on 27 December 2026: “Lapse earlier”, commit ${'e'.repeat(12)}`))
@@ -567,12 +567,12 @@ describe('odd cases', () => {
     await admin`update drift_differences set pr_merged_at = ${new Date('2026-12-20T10:00:00Z')} where id = ${difference}`
     expect((await made(P.viewer, p, { of })).file.part(name)).toContain(tight(`Changed by Renata Ruiz on 27 December 2026: “Lapse earlier”, commit ${'e'.repeat(12)}`))
     // two more questions about the same rule: one that a person asked, and one that only the agent proposed
-    expect(part).not.toContain(tight('It is another question'))
+    expect(part).not.toContain(tight('although another question'))
     for (const [number, state] of [[15, 'open'], [16, 'proposed']] as const)
       await admin`insert into open_points (id, org_id, project_id, number, kind, state, title, source, rule_id, rule_ref, rule_text, rule_key, evidence_keys)
         values (${Bun.randomUUIDv7()}, ${x.A}, ${p.id}, ${number}, 'behaviour', ${state}, ${`Is it ${number} days for a loan?`}, ${state === 'open' ? 'person' : 'agent'}, ${rule}, 'REQ-PRL-005', ${SAYS}, ${String(number % 10).repeat(64)}, '{}')`
     const asked = (await made(P.viewer, p, { of })).file.part(name)
-    expect(asked).toContain(tight('The question “OP-15 Is it 15 days for a loan?” is not decided yet. It is another question than the one that was decided about this text.'))
+    expect(asked).toContain(tight('The question “OP-15 Is it 15 days for a loan?” is not decided yet, although another question about this text was.'))
     expect(asked).not.toContain(tight('OP-16'))
     // the other rule of the page has nothing of it
     const other = (await made(P.viewer, p, { of: `requirement:${feature.id}/REQ-PRL-006` })).file.part('Requirement REQ-PRL-006: A letter is sent.')

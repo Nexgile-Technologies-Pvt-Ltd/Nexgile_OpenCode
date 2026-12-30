@@ -2,12 +2,14 @@
 import { useEffect, useId, useState } from 'react'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Waiting } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
+import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { factsPath } from '../address.ts'
 import type { FactsView } from '../facts.ts'
 import { makerName, type OneBase } from '../words.ts'
@@ -45,7 +47,7 @@ function Groups({ area, base, view }: { area: string; base: OneBase; view: Facts
       <KnownPart known={known} isSecond>
         {data && (
           <>
-            {data.documents.length === 0 && <p className="text-label text-secondary">{t('bases.facts.waiting.none')}</p>}
+            {data.documents.length === 0 && <p className="text-label text-secondary">{nothingOn(t, after, t('bases.facts.waiting.none'))}</p>}
             <ul className="divide-y divide-subtle rounded-lg border bg-paper empty:hidden">
               {data.documents.map(({ document, title, source, count }) => (
                 <li key={document} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 text-label">
@@ -80,6 +82,7 @@ interface Decided {
 /** What one document says, in its order. */
 function OfDocument({ area, base, view, document }: { area: string; base: OneBase; view: FactsView; document: string }) {
   const texts = useTexts()
+  const bar = useKeptBar()
   const { t, language } = texts
   const { client, address } = useConsole()
   const id = useId()
@@ -101,7 +104,8 @@ function OfDocument({ area, base, view, document }: { area: string; base: OneBas
   const decide = (which: string[], was: Said, is: Said, isUndo = false): void => {
     let changed = which.length
     void act.run(async () => ({ changed } = await client('knowledge_facts.decide', { params, body: { facts: which, was, is } })), {
-      isDone: ({ facts: now }) => !now.some((fact) => which.includes(fact.id)),
+      // they leave the list that is shown, or come back into it
+      isDone: ({ facts: now }) => now.some((fact) => which.includes(fact.id)) === (is === state),
       get said() {
         return isUndo || is === 'draft' ? t('bases.facts.undone') : t(`bases.facts.decided.${is}`, { count: changed })
       },
@@ -131,7 +135,8 @@ function OfDocument({ area, base, view, document }: { area: string; base: OneBas
           </Button>
         ))}
       </div>
-      {last && last.is !== 'draft' && (
+      {/* a list that never had them cannot say whether they were taken back */}
+      {last && last.is !== 'draft' && (state === last.was || state === last.is) && (
         <div className="mb-3">
           <Notice kind="good">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -152,7 +157,7 @@ function OfDocument({ area, base, view, document }: { area: string; base: OneBas
       <KnownPart known={known} isSecond>
         {data && (
           <>
-            {facts.length === 0 && <p className="text-label text-secondary">{t(state === 'draft' ? 'bases.facts.ofDocument.done' : 'bases.facts.ofDocument.none')}</p>}
+            {facts.length === 0 && <p className="text-label text-secondary">{nothingOn(t, after, t(state === 'draft' ? 'bases.facts.ofDocument.done' : 'bases.facts.ofDocument.none'))}</p>}
             <ul className="divide-y divide-subtle rounded-lg border bg-paper empty:hidden">
               {facts.map((fact) => (
                 <li key={fact.id} data-fact={fact.id} className="flex items-start gap-3 px-4 py-3 text-label">
@@ -198,7 +203,7 @@ function OfDocument({ area, base, view, document }: { area: string; base: OneBas
               ))}
             </ul>
             {state === 'draft' && facts.length > 0 && view.may.decide && (
-              <div role="group" aria-label={t('bases.facts.chosen')} className="mt-3 flex sm:sticky sm:bottom-0 flex-wrap items-center gap-3 rounded-lg border bg-paper px-4 py-3">
+              <div ref={bar} data-kept-bar role="group" aria-label={t('bases.facts.chosen')} className="mt-3 flex sm:sticky sm:bottom-0 flex-wrap items-center gap-3 rounded-lg border bg-paper px-4 py-3">
                 <Button look="main" disabled={act.isBusy || chosen.length === 0} onClick={() => decide(chosen, 'draft', 'approved')}>
                   {t('bases.facts.approve', { count: chosen.length })}
                 </Button>

@@ -165,13 +165,15 @@ export function placeFindings(findings: readonly SpecCheckFinding[], input: Plac
     if (line >= 0 && taskLines) tops.push(...taskListBlocks(node, offset, taskLines))
     else if (line >= 0) tops.push({ node, pos: offset, line })
   })
+  // the last block that begins at the line or before it; a text of 8,000 blocks has as many places as lines
   const blockAt = (line0: number) => {
-    let found: (typeof tops)[number] | null = null
-    for (const top of tops) {
-      if (top.line > line0) break
-      found = top
+    let [low, high] = [0, tops.length]
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (tops[middle]!.line <= line0) low = middle + 1
+      else high = middle
     }
-    return found
+    return tops[low - 1] ?? null
   }
   const texts = new Map<number, string>()
   const textOfLine = (line0: number): string => {

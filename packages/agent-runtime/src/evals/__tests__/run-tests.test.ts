@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { compareVersions } from '@nexgile/agent-spec/compare'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import { packageWith, workflowFile } from '../../interpreter/__tests__/made-up.ts'
+import { StoreError, storeError } from '../../store/errors.ts'
 import { type Reply, SystemSays } from '../../testing/index.ts'
 import { caseRunsOf, isGood, type Judge, runTest, runTests, type TestResult } from '../index.ts'
 import { MemoryBench, type MemoryBenchOptions, SmallFinance } from './memory-bench.ts'
@@ -430,7 +431,14 @@ describe('could not run', () => {
   test('a database without room for one more connection: the report says so in plain words, and holds nothing of the message of PostgreSQL', async () => {
     const full = Object.assign(new Error('remaining connection slots are reserved for roles with the SUPERUSER attribute'), { code: '53300' })
     const { problem, result } = await run(refund(), { change: (room) => (room.start = () => Promise.reject(full)) })
-    expect([result, problem]).toEqual(['could_not_run', { code: 'no_database', message: 'The database server takes no more connections (a test of a package). This says nothing about the case. Run the tests again.' }])
+    const said = { code: 'no_database', message: 'The database server takes no more connections (a test of a package). This says nothing about the case. Run the tests again.' }
+    expect([result, problem]).toEqual(['could_not_run', said])
+    // whatever the Runtime was at when it met that
+    const within = await run(refund(), { change: (room) => (room.start = () => Promise.reject(storeError(full, 'secrets.read'))) })
+    expect([within.result, within.problem]).toEqual(['could_not_run', said])
+    // and one that the store made itself keeps its own words
+    const own = await run(refund(), { change: (room) => (room.start = () => Promise.reject(new StoreError('unreachable', 'The database is away.', { cause: new Error('made up') }))) })
+    expect(own.problem).toEqual({ code: 'no_database', message: 'The database is away. This says nothing about the case. Run the tests again.' })
   })
 
   test('a model that did not answer says nothing about the package, unless something was done that nobody expected', async () => {

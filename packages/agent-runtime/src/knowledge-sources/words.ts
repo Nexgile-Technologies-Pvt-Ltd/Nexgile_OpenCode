@@ -10,6 +10,7 @@ type OwnWhy = 'elsewhere' | 'blocked' | 'not_published' | 'being_edited' | 'too_
 
 const OF_PAGE: Record<SiteWhy | OwnWhy, string> = {
   robots: 'The site asks programs in its robots.txt not to read this page.',
+  ai_input: 'The site asks programs in its robots.txt not to give its pages to AI models, or not to keep them (Content-Signal).',
   robots_away: 'The site does not say in its robots.txt what programs may read, because that file cannot be read now.',
   noindex: 'The page asks programs not to keep its text ("noindex").',
   sign_in: 'The page is behind a sign-in.',
@@ -64,7 +65,7 @@ const OF_FILE: Partial<typeof OF_PAGE> = {
 export const whyOfPage = (why: string | null, address = ''): string | null =>
   why === null ? null : ((isNameThere(address) ? OF_FILE[why as keyof typeof OF_PAGE] : undefined) ?? (Object.hasOwn(OF_PAGE, why) ? OF_PAGE[why as keyof typeof OF_PAGE] : whyNotRead(why)))
 
-export type WhyEnded = 'no_answer' | 'busy' | 'too_long' | 'connection' | 'no_room' | 'changed' | 'paused' | 'refused' | 'place_gone'
+export type WhyEnded = 'no_answer' | 'busy' | 'too_long' | 'connection' | 'no_room' | 'changed' | 'paused' | 'refused' | 'place_gone' | 'program'
 const OF_READING: Record<WhyEnded, string> = {
   no_answer: 'The site gave no good answer.',
   busy: 'The site asked again and again for a pause.',
@@ -75,6 +76,7 @@ const OF_READING: Record<WhyEnded, string> = {
   paused: 'Somebody has paused the source.',
   refused: 'The system does not let the account of the connection in. Its test says what is wrong.',
   place_gone: 'What this source reads is not there any more, or the account of the connection may not see it.',
+  program: 'The Runtime has failed at the same place again and again. That is a mistake in the Runtime and not in the source. Its log says more under "source_reading_failed".',
 }
 export const READING_WHYS: readonly string[] = Object.keys(OF_READING)
 const OF_SYSTEM: Partial<typeof OF_READING> = {

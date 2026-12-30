@@ -23,7 +23,7 @@ as before, and tells its numbers when the line is back.
 | for each agent of a package that is active: when it worked last and [whether it answers](#whether-an-agent-answers) | |
 | which version of the [rules of the organisation](content-rules.md) holds there, whether it takes new ones, and which kinds of rules do not hold | the number of the newest version, and its signed file |
 | each step of a [try](try-a-draft.md) with its values, and the result of a try or of tests, because somebody in Studio asked for it | what this person says to the try: yes or no, an answer, "go on now" |
-| the models that an area for tests can try, by their names | |
+| the models of an area for tests, by their names, and which of them cannot answer a try | |
 | "run the tests of this package again in this area for tests", because [the models of another area have changed](models.md#whose-tests-have-to-run-again). It names the package and its active release, and neither that area nor its models | |
 | for each group of [what went wrong](improve.md), its name and its size, when somebody in Studio asks for it and an administrator of the area allows it. No piece of a sentence, no number and no name out of a case is in it | "look at what went wrong in the last days" |
 | a [test made of a real case](case-tests.md), with made-up data in the place of people and after two people of the area have agreed | |
@@ -81,8 +81,9 @@ The page **Studio** of the Console (`areas/<area>/studio`) is there when the set
 Runtime with an organisation in Studio, disconnects it, and says whose signature under a [release](releases.md) counts. All of it holds in every area, so only a person with the role
 `administrator` in **every** area of the Runtime does it. Everybody with a role in the area reads the page, and administrators find it in the navigation. An access key can read it and nothing more.
 
-- **Connect** takes the code from Studio, as `studio pair` does. The page says why it did not work: the code is wrong or used, Studio is turned off or away, or its answer got lost, when nobody knows whether the code is used up.
+- **Connect** takes the code from Studio, as `studio pair` does: also in small letters, with spaces in place of the dashes, or the whole command. The page says why it did not work: the code is wrong or used, Studio is turned off or away, or its answer got lost, when nobody knows whether the code is used up.
 - **Keys that count** lists the keys of the settings file and those of this page, each with its id, which is the SHA-256 of the public key. The page **Signing key** in Studio shows the same id: compare the two.
+  A request also says whether Studio has named this key. When it has not, the name and the reason are all that anybody knows about it: ask the person who keeps the key what its id is.
 - **To trust a key takes two people.** Studio says with which keys the organisation signs. For one that does not count yet, or for one whose public key somebody pastes, one administrator asks, with a reason, and another one agrees within 7 days.
   From then on, releases with this signature can be installed, in every running copy of the Runtime within a few seconds and without a new start.
 - **One of them alone takes a key back.** What it has signed is not trusted any more: [no new run begins with it, and open ones stop](releases.md#when-a-key-is-revoked) until an operator decides. To trust it again takes two people.
@@ -90,6 +91,7 @@ Runtime with an organisation in Studio, disconnects it, and says whose signature
 
 The record of every area has each step, with who did it and why: `studio.connected`, `studio.left`, `studio.key_asked`, `studio.key_trusted`, `studio.key_refused` and `studio.key_ended`. `studio pair` and `studio leave` at the server stand there too, as `server:<user>`.
 Each step lies in the database with a seal of the newest [key of the settings](change-secrets.md#the-encryption-key). A row that somebody writes into the table by hand counts for nothing, and the log says `studio_trust_not_ours`.
+When a row was changed by hand or is gone, nobody knows whether it was the one that took a key back. So no key that was trusted before it counts any more, until two people trust it again. The log says `studio_trust_lines_missing` or `studio_trust_not_ours`, and the page says it at the key.
 
 **Before you go back** to a version of the Runtime without this page, write the keys that count here into `releases.keys`. The older program knows only those, and would stop what the others have signed.
 
@@ -199,7 +201,7 @@ whatever Studio looked at.
 ### The tests of a draft
 
 Somebody who builds agents starts them on the page [Releases](studio-releases.md#started-from-here) of Studio, and the report that comes back is
-the one that a release needs. The Runtime runs them as [`nexgile-agents test --release`](test-report.md) does, in a process of their own that
+the one that a release needs. The Runtime runs them as [`nexgile-agents test --report`](test-report.md) does, in a process of their own that
 has nothing of the real work:
 
 - **A new database for each run,** which is deleted at the end. `studio.testDatabase` names the server: `ownerUrl` is a login that may make
@@ -348,10 +350,16 @@ run `studio leave` in the copy.
 - **A signature** covers the method, the path, the time, a word that is used once and the SHA-256 of the body. A request is refused with 401
   and `details.reason`: `signature_invalid`; `replayed`, when it came before; `clock`, when its time is more than 5 minutes from Studio's,
   with Studio's time; `runtime_unknown`, when the key was taken back, or the Runtime or its organisation is gone.
-- **An order** belongs to the program that took it for 90 seconds, and longer as long as each question names it (`busy`). After that it is
+- **An order** belongs to the program that took it for 90 seconds, and longer as long as each question names it (`busy`, `waiting`). After that it is
   given again, three times at most. Its id is the id of the work in the Runtime, so whoever gets it a second time goes on with the run of
   the first. The first answer counts, and every later one changes nothing. An order for simulated users that is given again also says which
   conversations are there (`round.done`) and what they have cost (`round.spentUsd`), and one for a change everything that was tried (`improve.state`), so that nothing is paid twice.
+- **A program works on 16 orders at the same time**, and says with each question how many more it takes (`free`). A try that waits for a person, a
+  time or an event does nothing meanwhile, so it takes none of these places: it stands in `waiting`, up to 100 of them. Studio says that
+  number in its answer (`waiting`), and only then the Runtime counts so. A Studio from before this does not say it, and a Runtime from before
+  this does not name them: then each try takes a place until it ends.
+- **Studio takes no new order** (409, `too_many_orders`) when 50 orders of a Runtime did not end, or 100 tries that it has taken. The 50 are those that wait
+  for the Runtime and those that it works on, without the tries.
 - **Orders and answers** are encrypted with the organisation's key and deleted after 30 days.
 - **The list of releases is a state and no message**: the Runtime says the digest of the list that it has, and gets the whole one when it is
   another. `releasesChanged(tx)` in `releases.ts` tells the connected Runtimes at once.

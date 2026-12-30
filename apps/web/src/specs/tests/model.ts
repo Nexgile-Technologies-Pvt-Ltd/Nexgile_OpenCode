@@ -19,8 +19,10 @@ import {
   TEST_CASE_STATUSES,
   TEST_LIMITS,
   TEST_RESULTS,
+  type BulkTestCasesAnswer,
   type SpecVariantMark,
   type TestCase,
+  type TestCaseBefore,
   type TestCaseEvent,
   type TestEventSource,
   type TestCaseGroup,
@@ -32,6 +34,7 @@ import {
   type TestsAction,
   type TestStep,
 } from '@nexgile/platform-client'
+import { labelsBack } from '../views/model/bulk-back'
 
 /** The list reads this many cases a page (the API's largest). */
 export const CASES_PAGE = 100
@@ -179,12 +182,13 @@ export function isTestEvent(event: { verb: string }): boolean {
 /**
  * A list as it is now, as long as the one on the screen: its pages are read again until they hold `shown` rows, so that
  * a change of somebody else does not take a person back to the first page. `first`: the answer of the first page (its totals).
+ * `shown` is asked after each page: it grows when somebody presses "Load more" meanwhile.
  */
-export async function readAsLong<Page extends { items: Array<{ id: string }>; nextCursor: string | null }>(shown: number, read: (cursor: string | null) => Promise<Page>): Promise<{ first: Page; items: Page['items']; next: string | null }> {
+export async function readAsLong<Page extends { items: Array<{ id: string }>; nextCursor: string | null }>(shown: () => number, read: (cursor: string | null) => Promise<Page>): Promise<{ first: Page; items: Page['items']; next: string | null }> {
   const first = await read(null)
   const items: Page['items'] = [...first.items]
   let next = first.nextCursor
-  while (next !== null && items.length < shown) {
+  while (next !== null && items.length < shown()) {
     const page = await read(next)
     items.push(...page.items.filter((row) => !items.some((x) => x.id === row.id)))
     next = page.nextCursor
@@ -468,10 +472,48 @@ export function draftedFromChat(tc: Pick<TestCase, 'source' | 'sourceRef' | 'cre
   return { href: me !== null && tc.createdBy?.id === me ? `${askPage}?chat=${encodeURIComponent(chatId.toLowerCase())}` : null }
 }
 
+/** What one change sets on every ticked case. */
+export interface CasesBulkChange {
+  status?: TestCaseStatus
+  defaultAssigneeId?: string | null
+  labelsAdd?: string[]
+  labelsRemove?: string[]
+}
+
+/** One request that gives cases back what they had: those that somebody changed since (`versions`) stay as they are. */
+export type CasesBack = CasesBulkChange & { ids: string[]; versions: Record<string, number> }
+
+/** #1865: what takes the bulk change `change` back: one request for all cases that had the same, `TEST_LIMITS.bulkIds` at most in each. */
+export function casesBackOf(before: readonly TestCaseBefore[], change: CasesBulkChange): CasesBack[] {
+  const groups = new Map<string, { back: CasesBulkChange; cases: TestCaseBefore[] }>()
+  for (const was of before) {
+    const back: CasesBulkChange = {
+      ...(was.status !== undefined ? { status: was.status } : {}),
+      ...(was.defaultAssigneeId !== undefined ? { defaultAssigneeId: was.defaultAssigneeId } : {}),
+      ...(was.labels !== undefined ? labelsBack(was.labels, change) : {}),
+    }
+    if (Object.keys(back).length === 0) continue
+    const id = JSON.stringify(back)
+    const group = groups.get(id) ?? { back, cases: [] }
+    group.cases.push(was)
+    groups.set(id, group)
+  }
+  return [...groups.values()].flatMap(({ back, cases }) => {
+    const out: CasesBack[] = []
+    for (let at = 0; at < cases.length; at += TEST_LIMITS.bulkIds) {
+      const some = cases.slice(at, at + TEST_LIMITS.bulkIds)
+      out.push({ ...back, ids: some.map((c) => c.id), versions: Object.fromEntries(some.map((c) => [c.id, c.version])) })
+    }
+    return out
+  })
+}
+
 /** What a bulk change of the ticked cases did: how many, and what stopped it, with the cases it had not reached. */
 export interface BulkOutcome {
   changed: number
   deleted: number
+  /** What each case that changed had. */
+  before: TestCaseBefore[]
   left: string[]
   error: unknown
 }
@@ -480,13 +522,14 @@ export interface BulkOutcome {
  * One change of every ticked case, however many: one request takes `TEST_LIMITS.bulkIds` and is all or nothing, so more
  * go in groups, one after the other. The first group that is refused stops the rest; what was changed before stays.
  */
-export async function bulkInGroups(ids: readonly string[], send: (ids: string[]) => Promise<{ changed: number; deleted: number }>): Promise<BulkOutcome> {
-  const done = { changed: 0, deleted: 0 }
+export async function bulkInGroups(ids: readonly string[], send: (ids: string[]) => Promise<BulkTestCasesAnswer>): Promise<BulkOutcome> {
+  const done = { changed: 0, deleted: 0, before: [] as TestCaseBefore[] }
   for (let at = 0; at < ids.length; at += TEST_LIMITS.bulkIds) {
     try {
       const answer = await send(ids.slice(at, at + TEST_LIMITS.bulkIds))
       done.changed += answer.changed
       done.deleted += answer.deleted
+      done.before.push(...(answer.before ?? []))
     } catch (error) {
       return { ...done, left: ids.slice(at), error }
     }

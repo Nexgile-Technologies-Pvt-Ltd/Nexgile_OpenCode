@@ -1,8 +1,6 @@
 /**
  * The API tokens page's rules (WEB-18 step 5), apart from React so they can be tested alone.
  *
- * - The page is registered only while platform-client's `ROUTES` has PLT-14's organisation token routes
- *   (`service-token-routes.ts`).
  * - A service token acts with its own role: Admin, Editor or Viewer, never above the creator's (an owner and an admin
  *   both get all three; PLT-14 refuses anything above with 403 `role_above_creator`).
  * - Refusals (PLT-14 step 7) on top of WEB-15's (`tokenProblem`): `role_above_creator` under the Role select; the
@@ -16,8 +14,6 @@ import { roleRank } from '../registry'
 
 export type ServiceTokenRole = (typeof API_TOKEN_ROLES)[number]
 export type TokenListKind = 'service' | 'personal'
-
-export { SERVICE_TOKEN_ROUTES, serviceTokensAvailable } from './service-token-routes'
 
 /** The roles a person may give a service token: none above their own. */
 export function tokenRolesFor(role: OrgRole): ServiceTokenRole[] {

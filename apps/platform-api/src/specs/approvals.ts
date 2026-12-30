@@ -148,7 +148,8 @@ import { API_CALLERS_FLAG } from './api-callers/store.ts'
 import { approvedContracts, contractsForApproval, lockContracts } from './contracts/approval.ts'
 import type { ContractsEnv } from './contracts/compare.ts'
 import { deciderName } from './decider-names.ts'
-import { deputiesAt, deputiesOf, deputiesToTell, forgetDeputiesOf, standsInFor, type DeputiesAt } from './deputies/store.ts'
+import { endDeputiesOfLeaver } from './deputies/service.ts'
+import { deputiesAt, deputiesOf, deputiesToTell, standsInFor, type DeputiesAt } from './deputies/store.ts'
 import { guestApprovers, guestPhases, guestSigner } from './guests/approvers.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, WRITES } from './http.ts'
 import { isLookedAt, keepWith, requireLookedAt } from './impact/approval.ts'
@@ -170,6 +171,7 @@ import { coverageOn, missingInSpec } from './source-coverage.ts'
 import { isStarterText, type FirstText } from './starter-text.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { registerLockedDecisionCheck, type LockedDecisionCheck } from './suggestions.ts'
+import { notifyReworded } from './work-items/notify.ts'
 
 /** Step 10: approve, withdraw, Finish and reopen, 30 a minute per person (each route its own count). */
 export const APPROVAL_CALLS: RateLimitRule = { key: 'user', limit: APPROVAL_LIMITS.perMinute, windowSeconds: 60 }
@@ -892,6 +894,7 @@ async function completePhase(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeAct
   })
   const recipients = [spec.createdBy, ...requests.map((r) => r.requestedBy)].filter((id): id is string => !!id)
   await notifyPhase(env, tx, 'specs.phase.approved', spec, phase, doc.id, actor, recipients, `phase.approved:${spec.id}:${phase}:${versionId}`)
+  if (phase === 'requirements' || phase === 'bugfix') await notifyReworded(tx, env.notifier, actor, spec.id)
   await finishRequestsOf(tx, env, actor, spec)
   env.logger.info('Spec phase approved', { event: 'specs.approval.locked', spec_id: spec.id, phase, version_id: versionId })
   return workflow
@@ -2282,7 +2285,7 @@ export function startApprovals(env: ApprovalsEnv): () => void {
     await withdrawStaleApprovals(tx, eventsOf(e.audit), { userId: e.userId }, e.at)
     await forgetApprover(tx, e.userId)
     await forgetPersonInTemplates(tx, e.userId)
-    await forgetDeputiesOf(tx, e.userId)
+    await endDeputiesOfLeaver(tx, env.notifier, e)
   })
   // an organisation admin demoted, or an owner: their effective role on projects without a role of their own drops
   const offRoleChanged = registerOnMemberRoleChanged('specs.approvals', async (tx, e) => {

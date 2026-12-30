@@ -1,8 +1,9 @@
 /** Asking a connected Runtime about a system of the company: whom to ask, how it goes, and what is missing when nobody can answer (CNX-8, CNX-7). */
-import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { written } from '@nexgile/agent-spec/signs'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import type { StudioSystem, StudioSystemsPlaces, StudioSystemsWork } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
@@ -110,12 +111,16 @@ function NoSystem({ places: { systems, others }, app, system, none, runtimesHref
 /** Where the question stands, with the way to stop it. `words`: what the Runtime is doing. */
 export function HowItGoes({ asked: { company, store, work, asking, stopping, isGoing, error }, words }: { asked: Asked; words(work: StudioSystemsWork): string }) {
   const { t } = useTranslation()
+  const isStopped = work?.state === 'stopped'
+  const stopped = useRef<HTMLParagraphElement>(null)
+  // The button to stop it is gone. On its way to the heading the focus would cut the sentence off, so it comes to the sentence
+  useEffect(() => { if (isStopped && isFocusLost()) stopped.current?.focus() }, [isStopped])
   return (
     <div className="contents" data-own-work={work?.state ?? (asking ? 'asking' : 'none')}>
       <SaidHere>
         {asking && <LoadingStatus>{t('studio.map.questions.work.asking')}</LoadingStatus>}
         {work && isGoing && <LoadingStatus>{work.state === 'waiting' ? t('studio.map.questions.work.waiting', { runtime: work.runtime }) : words(work)}</LoadingStatus>}
-        {work?.state === 'stopped' && <p className="text-label-sm">{t('studio.map.questions.work.stopped')}</p>}
+        {isStopped && <p ref={stopped} tabIndex={-1} className="text-label-sm outline-none" data-own-stopped="">{t('studio.map.questions.work.stopped')}</p>}
       </SaidHere>
       {work && isGoing && <div><SecondaryButton type="button" disabled={stopping} onClick={() => void store.stop()} data-own-stop="">{t(stopping ? 'studio.map.questions.work.stopping' : 'studio.map.questions.work.stop')}</SecondaryButton></div>}
       {work?.state === 'failed' && <Notice><span className="wrap-anywhere" data-own-failed="">{t('studio.map.questions.work.failed')} {written(work.message ?? '')}</span></Notice>}

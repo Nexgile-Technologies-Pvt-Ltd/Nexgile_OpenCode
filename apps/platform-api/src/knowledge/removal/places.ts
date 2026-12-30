@@ -153,15 +153,16 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'work_item',
-    tables: ['work_items', 'work_item_comments', 'spec_work_item_shared_chats', 'work_item_events', 'work_item_runs', 'work_item_run_steps', 'work_item_run_tries', 'work_item_run_films', 'work_item_run_changes', 'work_item_status_proposals', 'work_item_context_links'],
+    tables: ['work_items', 'work_item_comments', 'spec_work_item_shared_chats', 'work_item_events', 'work_item_runs', 'work_item_run_steps', 'work_item_run_tries', 'work_item_run_films', 'work_item_run_changes', 'work_item_status_proposals', 'work_item_context_links', 'work_item_requirement_words'],
     rows: 50,
     read: (tx, after, limit) => tx.named('knowledge.places.work_items')<ScanRow>`
       select w.id::text as id, w.id::text as object, w.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(w.title, w.purpose, w.acceptance, w.out_of_scope, w.blocked_reason,
         (select jsonb_agg(c.body) from work_item_comments c where c.org_id = w.org_id and c.item_id = w.id),
         (select jsonb_agg(l.heading_text) from work_item_context_links l where l.org_id = w.org_id and l.item_id = w.id),
         (select jsonb_agg(jsonb_build_array(s.title, s.messages)) from spec_work_item_shared_chats s where s.org_id = w.org_id and s.item_id = w.id)) as text,
-        jsonb_build_array((select jsonb_agg(jsonb_build_array(e.old, e.new)) from work_item_events e where e.org_id = w.org_id and e.item_id = w.id),
+        jsonb_build_array((select jsonb_agg(jsonb_build_array(e.old, e.new, e.old_words)) from work_item_events e where e.org_id = w.org_id and e.item_id = w.id),
           (select jsonb_agg(p.evidence) from work_item_status_proposals p where p.org_id = w.org_id and p.work_item_id = w.id),
+          (select jsonb_agg(q.words) from work_item_requirement_words q where q.org_id = w.org_id and q.work_item_id = w.id),
           (select jsonb_agg(jsonb_build_array(r.task_title, r.task_prompt, r.story_title,
             (select jsonb_agg(jsonb_build_array(t.summary, t.left_over)) from work_item_run_steps t where t.org_id = r.org_id and t.run_id = r.id),
             (select jsonb_agg(jsonb_build_array(y.why, y.lines, y.extras)) from work_item_run_tries y where y.org_id = r.org_id and y.run_id = r.id),

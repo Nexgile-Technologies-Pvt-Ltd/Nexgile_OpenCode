@@ -2,7 +2,9 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
 
 const REASON = 'Reason, for the record'
 const main = (page: Page) => page.getByRole('main')
@@ -15,7 +17,6 @@ const field = (page: Page, name: string) => main(page).getByLabel(name, { exact:
 const secret = (page: Page, part: string) => field(page, `${part}, never shown again`)
 const found = (page: Page) => main(page).getByLabel('What the test found')
 const hears = (page: Page, words: string) => expect(page.getByRole('status').filter({ hasText: words })).toHaveCount(1)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 interface Login {
   settings: Record<string, string | number>
@@ -118,6 +119,9 @@ test('SQL Server without a password, and MongoDB: each way asks for what it need
     const { system: _, host, port, database, ...others } = settings
     return [others, parts]
   }
+  // the databases of this Runtime, and no search index and no system with documents, which have pages of their own
+  await expect.poll(() => main(page).getByRole('group', { name: 'Which database?' }).getByRole('radio').evaluateAll((cards) => cards.map((one) => (one as HTMLInputElement).value)))
+    .toEqual(['postgresql', 'sqlserver', 'oracle', 'mysql', 'snowflake', 'databricks', 'bigquery', 'redshift', 'mongodb', 'dynamodb'])
   await expect(main(page).getByRole('group', { name: 'How it signs in' }).getByRole('radio')).toHaveCount(5)
   await field(page, 'Address').fill('127.0.0.1')
   await field(page, 'Database').fill('shop')
@@ -247,10 +251,10 @@ test('the Runtime makes a mistake, answers after five seconds, and the sign-in e
   await page.unroute(isTry)
 
   // signed out in the middle: the page asks for the sign-in, and the form is there afterwards
-  await page.route(isTry, (route) => route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }))
+  const signIn = await signInEnds(page)
   await button(page, 'Test now').click()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
-  await page.unroute(isTry)
+  await signIn()
   await page.keyboard.press('Escape')
   await everythingStands()
 

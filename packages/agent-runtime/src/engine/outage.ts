@@ -1,5 +1,5 @@
 /** A database or an object store that is away is no failed step: the engine waits until it is back. */
-import { isAway, isCertificateCode, StoreError } from '../store/index.ts'
+import { isAway, isCertificateCode, StoreError, storeError } from '../store/index.ts'
 
 /**
  * SQLSTATE classes and codes that say that the server cannot do it now: connections, no room, shutting down, a login that is being changed, a
@@ -12,6 +12,7 @@ const AWAY_WORDS = /connection terminated|connection timeout|timeout exceeded wh
 
 /** What PostgreSQL says in English, for whoever has only the text of an error. */
 const AWAY_TEXTS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/shared memory segment/i, '53200'],
   [/No space left on device/i, '53100'],
   [/too many (?:clients|connections)|connection slots/i, '53300'],
   [/out of (?:shared )?memory/i, '53200'],
@@ -55,6 +56,26 @@ export function refusedCode(err: unknown): string | null {
   const { code, severity, cause } = err as { code?: unknown; severity?: unknown; cause?: unknown }
   if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) && severity !== undefined) return code
   return cause === undefined || cause === err ? null : refusedCode(cause)
+}
+
+/**
+ * An error of the engine's driver as the store says it, for whoever has asked the engine for something: the disk of the database is full, or it is
+ * away. Without that it looks like a mistake in the Runtime. Others pass through unchanged.
+ */
+export const asStoreError = (err: unknown): unknown => (refusedCode(err) !== null || awayCode(err) === 'connection_lost' ? storeError(err, 'the engine') : err)
+
+/**
+ * For what follows something that is written down already, and that a round does later too. The database or the object store may be away for it now:
+ * whoever has asked must not hear that nothing was done. True: it was done now.
+ */
+export async function orLater(work: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await work()
+    return true
+  } catch (err) {
+    if (awayCode(err) === null) throw err
+    return false
+  }
 }
 
 /**

@@ -22,6 +22,17 @@ export const REASON_TITLES: Readonly<Record<string, string>> = {
 
 const COULD_NOT_RUN = 'The drift check could not run'
 
+/** QAL-1: why no agent compared anything, for those who read it at the Git host; every other code is named as it is. */
+const COULD_NOT_RUN_WORDS: Readonly<Record<string, string>> = {
+  feature_disabled: 'The agent is turned off for this organisation.',
+  agent_not_ready: 'The agent has no AI connection to work with. An Owner or Admin of the organisation can set one up in Nexgile under Settings, AI; then use Re-run.',
+  forbidden: "The person drift checks are attributed to may not start the agent in the project. A project Admin or Owner saves the project's drift settings to become that person; then use Re-run.",
+  timeout: 'The agent took too long and was stopped. Use Re-run on this check.',
+  runner_unavailable: 'No machine was free for the agent. Use Re-run on this check.',
+  checkout_failed: "The agent could not get the code that is to be merged. Check the repository's connection to its Git host in Nexgile, then use Re-run.",
+  no_verdict: 'The agent answered without a result. Use Re-run on this check.',
+}
+
 /**
  * What a completed check did, for `drift_checks_total{outcome}` and the "could not run" alert
  * (`infra/observability/alerts/specs-drift.yaml`): `verdict` (an agent compared), `could_not_run` (the job failed or
@@ -64,7 +75,7 @@ export function reasonOutput(reason: string, detailsUrl: string, limit?: number)
       )
       break
     default:
-      lines.push(`Reason: \`${code}\`. This is not a verdict on the pull request.`)
+      lines.push(...(Object.hasOwn(COULD_NOT_RUN_WORDS, code) ? [COULD_NOT_RUN_WORDS[code]!] : []), `Reason: \`${code}\`. This is not a verdict on the pull request.`)
   }
   lines.push('', `[Details in Nexgile](${detailsUrl})`)
   return { title, summary: lines.join('\n') }

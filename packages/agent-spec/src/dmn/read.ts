@@ -13,7 +13,7 @@ import type { Scalar, TableColumn, Whole } from '../tables/columns.ts'
 import type { DraftRow, TableDraft } from '../tables/draft.ts'
 import { cellOf, type FeelKind, readLiteral, readTests, resultOf, valueIn } from './feel.ts'
 import { decodeXml } from '../xml/letters.ts'
-import { OWN, OWN_CELLS, POLICIES } from './own.ts'
+import { OWN, OWN_CELLS, POLICIES, decisionName } from './own.ts'
 import { attributeOf, readXml, type XmlElement } from '../xml/read.ts'
 
 /** Something that a person has to know before the table counts. */
@@ -130,11 +130,19 @@ class DmnFile {
     return of?.children.filter((one) => one.space === this.root.space && (name === undefined || one.name === name)) ?? []
   }
   private words(of: XmlElement | undefined): string {
-    return this.in(of, 'text')[0]?.text.trim() ?? ''
+    const text = this.in(of, 'text')[0]?.text.trim() ?? ''
+    // the sum of no rows, which Studio wrote for the others. One of them may have put another value in its place
+    return text === '0' && this.ownIn(of, 'nothing') ? '' : text
   }
   private isFeel(element: XmlElement | undefined): boolean {
     const said = attribute(element, 'expressionLanguage') || attribute(this.root, 'expressionLanguage')
     return said === '' || /feel/i.test(said)
+  }
+
+  /** Studio writes the title beside a name that others can calculate with. Whoever gives the decision another name there means that one. */
+  private titleOf(decision: XmlElement): string {
+    const [name, label] = [attribute(decision, 'name'), attribute(decision, 'label')]
+    return label !== '' && name === decisionName(label, this.in(this.root, 'inputData').map((one) => attribute(one, 'name'))) ? label : name
   }
 
   decisions(): XmlElement[] {
@@ -142,7 +150,7 @@ class DmnFile {
   }
 
   table(decision: XmlElement, ids: Set<string>, oneRow: boolean): DmnTable | DmnLeft {
-    const title = cut(oneLine(attribute(decision, 'name') || attribute(decision, 'id')) || 'DMN', PACKAGE_LIMITS.title)
+    const title = cut(oneLine(this.titleOf(decision) || attribute(decision, 'id')) || 'DMN', PACKAGE_LIMITS.title)
     const left = (why: DmnLeftWhy, text = ''): DmnLeft => ({ title, why, text })
     const table = decision.name === 'decision' ? this.in(decision, 'decisionTable')[0] : undefined
     if (!table) return left('no_table', decision.name === 'decision' ? (this.in(decision).find(({ name }) => NO_TABLE.includes(name))?.name ?? '') : decision.name)

@@ -25,7 +25,7 @@ export async function testHttp(options: HttpWayOptions, { signal, forPerson, ...
   const request = (): HttpRequest => ({ method: 'GET', url, headers: new Headers({ accept: 'application/json, */*;q=0.5', 'user-agent': 'Nexgile-Agents' }), body: null })
 
   async function look(uses: Uses, door: Door): Promise<Found> {
-    if (typeof settings.sign_in === 'object' && 'soap_header' in settings.sign_in) return { signIn: notTested('This sign-in stands inside of a SOAP message, and a test sends none. The first read of an agent shows whether the server takes it.'), canRead: notTested('Can it read? Not tested: a test sends no SOAP message.') }
+    if (typeof settings.sign_in === 'object' && 'soap_header' in settings.sign_in) return { signIn: notTested('This sign-in stands inside of a SOAP message, and a test sends none. The first read of an agent shows whether the server takes it.', 'in_message'), canRead: notTested('Can it read? Not tested: a test sends no SOAP message.', 'no_message') }
     /** The service that gives the tokens has given one, whatever the system says to it. */
     let hasToken = false
     let gotPage = false

@@ -157,8 +157,8 @@ describe('the words of a refusal', () => {
 
   test('of the names of speakers', () => {
     const words = (status: number, code: string, details: object = {}) => en(speakersProblem(new PlatformApiError({ status, code, message: 'x', details } as never)).key)
-    expect(words(409, 'conflict', { reason: 'changed' })).toStartWith('Somebody else changed this text meanwhile.')
-    expect(words(409, 'conflict', { reason: 'held' })).not.toStartWith('Somebody else changed this text')
+    expect(words(409, 'conflict', { reason: 'changed' })).toStartWith('This text changed meanwhile.')
+    expect(words(409, 'conflict', { reason: 'held' })).not.toStartWith('This text changed')
     expect(words(409, 'conflict', { reason: 'processing' })).toStartWith('This text is being read again.')
     expect(words(400, 'validation_failed')).toBe('Use a name with at least one letter or number.')
   })

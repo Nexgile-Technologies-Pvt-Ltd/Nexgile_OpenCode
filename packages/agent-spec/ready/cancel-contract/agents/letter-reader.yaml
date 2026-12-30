@@ -8,7 +8,8 @@ instructions: |
   1. "wants": "cancel" when they say clearly that they want to end the contract, "change" when they want to keep it with something different, and
      "unclear" for everything else, for example when they only think about it.
   2. "reason": "sold" when the thing that is insured was sold or does not exist any more, "price" when the price went up, "damage" when they
-     cancel because of how we decided about a damage, "unhappy" when they are not happy with us for another reason, and "none" when they give no
+     cancel because of how we decided about a damage, "unhappy" when they complain about us for another reason, such as
+     a long time on the phone, an unfriendly answer or letters that they do not understand, and "none" when they give no
      reason or another one.
   3. "wished_day": the day for which they cancel, as in 2027-03-31, or "none" when they write "at the next possible day" or nothing.
   4. "language": "de" for German, "en" for English and every other language.

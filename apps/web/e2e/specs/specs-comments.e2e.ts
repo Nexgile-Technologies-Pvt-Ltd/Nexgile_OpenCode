@@ -13,6 +13,8 @@
  *   view; a body with a `javascript:` link, an HTML `img` with `onerror` and a `<script>` shows as text and opens no
  *   dialog; a Viewer reads the thread with no reply box and no Resolve. A member who loses access opens the link and
  *   gets the not-found page, and the inbox item names the document only through its link.
+ * - The answer to a comment changes its text: the comment stays on the new words, for everybody and after a reload, and
+ *   says what the old ones were; it goes with its criterion when somebody moves that.
  * - #1121: words that did not go through are sent with Retry as they stand in the box, which is empty after; a comment or
  *   a reply whose answer was lost on the way back is there once.
  */
@@ -22,8 +24,10 @@ import type { NotificationItem, SpecCommentThread } from '@nexgile/platform-clie
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { clientOf, expect, openInbox, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
+import { literal, systemSql } from './support/chat-turns.ts'
+import { clientOf, expect, openInbox, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
+import { pressStep } from './support/document-actions.ts'
 import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -211,13 +215,16 @@ test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, o
   const [stored] = await threads(team, documentId)
   expect(stored!.comments.map(c => [c.authorUserId, c.mentions])).toEqual([[team.people[COMMENTER]!.userId, []], [team.people[EDITOR]!.userId, [team.owner.userId]]])
 
-  // The Owner: one mention, read from the inbox; its text names no comment words
+  // The Owner: one mention, read from the inbox. The notice holds no comment words; its line says which question it is about, not the answer
   const mentions = async () => (await clientOf(team).call('me.notifications.list', { query: { orgId: team.orgId, limit: 50 } })).items.filter((n: NotificationItem) => n.type === 'specs.comment.mentioned')
   await expect.poll(async () => (await mentions()).length, { timeout: 15_000 }).toBe(1)
   await holds(async () => (await mentions()).length, 1, 1_000, 'one mention notification')
   const [notice] = await mentions()
   expect(JSON.stringify(notice)).not.toContain('Agreed')
+  expect(JSON.stringify(notice!.payload)).not.toContain(stored!.comments[0]!.body)
+  expect(notice!.comment).toBe(stored!.comments[0]!.body)
   await openInbox(owner, team)
+  await expect(owner.locator('[data-inbox-item]').filter({ has: owner.locator(`[data-inbox-link][href*="thread=${stored!.id}"]`) }).locator('[data-inbox-detail]')).toHaveText(`“${stored!.comments[0]!.body}”`)
   const link = owner.locator('[data-inbox-item]').filter({ has: owner.locator(`[data-inbox-link][href*="thread=${stored!.id}"]`) }).locator('[data-inbox-link]')
   await expect(link).toHaveAttribute('href', `${specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements')}?thread=${stored!.id}`)
   await link.click()
@@ -284,6 +291,197 @@ test('AC3, AC4: Resolve hides the highlight and Reopen brings it back; deleting 
   await view.locator('[data-comment-resolve]').click()
   await expect(view).toHaveAttribute('data-comment-status', 'resolved')
   expect((await threads(team, documentId))[0]!.status).toBe('resolved')
+})
+
+test('somebody answers a comment in the text: it stays on the new words and says what they were, for who reads along, after a reload and at another place of the document', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor', [COMMENTER]: 'commenter' })
+  const [editor, asker] = [team.people[EDITOR]!.page, team.people[COMMENTER]!.page]
+  const made = await clientOf(team, team.people[COMMENTER]!).call('specs.comments.createThread', {
+    params: { orgId: team.orgId, documentId },
+    body: { anchor: { type: 'quote', quote: { exact: '15 minutes', prefix: 'lock the account for ', suffix: '' } }, body: 'Why so long?' },
+  })
+  await openDocument(asker, team, target, 'requirements')
+  await openPanel(asker, 'comments')
+  await asker.locator(`[data-comment-thread-item="${made.id}"] button`).click()
+  const note = threadView(asker).locator('[data-comment-changed-note]')
+  await expect.poll(() => highlightText(asker), soon()).toBe('15 minutes')
+  await expect(note).toHaveCount(0)
+
+  await openDocument(editor, team, target, 'requirements')
+  await expect.poll(() => highlightText(editor), soon()).toBe('15 minutes')
+  // the other criterion says 15 minutes as well
+  await selectText(editor, '15 minutes')
+  await editor.keyboard.type('an hour', { delay: 10 })
+  for (const page of [editor, asker]) await expect.poll(() => highlightText(page), soon()).toBe('an hour')
+  await expect(note).toHaveText(`${en('specs.comments.thread.textChanged')}15 minutes`)
+  await expect(threadView(asker).locator('[data-comment-quote]')).toContainText('an hour')
+
+  // as it was, and cut and pasted below the other: it is stored at its new place, where it is answered again
+  await editor.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => highlightText(asker), soon()).toBe('15 minutes')
+  await expect(note).toHaveCount(0)
+  await caretAtEndOf(editor, WORDS)
+  await editor.keyboard.press('ControlOrMeta+Shift+ArrowUp')
+  await editor.keyboard.press('ControlOrMeta+x')
+  await expect(highlighted(editor)).toHaveCount(0)
+  await caretAtEndOf(editor, 'refuse it')
+  await editor.keyboard.press('Enter')
+  await editor.keyboard.press('ControlOrMeta+v')
+  await expect(editorContent(editor).locator('li').last()).toContainText(WORDS)
+  await expect.poll(() => highlightText(asker), soon()).toBe('15 minutes')
+  await expect.poll(async () => JSON.stringify((await threads(team, documentId))[0]!.anchor) !== JSON.stringify(made.anchor), { timeout: 40_000, intervals: [500] }).toBe(true)
+  await caretAtEndOf(editor, WORDS)
+  for (let word = 0; word < 2; word++) await editor.keyboard.press('ControlOrMeta+Shift+ArrowLeft')
+  await editor.keyboard.type('one day', { delay: 10 })
+  for (const page of [editor, asker]) await expect.poll(() => highlightText(page), soon()).toBe('one day')
+  await asker.reload()
+  await openPanel(asker, 'comments')
+  await expect.poll(() => highlightText(asker), soon(20_000)).toBe('one day')
+  await expect(asker.locator(`[data-comment-thread-item="${made.id}"] [data-comment-text-changed]`)).toHaveText(en('specs.comments.panel.textChanged'))
+  expect((await threads(team, documentId))[0]).toMatchObject({ orphanedAt: null, anchor: { quote: { exact: '15 minutes' } } })
+})
+
+test('a long discussion opens with its first and its newest answers; a notice leads to what is new in the open document, and says nothing of what the person has before them', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor', [COMMENTER]: 'commenter' })
+  const page = team.owner.page
+  const [owner, editor, asker] = [clientOf(team), clientOf(team, team.people[EDITOR]!), clientOf(team, team.people[COMMENTER]!)]
+  const made = await asker.call('specs.comments.createThread', {
+    params: { orgId: team.orgId, documentId },
+    body: { anchor: { type: 'quote', quote: { exact: '15 minutes', prefix: 'lock the account for ', suffix: '' } }, body: 'Why so long?' },
+  })
+  const answer = (by: typeof owner, body: string) => by.call('specs.comments.reply', { params: { orgId: team.orgId, threadId: made.id }, body: { body } })
+  for (let n = 1; n <= 12; n++) await answer([owner, editor, asker][n % 3]!, `Answer ${n}`)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openDocument(page, team, target, 'requirements')
+  await openPanel(page, 'comments')
+  const line = page.locator(`[data-comment-thread-item="${made.id}"] button`)
+  const comments = threadView(page).locator('[data-comment-id]')
+  const news = threadView(page).locator('[data-comment-new-from]')
+  const toasts = page.locator('[data-sonner-toast]')
+
+  // the first one and the last ones; the others come for a button, and the keyboard goes on at the first of them
+  await line.press('Enter')
+  await expect(comments).toHaveCount(5)
+  await expect(comments.nth(0)).toContainText('Why so long?')
+  await expect(comments.nth(1)).toContainText('Answer 9')
+  await expect(news).toHaveCount(0)
+  const earlier = threadView(page).locator('[data-comment-show-earlier]')
+  await expect(earlier).toHaveText(en('specs.comments.thread.showEarlier_other').replace('{{formatted}}', '8'))
+  await earlier.press('Enter')
+  await expect(comments).toHaveCount(13)
+  await expect(comments.nth(1)).toBeFocused()
+  await expect(comments.nth(1)).toContainText('Answer 1')
+  // closed with the keyboard: back at its line of the list
+  await threadView(page).locator('[data-comment-close]').press('Enter')
+  await expect(threadView(page)).toHaveCount(0)
+  await expect(line).toBeFocused()
+
+  // two more: the notice leads to the thread, though the document was open all the time
+  await expect.poll(async () => (await threads(team, documentId))[0]!.unread, soon()).toBe(false)
+  await answer(editor, 'New one')
+  await answer(asker, 'New two')
+  await toasts.getByRole('button', { name: en('web.notifications.toast.view') }).first().click()
+  await expect(news).toHaveText(en('specs.comments.thread.newSince'))
+  await expect(comments.filter({ has: page.locator('[data-comment-new-from]') })).toContainText('New one')
+  await expect(comments).toHaveCount(5)
+  await expect(comments.last()).toContainText('New two')
+  await expect(toasts).toHaveCount(0)
+
+  // one that comes while the person writes theirs: it stands in the thread, so no notice covers it, and their box stays in sight
+  const box = threadView(page).locator('textarea')
+  await box.click()
+  await page.keyboard.type('I will ask')
+  await answer(editor, 'New three')
+  await expect(comments.last()).toContainText('New three')
+  await expect(box).toBeFocused()
+  await expect(box).toHaveValue('I will ask')
+  await expect(box).toBeInViewport({ ratio: 1 })
+  // it is read as well: nothing waits in the inbox
+  await expect.poll(async () => (await owner.call('me.notifications.list', { query: { orgId: team.orgId, unreadOnly: 'true' } })).items.filter((i: NotificationItem) => i.type.startsWith('specs.comment.')).length, soon()).toBe(0)
+  await expect(toasts).toHaveCount(0)
+  await expect(news).toHaveCount(1)
+})
+
+test('whoever approves reads which questions are open and goes to one; months after its answer it is found at its place, with what stood there', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor', [COMMENTER]: 'commenter' })
+  const page = team.owner.page
+  const [owner, editor, asker] = [clientOf(team), clientOf(team, team.people[EDITOR]!), clientOf(team, team.people[COMMENTER]!)]
+  const ask = (by: typeof owner, exact: string, body: string) =>
+    by.call('specs.comments.createThread', { params: { orgId: team.orgId, documentId }, body: { anchor: { type: 'quote', quote: { exact, prefix: '', suffix: '' } }, body } })
+  const settle = (threadId: string) => owner.call('specs.comments.resolve', { params: { orgId: team.orgId, threadId }, body: {} })
+  // asked in another order than that of the text
+  const late = await ask(editor, 'refuse it', 'And what do they read then?')
+  const minutes = await ask(asker, WORDS, 'Why **15** minutes?')
+  await openDocument(page, team, target, 'requirements')
+  await expect.poll(() => highlighted(page).count(), soon()).toBe(2)
+
+  await pressStep(page, 'requirements', 'approve')
+  const dialog = page.getByRole('dialog')
+  const line = dialog.locator('[data-approve-comments]')
+  await expect(line).toHaveAttribute('data-approve-comments', '2')
+  await expect(line.locator('[data-approve-comment]')).toHaveCount(2)
+  await expect(line.locator(`[data-approve-comment="${minutes.id}"]`)).toContainText('Why 15 minutes?')
+  await expectNoSeriousViolations(page)
+  await line.locator(`[data-approve-comment="${minutes.id}"]`).press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await expect(threadView(page)).toHaveAttribute('data-comment-thread-view', minutes.id)
+  await expect(threadView(page).locator('h3')).toBeFocused()
+
+  // the answer is written into the text, and both are settled
+  await threadView(page).locator('[data-comment-close]').click()
+  await selectText(page, '15 minutes')
+  await page.keyboard.type('5 minutes', { delay: 10 })
+  await settle(late.id)
+  await settle(minutes.id)
+  await expect(highlighted(page)).toHaveCount(0)
+
+  // months later: the settled ones stand in the order of the text, and the open one shows its place
+  await openDocument(page, team, target, 'requirements')
+  await openPanel(page, 'comments')
+  await page.locator('[data-comments-filter="resolved"]').click()
+  const items = page.locator('[data-comment-thread-item]')
+  await expect.poll(() => items.evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.commentThreadItem)), soon()).toEqual([minutes.id, late.id])
+  await expect(items.first().locator('[data-comment-text-changed]')).toBeVisible()
+  await expect(highlighted(page)).toHaveCount(0)
+  await items.first().getByRole('button').click()
+  await expect.poll(() => highlightText(page), soon()).toBe('lock the account for 5 minutes')
+  await expect(threadView(page).locator('[data-comment-changed-note]')).toContainText(WORDS)
+  await expect(threadView(page).locator('[data-comment-quote]')).toBeEnabled()
+  await threadView(page).locator('[data-comment-close]').click()
+  await expect(highlighted(page)).toHaveCount(0)
+})
+
+test('whoever approves reads a question that somebody asked after an agent had left more findings than one page of the list holds', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
+  const [org, owner] = [literal(team.orgId), literal(team.owner.userId)]
+  await systemSql([
+    `with t as (insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, created_by, created_at)
+       select gen_random_uuid(), ${org}, ${literal(target.project.id)}, ${literal(documentId)}, '{"type": "document"}'::jsonb, ${owner}, now() - make_interval(mins => 200 - n) from generate_series(1, 130) n returning id, created_at)
+     insert into spec_comments (id, org_id, thread_id, author_user_id, source, body, created_at) select gen_random_uuid(), ${org}, id, ${owner}, 'agent', 'A finding of a check', created_at from t`,
+  ])
+  const { id } = await clientOf(team, team.people[COMMENTER]!).call('specs.comments.createThread', {
+    params: { orgId: team.orgId, documentId },
+    body: { anchor: { type: 'quote', quote: { exact: WORDS, prefix: '', suffix: '' } }, body: 'Why **15** minutes?' },
+  })
+  const page = team.owner.page
+  await openDocument(page, team, target, 'requirements')
+  await pressStep(page, 'requirements', 'approve')
+  const dialog = page.getByRole('dialog')
+  const line = dialog.locator('[data-approve-comments]')
+  await expect(line).toHaveAttribute('data-approve-comments', '131')
+  await expect(line.locator('[data-approve-comment]')).toHaveCount(3)
+  await expect(line.locator('[data-approve-comment]').first()).toHaveAttribute('data-approve-comment', id)
+  await expect(line.locator('[data-approve-comment]').first()).toContainText('Why 15 minutes?')
+  await expect(line.locator('[data-approve-comments-all]')).toContainText('131')
+  await line.locator('[data-approve-comment]').first().click()
+  await expect(dialog).toHaveCount(0)
+  await expect(threadView(page)).toHaveAttribute('data-comment-thread-view', id)
 })
 
 test('AC9, AC12, AC5: Copy link opens the thread for another member, and a link to one that is gone says so; unsafe Markdown shows as text with no dialog; a Viewer only reads; lost access gives the not-found page', async ({ browser, specsTeam }) => {
@@ -528,26 +726,23 @@ test('beside a criterion the mark of a comment and the bar of a suggestion stand
     })
   for (const isSuggested of [false, true]) {
     if (isSuggested) await clientOf(team).call('specs.suggestions.create', { params, body: { kind: 'replace', anchor: { quote: { exact: WORDS } }, text: `${WORDS} at most` } })
-    for (const newScreens of [false, true]) {
-      await setNewScreens(team, newScreens)
-      for (const width of [1440, 390]) {
-        await page.setViewportSize({ width, height: 900 })
-        await openDocument(page, team, target, 'requirements')
-        await expect(highlighted(page).first()).toBeVisible()
-        if (isSuggested) await expect(editorContent(page).locator('li .spec-suggest-block')).toHaveCount(1)
-        // LNK-3: a button takes the place of the number that the list counts, a moment after the page is there
-        await expect(editorContent(page).locator('.spec-place-number').first()).toBeVisible({ visible: newScreens })
-        // the marks are drawn anew when the numbers come: the one that is scrolled to can be gone at that moment
-        await expect(() => editorContent(page).locator('li .spec-comment-marker').scrollIntoViewIfNeeded({ timeout: 2_000 })).toPass()
-        const at = await measure()
-        const where = `new screens ${newScreens}, ${width} pixels, ${JSON.stringify(at)}`
-        expect(at.mark.left, where).toBeGreaterThanOrEqual(0)
-        expect(at.isPressed, `${where}: the mark can be pressed`).toBe(true)
-        expect(at.bar === null, where).toBe(!isSuggested)
-        // the mark may stand on the bar, as a flag on its pole: both are left of the number
-        for (const one of [at.mark, ...(at.bar ? [at.bar] : [])]) expect(one.end, where).toBeLessThanOrEqual(at.number.left + 1)
-        expect(at.number.end, where).toBeLessThanOrEqual(at.text + 1)
-      }
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      await openDocument(page, team, target, 'requirements')
+      await expect(highlighted(page).first()).toBeVisible()
+      if (isSuggested) await expect(editorContent(page).locator('li .spec-suggest-block')).toHaveCount(1)
+      // LNK-3: a button takes the place of the number that the list counts, a moment after the page is there
+      await expect(editorContent(page).locator('.spec-place-number').first()).toBeVisible()
+      // the marks are drawn anew when the numbers come: the one that is scrolled to can be gone at that moment
+      await expect(() => editorContent(page).locator('li .spec-comment-marker').scrollIntoViewIfNeeded({ timeout: 2_000 })).toPass()
+      const at = await measure()
+      const where = `${width} pixels, ${JSON.stringify(at)}`
+      expect(at.mark.left, where).toBeGreaterThanOrEqual(0)
+      expect(at.isPressed, `${where}: the mark can be pressed`).toBe(true)
+      expect(at.bar === null, where).toBe(!isSuggested)
+      // the mark may stand on the bar, as a flag on its pole: both are left of the number
+      for (const one of [at.mark, ...(at.bar ? [at.bar] : [])]) expect(one.end, where).toBeLessThanOrEqual(at.number.left + 1)
+      expect(at.number.end, where).toBeLessThanOrEqual(at.text + 1)
     }
   }
 })

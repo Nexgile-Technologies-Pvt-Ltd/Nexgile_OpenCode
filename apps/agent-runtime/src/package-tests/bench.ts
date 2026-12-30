@@ -15,7 +15,7 @@ import { connectionsIn, modelsOfLevels, pricesFor, reportValuesOf } from '@nexgi
 import { type Functions, type InnerRuns, StepProblem } from '@nexgile/agent-runtime/interpreter'
 import { MadeUpPictures } from '@nexgile/agent-runtime/pictures'
 import { InboxClockwork, OPERATOR_ROLE } from '@nexgile/agent-runtime/people'
-import { giveRole, putApprovedPage, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
+import { giveRole, putApprovedPage, putConnection, putPerson, sha256, usedBy } from '@nexgile/agent-runtime/store'
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
 import { madeUpRows } from '@nexgile/agent-spec/own-tables'
 import type { LevelsPart } from '@nexgile/agent-spec/test-report'
@@ -116,12 +116,15 @@ function withUsedByOthers(pkg: AgentPackage, others: readonly AgentPackage[]): A
   return { ...pkg, reads: each(({ reads }) => reads), actions: each(({ actions }) => actions), connections: { ...pkg.connections, connections } as NonNullable<AgentPackage['connections']> }
 }
 
+/** The rooms of a bench share their people. So one with a name or an address of their own is somebody else than the one of another test with the same account. */
+const idOf = ({ account, name, email }: NonNullable<PackageTest['person']>): string => (name === undefined && email === undefined ? account : `${account} ${sha256(JSON.stringify([name ?? null, email ?? null])).slice(0, 16)}`)
+
 /** With whom the person of a test talks, and as whom: one who has a role with which people may. */
 function talkOf(pkg: AgentPackage, { agent, person }: PackageTest): { agent: string; person: string; roles: string[] } {
   const chat = Object.hasOwn(pkg.agents, agent!) ? pkg.agents[agent!]!.chat : undefined
   if (!chat) throw new CannotTest('bad_test', `Nobody can talk with the agent "${agent}": it has no "chat".`)
   const roles = (person?.roles ?? chat.open_to.slice(0, 1)).map((one) => one.slice('role:'.length))
-  return { agent: agent!, person: person?.account ?? peopleWith(roles[0]!)[0]!, roles }
+  return { agent: agent!, person: person ? idOf(person) : peopleWith(roles[0]!)[0]!, roles }
 }
 
 /** What the systems begin with. The rows of tables that agents may ask stand in the package that the test runs. */
@@ -315,8 +318,8 @@ export class ProgramBench implements Bench {
         await this.furnish(runtime, areaId, { roles: [...new Set([pkg, ...before.flatMap(({ real }) => (real ? [real] : []))].flatMap((one) => rolesFor(one, test.start)))].sort(), person, people, urls: systems.urls, shelves, pkg: all, bases, answered })
         await fillMemory({ ...runtime, keys: runtime.settings.encryptionKeys, search: runtime.search.memory }, areaId, memoryOf(pkg, test))
         await fillKept({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, givenKept(pkg, test))
-        if (person) for (const [name, given] of await systems.accountsOf(person.account)) await runtime.personAccess.give(areaId, name, person.account, given)
-        if (person) for (const name of answered) if (withPerson(pkg, name)) await runtime.personAccess.give(areaId, name, person.account, { access: 'nothing', refresh: null, seconds: null })
+        if (person) for (const [name, given] of await systems.accountsOf(person.account)) await runtime.personAccess.give(areaId, name, idOf(person), given)
+        if (person) for (const name of answered) if (withPerson(pkg, name)) await runtime.personAccess.give(areaId, name, idOf(person), { access: 'nothing', refresh: null, seconds: null })
         for (const [name, given] of await systems.ownAccounts()) await runtime.areaAccess.give(areaId, name, STARTER, given)
         const actor = { kind: 'person' as const, id: STARTER }
         // whoever has named a service that makes boxes wants the scripts of the package tested in them
@@ -333,7 +336,7 @@ export class ProgramBench implements Bench {
         const talk = test.talk ? talkOf(pkg, test) : null
         return new ProgramRoom({
           areaId, runtime, time, pkg, workflow, outputOf, agentAlone: test.agent ?? null, systems, recorded, others, writes, workers, files, talk,
-          inbox, starter: person?.account ?? talk?.person ?? STARTER, isForStarter: person !== undefined || talk !== null,
+          inbox, starter: person ? idOf(person) : (talk?.person ?? STARTER), isForStarter: person !== undefined || talk !== null,
           peopleOf: (role) => peopleWith(role),
           close: async () => {
             this.over.add(areaId)
@@ -387,17 +390,18 @@ export class ProgramBench implements Bench {
   /** The people of the package, and the connections, which lead to the systems of this test. */
   private async furnish({ store, clock }: Runtime, areaId: string, { roles, person, people, urls, shelves, pkg, bases, answered }: { pkg: AgentPackage; answered: readonly string[]; bases: readonly TestBase[]; roles: readonly string[]; person: PackageTest['person']; people: Running['people']; urls: ReadonlyMap<string, string>; shelves: ReadonlyMap<string, Shelf> }): Promise<void> {
     const at = clock.now()
-    const needed = [STARTER, ...(person ? [person.account] : []), ...roles.flatMap(peopleWith)]
+    const own = person && { id: idOf(person), name: person.name ?? person.account, email: person.email ?? person.account }
+    const needed = [STARTER, ...(own ? [own.id] : []), ...roles.flatMap(peopleWith)]
     const unknown = needed.filter((id) => !people.has(id))
     const known = store.asAdministrator(async (tx) => {
       // the account of the person is what a database knows them by, also when it is no address
-      for (const id of unknown) await putPerson(tx, { id, issuer: ISSUER, subject: id, email: id === person?.account || id.includes('@') ? id : `${id}@tests.test`, name: id, at })
+      for (const id of unknown) await putPerson(tx, { email: id.includes('@') ? id : `${id}@tests.test`, name: id, ...(own?.id === id && own), id, issuer: ISSUER, subject: id, at })
     }, 'tests.people')
     for (const id of unknown) people.set(id, known)
     await Promise.all([known, ...needed.map((id) => people.get(id))])
     await store.inArea(areaId, async (tx) => {
       for (const role of roles) for (const personId of peopleWith(role)) await giveRole(tx, { personId, role, by: ISSUER, at })
-      if (person) for (const role of person.roles?.map((one) => one.slice('role:'.length)) ?? [NO_ROLE]) await giveRole(tx, { personId: person.account, role, by: ISSUER, at })
+      if (person) for (const role of person.roles?.map((one) => one.slice('role:'.length)) ?? [NO_ROLE]) await giveRole(tx, { personId: own!.id, role, by: ISSUER, at })
       for (const { name, kind, settings, secret } of this.connections) {
         const url = urls.get(name)
         if (url !== undefined) await putConnection(tx, { name, kind, settings: kind === 'worker' ? withSystem(settings, url) : settingsAt(settings, url), secret: secret && name, by: ISSUER, at })

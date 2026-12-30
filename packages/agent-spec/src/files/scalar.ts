@@ -4,7 +4,7 @@ import { strangeIn, withoutStrange } from '../signs/index.ts'
 
 /** The words that YAML 1.2, or an older program, reads as true, false or nothing. */
 const OTHER_WORDS = /^(?:null|~|true|false|yes|no|on|off|y|n)$/i
-const NUMBER = /^(?:0o[0-7]+|0x[\da-f]+|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?|[-+]?\.(?:inf|nan))$/i
+const NUMBER = /^(?:0o[0-7]+|0x[\da-f]+|[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?|[-+]?\.(?:inf|nan))$/i
 /** Characters that nobody sees, or that not every reader takes as they are. */
 const hasHidden = (text: string) => strangeIn(text).length > 0
 

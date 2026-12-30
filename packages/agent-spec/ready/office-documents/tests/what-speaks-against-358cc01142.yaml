@@ -1,0 +1,11 @@
+id: what-speaks-against-358cc01142
+title: "what-speaks-against: person true, company true, court true, draft true, has_text true, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: what-speaks-against
+made_from:
+  entry: rule:what-speaks-against
+  digest: sha256:5ec28a0c5f79493cd5799ca0e404b22daa80f566f5190485adeed15ea3ec1503
+  test: sha256:138cf07acffce2c45ccdca4dee9c1f0f10bfb4bc4f636270391149d283691454
+at: 2025-12-31T12:00:00Z
+input: { person: true, company: true, court: true, draft: true, has_text: true }
+expect: { state: failed }

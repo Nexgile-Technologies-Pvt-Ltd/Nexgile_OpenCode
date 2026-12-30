@@ -146,7 +146,10 @@ test('only an administrator of the area comes in, and nobody of another area hea
     const visit = await olivia.open(`${address}${page}`)
     expect([page, visit.status, visit.text.includes('<b>x')]).toEqual([page, 404, false])
   }
-  expect(titleOf(await olivia.open(`${address}${pageOf('own-tasks', {})}`))).toBe('Connect your account')
+  const ofOneself = await olivia.open(`${address}${pageOf('own-tasks', {})}`)
+  expect(titleOf(ofOneself)).toBe('Connect your account')
+  // the system by its own name: nobody outside the area knows what an administrator called the connection
+  expect(ofOneself.text).toContain('Todoist (own-tasks)')
   for (const page of ['uses', 'changes']) expect((await ask(olivia, 'GET', `${LIST}/nothing/${page}`)).status).toBe(404)
   for (const name of ['own-tasks', 'with-key', 'nothing']) expect((await ask(olivia, 'POST', `${LIST}/${name}/connect`)).status).toBe(404)
   expect((await ask(olivia, 'GET', `${AREA}/my-connections`)).body.connections.map(({ connection }: { connection: string }) => connection)).toEqual(['own-tasks'])
@@ -258,6 +261,19 @@ test('the test of a connection: whose account it is, why it does not work, and w
   expect(over.message).not.toContain('made-up-todoist')
   // nothing was changed over there by all these questions
   expect(t.lines.some(({ event }) => event === 'connection_tested')).toBe(true)
+})
+
+test('what the settings of a connection leave out: the release says so when it is installed and activated, and the connection says which of its calls fail', async () => {
+  const files = Object.fromEntries(Object.entries(TASK_FILES).map(([path, text]) => [path, text.replaceAll('to-dos', 'only-reads')]))
+  const { browser: otto } = await openAs('otto', '/sign-in')
+  const notAllowed = [{ id: 'make-task', title: { en: 'Make a task', de: 'Eine Aufgabe anlegen' } }]
+  const release = await installedRelease(program, { files: packageOf(files), version: '1.9.0' })
+  const missing = [{ connection: 'only-reads', system: 'Todoist', state: 'none', rights: [], page: RIGHTS_PAGE, notAllowed }]
+  expect((await ask(otto, 'GET', `${AREA}/releases/${release}`)).body.missingAccounts).toEqual(missing)
+  const activated = await ask(otto, 'POST', `${AREA}/releases/${release}/activate`, { reason: 'For a test', instead: (await ask(otto, 'GET', `${AREA}/releases`)).body.releases.find(({ isActive }: { isActive: boolean }) => isActive)?.id ?? null })
+  expect([activated.status, activated.body.missingAccounts]).toEqual([200, missing])
+  const [used] = await usesOf(otto, 'only-reads')
+  expect(used.calls.map(({ id, isAllowed }: { id: string; isAllowed: boolean }) => [id, isAllowed])).toEqual([['add-task', false], ['open-tasks', true]])
 })
 
 test('after all of this no code, no token and no secret of the client stands in a table, in the log or in an answer', async () => {

@@ -6,6 +6,8 @@ import { LongText } from '../../inbox/pages/Values.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -89,7 +91,7 @@ export function UnusedPage({ area: { id: area, roles } }: { area: AreaOfMe }) {
           <p className="mb-4 max-w-prose text-secondary">{t('memories.unused.explained', { at: momentIn(language, Date.parse(data.before), data.timeZone) })}</p>
           {!canGo && data.entries.length > 0 && mayDelete && <p id="nothing-goes" className="mb-4 text-label">{t('memories.unused.allStay')}</p>}
           {data.entries.length === 0 ? (
-            <Notice>{t('memories.unused.none')}</Notice>
+            <Notice>{nothingOn(t, after, t('memories.unused.none'))}</Notice>
           ) : (
             <ul className="divide-y divide-subtle rounded-lg border bg-paper">
               {data.entries.map((one) => (
@@ -104,6 +106,7 @@ export function UnusedPage({ area: { id: area, roles } }: { area: AreaOfMe }) {
           />
         </div>
       )}
+      <AreaClock timeZone={data?.timeZone} />
       <p className="mt-6">
         <Link to={areaPath(area, 'memory')} className="underline underline-offset-2">
           {t('memory.toList')}

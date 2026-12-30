@@ -242,8 +242,8 @@ actions:
     version: "1"
     title: { en: "Change a case", de: "Einen Vorgang ändern" }
     words:
-      en: [close a case, set the status, hand over a case, change priority, update a case]
-      de: [Vorgang schließen, Status setzen, Vorgang übergeben, Priorität ändern, Vorgang bearbeiten]
+      en: [close a case, set the status, hand over a case, change priority, update a case, hand a ticket to a colleague]
+      de: [Vorgang schließen, Status setzen, Vorgang übergeben, Priorität ändern, Vorgang bearbeiten, Ticket an einen Kollegen geben]
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-patch.html
     changes: true
     undo: null
@@ -937,8 +937,8 @@ actions:
     version: "1"
     title: { en: "Change a deal", de: "Eine Verkaufschance ändern" }
     words:
-      en: [move a deal to the next stage, change the amount, win a deal, lose a deal]
-      de: [Verkaufschance in die nächste Phase, Betrag ändern, Geschäft gewonnen, Geschäft verloren]
+      en: [move a deal to the next stage, change the amount, win a deal, lose a deal, close a deal]
+      de: [Verkaufschance in die nächste Phase, Betrag ändern, Geschäft gewonnen, Geschäft verloren, Geschäft abschließen]
     docs: https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-patch.html
     changes: true
     undo: null
@@ -1246,8 +1246,8 @@ actions:
       en: "It goes to the customer of the case, and else to the address from which the case came. Nobody can name another one. Salesforce keeps the mail at the case, and an answer to it comes back there."
       de: "Sie geht an den Kunden des Vorgangs, sonst an die Adresse, von der er kam. Niemand kann eine andere nennen. Salesforce behält die Mail beim Vorgang, und eine Antwort darauf kommt dorthin zurück."
     words:
-      en: [reply to a customer, send an answer, write back, mail from a case]
-      de: [dem Kunden antworten, Antwort senden, zurückschreiben, Mail aus einem Vorgang]
+      en: [reply to a customer, send an answer, write back, mail from a case, tell the customer by mail]
+      de: [dem Kunden antworten, Antwort senden, zurückschreiben, Mail aus einem Vorgang, den Kunden per E-Mail informieren]
     docs: https://developer.salesforce.com/docs/atlas.en-us.api_action.meta/api_action/actions_obj_email_simple.htm
     changes: true
     undo: null

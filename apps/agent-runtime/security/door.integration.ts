@@ -38,7 +38,7 @@ beforeAll(async () => {
   t = await createInstallation((text) =>
     `${withFeatures(...AREA_FEATURES)(text)}network: { noProxy: [127.0.0.1] }\nmodels:\n  connections:\n    own: { kind: openai-compatible, address: "http://127.0.0.1:1/v1", key: none }\n  areas:\n    finance:\n      main: { connection: own, model: made-up }\n`.replace(
       '    roles:\n      administrator: { people: [owner@acme.test] }\n',
-      `    connections:\n      ledgerly: { kind: http, settings: { url: "${ledgerly.urls.ledgerly}", sign_in: { header: X-Api-Key } }, secret: { env: LEDGERLY_KEY } }\n    roles:\n      administrator: { people: [owner@acme.test] }\n`,
+      `    connectionHosts: [127.0.0.1]\n    connections:\n      ledgerly: { kind: http, settings: { url: "${ledgerly.urls.ledgerly}", sign_in: { header: X-Api-Key } }, secret: { env: LEDGERLY_KEY } }\n    roles:\n      administrator: { people: [owner@acme.test] }\n`,
     ),
   )
   t.env.LEDGERLY_KEY = DEV_LEDGERLY.apiKeys.clerk

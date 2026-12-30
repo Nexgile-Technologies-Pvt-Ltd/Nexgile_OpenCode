@@ -19,6 +19,14 @@ const OPEN_POINT = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectK
 const TEST_CASE = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', caseId: '0195d8a4-6c1e-7a00-8000-0000000000e4', caseKey: 'TC-7' }
 const SPEC_DOCUMENT = { projectKey: 'NEX', specSlug: 'sign-in-links', documentKind: 'requirements', documentId: '0195d8a4-6c1e-7a00-8000-0000000000b1' }
 
+const AUTOMATION_RUN = {
+  automationId: '0195d8a4-6c1e-7a00-8000-0000000000f1',
+  projectId: '0195d8a4-6c1e-7a00-8000-0000000000f2',
+  projectKey: 'NEX',
+  automationName: 'Refine the design when requirements change',
+  runId: '0195d8a4-6c1e-7a00-8000-0000000000f3',
+}
+
 export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> } = {
   'invitation.received': {
     invitationId: '0195d8a4-6c1e-7a00-8000-0000000000d1',
@@ -161,8 +169,10 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.work_item.assigned': { ...WORK_ITEM, actorName: 'Dana Owner' },
   'specs.work_item.unassigned': { ...WORK_ITEM, actorName: 'Ben Editor' },
   'specs.work_item.blocked': { ...WORK_ITEM, actorName: 'Ben Editor', reason: 'Waiting for the payments sandbox account.' },
+  'specs.work_item.reworded': { ...WORK_ITEM, actorName: 'Dana Owner' },
   'specs.work_item.start_asked': { ...WORK_ITEM, actorName: 'Ben Editor' },
   'specs.work_item.raised': { ...WORK_ITEM, actorName: 'Dana Owner', themeKey: 'THM-3', reason: 'Six people lost their basket this week.' },
+  'specs.work_item.taken_back': { projectId: WORK_ITEM.projectId, projectKey: WORK_ITEM.projectKey, itemKey: WORK_ITEM.itemKey, pullRequest: 'acme/shop#43', isStillDone: false },
   'specs.test_case.assigned': { ...TEST_CASE, actorName: 'Dana Owner' },
   'specs.test_case.mentioned': { ...TEST_CASE, actorName: 'Ben Editor' },
   'specs.old_system_files.ready': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', systemId: '0195d8a4-6c1e-7a00-8000-0000000000e2', publicationId: '0195d8a4-6c1e-7a00-8000-0000000000e3', number: 2 },
@@ -232,6 +242,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'studio.answer.not_right': { projectId: TEST_CASE.projectId, name: 'Sales', actorName: 'Eddie Editor', what: 'time', kind: 'number', entryId: 'turnover', entryTitle: 'Turnover' },
   'studio.note.named': { projectId: TEST_CASE.projectId, noteId: 'plant-kiel', name: 'Refunds', actorName: 'Olivia Owner' },
   'handover.passed_on': { projectId: null, projectKey: null, personName: 'Kim Example', count: 3, kind: 'passed', actorName: 'Olivia Owner' },
+  'automations.run_waits': { ...AUTOMATION_RUN, kind: 'first', count: 2, date: '2027-01-05' },
+  'automations.needs_look': { ...AUTOMATION_RUN, reason: 'failed', date: null },
   'automations.paused': {
     automationId: '0195d8a4-6c1e-7a00-8000-0000000000f1',
     projectId: '0195d8a4-6c1e-7a00-8000-0000000000f2',

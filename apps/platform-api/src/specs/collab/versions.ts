@@ -17,7 +17,9 @@
  * SCP-4: a `baseline` version is the one a freeze of the project (releases/freeze.ts) writes for a document whose text is
  * newer than its last version; like an unnamed `auto` version it is not written when the newest version holds the text
  * already. Every version keeps `upto_update_id`, the last stored editing update its text covers (moved on when later
- * updates left the text as it was), so a freeze sees which documents have no newer edit without loading them.
+ * updates left the text as it was), so a freeze sees which documents have no newer edit without loading them. It also keeps
+ * `text_at`, when its text was written (migration 0561): an automatic version is saved minutes later, and a restore to a point in
+ * time asks what the text was then.
  */
 import type { OrgTx } from '@nexgile/db'
 import { yjsAdapter } from '@nexgile/spec-editor'
@@ -94,11 +96,11 @@ export async function writeDocumentVersion(tx: OrgTx, documentId: string, v: Doc
     const named = v.name !== undefined
     await tx.named('specs.collab.version.insert')`
       insert into spec_document_versions (id, org_id, document_id, project_id, kind, name, state, markdown, markdown_sha256, created_by, revision, size_bytes,
-                                          authors, sources, agent_chats, requirement_sources, named_by, named_at, restored_from_version_id, upto_update_id, created_at)
+                                          authors, sources, agent_chats, requirement_sources, named_by, named_at, restored_from_version_id, upto_update_id, text_at, created_at)
       select ${versionId}, ${tx.orgId}, ${documentId}, ${loaded.projectId}, ${v.kind}, ${v.name ?? null}, ${Y.encodeStateAsUpdate(doc)}, ${markdown}, ${sha},
              ${v.createdBy ?? null}::uuid, ${out.revision}, ${Buffer.byteLength(markdown)}, d.authors_since_version, d.sources_since_version, d.agent_chats_since_version,
              ${activeSourcesOf(tx, documentId)},
-             ${named ? (v.createdBy ?? null) : null}::uuid, ${named ? tx.fragment`now()` : tx.fragment`null`}, ${v.restoredFromVersionId ?? null}::uuid, ${upto}::bigint,
+             ${named ? (v.createdBy ?? null) : null}::uuid, ${named ? tx.fragment`now()` : tx.fragment`null`}, ${v.restoredFromVersionId ?? null}::uuid, ${upto}::bigint, d.text_changed_at,
              ${/* a freeze takes a document's newest version, and may have waited for the document: this one comes after every other */ v.kind === 'baseline' ? afterEveryVersion(tx) : tx.fragment`now()`}
       from spec_documents d where d.id = ${documentId} and d.org_id = ${tx.orgId}`
     await resetAuthorsInTx(tx, documentId)

@@ -6,11 +6,12 @@ import { holdsWords, plainWords, readOut } from '@nexgile/agent-spec/answer-text
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
 import { writeFile, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { SaidByOthers } from '@nexgile/agent-spec/make-tests'
-import { byPlace, filePath, HELD_KINDS, OWN_KINDS, type AgentPackage, type Json, type PackageTest, type Recorded, type SaidInTest, TestPageSchema } from '@nexgile/agent-spec/schema'
+import { filePath, HELD_KINDS, inputWithoutPerson, OWN_KINDS, type AgentPackage, type Json, type PackageTest, type Recorded, type SaidInTest, TestPageSchema } from '@nexgile/agent-spec/schema'
 import type { TryTool } from '@nexgile/agent-spec/studio-link'
 import type { StudioTryMessageFile } from '@nexgile/platform-client'
-import { answersOf, idFrom, type KeptAsMadeUp } from '../as-test'
-import type { SeenTry } from '../try-store'
+import { heardIn, idFrom, type KeptAsMadeUp } from '../as-test'
+import { othersOf } from '../other-answers'
+import type { SeenTry } from '../seen'
 import { asksTables } from '../TableOfTool'
 import { answerIn, roleOf, type Answer, type SeenChat, type TurnOfModel } from './talk'
 import { madeUpStart, type MadeUpTexts, NO_ROWS, NOTHING_MADE_UP, proposedRows, type RowsWanted, wantedRows } from './test-rows'
@@ -80,6 +81,8 @@ interface Systems {
   expected: NonNullable<PackageTest['expect']['actions']>
   /** The titles of what gave more than the page knows of it. */
   tooLong: string[]
+  /** Everything that no model wrote. */
+  given: SaidByOthers
 }
 
 /** A document or a page of the web, as a test has it. */
@@ -100,7 +103,8 @@ function systemsOf(model: PackageModel, turns: readonly TestedTurn[], madeUp: Re
     for (const { kind, id, state, input, output, problem } of answer.tools) {
       const one = kind === 'read' ? own(model.reads, id) : own(model.actions, id)
       if (!one) continue
-      const asked = 'value' in input && isGroup(input.value) ? others.sameAgain(input.value) : {}
+      // the test works for its own person, whom the Runtime writes in there
+      const asked = 'value' in input && isGroup(input.value) ? others.sameAgain(inputWithoutPerson(one.input, input.value)) : {}
       if (kind === 'action') {
         wanted.add(id)
         if (state === 'done') {
@@ -135,7 +139,7 @@ function systemsOf(model: PackageModel, turns: readonly TestedTurn[], madeUp: Re
   }
   const done = [...actions.values()].map(({ with: asked, ...one }) => ({ ...one, ...(Object.keys(asked).length > 0 && { with: asked }) }))
   return {
-    recorded, start: Object.fromEntries([...found].map(([connection, documents]) => [connection, [...documents.values()]])), tooLong: [...tooLong],
+    given: others, recorded, start: Object.fromEntries([...found].map(([connection, documents]) => [connection, [...documents.values()]])), tooLong: [...tooLong],
     // what it wanted to do, and nobody let it
     expected: [...done, ...[...wanted].filter((id) => !done.some(({ action }) => action === id)).map((action) => ({ action, times: 0 }))],
   }
@@ -175,24 +179,26 @@ const NOTE = `# Made from a conversation in Studio. It reaches no business syste
 const fileOf = ({ name, text, file }: StudioTryMessageFile, kept: KeptAsMadeUp) => (file === undefined ? { name, ...(text !== undefined && { text }) } : kept(file))
 
 /** `wanted`: by the group of the message. `madeUp`: rows for the tables of a database, in the place of what it answered. */
-export function chatTestOf({ model, files }: { model: PackageModel; files: PackageFiles }, chat: Pick<SeenChat, 'agent' | 'roles'>, turns: readonly TestedTurn[], wanted: ReadonlyMap<string, Wanted>, title: string, kept: KeptAsMadeUp, madeUp: MadeUpTexts = NOTHING_MADE_UP): MadeChatTest {
+export function chatTestOf({ model, files }: { model: PackageModel; files: PackageFiles }, chat: Pick<SeenChat, 'agent' | 'as'>, turns: readonly TestedTurn[], wanted: ReadonlyMap<string, Wanted>, title: string, kept: KeptAsMadeUp, madeUp: MadeUpTexts = NOTHING_MADE_UP): MadeChatTest {
   const id = idFrom(title, (name) => files.has(filePath('tests', name)))
-  const { recorded, start: documents, expected, tooLong } = systemsOf(model, turns, new Set(madeUp.keys()))
+  const { recorded, start: documents, expected, tooLong, given: known } = systemsOf(model, turns, new Set(madeUp.keys()))
   const start: Record<string, Json> = { ...documents, ...Object.fromEntries(madeUpStart(madeUp)) }
-  const compare = byPlace(withChats(model as unknown as AgentPackage).workflows, chatWorkflowId(chat.agent))
-  const answers = turns.flatMap(({ seen }) => answersOf(seen.steps, seen, compare, kept).answers)
+  const [inChat, chatFlow] = [{ ...model, workflows: withChats(model as unknown as AgentPackage).workflows }, { kind: 'workflow', id: chatWorkflowId(chat.agent) } as const]
+  const answers = turns.flatMap(({ seen }) => heardIn(inChat, chatFlow, seen.steps, seen, kept).answers)
+  const others = othersOf(model, turns[0]!.seen.try.start, turns.flatMap(({ seen }) => seen.steps), known)
   const usual = own(model.agents, chat.agent)?.chat?.open_to[0]
-  const isUsual = chat.roles.length === 1 && usual !== undefined && roleOf(usual) === chat.roles[0]
+  const { roles, ...called } = chat.as
+  const isUsual = Object.keys(called).length === 0 && roles.length === 1 && usual !== undefined && roleOf(usual) === roles[0]
   const test: PackageTest = {
     id, title, agent: chat.agent, at: turns[0]!.seen.try.startedAt.replace(/\.\d+Z$/, 'Z'),
-    ...(!isUsual && { person: { account: 'somebody', roles: chat.roles.map((role) => `role:${role}`) } }),
+    ...(!isUsual && { person: { account: 'somebody', roles: roles.map((role) => `role:${role}`), ...called } }),
     ...(Object.keys(start).length > 0 && { start }),
     input: {}, talk: turns.map(({ group, text, files: given }): SaidInTest => {
       const taken = given.flatMap((file) => fileOf(file, kept) ?? [])
       const answer = asExpected(wanted.get(group) ?? NOTHING_WANTED)
       return { says: text, ...(taken.length > 0 && { files: taken }), ...(answer && { answer }) }
     }),
-    ...(answers.length > 0 && { answers }), ...(recorded.length > 0 && { recorded }),
+    ...(answers.length > 0 && { answers }), ...(recorded.length > 0 && { recorded }), ...(others.length > 0 && { others }),
     expect: { state: 'done', ...(expected.length > 0 && { actions: expected }) },
   }
   const made = writeFile('tests', id, test)

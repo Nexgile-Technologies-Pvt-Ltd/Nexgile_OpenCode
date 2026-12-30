@@ -10,7 +10,7 @@ import { nameOfSign, written } from '../signs/index.ts'
 import { closest, shown } from './problem.ts'
 import type { ExprCode, ExprProblem } from './problem.ts'
 import { amountsLikeThousands } from './thousands.ts'
-import { writeReference } from './tree.ts'
+import { isOfRunPerson, writeReference } from './tree.ts'
 import type { Expr, Reference, Spot } from './tree.ts'
 import { BOOLEAN, DECIMAL, FIELDS_OF_FILE, isFileField, TEXT, TIME, WHOLE, isNumber, sayType } from './types.ts'
 import type { ExprField, ExprType, ExprTypes } from './types.ts'
@@ -301,7 +301,13 @@ class Checker {
       return null
     }
     switch (reference.root) {
-      case 'run': return this.types.hasNoRun ? unknown('What the run is called is not known in the call of a business system. Only the input is.') : { type: reference.field === 'startedAt' ? TIME : TEXT, optional: [] }
+      case 'run': {
+        const isPerson = isOfRunPerson(reference.field)
+        if (isPerson && !(this.types.hasRunPerson ?? !this.types.hasNoRun)) return unknown(this.types.hasNoRun ? 'For whom the run works is not known here.' : 'For whom the run works is not known yet here. This is made before the run is there.')
+        if (!isPerson && this.types.hasNoRun) return unknown(`What the run is called is not known in the call of a business system. Only the input is${this.types.hasRunPerson ? ', and the person for whom the run works: ${run.person.email}' : ''}.`)
+        // a schedule and an event have nobody
+        return { type: reference.field === 'startedAt' ? TIME : TEXT, optional: isPerson && !this.types.hasRunPerson ? [writeReference(reference)] : [] }
+      }
       case 'deadline': return this.types.hasDeadline ? { type: TEXT, optional: [] } : unknown(`"\${deadline.${reference.field}}" is only known in the words of an email that says something waits ("mail").`)
       case 'index': return this.types.item ? { type: WHOLE, optional: [] } : unknown('"${index}" is only known inside "each".')
       case 'item': return this.types.item ? this.inside({ type: this.types.item, optional: this.types.optional?.item }, '${item', reference.path, at) : unknown('"${item}" is only known inside "each".')

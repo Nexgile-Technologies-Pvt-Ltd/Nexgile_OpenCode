@@ -240,7 +240,7 @@ function contradiction(own: FoundRule, other: FoundRule, about: string | null, v
     kind: 'question',
     code: 'contradiction',
     risk: 'high',
-    text: `${version ? 'Another version of the same text says something else' : 'Another sentence contradicts this one'}, in ${nameOfPlace(its)}: “${shortly(its)}”${about ? ` It is about: ${about.replace(/[.\s]+$/, '')}.` : ''} Which one holds? Take the other one out.`,
+    text: `${version ? 'Another version of the same text says something else' : 'Another sentence contradicts this one'}, in ${nameOfPlace(its)}: “${shortly(its)}”${about ? ` It is about: ${about.replace(/(?<![.\s])[.\s]+$/, '')}.` : ''} Which one holds? Take the other one out.`,
   }
 }
 
@@ -250,7 +250,7 @@ function contradictionWithin({ statements }: FoundRule, about: string | null): O
     kind: 'question',
     code: 'contradiction',
     risk: 'high',
-    text: `Two sentences of this rule contradict each other: ${statements.slice(0, 6).map((one) => `“${shortly(one)}”`).join(' / ')}${about ? ` It is about: ${about.replace(/[.\s]+$/, '')}.` : ''} Which one holds?`,
+    text: `Two sentences of this rule contradict each other: ${statements.slice(0, 6).map((one) => `“${shortly(one)}”`).join(' / ')}${about ? ` It is about: ${about.replace(/(?<![.\s])[.\s]+$/, '')}.` : ''} Which one holds?`,
   }
 }
 

@@ -4,6 +4,7 @@
  */
 import type { Socket } from 'node:net'
 import { ConnectionLost, postgresLimits, SqlFailed } from '@nexgile/agent-ontology/from-sql'
+import { sqlState } from '@nexgile/db/src/errors.ts'
 import pg from 'pg'
 import { MAX_READ_MS, type AccountReport, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
 import { ownCertificateFailure, SqlFailure } from './failure.ts'
@@ -129,7 +130,7 @@ const AS_TEXT = { getTypeParser: () => (text: string) => text } as unknown as pg
 type Settings = SettingsOf<'postgresql'>
 
 /** For Redshift too, which speaks the same protocol. */
-export async function connect(settings: Pick<Settings, 'host' | 'port' | 'database' | 'user' | 'tls' | 'ca'>, { password, certificate }: DatabaseSecret, signal: AbortSignal): Promise<{ client: pg.Client; destroy: () => void }> {
+export async function connect(settings: Pick<Settings, 'host' | 'port' | 'database' | 'user' | 'tls' | 'ca'>, { password, certificate }: DatabaseSecret, signal: AbortSignal, program = 'nexgile-agent'): Promise<{ client: pg.Client; destroy: () => void }> {
   signal.throwIfAborted()
   const client = new pg.Client({
     host: settings.host,
@@ -140,7 +141,7 @@ export async function connect(settings: Pick<Settings, 'host' | 'port' | 'databa
     ssl: settings.tls === 'off' ? false : { rejectUnauthorized: true, ...(settings.ca !== undefined && { ca: settings.ca }), ...(certificate && { cert: certificate.pem, key: certificate.pem, passphrase: certificate.password }) },
     connectionTimeoutMillis: CONNECT_MS,
     keepAlive: true,
-    application_name: 'nexgile-agent',
+    application_name: program,
     types: AS_TEXT,
   })
   const destroy = () => (client as unknown as { connection: { stream: { destroy(): void } } }).connection.stream.destroy()
@@ -392,7 +393,7 @@ function readSince(before: ReadonlyMap<string, { looked: number }>, after: Reado
 /** Nothing was asked yet: whatever went wrong, no read has reached the database. */
 export const UNKNOWN_WAY = 'The database asks for the password in a way that this program does not have.'
 function connectFailure(error: unknown): Error {
-  const { code = '', message = '' } = (error ?? {}) as { code?: string; message?: string }
+  const { code, message } = said(error)
   const own = ownCertificateFailure(`${code} ${message}`)
   if (own) return own
   if (code === '28P01' || code === '28000') return new SqlFailure('refused', 'no_login', 'The database did not accept the account of the connection.')
@@ -403,12 +404,19 @@ function connectFailure(error: unknown): Error {
   if (code === 'ENOTFOUND') return new SqlFailure('not_sent', 'not_reachable', 'The name of the machine of the database is not known.')
   if (/CERT|SSL|TLS|SELF_SIGNED|UNABLE_TO/i.test(code)) return new SqlFailure('not_sent', 'not_trusted', `The certificate of the database is not trusted (${code}). Put the certificate of your certificate authority into the settings of the connection.`)
   if (message.includes('does not support SSL')) return new SqlFailure('not_sent', 'not_encrypted', 'The database does not offer an encrypted connection.')
+  if (/^server login (?:failed|has been failing)/.test(message)) return new SqlFailure('not_sent', 'not_reachable', 'The pooler in front of the database cannot sign in at the database. Its administrator sees why in the log of the pooler.', true)
   return new SqlFailure('not_sent', 'not_reachable', `The database could not be reached (${/^[A-Z0-9_]{1,40}$/.test(code) ? code : `no answer in ${CONNECT_MS / 1000} seconds, or the connection ended`}).`, true)
+}
+
+/** The code of an error, of PostgreSQL also where a pooler has words of its own, and its text. */
+function said(error: unknown): { code: string; message: string } {
+  const { code = '', message = '' } = (error ?? {}) as { code?: string; message?: string }
+  return { code: sqlState(error) ?? code, message }
 }
 
 /** What the readers of the catalogue know an error by. */
 function catalogFailure(error: unknown): unknown {
-  const { code = '', message = '' } = (error ?? {}) as { code?: string; message?: string }
+  const { code, message } = said(error)
   if (/^[0-9A-Z]{5}$/.test(code) && !/^(57P|08|53)/.test(code)) return new SqlFailed(code, message)
   return new ConnectionLost('The database does not answer any more.', { cause: error })
 }
@@ -418,7 +426,7 @@ const ABOUT_THE_TEXT = /^(42|0A|3F|34)/
 
 function failureOf(error: unknown): Error {
   if (error instanceof SqlFailure) return error
-  const { code = '', message = '' } = (error ?? {}) as { code?: string; message?: string }
+  const { code, message } = said(error)
   const refused = (own: string, text: string) => new SqlFailure('refused', own, text)
   switch (code) {
     case '57014': return tooSlow()
@@ -429,7 +437,10 @@ function failureOf(error: unknown): Error {
     case '25006': return refused('read_only', 'The query tried to change something. A read can change nothing.')
     case '22P02': case '22007': case '22008': case '22003': case '22P03': return refused('bad_input', 'A value does not fit the column that it is compared with.')
     case '40001': case '40P01': return new SqlFailure('not_known', 'conflict', 'The database ended the read because of another one.', true)
+    // a pooler had none for this read
+    case '53300': return new SqlFailure('not_sent', 'busy', 'The database has no free connection at the moment.', true)
   }
+  if (message.includes('statement pooling mode')) return refused('failed', 'The pooler in front of the database gives each statement another connection, and a read needs one for all of its own. Let its administrator set "pool_mode" to "transaction" for this account.')
   // pg has no code for a connection that ended
   if (/^(57P|08|ECONN|EPIPE|ETIMEDOUT)/.test(code) || (code === '' && /^(Connection terminated|Client )/.test(message))) return connectionLost()
   if (ABOUT_THE_TEXT.test(code)) return refused('bad_query', `The database cannot run this read: ${message}.`)

@@ -315,7 +315,7 @@ function writtenOf(node: Node, text: string, depth: number): Written {
 
 function numberOf(word: string, at: number): Written {
   const plain = word.replaceAll('_', '')
-  return /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(plain) ? { is: 'number', value: Number(plain), at } : { is: 'unknown', at }
+  return /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(plain) ? { is: 'number', value: Number(plain), at } : { is: 'unknown', at }
 }
 
 /** `input["customer"]["name"]` and `input.get("name")`, unless the function puts something else under the name of its input. */

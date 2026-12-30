@@ -1,0 +1,48 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 92c83e9b34d6ff45e9f6571bc5e2b8f59ecfa3dc..c3a404e186fe4d0e707ff52bcfa7a217895f3dbf 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -1777,7 +1777,8 @@ var ViewTreeUpdater = function () {
+         if (parentIndex < this.preMatch.index) scanTo = Math.min(this.index + 3, scanTo);
+         for (var i = this.index; i < scanTo; i++) {
+           var next = this.top.children[i];
+-          if (next.matchesMark(marks[depth]) && !this.isLocked(next.dom)) {
++          if (this.isLocked(next.dom)) break;
++          if (next.matchesMark(marks[depth])) {
+             found = i;
+             break;
+           }
+@@ -1858,6 +1859,7 @@ var ViewTreeUpdater = function () {
+     value: function updateNextNode(node, outerDeco, innerDeco, view, index, pos) {
+       for (var i = this.index; i < this.top.children.length; i++) {
+         var next = this.top.children[i];
++        if (!(next instanceof NodeViewDesc) && this.isLocked(next.dom)) break;
+         if (next instanceof NodeViewDesc) {
+           var _preMatch = this.preMatch.matched.get(next);
+           if (_preMatch != null && _preMatch != index) return false;
+diff --git a/dist/index.js b/dist/index.js
+index c6d4a1810a0087fd3c3e57572c8b09fdd277cd9a..81cad864692185e413e27796c7644209bc5685b0 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1745,7 +1745,10 @@ class ViewTreeUpdater {
+                 scanTo = Math.min(this.index + 3, scanTo);
+             for (let i = this.index; i < scanTo; i++) {
+                 let next = this.top.children[i];
+-                if (next.matchesMark(marks[depth]) && !this.isLocked(next.dom)) {
++                // Reusing a mark behind the composition would move the composition's text in the DOM, which ends it
++                if (this.isLocked(next.dom))
++                    break;
++                if (next.matchesMark(marks[depth])) {
+                     found = i;
+                     break;
+                 }
+@@ -1836,6 +1839,9 @@ class ViewTreeUpdater {
+     updateNextNode(node, outerDeco, innerDeco, view, index, pos) {
+         for (let i = this.index; i < this.top.children.length; i++) {
+             let next = this.top.children[i];
++            // Reusing a node behind the composition would move the composition's text in the DOM, which ends it
++            if (!(next instanceof NodeViewDesc) && this.isLocked(next.dom))
++                break;
+             if (next instanceof NodeViewDesc) {
+                 let preMatch = this.preMatch.matched.get(next);
+                 if (preMatch != null && preMatch != index)

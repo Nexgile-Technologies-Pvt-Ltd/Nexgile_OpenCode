@@ -185,6 +185,7 @@ describe('points about the same sentence', () => {
     expect(await keys(fee.number)).toEqual([b.number])
     const listed = OpenPointList.parse((await w.call(P.viewer, 'GET', `${base()}?documentId=${first!.documentId}`)).body).items
     expect(new Map(listed.map((p) => [p.number, p.alike]))).toEqual(new Map<number, number[] | undefined>([[a.number, [b.number, d.number]], [b.number, [a.number, d.number, fee.number]], [fee.number, [b.number]], ...listed.filter((p) => p.alike === undefined).map((p) => [p.number, undefined] as const)]))
+    expect(listed.map((p) => p.alikeDecided)).toEqual(listed.map(() => undefined))
     expect((await get(a.number)).point.alike).toBeUndefined()
   })
 
@@ -205,6 +206,7 @@ describe('points about the same sentence', () => {
     ])
     const [row] = OpenPointList.parse((await w.call(P.viewer, 'GET', `${base()}?state=all&documentId=${r5!.documentId}`)).body).items.filter((p) => p.number === mine.number)
     expect(row!.alike).toEqual([kept.number, fixed.number, waiting.number])
+    expect(row!.alikeDecided).toEqual([kept.number, fixed.number])
     // a rule that left the text is no rule that can be decided
     await write(r4!.documentId, feature([r1!.text, r2!.text, r3!.text, r5!.text]))
     expect((await rulesOf(r4!.documentId)).map((r) => r.text)).not.toContain(r4!.text)
@@ -358,6 +360,8 @@ describe('one decision for several', () => {
     const now = await too(a.number, b.number)
     expect(await keep([{ ...now[0]!, rule: 'A loan ends on a Monday.' }])).toEqual([409, 'alike_changed', [b.number]])
     expect(answer(await decide(a, { outcome: 'keep', rule: r1!.text, reason: REASON, also: [{ number: b.number, updatedAt: now[0]!.updatedAt }] }))).toEqual([400, 'validation_failed'])
+    // a number that no point can have
+    expect(answer(await decide(a, { outcome: 'keep', rule: r1!.text, reason: REASON, also: [{ ...now[0]!, number: Number.MAX_SAFE_INTEGER }] }))).toEqual([400, 'validation_failed'])
     expect([await states(a, b, d, fee), (await get(a.number)).history.map((e) => e.event)]).toEqual([['open', 'open', 'decided', 'open'], ['created']])
     // the first one is refused as always
     expect(answer(await decide({ ...a, updatedAt: new Date(0).toISOString() }, { outcome: 'keep', rule: r1!.text, reason: REASON, also: now }))).toEqual([409, 'version_conflict'])

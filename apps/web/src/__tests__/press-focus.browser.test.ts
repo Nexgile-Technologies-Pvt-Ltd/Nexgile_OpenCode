@@ -25,7 +25,8 @@ afterAll(async () => {
 
 const PAGE = `<style>:focus-visible { outline: 3px solid red }</style>
 <input id="words"><button id="button"><span id="inside">Save</span></button><a id="link" href="#there">a link</a><label id="label">Agree <input type="checkbox" id="box"></label>
-<div id="around" tabindex="-1"><button id="held">held back</button><button id="within">within</button><button id="own" tabindex="-1">its own</button></div>`
+<div id="around" tabindex="-1"><button id="held">held back</button><button id="within">within</button><button id="own" tabindex="-1">its own</button></div>
+<div id="text" contenteditable="true">See <a id="written" href="#rules">the rules</a> <span contenteditable="false"><button id="chip">3 tests</button></span></div>`
 
 async function open(browser: Browser, isInstalled: boolean, context: Parameters<Browser['newContext']>[0] = {}): Promise<Page> {
   const page = await (await browser.newContext(context)).newPage()
@@ -68,6 +69,22 @@ for (const engine of ENGINES) {
       expect(await page.locator('#box').isChecked()).toBe(false)
       await after(page, 'button')
       expect(await page.locator('#button').evaluate((button) => getComputedStyle(button).outlineStyle)).toBe('none')
+    }, 30_000)
+
+    test('a link in a text that is being written stays as it is, and is pressed; a button of the editor in it gets the focus', async () => {
+      const page = await open(browser as Browser, true)
+      // As the editor of the documents does: what changes in its text by itself is drawn anew
+      await page.evaluate(() => {
+        const text = document.getElementById('text')!
+        new MutationObserver((all) => all.forEach(({ target }) => (target as Element).id === 'written' && (target as Element).replaceWith((target as Element).cloneNode(true)))).observe(text, { subtree: true, attributes: true })
+        text.addEventListener('click', (event) => {
+          event.preventDefault()
+          document.body.dataset.pressed = `${document.body.dataset.pressed ?? ''} ${(event.target as Element).id}`
+        })
+      })
+      expect(await after(page, 'written')).toBe('text')
+      expect(await after(page, 'chip')).toBe('chip')
+      expect(await page.locator('body').getAttribute('data-pressed')).toBe(' written chip')
     }, 30_000)
 
     test('a finger moves no focus to a button', async () => {

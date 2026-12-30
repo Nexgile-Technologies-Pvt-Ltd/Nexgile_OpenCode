@@ -18,7 +18,7 @@ import {
   type RecoveryRunState,
   type RecoveryTimeLeft,
 } from '@nexgile/platform-client'
-import { formatMoney, formatNumber, typedNumber } from '../../format'
+import { formatDollars, formatNumber, typedNumber } from '../../format'
 import { codeOf, detailsOf, reasonOf, retryAfterOf } from '../../shell/errors'
 import { applyProblem } from '../agent/chat/model'
 import { leftOutPhrase } from '../code/left-out'
@@ -177,7 +177,7 @@ export const REPOSITORY_ERROR_KEYS = {
 } as const satisfies Record<RecoveryError, string>
 
 /** US dollars, to the cent. */
-export const usd = (amount: number): string => formatMoney(Math.round(amount * 100), 'USD')
+export const usd = (amount: number): string => formatDollars(amount)
 
 /** A range of time in the largest unit that says something: "3 to 5 hours". */
 export interface TimeWords {
@@ -277,6 +277,10 @@ export interface CreateResult {
   /** What was created without all of its text: how many sections are missing in it. */
   short: Record<string, number>
 }
+
+/** How many of what somebody had created here are there, also those whose answer was lost on its way and that the list names as created since. */
+export const createdHere = (documents: readonly RecoveryDocument[], made: ReadonlySet<string>, tried: ReadonlySet<string>): number =>
+  documents.filter((d) => made.has(documentKey(d)) || (d.created && tried.has(documentKey(d)))).length
 
 const RATE_WAITS = 5
 const sleep = (seconds: number) => new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000))

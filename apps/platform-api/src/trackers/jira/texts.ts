@@ -83,7 +83,7 @@ function wikiWords(words: readonly Inline[]): string {
       return
     }
     // a form holds only when no space is inside its signs
-    const [, before, text, after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(w.text)!
+    const [, before, text, after] = /^(\s*)([\s\S]*\S|)(\s*)$/.exec(w.text)!
     if (!text) {
       line += w.text
       return

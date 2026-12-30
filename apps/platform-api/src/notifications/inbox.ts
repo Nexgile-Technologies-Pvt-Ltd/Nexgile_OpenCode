@@ -3,11 +3,13 @@
  * policies show only their rows, and every read joins `memberships`, so leaving an organisation hides its
  * notifications (they come back if the person rejoins before the 90-day retention). A guest of an organisation (SGN-2)
  * sees those about the documents given to them now. One about a project of Studio is there only while the project is not shut to the person (ORG-1),
- * and so is one about a project of Specs (QAL-2): who changed the team has no list of things that they cannot open.
+ * and so is one about a project of Specs (QAL-2): who changed the team has no list of things that they cannot open. A document that is shared with
+ * the person by itself they can open, whatever the project is to them.
  */
 import type { Db, Tx } from '@nexgile/db'
 import { isNotificationType, NOTIFICATION_TYPES, notificationTypeSpec, type NotificationChannel, type NotificationType } from './catalogue.ts'
 import { namesOf } from './names.ts'
+import { NOTIFICATIONS_CHANNEL, NOTIFICATIONS_READ } from './notify.ts'
 import { ownPreferences, uuidArray, type PreferenceRow } from './preferences.ts'
 
 export const UNREAD_COUNT_CAP = 1000
@@ -21,8 +23,9 @@ export interface NotificationItem {
   actor: { id: string; displayName: string | null } | null
   resource: { type: string; id: string } | null
   payload: Record<string, unknown>
-  /** What the thing is called now (names.ts). */
+  /** What the thing is called now, and the words of the comment that it is about (names.ts). */
   name?: string
+  comment?: string
 }
 
 interface Row {
@@ -60,6 +63,7 @@ export const itemJson = (i: NotificationItem) => ({
   resource: i.resource,
   payload: i.payload,
   ...(i.name === undefined ? {} : { name: i.name }),
+  ...(i.comment === undefined ? {} : { comment: i.comment }),
 })
 
 /** The page after (`createdAt`, `id`); newest first. */
@@ -84,13 +88,14 @@ export function decodeListCursor(cursor: string | undefined): ListCursor | null 
 /** The types that only somebody gets who may open the project they are about. The others are for people without a role on it too: whoever is asked, or stands in for somebody. */
 const OF_A_PROJECT = (Object.keys(NOTIFICATION_TYPES) as NotificationType[]).filter((type) => /^(specs|guest)\./.test(type) && notificationTypeSpec(type).resource !== undefined)
 
-/** The notifications `n` of organisations the person belongs to now, without those of a project that is shut to them, about a document they see as a guest, or of a project they have a role on as one (SGN-10). */
+/** The notifications `n` of organisations the person belongs to now, without those of a project that is shut to them (but for a document shared with them), about a document they see as a guest, or of a project they have a role on as one (SGN-10). */
 const theirs = (tx: Tx, userId: string) => tx.fragment`(
   (exists (select 1 from memberships m where m.org_id = n.org_id and m.user_id = ${userId})
     and case
       when n.type like 'studio.%' then not studio_project_shut_to(n.org_id, n.payload ->> 'projectId', ${userId})
       when n.type = any(array(select jsonb_array_elements_text(${OF_A_PROJECT}::jsonb)))
         then coalesce(n.payload ->> 'projectId', n.org_id::text || '/' || (n.payload ->> 'projectKey'), '') <> all (array(select spec_projects_shut_to(${userId})))
+          or (n.resource_type in ('spec_document', 'spec_document_shared') and (n.org_id, n.resource_id) in (select s.org_id, s.document_id::text from spec_documents_shared_with(${userId}) s))
       else true end)
   or (n.resource_type = 'spec_document' and exists (select 1 from guest_own_documents() g where g.org_id = n.org_id and g.document_id::text = n.resource_id))
   or exists (select 1 from guest_role_projects() g where g.org_id = n.org_id and g.project_id::text = n.payload ->> 'projectId')
@@ -102,7 +107,7 @@ export class Inbox {
   /** The items with the names of what they are about, read now with the person's rights. */
   private async named(userId: string, items: NotificationItem[]): Promise<NotificationItem[]> {
     const names = await namesOf(this.db, userId, items)
-    return names.size === 0 ? items : items.map((i) => (names.has(i.id) ? { ...i, name: names.get(i.id)! } : i))
+    return names.size === 0 ? items : items.map((i) => ({ ...i, ...names.get(i.id) }))
   }
 
   async list(userId: string, opts: { orgId?: string; unreadOnly?: boolean; limit: number; cursor?: ListCursor | null }): Promise<{ items: NotificationItem[]; nextCursor: ListCursor | null }> {
@@ -183,6 +188,11 @@ export class Inbox {
     )
   }
 
+  /** The person's other devices show the new count at once (stream.ts); PostgreSQL delivers it when `tx` commits. */
+  private async tellRead(tx: Tx, userId: string): Promise<void> {
+    await tx.named('notifications.pg_notify_read')`select pg_notify(${NOTIFICATIONS_CHANNEL}, ${`${userId}:${NOTIFICATIONS_READ}`})`
+  }
+
   /** Marks the given ids, or every unread one (of one organisation); returns how many changed. */
   async markRead(userId: string, sel: { ids?: string[]; all?: boolean; orgId?: string }, at: Date): Promise<number> {
     return this.db.withUser(
@@ -191,6 +201,7 @@ export class Inbox {
         if (sel.ids && sel.ids.length > 0) {
           const rows = await tx.named('notifications.read_ids')`
             update notifications set read_at = ${at} where user_id = ${userId} and read_at is null and id = any(${uuidArray(sel.ids)}::uuid[]) returning id`
+          if (rows.length > 0) await this.tellRead(tx, userId)
           return rows.length
         }
         if (!sel.all) return 0
@@ -198,6 +209,7 @@ export class Inbox {
           update notifications set read_at = ${at}
           where user_id = ${userId} and read_at is null and archived_at is null and (${sel.orgId ?? null}::uuid is null or org_id = ${sel.orgId ?? null}::uuid)
           returning id`
+        if (rows.length > 0) await this.tellRead(tx, userId)
         return rows.length
       },
       { name: 'notifications.read' },
@@ -214,6 +226,7 @@ export class Inbox {
           where user_id = ${userId} and id = ${id}
             and ${theirs(tx, userId)}
           returning id`
+        if (rows.length > 0) await this.tellRead(tx, userId)
         return rows.length > 0
       },
       { name: 'notifications.archive' },

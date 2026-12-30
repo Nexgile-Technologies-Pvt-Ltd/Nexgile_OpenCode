@@ -1,6 +1,6 @@
 /** `studio pair`, `studio status` and `studio leave`: the connection with Nexgile Studio, for whoever may use the server. The Runtime may run meanwhile, and it sees the change within seconds. */
 import { parseArgs } from 'node:util'
-import { PAIRING_CODE, STUDIO_LINK_LIMITS } from '@nexgile/agent-spec/studio-link'
+import { pairingCodeIn, STUDIO_LINK_LIMITS } from '@nexgile/agent-spec/studio-link'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { useKeyOfPrograms } from '@nexgile/agent-runtime/keys'
 import { getStudioLink, listUntoldDays, openStore, type Store, type StudioLinkRow } from '@nexgile/agent-runtime/store'
@@ -92,8 +92,8 @@ const placeOf = ({ name, organization }: Pick<StudioLinkRow, 'name' | 'organizat
 
 async function pair({ code: written, by }: Extract<StudioCommand, { what: 'pair' }>, settings: Settings, store: Store, output: Output, env: Environment): Promise<number> {
   if (!settings.studio) throw new SettingsError([{ field: 'studio.address', message: 'is missing: write the address of Studio, such as https://studio.example.com' }])
-  const code = written.trim().toUpperCase()
-  if (!PAIRING_CODE.test(code)) {
+  const code = pairingCodeIn(written)
+  if (code === null) {
     output.err('This is no code of Studio. It looks like ABCD-EFGH-JKMN-PQRS.')
     return 1
   }

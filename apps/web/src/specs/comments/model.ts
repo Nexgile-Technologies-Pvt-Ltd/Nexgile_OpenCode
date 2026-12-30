@@ -9,7 +9,11 @@ import { writtenSince } from '@nexgile/ui/after-sending'
 import { isFromPage } from '@nexgile/shared/specs/comment-author'
 import { COMMENT_LIMITS, COMMENT_MENTION, commentMention, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
 import { COMMENT_DRAFT_PREFIX } from '../../security/clear-browser-data'
+import { createDraftTabs, DRAFT_TABS_CHANNEL, forgetIn, type DraftTabs, type SentDraft } from './draft-tabs'
 import { codeOf, detailString, reasonOf, statusOf } from '../../shell/errors'
+import { folded } from '../../shell/find-words'
+import { steadyStorage } from '../../shell/steady-storage'
+import { byName } from '../by-name'
 import { limitWords, planWords } from '../refusal-words'
 import { documentAddress, threadHref } from '../paths'
 import { personalDataErrorKey } from '../personal-data/model'
@@ -56,6 +60,22 @@ export function inDocumentOrder<T extends Pick<SpecCommentThread, 'id' | 'create
     if (pa === undefined && pb !== undefined) return 1
     return a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1
   })
+}
+
+/** Up to this many comments a thread is shown whole when it opens; of a longer one, these last ones are. */
+const WHOLE_UP_TO = 8
+const LAST_ONES = 4
+
+/**
+ * A long thread opens with its first comment, a button for what follows, and the last ones: from the one before the first that is new to the
+ * person (`newFrom`), or the last few. Answers the comment behind that button; null: all of it is shown.
+ */
+export function firstAfterGap(comments: ReadonlyArray<Pick<SpecComment, 'id'>>, newFrom: string | null): string | null {
+  if (comments.length <= WHOLE_UP_TO) return null
+  const fresh = comments.findIndex((c) => c.id === newFrom)
+  const at = Math.min(fresh === -1 ? comments.length : fresh - 1, comments.length - LAST_ONES)
+  // a button for one or two of them is not worth a press
+  return at > 3 ? comments[at]!.id : null
 }
 
 /** Who wrote a comment, in words. */
@@ -131,14 +151,14 @@ export function withAuthors(people: readonly MentionCandidate[], threads: readon
 /** Whether `@` and `query` can become `@agent`. */
 export const isAgentTyped = (query: string): boolean => AGENT.name.startsWith(query.toLowerCase())
 
-/** The candidates whose name has a word starting with `query` (any case), at most `max`, by name. */
-export function mentionCandidates(people: readonly MentionCandidate[], query: string, max = 8): MentionCandidate[] {
-  const q = query.trim().toLowerCase()
-  return people
-    .filter((p) => !p.gone)
-    .filter((p) => q === '' || p.name.toLowerCase().split(/\s+/).some((word) => word.startsWith(q)) || p.name.toLowerCase().startsWith(q))
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .slice(0, max)
+/** How many people `@` shows: of more, the list says that there are others. */
+export const MENTIONS_SHOWN = 8
+
+/** The candidates whose name has a word starting with `query` (letter case, accents and apostrophes aside), at most `max`, by name. */
+export function mentionCandidates(people: readonly MentionCandidate[], query: string, max = MENTIONS_SHOWN): MentionCandidate[] {
+  const q = folded(query.trim())
+  const starts = (name: string) => name.startsWith(q) || name.split(/\s+/).some((word) => word.startsWith(q))
+  return byName(people.filter((p) => !p.gone && (q === '' || starts(folded(p.name)))), (p) => p.name).slice(0, max)
 }
 
 /**
@@ -289,10 +309,15 @@ export function unsentIn(drafts: Pick<DraftStore, 'get'>, documentId: string, th
 export interface DraftStore {
   get(key: string): string
   set(key: string, text: string): void
+  /** The draft was sent: a tab that was copied from this one forgets the same words (`draft-tabs.ts`). */
+  sent?(key: string, text: string): void
+  /** Told of a draft that another tab sent. */
+  onSent?(listener: (sent: SentDraft) => void): () => void
 }
 
 /** Drafts in `sessionStorage`, or in memory where it cannot be used (a private window that refuses it). */
-export function sessionDrafts(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null = safeSessionStorage()): DraftStore {
+export function sessionDrafts(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null = steadyStorage('session'), tabs: DraftTabs = draftTabs()): DraftStore {
+  // only what the storage refused: another part of the page, or another tab's word, may empty it
   const memory = new Map<string, string>()
   return {
     get(key) {
@@ -304,20 +329,22 @@ export function sessionDrafts(storage: Pick<Storage, 'getItem' | 'setItem' | 're
     },
     set(key, text) {
       memory.set(key, text)
+      if (!storage) return
       try {
-        if (text === '') storage?.removeItem(key)
-        else storage?.setItem(key, text.slice(0, COMMENT_LIMITS.bodyChars + 1000))
+        if (text === '') storage.removeItem(key)
+        else storage.setItem(key, text.slice(0, COMMENT_LIMITS.bodyChars + 1000))
+        memory.delete(key)
       } catch {
         // kept in memory only
       }
     },
+    sent: (key, text) => tabs.tell({ key, text }),
+    onSent: (listener) => tabs.subscribe(listener),
   }
 }
 
-function safeSessionStorage(): Storage | null {
-  try {
-    return typeof sessionStorage === 'undefined' ? null : sessionStorage
-  } catch {
-    return null
-  }
+let tabsOfBrowser: DraftTabs | null = null
+function draftTabs(): DraftTabs {
+  tabsOfBrowser ??= createDraftTabs(typeof window === 'undefined' || typeof BroadcastChannel !== 'function' ? null : new BroadcastChannel(DRAFT_TABS_CHANNEL), forgetIn(steadyStorage('session')))
+  return tabsOfBrowser
 }

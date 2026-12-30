@@ -16,10 +16,11 @@
  */
 import { LoadingStatus } from '../../shell/LoadingState'
 import { SPECS_BADGE as BADGE } from '../components/specs-styles'
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LibrarySkillDetail, LibrarySkillVersion, OrgRole, Workspace } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { formatShortDateTime } from '../../settings/format'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import NotFoundPage from '../../shell/NotFoundPage'
@@ -29,6 +30,7 @@ import { useSession } from '../../shell/session'
 import { useShellTitle } from '../../shell/titles'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { sizeWords } from '../knowledge/model'
+import { ORG_PAGE_REFRESH_MS } from '../org-pages'
 import { loadOrgPeople, personLabel } from '../org-people'
 import { skillsLibraryPath, specsHomePath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -387,18 +389,26 @@ export default function LibrarySkillPage({ skillId, client = platform }: { skill
   const [confirmingDeprecate, setConfirmingDeprecate] = useState(false)
   useShellTitle(state.status === 'ready' ? 'specs.skillsLibrary.skill.pageTitle' : 'specs.skillsLibrary.title', state.status === 'ready' ? { name: state.detail.skill.name } : undefined)
 
+  const reads = useRef(0)
   const load = useCallback(async () => {
+    const mine = ++reads.current
     try {
       const detail = await client.call('skills.library.get', { params: { orgId: org.orgId, skillId } })
-      setState({ status: 'ready', detail })
+      if (mine === reads.current) setState({ status: 'ready', detail })
     } catch (error) {
-      setState({ status: 'error', problem: libraryProblem(error) })
+      const found = libraryProblem(error)
+      // what stands there stays when the server does not answer this time
+      if (mine === reads.current) setState((now) => (now.status === 'ready' && found.retryable ? now : { status: 'error', problem: found }))
     }
   }, [client, org.orgId, skillId])
 
   useEffect(() => {
     void load()
   }, [load])
+  // another Admin decides about the same version, or the person who published it adds a newer one
+  usePeriodicRefresh(() => {
+    if (busy === null) void load()
+  }, ORG_PAGE_REFRESH_MS)
 
   // Names and workspaces only add words: a failure leaves them out
   useEffect(() => {

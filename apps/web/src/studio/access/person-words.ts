@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import { STUDIO_PROJECT_RIGHTS, type StudioAnswersFor, type StudioPersonPlace, type StudioPersonProject, type StudioProjectRight, type StudioSightReason } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
-import { studioAgentPath, studioOutsideAgentPath, studioProjectPath, studioSkillPath } from '../paths'
+import { studioAgentPath, studioOutsideAgentPath, studioProjectPath, studioSkillPath, studioTableLibraryPath } from '../paths'
 import { UNIT_RIGHT } from '../units/unit-words'
 import { RIGHT } from './access-words'
 
@@ -46,12 +46,13 @@ export const placeWords = (t: TFunction, { may, through }: Pick<StudioPersonPlac
   through ? t('studio.person.unit.through', { right: t(UNIT_RIGHT[may]), group: through.name }) : t(UNIT_RIGHT[may])
 
 export const ANSWERS_FOR: Readonly<Record<StudioAnswersFor['kind'], string>> = {
-  agent: 'studio.person.answers.agent', outside: 'studio.person.answers.outside', skill: 'studio.person.answers.skill', tests: 'studio.person.answers.tests',
+  agent: 'studio.person.answers.agent', outside: 'studio.person.answers.outside', skill: 'studio.person.answers.skill', table: 'studio.person.answers.table', tests: 'studio.person.answers.tests',
 }
 
 /** Where somebody else is given the thing. */
 export function answersPath(orgSlug: string, { kind, id, project }: StudioAnswersFor): string {
   if (kind === 'agent') return studioAgentPath(orgSlug, project!.id, id)
   if (kind === 'outside') return studioOutsideAgentPath(orgSlug, id)
+  if (kind === 'table') return studioTableLibraryPath(orgSlug, id)
   return kind === 'skill' ? studioSkillPath(orgSlug, id) : studioProjectPath(orgSlug, project!.id, 'tests')
 }

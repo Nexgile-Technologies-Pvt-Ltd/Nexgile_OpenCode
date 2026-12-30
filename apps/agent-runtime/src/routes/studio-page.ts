@@ -4,7 +4,7 @@
  * connects it or leaves, and asks that a key is trusted; another one of them agrees. One of them alone takes a key back.
  */
 import { readPublicKey } from '@nexgile/agent-spec/release'
-import { PAIRING_CODE, STUDIO_LINK_LIMITS, StudioLinkReleases } from '@nexgile/agent-spec/studio-link'
+import { pairingCodeIn, STUDIO_LINK_LIMITS, StudioLinkReleases } from '@nexgile/agent-spec/studio-link'
 import { getStudioLink, getStudioReleases, listReleases, ROLES } from '@nexgile/agent-runtime/store'
 import { leaveStudio, pairRuntime, StudioAway, StudioRefused } from '@nexgile/agent-runtime/studio-link'
 import { ASK_DAYS } from '@nexgile/agent-runtime/studio-trust'
@@ -20,6 +20,12 @@ import { VERSION } from '../version.ts'
 import { administersAll } from './organization-rules.ts'
 import { namesIn, personOf } from './people.ts'
 
+const PairingCode = z.string().max(200).transform((text, ctx): string => {
+  const code = pairingCodeIn(text)
+  if (code !== null) return code
+  ctx.addIssue({ code: 'custom', message: 'is no code of Studio. It looks like ABCD-EFGH-JKMN-PQRS' })
+  return z.NEVER
+})
 const KeyId = z.string().regex(/^[0-9a-f]{64}$/)
 /** Who took a step. `name` null: they have no role in this area any more. */
 const Step = z.object({ id: z.string(), name: z.string().nullable(), at: Time, reason: z.string() })
@@ -52,6 +58,7 @@ const StudioPage = z.object({
     until: z.iso.datetime({ offset: true }).nullable(),
     asked: Step.nullable(),
     agreed: Step.nullable(),
+    /** Null for one with `revoked` of the page: a line about it is missing in the database, so nobody knows whether somebody took it back, and it does not count. */
     takenBack: Step.nullable(),
     /** What works with it now, in the areas in which the caller has a role: whoever takes the key back stops it. */
     active: z.array(z.object({ area: z.object({ id: z.string(), name: z.string() }), package: z.string(), version: z.string(), openRuns: z.int() })),
@@ -100,7 +107,7 @@ async function pageFor(runtime: Runtime, area: string, caller: Caller): Promise<
   const { store, studioTrust, settings, clock } = runtime
   const { inFile, keys: ofPage, requests } = studioTrust.now
   const [link, list] = await store.asAdministrator(async (tx) => [await getStudioLink(tx), await getStudioReleases(tx)] as const, 'studio.page')
-  const names = await namesIn(runtime, area, [...ofPage.flatMap(({ asked, agreed, ended }) => [asked.by, agreed.by, ...(ended ? [ended.by] : [])]), ...requests.map(({ by }) => by)])
+  const names = await namesIn(runtime, area, [...ofPage.flatMap(({ asked, agreed, ended }) => [asked.by, agreed.by, ...(ended !== null && ended !== 'lines_missing' ? [ended.by] : [])]), ...requests.map(({ by }) => by)])
   const step = ({ by, at, reason: why }: { by: string; at: Date; reason: string }) => ({ id: by, name: names.get(by) ?? null, at, reason: why })
   const active = await activeByKey(runtime, caller)
   const now = clock.now().getTime()
@@ -111,7 +118,7 @@ async function pageFor(runtime: Runtime, area: string, caller: Caller): Promise<
     connection: link && { name: link.name, organization: link.organization, connectedAt: link.pairedAt, connectedBy: link.pairedBy, heardAt: link.heardAt, refused: link.refused, clockBehindMs: link.clockBehindMs },
     keys: [
       ...[...inFile].map(([id, { name, state, valid_until: until }]) => ({ id, name, from: 'file' as const, state: state === 'revoked' ? ('revoked' as const) : until !== undefined && Date.parse(until) <= now ? ('ended' as const) : ('active' as const), until: until ?? null, asked: null, agreed: null, takenBack: null, active: active.get(id) ?? [] })),
-      ...ofPage.map(({ signingKey: id, name, asked, agreed, ended }) => ({ id, name, from: 'page' as const, state: ended === null ? ('active' as const) : ('revoked' as const), until: null, asked: step(asked), agreed: step(agreed), takenBack: ended && step(ended), active: ended === null ? (active.get(id) ?? []) : [] })),
+      ...ofPage.map(({ signingKey: id, name, asked, agreed, ended }) => ({ id, name, from: 'page' as const, state: ended === null ? ('active' as const) : ('revoked' as const), until: null, asked: step(asked), agreed: step(agreed), takenBack: ended === 'lines_missing' ? null : ended && step(ended), active: ended === null ? (active.get(id) ?? []) : [] })),
     ],
     offered: offered.filter(({ id }) => !counts.has(id)),
     requests: requests.map(({ request, signingKey: id, name, publicKey, by, at, reason: why }) => ({ request, id, name, publicKey, by: step({ by, at, reason: why }), until: new Date(at.getTime() + ASK_DAYS * 86_400_000) })),
@@ -142,7 +149,7 @@ export const studioPageRoutes = [
     path: '/api/v1/areas/:area/studio/connection',
     who: DECIDES,
     summary: `Connects this Runtime with the organisation in Studio that made the code, as the command \`studio pair\` does: only for an administrator of every area. A code works once, and for ${STUDIO_LINK_LIMITS.codeMinutes} minutes. \`error.reason\`: \`code_invalid\`, \`there_is_one\`, \`studio_off\`, \`refused\`, \`studio_away\` (the code was not used up) or \`answer_lost\` (it may have been).`,
-    body: z.strictObject({ code: z.string().trim().toUpperCase().regex(PAIRING_CODE, 'is no code of Studio. It looks like ABCD-EFGH-JKMN-PQRS') }),
+    body: z.strictObject({ code: PairingCode }),
     errors: ['bad_request', 'conflict', 'unavailable'],
     answer: StudioPage,
     handle: async ({ runtime, area, caller, body: { code } }) => {

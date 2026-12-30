@@ -186,7 +186,7 @@ export async function rulesOf(tx: OrgTx, members: readonly store.MemberRow[], at
   return Map.groupBy(await store.rulesIn(tx, members.map((m) => m.id)), (r) => r.documentId)
 }
 
-export async function comparisonJson(tx: OrgTx, ctx: Pick<SpecsContext, 'now'>, userId: string, { row, members, systems }: OpenComparison, enabled: boolean): Promise<FeatureComparison> {
+export async function comparisonJson(tx: OrgTx, ctx: Pick<SpecsContext, 'now'>, userId: string, { row, members, systems }: OpenComparison, enabled: boolean, hasAgent: boolean): Promise<FeatureComparison> {
   const rules = await rulesOf(tx, members, new Date(ctx.now()))
   const documents = members.map((m) => m.id)
   const cells = Map.groupBy(await store.cellsOf(tx, row.id), (c) => c.rowId)
@@ -207,7 +207,8 @@ export async function comparisonJson(tx: OrgTx, ctx: Pick<SpecsContext, 'now'>, 
     id: row.id,
     enabled,
     mayChange: change,
-    mayCompare: change && !running && systems.length > 1,
+    // an agent compares them: where the organisation uses no AI, the features stand beside each other
+    mayCompare: change && hasAgent && !running && systems.length > 1,
     systems: systems.map((s) => ({ project: projectJson(s), features: members.filter((m) => m.projectId === s.id).map((m) => ({ ...featureJson(m), rules: rules.get(m.id)?.length ?? 0, isCompared: m.comparedAt !== null })) })),
     job: job && {
       id: job.id,

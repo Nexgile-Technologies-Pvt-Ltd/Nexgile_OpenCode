@@ -27,7 +27,7 @@ import { useOnce } from '../once'
 import { studioPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
 import { FIELD, useStep } from '../release/parts'
-import { studioProblem, untilGone } from '../studio-errors'
+import { studioProblem, unlessSo, untilGone } from '../studio-errors'
 import { Belongs } from '../units/Belongs'
 import { aboutWho, ACCESS_FLAG, accessProblem, MAY, MEANS, nameOfWho, RIGHT, RIGHTS, ROLE, sinceWords } from './access-words'
 import { AccessStore } from './access-store'
@@ -141,10 +141,11 @@ export default function MembersView({ project, files, onReload, client = platfor
   }
   const open = (access: StudioProjectAccessKind, was: StudioProjectAccessKind) =>
     act(() => client.call('studio.access.open', { params, body: { access, was, ...because(why) } }), t(access === 'people' ? 'studio.access.said.shut' : 'studio.access.said.opened'))
+  const isSo = (id: string, may: StudioProjectRight | null) => async () => ((await client.call('studio.access.get', { params })).entries.find((one) => one.id === id)?.may ?? null) === may
   const change = ({ id: entryId, who, may: was }: StudioAccessEntry, may: StudioProjectRight) =>
-    act(() => client.call('studio.access.change', { params: { ...params, entryId }, body: { may, was, ...because(why) } }), t('studio.access.said.changed', { name: nameOfWho(who), right: t(RIGHT[may]) }))
+    act(() => unlessSo(client.call('studio.access.change', { params: { ...params, entryId }, body: { may, was, ...because(why) } }), isSo(entryId, may)), t('studio.access.said.changed', { name: nameOfWho(who), right: t(RIGHT[may]) }))
   const take = ({ id: entryId, who }: StudioAccessEntry) =>
-    act(async () => { await untilGone(client.call('studio.access.remove', { params: { ...params, entryId }, body: because(why) })); return undefined }, t('studio.access.said.taken', { name: nameOfWho(who) }))
+    act(async () => { await unlessSo(untilGone(client.call('studio.access.remove', { params: { ...params, entryId }, body: because(why) })), isSo(entryId, null)); return undefined }, t('studio.access.said.taken', { name: nameOfWho(who) }))
   const isSelf = ({ who, may }: StudioAccessEntry) => who.kind === 'person' && who.id === self && may === 'manage'
 
   const entries = value?.entries ?? []
@@ -254,7 +255,7 @@ export default function MembersView({ project, files, onReload, client = platfor
           onConfirm={() => press().watch((async () => {
             const { entry, may } = asks
             if (may === null && isShut) {
-              await client.call('studio.access.remove', { params: { ...params, entryId: entry.id }, body: because(why) })
+              await untilGone(client.call('studio.access.remove', { params: { ...params, entryId: entry.id }, body: because(why) }))
               setAsks(null)
               navigateShell(studioPath(org.slug))
               return

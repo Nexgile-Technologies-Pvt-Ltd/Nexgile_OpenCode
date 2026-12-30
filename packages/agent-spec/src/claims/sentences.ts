@@ -18,21 +18,28 @@ export interface Sentence extends Stretch {
 
 /** Behind these a sentence goes on: `Dr. Lind`, `z. B.`, `on the 3. of May`, `e.g.`. */
 const GOES_ON =
-  /(?:^|[\s("“„])(?:\p{L}|\p{L}\.\s?\p{L}|dr|prof|dipl|ing|mrs?|ms|mme|mlle|sr|sra|sig|nr|no|núm|art|abs|st|str|bzw|usw|usf|etc|vgl|ca|ggf|inkl|exkl|zzgl|evtl|max|min|tel|vs|approx|incl|excl|dept|fig|p|pp|jan|feb|mar|mär|apr|jun|jul|aug|sep|sept|okt|oct|nov|dez|dec)$/iu
+  /(?:^|[\s("“„])(?:\p{L}|\p{L}\.\s?\p{L}|dr|prof|dipl|ing|mrs?|ms|mme|mlle|sr|sra|sig|nr|no|núm|art|abs|st|str|bzw|usw|usf|etc|vgl|ca|ggf|inkl|exkl|zzgl|evtl|max|min|tel|vs|approx|incl|excl|dept|fig|p|pp|std|sek|stk|tsd|mio|mrd|jan|feb|mar|mär|apr|jun|jul|aug|sep|sept|okt|oct|nov|dez|dec)$/iu
 /** "am 3. Mai", "die 7. Klasse", but not "in hall 4. Ben orders it." */
 const COUNTS = /(?:^|\s)(?:am|vom|zum|der|die|das|dem|den|des|im|beim|jede[rnms]?|ihre?[rnms]?|unsere?[rnms]?)\s\p{N}{1,3}$/iu
 const DAY = /(?:^|[\s–-])\p{N}{1,2}$/u
 /** `Müller GmbH & Co.`, `Acme Inc.`: a small letter or a number behind it goes on with the sentence, anything else begins a new one. */
-const MAY_END = /(?:^|[\s(])(?:co|inc|ltd|corp|no|etc|usw|usf|bros|jr|sr|u\.\s?a|a\.\s?m|p\.\s?m)$/iu
+const MAY_END = /(?:^|[\s(])(?:std|sek|stk|co|inc|ltd|corp|no|etc|usw|usf|bros|jr|sr|u\.\s?a|a\.\s?m|p\.\s?m)$/iu
 
-const END = /[.!?…]+["'”“’»«)\]*_~`]*(?=\s|$)|[。！？]+[」』”）]*|:(?=[ \t]*$)/gmu
+const END = /(?<![.!?…])[.!?…]+["'”“’»«)\]*_~`]*(?=\s|$)|[。！？]+[」』”）]*|:(?=[ \t]*$)/gmu
 /** The signs behind a sentence, as a model writes them. */
 const SIGNS = /^[ \t]*(?:\[sources?[ \t]+[^\]\n]{1,300}\][ \t]*)+[.;]?/iu
 const ITEM = /^[ \t]*(?:[-*+•–]|\d{1,3}[.)])[ \t]+/u
+/** "4. Mai: …" is no fourth item, but "1. May I …" can be a first one. */
+const isDayFirst = (line: string, lines: ReadonlyArray<{ said: string }>): boolean => {
+  const [, day, behind] = /^[ \t]*(\d{1,2})\.[ \t]+(.*)$/su.exec(line) ?? []
+  if (day === undefined || !startsWithMonth(behind!)) return false
+  const before = new RegExp(`^[ \\t]*${Number(day) - 1}[.)][ \\t]`, 'u')
+  return /^\S+\s\d{4}(?!\d)/u.test(behind!) || (Number(day) > 1 && !lines.some(({ said }) => before.test(said)))
+}
 const HEAD = /^[ \t]{0,3}#{1,6}[ \t]+/u
 const QUOTED = /^[ \t]*(?:>[ \t]?)+/u
 const LINE = /^[ \t]*(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/u
-const UNDER_HEAD = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/u
+const UNDER_HEAD = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/u
 /** A line that is so long, and ends without a sign, goes on in the next one: whoever wrote it had no room. */
 const FULL_LINE = 60
 
@@ -77,7 +84,7 @@ function* partsOf(text: string): Generator<Sentence> {
       continue
     }
     const mark: string = (HEAD.exec(said) ?? QUOTED.exec(said) ?? [''])[0]
-    const sign: string = ITEM.exec(said.slice(mark.length))?.[0] ?? ''
+    const sign: string = isDayFirst(said.slice(mark.length), lines) ? '' : (ITEM.exec(said.slice(mark.length))?.[0] ?? '')
     const from: number = start + mark.length + sign.length
     if (isCode || open === null || mark !== '' || sign !== '') {
       if (open) yield open

@@ -91,7 +91,7 @@ const ownNumber = async (parts: Asks): Promise<string> => gidOf(one(await get(pa
 
 const BLOCK_END = /(?:<\/(?:h[12]|ul|ol|table|blockquote|pre|object)>|<hr\s*\/>)\s*$/
 /** Asana writes the name of whoever is named itself, and wants only the number back. */
-const asSent = (html: string): string => html.replaceAll(/<a\b[^>]*\bdata-asana-gid="(\d+)"[^>]*>[^<]*<\/a>/g, (all: string, gid: string) => (all.includes('data-asana-dynamic="false"') ? all : `<a data-asana-gid="${gid}"/>`))
+const asSent = (html: string): string => html.replaceAll(/<a\b[^<>]*\bdata-asana-gid="(\d+)"[^<>]*>[^<]*<\/a>/g, (all: string, gid: string) => (all.includes('data-asana-dynamic="false"') ? all : `<a data-asana-gid="${gid}"/>`))
 const insideOf = (html: string): string => html.replace(/^\s*<body[^>]*>/, '').replace(/<\/body>\s*$/, '')
 const wayWith = (isTask: boolean) => wayOf<string>({
   parsed: (value) => readAsana(value as string | null),

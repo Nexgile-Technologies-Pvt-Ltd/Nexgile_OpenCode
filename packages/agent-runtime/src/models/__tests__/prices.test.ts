@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test'
+import { BEDROCK_REGIONS } from '../bedrock-regions.ts'
 import { compare, fromNumber, highest, isDecimal, perMillion, sum } from '../decimal.ts'
+import { endOfModel } from '../end-of-life.ts'
 import { listedModel, PRICE_LIST } from '../price-list.ts'
 import { costOf, highestCostOf, type ModelPrices } from '../prices.ts'
+import { AT_GOOGLE, AT_OPENAI } from '../right-prices.ts'
 import { ownPrices, readModelSettings, type WritingConnection } from '../settings.ts'
 
 describe('decimal', () => {
@@ -130,7 +133,7 @@ describe('the list that comes with the program', () => {
     ['anthropic', { kind: 'anthropic', key }],
     ['openai', { kind: 'openai-compatible', address: 'https://api.openai.com/v1', key }],
     ['openai', { kind: 'openai-compatible', address: 'https://api.openai.com/v1', key, api: 'responses' }],
-    ['amazon-bedrock', { kind: 'amazon-bedrock', region: 'eu-central-1', access: 'machine' }],
+    ['amazon-bedrock', { kind: 'amazon-bedrock', region: 'us-east-1', access: 'machine' }],
     ['google-vertex', { kind: 'google-vertex', project: 'made-up', location: 'global', access: 'machine' }],
   ] as const)('%s: a known model has a price and a size', async (provider, connection) => {
     const known = await firstPriced(provider)
@@ -159,6 +162,64 @@ describe('the list that comes with the program', () => {
     const known = await firstPriced('openai')
     expect(await listedModel(of({ kind: 'anthropic', key }), 'made-up-model')).toBeNull()
     expect(await listedModel(of({ kind: 'openai-compatible', address: 'https://models.example.test/v1', key }), known.id)).toBeNull()
+  })
+
+  describe('says what the vendors ask, also where Pi says less', () => {
+    const at = async (connection: Record<string, unknown>, name: string) => {
+      const { input, output, cacheRead, cacheWrite, above } = (await listedModel(of(connection), name))!.prices!
+      return [[input, output, cacheRead, cacheWrite], ...above.map((one) => [one.inputTokens, one.input, one.output, one.cacheRead, one.cacheWrite])]
+    }
+    const openai = (host: string) => ({ kind: 'openai-compatible', address: `https://${host}/v1`, key, api: 'responses' })
+    const bedrock = (region: string) => ({ kind: 'amazon-bedrock', region, access: 'machine' })
+    const google = (location: string) => ({ kind: 'google-vertex', project: 'made-up', location, access: 'machine' })
+
+    test('a line of ours that says what the list says can go', async () => {
+      const { getBuiltinModels } = await import('@earendil-works/pi-ai/providers/all')
+      const same = [...Object.entries(AT_OPENAI).map((one) => ['openai', ...one] as const), ...Object.entries(AT_GOOGLE).map((one) => ['google-vertex', ...one] as const)].filter(([provider, id, right]) => {
+        const listed = (getBuiltinModels(provider) as ReadonlyArray<{ id: string; cost: object }>).find((model) => model.id === id)
+        return !listed || Bun.deepEquals({ ...listed.cost, ...right }, listed.cost)
+      })
+      expect(same.map(([, id]) => `take ${id} out of right-prices.ts`)).toEqual([])
+    })
+
+    test('OpenAI: a promotion that is over, and a tenth more in a region, but not for the models from before that rule', async () => {
+      expect(await at(openai('api.openai.com'), 'gpt-5.6-sol')).toEqual([['5', '30', '0.5', '6.25'], [272_000, '10', '45', '1', '12.5']])
+      expect(await at(openai('eu.api.openai.com'), 'gpt-5.6-sol')).toEqual([['5.5', '33', '0.55', '6.875'], [272_000, '11', '49.5', '1.1', '13.75']])
+      expect(await at(openai('EU.api.openai.com'), 'gpt-4.1')).toEqual(await at(openai('api.openai.com'), 'gpt-4.1'))
+      // what looks like a region of theirs and is none
+      for (const host of ['eu.api.openai.com.example.test', 'eu-api.openai.com', 'other.api.openai.com']) expect(await listedModel(of(openai(host)), 'gpt-4.1')).toBeNull()
+      expect(endOfModel(of(openai('eu.api.openai.com')), 'gpt-4.1')).toEqual(endOfModel(of(openai('api.openai.com')), 'gpt-4.1'))
+    })
+
+    test('Google: a tenth more outside of "global", once, also for Claude, and other prices for a long input', async () => {
+      const [[input, output]] = (await at(google('global'), 'gemini-3.5-flash')) as [string[]]
+      expect((await at(google('europe-west4'), 'gemini-3.5-flash'))[0]!.slice(0, 2)).toEqual([perMillion(input!, 1_100_000), perMillion(output!, 1_100_000)])
+      const [[ofClaude]] = (await at(google('global'), 'anthropic/claude-opus-5')) as [string[]]
+      expect((await at(google('europe-west4'), 'anthropic/claude-opus-5'))[0]![0]).toBe(perMillion(ofClaude!, 1_100_000))
+      expect((await at(google('global'), 'gemini-3.1-pro-preview'))[1]).toEqual([200_000, '4', '18', '0.4', '4'])
+    })
+
+    test('Amazon Bedrock: what the region costs that asks, also through a profile of the EU, and not through a global one', async () => {
+      expect(await at(bedrock('us-east-1'), 'amazon.nova-pro-v1:0')).toEqual([['0.8', '3.2', '0.2', '0.8']])
+      expect(await at(bedrock('eu-central-1'), 'eu.amazon.nova-pro-v1:0')).toEqual([['1.05', '4.2', '0.2625', '1.05']])
+      expect(await at(bedrock('eu-west-1'), 'eu.amazon.nova-pro-v1:0')).toEqual([['0.92', '3.68', '0.23', '0.92']])
+      // without a price of its own, what comes from the cache costs as much as any other input
+      expect(await at(bedrock('eu-west-2'), 'zai.glm-5')).toEqual([['1.55', '4.96', '1.55', '1.55']])
+      expect(await at(bedrock('eu-west-2'), 'global.amazon.nova-2-lite-v1:0')).toEqual(await at(bedrock('us-east-1'), 'global.amazon.nova-2-lite-v1:0'))
+      expect(await at(bedrock('eu-west-2'), 'eu.anthropic.claude-opus-5')).toEqual(await at(bedrock('eu-central-1'), 'eu.anthropic.claude-opus-5'))
+    })
+
+    test('every line of the regions of Bedrock has a model of the list and prices that are true', async () => {
+      const { getBuiltinModels } = await import('@earendil-works/pi-ai/providers/all')
+      const known = new Set<string>(getBuiltinModels('amazon-bedrock').map(({ id }) => id))
+      const rows = Object.values(BEDROCK_REGIONS).flatMap((of) => of.split(', ')).map((row) => row.split(' '))
+      expect(rows.length).toBeGreaterThan(300)
+      for (const [model, ...prices] of rows) {
+        expect(known.has(model!) ? '' : `${model} is not in the list any more: bun scripts/bedrock-prices.ts`).toBe('')
+        expect([2, 3]).toContain(prices.length)
+        expect(prices.every((price) => Number(price) > 0 && Number(price) < 100)).toBe(true)
+      }
+    })
   })
 
   test('a price of 0 in the list is no price', async () => {

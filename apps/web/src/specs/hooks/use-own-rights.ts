@@ -9,8 +9,8 @@ import { tellProjectEvent, type ProjectEvent } from '@nexgile/spec-editor/collab
 import { sessionStore } from '../../shell/session'
 import { isOwnRole, useProjectEventsOf } from '../design-docs/links-store'
 
-/** The changes of the project itself that everybody's page shows: its name, who sees it, and that it can only be read. */
-const PROJECT_VERBS: ReadonlySet<string> = new Set(['specs.project.updated', 'specs.closing.closed', 'specs.closing.reopened'])
+/** The changes of the project itself that everybody's page shows: its name, who sees it, that it can only be read, and who has Security findings in the menu. */
+const PROJECT_VERBS: ReadonlySet<string> = new Set(['specs.project.updated', 'specs.closing.closed', 'specs.closing.reopened', 'specs.security_contacts.changed'])
 
 export const concernsReader = (event: Pick<ProjectEvent, 'objectType' | 'objectId' | 'verb'>, me?: string): boolean => isOwnRole(event, me) || PROJECT_VERBS.has(event.verb)
 

@@ -33,6 +33,10 @@ interface World {
   devicesUrl: string | null
   /** What the area of the invoice desk has in the settings, and the made-up secrets behind it, for the tests of its package. Null without it. */
   invoices: { area: Record<string, object>; secrets: Record<string, string> } | null
+  /** What somebody types into the page Channels, and the help site. Null without a help desk. */
+  helpDesk: { bot: { appId: string; tenant: string; secret: string }; website: string } | null
+  /** The area in which people work. */
+  area: string
   commandLine: string
   folder: string
   /** `sources`, or the name of the image. */
@@ -83,9 +87,10 @@ export class Company {
     const context = await browser.newContext(options)
     if (this.isSlow) await this.slowDown(context)
     const page = await context.newPage()
-    await page.goto(`${this.world.address}/areas/finance`)
+    await page.goto(`${this.world.address}/areas/${this.world.area}`)
     await page.getByRole('link', { name: /^(Sign in|Anmelden)$/ }).click()
-    await page.waitForURL((url) => url.href.startsWith(this.world.signIn))
+    // says on which page they are left, instead of waiting until the whole test is over
+    await base.expect(page).toHaveURL((url) => url.href.startsWith(this.world.signIn), { timeout: 30_000 })
     await page.getByRole('button', { name }).click()
     // Which page comes first depends on what the person may do
     await base.expect(page.getByRole('button', { name: /^(Sign out|Abmelden)$/ })).toBeVisible()
@@ -155,18 +160,20 @@ export class Company {
 /** One step of a journey, with who does it and how long it took. */
 export type Step = <T>(who: string, what: string, deed: () => Promise<T>) => Promise<T>
 
-export const test = base.extend<{ studio: string | null; handbook: boolean; claims: boolean; invoices: boolean; company: Company; step: Step }>({
+export const test = base.extend<{ studio: string | null; handbook: boolean; claims: boolean; invoices: boolean; helpDesk: boolean; company: Company; step: Step }>({
   /** The address of Studio, for a company that has it. */
   studio: [null, { option: true }],
   /** Whether the company has a SharePoint with a handbook, an inventory and a service desk. */
   handbook: [false, { option: true }],
   /** Whether the company has a claims desk, whose work begins with files. */
   claims: [false, { option: true }],
-  /** Whether the company has an invoice desk, with a finance system, a Slack and mail. It needs LibreOffice. */
+  /** Whether the company has an invoice desk, with a finance system, a Slack and mail. */
   invoices: [false, { option: true }],
+  /** Whether it is an IT service with guides in SharePoint, a help site and Teams. */
+  helpDesk: [false, { option: true }],
   company: [
-    async ({ studio, handbook, claims, invoices }, use) => {
-      const child = spawn('bun', [join(REPOSITORY, 'infra/acceptance/world.ts'), ...(studio ? ['--studio', studio] : []), ...(handbook ? ['--handbook'] : []), ...(claims ? ['--claims'] : []), ...(invoices ? ['--invoices'] : [])], { env: { ...process.env, TEST_DATABASE_URL: databaseAdmin() }, stdio: ['pipe', 'pipe', 'inherit'] })
+    async ({ studio, handbook, claims, invoices, helpDesk }, use) => {
+      const child = spawn('bun', [join(REPOSITORY, 'infra/acceptance/world.ts'), ...(studio ? ['--studio', studio] : []), ...(handbook ? ['--handbook'] : []), ...(claims ? ['--claims'] : []), ...(invoices ? ['--invoices'] : []), ...(helpDesk ? ['--help-desk'] : [])], { env: { ...process.env, TEST_DATABASE_URL: databaseAdmin() }, stdio: ['pipe', 'pipe', 'inherit'] })
       const over = new Promise<void>((done) => child.once('exit', () => done()))
       const first = await Promise.race([createInterface({ input: child.stdout })[Symbol.asyncIterator]().next(), over.then(() => null)])
       if (!first?.value) throw new Error('The company did not begin; its words are above')

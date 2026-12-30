@@ -207,6 +207,10 @@ jobs:
       - name: Build the Pi agent server
         run: bun run server:build:subprocess
 
+      # A trial of Studio starts a real Runtime and opens its pages, the Console (apps/web/e2e/studio/hosted.e2e.ts)
+      - name: Build the Console
+        run: bun run --cwd apps/agent-console build
+
       - name: Start the local stack
         run: bun run cloud:dev --detach
         env:

@@ -115,7 +115,7 @@ An installation does not only work on cases. For five minutes, all of this happe
 
 **This is more than one program carries well.** It has one processor to work with, and that was full. Nothing was lost and the pages stayed quick, but whoever talked to an agent waited 12 seconds where the model alone needs one or a few. The second program answered 30% more messages and halved the longest waits. It did not make the pages quicker, because all 4 processors of the machine were full by then. So with a load like this, take two programs and give each one a processor that nobody else uses, and PostgreSQL two more.
 
-The same was done smaller while things went wrong: the database away for a minute, a disk that was full for some seconds, and a clock that was an hour ahead and then an hour behind. Nothing was lost or done twice there either ([`everything-goes-wrong`](../../infra/load/README.md#the-agent-runtime)).
+The same was done while things went wrong: at this size with the database away for a minute and a clock that was an hour ahead and then an hour behind, and smaller with a disk that was full for some seconds. Nothing was lost or done twice there either ([`everything-goes-wrong`](../../infra/load/README.md#the-agent-runtime)).
 
 ## What takes the time
 
@@ -131,6 +131,7 @@ The same was done smaller while things went wrong: the database away for a minut
 | Space in the object store for 1,000 cases | 0.16 MiB. Letters and documents that you give to a case come on top of it |
 | Space for 1,000 cases that wait | 14 MiB |
 | Connections of each program | at most 21: 10 for the program, 10 for its engine, and one to hear signals (`database.connections`, [settings](runtime.md)) |
+| Memory for each connection | 9 to 14 MB, beside `shared_buffers`. The connections of the program open only when there is work for them at the same time, and one that nobody needed for 30 seconds ends |
 
 10,000 cases a day are about 0.6 GB a day. The space stays until the time is over for which you [keep the record](record.md). Plan the disk with that time.
 

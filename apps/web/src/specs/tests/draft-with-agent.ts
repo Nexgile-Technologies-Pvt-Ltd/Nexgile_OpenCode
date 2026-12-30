@@ -30,6 +30,7 @@ import { skillsSourceFor, type ChatSkill } from '../agent/chat/skill-menu'
 import { chatStoreFor, type ChatClient } from '../agent/chat/store'
 import { openForQuestion } from '../agent/setup-wanted'
 import type { SpecDocumentContext } from '../editor/registries'
+import { shortText } from '../../short-text'
 
 /** The built-in skill's source (`DRAFT_TEST_CASES_SOURCE` of `@nexgile/spec-model/skills/draft-test-cases`, whose catalogue stays out of the web app). */
 export const DRAFT_TEST_CASES_SOURCE = 'builtin/draft-test-cases'
@@ -77,7 +78,7 @@ export interface DraftSpec {
 /** A spec's title as the request quotes it: one line, at most 120 characters. */
 export function requestTitle(title: string): string {
   const line = title.replace(/\s+/g, ' ').trim()
-  return line.length <= 120 ? line : `${line.slice(0, 119).trimEnd()}…`
+  return shortText(line, 120)
 }
 
 /**

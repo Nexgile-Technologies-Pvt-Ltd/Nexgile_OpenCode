@@ -69,6 +69,9 @@ function OrgExportHeader({ action }: { action: ReactNode }) {
       }
     >
       <p className="text-label-sm text-tertiary">{t('web.privacy.org.exportDescription')}</p>
+      <p className="mt-2 text-label-sm text-tertiary" data-export-left-out="">
+        {t('web.privacy.org.leftOut')}
+      </p>
     </SettingsCard>
   )
 }

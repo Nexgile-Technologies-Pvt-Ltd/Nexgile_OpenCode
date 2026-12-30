@@ -2,7 +2,8 @@
  * How pending suggestions look in every mode (SPC-04 step 2 and the accessibility criterion): inserted text is
  * underlined and deleted text struck through in the colour of who proposed it, every block holding one has a marker in
  * the margin, and each marked run has an accessible description such as "Suggested insertion by Ben" (also its
- * tooltip). Never colour alone.
+ * tooltip). Never colour alone. A line that a person suggests below a criterion or another list item begins with the number or
+ * bullet that it gets when it is accepted.
  *
  * The names come from the document's suggestion records (`records.ts`); an id without a record yet is described
  * without a name. The decorations are read again from the whole document when it changes (a change from the shared
@@ -14,14 +15,14 @@ import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Suggestion } from '@nexgile/platform-client'
 import { isFromPage } from '@nexgile/shared/specs/comment-author'
-import { blockSuggestionOf, mayAddSuggestions, suggestionIdOf, suggestionPartKind } from '@nexgile/spec-editor'
+import { blockSuggestionOf, mayAddSuggestions, newItemsOf, suggestionIdOf, suggestionPartKind, type SuggestionInDoc } from '@nexgile/spec-editor'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { besideStruck } from './beside-struck'
 import { authorOf } from './panel-model'
 import type { SuggestionRecords } from './records'
 
-/** The presence colours (`colourOf` in platform-api's `specs/collab/socket.ts`: the same list and hash). */
-const COLOURS = ['#2563eb', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2', '#ca8a04', '#dc2626']
+/** The presence colours (`colourOf` in platform-api's `specs/collab/socket.ts`: the same list and hash). No red: new words of a person whose colour was red looked like a mistake or like something taken away (QAL-1). */
+const COLOURS = ['#2563eb', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2', '#ca8a04', '#64748b']
 
 export function suggestionColour(key: string): string {
   let h = 0
@@ -115,6 +116,8 @@ export function suggestionDecorations(doc: ProseMirrorNode, lookup: Lookup, t: T
     }
     if (!node.isTextblock) return true
     let marked = false
+    // what people wrote here, to say which of its lines are new items of the list
+    const written = new Map<string, SuggestionInDoc['parts']>()
     node.forEach((child, offset) => {
       const parts: Array<{ kind: 'insert' | 'delete'; id: string }> = []
       for (const mark of child.marks) {
@@ -126,6 +129,9 @@ export function suggestionDecorations(doc: ProseMirrorNode, lookup: Lookup, t: T
       marked = true
       for (const p of parts) ids.add(p.id)
       const from = pos + 1 + offset
+      for (const p of parts) {
+        if (p.kind === 'insert' && lookup(p.id)?.source === 'person') written.set(p.id, [...(written.get(p.id) ?? []), { kind: p.kind, from, to: from + child.nodeSize }])
+      }
       const kinds = new Set(parts.map((p) => p.kind))
       const lead = parts.find((p) => p.kind === 'insert') ?? parts[0]!
       const colour = colourOf(lookup(lead.id))
@@ -142,6 +148,7 @@ export function suggestionDecorations(doc: ProseMirrorNode, lookup: Lookup, t: T
       )
     })
     if (marked) decos.push(Decoration.node(pos, pos + node.nodeSize, { class: 'spec-suggest-block' }))
+    for (const [id, parts] of written) for (const { at, mark } of newItemsOf(doc, { id, parts })) decos.push(Decoration.inline(at, at + 1, { class: 'spec-suggest-item', 'data-new-item': mark }))
     return false
   })
   return { decorations: decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty, ids }

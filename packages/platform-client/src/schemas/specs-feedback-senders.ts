@@ -368,7 +368,8 @@ export function checkSentFeedback(body: Pick<SendFeedbackBody, 'text' | 'name' |
   return problems
 }
 
-const TITLE_CHARS = 100
+/** Two lines of the list, so that two messages about one thing can be told apart, or put together, without opening them (QAL-1). */
+const TITLE_CHARS = 160
 /** Something to see: not only spaces, controls and characters without a shape. */
 const VISIBLE = /[^\p{Cc}\p{Cf}\p{Z}]/u
 

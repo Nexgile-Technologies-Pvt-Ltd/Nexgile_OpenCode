@@ -8,8 +8,9 @@ import { ArrowDown, ArrowUp, BetweenHorizontalStart, BetweenVerticalStart, Clipb
 import { STUDIO_PROJECT_LIMITS, type StudioProject } from '@nexgile/platform-client'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { hasOrder, type Fits } from '@nexgile/agent-spec/schema'
-import { addColumn, changeColumn, changeFits, changeWhole, clarified, paste, readDraft, readSheet, removeColumn, renameRow, sheetOf, sidesOf, wholeIn, writeCondition, writeSheet, type BothChanged, type Cases, type ColumnSaid, type Whole, type Writing } from '@nexgile/agent-spec/tables'
+import { addColumn, changeColumn, changeFits, changeWhole, clarified, isOfNumbers, paste, readDraft, readSheet, removeColumn, renameRow, sheetOf, sidesOf, wholeIn, writeCondition, writeSheet, writeSheetHtml, type BothChanged, type TableDraft, type Cases, type ColumnSaid, type Whole, type Writing } from '@nexgile/agent-spec/tables'
 import { formatDateTime, formatList } from '../../format'
+import { copyTable } from '../../specs/components/copy-text'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -25,6 +26,7 @@ import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { LockedSave, useLockEnd } from '../locks/SaveCopy'
 import { notNow } from '../not-now'
+import { useKeptBar } from '../kept-bar'
 import { studioProjectPath } from '../paths'
 import { saveAs } from '../save-as'
 import { lockedOf, studioProblem } from '../studio-errors'
@@ -39,8 +41,8 @@ import { at, within, type Area, type Place } from './keys'
 import { OrderEditor } from './OrderEditor'
 import { RowNameDialog } from './RowNameDialog'
 import { isNew, otherId, pathOfRule, type RuleFile } from './rule-file'
-import { TableStore, type KeptTable } from './table-store'
-import { cellWords, columnWords, numbersOf, rowWords } from './table-words'
+import { TableStore, type KeptTable, type TableVersion } from './table-store'
+import { cellWords, columnWords, differenceWords, numbersOf, rowWords } from './table-words'
 import { TryIt } from './TryIt'
 import type { MapStateOf } from './use-map-states'
 import { useTableAnswer } from './use-table-answer'
@@ -133,8 +135,12 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
 
   /** What the person said about how this table writes its numbers and days, and what a paste said. */
   const writing = useRef<Partial<Writing>>({})
+  /** A count has no results. Whoever goes on to another way without a change has them again, as with the arrow keys in the list. */
+  const counted = useRef<{ rule: TableVersion['rule']; draft: TableDraft; before: TableDraft } | null>(null)
   /** What the last paste or press did, for them to read and for a screen reader to say. */
   const [told, setTold] = useState<string | null>(null)
+  /** What Undo or Redo did. Whoever sees the table sees it there, and hears it otherwise. */
+  const [moved, setMoved] = useState('')
   const now = () => { const { columns: all, draft: last } = store.getSnapshot(); return { columns: all, draft: last } }
   const onWrite = useCallback((place: Place, text: string) => {
     const { columns: all, draft: last } = store.getSnapshot()
@@ -156,8 +162,12 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
   const onCommand: GridProps['onCommand'] = (command) => {
     setTold(null)
     switch (command.do) {
-      case 'undo': return store.undo()
-      case 'redo': return store.redo()
+      case 'undo':
+      case 'redo': {
+        const before = now()
+        store[command.do]()
+        return setMoved(t(command.do === 'undo' ? 'studio.tables.told.undone' : 'studio.tables.told.redone', { what: differenceWords(t, before, now()) }).trim())
+      }
       case 'clear': return store.change(clear(now(), area))
       case 'fill': return store.change(fillDown(now(), area, store.known))
       case 'shift': {
@@ -191,7 +201,9 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
   const copyAll = async () => {
     grid.current?.flush()
     try {
-      await navigator.clipboard.writeText(writeSheet(sheetOf(columns, now().draft)))
+      const rows = sheetOf(columns, now().draft)
+      // the first column has the names of the rows, and the last one the notes
+      await copyTable({ text: writeSheet(rows), html: writeSheetHtml(rows, (column) => column > 0 && column <= columns.length && isOfNumbers(columns[column - 1]!.schema)) })
       setTold(t('studio.tables.told.copied'))
     } catch {
       setTold(t('studio.tables.told.notCopied'))
@@ -258,8 +270,12 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
   /** The focus stays in the list of ways: whoever looks for one goes through them. */
   const chooseWay = (fits: Fits) => {
     grid.current?.flush()
-    const { base: of, draft: last } = store.getSnapshot()
-    store.change(changeFits(of.rule, last, fits))
+    const { base: of, draft: last, columns: all } = store.getSnapshot()
+    const before = counted.current?.rule === of.rule && counted.current.draft === last ? counted.current.before : last
+    const next = changeFits(of.rule, before, fits)
+    counted.current = fits === 'count' ? { rule: of.rule, draft: next, before } : null
+    store.change(next)
+    setTold(fits === 'count' && all.some(({ kind }) => kind === 'output') ? t('studio.tables.told.noResults') : null)
   }
   const nameWhole = (said: Pick<Whole, 'name' | 'schema'>) => {
     setAsks(null)
@@ -319,7 +335,8 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
 
   const [message, setMessage] = useState('')
   const [isRefused, setRefused] = useState(false)
-  const bar = useRef<HTMLFormElement>(null)
+  const bar = useRef<HTMLFormElement | null>(null)
+  const barRef = useKeptBar(bar)
   const news = useRef<HTMLParagraphElement>(null)
   const decide = useRef<HTMLHeadingElement>(null)
   const save = async (after?: () => void) => {
@@ -382,6 +399,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
   const state = stateOf(rule)
   return (
     <div className="flex min-w-0 flex-1 flex-col text-label-sm min-[50rem]:min-h-0" onKeyDown={onKeyDown} data-table-editor={rule.id} data-ready={findings ? '' : undefined} data-table-errors={errors} data-table-checked={about === draft && findings !== null ? '' : undefined}>
+      <p role="status" className="sr-only" data-table-moved="">{moved}</p>
       <div role="status" className="min-w-0 empty:sr-only">
         {table.saved && (
           <p ref={news} tabIndex={-1} className={`${LINE} bg-fill-selected outline-none`} data-table-saved={table.saved.version}>
@@ -511,7 +529,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
         </aside>
       </div>
       {isChanged && mayEdit && (
-        <form ref={bar} onSubmit={(event: FormEvent) => { event.preventDefault(); void save() }} aria-label={t('studio.code.saveBar')} className="sticky bottom-0 z-[var(--z-sticky)] flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2 border-t border-border bg-background px-3 py-2 sm:px-4" data-save-bar="">
+        <form ref={barRef} data-kept-bar="" onSubmit={(event: FormEvent) => { event.preventDefault(); void save() }} aria-label={t('studio.code.saveBar')} className="sticky bottom-0 z-[var(--z-sticky)] flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2 border-t border-border bg-background px-3 py-2 sm:px-4" data-save-bar="">
           <p role="status" className={`self-center font-medium ${isRefused && errors > 0 ? 'text-destructive' : ''}`} data-save-words="">{errors > 0 ? t('studio.tables.save.notRight', { count: errors }) : table.both.length > 0 ? t('studio.tables.save.decide', { count: table.both.length }) : state === 'approved' ? t('studio.tables.save.again') : t('studio.tables.save.changed')}</p>
           <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1 min-[50rem]:flex-row min-[50rem]:items-center min-[50rem]:gap-2">
             <label htmlFor={`${id}-message`} className="shrink-0 text-secondary">{t('studio.code.message')}</label>

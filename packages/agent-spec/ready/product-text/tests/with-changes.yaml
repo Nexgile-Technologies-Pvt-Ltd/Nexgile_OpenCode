@@ -6,7 +6,7 @@ input:
   product: Bag Pendel
   for: People on a bicycle
   language: English
-  facts: [{ name: Volume, value: "18 litres" }, { name: Material, value: canvas }]
+  facts: [{ name: Volume, value: "18 litres" }, { name: Material, value: canvas }, { name: Colours, value: "blue, grey" }]
 answers:
   - step: ask-reader
     by: role:shop-team

@@ -33,6 +33,7 @@ import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { registerRequestsBriefSection } from '../project-requests/brief.ts'
 import { buildBrief } from './brief.ts'
 import { registerCommentsBriefSection } from './comments-brief.ts'
+import { registerRewordedBriefSection } from './reworded-brief.ts'
 import { FEATURE_RULES_FLAG } from '../feature-rules.ts'
 import { registerRulesBriefSection } from '../feature-rules-agent.ts'
 import { registerHoldsBriefSection } from '../holds/agent.ts'
@@ -44,6 +45,7 @@ import { workItemsEnv } from './live.ts'
 import { listEpics, readWorkPlan } from './plan.ts'
 import { listStatuses, replaceStatuses, resetStatuses } from './statuses.ts'
 import { tickLine, ticksOfItem } from './ticks.ts'
+import { rewordedOf } from './begun-with.ts'
 import { workItemViewHandlers } from './view-routes.ts'
 import {
   childrenOf,
@@ -71,6 +73,7 @@ import {
   createWorkItem,
   deleteWorkItem,
   removeDependency,
+  itemStillFits,
   removeLink,
   restoreWorkItem,
   updateWorkItem,
@@ -112,6 +115,7 @@ export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: numb
   const spec = row.specId ? await specInfo(tx, row.specId) : null
   const criteria = await criteriaOfItem(tx, spec, row)
   const ticks = await ticksOfItem(tx, row, criteria)
+  const reworded = await rewordedOf(tx, row.id)
   const requests = await requestsOfItem(tx, row.id, opts.now ?? Date.now())
   // REG-4: what its requirements rest on that nobody confirmed (while the organisation has open points)
   const assumptions = opts.assumptions ? await assumptionsOfItem(tx, row) : []
@@ -125,6 +129,7 @@ export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: numb
     children,
     criteria,
     ...(ticks.length > 0 ? { ticks } : {}),
+    ...(reworded ? { reworded } : {}),
     ...(requests ? { requests } : {}),
     ...(assumptions.length > 0 ? { assumptions } : {}),
     ...(oddities.length > 0 ? { oddities } : {}),
@@ -145,6 +150,8 @@ const view = { action: 'specs.project.view', orgFrom: 'params.orgId', resource: 
 export function workItemHandlers(deps: AppDeps): Handlers<R> {
   // SGN-5: the brief says what the item waits for from other projects, and which of their requests it answers
   registerRequestsBriefSection(deps.now)
+  // its requirements that have other words than when the work on it began
+  registerRewordedBriefSection()
   // what a review found or the team decided on the item since ("Comments")
   registerCommentsBriefSection()
   // IMP-7: and what looks wrong in its code and stays ("Kept on purpose"), before what a long brief may lose
@@ -180,8 +187,12 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         // SCP-11: nobody makes an item of requirements that are "not now"
         if (body.specId && scopeOn(deps.flags, params.orgId, actorOf(ctx).userId)) await refuseNotNow(tx, body.specId, body.requirementIds ?? [])
-        const row = await createWorkItem(tx, workItemsContext(deps, ctx), actorOf(ctx), params.projectId, body)
-        return detailJson(tx, row, assumed(ctx, params.orgId))
+        const { contextDocumentId, ...item } = body
+        const row = await createWorkItem(tx, workItemsContext(deps, ctx), actorOf(ctx), params.projectId, item)
+        if (!contextDocumentId) return detailJson(tx, row, assumed(ctx, params.orgId))
+        // one or both: an item that did not get what it is about is not made
+        await addContext(tx, workItemsContext(deps, ctx), knowledgeContext(ctx), actorOf(ctx), row.id, { kind: 'document', targetId: contextDocumentId }, { knowledgeEnabled: false })
+        return detailJson(tx, (await readItem(tx, row.id)) ?? row, assumed(ctx, params.orgId))
       },
     },
 
@@ -306,6 +317,18 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         const loc = await located(ctx, tx, params.key)
         const row = await tickLine(tx, workItemsContext(deps, ctx), actorOf(ctx), loc.id, body.line, body.ticked)
+        return detailJson(tx, row, assumed(ctx, params.orgId))
+      },
+    },
+
+    'specs.workItems.stillFits': {
+      authz: write,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        const loc = await located(ctx, tx, params.key)
+        const row = await itemStillFits(tx, workItemsContext(deps, ctx), actorOf(ctx), loc.id, body.key)
         return detailJson(tx, row, assumed(ctx, params.orgId))
       },
     },

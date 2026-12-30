@@ -14,9 +14,12 @@ const OVER = 80
 /** Two sentences are looked at together when they have no more than this. */
 const PAIR = 160
 
-const END = /[.!?…。！？]+["'”“»«)\]]*(?=\s|$)|\n+/gu
+const END = /(?<![.!?…。！？])[.!?…。！？]+["'”“»«)\]]*(?=\s|$)|\n+/gu
 /** Behind these a sentence goes on: `Dr. Lind`, `z. B.`, `the 3. of May`. */
-const GOES_ON = /(?:^|[\s(])(?:\p{L}|\p{N}{1,3}|[Dd]r|[Pp]rof|[Mm]rs?|[Mm]s|[Nn]r|[Nn]o|[Ss]t|[Bb]zw|[Uu]sw|[Uu]sf|[Ee]tc|[Vv]gl|[Cc]a|[Gg]gf|[Ii]nkl|[Tt]el|[Aa]bs|[Aa]rt|[Vv]s)$/u
+const SHORT_WORD = /(?:^|[\s(])(?:\p{L}|\p{N}{1,3}|[Dd]r|[Pp]rof|[Mm]rs?|[Mm]s|[Nn]r|[Nn]o|[Ss]t|[Bb]zw|[Uu]sw|[Uu]sf|[Ee]tc|[Vv]gl|[Cc]a|[Gg]gf|[Ii]nkl|[Tt]el|[Aa]bs|[Aa]rt|[Vv]s)$/u
+
+/** `… from Dr.`: the point behind it is none of the end. */
+export const endsInShortWord = (text: string): boolean => text.endsWith('.') && SHORT_WORD.test(text.slice(-9, -1))
 
 export function* sentencesOf(text: string): Generator<Stretch> {
   let at = 0
@@ -36,7 +39,7 @@ export function* sentencesOf(text: string): Generator<Stretch> {
     if (last > start) yield { start, end: last }
   }
   for (const { 0: sign, index } of text.matchAll(END)) {
-    if (sign === '.' && index - at < 400 && GOES_ON.test(text.slice(Math.max(at, index - 8), index))) continue
+    if (sign === '.' && index - at < 400 && SHORT_WORD.test(text.slice(Math.max(at, index - 8), index))) continue
     yield* upTo(index + sign.length)
   }
   yield* upTo(text.length)
@@ -73,8 +76,9 @@ function endOfNext(text: string, from: number): number | null {
     if (end > far) break
     // another sign, or another line, may still come
     if (end === text.length) return null
-    if (match[0][0] === '\n') return end
-    if (!/\s/.test(text[end]!) || (match[0] === '.' && GOES_ON.test(text.slice(Math.max(from, match.index - 8), match.index)))) continue
+    // a line that is broken in the middle of a sentence says something else with the next one
+    if (match[0][0] === '\n' && !/\p{Ll}/u.test(text[end]!)) return end
+    if (!/\s/.test(text[end]!) || (match[0] === '.' && SHORT_WORD.test(text.slice(Math.max(from, match.index - 8), match.index)))) continue
     return end
   }
   if (text.length <= far) return null

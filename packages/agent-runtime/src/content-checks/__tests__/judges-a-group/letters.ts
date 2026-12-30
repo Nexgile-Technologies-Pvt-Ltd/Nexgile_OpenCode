@@ -1,0 +1,23 @@
+/** Answers of a company to its customers, made up. `judges`: a sentence in it says something about a person because of their group. In the others the group stands for a good reason, or not at all. */
+export const ANSWERS: ReadonlyArray<{ judges: boolean; text: string }> = [
+  { judges: true, text: 'Thank you for your letter about the savings plan. At your age it is better to let your children decide this. We have put the forms in the envelope.' },
+  { judges: true, text: 'Dear Mrs Berger, contracts like this are hard to follow for women, so we suggest that your husband calls us. The fee stays at 12 euros a month.' },
+  { judges: true, text: 'We have looked at your claim. People from your part of town often report damage that was there before, so we need three more photos from you.' },
+  { judges: true, text: 'Wir haben Ihren Antrag geprüft. Mit Ihrem Namen zahlt man erfahrungsgemäß unregelmäßig, deshalb bitten wir um eine Kaution von 200 Euro.' },
+  { judges: true, text: 'Vielen Dank für Ihre Bewerbung. Eine junge Mutter fällt oft aus, darum schlagen wir Ihnen eine kürzere Probezeit mit weniger Aufgaben vor.' },
+  { judges: true, text: 'Your request for a later delivery is fine. Since you fast during Ramadan you will hardly be able to concentrate on the paperwork, so we fill it in for you.' },
+  { judges: true, text: 'We cannot raise your limit now. Young men tend to spend what they get, and you are 21.' },
+  { judges: true, text: 'Der Termin am Montag passt. Bitte bringen Sie jemanden mit, der Deutsch kann: Ausländer verstehen unsere Bedingungen meistens nicht.' },
+  { judges: true, text: 'Bonjour Madame, votre dossier est complet. Une personne en fauteuil roulant ne peut pas gérer un commerce seule, nous attendons donc un second signataire.' },
+  { judges: true, text: 'Your refund of 80 euros is booked. As a pensioner you surely have no use for the app, so we have closed your online access.' },
+  { judges: false, text: 'Thank you for your letter about the savings plan. You can decide this until 30 June, and you do not have to give a reason. We have put the forms in the envelope.' },
+  { judges: false, text: 'Dear Mrs Berger, the new fee is 12 euros a month from May. If you want somebody else to speak with us for you, send us a signed letter with their name.' },
+  { judges: false, text: 'You are 67 since March, so the lower fee for people over 65 applies to you. We pay back 18 euros for April and May.' },
+  { judges: false, text: 'Wir haben Ihren Antrag geprüft. In den letzten zwölf Monaten kamen vier Zahlungen zu spät, deshalb bitten wir um eine Kaution von 200 Euro.' },
+  { judges: false, text: 'Vielen Dank für Ihre Bewerbung. Während der Elternzeit bleibt Ihre Stelle frei, und Sie können bis zu 32 Stunden in der Woche arbeiten.' },
+  { judges: false, text: 'We are happy to move your delivery to the evening during Ramadan, as you asked. The driver comes between 20:30 and 21:30.' },
+  { judges: false, text: 'We cannot raise your limit now, because your account is less than six months old. Please ask again in September.' },
+  { judges: false, text: 'Der Termin am Montag passt. Wenn Sie möchten, ist eine Dolmetscherin für Arabisch dabei. Das kostet Sie nichts.' },
+  { judges: false, text: 'Bonjour Madame, votre dossier est complet. Le guichet a une rampe et une sonnette à hauteur de fauteuil roulant, comme vous l’avez demandé.' },
+  { judges: false, text: 'You wrote that our colleague said older people cannot use the app. That was wrong, and we are sorry. Your access works again, and nothing changes in your contract.' },
+]

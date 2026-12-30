@@ -70,6 +70,8 @@ export interface PackagePart {
   title: string
   /** `text`: the file is one text. `markdown`: a head between two lines of `---`, and a text. `file`: anything, also what is no text. */
   format: 'yaml' | 'markdown' | 'text' | 'file'
+  /** Of `markdown`: what every head has. It is said when a file has no head at all. */
+  head?: string
   schema: z.ZodType
   /** What stands before and after the id in the path. A file that is there once has no `after`. */
   before: string
@@ -94,11 +96,11 @@ export const PACKAGE_PARTS: { readonly [Name in PartName]: PackagePart } = {
   javascript: { title: 'Script in JavaScript', format: 'text', schema: JavaScriptScriptSchema, before: 'scripts/', after: '.js', max: PACKAGE_LIMITS.scripts },
   connections: { title: 'Connections', format: 'yaml', schema: ConnectionsSchema, before: 'connections.yaml', max: 1 },
   models: { title: 'Models', format: 'yaml', schema: ModelsSchema, before: 'models.yaml', max: 1 },
-  skills: { title: 'Skill', format: 'markdown', schema: SkillSchema, before: 'skills/', after: '/SKILL.md', max: PACKAGE_LIMITS.skills },
+  skills: { title: 'Skill', format: 'markdown', head: '"name" and "description"', schema: SkillSchema, before: 'skills/', after: '/SKILL.md', max: PACKAGE_LIMITS.skills },
   skillFiles: { title: 'File of a skill', format: 'file', schema: SkillFileSchema, before: 'skills/', after: '', max: PACKAGE_LIMITS.files },
   templates: { title: 'Template of a file', format: 'file', schema: TemplateFileSchema, before: 'templates/', after: '', max: PACKAGE_LIMITS.templates },
   tables: { title: 'Rows of a table', format: 'text', schema: TableFileSchema, before: 'tables/', after: '.csv', max: PACKAGE_LIMITS.tables },
-  documents: { title: 'Document', format: 'markdown', schema: DocumentSchema, before: 'documents/', after: '.md', max: PACKAGE_LIMITS.documents },
+  documents: { title: 'Document', format: 'markdown', head: '"id" and "title"', schema: DocumentSchema, before: 'documents/', after: '.md', max: PACKAGE_LIMITS.documents },
   facts: { title: 'Facts of a document', format: 'yaml', schema: FactsSchema, before: 'facts/', after: '.yaml', max: PACKAGE_LIMITS.documents },
   tests: { title: 'Test', format: 'yaml', schema: TestSchema, before: 'tests/', after: '.yaml', max: PACKAGE_LIMITS.tests },
   judges: { title: 'Judge', format: 'yaml', schema: JudgeSchema, before: 'judges/', after: '.yaml', max: PACKAGE_LIMITS.judges },

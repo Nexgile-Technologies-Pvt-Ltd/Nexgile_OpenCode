@@ -101,7 +101,7 @@ class RunToJudge {
         judge: { ...how, goodFrom }, known, writers: this.evidence.models, labels: modelLabelsOf(Object.values(this.pkg.agents)),
         ...(how.bySentences
           ? { answer: this.withTexts(judgement.of === null && shown !== null ? (this.facts.shown.said ?? shown) : shown, 'alone'), input: this.withTexts(this.facts.shown.given ?? this.facts.shown.input), told: toldTo(this.pkg, agents), read: this.sources() }
-          : { answer: this.withTexts(shown), input: this.withTexts(this.facts.shown.input), told: how.sees.includes('instructions') ? toldTo(this.pkg, agents) : null, read: how.sees.includes('sources') ? this.read() : null }),
+          : { answer: this.withTexts(shown), ...(judgement.of === null && this.facts.shown.said !== undefined && { talk: true as const }), input: this.withTexts(this.facts.shown.input), told: how.sees.includes('instructions') ? toldTo(this.pkg, agents) : null, read: how.sees.includes('sources') ? this.read() : null }),
       },
       signal,
     )

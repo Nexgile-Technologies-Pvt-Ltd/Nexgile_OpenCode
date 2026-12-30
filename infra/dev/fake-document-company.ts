@@ -4,6 +4,9 @@
  * `fake-documents.ts` under their real names, behind a proxy and with a certificate of an authority that this program made itself. The Runtime goes
  * its real way there. Any other host is refused and stands in the log, so nothing leaves this machine.
  *
+ * With `--chats` it leads to the chat programs of `fake-apps.ts` too (Microsoft Teams, Slack, Telegram), under their real names. So a bot that somebody
+ * sets up on the page Channels of the Console signs in, hears and answers here, and asks nothing of the real ones.
+ *
  * Somebody keeps the documents of an IT service there: a site of SharePoint with guides for everybody and a folder for a few, a shared drive about
  * laptops, a space of Confluence and a page of Notion. The people are those of the development sign-in (`owner@acme.test` and the others), so whoever
  * signs in at the Console has an account there too.
@@ -14,7 +17,7 @@
  *   POST /_dev/<command>              changes something there, as in `fake-documents.ts`: a file, who may open it, a page, a space
  *   GET  /_dev/requests               the last requests to the systems, and the hosts that were refused
  *
- * Usage: bun infra/dev/fake-document-company.ts --keep <folder> [--port 4172]
+ * Usage: bun infra/dev/fake-document-company.ts --keep <folder> [--port 4172] [--chats http://127.0.0.1:4154]
  * The folder gets the certificate of the authority (`authority.pem`, the same over starts) and what each connection signs in with.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -23,7 +26,8 @@ import { type AddressInfo, connect, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { authorityIn, certificateFor } from './authority.ts'
 import { selfSignedClient } from './certificates.ts'
-import { COMPANY_APP, COMPANY_CONNECTIONS, COMPANY_HOSTS, type CompanyConnection } from './fake-document-company/connections.ts'
+import { CHAT_HOSTS, COMPANY_APP, COMPANY_CONNECTIONS, COMPANY_HOSTS, type CompanyConnection } from './fake-document-company/connections.ts'
+import { DEV_ENTRA } from './fake-apps/microsoft/entra.ts'
 import { type FakeDocuments, startFakeDocuments } from './fake-documents.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
@@ -46,7 +50,7 @@ const GUIDES: ReadonlyArray<readonly [string, string]> = [
   ['Guides/Printers.md', guide('Printers', 'Each floor has two printers. Hold the card of the company to the reader and choose what is printed.')],
 ]
 const OF_THE_BOARD = guide('Codes of the server room', 'The door of the server room opens with 4711. Only the owner and the administrator know it.')
-const MODELS = ['Aero 13', 'Aero 15', 'Forge 16'].map((name, at) => [`Models/${name}.md`, guide(name, `The ${name} weighs ${1.1 + at * 0.3} kilograms and works ${14 - at * 3} hours without a cable.`)] as const)
+const MODELS = ['Aero 13', 'Aero 15', 'Forge 16'].map((name, at) => [`Models/${name}.md`, guide(name, `The ${name} weighs ${(1.1 + at * 0.3).toFixed(1)} kilograms and works ${14 - at * 3} hours without a cable.`)] as const)
 const PAGES: ReadonlyArray<{ title: string; under?: string; body: string }> = [
   { title: 'IT help', body: '<p>What everybody asks the IT service.</p>' },
   { title: 'Passwords', under: 'IT help', body: '<p>A password has at least 12 characters. It is changed when somebody else may know it.</p>' },
@@ -113,8 +117,11 @@ export interface DocumentCompany extends Pick<ReturnType<typeof fill>, 'site' | 
   close(): Promise<void>
 }
 
-/** With `port` 0 it takes a free one. In `folder` it writes the certificate of its authority and what the connections sign in with. */
-export async function startDocumentCompany({ port = 0, folder }: { port?: number; folder: string }): Promise<DocumentCompany> {
+/** What a line to a chat program that stays open carries from one end to the other. */
+interface Bridge { to: string; there?: WebSocket; early: Array<string | Buffer> }
+
+/** With `port` 0 it takes a free one. In `folder` it writes the certificate of its authority and what the connections sign in with. `chats`: where `fake-apps.ts` listens. */
+export async function startDocumentCompany({ port = 0, folder, chats = null }: { port?: number; folder: string; chats?: string | null }): Promise<DocumentCompany> {
   mkdirSync(folder, { recursive: true })
   const authority = authorityIn(folder, 'Made-up document systems of the local stack')
   const docs = await startFakeDocuments({ port: 0 })
@@ -123,16 +130,44 @@ export async function startDocumentCompany({ port = 0, folder }: { port?: number
 
   const refused: string[] = []
   const lines = new Set<Socket>()
+  const hosts: [string, ...string[]] = [...COMPANY_HOSTS, ...(chats === null ? [] : CHAT_HOSTS)]
+  /** The bots of the chat programs sign in at Microsoft too, in a tenant of their own. */
+  const isOfChats = (host: string, pathname: string): boolean => chats !== null && ((CHAT_HOSTS as readonly string[]).includes(host) || (host === 'login.microsoftonline.com' && pathname.toLowerCase().startsWith(`/${DEV_ENTRA.tenantId}/`)))
   /** A line ends here with the certificate for all names, and the address says which system is meant. */
-  const door = Bun.serve({
+  const door = Bun.serve<Bridge, never>({
     port: 0,
     hostname: HOST,
     idleTimeout: 60,
-    tls: certificateFor(authority, COMPANY_HOSTS),
-    async fetch(request) {
+    tls: certificateFor(authority, hosts),
+    async fetch(request, server) {
       const { host, pathname, search } = new URL(request.url)
+      const isChat = isOfChats(host, pathname)
+      if (isChat && request.headers.get('upgrade')?.toLowerCase() === 'websocket') return server.upgrade(request, { data: { to: `${chats!.replace(/^http/, 'ws')}/${host}${pathname}${search}`, early: [] } }) ? undefined : new Response(null, { status: 400 })
       const body = await request.arrayBuffer()
+      if (isChat) {
+        const headers = new Headers(request.headers)
+        for (const name of ['host', 'connection', 'accept-encoding', 'content-length']) headers.delete(name)
+        const there = await fetch(`${chats}/${host}${pathname}${search}`, { method: request.method, headers, redirect: 'manual', ...(body.byteLength > 0 && { body }) }).catch(() => null)
+        // somebody has stopped the made-up chat programs: what a proxy says then
+        return there ? new Response(there.body, { status: there.status, headers: there.headers }) : new Response('Nobody answers at this address.', { status: 502 })
+      }
       return docs.server.ask(`https://${host}${pathname}${search}`, { method: request.method, headers: request.headers, ...(body.byteLength > 0 && { body }) })
+    },
+    websocket: {
+      open(line) {
+        const there = (line.data.there = new WebSocket(line.data.to))
+        there.binaryType = 'nodebuffer'
+        there.onopen = () => { for (const said of line.data.early.splice(0)) there.send(said) }
+        there.onmessage = ({ data }) => void line.send(data as string | Buffer)
+        there.onclose = ({ code, reason }) => line.close(code === 1005 || code === 1006 ? 1011 : code, reason)
+      },
+      message({ data: { there, early } }, said) {
+        if (there?.readyState === WebSocket.OPEN) there.send(said)
+        else early.push(said)
+      },
+      close({ data: { there } }) {
+        there?.close()
+      },
     },
   })
 
@@ -141,7 +176,7 @@ export async function startDocumentCompany({ port = 0, folder }: { port?: number
     if (method === 'GET' && pathname === '/healthz') return Response.json({ ok: true, name: 'fake-document-company' })
     if (method === 'GET' && pathname === '/_dev') {
       const { commands } = (await (await fetch(`${docs.server.url}/_dev`)).json()) as { commands: Record<string, string> }
-      return Response.json({ people: [...docs.graphPeople.keys()], connections: Object.fromEntries(Object.entries(COMPANY_CONNECTIONS).map(([name, { settings, file }]) => [name, { settings, secret: join(folder, file) }])), hosts: COMPANY_HOSTS, commands })
+      return Response.json({ people: [...docs.graphPeople.keys()], connections: Object.fromEntries(Object.entries(COMPANY_CONNECTIONS).map(([name, { settings, file }]) => [name, { settings, secret: join(folder, file) }])), hosts, commands })
     }
     if (method === 'GET' && pathname === '/_dev/requests') return Response.json({ ...((await (await fetch(`${docs.server.url}/_dev/requests`)).json()) as object), refused })
     // no page of another address may order something here
@@ -167,7 +202,7 @@ export async function startDocumentCompany({ port = 0, folder }: { port?: number
     line.on('close', () => lines.delete(line))
     line.on('error', () => line.destroy())
     const [host = '', at] = (request.url ?? '').toLowerCase().split(/:(?=\d+$)/) as [string, string?]
-    if (!(COMPANY_HOSTS as readonly string[]).includes(host) || at !== '443') {
+    if (!hosts.includes(host) || at !== '443') {
       refused.push((request.url ?? '').slice(0, 300))
       if (refused.length > MOST_REFUSED) refused.shift()
       return void line.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
@@ -200,24 +235,27 @@ export async function startDocumentCompany({ port = 0, folder }: { port?: number
   }
 }
 
-export function parseArgs(argv: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env): { port: number; keep: string } {
+export function parseArgs(argv: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env): { port: number; keep: string; chats: string | null } {
   let port = Number(env[PORT_VARIABLE] || FAKE_DOCUMENT_COMPANY_PORT)
   let keep = ''
+  let chats: string | null = null
   for (let i = 0; i < argv.length; i += 2) {
     const [option, value] = [argv[i]!, argv[i + 1]]
-    if (value === undefined || !['--port', '--keep'].includes(option)) throw new Error(`"${option.slice(0, 40)}" is not an option with a value: --port <number>, --keep <folder>`)
+    if (value === undefined || !['--port', '--keep', '--chats'].includes(option)) throw new Error(`"${option.slice(0, 40)}" is not an option with a value: --port <number>, --keep <folder>, --chats <address>`)
     if (option === '--port') port = Number(value)
+    else if (option === '--chats') chats = value.replace(/\/+$/, '')
     else keep = value
   }
   if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new Error('--port takes a number from 0 to 65535')
   if (keep === '') throw new Error('--keep names the folder for the certificate of the authority and the sign-ins')
-  return { port, keep }
+  if (chats !== null && !/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(chats)) throw new Error('--chats is where the made-up outside services of this machine listen, such as http://127.0.0.1:4154')
+  return { port, keep, chats }
 }
 
 if (import.meta.main) {
   refuseOutsideDevelopment('fake-document-company')
-  const { port, keep } = parseArgs(process.argv.slice(2))
-  const company = await startDocumentCompany({ port, folder: keep })
+  const { port, keep, chats } = parseArgs(process.argv.slice(2))
+  const company = await startDocumentCompany({ port, folder: keep, chats })
   console.log(`[fake-document-company] listening on ${company.url}: SharePoint, Google Drive, Confluence and Notion of a made-up IT service, reached through it as a proxy. ${company.url}/_dev says what is there.`)
   const stop = (): void => void company.close().finally(() => process.exit(0))
   // (the cast: the type settings that check this file know no signal names)

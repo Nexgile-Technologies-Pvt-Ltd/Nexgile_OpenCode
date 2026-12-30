@@ -1,10 +1,10 @@
 /**
- * Pieces of a work item that its page of before (`WorkItemView`) and the new screens (`ItemScreen`, WRK-2) share: the state and its
+ * Pieces of a work item (`ItemScreen`, WRK-2): the state and its
  * reason for Blocked, a text that is edited in its place, what was not stored, and the links.
  */
 import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ExternalUrl, externalUrlHost, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemStatus, type WorkItemStatusList } from '@nexgile/platform-client'
+import { ExternalUrl, type WorkItemDetail, type WorkItemEvent, type WorkItemStatus, type WorkItemStatusList } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -71,7 +71,8 @@ export function ProblemNotice(props: ProblemNoticeProps) {
           ? <PrimaryButton onClick={props.onReloadAndApply} data-item-reload-apply="">{t('specs.workItems.page.reloadAndApply')}</PrimaryButton>
           : problem.children && problem.children.length > 0
             ? <PrimaryButton onClick={() => props.onCancel(true)} data-item-cancel-children="">{t('specs.workItems.page.cancelWithChildren')}</PrimaryButton>
-            : <SecondaryButton onClick={props.onRetry} data-item-retry="">{t('specs.workItems.page.retry')}</SecondaryButton>}
+            // words that changed meanwhile are decided anew below: there is nothing to send again
+            : <SecondaryButton onClick={props.onRetry} data-item-retry="">{t(problem.isReworded && !props.onDiscard ? 'common.close' : 'specs.workItems.page.retry')}</SecondaryButton>}
         {props.onDiscard && <SecondaryButton onClick={props.onDiscard} data-item-discard="">{t('specs.workItems.page.discard')}</SecondaryButton>}
       </div>
     </div>
@@ -221,17 +222,6 @@ export function TextForm({ text: { id, title, value, version, saving, onSave, li
   )
 }
 
-/** A linked cloud thread (pull requests are `PullRequestList`'s): since when. The way to it is in the panel of its run. */
-export function ThreadRow({ link, now, locale, className }: { className: string; link: Extract<WorkItemLink, { kind: 'thread' }>; now: number; locale: string }) {
-  const { t } = useTranslation()
-  return (
-    <li className={`flex flex-wrap items-center gap-2 text-label-sm ${className}`} data-item-link="thread">
-      <span>{t('specs.workItems.page.thread')}</span>
-      <time dateTime={link.createdAt} className="text-foreground/70">{relativeTime(link.createdAt, now, locale) ?? ''}</time>
-    </li>
-  )
-}
-
 /** WI-7: an address outside Nexgile that is about to be linked. An address that is refused says why from the first try on. */
 export function useWebLink(onAdd: (url: string, title: string | null, done: () => void) => void) {
   const [url, setUrl] = useKept('link', '')
@@ -258,61 +248,11 @@ export function useWebLink(onAdd: (url: string, title: string | null, done: () =
   }
 }
 
-/**
- * WI-7: a linked address outside Nexgile, shown with its title (or the address) and its host, opened in a new tab
- * without the page as its referrer. An address the server would not have taken is shown as text, never as a link.
- */
-export function ExternalRow({ link, canUnlink, busy, onUnlink, className }: { className: string; link: Extract<WorkItemLink, { kind: 'external' }>; canUnlink: boolean; busy: boolean; onUnlink(): void }) {
-  const { t } = useTranslation()
-  const host = externalUrlHost(link.ref.url)
-  const name = link.ref.title ?? link.ref.url
-  return (
-    <li className={`flex flex-wrap items-center gap-2 text-label-sm ${className}`} data-item-link="external">
-      <span>{t('specs.workItems.page.externalLink')}</span>
-      {host ? (
-        <a href={link.ref.url} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 line-clamp-2 break-all underline underline-offset-2" data-item-link-url="">{name}</a>
-      ) : (
-        <span className="min-w-0 break-all">{name}</span>
-      )}
-      {host && <span className="text-foreground/70" data-item-link-host="">{host}</span>}
-      {canUnlink && (
-        <SecondaryButton className="ms-auto !px-3 text-label-sm" onClick={onUnlink} disabled={busy} aria-label={t('specs.workItems.page.unlinkExternal', { name })} data-item-link-unlink="">
-          {t('specs.prs.unlink')}
-        </SecondaryButton>
-      )}
-    </li>
-  )
-}
-
 interface TalkProps {
   /** The name of a member; null for somebody who is not of the project any more. */
   person(userId: string): string | null
   now: number
   locale: string
-}
-
-export function CommentList({ comments, person, now, locale }: TalkProps & { comments: readonly WorkItemComment[] }) {
-  const { t } = useTranslation()
-  return (
-    <>
-      {comments.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.noComments')}</p>}
-      <ol className="flex flex-col gap-3 empty:hidden">
-        {comments.map((c) => {
-          const commentSource = sourceWords(c)
-          return (
-            <li key={c.id} className="flex flex-col gap-1.5 rounded-lg bg-sunken px-4 py-3" data-item-comment={c.id}>
-              <p className="flex flex-wrap items-center gap-2 text-label-sm text-foreground/70">
-                <span className="font-medium text-foreground" {...nameProps(c.authorName ?? (c.authorUserId ? person(c.authorUserId) : null) ?? t('specs.workItems.formerMember'))} />
-                {c.source !== 'person' && <span className="rounded bg-accent/10 px-1" data-item-comment-source={c.source}>{t(commentSource.key, commentSource.values)}</span>}
-                <time dateTime={c.createdAt}>{relativeTime(c.createdAt, now, locale) ?? ''}</time>
-              </p>
-              <CommentMarkdown body={c.body} mentionLabel={name => name} />
-            </li>
-          )
-        })}
-      </ol>
-    </>
-  )
 }
 
 export function HistoryList({ events, person, now, locale }: TalkProps & { events: readonly WorkItemEvent[] }) {

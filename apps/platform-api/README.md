@@ -227,7 +227,8 @@ browser side ([README](../../packages/spec-editor/README.md#connecting-live-co-e
 5. Versions (`versions.ts`): `writeDocumentVersion(tx, documentId, { kind, name?, createdBy? }, ctx)` materializes
    the stored state and writes a `spec_document_versions` row with the CRDT state and its Markdown. A room writes an
    `auto` version after `SPECS_VERSIONS_AUTO_IDLE_SECONDS` without a change, at least every
-   `SPECS_VERSIONS_AUTO_MAX_SECONDS` of continuous change, and when it unloads with changes since its last version.
+   `SPECS_VERSIONS_AUTO_MAX_SECONDS` of continuous change, and when it unloads with changes since its last version. A bulk
+   accept of suggestions writes one of the text before it.
 6. Server changes: `applyServerChange(orgId, documentId, { kind, actorUserId?, ref? }, ({ doc, adapter, kind }) => …)`
    runs one CRDT transaction in the document's room (loading it when nobody has it open), under an advisory lock on
    the document, stores it as one `source = 'server'` update with `source_ref`, broadcasts it, materializes at once
@@ -357,7 +358,7 @@ automation, the MCP client and version, the token's id and name) come from the a
 
 | Method and path | Route id | Action |
 |---|---|---|
-| `POST /documents/:documentId/suggestions` `{ kind, anchor, text?, note?, baseRevision?, answersThreadId? }` | `specs.suggestions.create` (201, `Idempotency-Key`) | `specs.document.suggest` |
+| `POST /documents/:documentId/suggestions` `{ kind, anchor, text?, note?, baseRevision?, answersThreadId?, typed? }` | `specs.suggestions.create` (201, `Idempotency-Key`) | `specs.document.suggest` |
 | `POST /documents/:documentId/suggestions/register` `{ id, kind, anchor }` | `specs.suggestions.register` | `specs.document.edit` |
 | `POST /documents/:documentId/suggestions/written` `{ id, on, steps }` | `specs.suggestions.write` | `specs.document.suggest` |
 | `GET /documents/:documentId/suggestions?status=pending\|outdated\|decided\|all&limit=&cursor=&order=asc\|desc` | `specs.suggestions.list` | `specs.document.read` |
@@ -383,6 +384,16 @@ automation, the MCP client and version, the token's id and name) come from the a
   one: the steps of the editor's change (`@nexgile/spec-editor/suggestion-steps`), which must make this one suggestion and
   give the document back as it was when it is rejected (else 400, `body.steps`); 409 `conflict` with the reason
   `document_changed` when the text is another one by now.
+- **Typed in the text** (`typed: true` on create, for a person): it is an edit of what the page shows, where they may correct
+  what they suggested themselves (`proposeTyped` of `@nexgile/spec-editor`). Their own suggested words that it deletes go, what
+  they struck is not struck twice, and a change in the words of a pending suggestion of theirs, or at its edge less than 30
+  seconds after they last wrote it (`TYPED_ON_MS`), changes that one: the answer is its record, 201 as for a new one. One
+  without any words left is `withdrawn`. Everything else is a new suggestion. A program's `typed` says nothing.
+- **New items of a list.** Lines that a person writes below a list item (`source` `person`) are items of their own once the suggestion
+  is accepted, with the next free number in a list of criteria (`newItemsOf`, `toItems` of `@nexgile/spec-editor`), below everything that
+  belongs to the item above. A program writes Markdown, where one line break goes on with the item; its further criteria are blocks
+  (`newLinesPlace`). A criterion, step or task whose whole text an accepted suggestion deletes goes with its `_Key: value_` lines
+  (`deleteEmptyLine`); one with other lines below it stays without words.
 - **Accept and reject** lock the record (`for update`), run one server change (source `suggestions`) and update the
   record in one transaction: accept keeps inserted text and deletes deleted text, reject the other way round. Only a
   pending record is decided (409 `already_decided` with who and when; the second of two people at once gets it).
@@ -396,6 +407,9 @@ automation, the MCP client and version, the token's id and name) come from the a
   `outdated` or `changed_after_proposal`: a bulk accept leaves a program's suggestion alone when its marked text is
   no longer what it proposed (SHA-256 of the inserted text, `after_sha256`), because someone typed in it; it can still
   be accepted on its own.
+  A bulk accept first keeps the text as an `auto` version when no version holds it yet (`keepTextBefore`): what somebody
+  typed in the last two minutes would otherwise first be in a version together with everything accepted. That it could not
+  be kept is logged (`specs.suggestion.version_not_kept`) and does not refuse the decision.
 - **Answering a comment thread** (SYNC-4, migration `0144_spec_suggestion_answers_thread.sql`): `answersThreadId` on
   create (also through the MCP tool `suggest_spec_change`'s `answersThread`) names an open comment thread of the same
   document that the suggestion answers, such as a drift comment it fixes; it is kept as the record's
@@ -555,7 +569,8 @@ the checks themselves in [docs/specs/checks.md](../../docs/specs/checks.md)):
 
 - `specs.suggestion.decided` to the author of a suggestion someone else accepted or rejected: one per author and call,
   with `count` (a bulk decision of 12 of theirs is one notification) and the decider's name. Deciding one's own tells
-  nobody.
+  nobody. `decision` is `overtaken` for one that became outdated because another suggestion for the same text was accepted
+  (not when one decision was about two of the same author); `hasReason` says that whoever rejected it wrote why (`decisionNote`).
 - `specs.suggestion.proposed` to the people who may decide (`specs.suggestion.decide` on the document) when an agent or
   automation suggests: at most once per document in 10 minutes (`dedupeKey` `suggestions:<documentId>:<window>`;
   the person the program acts for is not told of their own program's work), and once per pause (`reason: 'paused'`).
@@ -666,6 +681,13 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
     `specs.skill.builtin_updated`.
   - `keepBuiltin` `{ version }` records the kept version (409 `skill_up_to_date` when nothing is offered or the version
     is above the shipped one). Audit `specs.skill.builtin_kept`.
+  - `updateBuiltins` `{ update: [{ id, revision }], add: [source] }` (`src/specs/builtin-skills-all.ts`, `specs.spec.create`) is **Bring
+    skills up to date**: the copies that nobody changed (`changedCopies`) take the shipped text as an `import` version "Built-in version N"
+    by the person, and the asked missing skills are added, all or none (422 `limit_reached`, before anything is changed). A copy
+    without a live state (`spec_document_snapshots`) is written directly in its row, under a lock its first opening waits for; an opened one
+    goes through `applyServerChange`. Answers `{ updated, added, left }`; `left` are the ones that changed meanwhile, have a suggestion
+    waiting, or are gone. Audit `specs.project.builtin_skills_updated`, one for all. `builtinList` marks a skill whose copy the team
+    deleted in the last 30 days (`deleted`).
   - Copies made with the project record no event of their own. Tests swap the catalogue with `useCatalogueForTests`.
 - **Shared through the Skills Library** (SSK-4, `src/specs/library-skills.ts`, `library-merge.ts`). A library skill
   has a `target` (migration 0139): `coding_agent` (every skill before; desktop apps and cloud workspaces load it) or
@@ -996,7 +1018,10 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   reads only changed files that hold evidence, and lets the pure `followCode` (`follow.ts`) say where the lines are:
   `checked` at a new place, `changed` with the new lines in `now_*`, or `gone`. A forced push is worked out from the
   lists of files, and sets `commit_gone`. Each update names the state and commit it started from, so two pushes at once
-  do not undo each other.
+  do not undo each other. Evidence that is written after a push but was read before it queues the same job for the next full minute
+  (`followNamedCode` in `jobs.ts`; the last push is `repositories.head_commit`). Files are read without the numbers of a mainframe's cards (`codeFileLines` in `file-text.ts`, `cardCode` in
+  `packages/shared/src/codebase-index/mainframe-code.ts`), here and wherever lines are kept or compared. What was said of rules whose lines only
+  moved goes along (`rule-verdicts/moved.ts`).
 - **Readers of it.** `touched.ts` finds evidence by file for `list_linked_documents` and for `linkedFilesOnly`;
   `coverage.ts` counts a document's linked files with evidence.
 - **Logs** say counts and ids (`specs.rule_evidence.checked`, `specs.rule_evidence.followed`), never a path or a line. Kill switch
@@ -1291,8 +1316,12 @@ stop a run of the kind `check`, too.
 - **The work** (`work.ts`) is called by each look at a run (`recovery/work.ts`) and starts agent jobs of the kinds `check_rules` and
   `rewrite_rules` (`kind.ts`): the rules and their code are in the prompt, no tools, no checkout. They count in the run's budget and in the
   day of the long runs, not in the day of the agent jobs.
-- **Nothing is read twice:** a rule is known by its words and by a digest of what its lines say (`evidence.ts`). `marks.ts` tells the
+- **Nothing is read twice:** a rule is known by its words and by a digest of its files and what its lines say (`evidence.ts`). A push that
+  only moves the lines moves the digest too, also that of a graded rule and of a decided point (`moved.ts`). `marks.ts` tells the
   documents and the pages what was said last.
+- **Words for code that is gone are taken back** (`take-back.ts`): a push that changes the lines of a rule queues `specs.rule_verdicts.code_changed`
+  (5 attempts) where words of an agent wait. It withdraws their suggestions, as `place.ts` does before it writes newer ones for the same rule. The rule is
+  then `skipped`, `code_changed`.
 - Kill switch `specs.rule_verdicts`. Tests: `rule-verdicts/__tests__/`, `packages/spec-model/src/__tests__/rule-verdicts.test.ts`,
   `packages/shared/src/codebase-index/__tests__/code-around.test.ts`.
 
@@ -1642,7 +1671,9 @@ documents, say different things. People read about it, and about the states, in
   one moment make one record; asked with `read` (the text the check read) it follows a passage to the text of now.
 - **How it ends and opens again.** `follow-text.ts` runs in the transaction that changes a document
   (`specs/collab/materialize.ts`), `follow-code.ts` in the job `drift.differences.push` after a push to a default branch (12 attempts, a host that
-  does not answer is asked again). `settlePullRequest` counts what a pull request brought at its merge. `states.ts` has every change of a
+  does not answer is asked again); `taken-back.ts` knows by the evidence of the rules when the code is again what a text was written from, and by the files of
+  the push after which an automation's run found the difference (`automation_runs.trigger_summary`) when all of it was taken back. At most 10 such
+  pushes are compared at the host in one run. `settlePullRequest` counts what a pull request brought at its merge. `states.ts` has every change of a
   state with its audit row (`specs.difference.*`).
 - **Locks.** The project's advisory lock, then its documents by id, then the differences by id.
 - **What people do.** `decide.ts` (answer, ask, hand over, open again), `view.ts` (what a reader may see), `store.ts` (lists and counts, less
@@ -1865,7 +1896,7 @@ none has the reason or who is touched. Kill switch `specs.feature_retirement`.
 ### The one-page summary (PGE-7)
 
 `src/specs/summaries/`, migration `0509_document_summaries.sql`, guide [docs/specs/one-page-summary.md](../../docs/specs/one-page-summary.md), kill
-switch `specs.one_page_summaries` (with the new screens). The page is a product document; `document_summaries` holds what it is about, what it
+switch `specs.one_page_summaries`. The page is a product document; `document_summaries` holds what it is about, what it
 rests on and who said that it is right.
 
 | Method and path | Route id | Action |
@@ -3136,7 +3167,8 @@ authenticated caller (`CommentActor`), never from a body.
   `conflict`, `details.reason` `guest_in_thread`). `specs.members.list` with `documentId` says `guestsReadDocument`.
 - **Orphans.** After every Markdown copy, and after stored updates that changed suggestion marks only (a rejected
   suggestion's inserted text, which the Markdown never held; GRN-6.2), the `comments.orphaned` handler places the
-  document's open range threads with `resolveAnchors`; a thread whose text is gone gets `orphanedAt` (activity `specs.comment.orphaned`, source `system`;
+  document's open range threads with `commentPlaces`: on their words, or on what somebody wrote in their place, and with new positions in the
+  anchor where the words were moved; a thread whose text is gone gets `orphanedAt` (activity `specs.comment.orphaned`, source `system`;
   `specs_comment_threads_orphaned_total`) and loses it when the text comes back. It stays listed and can be resolved.
 - **Bodies.** Markdown, 1 to 4,000 characters after trimming (400 beyond). A mention is written
   `@[Display Name](user:<uuid>)` (`commentMention`); every mentioned person must be able to read the document (422
@@ -3150,12 +3182,14 @@ authenticated caller (`CommentActor`), never from a body.
 - **Edit and delete.** An edit is the author's within 7 days (403 `edit_window_closed` after); it tells only the
   people it newly mentions. Deleting overwrites `body` and `mentions` in the database (the row keeps its author and
   time, so the thread reads "Comment deleted"); nothing of the text is kept.
-- **Unread.** A thread is `unread` for a person when someone else wrote in it after they last opened it (`…/read`).
+- **Unread.** A thread is `unread` for a person when someone else wrote in it after they last opened it (`…/read`); `newFrom` is then the
+  first of these comments.
 - **Notifications** (PLT-12, in the comment's transaction, ids only: `projectKey`, `specSlug`, `documentKind`,
   `documentId`, `threadId`, `actorName`): `specs.comment.mentioned` to the people a comment mentions,
   `specs.comment.replied` to the others who wrote in the thread (batched in email), `specs.comment.resolved` to the
-  thread's author. One per person per thread per 5 minutes (`dedupeKey` `comment:<threadId>:<userId>:<window>`), never
-  about one's own comment; PLT-12 leaves out anyone who cannot read the document.
+  thread's author. One per person per thread per 5 minutes (`dedupeKey` `comment:<threadId>:<userId>:<window>`), and a new
+  one within that time when the one before was read or was no mention (`renews`); an unread `replied` or `resolved` of the
+  same thread is archived for it (`outdates`). Never about one's own comment; PLT-12 leaves out anyone who cannot read the document.
 - **Activity and audit.** `specs.comment.thread_created|replied|edited|deleted|resolved|reopened|orphaned` with ids,
   source, the anchor's type, the body's length and the number of mentions, never the text. The project event stream
   carries them as `comment.changed`.
@@ -3398,9 +3432,21 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
   their keys) until the body says `children: true`.
 - **Notifications** (`notify.ts`, PLT-12, in the change's transaction): `specs.work_item.assigned` to the new assignee
   (not when people assign themselves), `specs.work_item.unassigned` to the previous assignee when someone else takes
-  the item over, `specs.work_item.blocked` to the assignee and the creator when a program or another person sets
+  the item over, `specs.work_item.taken_back` to the assignee and the creator when a merged pull request took the item's
+  change back (from the pull request sync, once per pull request), `specs.work_item.blocked` to the assignee and the creator when a program or another person sets
   Blocked, with the reason. Payloads carry the project id and key, the item key, who acted and (Blocked) the reason;
   `dedupeKey` is `work-item:<key>:<type>:<5-minute window>`. Changes from `tasks.md` and the platform notify nobody.
+  `specs.work_item.reworded` goes from `completePhase` (`approvals.ts`) to whoever has an item that was begun with other words.
+- **What a requirement said when the work began** (QAL-1, `begun-with.ts`, migration `0556_begun_with.sql`, table `work_item_requirement_words`):
+  `writeEvents` keeps the words of an item's criteria when it gets them and, anew, when somebody begins (`keepWords`), and
+  `materializeInTx` compares them with each new text of the requirements (`followWordsInTx`) and marks what differs, so that no list, alert or home reads
+  a document. `rewordedOf` works out before, now and `movedTo` for the item's page and its brief (`reworded-brief.ts`);
+  `POST /work-items/:key/still-fits` keeps the words of now.
+- **What a program changed goes back** (QAL-1, `program-work.ts`, `program-work-routes.ts`, migration `0559_item_words_before.sql`):
+  `GET /spec-projects/:projectId/program-work/:entryId` says of the piece of work that a line of the feed (`spec_activity`) belongs to what would
+  go back, and `POST …/take-back` does it with `updateWorkItem`, `deleteWorkItem` and `cancelWorkItem` as the person. The values come from the
+  history (`work_item_events.old`, and `old_words` for the sections of the description, of which the newest 50 of an item are kept). What an item
+  that a program made is used by comes from the places of `agent-chat/take-back.ts`, which a test holds against the foreign keys of the database.
 - **Members.** Removing a person from the project unassigns their open items there in the same transaction, with a
   history event of source `system` and no notification.
 - **Limits.** 20,000 items a project, 50 dependencies, 50 links and 50 Context links an item, 500 labels a project and 20 an item (422
@@ -3750,6 +3796,8 @@ retention and restore-source indexes. People read the history in the spec page's
   updates when compaction folds updates into a snapshot, before it deletes them, and when a version is written
   (`collab/authors.ts`), so deleting old updates never loses who changed what. A new version copies both lists and
   empties them. Compaction and version writes lock the document's row before the compaction lock, as group commits do.
+- **When the text was written.** `text_at` (migration `0561_version_text_at.sql`) is `spec_documents.text_changed_at` when the version is written.
+  A restore to a point in time takes the latest version whose text was written by then, not the latest one that was saved by then.
 - **Names.** 1 to 100 characters, unique among the document's versions (409 `name_taken`, checked under the document's
   row lock); `named_by` and `named_at` say who gave it and when.
 
@@ -4174,6 +4222,12 @@ people read about it in [docs/cloud/git-hosts.md](../../docs/cloud/git-hosts.md#
   `head_source` and `head_checked_at` keep the head last heard of, compared and set in one statement, so a push that both
   the webhook and the look see starts one thing. A webhook's delivery that arrives late is still published and does not
   take the newer head back.
+- **Read again without a push** (`read-again.ts`, `read-again-queue.ts`): `git.repositories.read_again`, two minutes after a webhook or a sync
+  showed another default branch, a repository that came back or a push nobody told of (`askToReadAgain` in the same transaction), for the
+  repositories that a workspace or a live project uses. The same look, on GitHub too; what is not a push carries `again` (`GitPush.again`),
+  and `code-push.ts` starts nothing for it. What GitHub could not deliver is asked for by `github.deliveries.lost`
+  ([The GitHub App](../../docs/cloud/github-app.md#webhooks)). Tests: `test/github-read-again.integration.ts`,
+  `test/github-lost-deliveries.integration.ts`.
 - **Changed files** (`src/specs/repo-sync/push-files.ts`): GitLab's comparison of the two commits, for `linkedFilesOnly`. A
   comparison GitLab cut short is "not known", never "nothing".
 
@@ -6435,7 +6489,7 @@ the web app draws it in the frame of the frames origin only.
 - `service.ts` checks a page (`pageOf`: UTF-8 of at most 2 MB, something of HTML, no credential, at most 20 slides) and changes a
   drawing under its lock. `store.ts` reads: a version of the agent that nobody kept is there for `made_by` alone, in every list and number.
 - `routes.ts` has the 13 routes `specs.drawings.*`; `mcp/tools/drawings.ts` has `propose_drawing` and `read_drawing` for the agent of a
-  chat, for who has the new screens. What it proposes is a draft: a person keeps it, and only then activity, audit and the live event follow.
+  chat. What it proposes is a draft: a person keeps it, and only then activity, audit and the live event follow.
 - `sweep.ts` deletes drafts after 7 days, each hour. The kill switch `specs.drawings` stops everything but reading and deleting.
 - A guest reads the kept versions of a document they were given (policy `guest_read`), and no comments.
 - Tests: `src/specs/drawings/__tests__/drawings.integration.ts`, `test/mcp-drawings.integration.ts`, and the skill's

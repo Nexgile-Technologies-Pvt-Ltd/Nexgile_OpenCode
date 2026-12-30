@@ -10,7 +10,7 @@ import { applyUpdate, encodeStateAsUpdate, XmlElement, XmlText, type XmlFragment
 import { SPEC_COLLAB_FIELD, specSchema, yjsAdapter, type CollabDoc, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { SpecCommentThread } from '@nexgile/platform-client'
 import { fakeEditor } from '../../suggestions/__tests__/fake-editor'
-import { commentDecorations, markerLabel, commentHighlightsKey, installCommentHighlights, isNewCommentShortcut, nextOnTheLine, placeThreads, selectionAnchor, type RangeAnchor } from '../CommentHighlights'
+import { commentDecorations, markerLabel, commentHighlightsKey, installCommentHighlights, isNewCommentShortcut, nextOnTheLine, placeThreads, selectionAnchor, settledPlaces, type RangeAnchor } from '../CommentHighlights'
 import { createCommentStore } from '../store'
 import { t, thread } from './fixtures'
 
@@ -70,15 +70,35 @@ describe('which threads are highlighted, and where', () => {
     const whole = thread({ anchor: { type: 'document' } })
     const gone = thread({ anchor: { type: 'range', start: { item: null, assoc: 0 }, end: { item: null, assoc: -1 }, quote: { exact: 'not in the document', prefix: '', suffix: '' } } })
     let calls = 0
-    const placed = placeThreads([lock, resolved, whole, gone], state.doc, (anchors) => {
+    const placed = placeThreads([lock, resolved, whole, gone], state.doc, (on) => {
       calls++
-      return yjsAdapter.resolveAnchors(ydoc, KIND, anchors as never)
+      return yjsAdapter.resolveAnchors(ydoc, KIND, on.map((x) => x.anchor) as never)
     })
     expect(calls).toBe(1)
     expect([...placed.keys()]).toEqual([lock.id])
     expect(textAt(state, placed.get(lock.id)!)).toBe('lock the account')
+    // the settled one that the person reads is there too
+    const read = placeThreads([lock, resolved, whole], state.doc, (on) => yjsAdapter.resolveAnchors(ydoc, KIND, on.map((x) => x.anchor) as never), resolved.id)
+    expect([...read.keys()]).toEqual([lock.id, resolved.id])
+    expect(textAt(state, read.get(resolved.id)!)).toBe('five failed attempts')
     // a place outside the document (a stale answer) is left out
     expect(placeThreads([lock], state.doc, () => [{ from: 1, to: state.doc.content.size + 5 }]).size).toBe(0)
+  })
+
+  test('the settled ones have their place for the list, with what stands there today; open ones and those whose text is gone are left out', () => {
+    const { ydoc, state } = shared()
+    const settled = { status: 'resolved' } as const
+    const [later, minutes, open, gone] = [anchored(ydoc, state, 'Nothing else', settled), anchored(ydoc, state, '15 minutes', settled), anchored(ydoc, state, 'lock the account'), anchored(ydoc, state, 'five failed attempts', settled)]
+    write(ydoc, '15', '5', 2)
+    write(ydoc, 'five failed attempts', '', 'five failed attempts'.length)
+    const now = EditorState.create({ schema: specSchema(KIND), doc: yjsAdapter.read(ydoc, KIND), plugins: [ySyncPlugin(ydoc.getXmlFragment(SPEC_COLLAB_FIELD))] })
+    const places = settledPlaces(now, KIND, [later, minutes, open, gone])
+    expect([...places.keys()]).toEqual([later.id, minutes.id])
+    expect(places.get(minutes.id)!.textNow).toBe('5 minutes')
+    expect(places.get(later.id)!.textNow).toBeUndefined()
+    expect(places.get(minutes.id)!.from).toBeLessThan(places.get(later.id)!.from)
+    // an editor that no shared text is behind
+    expect(settledPlaces(EditorState.create({ schema: specSchema(KIND) }), KIND, [later]).size).toBe(0)
   })
 
   test('a highlight is an underlined range and a marker button named after who wrote it; the open thread is drawn stronger', () => {
@@ -86,7 +106,7 @@ describe('which threads are highlighted, and where', () => {
     const a = anchored(ydoc, state, 'lock the account')
     const b = anchored(ydoc, state, 'Nothing else', { comments: [] })
     a.comments.push({ ...a.comments[0]!, id: `${a.comments[0]!.id}-2` })
-    const placed = placeThreads([a, b], state.doc, (anchors) => yjsAdapter.resolveAnchors(ydoc, KIND, anchors as never))
+    const placed = placeThreads([a, b], state.doc, (on) => yjsAdapter.commentPlaces(ydoc, KIND, on.map((x) => x.anchor) as never) as never)
     const opened: string[] = []
     const set = commentDecorations(state.doc, placed, new Map([a, b].map((x) => [x.id, x])), a.id, t, (id) => opened.push(id))
     const all = set.find()
@@ -174,6 +194,31 @@ describe('which threads are highlighted, and where', () => {
     drawn.destroy!()
   })
 
+  test('who opens a settled thread sees its text marked; who settles the open one in front of them does not', () => {
+    const { ydoc, state } = shared()
+    const lock = anchored(ydoc, state, 'lock the account')
+    const store = storeWith([lock])
+    store.upsert({ ...lock, status: 'resolved' })
+    const { editor, view } = fakeEditor(state)
+    installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
+    const isMarked = () => {
+      view.dispatch(view.state.tr.setMeta(commentHighlightsKey, true))
+      return commentHighlightsKey.getState(view.state)!.placed.has(lock.id)
+    }
+    expect(isMarked()).toBe(false)
+    store.select(lock.id)
+    expect(isMarked()).toBe(true)
+    store.upsert({ ...lock, status: 'open' })
+    expect(isMarked()).toBe(true)
+    store.upsert({ ...lock, status: 'resolved' })
+    expect(isMarked()).toBe(false)
+    // closed and opened again: it is an old one now
+    store.select(null)
+    expect(isMarked()).toBe(false)
+    store.select(lock.id)
+    expect(isMarked()).toBe(true)
+  })
+
   test('a resolved thread loses its highlight when the threads are read again; reopened, it is back', () => {
     const { ydoc, state } = shared()
     const lock = anchored(ydoc, state, 'lock the account')
@@ -193,6 +238,53 @@ describe('which threads are highlighted, and where', () => {
   })
 })
 
+describe('the answer to a comment changes the text', () => {
+  function drawn() {
+    const { ydoc, state } = shared()
+    const wait = anchored(ydoc, state, '15 minutes')
+    const store = storeWith([wait])
+    store.upsert(wait)
+    const { editor, view, plugins } = fakeEditor(state)
+    installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
+    const highlights = plugins().find((p) => p.spec.key === commentHighlightsKey)!.spec.view!(view as never)
+    /** What somebody does in the shared document, as this page shows it. */
+    const change = (what: (tr: EditorState['tr']) => void) => {
+      const before = view.state
+      yjsAdapter.edit(ydoc, KIND, what, 'somebody')
+      view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, yjsAdapter.read(ydoc, KIND).content).setMeta(ySyncPluginKey, { isChangeOrigin: true, binding: null }))
+      view.dispatch(view.state.tr.setMeta(commentHighlightsKey, true))
+      highlights.update!(view as never, before)
+    }
+    const place = () => store.placed().get(wait.id)
+    return { change, place, on: () => { const at = place(); return at && textAt(view.state, at) }, view, store, wait }
+  }
+  const find = (tr: EditorState['tr'], words: string) => rangeOf({ doc: tr.doc } as EditorState, words)
+
+  test('it stands on the new words, and the thread learns which those are', () => {
+    const { change, place, on } = drawn()
+    expect([on(), place()!.textNow]).toEqual(['15 minutes', undefined])
+    change((tr) => { const { from, to } = find(tr, '15 minutes'); tr.insertText('an hour', from, to) })
+    expect([on(), place()!.textNow]).toEqual(['an hour', 'an hour'])
+    change((tr) => { const { from, to } = find(tr, 'an hour'); tr.insertText('15 minutes', from, to) })
+    expect([on(), place()!.textNow]).toEqual(['15 minutes', undefined])
+    change((tr) => { const { from, to } = find(tr, ' for 15 minutes'); tr.delete(from, to) })
+    expect(place()).toBeUndefined()
+  })
+
+  test('words that moved to another line are followed there, so that they may change there too', () => {
+    const { change, place, on } = drawn()
+    change((tr) => {
+      const line = tr.doc.child(2)
+      const at = tr.doc.child(0).nodeSize + tr.doc.child(1).nodeSize
+      tr.insert(tr.doc.content.size, line)
+      tr.delete(at, at + line.nodeSize)
+    })
+    expect([on(), place()!.textNow]).toEqual(['15 minutes', undefined])
+    change((tr) => { const { from, to } = find(tr, '15 minutes'); tr.insertText('one day', from, to) })
+    expect([on(), place()!.textNow]).toEqual(['one day', 'one day'])
+  })
+})
+
 describe('RVW-4: a change whose words are others by now', () => {
   const offer = { change: 'replace' as const, text: 'warn the account', label: 'Warn first' }
 
@@ -206,7 +298,7 @@ describe('RVW-4: a change whose words are others by now', () => {
     const old = () => {
       const now = EditorState.create({ schema: specSchema(KIND), doc: yjsAdapter.read(ydoc, KIND), plugins: [ySyncPlugin(ydoc.getXmlFragment(SPEC_COLLAB_FIELD))] })
       const { editor, view } = fakeEditor(now)
-      installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null, kinds: true })
+      installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
       return [...commentHighlightsKey.getState(view.state)!.outdated]
     }
     expect(old()).toEqual([])
@@ -233,7 +325,7 @@ describe('RVW-4: a change whose words are others by now', () => {
     const old = (doc: CollabDoc) => {
       const now = EditorState.create({ schema: specSchema(KIND), doc: yjsAdapter.read(doc, KIND), plugins: [ySyncPlugin(doc.getXmlFragment(SPEC_COLLAB_FIELD))] })
       const { editor, view } = fakeEditor(now)
-      installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null, kinds: true })
+      installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
       return [...commentHighlightsKey.getState(view.state)!.outdated]
     }
     const page = yjsAdapter.createDoc()
@@ -249,16 +341,11 @@ describe('RVW-4: a change whose words are others by now', () => {
     expect(old(page), 'and a change of its words').toEqual([lock.id])
   })
 
-  test('the page is told once, and without the new screens nothing is looked up', () => {
+  test('the page is told once', () => {
     const { ydoc, state } = shared()
     const lock = anchored(ydoc, state, 'lock the account', { kind: 'unclear', offer })
     const store = storeWith([lock])
     store.upsert(lock)
-    const { editor, view } = fakeEditor(state)
-    installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
-    write(ydoc, 'the account', 'x')
-    view.dispatch(view.state.tr.setMeta(commentHighlightsKey, true))
-    expect(commentHighlightsKey.getState(view.state)!.outdated.size).toBe(0)
     let told = 0
     store.subscribe(() => told++)
     for (let i = 0; i < 3; i++) store.setPlaced(new Map(), new Set([lock.id]))
@@ -318,10 +405,10 @@ describe('RVW-5: the answer that a person looks at, drawn where it would go', ()
     const store = storeWith(threads)
     for (const one of threads) store.upsert(one)
     store.setPreview(preview)
-    return (kinds = true) => {
+    return () => {
       const now = EditorState.create({ schema: specSchema(KIND), doc: yjsAdapter.read(ydoc, KIND), plugins: [ySyncPlugin(ydoc.getXmlFragment(SPEC_COLLAB_FIELD))] })
       const { editor, view } = fakeEditor(now)
-      installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null, kinds })
+      installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
       const value = commentHighlightsKey.getState(view.state)!
       const drawn = value.decorations.find().filter((one) => String((one as never as { type: { attrs?: { class?: string } } }).type.attrs?.class ?? '').includes('spec-answer-old'))
       return { old: value.isPreviewOld, struck: drawn.map((one) => textAt(view.state, one)) }
@@ -335,7 +422,6 @@ describe('RVW-5: the answer that a person looks at, drawn where it would go', ()
     const wide = anchored(ydoc, state, 'must lock the account').anchor
     const draw = world(ydoc, [lock], { threadId: lock.id, anchor: wide, change, isOwn: false })
     expect(draw()).toEqual({ old: false, struck: ['must lock the account'] })
-    expect(draw(false)).toEqual({ old: false, struck: [] })
     write(ydoc, 'the account', 'x')
     expect(draw()).toEqual({ old: true, struck: [] })
   })

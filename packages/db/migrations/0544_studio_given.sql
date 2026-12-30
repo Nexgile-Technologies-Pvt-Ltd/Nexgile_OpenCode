@@ -132,7 +132,7 @@ alter table studio_project_origins validate constraint studio_project_origins_on
 alter table studio_project_origins validate constraint studio_project_origins_number;
 alter table studio_project_origins drop constraint studio_project_origins_check;
 alter table studio_project_origins drop constraint studio_project_origins_check1;
-create index studio_project_origins_given on studio_project_origins (given_id) where given_id is not null;
+-- studio_project_origins_given, for given_id: 0568 builds it, because the table is there already and people write to it meanwhile.
 
 create function studio_given_shown(p_given uuid default null) returns table (
   given_id uuid, number integer, is_newest boolean, is_ours boolean, maker text, title text, description text, area text, industry text, licence text, note text,

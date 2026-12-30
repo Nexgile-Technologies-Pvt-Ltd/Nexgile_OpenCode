@@ -36,14 +36,14 @@ import { join } from 'node:path'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { DEFAULT_REQUIREMENTS_STANDARD } from '@nexgile/spec-model/requirement-ids'
 import { findTermUses } from '@nexgile/spec-model/terms'
-import { gateBlockReason, lintEarsRequirements, parseRequirementsMd, parseWorkflowState, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/spec-model'
+import { gateBlockReason, lintEarsRequirements, parseRequirementsMd, parseWorkflowState, type SpecAgentJobRequest, type SpecAgentJobResult, type SpecAgentJobStop } from '@nexgile/spec-model'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { firstTimes, whileDbAway } from '../../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
-import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
+import type { RunnersConfig, SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
 import { ApiError } from '../../../http/errors.ts'
@@ -93,6 +93,8 @@ let c: TwoOrgContext
 let api: WorldApp
 let collab: CollabService
 let runners: RunnerServices
+/** The limits of the plan and of the service: a test may change them. */
+let runnersConfig: RunnersConfig
 let runner: FakeRunnerCalls
 let env: AgentJobsEnv
 let queue: JobQueue
@@ -193,9 +195,10 @@ beforeAll(async () => {
     // KB-1.2: a runner reached the Specs server for a request with mcp
     return { sessionId, ...(req.mcp ? { toolsReachable: true } : {}) }
   })
-  runner.onCall('specs:cancelAgentJob', () => ({ stopped: true }))
+  runner.onCall('specs:cancelAgentJob', () => stopAnswer())
+  runnersConfig = { ...w.config.runners }
   runners = createRunnerServices({
-    config: w.config,
+    config: { ...w.config, runners: runnersConfig },
     db: w.t.db,
     logger: w.deps.logger,
     metrics: w.deps.metrics,
@@ -353,6 +356,9 @@ async function until(check: () => boolean | Promise<boolean>, what: string, ms =
   }
   return Date.now() - start
 }
+
+/** What the runner answers to a stop; a test may have it say what the turn had cost. */
+let stopAnswer: () => SpecAgentJobStop = () => ({ stopped: true })
 
 const callsOf = (channel: string) => runner.calls.filter((x) => x.kind === 'call' && x.channel === channel)
 const stopsOf = (jobId: string) => callsOf('specs:cancelAgentJob').filter((x) => x.args[1] === jobId)
@@ -1025,7 +1031,7 @@ describe('permissions and refusals', () => {
     await cancelActive()
   })
 
-  test('text with NUL answers 400 naming the field, and nothing is stored; half of an emoji becomes U+FFFD (C2)', async () => {
+  test('text with NUL answers 400 naming the field, and nothing is stored; half of an emoji goes at a cut and becomes U+FFFD elsewhere (C2)', async () => {
     const cases: Array<[string, Record<string, unknown>]> = [
       ['selection.exact', { selection: { exact: 'End \u0000idle' } }],
       ['instruction', { instruction: 'Shorter\u0000' }],
@@ -1037,8 +1043,8 @@ describe('permissions and refusals', () => {
       expect(res.body.error.details.map((d: { path: string }) => d.path)).toContain(`body.${field}`)
     }
     // a client cuts a text to a length, also in the middle of an emoji (`wellFormed` of http/bind-routes.ts)
-    const cut = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, instruction: 'Half an emoji \uD83D', selection: { exact: 'End idle', prefix: '\uDE00 sessions', suffix: 'after \uD83D' } }, undefined, app)
-    expect([cut.status, cut.body.job?.instruction]).toEqual([202, 'Half an emoji \uFFFD'])
+    const cut = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, instruction: 'Half \uD83Dan emoji \uD83D', selection: { exact: 'End idle', prefix: '\uDE00 sessions', suffix: 'after \uD83D' } }, undefined, app)
+    expect([cut.status, cut.body.job?.instruction]).toEqual([202, 'Half \uFFFDan emoji '])
     await cancelActive()
     // a whole emoji is fine in each of them
     const ok = await create(P.editor, { kind: 'refine', target: 'requirements', specId: spec.specId, instruction: 'Keep 🌍 as it is', selection: { exact: 'End idle', prefix: '🌍 ', suffix: ' 🌍' } }, undefined, app)
@@ -1510,6 +1516,35 @@ describe("the runner's failures", () => {
     }
   })
 
+  test('the first job of a project, which makes its workspace, while as many run as the plan or the service allows: it waits for its next try, and is done once there is room', async () => {
+    const { maxRunning, maxWorkspaces, maxRunningRunners } = runnersConfig
+    const n = Date.now().toString(36)
+    try {
+      runnersConfig.maxWorkspaces = 1_000
+      for (const code of ['quota_exceeded', 'capacity_full'] as const) {
+        const project = await w.t.db.withOrg(A, async (tx) => (await createProject(tx, sctx, { userId: P.owner.userId, source: 'person' }, { name: 'No room yet', key: `${code[0]!.toUpperCase()}${n.slice(-5).toUpperCase()}`, description: 'SAG-01', visibility: 'private' })).id, { userId: P.owner.userId })
+        const spec = await newSpec({ project })
+        const app = freshApp()
+        const res = await app.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/agent-jobs`, { kind: 'draft', target: 'requirements', specId: spec.specId })
+        expect(res.status, res.text).toBe(202)
+        const id = res.body.job.id as string
+        Object.assign(runnersConfig, code === 'quota_exceeded' ? { maxRunning: 0 } : { maxRunningRunners: 0 })
+        // null is a job that an earlier test took back before it ran
+        expect((await dispatchAll()).filter((err) => err !== null)).toMatchObject([{ code }])
+        expect(await jobRow(id)).toMatchObject({ status: 'queued', errorCode: null })
+        expect(await w.t.admin`select id from workspaces where spec_project_id = ${project}`).toHaveLength(0)
+        // one stops
+        Object.assign(runnersConfig, { maxRunning: 1_000, maxRunningRunners: 1_000 })
+        await w.t.admin`update jobs set run_at = now() where dedupe_key = ${`agent-job:${id}`}`
+        script = () => ({ reply: replyWith(ONE_LINE) })
+        expect(await dispatchAll()).toEqual([null])
+        expect(await jobRow(id)).toMatchObject({ status: 'succeeded' })
+      }
+    } finally {
+      Object.assign(runnersConfig, { maxRunning, maxWorkspaces, maxRunningRunners })
+    }
+  })
+
   test('failed jobs are counted by error code, with no id in a label', () => {
     const text = w.deps.metrics.registry.render()
     for (const code of ['no_document', 'cost_limit', 'timeout', 'turn_failed', 'runner_unavailable']) {
@@ -1618,6 +1653,52 @@ describe('cancel', () => {
     ])
   })
 
+  test('QAL: a stopped job says what it had cost, and that counts in the day; an older runner says it with its late result; nothing is written twice', async () => {
+    const app = freshApp()
+    script = () => null
+    const today = async () => w.t.db.withOrg(A, (tx) => agentSpendToday(tx, A, w.clock.now))
+    const running = async () => {
+      const spec = await newSpec()
+      const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId }, app)
+      await runQueued()
+      return id
+    }
+    const stop = async (id: string) => (await app.call(P.editor, 'POST', `${jobPath(id)}/cancel`)).body.job
+    const usage = { model: 'm-1', inputTokens: 900, outputTokens: 30, costUsd: 0.07 }
+    const polls = env.waitPollMs!
+    try {
+      stopAnswer = () => ({ stopped: true, usage })
+      const before = await today()
+      const id = await running()
+      expect(await stop(id)).toMatchObject({ status: 'canceled', costUsd: 0.07, model: 'm-1' })
+      expect(await today()).toBeCloseTo(before + 0.07, 4)
+      // the result of the stopped turn comes too, and changes nothing
+      runner.push('specs:agentJobFinished', [ENGINE_WS, result(id, { ok: false, error: 'canceled', reply: undefined, usage: { ...usage, costUsd: 0.09 } })])
+      await agentJobWaitsIdle()
+      expect((await jobRow(id))!.costUsd).toBe(0.07)
+
+      // a runner of before answers without the cost, and its result comes before the wait looks at the job again
+      env.waitPollMs = 2_000
+      stopAnswer = () => {
+        runner.push('specs:agentJobFinished', [ENGINE_WS, result(older, { ok: false, error: 'canceled', reply: undefined, usage })])
+        return { stopped: true }
+      }
+      const older = await running()
+      await stop(older)
+      env.waitPollMs = polls
+      await agentJobWaitsIdle()
+      expect(await today()).toBeCloseTo(before + 0.14, 4)
+
+      // numbers that are none count as nothing
+      stopAnswer = () => ({ stopped: true, usage: { inputTokens: Number.NaN, outputTokens: 1, costUsd: Number.NaN } })
+      expect(await stop(await running())).toMatchObject({ status: 'canceled', costUsd: 0 })
+      expect(await today()).toBeCloseTo(before + 0.14, 4)
+    } finally {
+      env.waitPollMs = polls
+      stopAnswer = () => ({ stopped: true })
+    }
+  })
+
   test('the person who asked cancels a queued job: it never reaches the runner', async () => {
     const spec = await newSpec()
     const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId })
@@ -1676,10 +1757,11 @@ describe("the day's cost and the person's hour", () => {
       const ask = (i: number) => create(P.editor, { kind: 'draft', target: 'requirements', specId: made[i]!.specId }, undefined, app)
       const spent = await w.t.db.withOrg(A, (tx) => agentSpendToday(tx, A, w.clock.now))
       const room = Math.ceil(spent * 100) / 100
-      await setAgentLimits(app, { specsDayUsd: room + 1.5, jobsAtOnce: 1 })
+      const limit = Math.round(room * 100 + 150) / 100
+      await setAgentLimits(app, { specsDayUsd: limit, jobsAtOnce: 1 })
       expect((await ask(0)).status).toBe(202)
       const refused = await ask(1)
-      expect([refused.status, refused.body.error.details]).toEqual([402, { limitKey: 'specs.agent.daily_cost', limit: room + 1.5, used: expect.any(Number), resetsAt: expect.any(String), raisable: true }])
+      expect([refused.status, refused.body.error.details]).toEqual([402, { held: true, limitKey: 'specs.agent.daily_cost', limit, used: expect.any(Number), resetsAt: expect.any(String), raisable: true }])
 
       await setAgentLimits(app, { specsDayUsd: room + 4, jobsAtOnce: 1 })
       expect((await ask(1)).status).toBe(202)

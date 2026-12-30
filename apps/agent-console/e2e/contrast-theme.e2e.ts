@@ -1,4 +1,5 @@
 /** The Console with a contrast theme of the system (#1351; the high-contrast mode of Windows), where the browser leaves out backgrounds and shadows. */
+import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { expect, test } from './support/bench.ts'
 
 for (const colorScheme of ['dark', 'light'] as const) {
@@ -47,3 +48,26 @@ for (const colorScheme of ['dark', 'light'] as const) {
     await expect(find).toHaveCSS('border-top-color', system.words)
   })
 }
+
+test('with a contrast theme no page of the navigation loses a mark, what is chosen, a word or where the focus is', async ({ page, context, bench, browserName }) => {
+  test.skip(browserName === 'webkit', 'Safari has no such mode')
+  test.slow()
+  await bench.signInAs(context, 'Adam Admin', { finance: ['administrator', 'approver', 'operator'] })
+  await page.emulateMedia({ forcedColors: 'active', colorScheme: 'light' })
+  await page.goto(`${bench.address}/areas/finance/overview`)
+  const links = page.getByRole('navigation', { name: 'Pages' }).getByRole('link')
+  await expect(links.first()).toBeVisible()
+  const addresses = await links.evaluateAll((all) => [...new Set(all.map((link) => (link as HTMLAnchorElement).href))])
+  expect(addresses.length).toBeGreaterThan(12)
+  const lost: string[] = []
+  for (const address of addresses) {
+    await page.goto(address)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page.locator('main [aria-busy="true"], main .animate-pulse')).toHaveCount(0)
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ forcedColors: 'active', colorScheme })
+      lost.push(...(await lostInHighContrast(page, { stops: colorScheme === 'dark' ? 0 : 12 })).map((one) => `${new URL(address).pathname}, ${colorScheme}: ${one}`))
+    }
+  }
+  expect(lost).toEqual([])
+})

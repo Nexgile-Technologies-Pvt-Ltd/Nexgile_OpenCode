@@ -302,7 +302,7 @@ const FIELD_KEYS = ['name', 'type', 'note'] as const;
 const FINDING_KEYS = ['date', 'note'] as const;
 
 /** An e-mail address, or a telephone number (nine digits or more, with the signs people write between them). */
-const PRIVATE_CONTACT = /[^\s@]+@[^\s@]+\.[^\s@]+|\+?\d(?:[ ()/.-]{0,2}\d){8,}/u;
+const PRIVATE_CONTACT = /(?<![^\s@])[^\s@]+@[^\s@]+\.[^\s@]+|\+?\d(?:[ ()/.-]{0,2}\d){8,}/u;
 
 /** A real day written `YYYY-MM-DD`. */
 function isDay(value: string): boolean {
@@ -639,7 +639,7 @@ export function designBlocksOfMarkdown(markdown: string): DesignBlockFence[] {
   for (let i = start; i < lines.length; i++) {
     const line = lines[i]!;
     if (open === null) {
-      const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      const m = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(.*)$/.exec(line);
       if (!m) continue;
       const fence = m[1]!;
       // a backtick fence's info string has no backtick

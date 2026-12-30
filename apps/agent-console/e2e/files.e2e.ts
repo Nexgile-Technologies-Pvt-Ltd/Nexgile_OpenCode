@@ -3,8 +3,11 @@ import { readFileSync } from 'node:fs'
 import type { BrowserContext, Download, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
+import { signInEnds } from './support/sign-in-ends.ts'
+import { walkTo } from './support/walk.ts'
 
 interface CaseOfFiles { key: string; daysAgo?: number; isOpen?: boolean; files: Array<{ name: string; text?: string; by?: string; writtenBy?: 'agent' | 'workflow'; personal?: string[] }> }
 const bankList = (month: number, daysAgo: number): CaseOfFiles => ({ key: `payment-${month}`, daysAgo, files: [{ name: `bank-list-2026-0${month}.csv`, text: `iban;amount\nDE02120300000000202051;${month}0.00\n`, personal: ['iban', 'name'] }] })
@@ -27,7 +30,6 @@ const button = (page: Page, name: string): Locator => chosen(page).getByRole('bu
 const choose = (page: Page, of: string, what: string): Promise<string[]> => page.getByRole('search').getByRole('combobox', { name: of }).selectOption({ label: what })
 /** Asks the Runtime itself, with the session of the person. */
 const ask = (bench: Bench, context: BrowserContext, area: string, method: string, path: string, data?: object) => context.request.fetch(`${bench.address}/api/v1/areas/${area}/${path}`, { method, headers: { origin: new URL(bench.address).origin }, ...(data && { data }) })
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const hears = (page: Page, text: string) => expect.poll(async () => (await heardOn(page)).filter(({ by }) => by === 'voice').map((one) => one.text)).toContain(text)
 
 test('bank lists older than 90 days are found and deleted with a reason, a contract is held for a legal case, and the record says who did it', async ({ context, bench }) => {
@@ -94,7 +96,7 @@ test('bank lists older than 90 days are found and deleted with a reason, a contr
   await expectAccessible(page)
   // it cannot be deleted by hand, also not beside others
   await tick(page, 'contract-weber.txt')
-  await expect(button(page, 'Delete now')).toHaveAccessibleDescription('None of them can be deleted now. The last column says why.')
+  await expect(button(page, 'Delete now')).toHaveAccessibleDescription('None of them can be deleted now. “Kept until” says why.')
   await tick(page, 'order.txt')
   await button(page, 'Delete now').click()
   await expect(page.getByRole('dialog', { name: 'Delete 1 file for ever?' })).toContainText('contract-weber.txt: It is held for a legal case.')
@@ -188,7 +190,7 @@ test('a file of an open case, one that two cases have, one that is still being d
   })
   await expect(row(page, /^fresh/)).toContainText('While its case is open')
   await tick(page, 'fresh.txt')
-  await expect(button(page, 'Delete now')).toHaveAccessibleDescription('None of them can be deleted now. The last column says why.')
+  await expect(button(page, 'Delete now')).toHaveAccessibleDescription('None of them can be deleted now. “Kept until” says why.')
   // the browser clicks on it all the same, and nothing happens
   await button(page, 'Delete now').click({ force: true })
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -211,7 +213,8 @@ test('a file of an open case, one that two cases have, one that is still being d
     const json = await answer.json()
     for (const file of json.files) {
       if (file.name === 'stubborn.txt') Object.assign(file, { name: null, kept: { why: 'deleting', at: null }, mayOpen: false })
-      if (file.name === 'terms copy.txt') file.mayOpen = false
+      // the terms of a company lie in many cases, and the Runtime counts a hundred of them
+      if (file.name === 'terms copy.txt') Object.assign(file, { mayOpen: false, sameElsewhere: 100 })
     }
     await route.fulfill({ response: answer, json })
   })
@@ -220,6 +223,7 @@ test('a file of an open case, one that two cases have, one that is still being d
   await expect(going).toContainText('Still being deleted')
   await expect(going.getByRole('checkbox')).toHaveCount(0)
   await expect(row(page, /^terms copy/).getByRole('rowheader').getByRole('link')).toHaveCount(0)
+  await expect(row(page, /^terms copy/)).toContainText('At least 100 other cases have the same file, each as a copy of its own.')
   await tick(page, 'terms copy.txt')
   await expect(button(page, 'Download')).toHaveAccessibleDescription(/You may not open 1 of the files/)
   await expectAccessible(page)
@@ -305,14 +309,8 @@ test('with the keyboard alone: search, tick, delete, hold and the end of it, and
   const { page } = await open(bench, context, 'armoire', { cases: [{ key: 'keys-1', daysAgo: 6, files: [{ name: 'keys-a.txt' }] }, { key: 'keys-2', daysAgo: 7, files: [{ name: 'keys-b.txt' }] }], path: '?search=keys-' })
   await expect(list(page).getByRole('rowheader')).toHaveCount(2)
   await settled(page)
-  const to = async (target: Locator) => {
-    for (let i = 0; i < 40; i++) {
-      if (await target.evaluate((one) => one === document.activeElement)) return
-      await page.keyboard.press('Tab')
-      expect(await page.evaluate(() => (({ outlineStyle, boxShadow }) => outlineStyle !== 'none' || boxShadow !== 'none')(getComputedStyle(document.activeElement!)))).toBe(true)
-    }
-    throw new Error('Tab does not come there')
-  }
+  const hasLine = () => page.evaluate(() => (({ outlineStyle, boxShadow }) => outlineStyle !== 'none' || boxShadow !== 'none')(getComputedStyle(document.activeElement!)))
+  const to = (target: Locator) => walkTo(page, target, { each: async () => expect(await hasLine()).toBe(true) })
   await page.getByRole('searchbox', { name: 'Name, case or person' }).focus()
   await to(page.getByRole('checkbox', { name: 'Choose: keys-a.txt' }))
   await page.keyboard.press('Space')
@@ -361,9 +359,9 @@ test('two people, two tabs and a second press: it happens once, and the second o
   await Promise.all([page, theirs].map((one) => one.getByRole('button', { name: 'Delete for ever' }).dblclick()))
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(theirs.getByRole('dialog')).toHaveCount(0)
-  const said = await Promise.all([page, theirs].map((one) => chosen(one).innerText()))
-  expect(said.filter((text) => text.includes('1 file deleted.'))).toHaveLength(1)
-  expect(said.filter((text) => text.includes('both.txt: It is not there any more.'))).toHaveLength(1)
+  const said = (words: string) => expect.poll(async () => (await Promise.all([page, theirs].map((one) => chosen(one).innerText()))).filter((text) => text.includes(words)).length)
+  await said('1 file deleted.').toBe(1)
+  await said('both.txt: It is not there any more.').toBe(1)
   const events = async (type: string) => (await (await ask(bench, context, 'satchel', 'GET', `runs/${made[0]!.run}/events?limit=200`)).json()).events.filter(({ event }: any) => event.type === type)
   expect(await events('file.deleted')).toHaveLength(1)
   // the other tab of the same person shows it as soon as it is looked at
@@ -429,11 +427,10 @@ test('answers take five seconds, the Runtime makes a mistake, the line is gone a
   await expect(field).toHaveValue('Not needed.')
   await expectAccessible(page)
   await page.unrouteAll()
-  let isSignedOut = true
-  await page.route(/\/api\//, (route) => (isSignedOut ? route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }) : route.continue()))
+  const signIn = await signInEnds(page)
   await sure.getByRole('button', { name: 'Delete for ever' }).click()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
-  isSignedOut = false
+  await signIn()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeHidden()
   await expect(field).toHaveValue('Not needed.')
   // done, but the answer gets lost: the page finds out by itself
@@ -484,8 +481,12 @@ test('for how long files stay: less holds after a week, more needs a second admi
     await dialog.getByRole('button', { name: 'Save' }).click()
     await expect(dialog).toBeHidden()
   }
+  await expect(row(page, 'old.txt')).toContainText('As long as the record')
   await save('90', 'It counts one week later. Until then nothing is deleted because of it, and you can take it back.')
   await expect(howLong(page)).toContainText(/From \d+ \w+ \d{4} on: 90 days after the case ended\./)
+  // the list beside it knows it at once, without opening the page again
+  await expect(row(page, 'old.txt')).toContainText(/\d+ \w+ \d{4}$/)
+  await expect(row(page, 'old.txt')).not.toContainText('As long as the record')
   // it is past the new time already, and stays for a week all the same
   expect(await bench.tell('roundOfFiles', { area: 'sideboard' })).toEqual({ deleted: 0 })
   await expect(row(page, 'old.txt')).toBeVisible()

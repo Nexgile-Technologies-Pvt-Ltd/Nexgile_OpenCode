@@ -11,9 +11,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatDate as formatDateIn } from '../../format'
-import { WORK_ITEM_STATUSES, type SpecApprovals, type SpecPhase, type SpecPhaseApprovalResult, type WorkItemStatus } from '@nexgile/platform-client'
+import { WORK_ITEM_STATUSES, type ApprovalPolicy, type SpecApprovals, type SpecPhase, type SpecPhaseApprovalResult, type WorkItemStatus } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
 import { Settings2 } from 'lucide-react'
+import { toast } from '@/lib/host-toast'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { SpecsProblemNotice } from '../components/parts'
 import { useDocumentAlerts } from '../editor/DocumentAlerts'
@@ -21,7 +22,9 @@ import { Said } from '../editor/DocumentFrame'
 import { useInDocumentMenu } from '../editor/document-menu'
 import { useNameWords } from '../hooks/useDocumentNames'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { projectSettingsPath } from '../paths'
 import { specsProblem } from '../specs-errors'
+import { useToldApart } from '../use-told-apart'
 import { ApprovalPolicyDialog } from './ApprovalPolicyDialog'
 import { ApproveDialog, PhaseConfirmDialog, type ApprovalCallTarget, type PointsOfSpec } from './ApproveDialog'
 import { dropLeftToApprove, useLeftToApprove } from './left-to-approve'
@@ -72,7 +75,7 @@ function useSpecItems(client: SpecsClient, at: { orgId: string; projectId: strin
   return wanted ? items : null
 }
 
-export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey, specId, userId, hrefOf, impactHref, contractPageHref, contractHref, buildHref, plan, details, plain, without, sourcesHref, shown, mayWrite = false, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
+export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey, specId, userId, hrefOf, impactHref, contractPageHref, contractHref, buildHref, plan, plain, sourcesHref, shown, mayWrite = false, refreshKey = 0, onChanged, subscribe = subscribeProjectEvents }: {
   client: SpecsClient
   orgId: string
   orgSlug: string
@@ -93,8 +96,6 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   mayWrite?: boolean
   /** The page of the spec's plan, the type and the features, and the steps of a Quick spec (`WorkflowBar`). */
   plan?: PlanPlace | null
-  details?: ReactNode
-  without?: ReactNode
   /** The header without the approvals, while they are read and when that failed. */
   plain?: ReactNode
   /** The page of the sources to check (`WorkflowBar`). */
@@ -112,8 +113,11 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   const words = useNameWords()
   const { state: read, reload } = useSpecApprovals(client, orgId, specId)
   const alone = useOptionalCurrentOrg()?.personal === true
-  const state = useMemo(() => (alone && read?.status === 'ready' ? { ...read, value: withNobodyElse(read.value) } : read), [alone, read])
+  const toldApart = useToldApart(client, orgId, { id: projectId }, read)
+  const state = useMemo(() => (alone && toldApart?.status === 'ready' ? { ...toldApart, value: withNobodyElse(toldApart.value) } : toldApart), [alone, toldApart])
   const [open, setOpen] = useState<Open>(null)
+  /** The policy that was just saved here, until the approvals are read again: the dialog opened again shows it. */
+  const [saved, setSaved] = useState<{ policy: ApprovalPolicy; meanwhile: typeof read } | null>(null)
   /** What became of it, for who only hears the page: the button that opened the dialog is mostly gone. */
   const [said, setSaid] = useState('')
   /** Whether a changed text of this document changes what the bar says about the approvals given so far. */
@@ -141,6 +145,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
       // SGN-1, SGN-11: a changed text makes the approvals given so far ones for an earlier text, with steps and without
       else if (event.type === 'document.changed' && latest.current.holdsText(event.documentId)) soon(false)
     }, {
+      atOnce: (event) => event.type === 'approval.changed' && event.objectId === specId,
       onStatus: (status) => {
         if (status === 'reconnecting') dropped = true
         if (status === 'open' && dropped) {
@@ -153,7 +158,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
       if (timer) clearTimeout(timer)
       stream.close()
     }
-  }, [orgId, projectId, subscribe])
+  }, [orgId, projectId, specId, subscribe])
   const request = useApproveRequest()
   const seenRequest = useRef(request?.seq ?? 0)
   const stateNow = useRef(state)
@@ -263,10 +268,18 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
     void reload()
     onChanged(true)
   }
+  const readAgain = () => void reload()
+  /** The step of an open dialog as it is now, and whether what the dialog does is over: done in another tab, on another device, or by somebody else. */
+  const stepNow = (asked: { action: StepAction; step: StepView }) => {
+    const step = steps.find((one) => one.phase === asked.step.phase)
+    return { step: step ?? asked.step, isOver: step !== undefined && !step.actions.includes(asked.action) }
+  }
   const doneTo = (step: StepView, what: keyof typeof SAID) => () => done(t(SAID[what], { file: step.file }))
   const approved = (result: Pick<SpecPhaseApprovalResult, 'phase' | 'approved' | 'count' | 'required'>) => {
     const file = words.document(result.phase)
-    done(result.approved ? t(SAID.approved, { file }) : t('specs.approvals.said.counted', { file, given: result.count, required: result.required }))
+    done(result.approved ? '' : t('specs.approvals.said.counted', { file, given: result.count, required: result.required }))
+    // for the eye too: the page may go on to the next document at once, and that one can be empty
+    if (result.approved) toast.success(t(SAID.approved, { file }), { id: 'phase-approved' })
     setHasApproved(true)
     // the page may be far down the document that was just approved
     bar.current?.scrollIntoView({ block: 'start' })
@@ -281,8 +294,6 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
         contractHref={contractPageHref}
         buildHref={buildHref}
         plan={plan}
-        details={details}
-        without={without}
         sourcesHref={sourcesHref}
         items={items}
         shown={shown}
@@ -292,14 +303,17 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
         onAction={act}
         onManagePolicy={openPolicy}
       />
-      {open?.action === 'approve' && <ApproveDialog target={target} at={{ projectId, orgSlug, projectKey }} step={stepsOf(approvals, words, userId).find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} points={pointsOf(approvals.openPoints)} assumptions={pointsOf(approvals.assumptions)} proposed={pointsOf(approvals.proposedPoints)} onClose={() => setOpen(null)} onDone={approved} impactHref={impactHref} contractHref={contractHref} onStale={() => void reload()} />}
+      {open?.action === 'approve' && <ApproveDialog target={target} at={{ projectId, orgSlug, projectKey }} {...stepNow(open)} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} points={pointsOf(approvals.openPoints)} assumptions={pointsOf(approvals.assumptions)} proposed={pointsOf(approvals.proposedPoints)} onClose={() => setOpen(null)} onDone={approved} documentHref={hrefOf(open.step.phase)} impactHref={impactHref} contractHref={contractHref} onStale={readAgain} />}
       {/* SGN-11: back from the sign-in of a signature */}
       <SignReturn client={client} orgId={orgId} onSigned={approved} />
-      {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} step={open.step} kind={open.action} onClose={() => setOpen(null)} onDone={doneTo(open.step, open.action === 'finish' ? 'approved' : 'withdrawn')} />}
-      {open?.action === 'sendBack' && <SendBackDialog target={target} step={open.step} earlier={approvals.policy.earlierApprovals ?? 'again_if_changed'} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'sentBack')} />}
-      {open?.action === 'reopen' && <ReopenDialog target={target} step={open.step} also={alsoReopened(stepsOf(approvals, words), open.step)} contracts={contractsReopened(stepsOf(approvals, words), open.step)} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'reopened')} />}
-      {open?.action === 'requestReview' && <RequestReviewDialog target={target} step={open.step} approvers={approvals.approvers} selfId={userId} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'asked')} />}
-      {open?.action === 'policy' && <ApprovalPolicyDialog target={target} policy={approvals.policy} phases={approvals.phases.map((p) => p.phase)} approvers={approvals.approvers} movesData={approvals.rehearsal !== null} hasContracts={approvals.phases.some((p) => (p.contracts?.length ?? 0) > 0)} onClose={() => setOpen(null)} onDone={() => done(t('specs.approvals.said.policy'))} />}
+      {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} {...stepNow(open)} kind={open.action} onClose={() => setOpen(null)} onDone={doneTo(open.step, open.action === 'finish' ? 'approved' : 'withdrawn')} onStale={readAgain} />}
+      {open?.action === 'sendBack' && <SendBackDialog target={target} {...stepNow(open)} earlier={approvals.policy.earlierApprovals ?? 'again_if_changed'} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'sentBack')} onStale={readAgain} />}
+      {open?.action === 'reopen' && <ReopenDialog target={target} projectId={projectId} {...stepNow(open)} also={alsoReopened(stepsOf(approvals, words), open.step)} contracts={contractsReopened(stepsOf(approvals, words), open.step)} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'reopened')} onStale={readAgain} />}
+      {open?.action === 'requestReview' && <RequestReviewDialog target={target} {...stepNow(open)} approvers={approvals.approvers} selfId={userId} membersHref={approvals.mayManagePolicy ? projectSettingsPath(orgSlug, projectKey, 'members') : null} onClose={() => setOpen(null)} onDone={doneTo(open.step, 'asked')} onStale={readAgain} />}
+      {open?.action === 'policy' && <ApprovalPolicyDialog target={target} projectId={projectId} policy={saved?.meanwhile === read ? saved.policy : approvals.policy} phases={approvals.phases.map((p) => p.phase)} approvers={approvals.approvers} movesData={approvals.rehearsal !== null} hasContracts={approvals.phases.some((p) => (p.contracts?.length ?? 0) > 0)} onClose={() => setOpen(null)} onDone={(policy) => {
+        setSaved({ policy, meanwhile: read })
+        done(t('specs.approvals.said.policy'))
+      }} />}
     </div>
   )
 }

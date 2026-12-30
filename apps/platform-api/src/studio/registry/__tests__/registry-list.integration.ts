@@ -272,6 +272,10 @@ describe('the file for a spreadsheet', () => {
     const some = await r.call(r.viewer, 'GET', '/csv?owner=nobody&kind=own')
     expect(some.text.split('\r\n').slice(1)).toEqual([expect.stringContaining('Reads'), ''])
     expect((await r.audits('studio.registry.exported')).map(({ details }) => details)).toEqual([{ agents: 3 }, { agents: 1 }])
+    // for a spreadsheet where people write 1,5
+    const german = await r.call(r.viewer, 'GET', '/csv?owner=nobody&kind=own&separator=semicolon')
+    expect(german.text).toBe(some.text.replaceAll(/[^,\r\n]*(?:,|\r\n)/g, (cell) => cell.replace(/,$/, ';')))
+    expect((await r.call(r.viewer, 'GET', '/csv?separator=tab')).status).toBe(400)
   })
 })
 

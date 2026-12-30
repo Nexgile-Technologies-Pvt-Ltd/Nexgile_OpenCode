@@ -31,6 +31,7 @@ import {
 import { formatNumber } from '../../format'
 import { ListChecks } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { documentsApart } from '../by-name'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink } from '../components/parts'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
@@ -38,7 +39,8 @@ import { changesDocuments, changesPeople, useChoicesRound } from '../hooks/use-c
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { PRIORITY_KEYS } from '../items/model'
 import { pasteMarkdown } from '../markdown-paste'
-import { loadOrgPeople } from '../org-people'
+import { readOrgPeople } from '../org-people'
+import { namesToldApart } from '../people-order'
 import { withOrgAdmins } from '../project-people'
 import { featurePath } from '../paths'
 import { FEEDBACK_TRIAGERS, roleThatCounts } from '../permissions'
@@ -80,12 +82,14 @@ export function useThemeChoices(client: SpecsClient, orgId: string, projectId: s
       const out: ThemePerson[] = []
       let isPart = false
       // a guest of the project does not see who is in the organisation: the project's own members then
-      const orgPeople = loadOrgPeople(client, orgId).then((answer) => answer.people.filter((p) => !p.accountDeleted), () => [])
+      const known: Parameters<typeof namesToldApart>[0][number][] = []
+      const orgPeople = readOrgPeople(client, orgId).then((answer) => answer.people.filter((p) => !p.accountDeleted), () => [])
       let cursor: string | undefined
       try {
         for (let page = 0; page < PEOPLE_PAGES_MAX; page++) {
           const answer = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
           out.push(...triagersOf(answer.items))
+          known.push(...answer.items)
           if (!answer.nextCursor || answer.nextCursor === cursor) break
           cursor = answer.nextCursor
         }
@@ -93,7 +97,9 @@ export function useThemeChoices(client: SpecsClient, orgId: string, projectId: s
         // the choices stay as read
         isPart = true
       }
-      const everybody = withOrgAdmins(out, await orgPeople)
+      const inOrg = await orgPeople
+      const told = namesToldApart([...known, ...inOrg])
+      const everybody = withOrgAdmins(out, inOrg).map((p) => (told.has(p.userId) ? { ...p, displayName: told.get(p.userId)! } : p))
       if (live) setPeople((now) => (isPart && now.length > 0 ? now : everybody))
     })()
     void client.call('specs.features.tree', { params: { orgId, projectId } }).then(
@@ -114,6 +120,12 @@ type T = (key: string, values?: Record<string, unknown>) => string
 /** A feature's words in a select: its title (or name), indented by its level in the tree. */
 export function featureOptionLabel(f: Pick<FeatureTreeNode, 'name' | 'title' | 'level'>): string {
   return `${'\u00a0\u00a0'.repeat(Math.max(0, f.level - 1))}${f.title || f.name}`
+}
+
+/** The features as the choices of a select, two of one title told apart. */
+export function featureOptions(features: ReadonlyArray<Pick<FeatureTreeNode, 'id' | 'name' | 'title' | 'level'>>): Array<{ id: string; label: string }> {
+  const titles = documentsApart(features)
+  return features.map((f) => ({ id: f.id, label: featureOptionLabel({ ...f, title: titles.get(f.id)! }) }))
 }
 
 /** The assignee's words: their name, "Former member" once they left, "Unnamed member" without a name. */
@@ -275,7 +287,7 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
         canTriage ? (
           <select id={`${id}-feature`} className={FIELD} value={theme.feature?.id ?? ''} disabled={busy} onChange={(event) => onChange({ featureId: event.target.value || null })} data-theme-set="feature">
             <option value="">{t('specs.feedback.themes.field.noFeature')}</option>
-            {choices.features.map((f) => <option key={f.id} value={f.id}>{featureOptionLabel(f)}</option>)}
+            {featureOptions(choices.features).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
             {!featureKnown && theme.feature && <option value={theme.feature.id}>{theme.feature.title || theme.feature.name}</option>}
           </select>
         ) : (

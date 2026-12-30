@@ -18,6 +18,7 @@ import { platform } from '../../shell/platform'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
+import { byName, datesApart } from '../by-name'
 import type { RowWords } from '../components/ListRow'
 import { PageBar } from '../components/PageBar'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -28,12 +29,12 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath, automationRunsPath, automationsPath } from '../paths'
 import { specsProblem } from '../specs-errors'
-import { firedWords, usdWords } from './model'
-import { dollars, monthsKept, runsFilterOf, RUNS_OF_KEYS, type RunsFilter } from './overview-model'
+import { firedWords, runCostWords } from './model'
+import { monthsKept, runsFact, runsFilterOf, RUNS_OF_KEYS, type RunsFilter } from './overview-model'
 import { RunStatusBadge, TestRunBadge } from './parts'
 
 type Run = ProjectAutomationRuns['items'][number]
-type State = { status: 'loading' } | { status: 'ready'; items: Run[]; next: string | null; total: number; costUsd: number; month: string } | { status: 'error'; error: unknown }
+type State = { status: 'loading' } | { status: 'ready'; items: Run[]; next: string | null; total: number; costUsd: number; costUnknown?: number | undefined; month: string } | { status: 'error'; error: unknown }
 
 function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t, i18n } = useTranslation()
@@ -64,7 +65,7 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
     setMore({ busy: false, error: null })
     try {
       const page = await read()
-      if (mine === asked.current) setState({ status: 'ready', items: page.items, next: page.nextCursor, total: page.total, costUsd: page.costUsd, month: page.month })
+      if (mine === asked.current) setState({ status: 'ready', items: page.items, next: page.nextCursor, total: page.total, costUsd: page.costUsd, costUnknown: page.costUnknown, month: page.month })
     } catch (error) {
       if (mine === asked.current) setState({ status: 'error', error })
     }
@@ -81,7 +82,7 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
     try {
       const page = await read(state.next)
       if (mine !== asked.current) return
-      setState((now) => (now.status === 'ready' ? { ...now, items: [...now.items, ...page.items.filter((n) => !now.items.some((o) => o.run.id === n.run.id))], next: page.nextCursor, total: page.total, costUsd: page.costUsd } : now))
+      setState((now) => (now.status === 'ready' ? { ...now, items: [...now.items, ...page.items.filter((n) => !now.items.some((o) => o.run.id === n.run.id))], next: page.nextCursor, total: page.total, costUsd: page.costUsd, costUnknown: page.costUnknown } : now))
       setMore({ busy: false, error: null })
     } catch (error) {
       if (mine === asked.current) setMore({ busy: false, error })
@@ -90,7 +91,7 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
   useEffect(() => {
     let live = true
     client.call('specs.automations.list', { params: { orgId: org.orgId, projectId: project.id } }).then(
-      (answer) => live && setAutomations(answer.items.map(({ id, name }) => ({ id, name }))),
+      (answer) => live && setAutomations(byName(Array.from(datesApart(answer.items, (a) => a.name, 'created', (a) => a.createdAt), ([id, name]) => ({ id, name })), (a) => a.name)),
       () => live && setAutomations([]),
     )
     return () => {
@@ -105,6 +106,7 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
   const rowOf = ({ run, waits, automation }: Run): RowWords => {
     const fired = firedWords(run, locale, (key) => t(key), t('specs.automations.person.deleted'))
     const when = relativeTime(run.createdAt, now, locale) ?? run.createdAt
+    const cost = runCostWords(run, t('specs.agent.price.costNotKnown'))
     const status = <RunStatusBadge key="status" status={run.status} asks={waits} />
     return {
       id: run.id,
@@ -113,7 +115,7 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
       symbol: <Zap aria-hidden="true" className="size-4 text-foreground/70" />,
       second: t(fired.key, fired.values),
       chips: run.test ? [status, <TestRunBadge key="test" />] : [status],
-      facts: run.costUsd === null ? [when] : [usdWords(run.costUsd), when],
+      facts: cost === null ? [when] : [cost, when],
       actions: [{ id: 'automation', label: t('specs.automations.runsPage.openAutomation'), icon: Zap, href: automationPath(org.slug, project.key, automation.id) }],
     }
   }
@@ -128,10 +130,10 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
         <PageBar
           title={t('specs.automations.runsPage.title')}
           headingRef={heading}
-          fact={state.status === 'ready' ? t('specs.automations.runsPage.fact', { count: state.total, cost: dollars(state.costUsd) }) : null}
+          fact={state.status === 'ready' ? runsFact(state, (key, values) => t(key, values)) : null}
           actions={[
             { id: 'automations', label: t('specs.automations.runsPage.back'), icon: Zap, href: automationsPath(org.slug, project.key) },
-            { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) },
+            drawer.project !== null && { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) },
           ]}
         />
       }

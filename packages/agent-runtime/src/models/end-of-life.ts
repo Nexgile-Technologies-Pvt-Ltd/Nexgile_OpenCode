@@ -180,9 +180,14 @@ function pageFor(connection: WritingConnection, name: string): { page: Page; nam
       return form === 'gemini' ? { page: VERTEX, name: bare } : form === 'messages' ? { page: CLAUDE_ON_VERTEX, name: bare.replace(/@.*$/, '') } : null
     }
     case 'openai-compatible':
-      return hostOf(connection.address) === 'api.openai.com' ? { page: OPENAI, name } : null
+      return vendorHost(hostOf(connection.address)) === 'api.openai.com' ? { page: OPENAI, name } : null
   }
 }
+
+/** The addresses of OpenAI that keep a request in a region, such as `eu.api.openai.com` (https://developers.openai.com/api/docs/guides/data-residency). */
+const OPENAI_REGION = /^[a-z]{2}\.api\.openai\.com$/
+/** The address that says who the vendor is: a region of OpenAI has the models of OpenAI. */
+export const vendorHost = (host: string | null): string | null => (host !== null && OPENAI_REGION.test(host) ? 'api.openai.com' : host)
 
 function hostOf(address: string): string | null {
   try {

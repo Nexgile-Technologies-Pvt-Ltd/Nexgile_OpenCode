@@ -87,7 +87,7 @@ function WordChangesHome({ org, project, client }: { org: CurrentOrg; project: S
           title={t('specs.wordChanges.title')}
           headingRef={heading}
           state={change && { label: t(STATE_KEYS[change.state]), tone: change.state === 'done' ? 'good' : change.pause !== null || change.state === 'ready' ? 'wait' : 'neutral' }}
-          actions={[{ id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) }]}
+          actions={[drawer.project !== null && { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) }]}
         />
       }
     >

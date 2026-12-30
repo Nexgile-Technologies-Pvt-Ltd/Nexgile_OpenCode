@@ -7,7 +7,8 @@
  * - `useSpecsProject(orgId, key)`: one project by its key (`GET …/spec-projects/by-key/:key`), with `allowed`;
  * - `useProjectSpecs(orgId, projectId)`: the project's specs, every page (500 at most);
  * - `useProjectEvents(orgId, projectId, onChange)`: `subscribeProjectEvents`, calling `onChange` (at most every
- *   250 ms) after an event and after the stream reconnected (events may have been missed while it was down);
+ *   250 ms, and every 3 s once they keep coming: `looks-in-a-row.ts`) after an event and after the stream reconnected
+ *   (events may have been missed while it was down);
  * - `useAgentsAtWorkEvents(orgId, projectId, onChange)`: when something changes that agents do in the project (SHL-4), over the same stream;
  * - `useOwnRights` (use-own-rights.ts): the project is read again when the reader's role on it changes, and the page follows;
  * - `useProjectAccess(orgId, projectId, check)`: `check` runs when the server refused that stream, which is how an open
@@ -24,9 +25,12 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { platform } from '../../shell/platform'
 import { aheadOr, lookAhead } from '../../shell/read-ahead'
 import { sessionStore } from '../../shell/session'
+import { byTitle } from '../by-name'
 import { ListStore, ListStoreCache, type ListSnapshot } from '../list-store'
 import { specsProblem } from '../specs-errors'
+import { lookSoon } from './looks-in-a-row'
 import { useComesBack } from './use-comes-back'
+import { useSpecsNotices } from './use-notices'
 
 export type SpecsClient = Pick<PlatformClient, 'call'>
 
@@ -36,9 +40,6 @@ export const PROJECTS_REFRESH_MS = 30_000
 export const PROJECT_PAGES_MAX = 3
 /** 100 a page; SPC-01 allows 500 specs in a project. */
 export const SPEC_PAGES_MAX = 10
-/** Events closer together than this make one refresh. */
-export const EVENTS_SETTLE_MS = 250
-
 export const specsCache = new ListStoreCache()
 
 // Signing out (or a 401) forgets every organisation's projects and specs
@@ -84,6 +85,8 @@ export function useSpecsProjects(orgId: string, client?: SpecsClient): { snapsho
   const store = useMemo(() => projectsStore(orgId, client), [orgId, client])
   const snapshot = useListStore(store)
   usePeriodicRefresh(() => void store.refresh(), PROJECTS_REFRESH_MS)
+  // somebody was given a role: the project is there at once
+  useSpecsNotices(orgId, true, (type) => type === 'specs.member.added' && void store.refresh())
   return { snapshot, store }
 }
 
@@ -98,6 +101,12 @@ export function useArchivedProjects(orgId: string, client?: SpecsClient): { snap
 export function useProjectSpecs(orgId: string, projectId: string, client?: SpecsClient): { snapshot: ListSnapshot<Spec>; store: ListStore<Spec> } {
   const store = useMemo(() => specsStore(orgId, projectId, client), [orgId, projectId, client])
   return { snapshot: useListStore(store), store }
+}
+
+/** The project's specs for a list to choose from: by name. */
+export function useSpecsByName(orgId: string, projectId: string, client?: SpecsClient): Spec[] {
+  const { items } = useProjectSpecs(orgId, projectId, client).snapshot
+  return useMemo(() => byTitle(items), [items])
 }
 
 export type ProjectState =
@@ -194,7 +203,8 @@ export function useSpecsProject(orgId: string, key: string, client: SpecsClient 
 export type SubscribeEvents = typeof subscribeProjectEvents
 
 /**
- * Calls `onChange` after events of the project (at most every 250 ms) and after the stream came back from a drop.
+ * Calls `onChange` after events of the project (at most every 250 ms, and less often in a long row of them: `LooksInARow`) and after the
+ * stream came back from a drop.
  * Does nothing where the browser has no `EventSource`. `isReadBefore`: what the page shows was read before it listened
  * (`read-ahead.ts`), so the first opening is one after a drop too.
  */
@@ -204,16 +214,9 @@ export function useProjectEvents(orgId: string, projectId: string | null, onChan
   const wasReadBefore = useRef(isReadBefore)
   useEffect(() => {
     if (!projectId || typeof (globalThis as { EventSource?: unknown }).EventSource !== 'function') return
-    let timer: ReturnType<typeof setTimeout> | null = null
     let dropped = wasReadBefore.current
     wasReadBefore.current = false
-    const soon = () => {
-      if (timer) return
-      timer = setTimeout(() => {
-        timer = null
-        latest.current()
-      }, EVENTS_SETTLE_MS)
-    }
+    const { soon, stop } = lookSoon(() => latest.current())
     const stream = subscribe(orgId, projectId, soon, {
       onStatus: (status) => {
         if (status === 'reconnecting') dropped = true
@@ -224,7 +227,7 @@ export function useProjectEvents(orgId: string, projectId: string | null, onChan
       },
     })
     return () => {
-      if (timer) clearTimeout(timer)
+      stop()
       stream.close()
     }
   }, [orgId, projectId, subscribe])

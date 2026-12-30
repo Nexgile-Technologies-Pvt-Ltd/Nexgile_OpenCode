@@ -23,6 +23,7 @@ export function PrBadge({ refs }: { refs: readonly PullRequestLink['ref'][] }) {
   const tone = parts.checksKey === 'specs.prs.checks.failing' || parts.reviewKey === 'specs.prs.review.changesRequested' ? 'border-destructive/60' : 'border-border'
   return (
     <span
+      role="img"
       className={`inline-flex max-w-full items-center gap-1 truncate rounded-full border ${tone} px-2 py-0.5 text-label-sm`}
       aria-label={words.join(', ')}
       title={parts.ref.title ?? undefined}

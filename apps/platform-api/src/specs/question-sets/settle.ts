@@ -31,6 +31,7 @@ import type { QuestionSetsEnv } from './env.ts'
 import { mergedJson, readMerged, type AnswerRow, type Merged } from './merge.ts'
 import { answerWords } from './same.ts'
 import { projectOf } from './sets.ts'
+import { LEFT, saidBy } from './who.ts'
 
 const P = OPEN_POINT_LIMITS
 /** A suggestion that is being written holds its place this long. */
@@ -44,10 +45,9 @@ async function oneMerged(tx: OrgTx, projectId: string, key: string, now: Date): 
 
 const cut = (text: string, max: number) => (Array.from(text).length <= max ? text : `${Array.from(text).slice(0, max - 1).join('')}…`)
 
-/** Who said it: `Ada Byron (Dispatch)`, `dana@client.test (Sales)`. `named` false: the role alone. */
+/** Who said it (who.ts); `named` false: the role alone. */
 function whoSaid(r: Pick<AnswerRow, 'personName' | 'email' | 'forRole'>, named: boolean): string {
-  const name = named ? (r.personName?.trim() || r.email || 'Someone who has left') : null
-  return name === null ? (r.forRole ?? 'A person who was asked') : r.forRole ? `${name} (${r.forRole})` : name
+  return named ? saidBy(r.personName?.trim() || r.email || LEFT, r.forRole) : (r.forRole ?? 'A person who was asked')
 }
 const list = (rows: readonly AnswerRow[], named: boolean) => [...new Set(rows.map((r) => whoSaid(r, named)))].join(', ')
 const words = (r: AnswerRow) => answerWords(r, r)

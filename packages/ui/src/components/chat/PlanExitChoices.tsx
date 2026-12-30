@@ -257,7 +257,7 @@ export function PlanExitChoices({ decision, active, comments = [], feedback = ''
 
 function CommentCount({ count, label }: { count: number; label: string }) {
   return (
-    <span aria-label={label} title={label} className="inline-flex items-center gap-0.5 text-label-sm opacity-90" data-plan-exit-comment-count={count}>
+    <span role="img" aria-label={label} title={label} className="inline-flex items-center gap-0.5 text-label-sm opacity-90" data-plan-exit-comment-count={count}>
       <MessageSquare aria-hidden className="size-3" />
       {count}
     </span>

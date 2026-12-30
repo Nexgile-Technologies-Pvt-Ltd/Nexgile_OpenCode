@@ -1,0 +1,16 @@
+id: what-speaks-against-dd2ef99c12
+title: "what-speaks-against: person false, company false, court false, draft false, has_text true"
+description: No row fits, so the output for all other cases is given.
+rule: what-speaks-against
+made_from:
+  entry: rule:what-speaks-against
+  digest: sha256:5ec28a0c5f79493cd5799ca0e404b22daa80f566f5190485adeed15ea3ec1503
+  test: sha256:7b6c9cd522e2a0597027dddbaffc2c2b74d6acfe0da78c3fa884b78d85451b3a
+at: 2026-01-15T12:00:00Z
+input: { person: false, company: false, court: false, draft: false, has_text: true }
+expect:
+  state: done
+  output:
+    - ${output.lawyer} == false
+    - ${output.others_first} == false
+    - ${output.why} == 'Nothing speaks against it.'

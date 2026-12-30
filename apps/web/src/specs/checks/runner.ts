@@ -30,7 +30,7 @@
  */
 import type { Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { TextSelection, type Transaction } from '@tiptap/pm/state'
+import { type Transaction } from '@tiptap/pm/state'
 import { createIdempotencyKey } from '@nexgile/platform-client'
 import { N } from '@nexgile/spec-editor'
 import type { SerializedLines } from '@nexgile/spec-editor/codec'
@@ -97,11 +97,6 @@ export interface SpecChecksDeps {
   refreshMs?: number
   /** How long the stored text may follow the last change (`STORED_AFTER_MS`). */
   storedAfterMs?: number
-  /**
-   * What nobody has written yet is no mistake of anybody: nothing is underlined in a document of headings alone, and in a sentence of the
-   * template only its blanks. The list has it all.
-   */
-  quietUntilWritten?: () => boolean
   /** The anchor of a range for a suggestion (`collabAnchor` in the page; tests pass their own). */
   anchor?: typeof collabAnchor
   /** SCP-5: whether quality targets are on in the organisation. */
@@ -343,7 +338,9 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
       f.replacement !== undefined && f.underlined && hasPendingDeletion(doc, placed[i]!.from!, placed[i]!.to!) ? { ...f, suggested: true } : f,
     )
     const all: CheckMark[] = ownShown.flatMap((f, i) => (f.underlined ? [{ id: f.id, from: placed[i]!.from!, to: placed[i]!.to!, severity: f.severity, code: f.code, text: f.text }] : []))
-    const marks = deps.quietUntilWritten?.() !== true ? all : isWritten(doc) ? withoutUnwritten(all) : []
+    // What nobody has written yet is no mistake of anybody: nothing is underlined in a document of headings alone, and in a sentence of the
+    // template only its blanks. The list has it all.
+    const marks = isWritten(doc) ? withoutUnwritten(all) : []
     const criteria = (result.traceability?.criteria ?? []).filter((c) => c.file === target.kind)
     const places = placeLines(criteria.map((c) => c.line), { doc, ...serialized })
     const anchors: CriterionAnchor[] = criteria.flatMap((c, i) => (places[i] ? [{ id: c.id, pos: places[i]!.to }] : []))

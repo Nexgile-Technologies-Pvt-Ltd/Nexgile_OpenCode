@@ -12,7 +12,7 @@ import { REDACTED_VALUE } from '@nexgile/shared/utils/redaction'
 import { validateBundle } from '@nexgile/shared/sessions'
 import { unzipSync, strFromU8 } from 'fflate'
 import { credentialKey, entryName, ExportArchive, redactExportValue, redactSessionBundle, safeSegment } from '../export-archive.ts'
-import { exportFileName, PENDING_PARTS, registerExportPart } from '../export-job.ts'
+import { countsOfRow, exportFileName, PENDING_PARTS, registerExportPart } from '../export-job.ts'
 import { EXPORTED_COLUMNS, OPENED_COLUMNS, TABLE_FILES } from '../export-tables.ts'
 
 // Credential-shaped test values, built from parts so the repository holds none.
@@ -286,6 +286,19 @@ describe('exportFileName', () => {
   })
 })
 
+describe('countsOfRow', () => {
+  test('keeps the counts of the parts, and of the table files how many they are and their rows together', () => {
+    expect(countsOfRow({ members: 3, 'tables.spec_apis': 2, 'tables.word_changes': 0, objects: 0, 'tables.test_cases': 100_000 })).toEqual({ members: 3, objects: 0, tables: 3, tableRows: 100_002 })
+    // a person's own export has no table files
+    expect(countsOfRow({ memberships: 2, code_words: 5 })).toEqual({ memberships: 2, code_words: 5 })
+  })
+
+  test('is as small for ten times the tables of today: the row of an export takes 16 KB', () => {
+    const many = Object.fromEntries(Array.from({ length: 10 * Object.keys(TABLE_FILES).length }, (_, n) => [`tables.a_table_with_a_long_name_${n}`, 9_999_999]))
+    expect(JSON.stringify(countsOfRow({ ...many, members: 3 })).length).toBeLessThan(200)
+  })
+})
+
 describe('registerExportPart', () => {
   test('a part name must be a safe name and registered once per kind', () => {
     const off = registerExportPart('org', 'testpart', async () => {})
@@ -395,11 +408,11 @@ describe('the data inventory and what an export carries', () => {
     }
   })
 
-  test('only what a checksum, a signature or a test of Studio is about is written without a search for secrets', () => {
+  test('only what a checksum, a signature or a test of Studio is about, and one day, is written without a search for secrets', () => {
     const exact = Object.entries(TABLE_FILES).flatMap(([table, file]) => (file.exact ?? []).map((column) => ({ name: `${table}.${column}`, isWritten: file.columns.includes(column) })))
     // whoever adds one says in the file of the tables why nobody can put a secret there that the reader of the export does not see anyway
     expect(exact.map(({ name }) => name).sort()).toEqual([
-      'studio_case_tests.test', 'studio_decision_table_versions.rule', 'studio_files.content', 'studio_given_versions.files', 'studio_judge_versions.file', 'studio_map_entries.content', 'studio_releases.statement', 'studio_store_versions.files', 'studio_test_cases.input', 'studio_test_cases.right_answer', 'studio_test_cases.said', 'studio_test_cases.start',
+      'publish_targets.credential_expires_at', 'studio_case_tests.test', 'studio_decision_table_versions.rule', 'studio_files.content', 'studio_given_versions.files', 'studio_judge_versions.file', 'studio_map_entries.content', 'studio_releases.statement', 'studio_store_versions.files', 'studio_test_cases.input', 'studio_test_cases.right_answer', 'studio_test_cases.said', 'studio_test_cases.start',
       'studio_test_reports.report', 'studio_test_sets.reading', 'studio_text_files.content', 'studio_text_versions.file',
     ])
     expect(exact.filter(({ isWritten }) => !isWritten)).toEqual([])

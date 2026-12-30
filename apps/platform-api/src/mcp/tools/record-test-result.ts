@@ -9,7 +9,8 @@
  *   and every call while `specs.tests_agent` is off. `feature_disabled` while the organisation's `specs.tests` is off.
  * - Result pass, fail, blocked, skipped or invalid; a comment is required unless pass (`invalid_input`, rule
  *   `required`), at most 10,000 characters, and refused when it looks like it holds a credential (`secret_found`,
- *   naming the rule, never the value): a test account's password must never reach a result.
+ *   naming the rule, never the value): a test account's password must never reach a result. Nor does one that the case itself
+ *   says (testing/case-secrets.ts).
  * - `evidence` names the turn's files (`recording.webm`, `recording-2.gif`, …) to attach (none named: the runner's own
  *   recording); the platform stores them after the turn ends (testing/agent-run.ts), with the final screenshot, as the
  *   execution's evidence.
@@ -24,6 +25,7 @@ import { scopesCover } from '../../authz/scopes.ts'
 import { ApiError } from '../../http/errors.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { mayOnTests } from '../../testing/authz.ts'
+import { repeatsSecretOfCase } from '../../testing/case-secrets.ts'
 import { readExecution } from '../../testing/run-store.ts'
 import { updateTestExecution } from '../../testing/runs.ts'
 import type { TestsEnv } from '../../testing/service.ts'
@@ -85,6 +87,9 @@ export const recordTestResultTool = defineSpecsTool('record_test_result', async 
       const row = await readExecution(tx, turn.executionId)
       if (!row || row.runId !== turn.testRunId) throw new McpToolFailure('not_found', 'The execution was not found: its run may have been deleted. Stop here.')
       if (!(await mayOnTests(tx, ctx.actor.userId, row.projectId, 'tests.write'))) throw new McpToolFailure('forbidden', 'You cannot record results in this project any more: it needs the Editor role or above. Stop here.')
+      if (repeatsSecretOfCase(row, [comment])) {
+        throw new McpToolFailure('secret_found', 'The comment repeats a password that stands in the case, so nothing was recorded: say that the case holds one, and where, never its value.', { rule: 'secret.of-case' })
+      }
       const manage = await mayOnTests(tx, ctx.actor.userId, row.projectId, 'tests.manage')
       try {
         const out = await updateTestExecution(tx, testsEnvOf(deps, ctx), { ...ctx.actor, meta: ctx.meta }, row.id, { version: row.version, result, comment, ...(await testTurnStart(tx, turn)) }, { manage })

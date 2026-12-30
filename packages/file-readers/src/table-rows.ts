@@ -8,7 +8,7 @@
 import { columnIndex, dayAndTimeOf, plainNumber, richText, shownNumber, storedCells, xmlAttribute, type StoredCell } from '@nexgile/sheet-cells'
 import { csvTable } from './csv.ts'
 import { decodeText } from './encoding.ts'
-import { eachElement } from './xlsx-sheets.ts'
+import { eachElement, rowNumber } from './xlsx-sheets.ts'
 import { allLines, areaOf, isOn, openWorkbook, type WorkbookParts } from './xlsx-workbook.ts'
 
 export type SheetCell =
@@ -42,12 +42,20 @@ const MOST_STRINGS = 150_000_000
 export class TooManyTexts extends Error {}
 
 /** The rows of a sheet: the one with this name, or the one at this place among those that are shown. The rows without anything are left out. */
-export function eachRowOfWorkbook(bytes: Uint8Array, sheet: string | number, onRow: (row: SheetRow) => void): void {
+export const eachRowOfWorkbook = (bytes: Uint8Array, sheet: string | number, onRow: (row: SheetRow) => void): void => rowsOfWorkbook(bytes)(sheet, onRow)
+
+/** For more than one sheet of a workbook, or one sheet twice: the workbook is opened once, and its texts are read once. */
+export function rowsOfWorkbook(bytes: Uint8Array): (sheet: string | number, onRow: (row: SheetRow) => void) => void {
   const workbook = openWorkbook(bytes)
+  let strings: string[] | null = null
+  return (sheet, onRow) => rowsOfSheet(bytes, workbook, () => (strings ??= stringsOf(bytes, workbook.stringsPath)), sheet, onRow)
+}
+
+function rowsOfSheet(bytes: Uint8Array, workbook: WorkbookParts, textsOf: () => string[], sheet: string | number, onRow: (row: SheetRow) => void): void {
   const shown = workbook.sheets.filter(({ hidden }) => !hidden)
   const found = typeof sheet === 'number' ? shown[sheet - 1] : (workbook.sheets.find(({ name }) => name === sheet) ?? workbook.sheets.find(({ name }) => name.trim().toLowerCase() === sheet.trim().toLowerCase()))
   if (!found) throw new NoSuchSheet(shown.length)
-  const strings = stringsOf(bytes, workbook.stringsPath)
+  const strings = textsOf()
   const { downwards: merged, across } = joinedIn(bytes, found.path)
   /** The value of an area that goes on in the rows below, by its column. */
   const lasting = new Map<number, { until: number; cell: SheetCell }>()
@@ -59,7 +67,7 @@ export function eachRowOfWorkbook(bytes: Uint8Array, sheet: string | number, onR
     }
   }
   const isThere = eachElement(bytes, found.path, ['row'], (_, xml) => {
-    number = Number(xmlAttribute(xml.slice(0, xml.indexOf('>') + 1), 'r')) || number + 1
+    number = rowNumber(xml.slice(0, xml.indexOf('>') + 1), number)
     const cells = new Map<number, SheetCell>()
     let column = -1
     for (const stored of storedCells(xml)) {
@@ -99,7 +107,8 @@ function stringsOf(bytes: Uint8Array, path: string | null): string[] {
   const strings: string[] = []
   let left = MOST_STRINGS
   if (path) eachElement(bytes, path, ['si'], (_, xml) => {
-    const text = richText(xml)
+    // here and not for each cell: many cells can show the same long one
+    const text = allLines(richText(xml))
     left -= text.length
     if (left < 0) throw new TooManyTexts()
     strings.push(text)
@@ -128,7 +137,10 @@ function joinedIn(bytes: Uint8Array, path: string): { downwards: Joined; across:
 /** Null: nothing stands in it. */
 function cellOf({ type, style, value, formula }: StoredCell, { formats, since1904 }: WorkbookParts, strings: readonly string[]): SheetCell | null {
   const written = (text: string | undefined): SheetCell | null => (text ? { kind: 'text', text: allLines(text) } : null)
-  if (type === 's') return value === undefined ? null : written(strings[Number(value)])
+  if (type === 's') {
+    const text = value === undefined ? '' : (strings[Number(value)] ?? '')
+    return text === '' ? null : { kind: 'text', text }
+  }
   if (value === undefined || value === '') return formula && type !== 'str' ? { kind: 'not_calculated' } : null
   if (type === 'b') return { kind: 'boolean', is: isOn(value) }
   if (type === 'e') return { kind: 'error', name: /^#[A-Z0-9_/!?]{1,20}$/.test(value) ? value : '#ERROR' }

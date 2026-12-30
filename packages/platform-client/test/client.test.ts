@@ -65,6 +65,75 @@ describe('a client that starts with a part of the routes', () => {
     const unknown = await c.call('things.none' as never, {} as never).then(() => null, (error: unknown) => error as PlatformApiError)
     expect(unknown?.code).toBe('not_found')
   })
+
+  /** What begins with `things.` loads alone. Each load answers when `open` says so. */
+  const inParts = (part: Partial<typeof TEST_ROUTES>) => {
+    const { fetch, calls } = mockFetch((call) => (call.method === 'DELETE' ? new Response(null, { status: 204 }) : json(THING)))
+    const loads: string[] = []
+    const wait: Record<'part' | 'all', Promise<void>> = { part: Promise.resolve(), all: Promise.resolve() }
+    const c = createClient<typeof TEST_ROUTES>({
+      baseUrl: BASE, auth: { type: 'cookie' }, fetch, routes: {},
+      moreRoutes: async () => {
+        loads.push('all')
+        await wait.all
+        return TEST_ROUTES
+      },
+      routesOf: {
+        'things.': async () => {
+          loads.push('part')
+          await wait.part
+          return part
+        },
+      },
+    })
+    return { c, calls, loads, wait }
+  }
+  const { 'things.get': get, 'things.delete': drop } = TEST_ROUTES
+
+  test('a route of a part loads its part alone, once for all who wait, and keeps what was there', async () => {
+    const { c, calls, loads } = inParts({ 'things.get': get, 'things.delete': drop })
+    await Promise.all([c.call('things.get', { params }), c.call('things.delete', { params }), c.call('things.get', { params })])
+    await c.call('things.delete', { params })
+    expect(loads).toEqual(['part'])
+    expect(calls).toHaveLength(4)
+    expect(Object.keys(c.routes)).toEqual(['things.get', 'things.delete'])
+  })
+
+  test('a route that its part does not have comes from the whole table, and so does one of no part', async () => {
+    const { c, loads } = inParts({ 'things.get': get })
+    await c.call('things.get', { params })
+    await c.call('things.delete', { params })
+    expect(loads).toEqual(['part', 'all'])
+    expect(c.routes).toBe(TEST_ROUTES)
+    const other = inParts({ 'things.get': get })
+    expect(await other.c.call('constructor.name' as never, {} as never).then(() => null, (error: unknown) => (error as PlatformApiError).code)).toBe('not_found')
+    expect(other.loads).toEqual(['all'])
+  })
+
+  test('a part that comes after the whole table takes nothing away', async () => {
+    const { c, loads, wait } = inParts({ 'things.get': { ...get, path: '/of-the-part' } as unknown as typeof get })
+    let open!: () => void
+    wait.part = new Promise((resolve) => { open = resolve })
+    const first = c.call('things.get', { params })
+    await c.call('nowhere.at.all' as never, {} as never).catch(() => undefined)
+    expect(c.routes).toBe(TEST_ROUTES)
+    open()
+    expect(await first).toEqual(THING)
+    expect(c.routes).toBe(TEST_ROUTES)
+    expect(loads).toEqual(['part', 'all'])
+  })
+
+  test('a part that does not load fails the call as a network error, and the next call tries again', async () => {
+    const { c, calls, loads, wait } = inParts({ 'things.get': get })
+    wait.part = Promise.reject(new Error('offline'))
+    wait.part.catch(() => undefined)
+    const failed = await c.call('things.get', { params }).then(() => null, (error: unknown) => error as PlatformApiError)
+    expect([failed?.code, failed?.status, failed?.routeId]).toEqual(['network', 0, 'things.get'])
+    expect(calls).toHaveLength(0)
+    wait.part = Promise.resolve()
+    expect(await c.call('things.get', { params })).toEqual(THING)
+    expect(loads).toEqual(['part', 'part'])
+  })
 })
 
 describe('building the request', () => {
@@ -210,6 +279,21 @@ describe('authentication modes', () => {
     const t = client(() => apiError('csrf_invalid', 403), { auth: { type: 'token', token: 'x' } })
     expect((await failure(t.c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } }))).code).toBe('csrf_invalid')
     expect(t.calls).toHaveLength(1)
+  })
+
+  test('a fresh token of somebody else is not taken: what one person pressed is not done in the name of another', async () => {
+    let me: Record<string, unknown> = { csrfToken: 'fresh', user: { id: 'two' } }
+    const { c, calls } = client((call) => (call.url.endsWith('/api/v1/me') ? json(me) : call.headers.get('x-csrf-token') === 'fresh' ? json(THING, 201) : apiError('csrf_invalid', 403)), {
+      isSamePerson: (answer) => (answer as { user: { id: string } }).user.id === 'one',
+    })
+    c.setCsrfToken('stale')
+    const make = () => c.call('things.create', { params: { orgId: ORG }, body: { name: 'one' } })
+    expect((await failure(make())).code).toBe('csrf_invalid')
+    expect(calls).toHaveLength(2)
+    me = { csrfToken: 'fresh', user: { id: 'one' } }
+    expect(await make()).toEqual(THING)
+    // the token of the other person was not kept either
+    expect(calls[2]?.headers.get('x-csrf-token')).toBe('stale')
   })
 
   test('401 calls onUnauthorized and throws unauthenticated', async () => {

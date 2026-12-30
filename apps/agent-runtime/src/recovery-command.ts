@@ -101,6 +101,7 @@ function sayRestored(area: string, found: RestoredArea, { out, err }: Output): b
   for (const { message } of record.problems) err(`${area}: ${message}`)
   if (notInEngine.length > 0) err(`${area}: the engine does not know ${plural(notInEngine.length, 'open run')}, such as ${notInEngine.slice(0, 3).join(', ')}. Was the copy made without the schemas "agent_engine" and "agent_engine_dbos"?`)
   for (const object of objects.lost) err(`${area}: the object store has no bytes, or other ones, for ${object}`)
+  for (const { name, caseKey } of objects.files) err(`${area}: the file ${JSON.stringify(name)}${caseKey === null ? '' : ` of the case ${JSON.stringify(caseKey)}`} is one of them. When somebody has deleted it since the backup, this is no fault: delete it once more on the page Files`)
   if (objects.lostCount > objects.lost.length) err(`${area}: and for ${plural(objects.lostCount - objects.lost.length, 'more object')}`)
   for (const { keyId, count } of missingKeys) err(`${area}: ${plural(count, 'value is', 'values are')} encrypted with the key ${JSON.stringify(keyId)}, which is not in "encryptionKeys" of the settings`)
   if (isWhole(found)) out(`${area}: everything is there.`)

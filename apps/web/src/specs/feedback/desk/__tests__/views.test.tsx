@@ -4,7 +4,6 @@
  * what is connected, the two groups of the list, and the history. Words that people wrote never become markup.
  */
 import { describe, expect, test } from 'bun:test'
-import type { ReactElement } from 'react'
 import { DndContext } from '@dnd-kit/core'
 import type { FeedbackSummary, ThemeReport } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../../__tests__/fixtures'
@@ -15,6 +14,7 @@ import { HowOften } from '../HowOften'
 import { isBeingBuilt, THEMES_SHOWN } from '../model'
 import { moveChoices, MoveNotice, type Movable, type Moves } from '../moves'
 import { HistoryList, historyOf } from '../ThemeHistory'
+import { RunLead } from '../ThemePane'
 import { WhatNext, type WhatNextProps } from '../WhatNext'
 import { WhatPeopleSaid } from '../WhatPeopleSaid'
 import { detail, given, ITEM, report, verdict } from './fixtures'
@@ -117,6 +117,10 @@ describe('What should happen?', () => {
   test('what only the link to the decided item says is not said beside the decision; the agent, and a problem that is back, are', () => {
     const says = (o: object, answered = true) => box({ theme: detail({ look: { verdict: verdict({ verdict: 'known_gap', ...o }) }, ...(answered ? { next: { current: given({ answer: 'fix' }) } } : {}) }) }).includes('data-desk-verdict="')
     expect(says({ source: 'rule' })).toBe(false)
+    // the item that was made is a bug: "SHOP-2 repairs it and is not started yet" stood above "SHOP-2 is being built"
+    expect(says({ source: 'rule', verdict: 'bug' })).toBe(false)
+    expect(says({ source: 'agent', verdict: 'bug' })).toBe(true)
+    expect(says({ source: 'rule', verdict: 'bug' }, false)).toBe(true)
     expect(says({ source: 'agent' })).toBe(true)
     // the agent looked while nobody had begun: how far the item is, the decision says as it is now
     const onItem = { source: 'agent', sentence: 'SHOP-2 repairs it and is not started yet.', restsOn: [{ kind: 'work_item', id: ITEM.id, label: ITEM.key, text: ITEM.title, status: 'ready', priority: 'high', type: 'bug' }] }
@@ -308,6 +312,13 @@ describe('the list at the left', () => {
   })
 })
 
+test('the window that starts a run names the work item and quotes two of those who wrote, as text (QAL-1)', () => {
+  const markup = render(<RunLead title="The basket shows <b>two</b>" said={['The lamp is there <i>twice</i>.', 'I had one pair of socks.', 'A third one.']} />)
+  expect(textOf(markup)).toBe('The basket shows <b>two</b> “The lamp is there <i>twice</i>.” “I had one pair of socks.”')
+  expect(markup).toContain('data-run-lead="2"')
+  expect(textOf(render(<RunLead title="Alone" said={[]} />))).toBe('Alone')
+})
+
 describe('moving, and the history', () => {
   const moved: Movable = { id: uuid('fb00', 1), key: 'FB-1', title: 'Item 1', updatedAt: T0, themeId: null, status: 'new' }
   const notice = (result: Partial<NonNullable<Moves['result']>>) => render(<MoveNotice moves={{ saving: new Set(), result: { moved: 0, conflicts: 0, failed: 0, to: null, what: 'moved', problem: null, undo: [], ...result }, move: async () => {}, decline: async () => {}, undo: async () => {}, dismiss: noop }} />)
@@ -319,7 +330,7 @@ describe('moving, and the history', () => {
     expect(notice({ moved: 1, undo: [moved] })).toContain('data-desk-undo')
     expect(notice({ moved: 1, what: 'undone', undo: [moved] })).not.toContain('data-desk-undo')
     const mixed = notice({ moved: 1, conflicts: 2, failed: 1, to: { id: 'T', key: 'THM-3' }, undo: [moved] })
-    expect(textOf(mixed)).toContain('1 message moved into THM-3. 2 messages were changed by somebody else meanwhile and stay as they are. 1 message could not be moved. Try again.')
+    expect(textOf(mixed)).toContain('1 message moved into THM-3. 2 messages changed meanwhile and stay as they are. 1 message could not be moved. Try again.')
     expect(notice({ conflicts: 1 })).not.toContain('data-desk-undo')
   })
 

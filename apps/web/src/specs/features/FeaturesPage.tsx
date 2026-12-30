@@ -29,7 +29,6 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ArrowDown, ArrowUp, IndentDecrease, IndentIncrease, Pencil, Plus, Trash2, ArrowLeftRight, ChartNoAxesCombined, ClipboardCheck, Cloud, FileQuestion, Files, GitCompare, GitFork, GitMerge, History, Layers3, ListChecks, MapPin, Scale, Workflow, type LucideIcon } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { FeatureDesignsDialog } from '../feature-designs/FeatureDesignsDialog'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
 import { useMoveQuestion } from '../areas/PartReaders'
@@ -67,8 +66,6 @@ export interface FeatureListProps {
   mayEdit: boolean
   mayDelete: boolean
   request?: { plan: MovePlan; seq: number } | null
-  onView(view: FeatureView): void
-  onFilter(filter: string): void
   onSelect(feature: FeatureTreeNode | null): void
   onNew(): void
   onRename(feature: FeatureTreeNode): void
@@ -82,9 +79,8 @@ export interface FeatureListProps {
 
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
 export function FeatureList(props: FeatureListProps) {
-  const { orgSlug, projectKey, state, now, view, filter, selected, mayCreate, mayEdit, mayDelete, request, onView, onFilter, onSelect, onNew, onRename, onDelete, onMoveButton, onMove, askMove, onRetry } = props
+  const { orgSlug, projectKey, state, now, view, filter, selected, mayCreate, mayEdit, mayDelete, request, onSelect, onNew, onRename, onDelete, onMoveButton, onMove, askMove, onRetry } = props
   const { t, i18n } = useTranslation()
-  const newScreens = useNewScreens()
   const locale = i18n.language || 'en'
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.features.page.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />
@@ -92,7 +88,7 @@ export function FeatureList(props: FeatureListProps) {
   const gone = <RetiredFeatures retired={retired} filter={nodes.length === 0 ? '' : filter} orgSlug={orgSlug} projectKey={projectKey} />
   const full = nodes.length >= SPEC_FEATURE_LIMITS.perProject
   const newButton = mayCreate && (
-    <PrimaryButton className="gap-2" onClick={onNew} disabled={full} aria-disabled={full} data-new-feature="">
+    <PrimaryButton className="gap-2" onClick={onNew} data-new-feature="">
       <Plus aria-hidden="true" className="size-4" />
       {t('specs.features.page.newFeature')}
     </PrimaryButton>
@@ -113,7 +109,7 @@ export function FeatureList(props: FeatureListProps) {
   const chosen = selected && nodes.some((n) => n.id === selected.id) ? selected : null
   const moves = mayEdit && view === 'tree'
   const toolbar = (mayEdit || mayDelete) && (
-    <div role="toolbar" aria-label={t('specs.features.page.actions')} className="flex flex-wrap items-center gap-2 text-label-sm" data-feature-actions={chosen?.name ?? ''} data-below={newScreens ? '' : undefined}>
+    <div role="toolbar" aria-label={t('specs.features.page.actions')} className="flex flex-wrap items-center gap-2 text-label-sm" data-feature-actions={chosen?.name ?? ''} data-below="">
       <span className="min-w-0 max-w-full wrap-anywhere text-foreground/70" data-feature-selected="">
         {chosen ? t('specs.features.page.selected', { title: chosen.title }) : t('specs.features.page.noneSelected')}
       </span>
@@ -140,17 +136,9 @@ export function FeatureList(props: FeatureListProps) {
   )
   return (
     <div className="flex flex-col gap-4" data-features-list={nodes.length}>
-      {!newScreens && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="min-w-0 flex-1 basis-80 text-label-sm text-muted-foreground">{t('specs.features.page.intro')}</p>
-          <div className="flex flex-wrap items-center gap-2">{newButton}</div>
-        </div>
-      )}
       {full && mayCreate && <p className="text-label-sm text-foreground/70" data-features-full="">{t('specs.features.errors.tooManyFeatures', { max: formatNumber(SPEC_FEATURE_LIMITS.perProject, { locale }) })}</p>}
-      {!newScreens && <FeatureTreeControls view={view} filter={filter} onView={onView} onFilter={onFilter} />}
       <FoundSaid isFiltered={filter.trim() !== ''} words={shown || filter.trim() === '' ? t('specs.features.tree.found', { count: nodes.filter((n) => titleMatches(n.title, filter, locale)).length }) : t('specs.features.tree.noMatch', { filter: filter.trim() })} />
       <div className="min-w-0 rounded-lg border border-border">
-        {!newScreens && toolbar}
         {shown ? (
           <FeatureTree
             nodes={nodes}
@@ -173,7 +161,7 @@ export function FeatureList(props: FeatureListProps) {
           </p>
         )}
         {/* the tree does not move when a feature is chosen: what can be done with it stays in sight below */}
-        {newScreens && toolbar}
+        {toolbar}
       </div>
       {gone}
       {state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />}
@@ -204,13 +192,13 @@ function focusAfterDelete(): void {
   target?.focus()
 }
 
-/** What the bar of the new screens has. A project without a feature has the button in its empty place, and one that is full has none. */
-export function featuresInBar(t: TFunction, { count, mayCreate, onNew, onDesigns }: { count: number; mayCreate: boolean; onNew(): void; onDesigns(): void }): OwnInBar {
+/** What the page's bar has. A project without a feature has the button in its empty place, and one that is full has none. */
+export function featuresInBar(t: TFunction, { count, mayCreate, usesAi = true, onNew, onDesigns }: { count: number; mayCreate: boolean; /** The list of designs is for having the agent write them; each feature's page names its own. */ usesAi?: boolean; onNew(): void; onDesigns(): void }): OwnInBar {
   const isStarted = count > 0
   return {
     fact: t('specs.features.page.fact'),
     action: isStarted && count < SPEC_FEATURE_LIMITS.perProject && mayCreate && { id: 'new', label: t('specs.features.page.newFeature'), icon: Plus, data: { 'data-new-feature': '' }, onSelect: onNew },
-    entries: [isStarted && { id: 'designs', label: t('specs.featureDesigns.dialog.title'), icon: Workflow, data: { 'data-feature-designs-open': '' }, onSelect: onDesigns }],
+    entries: [isStarted && usesAi && { id: 'designs', label: t('specs.featureDesigns.dialog.title'), icon: Workflow, data: { 'data-feature-designs-open': '' }, onSelect: onDesigns }],
   }
 }
 
@@ -218,7 +206,6 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const { t, i18n } = useTranslation()
   const { state, reload, move } = useFeatureTree(client, org.orgId, project.id)
   const { ask, question } = useMoveQuestion(client, org.orgId, project)
-  const newScreens = useNewScreens()
   const parityOn = useFlag('specs.parity', org.orgId)
   const cutoverOn = useFlag('specs.cutover', org.orgId)
   const mergeOn = useFlag('specs.product_merge', org.orgId)
@@ -233,6 +220,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const rechecksOn = useFlag('specs.feature_rechecks', org.orgId)
   const compareOn = useFlag('specs.compare_systems', org.orgId)
   const forksOn = useFlag('specs.product_forks', org.orgId)
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const [query, setQuery] = useInAddress(readTreeQuery, treeQuerySearch)
   const [selected, setSelected] = useState<FeatureTreeNode | null>(null)
   const [request, setRequest] = useState<{ plan: MovePlan; seq: number } | null>(null)
@@ -252,7 +240,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   // the selected feature as the tree has it now (renamed, moved or deleted by someone)
   const nodes = state.status === 'ready' ? state.nodes : null
   const list = useRef<HTMLDivElement>(null)
-  useKeptRoom(list, newScreens ? `features:${project.id}` : null, state.status === 'loading')
+  useKeptRoom(list, `features:${project.id}`, state.status === 'loading')
   useEffect(() => {
     if (!nodes || !selected) return
     const now = nodes.find((n) => n.id === selected.id) ?? null
@@ -279,13 +267,14 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const own = featuresInBar(t, {
     count: nodes?.length ?? 0,
     mayCreate: projectAllows(project, 'spec.create'),
+    usesAi,
     onNew: () => setDialog({ kind: 'new' }),
     onDesigns: () => setDialog({ kind: 'designs' }),
   })
-  const views = newScreens && isStarted && <FeatureTreeControls isLine view={query.view} filter={query.filter} onView={(view) => setQuery((q) => ({ ...q, view }))} onFilter={(filter) => setQuery((q) => ({ ...q, filter }))} />
+  const views = isStarted && <FeatureTreeControls view={query.view} filter={query.filter} onView={(view) => setQuery((q) => ({ ...q, view }))} onFilter={(filter) => setQuery((q) => ({ ...q, filter }))} />
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')} own={own} besideTabs={views}>
-      <div ref={list} className={newScreens ? 'min-w-0' : 'min-w-0 rounded-2xl border border-border bg-raised p-4 shadow-lift-1 sm:p-6'}>
+      <div ref={list} className="min-w-0">
         <FeatureList
           orgSlug={org.slug}
           projectKey={project.key}
@@ -298,8 +287,6 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
           mayEdit={mayChangeFeatures(project)}
           mayDelete={projectAllows(project, 'spec.delete')}
           request={request}
-          onView={(view) => setQuery((q) => ({ ...q, view }))}
-          onFilter={(filter) => setQuery((q) => ({ ...q, filter }))}
           onSelect={setSelected}
           onNew={() => setDialog({ kind: 'new' })}
           onRename={(feature) => setDialog({ kind: 'rename', feature })}

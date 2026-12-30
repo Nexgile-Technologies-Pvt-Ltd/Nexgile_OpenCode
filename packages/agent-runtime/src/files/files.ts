@@ -9,6 +9,7 @@
 import { mediaTypeOf, type TestFile } from '@nexgile/agent-spec/schema'
 import { AtOnce } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
+import { orLater } from '../engine/outage.ts'
 import { addAreaEvent, type RuntimeKeys } from '../record/index.ts'
 import {
   addFile, addFilePart, addTrouble, type AreaActor, type AreaTx, dropFile, dropOldFiles, endFile, endLook, type FileFound, type FileGiver, type FileRow, getFile, getFiles, keepLook, letGoOfLook, settleTroubles, type Store, takeLook, type ToldFile,
@@ -225,7 +226,8 @@ export class Files {
     if (file === null) return UNKNOWN
     const { store } = this.options
     if (!(await store.inArea(areaId, (tx) => dropFile(tx, id), 'files.drop'))) return refused('file_used', 'This file is in use by now: a run has begun with it, or a knowledge base has it. It goes with those.')
-    await forgetOne(store, areaId, id)
+    // nobody has it any more. Its bytes go with the next round of `forgetGoneFiles`, when the database or the object store is away now
+    await orLater(() => forgetOne(store, areaId, id))
     return { kind: 'dropped' }
   }
 

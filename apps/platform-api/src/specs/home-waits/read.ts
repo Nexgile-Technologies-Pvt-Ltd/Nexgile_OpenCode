@@ -12,7 +12,7 @@
  * - `hidden` are the entries that the person put off until tomorrow (put-off.ts): they are not counted, or only they are (`show`).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { dateInTimeZone, DEMAND_LIMITS, HOME_PAGE_ALERTS, isDevelopmentAddress, LATE_ITEM_STATUSES, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, testBugTitle, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type OpenPointKind, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
+import { dateInTimeZone, DEMAND_LIMITS, HOME_PAGE_ALERTS, isDevelopmentAddress, LATE_ITEM_STATUSES, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, testBugTitle, type WorkItemPriority, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type OpenPointKind, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
 import { automationActionsOf } from '../../automations/authz.ts'
 import { waitsForSql, waitsSql, placesOf } from '../../drift/differences/store.ts'
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
@@ -30,7 +30,7 @@ import { callsToDecide, clausesToDeliver, DOCUMENT_COLUMNS, expertQuestionsFor, 
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { onListOfAll, pointDocuments } from '../open-points/store.ts'
 import { answersOf, notHidden } from '../page-alerts/answers.ts'
-import { alertsReader, findAlerts, type AlertsReader } from '../page-alerts/read.ts'
+import { alertsReader, findAlerts, type AlertsReader, type FoundAlert } from '../page-alerts/read.ts'
 import { questionSetsOn } from '../question-sets/flag.ts'
 import { MEETING_POINTS_FLAG } from '../meetings/store.ts'
 import { waitingSystems } from '../old-system/waiting.ts'
@@ -44,6 +44,7 @@ import { dayOf, URGENT_FIXES_FLAG } from '../urgent-fixes/store.ts'
 import { waitingThreads } from '../waiting-threads.ts'
 import { wrongCode } from './wrong-code.ts'
 import { ownerOf } from '../source-changes/rows.ts'
+import { rewordedIds, wordsAreSettled } from '../work-items/begun-with.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { inOrder, weighed, weighedAlert } from './order.ts'
 import { cut, firstLine } from './words.ts'
@@ -101,6 +102,8 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     refused_feedback: feedbackActionsOf(who.role)?.has('feedback.triage') === true && may('document.edit') && !who.seesNoCode && deps.flags.isEnabled(APPLICATION_FEEDBACK_FLAG, { orgId }),
     difference: deps.flags.isEnabled(DIFFERENCES_FLAG, { orgId }),
     wrong_code: may('workItem.write'),
+    // who may not change it (any more) says to nobody that it still fits
+    reworded_item: may('workItem.write'),
     meeting: deps.flags.isEnabled(MEETING_POINTS_FLAG, at),
     chat_question: deps.flags.isEnabled('specs.agent_chat', at),
     // who may write it; the others tell who looks after the page, and that is this person
@@ -150,6 +153,20 @@ const asked = ({ tx, show, hidden, only }: Question, column: SqlFragment): SqlFr
 /** The work item `w` is of no spec, or of one that was not deleted: the others are on no page. */
 const ofLiveSpec = (tx: OrgTx): SqlFragment => tx.fragment`(w.spec_id is null or not exists (select 1 from specs s where s.org_id = w.org_id and s.id = w.spec_id and s.deleted_at is not null))`
 const isAsked = ({ show, hidden, only }: Question, id: string): boolean => (only === undefined ? hidden.includes(id) === (show === 'put_off') : id === only)
+
+/**
+ * Of the pages with work that was begun with other words, those that are settled and whose work is not the reader's own alone: what they build
+ * themselves is a line of its own (`reworded_item`), and nobody is called to look at work because of words that are still being written.
+ */
+async function begunByOthers(tx: OrgTx, alerts: readonly FoundAlert[], reader: WaitReader): Promise<Set<string>> {
+  const items = alerts.flatMap((a) => (a.kind === 'work_behind' ? a.causes.map((cause) => ({ page: a.documentId, item: cause.slice(0, cause.indexOf(':')) })) : []))
+  if (items.length === 0) return new Set()
+  const rows = await tx.named('specs.home.waits.begun_by_others')<{ page: string }>`
+    select distinct a.page from jsonb_to_recordset((${{ v: items }}::jsonb) -> 'v') as a(page text, item uuid)
+    join work_items w on w.org_id = ${tx.orgId} and w.id = a.item
+    where ${wordsAreSettled(tx, reader.now)} and not (w.assignee_user_id is not distinct from ${reader.userId}::uuid and w.status in ('in_progress', 'in_review'))`
+  return new Set(rows.map((r) => r.page))
+}
 
 interface Counted {
   total: number
@@ -269,6 +286,36 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       dueOn: r.dueOn,
       key: r.key,
       reason: firstLine(r.reason ?? '', 200),
+    }))
+  },
+
+  /**
+   * What the person builds now, and what its requirements say is something else than when they began (work-items/begun-with.ts), once the new
+   * text is agreed. What is blocked has a line of its own, and what is done is a matter of whoever looks after the requirements.
+   */
+  async reworded_item(q) {
+    const { tx, project, reader } = q
+    const rows = await tx.named('specs.home.waits.reworded_items')<Counted & { id: string; key: string; title: string; dueOn: string | null; since: Date; criteria: string[]; of: number }>`
+      select w.id, sp.key || '-' || w.number::text as key, left(w.title, 300) as title, w.due_date::text as "dueOn", k.since, k.of, array(${rewordedIds(tx)}) as criteria, count(*) over ()::int as total
+      from work_items w join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
+      cross join lateral (select min(x.changed_at) as since, count(*)::int as of from work_item_requirement_words x where x.org_id = w.org_id and x.work_item_id = w.id and x.is_begun and x.changed_at is not null) k
+      where w.org_id = ${tx.orgId} and w.project_id = ${project.id} and w.assignee_user_id = ${reader.userId}::uuid and w.status in ('in_progress', 'in_review')
+        and w.id in (select y.work_item_id from work_item_requirement_words y where y.org_id = ${tx.orgId} and y.is_begun and y.changed_at is not null)
+        and ${wordsAreSettled(tx, reader.now)} and ${ofLiveSpec(tx)} and ${asked(q, tx.fragment`w.id`)}
+      order by k.since, w.id
+      limit ${q.limit}`
+    return found(rows, (r) => ({
+      id: `reworded_item:${r.id}`,
+      kind: 'reworded_item',
+      ...weighed('reworded_item'),
+      title: r.title,
+      person: null,
+      byAgent: false,
+      since: iso(r.since),
+      dueOn: r.dueOn,
+      key: r.key,
+      criteria: r.criteria,
+      count: r.of,
     }))
   },
 
@@ -572,13 +619,13 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
    */
   async wrong_code(q) {
     const { tx, project, reader } = q
-    const rows = await tx.named('specs.home.waits.wrong_code')<Counted & { id: string; place: 'item' | 'bug'; key: string; title: string; description: string; isMine: boolean; by: string | null; hasBy: boolean; isUrgent: boolean; since: Date; dueOn: string | null }>`
+    const rows = await tx.named('specs.home.waits.wrong_code')<Counted & { id: string; place: 'item' | 'bug'; key: string; title: string; description: string; isMine: boolean; by: string | null; hasBy: boolean; isUrgent: boolean; priority: WorkItemPriority; since: Date; dueOn: string | null }>`
       with wrong as (${wrongCode(tx, project.id, reader)})
       select x.id, x.place, x.key, x.title, x.description, x."isMine", x.by is not null as "hasBy", (select left(u.display_name, 200) from users u where u.id = x.by) as by,
-        x."isUrgent", x.since, x."dueOn", count(*) over ()::int as total
+        x."isUrgent", x.priority, x.since, x."dueOn", count(*) over ()::int as total
       from wrong x
       where ${asked(q, tx.fragment`x.id`)}
-      order by x."isUrgent" desc, x.since, x.id
+      order by x."isUrgent" desc, x.priority = 'high' desc, x.since, x.id
       limit ${q.limit}`
     return found(rows, (r) => ({
       id: `wrong_code:${r.id}`,
@@ -592,6 +639,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       key: r.key,
       place: r.place,
       isMine: r.isMine,
+      ...(r.priority === 'none' ? {} : { priority: r.priority }),
     }))
   },
 
@@ -670,7 +718,8 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
     const ids = own.map((r) => r.id)
     const { items, missing } = await findAlerts({ logger: reader.logger }, tx, project.id, ids, reader.alerts, new Set(HOME_PAGE_ALERTS))
     if (missing.length > 0) throw new Error(`page alerts: ${missing.join()} could not be read`)
-    const open = notHidden(items, await answersOf(tx, [...new Set(items.map((a) => a.documentId))], reader.userId), reader.now)
+    const forOthers = await begunByOthers(tx, items, reader)
+    const open = notHidden(items, await answersOf(tx, [...new Set(items.map((a) => a.documentId))], reader.userId), reader.now).filter((a) => a.kind !== 'work_behind' || forOthers.has(a.documentId))
     const asks = open.flatMap((alert) => (isHomeAlert(alert.kind) ? [{ ...alert, alert: alert.kind, id: alertIdOf(alert.documentId, alert.kind) }] : [])).filter((a) => isAsked(q, a.id))
     if (asks.length === 0) return NOTHING
     const documents = await pointDocuments(tx, asks.map((a) => a.documentId))
@@ -758,7 +807,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
     const { tx, project, reader } = q
     const env = { now: () => reader.now.getTime(), logger: reader.logger, flagEnabled: reader.isOn }
     const systems = await waitingSystems(env, tx, project.id, reader.userId, (id) => isAsked(q, id))
-    return foundAll(q, systems.map(({ id, name, step, since }): ProjectWait => ({ id: `old_system:${id}`, kind: 'old_system', ...weighed('old_system'), title: name, person: null, byAgent: false, since: iso(since), dueOn: null, systemId: id, step })))
+    return foundAll(q, systems.map(({ id, name, step, since, differences }): ProjectWait => ({ id: `old_system:${id}`, kind: 'old_system', ...weighed('old_system'), title: name, person: null, byAgent: false, since: iso(since), dueOn: null, systemId: id, step, ...(differences > 0 ? { differences } : {}) })))
   },
 
   /** Those that this person may accept: a new automation runs as the person it is for, so for the others it does not wait. */

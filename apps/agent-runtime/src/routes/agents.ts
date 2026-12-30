@@ -55,6 +55,8 @@ const Agent = z.object({
   openRuns: z.number(),
   /** The worst one first. */
   problems: z.array(z.enum(AGENT_PROBLEMS)),
+  /** With the problem `base_closed`: the knowledge bases of the area, and the roles whose people may write to the agent and not search there. */
+  closedBases: z.array(z.object({ base: z.string(), roles: z.array(z.string()) })).optional(),
   /**
    * The fields that its package marks as personal, by the business object, when one of its tools gives them or a step of a workflow hands
    * them on to it. `from` are the titles of these reads and actions. Free texts, such as a letter, are not in it.
@@ -62,11 +64,11 @@ const Agent = z.object({
   personal: z.array(Named.extend({ fields: z.array(z.string()), from: z.array(z.string()) })),
 })
 
-const shown = ({ one: { agent, pkg, release, workflows }, identity, state, stops, today: { runs, costUsd, callsWithoutPrice }, openRuns, problems, door }: AgentOverview): z.input<typeof Agent> => ({
+const shown = ({ one: { agent, pkg, release, workflows }, identity, state, stops, today: { runs, costUsd, callsWithoutPrice }, openRuns, problems, closedBases, door }: AgentOverview): z.input<typeof Agent> => ({
   package: release.package, packageTitle: pkg.manifest.title, id: agent.id, title: agent.title, level: door ? 'governed' : 'native', door,
   release: { id: release.id, version: release.version, isActive: release.isActive }, workflows: workflows.map((one) => ({ ...one, openRuns: openRuns.get(one.id) ?? 0 })),
   sponsor: identity && { id: identity.sponsor, name: identity.sponsorName, isHere: identity.sponsorIsHere }, until: identity?.until ?? null,
-  state, stops: stops.map(({ stopId }) => stopId), today: { runs, costUsd, callsWithoutPrice }, openRuns: [...openRuns.values()].reduce((sum, open) => sum + open, 0), problems,
+  state, stops: stops.map(({ stopId }) => stopId), today: { runs, costUsd, callsWithoutPrice }, openRuns: [...openRuns.values()].reduce((sum, open) => sum + open, 0), problems, ...(closedBases.length > 0 && { closedBases }),
   personal: personalDataOf({ pkg, agent }).may,
 })
 

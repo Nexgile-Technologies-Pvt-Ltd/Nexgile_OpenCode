@@ -24,9 +24,9 @@ export interface WaitsFor {
 }
 
 /** The light kinds are made first, so that a list in the order of its age is wrong. */
-export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'old_system', 'page_alert', 'chat_question', 'difference', 'wrong_code', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'late_items', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
+export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'old_system', 'page_alert', 'chat_question', 'reworded_item', 'difference', 'wrong_code', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'late_items', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
 /** Their places in the list. */
-export const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'difference', 'wrong_code', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point'] as const satisfies readonly ProjectWaitKind[]
+export const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'reworded_item', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point'] as const satisfies readonly ProjectWaitKind[]
 
 export const dayAt = (now: number, days: number): string => new Date(now + days * DAY).toISOString().slice(0, 10)
 
@@ -201,6 +201,26 @@ interface WrongCode {
   assignee?: string | null
   decidedBy?: string
 }
+/** An item that they began with other words of its requirement than it has now; nobody ever approved them. */
+export async function aRewordedItem(sql: Admin, o: WaitsFor, of: { at?: Date; title?: string; specId?: string; criteria?: string[]; status?: string } = {}): Promise<string> {
+  const at = of.at ?? new Date(o.now - MINUTE)
+  const item = await aWorkItem(sql, o, o.person, of.title ?? 'Keep the basket for thirty days')
+  let specId = of.specId
+  if (!specId) {
+    const spec = await aSpec(sql, { orgId: o.orgId, projectId: o.projectId, title: 'How long a basket stays' })
+    await sql`update spec_documents set updated_at = ${new Date(o.now - DAY)} where id = ${spec.documentId}`
+    specId = spec.id
+  }
+  const status = of.status ?? 'in_progress'
+  await sql`update work_items set status = ${status}, blocked_reason = ${status === 'blocked' ? 'The bank has not answered.' : null}, blocked_source = ${status === 'blocked' ? 'person' : null}, spec_id = ${specId},
+    requirement_ids = ${`{${(of.criteria ?? ['1.1']).join(',')}}`}::text[] where id = ${item}`
+  for (const criterion of of.criteria ?? ['1.1']) {
+    await sql`insert into work_item_requirement_words (org_id, work_item_id, spec_id, criterion_id, words, is_begun, kept_at, changed_at)
+      values (${o.orgId}, ${item}, ${specId}, ${criterion}, 'THE shop SHALL keep a basket for 30 days', true, ${new Date(at.getTime() - DAY)}, ${at})`
+  }
+  return item
+}
+
 /** The work item that a difference made once somebody said that the code is wrong. `same`: another difference that the same item is about. */
 export async function aWrongCode(sql: Admin, o: WaitsFor, of: WrongCode & { status?: string; priority?: string; dueOn?: string; same?: string } = {}): Promise<string> {
   const at = of.at ?? new Date(o.now - MINUTE)
@@ -269,6 +289,7 @@ export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string
   out.old_system = await anOldSystem(sql, o, { at: at.old_system })
   out.page_alert = (await anUntestedPage(sql, o, { at: at.page_alert })).id
   out.chat_question = await aChatQuestion(sql, o, { at: at.chat_question })
+  out.reworded_item = await aRewordedItem(sql, o, { at: at.reworded_item })
   out.difference = await aDifference(sql, o, { requirement: spec.documentId }, { at: at.difference })
 
   out.wrong_code = await aWrongCode(sql, o, { at: at.wrong_code })

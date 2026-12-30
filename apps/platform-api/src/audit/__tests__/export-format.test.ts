@@ -9,8 +9,8 @@ import { AUDIT_GENESIS_HASH, verifyAuditJsonl } from '@nexgile/shared/audit/chai
 import { canonicalAuditLine, rowHash, type ChainRow } from '../canonical.ts'
 import {
   CSV_COLUMNS,
-  CSV_HEADER_LINE,
   csvEventLine,
+  csvHeaderLine,
   EXPORT_APP_NAME,
   exportEventRecord,
   exportFileName,
@@ -192,7 +192,7 @@ describe('JSON Lines export', () => {
 
 describe('CSV export', () => {
   test('the column line is exactly the columns of the format', () => {
-    expect(CSV_HEADER_LINE).toBe('seq,timestamp,actor_type,actor_id,actor_name,action,target_type,target_id,outcome,ip,user_agent,request_id,details,chain_seq,chain_hash\n')
+    expect(csvHeaderLine()).toBe('seq,timestamp,actor_type,actor_id,actor_name,action,target_type,target_id,outcome,ip,user_agent,request_id,details,chain_seq,chain_hash\n')
     expect(CSV_COLUMNS).toHaveLength(15)
   })
 
@@ -222,6 +222,16 @@ describe('CSV export', () => {
     expect(at('chain_seq')).toBe('1')
     expect(at('chain_hash')).toBe(row!.hash)
     expect(at('actor_name')).toBe('Ada Lovelace')
+  })
+
+  test('for the spreadsheet of a person: the mark by which Excel knows UTF-8, its separator, CRLF, and no text that becomes a day', () => {
+    const [row] = sealedRows(1, 1, () => ({ target_id: '5.1', request_id: 'a;b', ip: '10.0.0.1', user_agent: '=1+1', details: { text: '1,5' } }))
+    const line = (separator: 'comma' | 'semicolon' | 'semicolon_point') => csvEventLine(1, { ...row!, display_name: 'Zoë; Müller' }, separator)
+    expect([csvHeaderLine('semicolon').slice(0, 15), csvHeaderLine('comma').slice(0, 15), csvHeaderLine('comma').slice(-2)]).toEqual(['\uFEFFseq;timestamp;', '\uFEFFseq,timestamp,', '\r\n'])
+    expect(line('semicolon')).toContain(`;"Zoë; Müller";org.updated;organization;'5.1;success;10.0.0.1;'=1+1;"a;b";"{""text"":""1,5""}";1;`)
+    expect(line('semicolon_point')).toContain(';organization;5.1;success;')
+    expect(line('comma')).toContain(`,Zoë; Müller,org.updated,organization,5.1,success,10.0.0.1,'=1+1,a;b,"{""text"":""1,5""}",1,`)
+    expect(line('comma')).toEndWith(`${row!.hash}\r\n`)
   })
 
   test('empty values give empty cells; every line has 15 cells and ends with a newline', () => {

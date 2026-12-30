@@ -87,6 +87,7 @@ function Waits({ request: { request, id, name, by, until }, isMine, newest, area
         <Pill tone="info">{t('studio.key.waits')}</Pill>
       </div>
       <KeyId id={id} />
+      <WhoseKey id={id} page={page} />
       <p className="text-label wrap-anywhere">{t(isMine ? 'studio.key.askedByYou' : 'studio.key.askedBy', { who: personName(texts, by), at: at(by.at), reason: visible(by.reason) })}</p>
       <p className="text-label text-secondary">{t('studio.key.until', { at: at(until) })}</p>
       {page.mayDecide && (
@@ -95,6 +96,7 @@ function Waits({ request: { request, id, name, by, until }, isMine, newest, area
             <ReasonDialog {...shared} label={t('studio.agree')} named={t('studio.agree.of', { name: shown })} look="main" title={t('studio.agree.title', { name: shown })} confirm={t('studio.agree.now')} send={(reason) => client('studio.agree_key', { params, body: { reason } }).then(() => void (hasAgreed.current = true))} hasArrived={counts} said={() => t(hasAgreed.current || counts() ? 'studio.agree.done' : 'studio.gone')}>
               <p className="text-label">{t('studio.agree.more')}</p>
               <KeyId id={id} />
+              <WhoseKey id={id} page={page} />
             </ReasonDialog>
           )}
           <ReasonDialog {...shared} label={t(isMine ? 'studio.withdraw' : 'studio.refuse')} named={t(isMine ? 'studio.withdraw.of' : 'studio.refuse.of', { name: shown })} title={t(isMine ? 'studio.withdraw.title' : 'studio.refuse.title', { name: shown })} confirm={t(isMine ? 'studio.withdraw.now' : 'studio.refuse.now')} confirmLook="main" send={(reason) => client('studio.refuse_key', { params, body: { reason } })} said={() => t(counts() ? 'studio.gone' : isMine ? 'studio.withdraw.done' : 'studio.refuse.done')}>
@@ -111,6 +113,13 @@ function Signs({ offered: { replacedAt }, page }: Pick<OnPage, 'page'> & { offer
   const { t, language } = useTexts()
   const organization = visible(page.connection?.organization ?? '')
   return <p className="text-label wrap-anywhere">{replacedAt === null ? t('studio.key.signs', { organization }) : t('studio.key.signedUntil', { organization, at: momentIn(language, Date.parse(replacedAt)) })}</p>
+}
+
+/** Whoever agrees does not have to believe the name and the reason: Studio has said with which keys the organisation signs. */
+function WhoseKey({ id, page }: Pick<OnPage, 'page'> & { id: string }) {
+  const { t } = useTexts()
+  const offered = page.offered.find((one) => one.id === id)
+  return offered ? <Signs offered={offered} page={page} /> : <p className="text-label font-medium wrap-anywhere">{t('studio.key.unknown')}</p>
 }
 
 function CountsNotYet({ offered, ...on }: OnPage & { offered: Offered }) {
@@ -167,6 +176,7 @@ function OneKey({ one: { id, name, state, from, until, asked, agreed, takenBack,
       {asked && <p className="text-label wrap-anywhere text-secondary">{t('studio.key.askedBy', { who: personName(texts, asked), at: at(asked.at), reason: visible(asked.reason) })}</p>}
       {agreed && <p className="text-label wrap-anywhere text-secondary">{t('studio.key.agreedBy', { who: personName(texts, agreed), at: at(agreed.at), reason: visible(agreed.reason) })}</p>}
       {takenBack && <p className="text-label wrap-anywhere">{t('studio.key.takenBackBy', { who: personName(texts, takenBack), at: at(takenBack.at), reason: visible(takenBack.reason) })}</p>}
+      {from === 'page' && state === 'revoked' && !takenBack && <p className="text-label wrap-anywhere">{t('studio.key.linesMissing')}</p>}
       {works && (
         <div>
           <p className="text-label">{t('studio.key.works')}</p>

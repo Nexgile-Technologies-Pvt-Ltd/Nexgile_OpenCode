@@ -72,6 +72,7 @@ import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../
 import type { SpecsAgentConfig } from '../../config.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
+import { agentDayCost } from '../../specs/agent-jobs/limits.ts'
 import { recordSpecsEvent, registerSpecsActivityJobs, specsActivityJobKind, type SpecsVerb } from '../../specs/activity.ts'
 import { agentChatEnvOf, configureAgentChat } from '../../specs/agent-chat/env.ts'
 import type { AgentChatEnv } from '../../specs/agent-chat/service.ts'
@@ -1055,12 +1056,18 @@ describe('the end of a run', () => {
     const p = await project()
     const a = await automation(p.id, { action: agentPrompt() })
     const run = await started((await runNow(a.id)).id)
+    // what the answer had cost until then, as the runner said it on the way
+    await w.t.admin`update spec_agent_chat_messages set cost_usd = 0.04 where id = ${run.messageId}`
     expect((await w.call(P.owner, 'POST', `${org()}/automations/pause`, {})).status).toBe(200)
     try {
       expect(await runRow(run.runId)).toMatchObject({ status: 'canceled', errorCode: 'org_paused' })
       const [stop] = await queued(STOP_JOB, 'runId', run.runId)
       await runJob(STOP_JOB, stop!, w.clock.now)
       expect(await answerOf(run.messageId)).toMatchObject({ status: 'canceled' })
+      // QAL: the run says it too, once
+      expect(await runRow(run.runId)).toMatchObject({ status: 'canceled', costUsd: 0.04 })
+      await runJob(STOP_JOB, stop!, w.clock.now)
+      expect(await runRow(run.runId)).toMatchObject({ costUsd: 0.04 })
     } finally {
       expect((await w.call(P.owner, 'POST', `${org()}/automations/resume`, {})).status).toBe(200)
     }
@@ -1280,6 +1287,33 @@ describe('pending calls (AUTO-1.2)', () => {
     expect([late.status, late.body.error?.details?.reason]).toEqual([409, 'decided'])
   })
 
+  test('a call is decided while other answers hold the rest of the day: the run goes on when one of them ends, and what was decided is not lost', async () => {
+    const p = await project()
+    const run = await started((await runNow((await automation(p.id, { name: 'Design review', action: agentPrompt({ suggest_spec_change: 'confirm' }) })).id)).id)
+    const [callId] = await waiting(run, [['suggest_spec_change', suggestion(p)]])
+    const busy = await started((await runNow((await automation((await project()).id, { action: agentPrompt() })).id)).id)
+    const before = cfg.orgDailyCostUsd
+    try {
+      const { spentUsd, heldUsd } = await w.t.db.withOrg(A, (tx) => agentDayCost(tx, A, w.clock.now))
+      expect(heldUsd).toBeGreaterThan(0)
+      cfg.orgDailyCostUsd = spentUsd
+      expect((await approve(run.runId, callId!)).status).toBe(200)
+      await decidedCheck(run.runId)
+      expect(await runRow(run.runId)).toMatchObject({ status: 'waiting', errorCode: null })
+      finish(busy.turn, { done: true, costUsd: 0 })
+      await ended(busy.messageId)
+      const looks = (await queued(WATCHDOG_JOB, 'runId', run.runId)).filter((j) => /:\d+$/.test(j.dedupeKey) && j.runAt.getTime() === w.clock.now + 30_000)
+      expect(looks).toHaveLength(1)
+      await runJob(WATCHDOG_JOB, looks[0]!, w.clock.now)
+      const next = await continued(run.runId)
+      expect(next.turn.req.prompt).toContain('were decided')
+      finish(next.turn, { done: true, costUsd: 0 })
+      await ended(next.messageId)
+    } finally {
+      cfg.orgDailyCostUsd = before
+    }
+  })
+
   test('two calls wait until both are decided: a project Admin rejects one with a note (nothing is made), the project Owner approves the other; the agent is told both', async () => {
     const p = await project()
     const a = await automation(p.id, { name: 'Careful review', action: agentPrompt({ comment_on_document: 'confirm' }) })
@@ -1445,6 +1479,55 @@ describe('pending calls (AUTO-1.2)', () => {
     expect([after.status, after.body.error?.details?.reason]).toEqual([409, 'expired'])
     const finished = (await w.t.admin`select details from audit_events where org_id = ${A} and action = 'automations.run_finished' and target_id = ${run.runId}`) as Array<Record<string, any>>
     expect(finished.map((r) => [r.details.status, r.details.errorCode])).toEqual([['canceled', 'approval_expired']])
+  })
+
+  test('QAL-1: nobody decides for days: the next run is told what waits, and the same is not asked twice; a Test and another automation may ask; decided, it may be asked again', async () => {
+    const p = await project()
+    const a = await automation(p.id, { name: 'Every morning', action: agentPrompt() })
+    // the runs that a person may start by hand in an hour are for the other tests here too: a colleague presses
+    const press = async (id: string) => (await runNow(id, P.admin)).id
+    const first = await started(await press(a.id))
+    const [held] = await waiting(first, [['suggest_spec_change', suggestion(p)]])
+    const questionOf = async (run: StartedRun) => (await messagesOf(run.chatId))[0]!.text
+    expect(await questionOf(first)).not.toContain('<waiting>')
+
+    const second = await started(await press(a.id))
+    const day = new Date(w.clock.now).toISOString().slice(0, 10)
+    expect(await questionOf(second)).toContain(`<waiting>\n- suggest_spec_change, asked on ${day}: The security policy says thirty minutes\n</waiting>`)
+    await readRules(second.messageId)
+    await asAgent(second.turn, async (c) => {
+      const again = await tool(c, 'suggest_spec_change', { ...suggestion(p), requestId: 'agent-request-0009' })
+      expect(codeOf(again)).toBe('forbidden')
+      expect(messageOf(again)).toStartWith(`An earlier run of this automation asked for exactly this on ${day}, and nobody has decided it yet: it waits as pending call ${held}`)
+      // something else may be asked
+      expect(codeOf(await tool(c, 'suggest_spec_change', suggestion(p, '45 idle minutes')))).toBe('needs_person')
+    })
+    expect((await callsOf(second.runId)).map((c) => c.arguments)).toEqual([suggestion(p, '45 idle minutes')])
+    finish(second.turn, { done: true, costUsd: 0.01 })
+    await ended(second.messageId)
+    await answerCheck(second.runId)
+
+    // another automation with the same words asks for itself, and so does a run that only tries it
+    const other = await started(await press((await automation(p.id, { name: 'Every evening', action: agentPrompt() })).id))
+    expect(await questionOf(other)).not.toContain('<waiting>')
+    await waiting(other, [['suggest_spec_change', suggestion(p)]])
+    const tried = await press(a.id)
+    await w.t.admin`update automation_runs set test = true where id = ${tried}`
+    const test = await started(tried)
+    expect(await questionOf(test)).not.toContain('<waiting>')
+    await waiting(test, [['suggest_spec_change', suggestion(p)]])
+
+    // a person said no: the next run is not told of it here, and may ask once more
+    expect((await reject(first.runId, held!)).status).toBe(200)
+    const third = await started(await press(a.id))
+    // only what the second one asked for waits still
+    expect((await questionOf(third)).split('- suggest_spec_change, asked on')).toHaveLength(2)
+    await waiting(third, [['suggest_spec_change', suggestion(p)]])
+
+    // what a call holds is for those who may decide it: a run as somebody else is told nothing of it
+    await w.t.admin`update automations set run_as_user_id = ${P.admin.userId} where id = ${a.id}`
+    const theirs = await started(await press(a.id))
+    expect(await questionOf(theirs)).not.toContain('<waiting>')
   })
 
   test('Pause all cancels a waiting run and its calls; at most 20 calls wait in one run', async () => {

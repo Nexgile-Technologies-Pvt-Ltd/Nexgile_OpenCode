@@ -8,6 +8,7 @@ import { LongText } from '../../inbox/pages/Values.tsx'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -35,14 +36,16 @@ export function ServiceDifferences({ area: { id: area, roles } }: { area: AreaOf
   /** Also from the other pages of the list. */
   const [chosen, setChosen] = useState<ReadonlyMap<string, Which>>(new Map())
   const path = areaPath(area, 'memory', 'service')
-  const choose = (some: readonly Which[], isOn: boolean): void => {
-    const next = new Map(chosen)
-    for (const one of some) {
-      if (!isOn) next.delete(nameOf(one))
-      else if (next.size < MOST_AT_ONCE) next.set(nameOf(one), one)
-    }
-    setChosen(next)
-  }
+  // from what is chosen at that moment: on a slow computer the page can still show for a moment what was settled just now
+  const choose = (some: readonly Which[], isOn: boolean): void =>
+    setChosen((before) => {
+      const next = new Map(before)
+      for (const one of some) {
+        if (!isOn) next.delete(nameOf(one))
+        else if (next.size < MOST_AT_ONCE) next.set(nameOf(one), one)
+      }
+      return next
+    })
   const here = data?.entries.map(whichOf) ?? []
   const isAll = here.length > 0 && here.every((one) => chosen.has(nameOf(one)))
   const shared = {
@@ -69,7 +72,7 @@ export function ServiceDifferences({ area: { id: area, roles } }: { area: AreaOf
       {data && (
         <div className="max-w-3xl">
           {data.entries.length === 0 ? (
-            <Notice>{t('memoryService.differences.none')}</Notice>
+            <Notice>{nothingOn(t, after, t('memoryService.differences.none'))}</Notice>
           ) : (
             <>
               <p className="mb-4 max-w-prose text-secondary">{t('memoryService.differences.what')}</p>

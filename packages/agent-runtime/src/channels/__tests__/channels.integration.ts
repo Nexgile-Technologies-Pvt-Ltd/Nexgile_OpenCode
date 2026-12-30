@@ -1,12 +1,14 @@
 /** Who is who, what is said where, and nothing twice (CHN-1), against a chat program in memory and a real database. */
-import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { listChannels, listWhoIsWho, putPerson, StoreError } from '../../store/index.ts'
 import type { ChannelEvent } from '../channel.ts'
+import type { ChannelOfArea } from '../desk.ts'
 import { MOST_CODE_TRIES, OFFER_MS } from '../links.ts'
-import { saying } from '../testing/index.ts'
+import { MadeUpChannel, saying } from '../testing/index.ts'
 import { channelWorld, KEYS, type ChannelWorld } from './world.ts'
 
 const MINUTE = 60_000
+const HOUR = 60 * MINUTE
 const MIA = 'dm:T1/mia'
 const GROUP = { id: 'group:service', isPrivate: false }
 
@@ -531,6 +533,28 @@ describe('the door', () => {
     expect(await w.desk.take('finance', 'teams', w.chat.event({ key: 'x' }))).toEqual({ kind: 'not_proven' })
   })
 
+  test('a channel that another copy of the program has just got takes its first event, and one with other settings is asked anew', async () => {
+    const channels = new Map<string, ChannelOfArea[]>([['finance', []]])
+    const agents = ['help.desk']
+    let next: ChannelOfArea[] = [{ channel: new MadeUpChannel('chat', 'an old secret', w.clock.now), agents }]
+    const looks: number[] = []
+    const desk = w.newDesk({ channels, look: () => Promise.resolve(void (looks.push(1), channels.set('finance', next))) })
+    const old = w.chat.event({ key: 'first', text: 'Hello' }, { secret: 'an old secret' })
+    expect(await desk.take('finance', 'chat', old)).toEqual({ kind: 'kept' })
+    // it is known now, so nobody looks
+    expect(await desk.take('finance', 'chat', old)).toEqual({ kind: 'repeated' })
+    expect(looks).toHaveLength(1)
+    next = [{ channel: w.chat, agents }]
+    expect(await desk.take('finance', 'chat', w.chat.event({ key: 'second', text: 'Hello' }))).toEqual({ kind: 'kept' })
+    // nothing was refused until here. One that is wrong stays wrong, and counts once
+    expect(await w.sql`select 1 from troubles where code = 'channel.refused'`).toHaveLength(0)
+    expect(await desk.take('finance', 'chat', old)).toEqual({ kind: 'not_proven' })
+    expect([...(await w.sql`select times from troubles where code = 'channel.refused'`)]).toMatchObject([{ times: 1 }])
+    // whether that can be looked at or not, a stranger is never let in
+    const away = w.newDesk({ channels: new Map(), look: () => Promise.reject(new Error('The database is away.')) })
+    await expect(away.take('finance', 'chat', old)).rejects.toThrow('The database is away.')
+  })
+
   test('what the chat program wants to hear at once, it hears at once', async () => {
     const raw = w.chat.event({ key: 'x', hello: 'abc' } as Partial<ChannelEvent> & { key: string })
     expect(await w.desk.take('finance', 'chat', raw)).toEqual({ kind: 'answer', body: 'abc', type: 'text/plain' })
@@ -561,6 +585,17 @@ describe('several agents', () => {
     expect(w.talks.said).toHaveLength(3)
   })
 
+  test('with a new conversation the person chooses again who answers', async () => {
+    await w.link('ada')
+    await w.write({ text: 'Where is it?' })
+    await w.write({ text: '2' })
+    await w.write({ text: 'new conversation' })
+    await w.write({ text: 'My laptop is lost' })
+    expect(w.chat.in(MIA).at(-1)).toStartWith('Who should answer?')
+    await w.write({ text: '1' })
+    expect(w.talks.said.map(({ agent, text, conversation }) => [agent, text, conversation])).toEqual([['refunds.agent', 'Where is it?', null], ['help.desk', 'My laptop is lost', null]])
+  })
+
   test('an agent that this person may not talk to is not offered', async () => {
     w.talks.offered = []
     await w.link('ada')
@@ -576,6 +611,62 @@ describe('what stays', () => {
     expect(await w.desk.sendTest('finance', 'chat', { id: 'ada', name: 'Ada' }, 'en')).toBe('sent')
     await w.desk.round()
     expect(w.chat.in(MIA).at(-1)).toBe('This is a test message of the area Finance. Ada has sent it from the Console.')
+  })
+
+  describe('whoever never opens the Console', () => {
+    const seenAt = Date.parse('2026-12-01T09:00:00Z')
+    let now = 0
+    /** An hour's work on a day after the last sign-in. */
+    const day = async (days: number, desk = w.newDesk({ rolesEndAfterDays: 90 })) => {
+      w.clock.at = seenAt + days * 24 * HOUR
+      const before = w.chat.sent.length
+      // what it finds in one round goes out in the next
+      for (let round = 0; round < 2; round++) await desk.round()
+      return w.chat.sent.slice(before)
+    }
+    const signedIn = (person: string, at: number) => w.sql`update people set last_seen_at = ${new Date(at)} where id = ${person}`
+    beforeEach(async () => {
+      await w.link('ada')
+      await signedIn('ada', seenAt)
+      now = w.clock.at
+      await w.sql`update area_roles set source = 'group', through = 'group:finance' where person_id = 'ada' and area_id = 'finance'`
+    })
+    afterEach(async () => {
+      w.clock.at = now
+      await w.sql`update area_roles set source = 'hand', through = null where person_id = 'ada' and area_id = 'finance'`
+      await w.sql`update people set last_seen_at = null where id = 'ada'`
+    })
+
+    test('hears in their own chat two weeks before their roles end, once more three days before, and nothing after a sign-in', async () => {
+      expect(await day(75)).toEqual([])
+      const [first, ...more] = await day(77)
+      expect(more).toEqual([])
+      expect(first).toMatchObject({ place: MIA, message: { buttons: [{ label: 'Sign in', link: 'https://agents.acme.test/areas/finance/inbox' }] } })
+      expect(first!.message.text).toBe('You have not signed in to the Console of Finance since 1 December 2026. After 90 days without a sign-in your roles there end, on 1 March 2027: then nothing that waits comes to you here, and nobody answers you. Sign in once before that day, and everything stays as it is.')
+      expect([await day(78), await day(86)]).toEqual([[], []])
+      expect(await day(88)).toHaveLength(1)
+      expect(await day(89)).toEqual([])
+      await signedIn('ada', seenAt + 89 * 24 * HOUR)
+      expect(await day(91)).toEqual([])
+      expect(await day(89 + 77)).toHaveLength(1)
+    })
+    test('is told by one of several programs', async () => {
+      const desks = [1, 2, 3].map(() => w.newDesk({ rolesEndAfterDays: 90 }))
+      w.clock.at = seenAt + 80 * 24 * HOUR
+      const before = w.chat.sent.length
+      for (let round = 0; round < 2; round++) await Promise.all(desks.map((desk) => desk.round()))
+      expect(w.chat.sent.length).toBe(before + 1)
+    })
+    test('hears it in their own language, and later when the chat program lets nobody write now', async () => {
+      await w.sql`update channel_people set language = 'de'`
+      w.chat.faults.push('away')
+      expect(await day(80)).toEqual([])
+      expect(await day(81)).toMatchObject([{ message: { text: expect.stringMatching(/^Sie haben sich seit dem 1\\\. Dezember 2026 nicht mehr in der Console von Finance angemeldet\. .* am 1\\\. März 2027: Dann/), buttons: [{ label: 'Anmelden' }] } }])
+    })
+    test('and has a role that an administrator gave them hears nothing: it does not end', async () => {
+      await w.sql`update area_roles set source = 'hand', through = null where person_id = 'ada' and area_id = 'finance'`
+      expect(await day(85)).toEqual([])
+    })
   })
 
   test('after everything is said, no word of it is in the database or in the log', async () => {

@@ -36,10 +36,20 @@ const PART_OF_SOFTWARE = [
   'passwords?', 'dashboards?', 'screens?', 'buttons?', '(?:every|any|all|each|both|other|their) (?:devices?|phones?|computers?)',
 ]
 /** Asked now, answered now: it takes back what the words above said about building. */
-const NOW = ['^(?:who|what|which|why|where|how|when (?:is|are|was|do|does|did|will|can)|is|are|do|does|did|can you|could you|please)\\b', 'explain', 'compare', 'summari[sz]e', 'find', 'look up', 'translate', 'draft (?:a|an|the)', 'write (?:a|an|the|me|them|him|her|back)', 'answer (?:a|an|the|them|him|her|it|this)', 'reply', '(?:want|need|like|make|give me|send me) (?:a|an|the) (?:[\\p{L}-]+ )?(?:list|table|overview|summary|comparison|report|letter|e-?mail)', 'what is', 'review', 'run the', 'show me', '\\?$']
+const NOW = ['^(?:who|what|which|why|where|how|when (?:is|are|was|do|does|did|will|can)|is|are|do|does|did|can you|could you|please)\\b', 'explain', 'compare', 'summari[sz]e', 'find', 'look up', 'translate', 'draft (?:a|an|the)', 'write (?:a|an|the|me|them|him|her|back)', 'answer (?:a|an|the|them|him|her|it|this)', 'reply', '(?:want|need|like|make|give me|send me) (?:a|an|the) (?:[\\p{L}-]+ )?(?:list|table|overview|summary|comparison|report|letter|e-?mail)', 'what is', 'know (?:who|what|which|why|where|how|when|if|whether)', 'review', 'run the', 'show me', '\\?$']
 
-/** What somebody or something shall be able to do is no task for now: in "customers should find it again" nobody is asked to find anything. */
-const WISHED = /(?<![\p{L}\p{N}])(should|must|shall|needs? to|have to|has to|be able to)(?: (?:also|always|then|still|not|never))? \p{L}+(?: up)?/gu
+/**
+ * What somebody or something shall be able to do is no task for now, and neither is what people cannot do today: in "customers should find
+ * it again", "I want whoever signs in to find the same basket" and "customers cannot find the button" nobody is asked to find anything.
+ * "I want you to find", "an agent to find" and "somebody to compare" stay tasks: they ask for the work itself.
+ */
+const WHO_USES = `(?:(?:${PEOPLE}|every(?:body|one)|any(?:body|one)|them)(?: (?:who|that|with|in|on|at|from|of) [^.?!,]{1,50}?)?|whoever [^.?!,]{1,50}?)`
+const SOMETIMES = '(?: (?:also|always|then|still|not|never|again|easily))?'
+const WISHED = [
+  `(?:should|must|shall|needs? to|have to|has to|be able to)${SOMETIMES}`,
+  `(?:want|need|like|love|wish)(?: for)?(?: (?:all|any|each|every|the|our|my|new)){0,3} ${WHO_USES} to${SOMETIMES}`,
+  `(?:${PEOPLE}|they)(?: (?:still|often|sometimes|then))? (?:can|cannot|can't|can not|could|could not|couldn't|do not|don't|never)${SOMETIMES}`,
+].map(words => new RegExp(`(?<![\\p{L}\\p{N}])(${words}) \\p{L}+(?: up)?`, 'gu'))
 
 /** Work on code: the chat asks where it is. Words that are said of other things too ("test", "react") are left out. */
 const CODE = [
@@ -80,7 +90,7 @@ export function suggestProduct(typed: string, offered: readonly HomeProduct[], {
   if (offered.includes('specs') && isAboutOldSystem(typed)) return 'specs'
   const wished = hits(text, WISH) > 0 && hits(text, PART_OF_SOFTWARE) > 0 ? 1 : 0
   const build = offered.includes('specs') ? hits(text, BUILD) + wished : 0
-  const now = hits(text.replace(WISHED, '$1'), NOW)
+  const now = hits(WISHED.reduce((rest, words) => rest.replace(words, '$1'), text), NOW)
   if (routine > 0 && routine >= build && routine > now) return 'studio'
   if (build > now) return 'specs'
   return 'agents'

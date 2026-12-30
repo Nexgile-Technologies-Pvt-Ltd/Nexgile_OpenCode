@@ -6,6 +6,7 @@
 import { atOnce } from '../../clock/index.ts'
 import { plainOf } from './features.ts'
 import { type Labelled, labelledIn, type LabelledValue } from './labels.ts'
+import { withPlainFields } from './plain-fields.ts'
 import { chanceOf, chancesOf, hitsOf, type Weights } from './model.ts'
 import { type Word, wordsOf } from './words.ts'
 
@@ -45,6 +46,10 @@ const NO_NAME = set(`
   und and et y e oder or ou o i`)
 /** Small words inside a name. */
 const PARTICLES = set("von van vom zu zum zur der den de del della delle di da dos das do du des la le les los las el al bin ibn ben ten ter te af av y e o' d' l' san santa st")
+/** `McDonald`, `DeVries`: a second large letter in one name. */
+const BEGINS_OF_NAMES = set('mc mac fitz de del della di du la le van von st san el al ben ter')
+/** `ChildName`, `StackTrace`: people are called so too, and here nobody is. */
+const ENDS_OF_FIELDS = set('name names id ids code codes number type date time day line lines trace status count total value key ref url text call port rate score level tax color size')
 const COMPANY = set('gmbh ag kg ohg gbr ug se ev ltd limited llc llp inc plc corp corporation co sa sas sarl sasu eurl sl slu srl spa bv nv ab as oy sp gruppe group holding stiftung foundation verlag bank versicherung')
 
 /** With these a name of a firm, an office or a shop begins, and what follows is part of it: `Mairie de Clairville`, `Talleres Navarro`. */
@@ -71,13 +76,39 @@ const ROLES = set(`
 /** Behind these somebody is named: `der Fahrer hieß Kaiser`. */
 const NAMED = set("hiess heisst heisse namens genannt named called s'appelle s'appelait m'appelle nomme nommee llama llamaba llamo llamado llamada gezeichnet gez signed firmado signe")
 
+/** What one does with a thing, and a name too: `Read an invoice`, as the title of a tool says it. `Pierre a signé` is none of them. */
+const COMMANDS = set('read bill grant chase pick page pack mark trace skip carry cook hunt sue pat hope ward bond peg')
 /** `one of many`, and so nobody in particular. */
 const ARTICLES = set('ein eine einen einem einer eines kein keine keinen a an un une una unos unas')
 
+/** Months that people are called too, in the two languages that write them large: May, June, August. */
+const MONTHS = set('january february march april may june july august september october november december januar februar marz mai juni juli oktober dezember')
+/** Behind one of these a month is a month: `out of stock until May`. `by` and `from` are not here: a letter can be from June. */
+const TIME = set('until till since during throughout in early mid late next last this every before after im bis seit ab ende anfang mitte vor nach')
+const TO = set('to until till through bis')
 const LARGE = /^(?:(?:[dlo]|dell|all|dall)['’])?\p{Lu}/u
 const LETTER = /^\p{L}/u
 const NUMBER = /^\p{N}/u
+const DAY_OR_YEAR = /^(?:0?[1-9]|[12]\d|3[01]|(?:19|20)\d\d)(?:st|nd|rd|th)?$/
+/** `until May`, `4 May`, `May 2026`, `from April to June`: the name of a month, and of nobody. */
+function isMonth(words: readonly Word[], i: number): boolean {
+  const at = (k: number): string => plainOf(words[k]?.text ?? '')
+  const month = at(i)
+  if (!MONTHS.has(month)) return false
+  if (TIME.has(at(i - 1)) || DAY_OR_YEAR.test(at(i + 1)) || DAY_OR_YEAR.test(at(i - 1))) return true
+  // `4. Mai`, and not `It costs 12. May called.`
+  if ((at(i - 1) === 'of' || (at(i - 1) === '.' && month !== 'may' && month !== 'june')) && DAY_OR_YEAR.test(at(i - 2))) return true
+  return (TO.has(at(i + 1)) && MONTHS.has(at(i + 2))) || (TO.has(at(i - 1)) && MONTHS.has(at(i - 2)))
+}
+/** `Grüß Gott`, `Vergelt's Gott`, `Gott sei Dank`: a greeting and a sigh, and nobody of that name. `Karel Gott` is somebody. */
+const BEFORE_GOTT = set("gruss gruess grusse vergelt's vergelts behut behute helf leider mein oh ach um bei in")
+const isGreeting = (words: readonly Word[], i: number): boolean => {
+  const at = words[i]!.text === 'Gott' ? i : words[i + 1]?.text === 'Gott' && /^(?:gruss|gruess|vergelt.?s|behute?|helf)$/.test(plainOf(words[i]!.text)) ? i + 1 : -1
+  return at !== -1 && (BEFORE_GOTT.has(plainOf(words[at - 1]?.text ?? '')) || /^(?:sei|bewahre)$/.test(words[at + 1]?.text ?? ''))
+}
 const knows = (lists: Weights['lists'], name: keyof Weights['lists'], plain: string): boolean => lists[name].has(plain) || (name.startsWith('first') && MORE_FIRST_NAMES.has(plain))
+/** `Petra%20Klein`, as a link writes it. */
+const isSpaceOfLink = (words: readonly Word[], i: number): boolean => (words[i]!.text === '%' && words[i + 1]?.text === '20') || (words[i]!.text === '20' && words[i - 1]?.text === '%')
 const isLarge = (word: Word | undefined): boolean => word !== undefined && LARGE.test(word.text)
 
 interface Span {
@@ -111,6 +142,8 @@ interface Seen {
   wholes: Set<string>
   /** How many words those have that begin with these two: `petra maria` 3. */
   lengths: Map<string, Set<number>>
+  /** What a value is with a word before it: `Name: Koch`. */
+  alone: Map<string, 'name' | 'user_name' | null>
 }
 
 export function findMeanings(text: string, weights: Weights): FoundMeaning[] {
@@ -119,7 +152,7 @@ export function findMeanings(text: string, weights: Weights): FoundMeaning[] {
 
 /** The same with a rest after each window, so that a short text does not wait for a long one. */
 export function* findInWindows(text: string, weights: Weights): Generator<void, FoundMeaning[]> {
-  const seen: Seen = { words: new Set(), wholes: new Set(), lengths: new Map() }
+  const seen: Seen = { words: new Set(), wholes: new Set(), lengths: new Map(), alone: new Map() }
   // the head of a table can stand far above its lines
   const labels = [...labelledIn(text)]
   if (text.length <= WINDOW) return findIn(text, weights, labels, seen)
@@ -152,7 +185,7 @@ function windowEnd(text: string, from: number): number {
 }
 
 function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>, seen: Seen): FoundMeaning[] {
-  const words = wordsOf(text)
+  const words = wordsOf(withPlainFields(text))
   if (words.length === 0) return []
   const chances = chancesOf(words, weights)
   const hits = hitsOf(chances, SURE)
@@ -189,16 +222,27 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
 
   const inLists = (i: number, ...names: Array<keyof typeof lists>) => names.some((name) => knows(lists, name, plainOf(words[i]!.text)))
   const isNoun = (i: number) => isCommon(i) || inLists(i, 'large')
+  /** At the beginning of a sentence, before the thing that somebody shall do it with. */
+  const isCommand = (i: number) => COMMANDS.has(plainOf(words[i]!.text)) && /^an?$/.test(words[i + 1]?.text ?? '') && !/[\p{L}\p{N},]/u.test(words[i - 1]?.text ?? '')
+  /** `MailingPostalCode`, `HomePhone`: a name that a program gave. `PetraKlein` and `McDonald` have a part that people are called. */
+  const isNameOfField = (i: number) => {
+    const parts = words[i]!.text.match(/^(?:\p{Lu}[\p{Ll}\d]+){2,}$/u) ? words[i]!.text.match(/\p{Lu}[^\p{Lu}]+/gu)! : []
+    if (parts.length < 2) return false
+    const plain = parts.map(plainOf)
+    if (BEGINS_OF_NAMES.has(plain[0]!)) return false
+    const areNames = (...of: Array<keyof typeof lists>) => (part: string) => BEGINS_OF_NAMES.has(part) || of.some((name) => knows(lists, name, part))
+    return ENDS_OF_FIELDS.has(plain.at(-1)!) || !(plain.some(areNames('first')) && plain.every(areNames('first', 'family')))
+  }
   // `Swetlana Sommer`, `Hugo enviará`: the lists know the name, and the model does not speak against it
   for (let i = 0; i < words.length; i++) {
-    if (titled.has(i) || !isLarge(words[i]) || ROLES.has(plainOf(words[i]!.text))) continue
+    if (titled.has(i) || !isLarge(words[i]) || isGreeting(words, i) || ROLES.has(plainOf(words[i]!.text))) continue
     const next = words[i + 1]
     const isPair = isLarge(next) && next!.start === words[i]!.end + 1 && text[words[i]!.end] === ' ' && !COMPANY.has(plainOf(words[i + 2]?.text ?? ''))
     const isNamed = i > 0 && NAMED.has(plainOf(words[i - 1]!.text))
     if (isPair && inLists(i, 'firstOften', 'first') && (inLists(i + 1, 'family') || !isNoun(i + 1)) && nameChance(i) + nameChance(i + 1) >= (isNoun(i) && isNoun(i + 1) ? 0.4 : inLists(i, 'firstOften') && !isNoun(i) ? (isCommon(i + 1) && next!.text.length < 4 ? 0.1 : 0) : 0.1)) {
       names.push({ first: i, last: i + 2 })
       i++
-    } else if (isNamed ? inLists(i, 'first', 'family') : inLists(i, 'firstOften') && nameChance(i) >= (isNoun(i) ? 0.2 : 0.05)) names.push({ first: i, last: i + 1 })
+    } else if (isNamed ? inLists(i, 'first', 'family') : !isCommand(i) && inLists(i, 'firstOften') && nameChance(i) >= (isNoun(i) ? 0.2 : 0.05)) names.push({ first: i, last: i + 1 })
   }
 
   // `Petra` at the end of a line and `Ziegenhals` at the beginning of the next
@@ -220,6 +264,8 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
   for (const { meaning, first, last } of hits) {
     if (meaning !== 'PER') continue
     let [from, to] = [first, last]
+    while (from < to && isGreeting(words, from)) from++
+    if (from === to) continue
     if (FIRM.has(plainOf(words[from]!.text)) || (from > 0 && FIRM.has(plainOf(words[from - 1]!.text)) && nameChance(from) < 0.6)) continue
     // `ihr Mann Lars Öztürk`, `Según Marta Guerrero`: the name begins later
     const isBefore = (i: number) => ROLES.has(plainOf(words[i]!.text)) || (!isLarge(words[i]) && !PARTICLES.has(plainOf(words[i]!.text))) || (isNoun(i) && !inLists(i, 'firstOften', 'familyOften') && inLists(i + 1, 'first'))
@@ -237,14 +283,26 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     if (to - from === 1 && !titled.has(from) && isNoun(from) && nameChance(from) < 0.4) continue
     if (COMPANY.has(plainOf(words[to]?.text ?? ''))) continue
     if (to - from === 1 && !titled.has(from)) {
+      if (isCommand(from)) continue
       if (THINGS.has(plainOf(words[from]!.text))) continue
+      if (isNameOfField(from)) continue
       // `RDS`, `OIDC`: letters that stand for something else, unless a list knows the name
       if (isLoud(words[from]) && !inLists(from, 'firstOften', 'familyOften')) continue
     }
     names.push({ first: from, last: to })
   }
 
-  const labelled: Record<Exclude<Labelled, 'maybe_name'>, Array<{ start: number; end: number }>> = { name: [], address: [], user_name: [], nobody: [] }
+  /** What a value is when `Name:` or `Created by:` stands before it on a line of its own. */
+  const behind = (label: string, value: string): 'name' | 'user_name' | null => {
+    const line = `${label}: ${value}`
+    let is = seen.alone.get(line)
+    if (is === undefined) {
+      const [first] = findIn(line, weights, [], { words: new Set(), wholes: new Set(), lengths: new Map(), alone: seen.alone }).filter(({ kind, start, end }) => kind !== 'address' && start === label.length + 2 && end === line.length)
+      seen.alone.set(line, (is = (first?.kind as 'name' | 'user_name' | undefined) ?? null))
+    }
+    return is
+  }
+  const labelled: Record<Exclude<Labelled, 'maybe_name' | 'maybe_user'>, Array<{ start: number; end: number }>> = { name: [], address: [], user_name: [], nobody: [] }
   for (const { what, start, end } of labels) {
     const value = text.slice(start, end)
     if (what === 'nobody') {
@@ -255,13 +313,25 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
       if (/\p{L}{2}/u.test(value) && value.length <= 160 && !/[[\]{}<>]/.test(value)) labelled.address.push({ start, end })
     } else if (what === 'user_name') {
       if (/^[\p{L}\p{N}][\p{L}\p{N}._@+-]{1,63}$/u.test(value) && /\p{L}/u.test(value) && !value.includes('@')) labelled.user_name.push({ start, end })
+    } else if (what === 'maybe_user' && /^[\p{L}\p{N}][\p{L}\p{N}._-]{1,63}$/u.test(value) && behind('Created by', value) === 'user_name') {
+      labelled.user_name.push({ start, end })
     } else {
       const inside = wordsAt(words, start, end)
-      const isName = inside.last > inside.first && inside.last - inside.first <= 8 && words.slice(inside.first, inside.last).every(({ text: word }) => LETTER.test(word) || word === '.' || word === ',') && isLarge(words[inside.first]) && !FIRM.has(plainOf(words[inside.first]!.text)) && !COMPANY.has(plainOf(words[inside.last - 1]!.text))
+      const isName = inside.last > inside.first && inside.last - inside.first <= 8 && words.slice(inside.first, inside.last).every((word, k) => LETTER.test(word.text) || /^[.,+]$/.test(word.text) || isSpaceOfLink(words, inside.first + k)) && isLarge(words[inside.first]) && !FIRM.has(plainOf(words[inside.first]!.text)) && !COMPANY.has(plainOf(words[inside.last - 1]!.text))
       const knows = (i: number) => inLists(i, 'first', 'family') || !isNoun(i)
       // `Name: Drucker` says little: every word has to be one that people are called
-      if (isName && (what === 'name' || (inside.last - inside.first >= 2 && inside.last - inside.first <= 5 && words.slice(inside.first, inside.last).every((word, k) => !LETTER.test(word.text) || PARTICLES.has(plainOf(word.text)) || knows(inside.first + k)) && [...Array(inside.last - inside.first).keys()].some((k) => inLists(inside.first + k, 'first'))))) names.push(inside)
+      const isSure = isName && (what === 'name' || (inside.last - inside.first >= 2 && inside.last - inside.first <= 5 && words.slice(inside.first, inside.last).every((word, k) => !LETTER.test(word.text) || PARTICLES.has(plainOf(word.text)) || knows(inside.first + k)) && [...Array(inside.last - inside.first).keys()].some((k) => inLists(inside.first + k, 'first'))))
+      // under the head of a column nothing stands beside the word: then it is read as a line of its own
+      if (isSure || (isName && behind(what === 'maybe_user' ? 'Created by' : 'Name', value) === 'name')) names.push(inside)
     }
+  }
+
+  // `until May` is no name, and `Clara Falke, May 2026` ends before the month
+  for (let k = names.length - 1; k >= 0; k--) {
+    const one = names[k]!
+    if (titled.has(one.last - 1) || !isMonth(words, one.last - 1)) continue
+    if (one.last - one.first === 1) names.splice(k, 1)
+    else if (!LETTER.test(words[one.last - 2]!.text)) names[k] = { first: one.first, last: one.last - 2 }
   }
 
   // a name that was found is one everywhere in the text
@@ -291,7 +361,7 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
       taken.fill(1, i, last)
     }
     // `Herr Rose mag eine Rose`
-    if (taken[i] || !known.has(plain) || !isLarge(words[i]) || (i > 0 && ARTICLES.has(plainOf(words[i - 1]!.text)))) continue
+    if (taken[i] || !known.has(plain) || !isLarge(words[i]) || (i > 0 && ARTICLES.has(plainOf(words[i - 1]!.text))) || isMonth(words, i)) continue
     if (nameChance(i) >= (isCommon(i) ? 0.08 : 0.02)) {
       names.push({ first: i, last: i + 1 })
       taken[i] = 1
@@ -327,6 +397,7 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     while (start > 0 && USER_SIGN.test(text[start - 1]!)) start--
     while (end < text.length && USER_SIGN.test(text[end]!)) end++
     while (end > start && /[.\-]/.test(text[end - 1]!)) end--
+    if (labelled.nobody.some((other) => other.start <= start && end <= other.end)) continue
     if (/\s/.test(text.slice(start, end)) || end - start < 3 || /^\p{N}+$/u.test(text.slice(start, end))) continue
     if (!found.some((other) => other.start < end && start < other.end)) found.push({ kind: 'user_name', start, end })
   }
@@ -430,7 +501,7 @@ const LARGE_WORD = String.raw`(?:(?:[dlDLO]|[dD]ell)['’])?\p{Lu}[\p{L}\p{M}'�
 /** The first letter small or large: `calle`, `Calle`. */
 const either = (words: string) => words.split('|').map((word) => (/^\p{Ll}/u.test(word) ? `[${word[0]}${word[0]!.toUpperCase()}]${word.slice(1)}` : word)).join('|')
 const NO = String.raw`\d{1,4}(?:\s?[-–/]\s?\d{1,4})?(?:\s?[a-zA-Z](?![\p{L}\p{N}]))?`
-const FLAT = String.raw`(?:[,\s]\s*(?:(?:${either(String.raw`wohnung|whg\.?|app\.?|apt\.?|apartment|flat|unit|suite|top|stiege|etage|appartement|appt\.?|étage|bâtiment|bât\.?|piso|puerta|esc\.?|escalera|planta|portal|local`)})\s?[\p{L}\d.º°ª/-]{1,6}(?![\p{L}\p{N}])|#\s?\d{1,5}|\d{1,2}\s?\.?\s?[º°ª](?:[.\s]{0,2}(?:izq|dcha|izda|dch|[A-H](?!\p{L}))\.?)?|bajo(?!\p{L})))*`
+const FLAT = String.raw`(?:[,\s]\s{0,20}(?:(?:${either(String.raw`wohnung|whg\.?|app\.?|apt\.?|apartment|flat|unit|suite|top|stiege|etage|appartement|appt\.?|étage|bâtiment|bât\.?|piso|puerta|esc\.?|escalera|planta|portal|local`)})\s?[\p{L}\d.º°ª/-]{1,6}(?![\p{L}\p{N}])|#\s?\d{1,5}|\d{1,2}\s?\.?\s?[º°ª](?:[.\s]{0,2}(?:izq|dcha|izda|dch|[A-H](?!\p{L}))\.?)?|bajo(?!\p{L})))*`
 const SMALL_ES = '(?:(?:de|del|la|las|los|el|dei|della|degli|di|san|santa|y)[^\\S\\n]+){0,3}'
 const SMALL_FR = "(?:(?:de|du|des|la|le|les|et|aux?|en|sur|sous)[^\\S\\n]+|[ldLD]['’]){0,3}"
 const STREET = [
@@ -458,7 +529,7 @@ const POSTCODE = [
   String.raw`(?:[A-Z]{1,2}[- ])?(?:\d{2}-\d{3}|\d{3}\s\d{2}|\d{4}\s?[A-Z]{2}(?![\p{L}])|\d{4,6}),?[^\S\n]+${TOWN}`,
 ].map((source) => `(?:${source})`).join('|')
 const COUNTRY = String.raw`Deutschland|Germany|Allemagne|Alemania|Österreich|Austria|Autriche|Schweiz|Switzerland|Suisse|Suiza|France|Frankreich|Francia|Italia|Italy|Italien|Italie|España|Spain|Spanien|Espagne|Nederland|Netherlands|Niederlande|Polska|Poland|Polen|United Kingdom|UK|England|Scotland|Wales|Ireland|Irland|India|Indien|USA|U\.S\.A\.|United States`
-const BETWEEN = String.raw`(?:\s*[,;·|/]\s*|[^\S\n]*\n[^\S\n]*|[^\S\n]+(?:in|à|en|at)?[^\S\n]*|\s+[–-]\s+)`
+const BETWEEN = String.raw`(?:\s{0,20}[,;·|/]\s{0,20}|[^\S\n]{0,20}\n[^\S\n]{0,20}|[^\S\n]{1,20}(?:in|à|en|at)?[^\S\n]{0,20}|\s{1,20}[–-]\s{1,20})`
 const TAIL = String.raw`${FLAT}(?:${BETWEEN}(?:${POSTCODE}))?(?:${BETWEEN}(?:${COUNTRY})(?![\p{L}]))?`
 const WHOLE = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}.-])(?:${STREET})(?![\\p{L}\\p{N}])${TAIL}`, 'gu')
 const TAIL_HERE = new RegExp(TAIL, 'uy')
@@ -481,9 +552,13 @@ function addressesIn(text: string, hits: ReadonlyArray<Place & { isStreet: boole
   for (const hit of hits) {
     if (!hit.isStreet) continue
     let { start, end } = hit
+    // cells of two lines of a table: `by`, `4711;aberger;import`, `4712`
+    if (/;\S[^;]*;\S/.test(text.slice(start, end)) && text.slice(start, end).includes('\n')) continue
     // the form of the street says better where it begins: `Oliver Castellano, 79 West 3rd Street`
     const street = sure.find((one) => one.start < end && start < one.end)
     if (street && !/^(?:\s|\p{L}+\.?\s?[\p{N}\p{L}]{1,4}\s*,)*$/u.test(text.slice(start, Math.max(start, street.start)))) start = Math.max(start, street.start)
+    // `My address is still Ermou 45`
+    start += /^(?:(?:still|now|already|again|currently|also|noch|immer|jetzt|nun|weiterhin|auch|toujours|encore|maintenant|aussi|ahora|todavía|aún|también)\s+)+(?=\S)/u.exec(text.slice(start, end))?.[0].length ?? 0
     // the number that belongs to the street, and the town behind it
     if (!/\p{N}/u.test(text.slice(start, end))) {
       const before = /(?<![\p{L}\p{N}.,/-])\d{1,5}(?:\s?(?:bis|ter|[a-z]))?,?[^\S\n]+$/u.exec(text.slice(Math.max(0, start - 14), start))

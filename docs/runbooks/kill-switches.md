@@ -101,6 +101,20 @@ bun run admin beta remove --id <entry id> --operator <your email>
 
 The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
+### cloud.ai
+
+- **When**: nothing of an organisation may go to a language model any more and its owners cannot say so themselves, or a provider of
+  models leaks what it is sent.
+- **Command**: `bun run admin flags set cloud.ai --deny-org <slug> …` for one organisation, `kill` for everyone.
+- **What people see**: every flag with `needsAi` in the registry is off with it: Ask the agent, drafts and checks, automations, cloud
+  runs, Cowork, Studio and the MCP server. The web app leaves them out and says that the organisation uses no AI. Agent jobs that run
+  are cancelled within 10 seconds.
+- **What keeps working**: everything that people do themselves. Search by meaning, text recognition and transcripts of recordings stay:
+  their models run on our own servers.
+- **An organisation that uses no AI** says so itself under Settings > AI ([organisation-ai.md](../cloud/organisation-ai.md#an-organisation-that-uses-no-ai)).
+  That is no rule of this flag, `flags list` does not show it, and `--allow-org` does not undo it.
+- **Back on**: `bun run admin flags set cloud.ai --remove-deny-org <slug> …`
+
 ### cloud.workspace.create
 
 - **When**: workspace creation is abused (mass creation) or broken (bad image, provider errors on create).
@@ -2860,27 +2874,6 @@ The words Recommended, Strong and Quick in place of the names of models (CWK-7,
   which model did what.
 - **Command and back on**: `kill specs.model_words` (or `set specs.model_words --deny-org <slug>` for one organisation), then
   `set specs.model_words --enabled true --percent 100`.
-
-### specs.new_screens
-
-Not a kill switch: the rollout of the new screens of Specs (UIK-1, plan #1848), on for everyone since all of them are there
-(SHL-6, #1883). It gates no route: the web app reads it, with `useNewScreens()`, and draws either the new screens or those
-of before, from the same data and with the same rights. The home of a project counts its five numbers (SHL-2) only while it
-is on.
-
-- **When to take it away**: people cannot find or do something on the new screens that they could before.
-  `kill specs.new_screens` for everyone, or `set specs.new_screens --deny-org <slug>` for one organisation. No deployment is
-  needed. `--allow-org` and `--percent` change nothing: who is not named has the new screens too.
-- **What people see with it on**: a menu with eight places, and one line at the top of every page (name, state, one fact, the
-  people here, at most two buttons and a menu with everything else). **With it off**: the screens of before, with the line
-  of tabs. An open page changes over within a minute, without a reload; what is being typed in a document or in a form of a
-  whole page stays. Words in a single field that nobody saved yet are lost (an answer to a piece of feedback, a field of a
-  work item, a new note in Knowledge), so change it at a quiet hour. When the web app cannot ask, it shows the screens of
-  before.
-- **Keeps working**: everything. Addresses, rights and what is stored are the same on both.
-- **Back on**: `set specs.new_screens --enabled true`, and `--remove-deny-org <slug>` for one organisation.
-
-The flag expires on 2027-06-25: the issue that removes the screens of before removes it and this section.
 
 ### studio.enabled
 

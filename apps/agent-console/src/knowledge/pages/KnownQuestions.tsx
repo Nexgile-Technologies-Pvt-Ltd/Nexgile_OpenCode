@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { addressOf } from '../../api/client.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button, ButtonLink } from '../../ui/Button.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
@@ -12,6 +13,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { separatorFor } from '../../ui/spreadsheet.ts'
 import { dateIn } from '../../ui/time.ts'
 import { basePath, documentPath, questionsPath } from '../address.ts'
 import { draftingEnd } from '../known.ts'
@@ -46,8 +48,8 @@ export function KnownQuestions({ area, base }: OfBase) {
     address.go(questionsPath(area.id, base.id, { ...to, state: to.state === 'known' ? '' : to.state }))
   }
   const isLong = useIsLong(search !== '' || (data !== undefined && data.count > 10))
-  const nothing = t(search !== '' ? 'bases.known.foundNone' : state === 'draft' ? 'bases.known.noDrafts' : 'bases.known.noneYet')
-  const refresh = (): void => void known.refresh()
+  const nothing = nothingOn(t, after, t(search !== '' ? 'bases.known.foundNone' : state === 'draft' ? 'bases.known.noDrafts' : 'bases.known.noneYet'))
+  const refresh = (): Promise<void> => known.refresh()
   const act = useAct(known)
   const stopping = useAct(known)
   const decide = ({ id: question, changedAt }: KnownQuestion, isGood: boolean): void =>
@@ -67,7 +69,7 @@ export function KnownQuestions({ area, base }: OfBase) {
         <QuestionDialog area={area.id} base={base} question={null} at={known.at} refresh={refresh} />
         <WantDrafts area={area.id} base={base} at={known.at} last={data?.drafting?.at ?? null} isOff={isFull || (data?.drafting != null && data.drafting.endedAt === null)} refresh={refresh} />
         {counts && counts.known > 0 && (
-          <ButtonLink href={address.base + addressOf('knowledge_bases.questions_file', params, { language })} download>
+          <ButtonLink href={address.base + addressOf('knowledge_bases.questions_file', params, { language, separator: separatorFor(language) })} download>
             {t('bases.known.save')}
           </ButtonLink>
         )}
@@ -123,12 +125,14 @@ export function KnownQuestions({ area, base }: OfBase) {
                 <QuestionCard key={one.id} area={area.id} base={base} question={one} at={known.at} isThere={(which) => data.questions.some((other) => other.id === which)} refresh={refresh} isBusy={act.isBusy} onDecided={decide} />
               ))}
             </ul>
-            <ListPages
-              label={t('bases.known.pages')}
-              back={after === '' ? null : { text: t('bases.known.newest'), go: () => go({ after: '' }) }}
-              on={data.next === null ? null : { text: t('bases.known.next'), go: () => go({ after: data.next! }) }}
-            />
           </>
+        )}
+        {data && (
+          <ListPages
+            label={t('bases.known.pages')}
+            back={after === '' ? null : { text: t('bases.known.newest'), go: () => go({ after: '' }) }}
+            on={data.next === null ? null : { text: t('bases.known.next'), go: () => go({ after: data.next! }) }}
+          />
         )}
       </KnownPart>
     </section>
@@ -141,7 +145,7 @@ interface CardProps {
   question: KnownQuestion
   at: number | null
   isThere(id: string): boolean
-  refresh(): void
+  refresh(): Promise<void>
   isBusy: boolean
   /** A person has looked at a draft. */
   onDecided(question: KnownQuestion, isGood: boolean): void

@@ -144,6 +144,27 @@ describe('dates of birth', () => {
       'Dr Oliver Bishop examined Priya Young (9 November 1972) on 4 May 2026': ['birth_date: 9 November 1972'],
       'die Patientin Hannelore von Rabenau (11.10.1950)': ['birth_date: 11.10.1950'],
       'Born\n1980-05-04': ['birth_date: 1980-05-04'],
+      // whole sentences, also with the word behind the day
+      'Ich wurde am 04.05.1980 geboren.': ['birth_date: 04.05.1980'],
+      'Ich bin am 4. Mai 1980 in Kiel geboren und am 4. Juni 2026 umgezogen': ['birth_date: 4. Mai 1980'],
+      'geboren wurde ich am 04.05.1980': ['birth_date: 04.05.1980'],
+      'Mein Geburtstag ist der 4. Mai 1980': ['birth_date: 4. Mai 1980'],
+      'geboren am Sonntag, dem 4. Mai 1980': ['birth_date: 4. Mai 1980'],
+      'geboren am vierten Mai 1980': ['birth_date: vierten Mai 1980'],
+      'geb. Muster, 04.05.1980': ['birth_date: 04.05.1980'],
+      'I was born on the 4th of May 1980': ['birth_date: 4th of May 1980'],
+      'My birthday is May 4, 1980': ['birth_date: May 4, 1980'],
+      'Born on Sunday, 4 May 1980': ['birth_date: 4 May 1980'],
+      'nací el 4 de mayo de 1980': ['birth_date: 4 de mayo de 1980'],
+      'nato a Roma il 4 maggio 1980': ['birth_date: 4 maggio 1980'],
+      // as forms and systems write it
+      '"birthDate":"1980-05-04T00:00:00.000Z"': ['birth_date: 1980-05-04'],
+      'Geburtsdatum (TT.MM.JJJJ): 04.05.1980': ['birth_date: 04.05.1980'],
+      'Geb.-Dat.: 04.05.1980': ['birth_date: 04.05.1980'],
+      'DOB 19800504': ['birth_date: 19800504'],
+      'DOB: 04-May-80': ['birth_date: 04-May-80'],
+      'born 05/1980': ['birth_date: 05/1980'],
+      'BDAY;VALUE=date:1980-05-04': ['birth_date: 1980-05-04'],
     })
   })
 
@@ -156,6 +177,12 @@ describe('dates of birth', () => {
       'Signed by Priya Young (9 November 2026)': [],
       'the invoice (4 May 1980)': [],
       'The baby is due on 4 May 2027': [],
+      'Die Firma wurde am 4. Mai 1980 gegründet, der Sohn später geboren': [],
+      'The idea was born. 4 May 1980 is the day of the fair': [],
+      'Birth certificate issued: 04.05.2020': [],
+      'Place of birth: Kiel, 04.05.2020': [],
+      'z. B. 4.5.1980': [],
+      'geboren: 99999999': [],
     })
   })
 })
@@ -225,7 +252,7 @@ test('a kind that goes through does not stand in the way of one that is hidden',
 })
 
 test('a long hostile text takes time in proportion to its length', () => {
-  const pieces = ['Steuer-ID ', '1 2 3 ', 'geboren am ', '1.2.3.4 ', 'a:b:c:', 'P<', '12.34, ', 'AB-', 'Passport A1, ', '| ', '\t', '° ', '\n', '1-', 'lat ', '(((', '99 ']
+  const pieces = ['Steuer-ID ', '1 2 3 ', 'geboren am ', 'geb. a, ', 'born on the ', '1.1.1980 in a ', '1. Mai 80 ', 'Tel. 0431 ', 'Tel. 1 2 ', 'a (at) b ', 'a at b dot ', '"a ', 'a.', 'a@ b. ', '1.2.3.4 ', 'a:b:c:', 'P<', '12.34, ', 'AB-', 'Passport A1, ', '| ', '\t', '° ', '\n', '1-', 'lat ', '(((', '99 ']
   for (const piece of pieces) {
     const time = (length: number) => {
       const text = piece.repeat(Math.ceil(length / piece.length)).slice(0, length)

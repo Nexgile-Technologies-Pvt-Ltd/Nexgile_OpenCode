@@ -17,7 +17,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | --- | --- |
 | `run` | Starts the Runtime. It ends at SIGTERM or Ctrl+C |
 | `check` | Reads the settings and says everything that is wrong with them. Changes nothing |
-| `migrate` | Brings the tables up to date, with the login of the database's owner. `migrate --indexes` builds [the indexes for the search by meaning](search.md#an-index-over-many-parts) that take long, while the programs work |
+| `migrate` | Brings the tables up to date, with the login of the database's owner, and has PostgreSQL look at large ones of which it knows nothing, as after [a move to a newer version](install.md#a-newer-postgresql). `migrate --indexes` builds [the indexes for the search by meaning](search.md#an-index-over-many-parts) that take long, while the programs work |
 | `record` | Checks and exports the record of the runs, finds the cases of a person, and deletes the personal data of a case: [record.md](record.md) |
 | `stops` | Stops a run, an agent, a tool or everything, lists what is stopped, and lets it go on, also when the sign-in service or the Runtime is down: [stops.md](stops.md#how-to-stop-something) |
 | `keys` | `keys list` says what still needs each key of `encryptionKeys`, and `keys renew` encrypts everything anew with the first one, while the programs work: [change-secrets.md](change-secrets.md#the-encryption-key) |
@@ -254,7 +254,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `connections` | Connections to more business systems, set up in the Console: [more databases](databases.md), [more ways to sign in](sign-ins.md), and [XML, SOAP, tables and texts](xml.md) |
 | `event_addresses` | [Addresses for the events of any system](event-addresses.md): administrators say how another system signs, make and renew its secret and choose what the run gets, and everybody sees what arrived |
 | `files` | [Runs that begin with a file](files.md), and files that agents write |
-| `flows` | Emails in the words of the package, and [people outside the company who answer](outside-answers.md). [Repeating a run](repeat.md) from one of its steps. Schedules and addresses for events on a page |
+| `flows` | Emails in the words of the package, and [people outside the company who answer](outside-answers.md). [Repeating a run](repeat.md) from one of its steps. [Flows and agents of other packages](other-packages.md), and teams of more than one level |
 | `hosted` | A Runtime of ours for trials |
 | `knowledge` | [Search by meaning](search.md) in the documents of a package. [Knowledge bases](knowledge-bases.md) of the area that many agents share, which departments change without a release, and which read [websites](knowledge-bases.md#websites-as-a-source) and [document systems](document-systems.md) by themselves |
 | `knowledge_facts` | [Questions over several documents](knowledge-facts.md): the things that the documents of a knowledge base name, how they belong together, each with its words, and questions that are answered over up to six links. Needs `knowledge` |
@@ -305,6 +305,8 @@ The program does not start with an object store that is away or refuses, and say
 
 While it is away, no run fails: its steps wait and go on at most half a minute after it is back ([engine.md](engine.md#what-it-promises)). `/health/ready` says that `objects` is down. A service that takes the connection and says nothing for 10 seconds, twice, counts as away. A service that refuses, for example because a right is missing, does too: the runs wait until somebody has put it right.
 
+**While its disk is full**, for a `folder`, the program works on and also starts: people see everything, and whatever has to be written is refused with the reason `disk_full`, or waits. `/health/ready` answers 200 with `"objects": "full"`, so that no load balancer takes the programs away from the people who look. The log says `part_is_full`, and at the start `object_store_is_full`. Make room, and the runs go on by themselves within half a minute.
+
 Meanwhile each line of the log about it has the field `objectStore` with the reason: `AccessDenied, asked to write`, `ECONNREFUSED`, `no answer for 10 seconds`, or which setting to look at when the program has no identity. Such lines are `engine_waits_for_the_object_store`, `part_is_down`, `request_failed` and `installation_not_compared`; `gateway_check_failed` has it in `problem`. A line without the field is about the database. The API says in its answer (503) which of the two cannot be reached.
 
 ## Who may do what
@@ -338,7 +340,7 @@ Close their account at the sign-in service, or take them out of its groups. What
 | --- | --- |
 | The service says that the account is closed. Keycloak and Microsoft Entra ID do, when the person is signed in at that time | Within 15 minutes they count as gone, everywhere. With their next sign-in, everything is as before |
 | The person is in no group any more, and signed in at that time | Within 15 minutes they lose these roles. Those that were given by hand stay |
-| Only that the sign-in has ended (a deleted account at Keycloak, most other services), or nothing, because they were not signed in | They cannot sign in any more. Their roles stay for 90 days after they were here for the last time, because nobody can tell them from somebody on leave who wants to hear what waits |
+| Only that the sign-in has ended (a deleted account at Keycloak, most other services), or nothing, because they were not signed in | They cannot sign in any more. Their roles stay for 90 days after they were here for the last time, because nobody can tell them from somebody on leave who wants to hear what waits. Whoever works in a [chat program](channels.md#when-somebody-leaves) alone hears it there before they end |
 
 So say it here too: an administrator presses **Has left** on the page [People and keys](console.md#people-and-keys) of each area, or a program of theirs sends `DELETE /api/v1/areas/<area>/people/<person>`. It takes every role in the area away at once, also those of a group. The page then names the other areas that you look after and in which the person still has a role, with the way there. An area that you do not look after is not named: ask its administrator.
 
@@ -347,7 +349,10 @@ Whoever has no role any more, or a closed account:
 - decides nothing and gets no email. When too few people are left for something that waits, the operators [hear it](approvals.md#time);
 - answers for no agent any more. The operators are told, and the agent works on for [14 days](identities.md#when-somebody-leaves-and-when-the-time-is-over);
 - has no [access of their own](person-access.md#when-it-ends) to business systems any more: a call for them is refused at once, and what was kept is deleted within an hour;
-- gets no answer in a [chat program](channels.md#when-somebody-leaves) any more.
+- gets no answer in a [chat program](channels.md#when-somebody-leaves) any more;
+- looks after no [alert](alerts.md) any more: one that they took and that still lasts is told again at once, and the record says so (`alert.given_back` with `hasLeft`). An alert that goes to addresses leaves theirs out.
+
+What was told to the owner of something, and still waits, is told once more to whoever follows them in this role: entries of the [business map](map-watch.md) and answers that were not right within a minute, [approved documents](knowledge.md) and [knowledge bases](knowledge-bases.md) within an hour, and a source of a knowledge base that cannot be read when it is tried the next time. While nobody has the role, the operators read it on the page [Problems](console.md#problems).
 
 What they have decided before counts, and the record names them. [Access keys](#access-keys) that they made go on, because programs use them: look at the list, and end those that only they used.
 
@@ -365,7 +370,7 @@ Register `<address>/sign-in/callback` at the sign-in service as the address to c
 
 When people sign in and have no role, look at `groups` in the line `signed_in` of the log. It is the number of groups that the service has named for this person. `null` means that it named none at all: the claim is not in the ID token, or has another name than `groupsClaim`. A number means that the names are others than in `roles`.
 
-A session is a random text in a cookie, which no script can read, which goes over https alone, only to the path of this Runtime, and not with a request that another site makes. The database keeps its hash. It ends after `sessionHours`, when the person signs out (`POST /sign-out`), and when an administrator of the sign-in service ends the person's sign-in there.
+A session is a random text in a cookie, which no script can read, which goes over https alone, only to the path of this Runtime, and not with a request that another site makes. The database keeps its hash. It ends after `sessionHours`, when the person signs out (`POST /sign-out`), and when an administrator of the sign-in service ends the person's sign-in there. All windows of a browser have one session. When somebody else signs in in one of them, a page of the Console in another window is still that of the person before, so each of its requests names the person for whom it was drawn (`x-runtime-person`, the id written as in an address: `encodeURIComponent`). When that is not whose session it is, the Runtime answers 401 `not_signed_in` with the reason `other_person` and does nothing, and the page is loaded anew for the new person.
 
 A person has 15 minutes for their sign-in at the service. The way there is remembered in an encrypted cookie of their browser, for each tab one, and what comes back counts once. The cookie stays for a day: whoever comes back too late, or was refused, reads why, and **Sign in again** leads to the page that they wanted. Of an address with more than 2,000 signs, such as a very long search, only the page is remembered. Such cookies have 3,500 signs together in a browser at most, about eight sign-ins, so that no proxy refuses its requests: the oldest go first.
 
@@ -480,7 +485,7 @@ A run that hangs or failed is with the runs ([engine.md](engine.md)). What is wr
 | Address | Answers |
 | --- | --- |
 | `/health/live` | 200 as long as the program lives. Start it anew when it does not answer |
-| `/health/ready` | 200 when the database, the object store and the engine answer; else 503, with the name of the part that is `down`. 503 too while the program stops |
+| `/health/ready` | 200 when the database, the object store and the engine answer; else 503, with the name of the part that is `down`. 503 too while the program stops. An object store whose disk is `full` stays at 200: everything can be read |
 
 Both can be asked without a sign-in, and name nothing but the parts. The parts are asked at most every two seconds. When Studio cannot be reached, the program is ready all the same: agents run without it.
 
@@ -552,6 +557,8 @@ NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-runtime bun test ./infra/tests/
 kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml
 NEXGILE_KIND_TESTS=agents bun test ./infra/tests/agent-runtime-chart.test.ts
 ```
+
+On 29 December 2026 all 28 tests passed with Helm 3.22 on Kubernetes 1.34, with Helm 4.3 on Kubernetes 1.34, and with Helm 4.3 on Kubernetes 1.37, each time with sealed boxes in gVisor.
 
 ### A new version for customers
 

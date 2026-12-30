@@ -127,6 +127,9 @@ describe('the list', () => {
     }
     expect(seen.sort()).toEqual(['0', '1', '2', '3', '4', '5', '6'])
     expect(pages).toBe(4)
+    // a list that ends with its page says so, and does not lead to an empty one
+    expect((await get(mia, '/inbox?limit=7')).body).toMatchObject({ next: null, entries: { length: 7 } })
+    expect((await get(mia, '/inbox?limit=6')).body.next).toBeString()
   })
 
   test('who lost the role sees nothing from the next request on', async () => {

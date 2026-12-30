@@ -19,6 +19,7 @@ import { useOnce } from '../once'
 import { Refused } from '../try/parts'
 import { tryProblem } from '../try/words'
 import { roleWords } from '../words'
+import { Choices } from './Choices'
 import { headingsOf, SheetCard } from './SheetCard'
 import type { HowMeant, SeenColumn, SeenTable } from './table-file'
 import { askersOf, fieldsIn, howAsBefore, proposedUse, rolesIn, rowFiles, tableBefore, takeIn, zoneIn, type ColumnUse, type SheetToTake } from './take-in'
@@ -35,7 +36,8 @@ export interface AddTablesProps {
   agent: string | null
   role: string | null
   onClose(): void
-  onAdded(tables: number): void
+  /** The dialog waits for it. */
+  onAdded(tables: number): Promise<void>
   /** Somebody else was faster: the page reads the project again. */
   onReload(): Promise<void>
 }
@@ -139,7 +141,7 @@ export function AddTables({ client, params, read, version, agent, role, onClose,
       }
       const body = { base: version, message: t('studio.ownTables.message', { file: file.name }).slice(0, 200), files, deleted }
       await once(body, (idempotencyKey) => client.call('studio.versions.save', { params, body }, { idempotencyKey }))
-      onAdded(made.tables.length)
+      await onAdded(made.tables.length)
     } catch (caught) {
       if (placesOf(caught)) {
         // with the newest version below them, the same tables can be added at the next press
@@ -236,39 +238,4 @@ function sizeAfter(before: ReadonlyMap<string, Uint8Array>, files: readonly { pa
   for (const { path, content } of files) sizes.set(path, size.encode(content).length)
   for (const path of deleted) sizes.delete(path)
   return [...sizes.values()].reduce((sum, one) => sum + one, 0)
-}
-
-interface ChoicesProps {
-  id: string
-  name: string
-  title: string
-  about: string | null
-  items: ReadonlyArray<{ id: string; words: string; /** Why it is chosen in any case. */ fixed?: string }>
-  chosen: ReadonlySet<string>
-  /** What it means when nothing is chosen. */
-  nobody: string
-  disabled: boolean
-  onChange(chosen: ReadonlySet<string>): void
-}
-function Choices({ id, name, title, about, items, chosen, nobody, disabled, onChange }: ChoicesProps) {
-  return (
-    <fieldset className="flex min-w-0 flex-col gap-2" aria-describedby={about === null ? undefined : `${id}-about`} data-choices={name}>
-      <legend className="text-label font-semibold">{title}</legend>
-      {about !== null && <p id={`${id}-about`} className="text-label-sm text-secondary">{about}</p>}
-      {items.length > 0 && (
-        <div className="flex min-w-0 flex-wrap gap-x-5 gap-y-2">
-          {items.map(({ id: one, words, fixed }) => (
-            <label key={one} className="flex min-w-0 items-start gap-2 text-label-sm">
-              <input
-                type="checkbox" checked={chosen.has(one)} disabled={disabled || fixed !== undefined} className="mt-0.5 size-4 shrink-0 accent-accent" data-choice={one}
-                onChange={({ target }) => { const next = new Set(chosen); if (target.checked) next.add(one); else next.delete(one); onChange(next) }}
-              />
-              <span className="min-w-0"><span dir="auto" className="wrap-anywhere">{words}</span>{fixed !== undefined && <span className="text-secondary">{`, ${fixed}`}</span>}</span>
-            </label>
-          ))}
-        </div>
-      )}
-      {items.length > 0 && chosen.size === 0 && <Notice tone="info"><span data-nobody={name}>{nobody}</span></Notice>}
-    </fieldset>
-  )
 }

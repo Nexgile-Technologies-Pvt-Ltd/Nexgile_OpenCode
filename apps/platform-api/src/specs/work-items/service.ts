@@ -59,6 +59,7 @@ import { lockCircles, refuseCircleOfDependency, requestsFollowItem, requestsLose
 import { connectedPullRequest } from '../repo-sync/connected-pull-request.ts'
 import { pullRequestPage } from '../repo-sync/host-pages.ts'
 import { getProject, touchProject } from '../store.ts'
+import { keepWords, sayItFits } from './begun-with.ts'
 import { carryLineTests } from './lines.ts'
 import { projectTemplateText } from '../templates.ts'
 import { claimInProgress } from './claims.ts'
@@ -67,14 +68,14 @@ import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { notifyItemChange } from './notify.ts'
 import { enqueueReconcile } from './queue.ts'
 import { findItem, hasTaskLine, itemJson, keyOf, keysOf, namesOfPlaces, readItem, ticketJson, type CommentRow, type LinkRow, type WorkItemRow } from './records.ts'
-import { chars, DEFAULT_WORK_ITEM_LIMITS, historyValue, labelColour, OPEN_STATUSES, sameValue, statusRefusal, textArray, uuidArray, type WorkItemLimitName, type WorkItemLimits } from './rules.ts'
+import { chars, DEFAULT_WORK_ITEM_LIMITS, historyValue, isSection, isTooLongForSection, labelColour, OPEN_STATUSES, sameValue, sectionThatFits, statusRefusal, textArray, uuidArray, type WorkItemLimitName, type WorkItemLimits } from './rules.ts'
 import { defaultStatus, statusOfProject, type StatusRow } from './statuses.ts'
 import type { StoredTaskRef } from './tasks-doc.ts'
 import { sendSoon } from '../../trackers/send/queue.ts'
 import { applyAgain, applySoonFor } from '../../trackers/sync/queue.ts'
 import type { FromTicket } from '../../trackers/sync/rules.ts'
 import { unpair } from '../../trackers/sync/store.ts'
-import { isBlockedByProgram } from '../github/status-rules.ts'
+import { countingStates, isBlockedByProgram, type LinkedRequestState } from '../github/status-rules.ts'
 
 /** Where a work item change writes besides its rows: the audit sink, the clock and the limits (tests lower them). */
 export interface WorkItemsContext extends SpecsEventContext {
@@ -121,18 +122,36 @@ const RAW_EVENTS: ReadonlySet<string> = new Set(['created', 'copiedFrom', 'custo
 
 // JSON values are bound as text and cast (`${JSON.stringify(v)}::text::jsonb`): a string bound to `::jsonb` would be
 // stored as a JSON string, and numbers or booleans cannot be bound to it at all.
-async function writeEvents(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'>, source: WorkItemEventSource, actorUserId: string | null, changes: readonly Change[], at: Date, sourceRef: string | null = null): Promise<void> {
+/** The rows of the item's history for a change that was made, and with them the words of the requirements that the work rests on (begun-with.ts). */
+async function writeEvents(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'> & Partial<Pick<WorkItemRow, 'requirementIds'>>, source: WorkItemEventSource, actorUserId: string | null, changes: readonly Change[], at: Date, sourceRef: string | null = null): Promise<void> {
   const named = await namesOfPlaces(tx, changes.flatMap((ch) => (ch.field === 'phase' || ch.field === 'parent' ? [ch.old, ch.new].flatMap((id) => (typeof id === 'string' ? [{ field: ch.field as 'phase' | 'parent', id }] : [])) : [])))
   for (const ch of changes) {
     const field = ch.field as WorkItemField
     const raw = RAW_EVENTS.has(ch.field)
     const old = raw ? ch.old : named(field, historyValue(field, ch.old))
     const value = raw ? ch.new : named(field, historyValue(field, ch.new))
+    // what a section said is kept beside the row, for who gives it back (program-work.ts)
+    const words = isSection(field) ? (ch.old ?? null) : null
     await tx.named('specs.work_items.event_insert')`
-      insert into work_item_events (id, org_id, project_id, item_id, actor_user_id, source, source_ref, field, old, new, at)
+      insert into work_item_events (id, org_id, project_id, item_id, actor_user_id, source, source_ref, field, old, new, old_words, at)
       values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${item.projectId}, ${item.id}, ${actorUserId}::uuid, ${source}, ${sourceRef ? sourceRef.slice(0, 300) : null}, ${ch.field},
-              ${old === null || old === undefined ? null : JSON.stringify(old)}::text::jsonb, ${value === null || value === undefined ? null : JSON.stringify(value)}::text::jsonb, ${at})`
+              ${old === null || old === undefined ? null : JSON.stringify(old)}::text::jsonb, ${value === null || value === undefined ? null : JSON.stringify(value)}::text::jsonb,
+              ${words === null ? null : JSON.stringify(words)}::text::jsonb, ${at})`
   }
+  if (changes.some((ch) => isSection(ch.field as WorkItemField))) await forgetOldWords(tx, item.id)
+  // most lines of a plan name no criterion, and an item that was made without one has no words to keep
+  if (item.requirementIds?.length === 0 && changes.every((ch) => ch.field === 'created')) return
+  await keepWords(tx, item.id, changes, at)
+}
+
+/** The newest changes of an item keep what a section said before; the ones before them say only that it changed. */
+const OLD_WORDS_KEPT = 50
+
+async function forgetOldWords(tx: OrgTx, itemId: string): Promise<void> {
+  await tx.named('specs.work_items.forget_old_words')`
+    update work_item_events set old_words = null
+    where org_id = ${tx.orgId} and item_id = ${itemId} and old_words is not null
+      and id not in (select id from work_item_events where org_id = ${tx.orgId} and item_id = ${itemId} and old_words is not null order by at desc, id desc limit ${OLD_WORDS_KEPT})`
 }
 
 /**
@@ -218,6 +237,7 @@ async function recordItem(tx: OrgTx, c: WorkItemsContext, verb: ItemVerb, item: 
       ...(status && status.from !== status.to ? { statusTo: status.to } : {}),
       ...(labels ? labelDetails(labels) : {}),
     },
+    ...(verb === 'specs.work_item.deleted' ? { objectName: item.title } : {}),
     meta: actor.actor?.meta,
   })
   // SGN-5: a request of another project that this item answers, or was sent for, follows its status and due date
@@ -315,10 +335,12 @@ async function setLabels(tx: OrgTx, itemId: string, ids: readonly string[]): Pro
   }
 }
 
+/** Whether a merged pull request did the item's work, and none that was merged later took it back (status-rules.ts). */
 async function hasMergedPullRequest(tx: OrgTx, itemId: string): Promise<boolean> {
-  const rows = await tx.named('specs.work_items.merged_pr')<{ id: string }>`
-    select id from work_item_links where org_id = ${tx.orgId} and item_id = ${itemId} and kind = 'pull_request' and unlinked_at is null and ref->>'state' = 'merged' limit 1`
-  return rows.length > 0
+  const rows = await tx.named('specs.work_items.merged_pr')<LinkedRequestState>`
+    select ref->>'state' as state, ref->>'mergedAt' as "mergedAt", ref->>'takesBack' = 'true' as "takesBack"
+    from work_item_links where org_id = ${tx.orgId} and item_id = ${itemId} and kind = 'pull_request' and unlinked_at is null and ref->>'state' = 'merged'`
+  return countingStates(rows).includes('merged')
 }
 
 const isActorSource = (source: WorkItemEventSource): source is WorkItemActorSource => (WORK_ITEM_ACTOR_SOURCES as readonly string[]).includes(source)
@@ -393,6 +415,7 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, by: WorkIte
     const purpose = template !== undefined && renderedTemplateBytes(template, values) <= WORK_ITEM_LIMITS.sectionBytes ? renderTemplate(template, values) : ''
     if (purpose.trim()) d.purpose = purpose
   }
+  for (const key of ['purpose', 'outOfScope'] as const) if (d[key]) d[key] = sectionThatFits(d[key])
   const type = body.type ?? (specType === 'bugfix' ? 'bug' : 'feature')
   const source = opts.source ?? by.source
   await tx.named('specs.work_items.insert')`
@@ -437,9 +460,11 @@ export interface UpdateOptions {
   source?: WorkItemEventSource
   /** Skip the version check (sync and the system apply what the document or the platform says). */
   ignoreVersion?: boolean
+  /** What wrote it in a person's name, for the history (`difference:<id>`); else what the actor says of itself. */
+  sourceRef?: string
 }
 
-type ItemPatch = Omit<UpdateWorkItemBody, 'version' | 'takeOver'> & { version?: number; takeOver?: boolean; detached?: boolean }
+export type ItemPatch = Omit<UpdateWorkItemBody, 'version' | 'takeOver'> & { version?: number; takeOver?: boolean; detached?: boolean }
 
 /** CWK-7: a word as an item keeps it: Recommended is no choice. */
 const storedWord = (word: ModelWord | undefined) => (word === undefined || word === 'recommended' ? null : word)
@@ -500,6 +525,9 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
     if (claim.assigneeId && !inTicket.has('assignee')) patch = { ...patch, assigneeId: claim.assigneeId }
   }
   if (patch.title !== undefined && chars(patch.title) > WORK_ITEM_LIMITS.titleChars) throw invalid('body.title', `must be at most ${WORK_ITEM_LIMITS.titleChars} characters`)
+  for (const key of ['purpose', 'outOfScope'] as const) {
+    if (isTooLongForSection(patch.description?.[key])) throw invalid(`body.description.${key}`, `must be at most ${WORK_ITEM_LIMITS.sectionBytes} bytes`)
+  }
   const reasonGiven = patch.blockedReason !== undefined ? nonEmpty(patch.blockedReason) : undefined
   const blockedReason = to === 'blocked' ? (reasonGiven !== undefined ? reasonGiven : row.status === 'blocked' ? row.blockedReason : null) : null
   if (to !== row.status || (to === 'blocked' && reasonGiven !== undefined)) {
@@ -577,9 +605,9 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
     if (row.status === 'canceled') await setTaskRef(tx, row.id, { ...(row.taskRef as StoredTaskRef), line: 'wanted' })
     await enqueueReconcile(tx, row.taskRef.specId, { itemId: row.id, version: row.version + 1 })
   }
-  await writeEvents(tx, row, source, actor.userId, changes, at, clientRefOf(actor, source))
+  await writeEvents(tx, row, source, actor.userId, changes, at, opts.sourceRef ?? clientRefOf(actor, source))
   const after = (await readItem(tx, row.id)) as WorkItemRow
-  await writeStatusEvent(tx, row, after, source, actor.userId, at, clientRefOf(actor, source))
+  await writeStatusEvent(tx, row, after, source, actor.userId, at, opts.sourceRef ?? clientRefOf(actor, source))
   const verb: ItemVerb = statusChanged && to === 'canceled' ? 'specs.work_item.canceled' : statusChanged && row.status === 'canceled' ? 'specs.work_item.restored' : 'specs.work_item.updated'
   const fields = changes.map((ch) => ch.field as WorkItemField)
   if ((after.statusId ?? null) !== (row.statusId ?? null) && !fields.includes('status')) fields.push('status')
@@ -589,11 +617,30 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
   return after
 }
 
+/** A person read what the item's requirements say since the work on it began, and says that it still fits. No new version, as with a tick; doing it twice says it once. */
+export async function itemStillFits(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, key: string): Promise<WorkItemRow> {
+  if (actor.source !== 'person') throw new ApiError('forbidden', 'Only a person says that an item still fits.')
+  const row = await readItem(tx, itemId, { forUpdate: true })
+  if (!row) throw new ApiError('not_found')
+  const at = new Date(c.now())
+  const criteria = await sayItFits(tx, row.id, key, at)
+  if (criteria.length === 0) return row
+  await writeEvents(tx, row, actor.source, actor.userId, [{ field: 'stillFits', old: null, new: criteria.slice(0, WORK_ITEM_LIMITS.rewordedNamed) }], at, clientRefOf(actor, actor.source))
+  await recordItem(tx, c, 'specs.work_item.updated', row, { source: actor.source, userId: actor.userId, actor }, ['stillFits'])
+  await touchProject(tx, row.projectId, at)
+  return (await readItem(tx, row.id)) as WorkItemRow
+}
+
 /** WRK-3: a person ticked a line of Done when (`ticks.ts`), or took the tick off. `place`: `#2` for the item's second own line, else the criterion's id. No new version: nobody's open edit of the item is about it. */
 export async function recordTick(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, row: WorkItemRow, place: string, isTicked: boolean): Promise<void> {
   await writeEvents(tx, row, actor.source, actor.userId, [{ field: 'ticked', old: isTicked ? null : place, new: isTicked ? place : null }], new Date(c.now()), clientRefOf(actor, actor.source))
   await recordItem(tx, c, 'specs.work_item.updated', row, { source: actor.source, userId: actor.userId, actor }, ['ticked'])
   await touchProject(tx, row.projectId, new Date(c.now()))
+}
+
+/** The fields that the line of tasks.md sets, whose values `refuseTaskOwned` refuses. */
+export function taskLineSets(row: WorkItemRow): ReadonlySet<WorkItemField> {
+  return new Set(hasTaskLine(row) ? (['title', 'requirementIds', 'parent'] as const) : [])
 }
 
 /** 400 for a change of a field the item's task line owns (title, parent, requirement ids): it is edited in tasks.md. */
@@ -652,6 +699,15 @@ export async function setTaskRef(tx: OrgTx, itemId: string, ref: StoredTaskRef, 
   await tx.named('specs.work_items.task_ref')`
     update work_items set task_ref = ${JSON.stringify(ref)}::text::jsonb, pending_link = case when ${opts.clearPending === true} then false else pending_link end
     where id = ${itemId} and org_id = ${tx.orgId}`
+}
+
+/** The links of items whose lines were just written (generate.ts), in one statement: a plan of 300 lines has 300. */
+export async function linesWritten(tx: OrgTx, refs: ReadonlyArray<{ id: string; ref: StoredTaskRef }>): Promise<void> {
+  if (refs.length === 0) return
+  await tx.named('specs.work_items.task_refs')`
+    update work_items w set task_ref = r.ref, pending_link = false
+    from jsonb_to_recordset((${{ v: refs }}::jsonb) -> 'v') as r(id uuid, ref jsonb)
+    where w.id = r.id and w.org_id = ${tx.orgId}`
 }
 
 /** What the document changed on an item (sync.ts): its title, parent, requirement ids, status or detached state. */
@@ -1002,13 +1058,16 @@ export async function restoreWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Wor
   return updateWorkItem(tx, c, actor, itemId, { status: back })
 }
 
-/** Delete an item (admins): refused (409 `work_item_linked`) while pull requests, threads or web addresses are linked. Its number is never used again. */
-export async function deleteWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string): Promise<void> {
+/**
+ * Delete an item (admins): refused (409 `work_item_linked`) while pull requests, threads or web addresses are linked, unless they go
+ * with it (`withLinks`: a card of the chat is taken back, with the address it gave the item). Its number is never used again.
+ */
+export async function deleteWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, opts: { withLinks?: boolean } = {}): Promise<void> {
   const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   const links = await tx.named('specs.work_items.link_count')<{ n: number }>`
     select count(*)::int as n from work_item_links where org_id = ${tx.orgId} and item_id = ${row.id} and unlinked_at is null`
-  if ((links[0]?.n ?? 0) > 0) throw new ApiError('work_item_linked', undefined, { details: { links: links[0]?.n ?? 0 } })
+  if (!opts.withLinks && (links[0]?.n ?? 0) > 0) throw new ApiError('work_item_linked', undefined, { details: { links: links[0]?.n ?? 0 } })
   await requestsLoseItem(tx, c, row.id, actor.userId)
   await tx.named('specs.work_items.delete')`delete from work_items where id = ${row.id} and org_id = ${tx.orgId}`
   await recordItem(tx, c, 'specs.work_item.deleted', row, { source: actor.source, userId: actor.userId, actor }, [])

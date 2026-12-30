@@ -226,6 +226,12 @@ describe('a document', () => {
     const { word } = await made(P.viewer, await ofDocument(P.viewer, documentId, ['comments']))
     expect(word.comments.map((x) => x.text)).toEqual(['About all of it', 'On text that is no longer there: “A letter”\nOn paper?'])
     expect(word.text).toContain('Money goes back in three days.')
+
+    // somebody answers the question in the text: it stands on the new words and says what they were
+    await createThread(env, by, A, documentId, { anchor: { type: 'quote', quote: { exact: 'three days' } }, body: 'Why so long?' })
+    await edit(documentId, '# Requirements\n\nMoney goes back in one hour.\n')
+    const answered = await made(P.viewer, await ofDocument(P.viewer, documentId, ['comments']))
+    expect(answered.word.comments.at(-1)).toMatchObject({ text: 'The text has changed since this comment. It was: “three days”\nWhy so long?', on: 'one hour' })
   })
 
   test('approvals name the step, the person, the date and the version, and one of an earlier text says so', async () => {
@@ -778,8 +784,8 @@ describe('where the code does something else today (QAL-2)', () => {
     const open = await difference(project.id, 'open', { documentId: requirements, anchor: '1.1', value: '21 days' }, '14 days')
     const wrong = await difference(project.id, 'code_wrong', { documentId: feature, anchor: 'REQ-DUE-002', value: '28 days' }, 'more than 45 days')
     const [first, second] = [
-      `The code does something else today: “14 days”. Nobody has decided yet which of the two is right (difference ${open} of “Code and documents”).`,
-      `The code does something else today: “more than 45 days”. A person decided that the code is wrong (difference ${wrong} of “Code and documents”).`,
+      `The code does something else today: “14 days”. Nobody has decided yet which of the two is right (difference ${open} on the page “Code and documents”).`,
+      `The code does something else today: “more than 45 days”. A person decided that the code is wrong (difference ${wrong} on the page “Code and documents”).`,
     ]
     const { word } = await made(P.viewer, await ofDocument(P.viewer, requirements, ['code_today']))
     follows(word.text, '1 place in this file says something else than the code does today.', 'WHEN a bill is 21 days late', `Careful: ${first}`, 'WHEN a bill is 60 days late')

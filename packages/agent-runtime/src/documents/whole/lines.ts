@@ -66,7 +66,7 @@ class Taken {
 
 const lineOf = ({ cells }: SheetRow): string => {
   const last = Math.max(-1, ...cells.keys())
-  return Array.from({ length: last + 1 }, (_, column) => (shownOf(cells.get(column)) ?? NOT_CALCULATED).replace(/\s*\n\s*/g, ' ')).join(BESIDE)
+  return Array.from({ length: last + 1 }, (_, column) => (shownOf(cells.get(column)) ?? NOT_CALCULATED).replace(/(?<!\s)\s*\n\s*/g, ' ')).join(BESIDE)
 }
 
 function linesOfWorkbook(bytes: Uint8Array, taken: Taken): void {

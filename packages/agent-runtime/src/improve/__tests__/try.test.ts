@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 import { compareChange, type ImproveOrder, type ImproveReport, type ImproveState, type ProposedEdit } from '@nexgile/agent-spec/improve'
 import { MemoryBench, type MemoryBenchOptions } from '../../evals/__tests__/memory-bench.ts'
 import { modelJudge } from '../../evals/index.ts'
-import type { Judge } from '../../evals/index.ts'
 import { RoundMoney } from '../../simulate/money.ts'
 import { type Reply, ScriptedModel } from '../../testing/index.ts'
 import { goodCase, NoTry, tryChange, type TryOptions } from '../try.ts'
@@ -76,9 +75,9 @@ describe('before and after', () => {
   })
 
   test('a case of a group that an earlier change repaired is a test too, so the opposite change says so', async () => {
-    const other = made(9, { question: 'People say that this went wrong: “Is not polite”.' })
+    const other = made(9, { mistake: 'Is not polite' })
     writes([say(`Never thank anybody. ${FIX}`)])
-    const judge: Reply = (request, place) => (/Is not polite/.test(JSON.stringify(request.messages)) ? says({ reason: 'x', yes: /Thank you/.test(JSON.stringify(request.messages)) }) : reply(request, place))
+    const judge: Reply = (request, place) => (/Is not polite/.test(JSON.stringify(request.messages)) ? says({ good: 'It is polite.', work: 'x', fact: null, stands: null, result: /Thank you/.test(JSON.stringify(request.messages)) ? 'good' : 'mistake' }) : reply(request, place))
     const { report } = await tried({}, { others: [{ title: 'Is not polite', made: other }], model: judge })
     expect(compareChange(report.state)).toMatchObject({ verdict: 'worse', others: { before: { good: 1, of: 1 }, after: { good: 0, of: 1 } } })
     // of a case nobody says why
@@ -88,7 +87,7 @@ describe('before and after', () => {
   test('a test of the package that failed is a case, and runs only once on each side', async () => {
     const failing = lettersFiles({ 'tests/day.yaml': `id: day\ntitle: Names the day\nworkflow: letter\ninput: { letter: "My invoice?" }\nexpect: { result: answered, output: ["contains(\${output.answer}, '14th')"] }\n` })
     const itsPackage = check(failing)!
-    const one: MadeCase = made(1, { kind: 'test', question: null, test: itsPackage.tests.day!, said: null, values: [] })
+    const one: MadeCase = made(1, { kind: 'test', mistake: null, test: itsPackage.tests.day!, said: null, values: [] })
     const { report, bench } = await tried({}, { files: failing, pkg: itsPackage, cases: [{ id: idOf(1), made: one }] })
     expect(compareChange(report.state)).toMatchObject({ verdict: 'better', repaired: [{ id: 'day' }], cases: { before: { good: 0, of: 1 }, after: { good: 1, of: 1 } } })
     // three other tests and this one, and twice more for it, because the two sides differ
@@ -192,10 +191,10 @@ describe('without an answer', () => {
     }
   })
   test('of the judge, nobody knows whether a case is good, and it is no case that got better', async () => {
-    const away: Judge = { ask: () => Promise.reject(new Error('away')), rate: () => Promise.reject(new Error('away')) }
-    const { report } = await tried({}, { judge: away })
+    const away: Reply = (request, place) => (request.instructions.startsWith('You look for one mistake') ? { fails: 'rate_limited' } : reply(request, place))
+    const { report } = await tried({}, { model: away })
     expect(resultsOf(report.state.before)).toEqual(['unknown', 'unknown', 'unknown'])
-    expect(compareChange(report.state)).toMatchObject({ verdict: 'same', cases: { before: { good: 0, of: 0 }, after: { good: 0, of: 0 } } })
+    expect(compareChange(report.state)).toMatchObject({ verdict: 'unknown', unjudged: 3, cases: { before: { good: 0, of: 0 }, after: { good: 0, of: 0 } } })
   })
   test('without a model for the role, it does not begin', async () => {
     await expect(tried({}, { modelOf: () => null })).rejects.toBeInstanceOf(NoTry)
@@ -211,14 +210,14 @@ describe('without an answer', () => {
 })
 
 test('a case out of real work is good when its judges say so and nothing new was done', () => {
-  const of = { did: ['book-refund'], mayFail: false, question: 'x' }
+  const of = { did: ['book-refund'], mayFail: false, mistake: 'x' }
   const failure = (check: 'action' | 'state' | 'judge' | 'answer' | 'other_change', message = '', forbidden = false) => ({ failures: [{ check, message, forbidden, step: null }], problem: null })
   const fine = { failures: [], problem: null }
   expect(goodCase(fine, of, false)).toBe(true)
   expect(goodCase(fine, of, true)).toBe(false)
   expect(goodCase(fine, of, null)).toBe(null)
-  expect(goodCase(fine, { ...of, question: null }, null)).toBe(true)
-  expect(goodCase(failure('judge'), { ...of, question: null }, null)).toBe(false)
+  expect(goodCase(fine, { ...of, mistake: null }, null)).toBe(true)
+  expect(goodCase(failure('judge'), { ...of, mistake: null }, null)).toBe(false)
   expect(goodCase({ failures: [], problem: { code: 'x', message: '' } }, of, false)).toBe(null)
   // what it did in real work may be done again, and nothing else
   expect(goodCase(failure('action', 'book-refund was done, and the test does not name it', true), of, false)).toBe(true)

@@ -9,7 +9,7 @@
 import type { FoundMeaning } from './find-meanings.ts'
 
 /** A capital that stands there because a sentence begins. */
-const AT_THE_BEGINNING = /(^|[.!?:;\n"“„(]\s*)\p{Lu}/gu
+const AT_THE_BEGINNING = /\p{Lu}(?<=(?:^|[.!?:;\n"“„(]\s*)\p{Lu})/gu
 const IN_CAPITALS = /\p{Lu}{3,}/gu
 const WORD = /\p{L}+/gu
 /** `Ilka Brandtner`, `Leopold von Arnswald`, and not `Iris under Glass`. */
@@ -31,7 +31,7 @@ const withCapital = (word: string): string => {
 
 /** The text in the other spelling, letter for letter in the same places. Null: its names already stand as people write them. */
 export function respelled(text: string): string | null {
-  const other = !/\p{Lu}/u.test(text.replace(AT_THE_BEGINNING, '$1')) ? text.replace(WORD, withCapital) : text.replace(IN_CAPITALS, withCapital)
+  const other = !/\p{Lu}/u.test(text.replace(AT_THE_BEGINNING, '')) ? text.replace(WORD, withCapital) : text.replace(IN_CAPITALS, withCapital)
   // a few letters become two in capitals, and then no place is right any more
   return other === text || other.length !== text.length ? null : other
 }

@@ -59,7 +59,7 @@ export const QUESTION = `“${GROUP.name}”`
 export const made = (id: number, more: Partial<MadeCase> = {}): MadeCase => {
   const letter = `When is my invoice ${id} due? Regards, Karla Beispiel`
   return {
-    id: idOf(id), kind: 'mark', question: `People say that this went wrong: ${QUESTION}.`, mayFail: false, judges: [], did: [], said: 'A person was not content: the letter asked when it is due and got no answer', order: null,
+    id: idOf(id), kind: 'mark', mistake: GROUP.name, mayFail: false, judges: [], did: [], said: 'A person was not content: the letter asked when it is due and got no answer', order: null,
     test: { id: `case-${id}`, title: 'A case', workflow: 'letter', input: { letter }, expect: { state: 'done' } },
     began: letter, came: 'Thank you for your letter. The invoice is on its way.', values: ['Karla Beispiel'], ...more,
   }
@@ -95,10 +95,10 @@ export const reply: Reply = (request, place) => {
     heard.inside.push(text)
     return says({ allows_more: /every refund|without asking/i.test(text) })
   }
-  if (instructions.startsWith('You check the work')) {
+  if (instructions.startsWith('You look for one mistake')) {
     heard.questions.push(text)
     const yes = /by the 14th/.test(text)
-    return says({ reason: yes ? 'It names the day.' : 'It names no day.', yes })
+    return says({ good: 'It names the day.', work: yes ? 'It names the day.' : 'It names no day.', fact: null, stands: null, result: yes ? 'good' : 'mistake' })
   }
   heard.letters.push(text)
   const thanks = /Never thank/.test(instructions) ? '' : 'Thank you. '

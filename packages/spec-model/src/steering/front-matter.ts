@@ -64,12 +64,12 @@ function parseFrontMatterLines(raw: string): Record<string, unknown> {
   const lines = raw.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    const item = line.match(/^\s+-\s+(.*)$/);
+    const item = line.match(/^\s+-\s+(?!\s)(.*)$/);
     if (item && listKey) {
       (data[listKey] as string[]).push(unquote(item[1]!));
       continue;
     }
-    const kv = line.match(/^([A-Za-z_][\w-]*)\s*:\s*(.*)$/);
+    const kv = line.match(/^([A-Za-z_][\w-]*)\s*:\s*(?!\s)(.*)$/);
     if (!kv) continue;
     const key = kv[1]!;
     const value = kv[2]!.trim();
@@ -125,7 +125,7 @@ export interface ParsedSteeringContent {
 function loadFrontMatterYaml(raw: string): unknown {
   const str = `\n${raw}\n---\n`;
   const block = str.slice(0, str.indexOf('\n---'));
-  if (block.replace(/^\s*#[^\n]+/gm, '').trim() === '') return {};
+  if (block.replace(/^[^\S\n]*#[^\n]+/gm, '').trim() === '') return {};
   return yaml.safeLoad(block);
 }
 

@@ -13,6 +13,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
+import { ownNameOf } from './map-twins'
 import { KIND_KEYS } from './map-words'
 
 /** What the form is for, with what the person came from. */
@@ -54,7 +55,7 @@ export function firstValues(of: MapFormOf): Values {
   const empty: Values = { name: '', line: '', kind: of.what === 'piece' ? 'piece' : 'service', partOf: '', from: '', to: '', word: '' }
   if (of.what === 'piece') return { ...empty, partOf: of.partOf ?? '' }
   if (of.what === 'arrow') return { ...empty, from: of.from ?? '' }
-  return of.what === 'words' ? { ...empty, name: of.box.name, line: of.box.line ?? '' } : empty
+  return of.what === 'words' ? { ...empty, name: ownNameOf(of.box), line: of.box.line ?? '' } : empty
 }
 
 /** What is sent; null when nothing of it would change. */
@@ -62,7 +63,7 @@ export function changeOf(of: MapFormOf, values: Values): DesignMapChangeInput | 
   const [name, line, word] = [values.name, values.line, values.word].map((v) => v.trim()) as [string, string, string]
   if (of.what === 'arrow') return { what: 'arrow', from: values.from, to: values.to, word: word || null }
   if (of.what !== 'words') return { what: 'box', name, kind: values.kind, line: line || null, partOf: of.what === 'piece' && values.partOf ? values.partOf : null }
-  const [isName, isLine] = [of.box.changes.includes('name') && name !== of.box.name, of.box.changes.includes('line') && line !== (of.box.line ?? '')]
+  const [isName, isLine] = [of.box.changes.includes('name') && name !== ownNameOf(of.box), of.box.changes.includes('line') && line !== (of.box.line ?? '')]
   return isName || isLine ? { what: 'words', box: of.box.id, ...(isName ? { name } : {}), ...(isLine ? { line: line || null } : {}) } : null
 }
 

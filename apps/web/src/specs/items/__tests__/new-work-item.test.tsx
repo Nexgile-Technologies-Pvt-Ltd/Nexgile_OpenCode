@@ -1,14 +1,14 @@
 /**
  * **New item** (#1111): what the form sends (only what was filled in), the type that follows the feature, the form's
- * words, who sees the button, and what a refused text says. Rendered with `react-dom/server` and the English strings.
+ * words, and what a refused text says. Rendered with `react-dom/server` and the English strings.
  */
 import { describe, expect, test } from 'bun:test'
 import { CreateWorkItemBody, PlatformApiError, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
-import type { CurrentOrg } from '../../../shell/OrgRoute'
-import { en, ORG_ID, project, render, textOf } from '../../__tests__/fixtures'
+import { en, render, textOf } from '../../__tests__/fixtures'
 import { workItemProblem } from '../errors'
 import { itemFromText, makesWorkItems } from '../from-text'
-import { firstValues, NEW_ITEM, NewItemForm, newItemBody, NewWorkItemButton, typeOf, type ItemFeature, type NewItemFormProps, type NewItemValues } from '../NewWorkItem'
+import { featureChosen, firstValues, NEW_ITEM, NewItemForm, newItemBody, typeOf, type ItemFeature, type NewItemFormProps, type NewItemValues } from '../NewWorkItem'
+import { numberedRules, RuleChoice, type ProductFeature } from '../ProductFeatureFields'
 import { ME, OTHER, SPEC_ID } from './fixtures'
 
 const noop = () => {}
@@ -16,6 +16,12 @@ const FIX = '00000000-0000-4000-8000-000000000c02'
 const FEATURES: ItemFeature[] = [
   { id: SPEC_ID, title: 'Checkout <b>', type: 'feature' },
   { id: FIX, title: 'Double charge', type: 'bugfix' },
+]
+const LAPSE = '00000000-0000-4000-8000-000000000f01'
+const LETTER = '00000000-0000-4000-8000-000000000f02'
+const PRODUCT: ProductFeature[] = [
+  { id: LAPSE, name: 'lapse', title: 'Lapse & <letters>', level: 1 },
+  { id: LETTER, name: 'letter', title: 'The letter', level: 2 },
 ]
 const PEOPLE = [{ userId: OTHER, displayName: 'Adam Admin' }, { userId: ME, displayName: 'Zoe Editor' }]
 const values = (o: Partial<NewItemValues> = {}): NewItemValues => ({ ...NEW_ITEM, title: 'Show the time zone', ...o })
@@ -44,6 +50,54 @@ describe('what is sent', () => {
     const requirement = { specId: FIX, id: '1.3' }
     expect(newItemBody(values({ specId: FIX, requirement }))).toEqual({ title: 'Show the time zone', specId: FIX, requirementIds: ['1.3'] })
     expect(newItemBody(values({ specId: '', requirement }))).toEqual({ title: 'Show the time zone' })
+  })
+})
+
+describe('QAL-2: an item about a feature that the product has', () => {
+  const rule = (ref: string | null, text: string, inText = true) => ({ ref, text, inText })
+  test('the feature goes along as what the item is about, with the rule that was chosen; without one it is about the whole feature', () => {
+    const about = values(featureChosen(LAPSE, PRODUCT))
+    expect(newItemBody(about)).toEqual({ title: 'Show the time zone', contextDocumentId: LAPSE })
+    const body = newItemBody({ ...about, rule: 'REQ-PRL-004', priority: 'high' })
+    expect(body).toEqual({ title: 'Show the time zone', priority: 'high', contextDocumentId: LAPSE, requirementIds: ['REQ-PRL-004'] })
+    expect(CreateWorkItemBody.parse(body)).toEqual(body)
+    expect(newItemBody({ ...about, rule: '' })).toEqual({ title: 'Show the time zone', contextDocumentId: LAPSE })
+    expect(typeOf(about, FEATURES)).toBe('feature')
+  })
+  test('another choice takes the rule away, a spec the feature, and the first line both', () => {
+    const chosen = values({ ...featureChosen(LAPSE, PRODUCT), rule: 'REQ-PRL-004' })
+    expect(newItemBody({ ...chosen, ...featureChosen(LETTER, PRODUCT) })).toEqual({ title: 'Show the time zone', contextDocumentId: LETTER })
+    expect(newItemBody({ ...chosen, ...featureChosen(FIX, PRODUCT) })).toEqual({ title: 'Show the time zone', specId: FIX })
+    expect(newItemBody({ ...chosen, ...featureChosen('', PRODUCT) })).toEqual({ title: 'Show the time zone' })
+    // a requirement known already belongs to its spec
+    const requirement = { specId: FIX, id: '1.3' }
+    expect(newItemBody({ ...values({ specId: FIX, requirement }), ...featureChosen(LAPSE, PRODUCT) })).toEqual({ title: 'Show the time zone', contextDocumentId: LAPSE })
+    expect(newItemBody({ ...values({ requirement, ...featureChosen(LAPSE, PRODUCT) }), ...featureChosen(FIX, PRODUCT) })).toEqual({ title: 'Show the time zone', specId: FIX, requirementIds: ['1.3'] })
+  })
+  test('the choice says which are specs and which the product has; a project without features keeps its plain list', () => {
+    const html = form({ product: PRODUCT, values: values(featureChosen(LETTER, PRODUCT)) })
+    expect([...html.matchAll(/<optgroup label="([^"]+)"/g)].map((m) => m[1])).toEqual(['Specs: what is to change', 'Features: what the product does today'])
+    const all = options(html, 'data-new-item-feature')
+    expect(all.map((o) => o.words)).toEqual(['No feature (backlog of the project)', 'Checkout &lt;b&gt;', 'Double charge', 'Lapse &amp; &lt;letters&gt;', '\u00a0\u00a0The letter'])
+    expect(all.find((o) => o.chosen)?.value).toBe(LETTER)
+    expect(textOf(html)).toContain('It goes into the backlog of the project, with this feature in its context.')
+    expect(textOf(html)).not.toContain(en('specs.workItems.new.backlogHint'))
+    expect(form()).not.toContain('<optgroup')
+  })
+  test('only the rules that are in the text and have a number that an item can keep are there to choose', () => {
+    expect(numberedRules([rule('REQ-A-001', 'One'), rule(null, 'No number'), rule('REQ-A-002', 'Gone', false), rule(`REQ-${'LONG-'.repeat(6)}A-001`, 'Too long')])).toEqual([{ ref: 'REQ-A-001', text: 'One' }])
+  })
+  test('the rules: being read, not read, none, and one chosen', () => {
+    const choice = (o: Partial<Parameters<typeof RuleChoice>[0]> = {}) => render(<RuleChoice rules={{ status: 'ready', value: [{ ref: 'REQ-A-001', text: 'The <b>first</b>' }, { ref: 'REQ-A-002', text: 'x'.repeat(200) }] }} value="" onChange={noop} onRetry={noop} {...o} />)
+    expect(textOf(choice({ rules: { status: 'loading' } }))).toBe('Loading the rules of this feature…')
+    expect(choice({ rules: { status: 'error', error: new Error('no') } })).toContain('role="alert"')
+    expect(choice({ rules: { status: 'ready', value: [] } })).toBe('')
+    const html = choice({ value: 'REQ-A-001' })
+    const all = options(html, 'data-new-item-rule')
+    expect(all.map((o) => [o.value, o.chosen])).toEqual([['', false], ['REQ-A-001', true], ['REQ-A-002', false]])
+    expect(all.map((o) => o.words.slice(0, 40))).toEqual(['The feature as a whole', 'REQ-A-001 The &lt;b&gt;first&lt;/b&gt;', `REQ-A-002 ${'x'.repeat(30)}`])
+    expect(all[2]!.words.endsWith('…')).toBe(true)
+    expect(textOf(html)).toContain('The item shows the words of the rule')
   })
 })
 
@@ -84,20 +138,6 @@ describe('the form', () => {
     expect(textOf(form({ problem: refused({ description: { outOfScope: '冻'.repeat(6_000) } }) }))).toContain(tooLong)
     expect(textOf(form({ problem: refused({ description: { purpose: 'a\u0007b' } }) }))).toContain('Remove control characters')
     expect(textOf(form({ problem: refused({ assigneeId: 'nobody' }) }))).toContain("This person can't be given work items here.")
-  })
-})
-
-describe('the button', () => {
-  const org = { orgId: ORG_ID, slug: 'acme' } as CurrentOrg
-  const button = (allowed: string[], more: object = {}, features = FEATURES) => render(<NewWorkItemButton org={org} project={project({ allowed: allowed as never, ...more })} client={{} as never} features={features} assignees={PEOPLE} />)
-  test('only for people who may change work items', () => {
-    expect(textOf(button(['project.view', 'workItem.write']))).toBe('New item')
-    expect(button(['project.view', 'document.comment'])).toBe('')
-  })
-  test('an Editor of a part has it too, once a spec of the part is there', () => {
-    const areas = { areas: [{ documentId: SPEC_ID, title: 'Shipping' }] }
-    expect(textOf(button(['project.view', 'workItem.write'], areas))).toBe('New item')
-    expect(button(['project.view', 'workItem.write'], areas, [])).toBe('')
   })
 })
 

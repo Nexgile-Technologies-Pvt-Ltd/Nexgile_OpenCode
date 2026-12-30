@@ -291,7 +291,7 @@ describe('the desk', () => {
 
   test('takes no key: not in a text, not under a name that says so, and nothing of it stays', async () => {
     const program = await start()
-    const key = ['sk', 'ant', 'api03', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'].join('-')
+    const key = ['sk', 'ant', 'api03', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'].join('-') // gitleaks:allow: a test value, not a secret (OPS-05)
     const answer = await change(program, 'owners', ['a', `with ${key}`])
     expect(answer).toMatchObject({ code: 'not_usable', problems: [{ path: [1], message: 'looks like a key or a password' }] })
     expect(JSON.stringify(answer)).not.toContain(key)
@@ -327,6 +327,20 @@ describe('the desk', () => {
     expect((await events()).length).toBe(before + 1)
     expect(await change(program, 'rule', 5)).toEqual({ kind: 'changed', number: 1 })
     expect(codeOf(await change(program, 'rule', 5, 1))).toBe('unchanged')
+  })
+
+  test('a new one with the name of one that was taken away is one change too when it is asked for twice, and nobody else writes over it', async () => {
+    const program = await start()
+    const off = (replaces: number) => program.desk.goBack('finance', { name: 'colours.floor', to: 0, replaces, by: 'bo', reason: 'no floor' })
+    await change(program, 'colours.floor', 'grey')
+    await off(1)
+    expect(await change(program, 'colours.floor', 'red', 2)).toEqual({ kind: 'changed', number: 3 })
+    // a page that has seen none asks again, because the answer got lost
+    expect(await change(program, 'colours.floor', 'red')).toEqual({ kind: 'changed', number: 3 })
+    expect([codeOf(await change(program, 'colours.floor', 'blue')), codeOf(await change(program, 'colours.floor', 'red', null, 'bo'))]).toEqual(['behind', 'behind'])
+    // on top of one that was there, it is another change
+    expect(await change(program, 'colours.floor', 'blue', 3)).toEqual({ kind: 'changed', number: 4 })
+    expect(codeOf(await change(program, 'colours.floor', 'blue'))).toBe('behind')
   })
 
   test('says beforehand what would come of a change, and writes nothing', async () => {

@@ -3,6 +3,7 @@ import type { SeenPage } from '../contracts/documents.ts'
 import type { JsonObject } from '../contracts/json.ts'
 import type { SeenThrough } from '../contracts/scope.ts'
 import { all, type AreaTx, partOf, rowsOfEach, sqlOf } from './internal.ts'
+import { keepsAllAfterRestore } from './recovery.ts'
 import { eachRun, runFamily } from './run-family.ts'
 
 export interface ObservationRow {
@@ -174,6 +175,7 @@ export async function passOn(tx: AreaTx, runId: string, ids: readonly string[], 
 
 /** Observations whose time is over by `now` and whose bytes are still there, at most `limit`. Delete the bytes, then call `forgetObservation`. */
 export async function overdueObservations(tx: AreaTx, now: Date, limit = 100): Promise<ObservationRow[]> {
+  if (await keepsAllAfterRestore(tx)) return []
   const rows = await sqlOf(tx)<RawObservation>`
     select id, run_id, tool_kind, tool, input::text as input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at, documents::text as documents, decided_in
     from observations o where area_id = ${tx.area} and keep_until <= ${now} and deleted_at is null

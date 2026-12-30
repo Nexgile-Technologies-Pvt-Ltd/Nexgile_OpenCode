@@ -28,6 +28,7 @@ import { Id, Timestamp } from './common.ts'
 import { AgentChatAnswers, AgentChatQuestions } from './specs-agent-chat.ts'
 import { AgentReadiness } from './specs-agent-jobs.ts'
 import { STUDIO_FILE_CHANGES, STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioComparison, StudioConflict, StudioMessage, StudioVersion } from './studio-projects.ts'
+import { STUDIO_FINDING_CHARS, StudioFinding } from './studio-finding.ts'
 import { studioPeople } from './studio-rights.ts'
 
 export const STUDIO_ASSISTANT_LIMITS = {
@@ -36,7 +37,7 @@ export const STUDIO_ASSISTANT_LIMITS = {
   draftBytes: 4 * 1024 * 1024,
   /** Findings of the check in one answer, and characters of each sentence. */
   findings: 50,
-  findingChars: 1_000,
+  findingChars: STUDIO_FINDING_CHARS,
   /** How often the assistant may propose in one answer: once, and then to repair it. After that the person sees what is still wrong. */
   rounds: 5,
   /** Characters of a message of a person, and of an answer. */
@@ -102,19 +103,6 @@ export const StudioDocumentQuery = z.strictObject({ name: DocumentName })
 /** How far the documents of a chat are read before the assistant answers. `rules`: how many it found, once it is through. */
 export const StudioDocumentReading = z.strictObject({ done: Count, of: Count, rules: Count.nullable() })
 export type StudioDocumentReading = z.infer<typeof StudioDocumentReading>
-
-/** One thing that is wrong with a draft: where, what, and how it is repaired (docs/agents/checks.md). */
-export const StudioFinding = z.strictObject({
-  code: z.string().max(100),
-  severity: z.enum(['error', 'warning']),
-  /** Empty for the package as a whole. */
-  file: z.string().max(1_000),
-  line: z.number().int().min(1).optional(),
-  path: z.array(z.union([z.string(), z.number()])).max(100),
-  message: z.string().max(L.findingChars),
-  fix: z.string().max(L.findingChars),
-})
-export type StudioFinding = z.infer<typeof StudioFinding>
 
 /** What the check says about the package with the draft in it. */
 export const StudioDraftCheck = z.strictObject({

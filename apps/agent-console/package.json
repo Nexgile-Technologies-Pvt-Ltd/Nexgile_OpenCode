@@ -9,9 +9,9 @@
   "scripts": {
     "dev": "vite",
     "api": "bun run scripts/api-routes.ts",
-    "build": "vite build",
+    "build": "bun --bun vite build",
     "preview": "vite preview",
-    "typecheck": "NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit",
+    "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit",
     "test": "bun test src",
     "test:e2e": "playwright test --config e2e/playwright.config.ts",
     "test:by-ear": "bun scripts/by-ear.ts",

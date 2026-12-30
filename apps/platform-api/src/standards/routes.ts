@@ -29,6 +29,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { requireUnchanged } from '../http/unchanged.ts'
 import { isShared } from '../knowledge/shared/rule.ts'
+import { defaultHasNoPrice } from '../modules/ai-settings/model-words.ts'
 import { agentJobsEnvOf } from '../specs/agent-jobs/env.ts'
 import { configuredAgentJobsEnv, type AgentJobsEnv } from '../specs/agent-jobs/service.ts'
 import { allowedSpecsActions, findLiveProject, viewableProjectCondition } from '../specs/authz.ts'
@@ -37,7 +38,7 @@ import type { SpecsChangeActor } from '../specs/store.ts'
 import { recordInProject } from './activity.ts'
 import { audit, standardsEnv, type StandardsEnv } from './audit.ts'
 import { checkCapUsd, CHECKS_PER_HOUR, CURRENT, findDesign, registerStandardsCheckKind, standardsSpendToday, startCheck, type DesignRow } from './checks.ts'
-import { askException, COVERS, decideException, exceptionJson, exceptionsOverview, mayDecideFor, projectExceptions, readException, utcDayOf, withdrawException, type Reader } from './exceptions.ts'
+import { askException, COVERS, decideException, exceptionJson, exceptionsOverview, mayDecideFor, projectExceptions, readException, requireException, utcDayOf, withdrawException, type Reader } from './exceptions.ts'
 import { DESIGN_TITLE, FOR_PROJECT, FROM_RULES, invalid, lockStandards, person, readStandardsFile, RULE_COLUMNS, RULE_ORDER, ruleRef, standardsSettings, type RuleColumns } from './rules.ts'
 
 type R = typeof SPECS_STANDARDS_ROUTES
@@ -199,7 +200,11 @@ async function overviewJson(tx: OrgTx, reader: Reader & { orgRole: OrgRole }, jo
   const mine = all ? tx.fragment`true` : tx.fragment`ow.id = ${reader.userId}`
   const rules = await tx.named('standards.overview_rules')<RuleColumns>`select ${RULE_COLUMNS(tx)} from ${FROM_RULES(tx)} where r.org_id = ${tx.orgId} and r.retired_at is null and ${mine} order by ${RULE_ORDER(tx)}`
   const spent = all ? await standardsSpendToday(tx, reader.now) : 0
-  const base = { spentTodayUsd: all ? spent : null, limitReached: all && settings.enabled && checkCapUsd(jobs, settings.dailyCostUsd, spent) === null }
+  const base = {
+    spentTodayUsd: all ? spent : null,
+    limitReached: all && settings.enabled && checkCapUsd(jobs, settings.dailyCostUsd, spent) === null,
+    ...(all && (await defaultHasNoPrice(tx)) ? { withoutPrice: true } : {}),
+  }
   if (rules.length === 0 && !all) return { view: 'none', mostBroken: [], requests: [], ending: [], again: [], againMore: 0, ...base }
   const counts = await countsOfRules(tx, utcDayOf(reader.now))
   const mostBroken = rules
@@ -474,7 +479,7 @@ export function standardsHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const id = await askException(tx, env, actorOf(ctx), params.projectId, body)
-        return exceptionJson((await readException(tx, id))!, readerOf(ctx))
+        return exceptionJson(await requireException(tx, id), readerOf(ctx))
       },
     },
     'specs.standards.decide': {
@@ -492,7 +497,7 @@ export function standardsHandlers(deps: AppDeps): Handlers<R> {
           if (!project || !(await allowedSpecsActions(tx, actor, project)).allowed.includes('project.view')) throw new ApiError('not_found')
         }
         await decideException(tx, env, actor, role as OrgRole, params.exceptionId, body)
-        return exceptionJson((await readException(tx, params.exceptionId))!, readerOf(ctx))
+        return exceptionJson(await requireException(tx, params.exceptionId), readerOf(ctx))
       },
     },
     'specs.standards.withdraw': {

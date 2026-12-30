@@ -104,7 +104,7 @@ describe('Let Cowork add it', () => {
     const done = card({ workItem: { ...workItem, status: 'done', open: false } })
     expect(textOf(done)).toContain('Let Cowork add it Done')
     expect(textOf(done)).toContain('The button was added with this work item.')
-    expect(textOf(done)).toContain('Add it once more')
+    expect(textOf(done)).toContain('Add it to another repository')
     expect(textOf(done)).not.toContain('Add the button with Cowork')
     const canceled = card({ workItem: { ...workItem, status: 'canceled', open: false } })
     expect(textOf(canceled)).toContain('Let Cowork add it Easiest')

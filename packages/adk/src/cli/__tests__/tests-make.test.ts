@@ -1,10 +1,12 @@
 /** `tests make` on the example "refund". Which tests are made: `packages/agent-spec/src/make-tests/__tests__`. */
-import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { buildCli, type Ended, type TestCli } from './cli.ts'
 import { edit, refund } from './exit-codes.ts'
 
+// each test starts the command several times, and it reads a whole package each time
+setDefaultTimeout(30_000)
 const RULE = 'ontology/rules/refund-allowed.yaml'
 let cli: TestCli
 let at = 0

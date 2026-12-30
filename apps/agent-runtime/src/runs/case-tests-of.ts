@@ -20,6 +20,8 @@ export const mayGiveOut = (caller: Caller, area: string): boolean => caller.kind
 export async function caseTestsOf(runtime: Runtime, area: string, runs: readonly RunSummary[], caller: Caller) {
   const byId = new Map(runs.map((run) => [run.id, run]))
   const all = runs.length === 0 ? [] : await runtime.store.inArea(area, (tx) => listCaseTests(tx, { runIds: [...byId.keys()], limit: 200 }), 'case_tests.of_runs')
+  // another copy of the Runtime may have switched it a moment ago
+  await runtime.areaSettings.look()
   const maySend = mayGiveOut(caller, area) && runtime.caseTests.isOn(area)
   return (runId: string, words: Awaited<ReturnType<typeof wordsFor>>): { caseTest: { id: string; state: (typeof CASE_TEST_STATES)[number] } | null; mayMakeTest: boolean } => {
     const [run, its] = [byId.get(runId), all.filter((one) => one.runId === runId)]

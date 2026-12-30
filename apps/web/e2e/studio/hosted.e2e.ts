@@ -18,9 +18,11 @@ import { randomBytes } from 'node:crypto'
 import { get } from 'node:http'
 import type { APIRequestContext, Page, Route } from '@playwright/test'
 import { STUDIO_TRIAL_PARTS, type StudioRelease, type StudioTrial, type StudioTrialLook, type StudioTrialOffer, type StudioTrialPlan, type StudioTrialRelease, type TrialForOperators } from '@nexgile/platform-client'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { deleteOrg, expect, signInAs, signInNew, test, type TestOrg } from '../support/fixtures.ts'
+import { deleteOrg, expect, signInAs, signInEnds, signInNew, test, type TestOrg } from '../support/fixtures.ts'
 import { recordOrg, signedInRequestContext, STAGING_DIR } from '../support/people.ts'
+import { pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -331,9 +333,7 @@ test('an operator of Nexgile sees the trials of all organisations, gives one mor
     await expect(reason).toHaveValue('')
     await reason.fill('Its data was not made up.')
     // the session ends while it is written: the words are there again after the next sign-in
-    await context.clearCookies()
-    await stop.getByRole('button', { name: en('studio.trial.operators.stop.do') }).click()
-    await theirs.waitForURL(/sign-in/)
+    await signInEnds(theirs, stop.getByRole('button', { name: en('studio.trial.operators.stop.do') }))
     await signInAs(theirs, OPERATOR, trialPath(own), { fresh: true })
     await theirs.locator('[data-trial-find]').fill(org.name)
     await row.locator('[data-operator-act="stop"]').click()
@@ -371,15 +371,17 @@ test('1,000 trials: the list is there at once, goes on in parts, and can be sear
   })
   await page.goto(`${studioPaths.home(org.slug)}/runtimes`)
   const rows = page.locator('[data-operator-trial]')
-  const times: number[] = []
-  for (let i = 0; i < 10; i++) {
-    await expect(page.locator('[data-studio-runtimes][data-ready]')).toBeVisible()
-    const from = Date.now()
-    await page.locator('[data-trial-link]').click()
-    await expect(rows).toHaveCount(50)
-    times.push(Date.now() - from)
-    if (i < 9) await page.goBack()
-  }
+  const { value: times } = await alone(async () => {
+    const each: number[] = []
+    for (let i = 0; i < 10; i++) {
+      await expect(page.locator('[data-studio-runtimes][data-ready]')).toBeVisible()
+      await expect(page.locator('[data-trial-link]')).toBeVisible()
+      each.push(await pressToShown(page, '[data-trial-link]', '[data-operator-trial]', 50))
+      if (i < 9) await page.goBack()
+    }
+    return each
+  })
+  await expect(rows).toHaveCount(50)
   test.info().annotations.push({ type: 'measured', description: `from the press to the list of 1,000 trials: ${times.join(', ')} ms` })
   expect(Math.max(...times.slice(1))).toBeLessThan(1_000)
   await page.locator('[data-trials-more]').focus()

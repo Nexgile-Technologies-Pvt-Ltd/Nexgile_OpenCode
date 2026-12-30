@@ -20,7 +20,7 @@ export const ALIKE_POINTS_MAX = 20
 export const SENTENCE_ANSWERS = ['stays', 'right', 'other'] as const
 export type SentenceAnswer = (typeof SENTENCE_ANSWERS)[number]
 
-const PointNumber = z.number().int().min(1)
+const PointNumber = z.number().int().min(1).max(999_999_999)
 const RuleWords = z.string().max(RULE_WORDS_CHARS)
 
 export const OpenPointAlike = z.strictObject({

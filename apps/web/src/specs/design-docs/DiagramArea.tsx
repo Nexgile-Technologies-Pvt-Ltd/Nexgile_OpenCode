@@ -1,12 +1,12 @@
 /**
  * The box for a text that may hold diagrams, such as the description of an item (WRK-5). `/` on an empty line opens a list with
  * three small examples, a flow, a sequence and states; the letters after it choose among them. Arrow keys move, Enter or Tab puts the
- * example there as a ```mermaid block, Escape closes the list and the `/` stays. Without the new screens it is a plain box.
+ * example there as a ```mermaid block, Escape closes the list and the `/` stays.
  */
 import { useId, useRef, useState, type KeyboardEvent, type TextareaHTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
-import { useNewScreens } from '../hooks/useNewScreens'
+import { insertAsStep } from '@nexgile/ui/one-step'
 
 export const DIAGRAM_EXAMPLES = [
   {
@@ -43,13 +43,12 @@ export interface DiagramAreaProps extends Omit<TextareaHTMLAttributes<HTMLTextAr
 
 export function DiagramArea({ value, onText, 'aria-describedby': described, ...box }: DiagramAreaProps) {
   const { t } = useTranslation()
-  const isOn = useNewScreens()
   const id = useId()
   const area = useRef<HTMLTextAreaElement>(null)
   const [caret, setCaret] = useState(0)
   /** The `/` whose list was closed with Escape. */
   const [closed, setClosed] = useState<number | null>(null)
-  const slash = isOn ? slashOnEmptyLine(value, caret) : null
+  const slash = slashOnEmptyLine(value, caret)
   const found = slash && slash.start !== closed ? DIAGRAM_EXAMPLES.filter((example) => [example.id, t(example.nameKey).toLowerCase()].some((name) => name.startsWith(slash.query))) : []
   const [chosen, choose] = useChosenIndex(slash?.query)
   const active = Math.min(chosen, found.length - 1)
@@ -60,7 +59,7 @@ export function DiagramArea({ value, onText, 'aria-describedby': described, ...b
     it.focus()
     it.setSelectionRange(slash!.start, caret)
     // As if it was typed, so that Undo takes it back; a browser that refuses gets the text without that
-    if (!document.execCommand('insertText', false, block)) {
+    if (!insertAsStep(block)) {
       it.setRangeText(block, slash!.start, caret, 'end')
       onText(it.value)
     }
@@ -91,12 +90,10 @@ export function DiagramArea({ value, onText, 'aria-describedby': described, ...b
         }}
         onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
         onKeyDown={onKeyDown}
-        {...(isOn && {
-          'aria-autocomplete': 'list',
-          'aria-controls': found.length > 0 ? id : undefined,
-          'aria-activedescendant': found.length > 0 ? `${id}-${found[active]!.id}` : undefined,
-        })}
-        aria-describedby={[described, isOn && `${id}-hint`].filter(Boolean).join(' ') || undefined}
+        aria-autocomplete="list"
+        aria-controls={found.length > 0 ? id : undefined}
+        aria-activedescendant={found.length > 0 ? `${id}-${found[active]!.id}` : undefined}
+        aria-describedby={[described, `${id}-hint`].filter(Boolean).join(' ')}
       />
       {found.length > 0 && (
         <ul id={id} role="listbox" aria-label={t('specs.designDocs.mermaid.examples')} className="max-w-sm rounded-md border border-border bg-background py-1 text-label-sm shadow-minimal" data-diagram-examples="">
@@ -120,7 +117,7 @@ export function DiagramArea({ value, onText, 'aria-describedby': described, ...b
           ))}
         </ul>
       )}
-      {isOn && <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('specs.designDocs.mermaid.slash')}</p>}
+      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('specs.designDocs.mermaid.slash')}</p>
     </>
   )
 }

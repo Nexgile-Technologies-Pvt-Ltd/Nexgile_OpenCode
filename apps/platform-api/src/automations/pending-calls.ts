@@ -150,9 +150,25 @@ async function decided(
 
 export type HeldCall = { kind: 'held'; id: string; expiresAt: Date } | { kind: 'refused'; message: string }
 
+/** Most calls of earlier runs that a run's first message names. */
+export const STILL_WAITING_MAX = 10
+
+/**
+ * QAL-1: what earlier runs of an automation asked for and nobody has decided yet, oldest first. Only of runs as the same person: what a call
+ * holds is for those who may decide it. A Test is a try, and nothing of it counts here.
+ */
+export async function stillWaiting(tx: OrgTx, run: Pick<RunRow, 'id' | 'automationId' | 'effectivePermissions'>, limit = STILL_WAITING_MAX): Promise<Array<{ tool: string; reason: string | null; asked: Date }>> {
+  return tx.named('automations.pending_calls_earlier')<{ tool: string; reason: string | null; asked: Date }>`
+    select c.tool, c.reason, c.created_at as asked from automation_pending_calls c join automation_runs r on r.org_id = c.org_id and r.id = c.run_id
+    where c.org_id = ${tx.orgId} and c.status = 'pending' and r.automation_id = ${run.automationId} and r.status = 'waiting' and not r.test
+      and r.id <> ${run.id} and r.effective_permissions ->> 'runAsUserId' = ${runPermissionsOf(run)?.runAsUserId ?? null}::text
+    order by c.created_at, c.id limit ${limit}`
+}
+
 /**
  * Keeps an automation turn's call of a Confirm tool (its input checked already) as a pending call of the run. Refused
- * when the run no longer runs this turn, or holds 20 calls already; the same call twice in the answer is kept once.
+ * when the run no longer runs this turn, or holds 20 calls already; the same call twice in the answer is kept once. QAL-1: one that
+ * waits for a person since an earlier run is not kept a second time (nobody decides the same thing seven times after a week away).
  */
 export async function holdAutomationCall(db: Db, nowMs: number, turn: AgentTurnRef & { automation: AutomationTurnRef }, tool: string, input: Record<string, unknown>): Promise<HeldCall> {
   const args = storedArguments(input)
@@ -168,6 +184,20 @@ export async function holdAutomationCall(db: Db, nowMs: number, turn: AgentTurnR
         where org_id = ${tx.orgId} and run_id = ${run.id} and message_id = ${turn.messageId} and tool = ${tool} and arguments = ${JSON.stringify(args)}::text::jsonb
         limit 1`
       if (same[0]) return { kind: 'held', id: same[0].id, expiresAt: same[0].expiresAt }
+      const [earlier] = run.test
+        ? []
+        : await tx.named('automations.pending_call_earlier')<{ id: string; asked: Date }>`
+            select c.id, c.created_at as asked from automation_pending_calls c join automation_runs r on r.org_id = c.org_id and r.id = c.run_id
+            where c.org_id = ${tx.orgId} and c.status = 'pending' and c.tool = ${tool} and c.arguments = ${JSON.stringify(args)}::text::jsonb
+              and r.automation_id = ${run.automationId} and r.status = 'waiting' and not r.test and r.id <> ${run.id}
+              and r.effective_permissions ->> 'runAsUserId' = ${runPermissionsOf(run)?.runAsUserId ?? null}::text
+            order by c.created_at limit 1`
+      if (earlier) {
+        return {
+          kind: 'refused',
+          message: `An earlier run of this automation asked for exactly this on ${earlier.asked.toISOString().slice(0, 10)}, and nobody has decided it yet: it waits as pending call ${earlier.id}, so it was not kept a second time. Do not call it again. Say in your answer that it still waits.`,
+        }
+      }
       const [count] = await tx.named('automations.pending_calls_count')<{ n: number }>`
         select count(*)::int as n from automation_pending_calls where org_id = ${tx.orgId} and run_id = ${run.id}`
       if ((count?.n ?? 0) >= AUTOMATION_LIMITS.pendingCallsPerRun) {

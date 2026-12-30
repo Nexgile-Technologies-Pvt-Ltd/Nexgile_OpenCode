@@ -187,12 +187,29 @@ test('a table comes from a spreadsheet and goes back into one', async ({ page, o
   await expect(page.locator('[data-table-told]')).toHaveText(en('studio.tables.told.copied'))
   const copied = await pasteElsewhere(page)
   expect(copied.trimEnd().split(/\r?\n/)).toHaveLength(4)
+  // A spreadsheet takes the table before the text. It says which cells are numbers, so that no other cell becomes a day or a formula
+  const isMarked = { amount: /<td[^>]*x:str[^>]*>&gt;= 1234\.50</, formula: /<td[^>]*x:str[^>]*>'=1\+1</ }
+  for (const mark of Object.values(isMarked)) expect(await pasteElsewhere(page, 'text/html')).toMatch(mark)
   // Pasted over an empty table, it is the same table; the line with the names is no row
   const before = await Promise.all(['only', 'row-1', 'row-2'].map((row) => cells(page, row)))
   await page.locator('[data-cell="0:0"]').click()
   await page.keyboard.press('Control+v')
   await expect(page.locator('[data-table-told]')).toContainText('3')
   expect(await Promise.all(['only', 'row-1', 'row-2'].map((row) => cells(page, row)))).toEqual(before)
+  await expect(saveBar(page)).toHaveCount(0)
+
+  // The same for a part that is copied with the keys: the number is one in every country, and 3/4 stays a text
+  await page.locator('[data-cell="0:0"]').click()
+  await paste(page, '3/4\t4,5')
+  await checked(page)
+  await page.locator('[data-cell="0:0"]').click()
+  await page.keyboard.press('Shift+ArrowRight')
+  await page.keyboard.press('Control+c')
+  expect(await pasteElsewhere(page)).toBe('3/4\t4.5')
+  const part = await pasteElsewhere(page, 'text/html')
+  expect(part).toMatch(/<td[^>]*x:str[^>]*>3\/4</)
+  expect(part).toMatch(/<td[^>]*x:num="4\.5"[^>]*>4\.5</)
+  await page.keyboard.press('Control+z')
   await expect(saveBar(page)).toHaveCount(0)
 
   // 1.234 can be two amounts, and 3/4/2027 two days: the page asks once for all of them

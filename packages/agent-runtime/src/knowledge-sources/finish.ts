@@ -1,7 +1,7 @@
 /** The end of a reading: everything that is new comes into the base with one change, in the transaction that writes the report. So a program that is killed has done both or nothing. */
 import type { Clock, Json } from '../contracts/index.ts'
 import { NOBODY } from '../knowledge-bases/rights.ts'
-import { peopleNamed } from '../people/index.ts'
+import { missedBy, peopleNamed } from '../people/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
   addChange, addNotices, type AreaTx, type BaseRow, dropUnusedReaders, endReading, getBase, getOpenReading, getSource, holdReading, type HeldReading, type KnownPage, lastOf, type MadeBy, type NewItem, noteSourceTold, type PageResult, pagesBesideBase, reportPages, rightsFrom, setAddresses, type SourceAbout, type SourceRow, type Store,
@@ -10,7 +10,7 @@ import { isTaken } from './addresses.ts'
 import { addressesOf, websiteOf } from './settings.ts'
 import { type PageNow, type PageSaid, settle } from './settle.ts'
 import { canBeRead } from './site.ts'
-import type { Ended } from './ending.ts'
+import type { Ended, WhyGivenUp } from './ending.ts'
 import { isSystem, systemOf } from './there.ts'
 import { noStartOf } from './website.ts'
 
@@ -66,6 +66,21 @@ export function finishReading({ store, clock }: { store: Store; clock: Pick<Cloc
     if (change !== null || !isWhole) await addAreaEvent(tx, clock, { type: 'base.source_read', v: 1, actor: { kind: 'system' }, details: { base: base.id, source: id, reading: number, state, ...(why !== null && { why }), ...(change !== null && { change }), ...(!isNothing && { pages: counts as Json }) } })
     return finished
   }, 'sources.finish')
+}
+
+/** Ends it with nothing of what it has read: that cannot be brought in. What answered before goes on answering, and the next reading asks for everything that is new. */
+export function failReading({ store, clock }: { store: Store; clock: Pick<Clock, 'now'> }, areaId: string, held: HeldReading, why: WhyGivenUp): Promise<Finished | null> {
+  return store.inArea(areaId, async (tx) => {
+    const now = clock.now()
+    const { source: id, number } = held
+    const first = await getSource(tx, id)
+    const base = first && (await getBase(tx, first.base, { holds: true }))
+    if (!base || !(await getSource(tx, id, { holds: true })) || !(await holdReading(tx, held, now))) return null
+    await endReading(tx, id, number, { state: 'failed', why }, now)
+    await tellOwner(tx, id, base.owner, now)
+    await addAreaEvent(tx, clock, { type: 'base.source_read', v: 1, actor: { kind: 'system' }, details: { base: base.id, source: id, reading: number, state: 'failed', why } })
+    return { state: 'failed', change: null, counts: {} }
+  }, 'sources.fail')
 }
 
 /** The first pages, or those to which they lead. */
@@ -138,9 +153,10 @@ async function take(tx: AreaTx, { source, base, number, all, isWhole }: { source
 
 async function tellOwner(tx: AreaTx, id: string, owner: string, now: Date): Promise<void> {
   const { failures, messageId } = (await getSource(tx, id))!
-  if (failures < TELL_AFTER || messageId !== null) return
+  if (failures < TELL_AFTER) return
   const people = await peopleNamed(tx, [owner])
-  if (people.length === 0) return
+  // told once, and once more when somebody else is the owner now
+  if (people.length === 0 || (messageId !== null && (await missedBy(tx, people, [messageId])).size === 0)) return
   const message = Bun.randomUUIDv7()
   await noteSourceTold(tx, id, message)
   await addNotices(tx, { about: 'base', id: message }, 'changed', people.map((person) => person.id), now)

@@ -26,6 +26,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { turnChanges } from './changes.ts'
+import { answerForGuest, helperForGuest } from './guest-limit.ts'
 import { progressSince, type ProgressEvent } from './steps.ts'
 import { AGENT_CHAT_CHANNEL, messageJson, ownChat, readChat, readMessage, type AgentChatMessageRow } from './store.ts'
 import { AnswerStreams, type AnswerSource, type AnswerStreamsDeps } from './streams.ts'
@@ -44,8 +45,8 @@ const SPECS_CHATS: AnswerSource<AgentChatMessageRow> = {
     const chat = await readChat(tx, id)
     if (!chat || chat.deletedAt || chat.userId !== userId) return null
     const project = await findLiveProject(tx, chat.projectId)
-    const allowed = project ? (await allowedSpecsActions(tx, { userId }, project)).allowed : []
-    if (!allowed.includes('project.view')) return null
+    const may = project ? await allowedSpecsActions(tx, { userId }, project) : null
+    if (!may?.allowed.includes('project.view')) return null
     // the answer the page follows (when it did not end for the page yet), then the newest
     const answers: AgentChatMessageRow[] = []
     if (at && !at.done) {
@@ -62,10 +63,18 @@ const SPECS_CHATS: AnswerSource<AgentChatMessageRow> = {
     for (const a of answers) {
       const since = at?.messageId === a.id ? at.seq : 0
       if (!(at?.messageId === a.id && at.done) && Math.max(a.stepsSeq ?? 0, a.todoSeq ?? 0, a.helpersSeq ?? 0) > since) {
-        events.set(a.id, await progressSince(tx, { userId, projectId: chat.projectId, owner: true }, a, since))
+        const seen = await progressSince(tx, { userId, projectId: chat.projectId, owner: true }, a, since)
+        events.set(a.id, may.guest ? seen.map((e) => ('helper' in e.data ? { ...e, data: { ...e.data, helper: helperForGuest(e.data.helper) } } : e)) : seen)
       }
     }
-    return { answers, events, done: (a) => ({ message: messageJson(a, changes?.get(a.id)) }) }
+    return {
+      answers,
+      events,
+      done: (a) => {
+        const message = messageJson(a, changes?.get(a.id))
+        return { message: may.guest ? answerForGuest(message) : message }
+      },
+    }
   },
   extra: ({ codeRead }) => (codeRead ? { codeRead } : null),
 }

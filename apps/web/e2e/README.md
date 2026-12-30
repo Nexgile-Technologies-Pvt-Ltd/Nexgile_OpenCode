@@ -18,6 +18,7 @@ Every WEB, SPC, SAG and HND journey goes in the stack suite. This page is how.
 ```bash
 bun install --frozen-lockfile
 bunx playwright install --with-deps chromium firefox webkit   # once; WebKit on Linux needs the --with-deps packages
+bun run --cwd apps/agent-console build   # once, 20 seconds: the pages of a Runtime, for studio/hosted.e2e.ts and studio/journey.e2e.ts
 bun run cloud:dev            # optional, in another terminal: the suite reuses a running stack
 bun run test:e2e:web                                   # starts the stack when it is not running
 bun run test:e2e:web -- harness.e2e.ts                 # one file
@@ -35,16 +36,6 @@ PowerShell (docs/cloud/local-stack.md).
 
 On failure each test keeps its trace, video and screenshot in `test-results/` and the HTML report
 in `playwright-report/`; the stack's logs are in `infra/.data/logs/`.
-
-### With the screens of before
-
-```bash
-NEXGILE_E2E_NEW_SCREENS=0 bun run test:e2e:web -- specs/specs-comments.e2e.ts --project=chromium
-```
-
-The new screens of the project pages (`useNewScreens()`, plan #1848) are on for everyone. With this they are off for every team that a
-test makes with `specsTeam`, and for nobody else on the stack. The tests of a page that has a new screen pass both ways until the old
-ones go.
 
 ### On a slow computer
 

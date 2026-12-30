@@ -8,7 +8,7 @@ import { kindName, needsLook, recognisedText, upper } from './words.ts'
 type Reading = Pick<NonNullable<FileOfCase['read']>, 'why' | 'holds' | 'noticed'>
 
 /** An agent lacks more than a drawing or what the file itself hides: somebody has to look what stands there. */
-const LACKING = ['files_password', 'files_damaged', 'files_left_out', 'files_other', 'cells_left_out', 'attachments_left_out', 'macros']
+const LACKING = ['files_password', 'files_refused', 'files_damaged', 'files_left_out', 'files_other', 'cells_left_out', 'attachments_left_out', 'macros']
 const isLacking = (read: Reading): boolean => read.why !== null || read.noticed.some(({ code }) => LACKING.includes(code))
 
 /** What of the file is not in the text that an agent gets. The Runtime calls the file read in part because of the same ones (`packages/agent-runtime/src/documents/whole/said.ts`), and `scripts/__tests__/knowledge-base-page.test.ts` compares the two. */

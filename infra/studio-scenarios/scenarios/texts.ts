@@ -34,6 +34,15 @@ function remember(text: StudioText): StudioText {
   }
   return text
 }
+/** A second person says yes to a version: before that no project can take it. Whoever wrote it may not, so an owner does when the administrator wrote it. */
+async function approve<T extends { text: { id: string } }>(text: T, version: number, by = admin()): Promise<T> {
+  const say = async (more: object) => (await by).ask(`${await studio()}/skills/${text.text.id}/versions/${version}/decide`, { method: 'POST', body: { decision: 'approve', ...more } })
+  let answer = await say({})
+  // words that look like an order to an agent: the person has to say that they saw them
+  if (answer.status === 409 && reasonOf(answer) === 'not_seen') answer = await say({ seen: answer.body.error.details.codes })
+  must(answer.status === 200, `approving version ${version} answered ${answer.status} ${short(answer.text)}`)
+  return text
+}
 let count = 0
 const WHEN = 'How we write to customers. Read it before you write an answer.'
 const FIRST = 'Write short sentences.\n\nEnd with the name of the person.'
@@ -41,7 +50,7 @@ const FIRST = 'Write short sentences.\n\nEnd with the name of the person.'
 export async function make({ who, title, ...more }: { who?: Person; title?: string; description?: string; body?: string } = {}): Promise<StudioText> {
   const answer = await (who ?? await editor()).ask(await texts(), { method: 'POST', body: { title: title ?? `Tone ${Date.now().toString(36)} ${++count}`, description: WHEN, body: FIRST, ...more } })
   must(answer.status === 201, `writing a text answered ${answer.status} ${short(answer.text)}`)
-  return remember(answer.body)
+  return approve(remember(answer.body), 1)
 }
 const look = async (id: string): Promise<StudioText> => (await viewer()).take(await texts(`/${id}`))
 const writing = async (id: string, base: number, body: string, who?: Person, more: object = {}): Promise<Answer<StudioText>> => {
@@ -51,7 +60,7 @@ const writing = async (id: string, base: number, body: string, who?: Person, mor
 async function next(id: string, base: number, body: string): Promise<StudioText> {
   const answer = await writing(id, base, body)
   must(answer.status === 200, `writing version ${base + 1} answered ${answer.status} ${short(answer.text)}`)
-  return answer.body
+  return approve(answer.body, base + 1)
 }
 const taking = async (projectId: string, body: { textId: string; version: number; base: number; agents?: string[]; conflicts?: string }, who?: Person): Promise<Answer> => (who ?? await editor()).ask(await at(projectId, '/texts/take'), { method: 'POST', body })
 export async function take(projectId: string, body: Parameters<typeof taking>[1]): Promise<number> {
@@ -104,6 +113,8 @@ const plain: Scenario[] = [
     const answers = await Promise.all(Array.from({ length: 20 }, (_, n) => writing(id, 1, `Words of number ${n}.`, people[n % people.length])))
     const won = answers.flatMap(({ status }, n) => (status === 200 ? [n] : []))
     same([won.length, answers.filter((answer) => answer.status === 409 && reasonOf(answer) === 'newer_version').length], [1, 19], 'saved and refused')
+    same((await look(id)).text.version, 1, 'before anybody said yes')
+    await approve({ text: { id } }, 2, people[won[0]! % people.length] === people[1] ? owner() : admin())
     const now = await look(id)
     same([now.text.version, now.versions.length, now.body.trim()], [2, 2, `Words of number ${won[0]}.`], 'the text')
     return `number ${won[0]} was saved, 19 heard of the newer version`
@@ -118,7 +129,7 @@ const plain: Scenario[] = [
   }),
   row('TXT-004', 'Security', 'P0', 'A password in a shared text is refused, wherever it stands', 'Write texts with a password in a sentence, a key of a cloud, a token of a Git host, a private key and the password of a database: in the text, in the title and in the sentence that says when to read it.', 'Each is refused with the field and the line, and no answer repeats it. A rule about passwords is accepted.', async () => {
     const secrets = {
-      'a password': ['The password is ', 'Zr8kQ2vLw9xTn4bHs7d'], 'a cloud key': ['Key AKIA', 'IOSFODNN7QWERTYU'], 'a token': ['Use ghp_', 'a8Kd72mXqP04nVb6TzRw91LsYcJf3HgUeN5o'], 'a database': ['postgres://app:', 'Zr8kQ2vLw9@db.example.com/orders'],
+      'a password': ['The password is ', 'Zr8kQ2vLw9xTn4bHs7d'], 'a cloud key': ['Key AKIA', 'IOSFODNN7QWERTYU'], 'a token': ['Use ghp_', 'a8Kd72mXqP04nVb6TzRw91LsYcJf3HgUeN5o'], 'a database': ['postgres://app:', 'Zr8kQ2vLw9@db.example.com/orders'], // gitleaks:allow: a test value, not a secret (OPS-05)
       'a private key': ['-----BEGIN RSA PRIVATE', ' KEY-----\nMIIEowIBAAKCAQEAz8kQ2vLw9xTn4bHs7dGm3Rf6YpWc1JqZu5EoNiKhVtXaBgMd\nUe0rPl2SyFj8CvQ7mLk4HwTzXn9GbDs3RaYi6OcKf1EpVu5JtMqBhNxWgZd2LrIo\n-----END RSA PRIVATE KEY-----'],
     }
     const by = await editor(), said: string[] = []

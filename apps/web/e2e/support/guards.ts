@@ -117,6 +117,13 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     reason: 'Firefox reports the connection of a document that a navigation cut off as an error',
   },
   {
+    // The same in WebKit: it writes an error when the page itself closes a connection that is not open yet, as the page
+    // of a document does when it is left at once. What the server refuses or the network loses, it says in other words
+    // ("Unexpected response code", "The network connection was lost."), which stay caught.
+    pattern: /^WebSocket connection to 'wss?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/[\w-]+\/collab\?[^\s']+' failed: WebSocket is closed before the connection is established\.$/,
+    reason: 'WebKit reports the connection of a document that the page closed before it was open as an error',
+  },
+  {
     // The same in WebKit, in its words for a cancelled `fetch` above: an event stream of the app that a navigation
     // cut off (a test opening the next page while the last one still listened) is reported as an uncaught
     // "EventSource cannot load … due to access control checks", although the stream is same-origin and the next page
@@ -210,9 +217,10 @@ export type Pattern = string | RegExp
 export const OFFLINE_ERRORS = /net::ERR_INTERNET_DISCONNECTED|net::ERR_FAILED|net::ERR_NETWORK_CHANGED|^Failed to load resource: WebKit encountered an internal error$/
 
 /**
- * A project's event stream that the server refuses, because the project is archived or the person lost it, or that has
- * no connection: Firefox says so in its own words, with the address in the sentence and without the status (the others
- * log the 403, the 404 or the network error). A test that allows one of these, or the address, allows this too.
+ * A project's event stream that the server refuses, because the project is archived, the person lost it or has too many
+ * open, or that has no connection: Firefox says so in its own words, with the address in the sentence and without the
+ * status (the others log the 403, the 404, the 429 or the network error). A test that allows one of these, or the
+ * address, allows this too.
  */
 const EVENTS_REFUSED = /^\[JavaScript Error: "Firefox can.t establish a connection to the server at (https?:\/\/[^"\s]+\/spec-projects\/[^/"\s]+\/events(?:\?[^"\s]*)?)\." /
 
@@ -244,7 +252,7 @@ export interface RequestSource {
   on(event: 'request', listener: (request: RequestLike) => void): unknown
 }
 
-const REFUSALS = [...['403 (Forbidden)', '404 (Not Found)'].map(status => `Failed to load resource: the server responded with a status of ${status}`), 'Failed to load resource: net::ERR_INTERNET_DISCONNECTED']
+const REFUSALS = [...['403 (Forbidden)', '404 (Not Found)', '429 (Too Many Requests)'].map(status => `Failed to load resource: the server responded with a status of ${status}`), 'Failed to load resource: net::ERR_INTERNET_DISCONNECTED', 'Failed to load resource: net::ERR_FAILED']
 
 /** What the other browsers would have logged for Firefox's sentence about a refused event stream, and its address. */
 function inOtherWords(text: string): string[] {

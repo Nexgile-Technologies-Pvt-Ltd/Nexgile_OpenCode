@@ -8,7 +8,7 @@ import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { asAgent } from './agent-acts.ts'
 import { connectModel } from './connect-model.ts'
 import { seedDocuments } from './spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, setNewScreens, userIdOf, type SpecsTeam } from './specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, userIdOf, type SpecsTeam } from './specs-fixtures.ts'
 
 export const OWNER = 'owner@acme.test'
 export const EDDIE = 'editor@acme.test'
@@ -67,7 +67,6 @@ export interface SummaryShop {
 }
 
 export async function summaryShop(team: SpecsTeam, { connected = true, model }: { connected?: boolean; model?: Parameters<typeof connectModel>[1] } = {}): Promise<SummaryShop> {
-  await setNewScreens(team, true)
   if (connected) await connectModel(team, model)
   const project = await createProject(team, { name: 'Storefront checkout', key: 'SHOP' })
   for (const [email, role] of [[EDDIE, 'editor'], [MIA, 'commenter'], [VIC, 'viewer']] as const) if (team.people[email]) await addProjectMember(team, project.id, email, role)

@@ -61,7 +61,11 @@ function served(w: World = world(), answerWithinMs?: number): { w: World; url: s
     fetch(request) {
       if (request.headers.get('authorization') !== `Bearer ${KEY}`) return new Response(null, { status: 401 })
       seen.push({ method: request.method, version: request.headers.get('mcp-protocol-version'), mcpMethod: request.headers.get('mcp-method') })
-      return handler.fetch(request, CLERK)
+      // the program around the door has words of its own for what the door could not do at all
+      return handler.fetch(request, CLERK).catch((error: Error) => {
+        errors.push(error)
+        return new Response('not now', { status: 503 })
+      })
     },
   })
   closing.push(() => http.stop(true))
@@ -449,18 +453,19 @@ describe('the wire', () => {
     expect((await said(await newer(url, 'tools/call', { name: 'book-refund', arguments: refund('inv-2', '20.00') }))).result).toMatchObject({ structuredContent: { state: 'done', output: { id: 'rf-2' } } })
     expect(w.booked.length).toBe(2)
 
-    // also when the list of tools cannot be made: no list, no words of the error, and no empty list that looks like "you have no tools"
+    // when the list of tools cannot be made, as while the disk of the database is full, no tool was asked: the program around the door hears why
+    // and answers it, instead of an "Internal server error" that says nothing. No empty list that looks like "you have no tools"
     w.hasDoor = false
+    errors.length = 0
     w.door.tools = async () => {
       throw secret
     }
     for (const send of [() => newer(url, 'tools/list'), () => newer(url, 'tools/call', { name: 'get-invoice', arguments: { invoiceId: 'inv-1' } }), () => post(url, JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }))]) {
       const answer = await send()
       const text = await answer.text()
-      expect(text).not.toContain('made-up-secret')
-      expect(text).not.toContain('"tools"')
-      expect([answer.status >= 500 || text.includes('"error"'), text.includes('"result"')]).toEqual([true, false])
+      expect([answer.status, text]).toEqual([503, 'not now'])
     }
+    expect(new Set(errors)).toEqual(new Set([secret]))
   })
 
   test('a call that has not left yet when the door answers does not leave any more, as when the caller had gone away: asking again does it once', async () => {

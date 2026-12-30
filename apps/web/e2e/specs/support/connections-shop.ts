@@ -1,7 +1,7 @@
 /** A shop with a page about returns, and what the tests of "everything connected" (LNK-2 to LNK-4) connect to it. */
 import { createHash, randomUUID } from 'node:crypto'
 import { editorSpec, seedDocument, type EditorSpec } from './spec-editor.ts'
-import { clientOf, expect, setNewScreens, type SpecsTeam } from './specs-fixtures.ts'
+import { clientOf, expect, type SpecsTeam } from './specs-fixtures.ts'
 
 export const EDDIE = 'editor@acme.test'
 export const VICTOR = 'viewer@acme.test'
@@ -36,7 +36,6 @@ export interface Shop {
 export async function shop(team: SpecsTeam, key = 'CNX'): Promise<Shop> {
   const target = await editorSpec(team, { [EDDIE]: 'editor', [VICTOR]: 'viewer' }, key)
   await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
-  await setNewScreens(team, true)
   return { team, target, at: { orgId: team.orgId, projectId: target.project.id }, requirements: target.documents.requirements! }
 }
 export async function aFile(s: Shop, name: string, text: string, contentType = 'text/markdown'): Promise<string> {

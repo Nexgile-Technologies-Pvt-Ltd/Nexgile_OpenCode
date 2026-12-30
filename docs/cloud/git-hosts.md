@@ -625,6 +625,12 @@ pushed** ([automations](../specs/automations.md)).
   knows, it counts at once, and the connection's list is refreshed. Without a webhook, a look that finds no such branch any more
   refreshes the list, at most once a day for one branch. A new default branch beside the old one shows with the next refresh of
   the list, as on a Bitbucket server, whose message does not name it.
+- **Nobody pushed, and the code is another one.** When the default branch of a repository is another one, or a repository that was taken away is
+  given back, the code index, the links, the evidence and the reports are read again a few minutes later, on GitHub too
+  ([The GitHub App](github-app.md#another-default-branch-and-access-that-comes-back)). No automation with the trigger **Code is pushed**
+  starts, because nobody pushed.
+- **Another name.** A repository that is renamed or moved to another group stays the same row, and what Specs kept with the earlier name
+  follows ([The GitHub App](github-app.md#another-name-or-another-account)).
 - **Which files changed.** GitLab's message lists at most the newest 20 commits of a push, and a renamed file only under its new
   name. So where the changed files count, Nexgile asks GitLab to compare the commit before with the one after. If
   GitLab cuts that short (3,000 files on GitLab.com, 1,000 by default elsewhere), the push counts as "may have changed anything".

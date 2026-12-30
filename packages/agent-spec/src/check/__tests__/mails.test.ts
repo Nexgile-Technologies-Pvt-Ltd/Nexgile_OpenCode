@@ -65,3 +65,26 @@ describe('somebody outside', () => {
     expect(codes('offer', without).some((one) => one.includes('outside'))).toBe(true)
   })
 })
+
+describe('a file in what somebody outside reads', () => {
+  const page = (words: string) => swap(PUBLISH, 'page: This is the report of ${input.month}, with', `page: ${words} with`)
+  const noFiles = swap(PUBLISH, '    files: ["${input.report}"]\n', '')
+  test('has to be one that they get, else they read its number', () => {
+    expect(ofMail(page('The report is ${input.report}, twice ${input.report},'), noFiles)).toEqual([
+      expect.objectContaining({ code: 'OUTSIDE_FILE_UNSEEN', at: 'approval.mail.texts.en.page', message: expect.stringContaining('${input.report} is a file that they do not get.'), fix: expect.stringContaining('Write "${input.report}" into "outside.files"') }),
+    ])
+    expect(atOf(page('The report is ${input.report},'))).toEqual([])
+    // the words of the page name no file
+    expect(atOf(noFiles)).toEqual([])
+  })
+  // the report of the month as a file, and a question about it to the auditor
+  const OUTSIDE = '    outside:\n      people:\n        - { email: audit@auditor.test }\n'
+  const asks = (...rest: string[]) => found('supplier-claims', swap('workflows/claim-delivery.yaml', '        deadline: 2d\n', `        deadline: 2d\n${rest.join('').replace(/^/gm, '    ').trimEnd()}\n`)).filter(({ code }) => code === 'OUTSIDE_FILE_UNSEEN').map(({ path, message }) => `${path.at(-1)} ${/\$\{[^}]+\}/.exec(message)![0]}`)
+  test('counts for the question where the page has no words of its own', () => {
+    const mail = (more: string) => `    mail:\n      texts:\n        en: { subject: A letter, text: Please look at it.${more} }\n`
+    expect(asks()).toEqual([])
+    expect(asks(mail(''), OUTSIDE)).toEqual(['question ${steps.letter.output.file}', 'question ${steps.table.output.file}'])
+    expect(asks(mail(''), OUTSIDE, '      files: ["${steps.letter.output.file}"]\n')).toEqual(['question ${steps.table.output.file}'])
+    expect(asks(mail(', page: Is the letter right?'), OUTSIDE)).toEqual([])
+  })
+})

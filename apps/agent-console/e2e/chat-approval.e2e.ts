@@ -1,14 +1,15 @@
 /** Approvals, questions and tools in the middle of a conversation (#1985), with the real Runtime and a help desk whose model does what the message says. */
 import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { answerOf, invoice, read, talking, type TalkPage } from './support/talk.ts'
 
 /** What an answer in one place takes at most until the other place says it. */
 const SOON = { timeout: 2000 }
 const main = (page: Page): Locator => page.getByRole('main')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const booked = async (bench: Bench, ...invoices: string[]): Promise<Array<{ invoiceId: string; amount: string }>> => (await bench.tell('booked', { invoices })).refunds
 /** What stands on the page, in its order. */
 const inOrder = async (page: Page, ...words: string[]) => {
@@ -156,7 +157,7 @@ test('two questions with their form at once: the second is answered first, one h
   await expect(main(page).getByText('I have written down what you said: whole, broken.')).toBeVisible()
 })
 
-test('when the invoice has changed since the card came, a yes is not sent before the person has seen it, and nothing old is booked', async ({ bench, context }) => {
+test('when the invoice has changed since the card came, a yes is not sent before the person has seen it, and nothing old is booked', async ({ bench, context, browserName }) => {
   const { page, card, number, title } = await small(bench, context, '33.00', { area: 'talk-six' })
   await read(yes(card(title)))
   await expect(card(title)).toContainText('33.00')
@@ -168,6 +169,14 @@ test('when the invoice has changed since the card came, a yes is not sent before
   await expect(card(title)).toContainText('30.00')
   expect((await booked(bench, number)).length).toBe(0)
   await expectAccessible(page)
+  // the conversation that is open says in the list that it waits, with a dot that is there with a contrast theme of the system too
+  await expect(page.getByRole('link', { name: /Waits for an answer/ })).toBeVisible()
+  if (browserName !== 'webkit') {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      expect(await lostInHighContrast(page, { stops: 0 })).toEqual([])
+    }
+  }
 })
 
 test('when others have used up the limit before the yes, nothing is booked, and the card says why', async ({ bench, context, browser }) => {

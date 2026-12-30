@@ -388,6 +388,26 @@ describe('bulk edit (AC4, AC12)', () => {
     expect(await count(w.t.admin`select count(*)::int as n from spec_activity where project_id = ${p.id}`)).toBe(before + 151)
   })
 
+  test('the answer says what each item that changed had, so that a second edit gives it back (#1865)', async () => {
+    const p = await aProject()
+    const made = await seed(p.id, [{ status: 'ready' }, { status: 'blocked', blockedReason: 'The bank' }, { status: 'done' }, { status: 'ready' }])
+    await w.t.admin`update work_items set status = 'canceled' where id = ${made[3]!.id}`
+    const url = `${org()}/spec-projects/${p.id}/work-items/bulk`
+    const res = await api(P.editor, 'PATCH', url, { items: made.map((m) => ({ key: m.key, version: 1 })), set: { status: 'done', dueDate: '2027-01-05' } })
+    expect(res.status).toBe(200)
+    expect(res.body.before).toEqual([
+      { key: made[0]!.key, status: 'ready', statusId: null, blockedReason: null, dueDate: null },
+      { key: made[1]!.key, status: 'blocked', statusId: null, blockedReason: 'The bank', dueDate: null },
+      { key: made[2]!.key, status: 'done', statusId: null, blockedReason: null, dueDate: null },
+      { key: made[3]!.key, status: 'canceled', statusId: null, blockedReason: null, dueDate: null },
+    ])
+    // an item that already had the values is not among them
+    const same = await api(P.editor, 'PATCH', url, { items: [{ key: made[0]!.key, version: 2 }], set: { status: 'done' } })
+    expect(same.body).toMatchObject({ changed: 0, before: [] })
+    const back = await api(P.editor, 'PATCH', url, { items: [{ key: made[1]!.key, version: 2 }], set: { status: 'blocked', blockedReason: 'The bank', dueDate: null } })
+    expect(back.body.items[0]).toMatchObject({ status: 'blocked', blockedReason: 'The bank', dueDate: null })
+  })
+
   test('labels added and removed; an item of another project is refused by its place; a viewer and a commenter get 403', async () => {
     const p = await aProject()
     const q = await aProject()
@@ -396,6 +416,8 @@ describe('bulk edit (AC4, AC12)', () => {
     const res = await api(P.editor, 'PATCH', `${org()}/spec-projects/${p.id}/work-items/bulk`, { items: made.map((m) => ({ key: m.key, version: 1 })), set: { labelsAdd: ['docs'], labelsRemove: ['api'] } })
     expect(res.status).toBe(200)
     expect(res.body.items.map((i: any) => i.labels.map((l: any) => l.name).sort())).toEqual([['docs'], ['docs', 'ui'], ['docs']])
+    // #1865: what each had, for Undo, and nothing that the change did not write
+    expect(res.body.before.map((b: any) => ({ ...b, labels: b.labels.sort() }))).toEqual([{ key: made[0]!.key, labels: ['api'] }, { key: made[1]!.key, labels: ['api', 'ui'] }, { key: made[2]!.key, labels: [] }])
     const mixed = await api(P.editor, 'PATCH', `${org()}/spec-projects/${p.id}/work-items/bulk`, { items: [{ key: made[0]!.key, version: 2 }, { key: elsewhere!.key, version: 1 }], set: { priority: 'urgent' } })
     expect(mixed.status).toBe(400)
     expect(mixed.body.error.details[0].path).toBe('body.items.1.key')
@@ -557,6 +579,19 @@ describe('saved views (AC3, AC15)', () => {
     // audit: created and shared
     const actions = await w.t.admin`select action from audit_events where org_id = ${A} and target_id in (${mine.body.id}, ${shared.body.id}) order by occurred_at, id`
     expect(actions.map((a: any) => a.action)).toEqual(['specs.view.created', 'specs.view.created', 'specs.view.shared'])
+  })
+
+  test('a view with every filter, and as many folded groups as there may be, is saved and answered as it was given', async () => {
+    const p = await aProject()
+    const ids = Array.from({ length: 50 }, () => crypto.randomUUID())
+    const names = (sign: string, chars: number) => Array.from({ length: 50 }, (_, i) => `${i} ${sign.repeat(chars - 3)}`)
+    const query = { label: names('😀', 50), statusId: ids, assignee: ids, phase: ids, specId: ids, parent: ids, id: ids, linkedTo: ids, q: '語'.repeat(200) }
+    const layout = { collapsed: names('😀', 100), columns: [{ id: 'title', width: 320 }] }
+    const made = await api(P.editor, 'POST', `${org()}/spec-projects/${p.id}/views`, { name: '語'.repeat(100), kind: 'board', query, layout })
+    expect(made.status).toBe(201)
+    expect([made.body.query, made.body.layout, made.body.outdated]).toEqual([query, layout, false])
+    const changed = await api(P.editor, 'PATCH', `${org()}/views/${made.body.id}`, { query: { ...query, label: names('語', 50) }, layout: { collapsed: names('語', 200) } })
+    expect([changed.status, changed.body.query.label, changed.body.layout]).toEqual([200, names('語', 50), { collapsed: names('語', 200) }])
   })
 
   test('a stored query that no longer parses is answered outdated, never refused; saving a query fixes it', async () => {

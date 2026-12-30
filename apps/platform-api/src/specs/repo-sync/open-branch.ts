@@ -46,7 +46,7 @@ async function changedOnBase(host: GitHostClient, ref: RepoRef, head: Head, base
   if (!began || began === base.commitSha) return false
   const start = await ask(() => host.getCommit(ref, began))
   if (!start || start.treeSha === base.treeSha) return false
-  const shas = async (treeSha: string) => new Map((await ask(() => host.readTree(ref, treeSha, roots))).map((e: GitTreeEntry) => [e.path, e.sha]))
+  const shas = async (treeSha: string) => new Map((await ask(() => host.readTree(ref, treeSha, roots, files.map((f) => f.path)))).map((e: GitTreeEntry) => [e.path, e.sha]))
   const [before, now] = [await shas(start.treeSha), await shas(base.treeSha)]
   return files.some((f) => now.get(f.path) !== before.get(f.path) && now.get(f.path) !== gitBlobSha(f.content))
 }

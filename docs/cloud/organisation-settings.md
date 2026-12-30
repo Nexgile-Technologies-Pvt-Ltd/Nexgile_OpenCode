@@ -83,9 +83,54 @@ organisation's data: settings, members, workspaces and their sessions, Specs, us
 - in `tables/`, one file each with a JSON object per line: the documents with their versions, suggestions and comments,
   the sources of requirements, work items, approvals and signatures, open points, change requests, releases, guests and
   the activity;
+- in `tables/` too, each file of Knowledge that you may open with what people decided about it (who keeps it, from when until when
+  it holds, whether it is a draft, why it no longer counts, what somebody corrected in a scan), the folders, and the Skills Library;
+- in `tables/` too, where Knowledge comes from and what people decided about it: connections and sources, labels, notes on
+  pictures, who said that everybody in a recording agreed, what was deleted for good and why; what was read out of
+  meetings, without names where the project keeps none; the files of Figma, and what was measured of the system of today;
+  which project of Jira or Azure DevOps Boards is followed, by which rules, and which ticket belongs to which work item (the
+  tickets themselves are there and not in the zip); how feedback arrives, without its keys; and each run of an automation
+  with its notes and what somebody let it do or not;
+- in `tables/` as well, the work of testing: the test cases with their runs, results, comments, bugs and test data,
+  the test sets of AI features, the runs that agents made for work items, the lines that people ticked, your standards
+  with their exceptions, and fixes that went live before their document;
+- also in `tables/`, what a project plans with: [demands](../specs/demands.md) with their answers and proofs,
+  [questions](../specs/question-sets.md) and what each person answered, [scope](../specs/scope.md) and
+  [goals](../specs/goals.md), folders, templates and [terms](../specs/terms.md), missing topics and quality targets,
+  variants, places and product merges, requests between projects, [programmes](../specs/programmes.md), deputies and handovers, and where specs
+  are published (never the credential); also the settings of each project, your Word template, the rules and templates for new
+  repositories, and the chats that somebody shared on a work item;
+- in `tables/` too, everything about [replacing an old system](../specs/parity.md): the plan with what was decided on each feature
+  and rule and why, the steps, the days on which both systems got the same input with the differences that somebody expects, the
+  switch with its log, and what was closed with its proof; what a long recovery run read and what people left out of it; and of
+  features their rules with who confirmed them, where each is live, which are retired and why, what a second look at the code found,
+  and how they compare with a fork or with the same feature of another project;
+- in `tables/` too, what people know of the code and its rules: databases and folders of code that somebody brought in (which
+  versions, not the code), what is business and what is technical, tables of settings and lists of calls that were imported,
+  [programs whose source is lost](../specs/lost-programs.md) with what was tried on them, and [old systems](../specs/old-systems.md) with
+  each difference from an old spec and what was decided about it; the [checks of rules](../specs/rule-checks.md) with every answer,
+  the questions to people who know and what they said, the samples with every grade, and each change of words; the
+  [impact reports](../specs/impact.md) with what people said of their entries, the callers of an interface, and the
+  [upgrades of a platform](../specs/platform-upgrades.md);
 - in `specs/<project key>/`, the feedback and the automations.
 
-A file copied from a document system where you may not open it is not in your export, nor what is quoted from it.
+What is read or worked out from your code again at any time is not in it: lists of components, looks for callers and for code that nothing uses.
+Nor is what is only on its way: a sign-in, an email, an undo. The last column of the
+[data inventory](../privacy/data-inventory.md) says of every table whether it is in the zip, and if not, why.
+
+A file copied from a document system where you may not open it is not in your export, nor what is quoted from it. The same
+holds for a [list of demands](../specs/demands.md) that is for named people, with its files and answers, when you are not
+one of them, and for what a frozen release recorded of it. The manifest says how many files and lists were left out.
+An impact report counts what it found in a project that you may not open and does not name it, as its page does. Where the
+agent reads only repositories that the person can open on the Git host, the names that it found in the code are not there.
+What the agent made of somebody's answer is in it once that person said yes to it. What people have for themselves is not in
+it: their private area with its attachments, and the files that they gave to their own chats with the agent. Each person finds
+these in their own export (**Download my data** on the **Data and privacy** tab of their account): tell them before you delete an
+organisation. A file that waits for a decision about personal data in it, or that was refused for it, is left
+out too.
+When a project is deleted for good while the export is made, the manifest says that what is here of it is not whole.
+[Restricted findings](../specs/security-findings.md) and the rows of [real test data](../specs/test-data.md#real-data) are in
+nobody's. The page says beside the button what is left out.
 
 What could be a secret in a text is replaced by `[REDACTED]`. The files, releases and test cases of Studio's projects are
 exactly as they are there ([taking everything along](../agents/projects.md#taking-everything-along)).
@@ -262,7 +307,9 @@ and when the monthly limits reset. Owners and admins also see:
 - **Usage**: one row per meter, for this period or the previous one, with what was used, the limit and a bar with the
   percent. From 80% the row says "Over 80%"; at 100% it says "Limit reached" (PLT-11 warns at the same two levels, and
   a refused action names the limit it reached). Units follow the meter: runner time in hours and minutes, AI cost in
-  US dollars marked "(estimate)", storage in MB or GB (1 GB is 1,024 MB), counts as numbers.
+  US dollars marked "(estimate)", storage in MB or GB (1 GB is 1,024 MB), counts as numbers. Models that nobody entered a
+  price for ([organisation-ai.md](organisation-ai.md#the-models-of-a-server-of-your-own)) are named under the AI cost, which
+  does not hold what they did; when there was nothing else, it is "Not known".
 - **Day by day**: a meter, a range of days (UTC, at most 400) and a split (workspace, member, runner size or model),
   as a bar chart of the day totals and a table, newest day first (the first 500 rows; the export has all).
 - **Export CSV** downloads `usage-<organisation>-<from>-<to>.csv` with every meter for those days; its first line is

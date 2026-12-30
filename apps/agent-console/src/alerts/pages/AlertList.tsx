@@ -92,13 +92,13 @@ function OneAlert({ area, one, timeZone, isOpen, changing }: { area: string; one
   const lacks = rule.tell.filter((_, place) => one.secrets[place]?.state === 'missing').length
   return (
     <Row data-alert={alert}>
-      <Cell className="max-sm:float-end max-sm:ms-3">{changing && !one.locked ? <OnOff area={area} one={one} title={title} waits={waits} changing={changing} /> : <Pill>{t(rule.on ? 'alerts.on' : 'alerts.off')}</Pill>}</Cell>
+      <Cell className="@max-xl:float-end @max-xl:ms-3">{changing && !one.locked ? <OnOff area={area} one={one} title={title} waits={waits} changing={changing} /> : <Pill>{t(rule.on ? 'alerts.on' : 'alerts.off')}</Pill>}</Cell>
       <RowName>
         <Link to={pathTo(area, { kind: 'alert', alert })} aria-current={isOpen ? 'true' : undefined} className={`text-label underline underline-offset-2 hover:no-underline ${isOpen ? 'font-semibold' : 'font-medium'}`}>
           {title}
         </Link>
         {more !== '' && <span className="block text-secondary">{more}</span>}
-        {one.isGone && <Bad>{t(rule.when.kind === 'budget' ? 'alerts.gone.budget' : 'alerts.gone.connection')}</Bad>}
+        {one.isGone && <Bad>{t(goneText(rule.when))}</Bad>}
         {lacks > 0 && <Bad>{t('alerts.lacks', { count: lacks })}</Bad>}
         {one.isFailing && (
           <Bad>
@@ -119,7 +119,7 @@ function OneAlert({ area, one, timeZone, isOpen, changing }: { area: string; one
       </RowName>
       <Cell of="tells">
         {tellWords(texts, rule.tell).map((words) => (
-          <span key={words} className="block max-sm:inline max-sm:after:content-['._'] max-sm:last:after:content-none">
+          <span key={words} className="block @max-xl:inline @max-xl:after:content-['._'] @max-xl:last:after:content-none">
             {words}
           </span>
         ))}
@@ -130,6 +130,8 @@ function OneAlert({ area, one, timeZone, isOpen, changing }: { area: string; one
     </Row>
   )
 }
+
+const goneText = (when: ReturnType<typeof ruleOf>['when']) => (when.kind === 'budget' ? 'alerts.gone.budget' : when.kind === 'connection_away' ? 'alerts.gone.connection' : 'agent' in when && when.agent !== undefined ? 'alerts.gone.agent' : 'alerts.gone.package')
 
 const Bad = ({ children }: { children: ReactNode }) => <span className="mt-0.5 block font-medium text-destructive">{children}</span>
 

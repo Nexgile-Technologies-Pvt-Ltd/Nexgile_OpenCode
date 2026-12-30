@@ -420,14 +420,14 @@ async function aInstallAttempt(ctx: TwoOrgContext): Promise<string> {
  * and the reconciler would), so B's calls name A's workspace id, name and repository.
  */
 /** WEB-17: a shared AI connection of A (for every workspace), made through the service with A's owner. */
-async function aAiConnection(ctx: TwoOrgContext, models: string[] = []): Promise<{ id: string; slug: string }> {
+async function aAiConnection(ctx: TwoOrgContext, models: string[] = [], provider: { presetId: string; providerType: 'pi' | 'pi_compat'; baseUrl?: string } = { presetId: 'deepseek', providerType: 'pi' }): Promise<{ id: string; slug: string }> {
   const owner = ctx.members.A.owner.userId
   const slug = `iso-a-${++n}`
   const actor = { userId: owner, requestId: `iso-${n}`, ip: '127.0.0.1', userAgent: null }
   const service = new AiSettingsService({ keys: ctx.world.deps.keys, audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now, env: 'test' })
   const connection = await ctx.world.t.db.withOrg(
     ctx.orgA.id,
-    (tx) => service.create(tx, actor, { slug, name: `ISO A ${n}`, presetId: 'deepseek', providerType: 'pi', apiKey: guardedValue(), workspaceScope: 'all', ...(models.length > 0 ? { models, defaultModel: models[0] } : {}) }),
+    (tx) => service.create(tx, actor, { slug, name: `ISO A ${n}`, ...provider, apiKey: guardedValue(), workspaceScope: 'all', ...(models.length > 0 ? { models, defaultModel: models[0] } : {}) }),
     { userId: owner },
   )
   return { id: connection.id, slug }
@@ -3048,6 +3048,28 @@ async function aWorkItem(ctx: TwoOrgContext): Promise<{ key: string; otherKey: s
 }
 
 /** A fixture of a route that names A's work item (by key) in its path. */
+/** #1865: what a coding agent changed on an item of A, and the line of A's history about it. */
+function programWorkFixture(body?: Record<string, unknown>): ReturnType<typeof workItemFixture> {
+  return {
+    setup: async (ctx) => {
+      const i = await aWorkItem(ctx)
+      const wctx: WorkItemsContext = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now }
+      const agent = { userId: ctx.members.A.owner.userId, source: 'mcp' as const, clientName: 'A secret client' }
+      const entryId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const made = await createWorkItem(tx, wctx, agent, i.projectId, { title: 'A secret item of an agent' })
+          const [line] = await tx.named('test.program_line')<{ id: string }>`select id::text as id from spec_activity where org_id = ${tx.orgId} and object_id = ${made.id}`
+          return line!.id
+        },
+        { userId: ctx.members.A.owner.userId },
+      )
+      const input = { params: { orgId: A(ctx), projectId: i.projectId, entryId }, ...(body ? { body } : {}) }
+      return { input, ids: [...i.ids, 'A secret item of an agent', 'A secret client'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 function workItemFixture(make: (i: { key: string; otherKey: string; linkId: string; projectId: string; documentId: string; contextLinkId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
@@ -5410,6 +5432,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       }
     },
   },
+  // an address that only a workspace reaches, so that no key of this test is ever sent to a provider
+  'ai.connections.check': {
+    setup: async (ctx) => {
+      const c = await aAiConnection(ctx, ['house-model'], { presetId: 'custom', providerType: 'pi_compat', baseUrl: 'https://llm.iso-a.example/v1' })
+      return { input: { params: { orgId: A(ctx), connectionId: c.id } }, ids: [c.id, c.slug], mixed: { params: { orgId: B(ctx), connectionId: c.id } } }
+    },
+  },
   'ai.connections.delete': {
     setup: async (ctx) => {
       const c = await aAiConnection(ctx)
@@ -5441,6 +5470,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // The direct Cowork chat: the organisation has no connection it can use, so nothing leaves the test
   'ai.cowork.models': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'ai.cowork': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { turns: [], message: 'What does the other organisation build?' } }, ids: [] }) },
+  // Whether an organisation uses AI (an intruder turns nobody's off)
+  'ai.use.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { usesAi: true } }, ids: [] }) },
   // ACC-5: Nexgile's own model (an intruder can neither read nor turn another organisation's)
   'ai.hostedModel.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'ai.hostedModel.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: false } }, ids: [] }) },
@@ -6142,6 +6173,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.skills.uses': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.skills.usesOf': skillFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id } })),
   'specs.skills.addBuiltin': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { source: 'writing-rules/design' } })),
+  'specs.skills.updateBuiltins': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { update: [], add: ['writing-rules/design'] } })),
   'specs.skills.updateBuiltin': builtinCopyFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id }, body: { revision: 1 } })),
   'specs.skills.keepBuiltin': builtinCopyFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id }, body: { version: 1 } })),
   // SSK-4: publishing A's skill, the Specs agent skills of A's library, adding one to A's project, and Update, Merge and
@@ -6546,6 +6578,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.agentChats.read': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
   'specs.agentChats.export': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
   'specs.agentChats.apply': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId }, body: { proposalId: 'p1' } })),
+  'specs.agentChats.takeBack': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId }, body: { proposalId: 'p1' } })),
   // AGT-6: A's chat and where it is shared, Share on an item of A, and an item's shared chats (B: 404 alike)
   'specs.agentChats.shares': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
   'specs.agentChats.share': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId }, body: { item: 'NEX-1' } })),
@@ -6603,6 +6636,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.workItems.addLink': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { kind: 'thread', workspaceId: crypto.randomUUID(), threadId: crypto.randomUUID() } })),
   'specs.workItems.removeLink': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key, linkId: i.linkId } })),
   'specs.workItems.tick': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { line: { criterion: null, text: 'Ticked by B' }, ticked: true } })),
+  'specs.workItems.stillFits': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { key: 'k' } })),
   'specs.workItems.events': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, query: { limit: '20' } })),
   // WI-3: the Context of A's item, a link to A's document, and the picker's targets of A's project
   'specs.workItems.context': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key } })),
@@ -6637,6 +6671,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.workItems.groups': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { groupBy: 'status' } })),
   'specs.workItems.export': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { columns: 'key,title,status' } })),
   'specs.workItems.next': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, query: { tz: 'Europe/Berlin' } })),
+  'specs.programWork.get': programWorkFixture(),
+  'specs.programWork.takeBack': programWorkFixture({ until: '2099-01-01T00:00:00.000Z' }),
   'specs.workItems.bulk': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, body: { items: [{ key: i.key, version: 1 }], set: { priority: 'urgent' } } })),
   'specs.workItems.move': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { version: 1, after: i.otherKey, status: 'in_review' } })),
   'specs.workItems.myWork': {

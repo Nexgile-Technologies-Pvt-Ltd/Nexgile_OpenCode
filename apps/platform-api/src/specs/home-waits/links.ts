@@ -27,6 +27,7 @@ export function waitUrl(wait: ProjectWait, { origin, orgSlug, project, document 
     case 'comment':
       return `${at(wait.document)}?thread=${enc(wait.threadId)}`
     case 'blocked_item':
+    case 'reworded_item':
       return `${project}/items/${enc(wait.key)}`
     case 'automation_call':
       return `${project}/automations/runs/${enc(wait.runId)}`

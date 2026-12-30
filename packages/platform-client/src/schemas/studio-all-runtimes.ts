@@ -12,7 +12,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { Id, SpreadsheetQuery, Timestamp } from './common.ts'
 import { STUDIO_PACKAGE_WORK, StudioPerson, StudioUnitOfThing } from './studio-projects.ts'
 import { StudioOwner } from './studio-registry.ts'
 import { studioRead } from './studio-rights.ts'
@@ -162,5 +162,5 @@ const PATH = '/api/v1/orgs/:orgId/studio/all-runtimes'
 
 export const STUDIO_ALL_RUNTIMES_ROUTES = {
   'studio.allRuntimes.get': defineRoute({ ...studioRead, id: 'studio.allRuntimes.get', ...STUDIO_PACKAGE_WORK, method: 'GET', path: PATH, params: ofOrg, query: StudioAllRuntimesQuery, response: StudioAllRuntimes }),
-  'studio.allRuntimes.csv': defineRoute({ ...studioRead, id: 'studio.allRuntimes.csv', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/csv`, params: ofOrg, query: StudioAllRuntimesQuery, response: { kind: 'stream', contentTypes: ['text/csv'] } }),
+  'studio.allRuntimes.csv': defineRoute({ ...studioRead, id: 'studio.allRuntimes.csv', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PATH}/csv`, params: ofOrg, query: StudioAllRuntimesQuery.extend(SpreadsheetQuery.shape), response: { kind: 'stream', contentTypes: ['text/csv'] } }),
 } as const

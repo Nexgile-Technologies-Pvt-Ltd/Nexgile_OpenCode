@@ -1,5 +1,5 @@
 /**
- * The sections of a work item on the new screens (WRK-2): their headings, and those under the talk that are folded, with how many
+ * The sections of a work item (WRK-2): their headings, and those under the talk that are folded, with how many
  * things they hold. Where the item stands says how deep its headings are: on its page, or in a sheet that has a title of its own.
  */
 import { createContext, useContext, useId, useState, type ReactNode } from 'react'

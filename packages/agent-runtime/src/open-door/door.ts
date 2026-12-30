@@ -8,8 +8,8 @@
  * This file knows nothing about MCP. `./mcp.ts` puts it behind an MCP server.
  */
 import { toolNeedsPerson } from '@nexgile/agent-spec/changes'
-import { parseExpression } from '@nexgile/agent-spec/expr'
-import { jsonSchemaOf, whyNotInUse, type Action, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
+import { isOfRunPerson, parseExpression } from '@nexgile/agent-spec/expr'
+import { jsonSchemaOf, whyNotInUse, withoutPerson, type Action, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
 import { toolNames } from '../agent-step/index.ts'
 import type { HidesInName } from '../content-checks/index.ts'
 import { type ActionGateway, type ActionResult, type ApprovalState, AT_WORK, type Clock, type Json, type JsonObject, type RunScope, type ToolRef } from '../contracts/index.ts'
@@ -340,19 +340,20 @@ function toolsIn(agent: OutsideAgent, { pkg, today }: DoorRelease, active?: Door
     title: entry.title,
     description: entry.description ?? entry.title,
     // plain JSON Schema: a vendor refuses every request of an agent that has a tool with words of the package format, such as `minimum: "0.01"`
-    input: jsonSchemaOf(entry.input),
+    input: jsonSchemaOf(ref.kind === 'action' ? withoutPerson(entry.input) : entry.input),
     needsCase: ref.kind === 'action' && (entry as Action).key.some(namesTheRun),
   }))
 }
 
 /**
- * True for a part of a key that names the run or its case: `${run.caseId}`, `${run.id}`, `${run.startedAt}`. Each reference is read with
+ * True for a part of a key that names the run or its case: `${run.caseId}`, `${run.id}`, `${run.startedAt}`. The person for whom it works is
+ * the same in every run of theirs, so they are no such part. Each reference is read with
  * the parser of the package, as the gateway reads it, so `${input.run}` is none. A part that cannot be read is left to the gateway.
  */
 function namesTheRun(part: string): boolean {
   for (const [reference] of part.matchAll(/\$\{[^}]*\}/g)) {
     const parsed = parseExpression(reference)
-    if (parsed.ok && parsed.expr.kind === 'reference' && parsed.expr.reference.root === 'run') return true
+    if (parsed.ok && parsed.expr.kind === 'reference' && parsed.expr.reference.root === 'run' && !isOfRunPerson(parsed.expr.reference.field)) return true
   }
   return false
 }

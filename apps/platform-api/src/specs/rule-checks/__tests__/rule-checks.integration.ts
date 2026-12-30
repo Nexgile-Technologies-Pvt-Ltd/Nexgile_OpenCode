@@ -37,8 +37,10 @@ import { applyServerChange, startCollab, type CollabService } from '../../collab
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../store.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
+import { forgetNameInPoints } from '../privacy.ts'
 import { remindRuleChecks, sentBefore } from '../reminders.ts'
 import { ruleChecksEnv, startRuleChecks } from '../service.ts'
+import { indexOpenPoint } from '../../search/indexer.ts'
 
 setDefaultTimeout(60_000)
 
@@ -740,6 +742,50 @@ describe('two people', () => {
     await sayOf(project, P.ben, 'REQ-BIL-003', { answer: 'wrong', right: `The ${SECRET} is never told.` })
     expect((await points()).map((p) => p.number)).not.toContain(3)
     expect((await sayOf(project, P.cleo, 'REQ-BIL-003', { answer: 'right' })).check.openPoint).toBe(3)
+  })
+
+  test('of an account that is deleted, their name goes out of what says who answered what; what they said, and somebody else who is called the same, stay', async () => {
+    const project = await aProject()
+    const doc = await aFeature(project)
+    await sent(project, { areas: [to(doc, P.anna, P.ben)], needed: 2 })
+    await sayOf(project, P.anna, 'REQ-BIL-001', { answer: 'right' })
+    await sayOf(project, P.ben, 'REQ-BIL-001', { answer: 'wrong', right: `Ben Beck: the ${SECRET} is his.` })
+    await sayOf(project, P.anna, 'REQ-BIL-003', { answer: 'right' })
+    await sayOf(project, P.ben, 'REQ-BIL-003', { answer: 'wrong' })
+    const noteOf = async (n: number) => OpenPointDetail.parse((await w.call(P.editor, 'GET', `${org()}/spec-projects/${project.id}/open-points/${n}`)).body).point
+    // what a person added to the note is theirs
+    const { note, updatedAt } = await noteOf(2)
+    expect((await w.call(P.editor, 'PATCH', `${org()}/spec-projects/${project.id}/open-points/2`, { note: `${note}\nBen Beck, please ask the shop.`, updatedAt })).status).toBe(200)
+    // the history keeps the note as it was before
+    const kept = async () => ((await w.t.admin`select e.body from open_point_events e join open_points o on o.id = e.point_id where o.project_id = ${project.id} and e.event = 'edited'`) as Array<{ body: string }>).map((e) => e.body)
+    expect(await kept()).toEqual([`People answered a rule differently: REQ-BIL-003\n\n${note}`])
+    // Ben thinks otherwise now, so the check has no point any more; the note says still what they had said
+    await sayOf(project, P.ben, 'REQ-BIL-003', { answer: 'right' })
+    expect((await w.t.admin`select open_point_id from rule_checks where project_id = ${project.id} and expert_user_id = ${P.ben.userId} and open_point_id is not null`).length).toBe(1)
+    const step = (who: { userId: string }) => forgetNameInPoints(w.t.db, who.userId)
+    // the search finds a point by its note
+    const [{ id: pointId }] = (await w.t.admin`select id from open_points where project_id = ${project.id} and number = 1`) as [{ id: string }]
+    await w.t.db.withOrg(A, (tx) => indexOpenPoint(tx, pointId))
+    const found = async () => ((await w.t.admin`select text from spec_search_chunks where object_id = ${pointId}`) as Array<{ text: string }>)[0]!.text
+    expect(await found()).toContain('Ben Beck: it is not right')
+
+    // Cleo is called the same for a moment and answered nothing here: no note of this project is known to be about them
+    const [cleo] = (await w.t.admin`select display_name as name from users where id = ${P.cleo.userId}`) as Array<{ name: string }>
+    await w.t.admin`update users set display_name = 'Ben Beck' where id = ${P.cleo.userId}`
+    try {
+      await step(P.cleo)
+      expect((await noteOf(1)).note).toContain('\nBen Beck: it is not right')
+      expect((await noteOf(2)).note).toContain('\nBen Beck: it is not right')
+      expect((await kept())[0]).toContain('\nBen Beck: it is not right')
+      expect(await step(P.ben)).toBeGreaterThanOrEqual(3)
+    } finally {
+      await w.t.admin`update users set display_name = ${cleo!.name} where id = ${P.cleo.userId}`
+    }
+    expect((await noteOf(1)).note).toBe(`Anna Arndt: the rule is right as it is.\nSomeone who has left: it is not right, this is: Ben Beck: the ${SECRET} is his.`)
+    expect(await found()).not.toContain('Ben Beck: it is not right')
+    expect((await noteOf(2)).note).toBe('Anna Arndt: the rule is right as it is.\nSomeone who has left: it is not right. What is, they did not say.\nBen Beck, please ask the shop.')
+    expect(await kept()).toEqual(['People answered a rule differently: REQ-BIL-003\n\nAnna Arndt: the rule is right as it is.\nSomeone who has left: it is not right. What is, they did not say.'])
+    expect(await step(P.ben)).toBe(0)
   })
 
   test('what somebody else said in the list of the rules stays: a confirmation, and one that was taken back', async () => {

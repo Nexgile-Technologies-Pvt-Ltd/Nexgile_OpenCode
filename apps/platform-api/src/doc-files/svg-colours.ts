@@ -62,7 +62,7 @@ function valueOf(isVariable: boolean, args: readonly string[], variables: Readon
     return resolved(own ?? args.slice(1).join(', ') ?? '', variables, depth + 1).trim() || '#000000'
   }
   const parts = args.slice(1).map((a) => {
-    const m = /^(.*?)\s*(?:(\d+(?:\.\d+)?)%)?$/s.exec(resolved(a, variables, depth + 1).trim())
+    const m = /^(.*?)(?:(?:(?<!\s)\s+|(?<!\d))(\d+(?:\.\d+)?)%)?$/s.exec(resolved(a, variables, depth + 1).trim())
     return { colour: rgbOf(m?.[1] ?? ''), share: m?.[2] === undefined ? null : Number(m[2]) / 100 }
   })
   const [a, b] = parts
@@ -76,6 +76,6 @@ function valueOf(isVariable: boolean, args: readonly string[], variables: Readon
 export function withPlainColours(svg: string): string {
   const variables = new Map<string, string>()
   // a declaration ends at its `;`, at the end of the attribute or at the end of its rule
-  for (const m of svg.matchAll(/(--[\w-]+)\s*:\s*([^;"}]+)/g)) variables.set(m[1]!, m[2]!.trim())
-  return resolved(svg.replace(/(--[\w-]+)\s*:\s*[^;"}]+;?/g, ''), variables)
+  for (const m of svg.matchAll(/(?<![\w-])(--[\w-]+)\s*:\s*([^;"}]+)/g)) variables.set(m[1]!, m[2]!.trim())
+  return resolved(svg.replace(/(?<![\w-])(--[\w-]+)\s*:\s*[^;"}]+;?/g, ''), variables)
 }

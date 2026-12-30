@@ -56,9 +56,9 @@ describe('20 documents of a company', () => {
   test('say nothing when the model writes a path that does not exist, and take the second one when that is right', async () => {
     const question = 'Which orders wait because of P-20?'
     const wrong = [
-      '{"start": 1, "path": [{"link": "drop table"}], "answer": "order"}', '{"start": 1, "path": [{"link": "waited_for"}], "answer": "order"}', '{"start": 7, "path": [{"link": "built_into"}], "answer": "unit"}',
+      '{"start": 1, "path": [{"link": "drop table"}], "answer": "order"}', '{"start": 1, "path": [{"link": "waited_for"}], "answer": "order"}', '{"start": 1, "path": [{"link": "built_into", "back": true}], "answer": "unit"}', '{"start": 7, "path": [{"link": "built_into"}], "answer": "unit"}',
       '{"start": 1, "path": [{"link": "built_into"}], "answer": "order"}', '{"start": 1, "path": [], "answer": "part"}', 'The orders 4711 and 4712.', '{"start": 1, "path": "select * from knowledge_facts", "answer": "order"}',
-      JSON.stringify({ start: 1, path: Array.from({ length: 7 }, (_, at) => ({ link: 'built_into', back: at % 2 === 1 })), answer: 'unit' }),
+      JSON.stringify({ start: 1, path: Array.from({ length: 7 }, () => ({ link: 'built_into' })), answer: 'unit' }),
     ]
     for (const [at, written] of wrong.entries()) {
       const before = w.model.requests.length
@@ -71,7 +71,7 @@ describe('20 documents of a company', () => {
     w.says.now = ({ messages }) => {
       const { text } = messages[0] as { text: string }
       if (tries++ === 0) return wrong[1]!
-      expect(text).toContain('begins at "unit", and the path is at "part" there.')
+      expect(text).toContain('joins "unit" and "order", and the path is at "part" there.')
       return writesPath(text.replace(' !!"', '"'))
     }
     expect(await w.facts.ask(AREA, SVEN, 'company', `${question} !!`)).toMatchObject({ cannot: null, count: 3 })

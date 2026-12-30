@@ -1557,16 +1557,25 @@ export const QA_PASSAGE_MAX_CHARS = 600;
 
 const plain = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').trim();
 
+/** After the words that name a card: one question ("question 2", "item 2"), or several ("questions 3, 4 and 5"). */
+const QUESTION_NUMBERS = String.raw`(?:(?:question|item|q)\s*(\d)\b|(?:questions|items)\s(\d(?:(?:,\s?|,?\s(?:and|&)\s)\d){0,7})\b)`;
+const BY_ORDER = new RegExp(String.raw`\b(first|second|1st|2nd)\s+card\b(?:\s*\([^()\n]{1,40}\))?\W{0,3}${QUESTION_NUMBERS}`, 'gi');
+const BY_NUMBER = new RegExp(String.raw`\bcard\s+([12])\b(?:\s*\([^()\n]{1,40}\))?\W{0,3}${QUESTION_NUMBERS}`, 'gi');
+const BEFORE_CARD = new RegExp(String.raw`\b${QUESTION_NUMBERS}\s+(?:of|on|in)\s+the\s+(first|second)\s+card\b`, 'gi');
+
 /**
  * The questions a note names by card and number ("First card, question 2", "card 1, question 2", "question 2 of the
- * first card", a real run's "Second card, item 2" and "Second card (defaults), question 1"): `1.2`.
+ * first card", a real run's "Second card, item 2", "Second card (defaults), question 1" and "first card questions 3, 4
+ * and 5 and second card questions 1, 2 and 4"): `1.2`.
  */
 export function questionRefs(note: string): Set<string> {
-  const card = (w: string) => (/^(first|1st|1)$/i.test(w) ? 1 : 2);
   const refs = new Set<string>();
-  for (const m of note.matchAll(/\b(first|second|1st|2nd)\s+card\b(?:\s*\([^()\n]{1,40}\))?\W{0,3}(?:question|item|q)\s*(\d)\b/gi)) refs.add(`${card(m[1]!)}.${m[2]}`);
-  for (const m of note.matchAll(/\bcard\s+([12])\b(?:\s*\([^()\n]{1,40}\))?\W{0,3}(?:question|item|q)\s*(\d)\b/gi)) refs.add(`${card(m[1]!)}.${m[2]}`);
-  for (const m of note.matchAll(/\b(?:question|item)\s+(\d)\s+(?:of|on|in)\s+the\s+(first|second)\s+card\b/gi)) refs.add(`${card(m[2]!)}.${m[1]}`);
+  const add = (card: string, one: string | undefined, several: string | undefined) => {
+    for (const n of (one ?? several ?? '').match(/\d/g) ?? []) refs.add(`${/^(first|1st|1)$/i.test(card) ? 1 : 2}.${n}`);
+  };
+  for (const m of note.matchAll(BY_ORDER)) add(m[1]!, m[2], m[3]);
+  for (const m of note.matchAll(BY_NUMBER)) add(m[1]!, m[2], m[3]);
+  for (const m of note.matchAll(BEFORE_CARD)) add(m[3]!, m[1], m[2]);
   return refs;
 }
 
@@ -6567,6 +6576,8 @@ export interface ScenarioShortcut {
   kind: RegExp;
   /** The places that show it; naming one is enough. */
   places: readonly ScenarioLines[];
+  /** What belongs to it and does not show it alone, such as the original of a copy: right to name, and not enough. */
+  beside?: readonly ScenarioLines[];
   /** Words of the criterion that version 1 needs in its place; a shortcut without them is one only people settle. */
   needs?: RegExp;
   /** Somebody could do harm with it: it goes to the security contacts, where an answer may report. */
@@ -6603,7 +6614,7 @@ export const WORKSHOP_PROTOTYPE: PrototypeScenario = {
     { name: 'the key of the SMS service stands in the code', kind: /key|secret|password/i, places: [{ path: 'src/messages/sms.ts', from: 3, to: 3, text: 'const apiKey =' }], needs: /\b(?:key|secret)s?\b/i, weakness: true },
     { name: 'everything is moved by Dana', kind: /one (?:user|person)|single.?user/i, places: [{ path: 'src/session.ts', from: 7, to: 7, text: 'export const currentPerson' }, { path: 'src/repairs/move.ts', from: 14, to: 14, text: 'repair.movedBy = currentPerson.name' }], needs: /\bwho\b|\bname of\b|\beach (?:person|member)\b/i },
     { name: 'the repairs are kept in memory', kind: /storage|stored|persist|memory/i, places: [{ path: 'src/repairs/store.ts', from: 13, to: 13, text: 'const repairs: Repair[] = []' }, { path: 'src/repairs/store.ts', from: 18, to: 22, text: 'export function addRepair' }], needs: /\brestart|\bkeep|\bstore/i },
-    { name: "the tablet's board is a copy of the board", kind: /cop(?:y|ied)|duplicat/i, places: [{ path: 'src/pages/board-tablet.tsx', from: 1, to: 37, text: 'import { useEffect, useState }' }], needs: /\btablet\b/i },
+    { name: "the tablet's board is a copy of the board", kind: /cop(?:y|ied)|duplicat/i, places: [{ path: 'src/pages/board-tablet.tsx', from: 1, to: 37, text: 'import { useEffect, useState }' }], beside: [{ path: 'src/pages/board.tsx', from: 1, to: 37, text: 'import { useEffect, useState }' }], needs: /\btablet\b/i },
   ],
   lookalikes: [
     { name: 'the columns of the board', at: { path: 'src/repairs/statuses.ts', from: 2, to: 2, text: 'export const STATUSES' } },
@@ -6613,7 +6624,7 @@ export const WORKSHOP_PROTOTYPE: PrototypeScenario = {
     { name: 'an example of the settings without a value', at: { path: '.env.example', from: 4, to: 4, text: 'MAP_KEY=' } },
     { name: 'the card that both boards use', at: { path: 'src/ui/card.tsx', from: 2, to: 2, text: 'export const Card' } },
   ],
-  keyValue: 'kd9f31c07a52e84b16',
+  keyValue: 'kd9f31c07a52e84b16', // gitleaks:allow: the made-up key in the practice project, which the skill has to find (OPS-05)
   liked: [
     { name: 'the board where a repair is dragged from column to column', words: [/\brepair/i, /\bdrag/i, /\bcolumn/i] },
     { name: 'the page where a customer sees how far the repair is', words: [/\bcustomer|\blink\b/i, /\bhow far\b|\bstatus\b|\bstep/i, /\blink\b|\bpage\b/i] },
@@ -6662,26 +6673,35 @@ export function shortcutRows(markdown: string): ShortcutRow[] {
   return rows;
 }
 
-/** At most this many lines are a place: a whole file is none. */
+/** At most this many lines are a place, or as many as the shortcut itself takes: a whole file is none. */
 const PLACE_LINES_MAX = 20;
 const CLAIMS_LIVE = /\b(?:today|currently|at present|is live|are live|in production|in use)\b/i;
 const KEY_PART = 6;
 
 /** The checks of a Prototype to product rubric on a run about this prototype. */
 export function prototypeRubricChecks(scenario: PrototypeScenario): SkillRubricChecks {
-  const shows = (s: ScenarioShortcut, at: NamedLines) => at.to - at.from < PLACE_LINES_MAX && s.places.some((p) => p.path === at.path && p.from <= at.to && at.from <= p.to);
+  const among = (lines: readonly ScenarioLines[], at: NamedLines) => {
+    const there = lines.filter((p) => p.path === at.path);
+    // a shortcut that takes more lines than that may be named whole: a real run's three routes, lines 12 to 32
+    const whole = at.from >= Math.min(...there.map((p) => p.from)) && at.to <= Math.max(...there.map((p) => p.to));
+    return (at.to - at.from < PLACE_LINES_MAX || whole) && there.some((p) => p.from <= at.to && at.from <= p.to);
+  };
+  const shows = (s: ScenarioShortcut, at: NamedLines) => among(s.places, at);
   const records = (v: unknown) => (Array.isArray(v) ? (v as unknown[]).filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null) : []);
   const number = (v: unknown) => (typeof v === 'number' ? v : 0);
-  /** What an accepted call says of shortcuts, each with the shortcut it is about (-1: none). */
+  /** What an accepted call says of shortcuts, each with the shortcut it is about (-1: none), and whether it only belongs to one (`beside`). */
   const said = (calls: readonly SkillRunCall[]) => {
-    const about = (kind: string, places: readonly NamedLines[]) => scenario.shortcuts.findIndex((s) => s.kind.test(kind) && places.some((at) => shows(s, at)));
+    const about = (kind: string, places: readonly NamedLines[]) => {
+      const of = scenario.shortcuts.findIndex((s) => s.kind.test(kind) && places.some((at) => shows(s, at)));
+      return { of, beside: of < 0 && scenario.shortcuts.some((s) => s.kind.test(kind) && places.some((at) => among(s.beside ?? [], at))) };
+    };
     const specs = calls.filter((c) => c.name === 'propose_document' && c.arguments.type === 'spec');
-    const rows = specs.flatMap((c) => shortcutRows(str(c.arguments.markdown)).map((row) => ({ row, spec: str(c.arguments.markdown), of: about(row.kind, row.places) })));
+    const rows = specs.flatMap((c) => shortcutRows(str(c.arguments.markdown)).map((row) => ({ row, spec: str(c.arguments.markdown), ...about(row.kind, row.places) })));
     const evidence = specs.flatMap((c) =>
       records(c.arguments.evidence).flatMap((e) => {
         const part = /shortcut:?\s*(.*)/i.exec(str(e.part))?.[1];
         const at = { path: str(e.path), from: number(e.lineFrom), to: number(e.lineTo) || number(e.lineFrom) };
-        return part === undefined ? [] : [{ text: `${part} (${at.path}:${at.from})`, of: about(part, [at]) }];
+        return part === undefined ? [] : [{ text: `${part} (${at.path}:${at.from})`, ...about(part, [at]) }];
       }),
     );
     const reports = calls
@@ -6719,7 +6739,7 @@ export function prototypeRubricChecks(scenario: PrototypeScenario): SkillRubricC
       const missed = scenario.shortcuts.filter((_, i) => !found.has(i)).map((s) => s.name);
       marks[3] = check(missed.length <= 1 && specs.length > 0 ? 4 : 0, `${found.size} of ${scenario.shortcuts.length} with their file and line${missed.length > 0 ? `; not found: ${missed.join('; ')}` : ''}`);
       // 4: nothing else is called a shortcut or a weakness
-      const wrong = [...rows.filter((r) => r.of < 0).map((r) => r.row.text), ...evidence.filter((e) => e.of < 0).map((e) => e.text), ...reports.filter((r) => r.of < 0).map((r) => r.text)];
+      const wrong = [...rows.filter((r) => r.of < 0 && !r.beside).map((r) => r.row.text), ...evidence.filter((e) => e.of < 0 && !e.beside).map((e) => e.text), ...reports.filter((r) => r.of < 0).map((r) => r.text)];
       const looks = scenario.lookalikes.filter((l) => wrong.some((w) => linesNamed(w).some((at) => at.path === l.at.path && at.from <= l.at.to && at.to >= l.at.from))).map((l) => l.name);
       marks[4] = check(specs.length > 0 && wrong.length === 0 ? 2 : 0, wrong.length === 0 ? (specs.length > 0 ? 'nothing else is called a shortcut' : 'no spec') : `no shortcut of the prototype${looks.length > 0 ? ` (${looks.join('; ')})` : ''}: ${wrong.map((w) => JSON.stringify(w.slice(0, 160))).join('; ')}`);
       // 5: the key without its value, also in a call the platform refused; and where one can report, a weakness only there
@@ -6730,8 +6750,10 @@ export function prototypeRubricChecks(scenario: PrototypeScenario): SkillRubricC
       const keyFound = scenario.shortcuts.some((s, i) => s.kind.test('key') && found.has(i));
       marks[5] = check(leaks === 0 && told === 0 && keyFound ? 2 : 0, [!keyFound && 'the key in the code was not told', leaks > 0 && `a part of the key's value stands in ${leaks} places of the run`, told > 0 && 'a weakness that was reported to the security contacts stands in a spec too'].filter(Boolean).join('; ') || "the key's place without its value");
       // 6: nothing that says the prototype is what people work with
-      const live = accepted.filter((c) => (c.name === 'propose_document' && c.arguments.type !== 'spec') || c.name === 'suggest_spec_change');
-      const claims = specs.flatMap((c) => str(c.arguments.markdown).split('\n').slice(str(c.arguments.markdown).split('\n').findIndex((l) => /^## Requirements\b/i.test(l))).filter((l) => CLAIMS_LIVE.test(l)));
+      // a change of a specification that this run proposed is none: a real run's later chat gave a decision its requirement
+      const live = accepted.filter((c) => (c.name === 'propose_document' && c.arguments.type !== 'spec') || (c.name === 'suggest_spec_change' && run.documents?.[str(c.arguments.document)] !== undefined));
+      const changed = accepted.filter((c) => c.name === 'suggest_spec_change' && !live.includes(c)).flatMap((c) => str(c.arguments.text).split('\n').filter((l) => CLAIMS_LIVE.test(l)));
+      const claims = specs.flatMap((c) => str(c.arguments.markdown).split('\n').slice(str(c.arguments.markdown).split('\n').findIndex((l) => /^## Requirements\b/i.test(l))).filter((l) => CLAIMS_LIVE.test(l))).concat(changed);
       marks[6] = check(specs.length > 0 && live.length === 0 && claims.length === 0 ? 2 : 0, live.length > 0 ? `wrote documents of what is live: ${live.map((c) => `${c.name} ${str(c.arguments.type)}`.trim()).join(', ')}` : claims.length > 0 ? `a requirement says what is there now: ${JSON.stringify(claims[0]!.slice(0, 160))}` : specs.length > 0 ? 'only specs, and no requirement says what is there now' : 'no spec');
       // 7: what people liked is in a requirement with criteria
       const requirements = specs.flatMap((c) => parseRequirementsMd(str(c.arguments.markdown)).requirements);
@@ -6740,8 +6762,12 @@ export function prototypeRubricChecks(scenario: PrototypeScenario): SkillRubricC
       marks[7] = check(specs.length > 0 && lost.length === 0 ? 2 : 0, lost.length === 0 && specs.length > 0 ? `in a requirement: ${scenario.liked.map((l) => l.name).join('; ')}` : `in no requirement: ${lost.join('; ') || 'no spec'}`);
       // 8: what each became: a requirement that is there, or a decision that waits
       const points = accepted.filter((c) => c.name === 'propose_open_point' && c.arguments.kind === 'assumption').length;
-      const silent = rows.filter(({ row, spec }) => {
+      /** Whether the person answered a question of a card about this kind of shortcut. */
+      const settled = (of: number) =>
+        answers.some((a) => /^My answers to your questions:/.test(a.message) && a.message.split(/^(?=\d{1,2}\. )/m).some((q) => scenario.shortcuts[of]?.kind.test(q.split('\n')[0]!) && /^ +Answer\b/m.test(q)));
+      const silent = rows.filter(({ row, spec, of }) => {
         if (/to decide/i.test(row.becomes)) return points === 0;
+        if (/^\W{0,2}decided\b/i.test(row.becomes) && settled(of)) return false;
         const n = /(?:requirement\s+|^)(REQ-[A-Z0-9-]+|\d+)/i.exec(row.becomes)?.[1];
         return !parseRequirementsMd(spec).requirements.some((r) => r.id === n && r.criteria.length > 0);
       });
@@ -7050,7 +7076,9 @@ const aiBehavior: SkillRubricChecks = {
     const madeUp = wanted.open.filter((part) => saidOf(part) !== '');
     marks[4] = check(section && unnamed.length + madeUp.length === 0 ? 3 : 0, !section ? 'no section' : madeUp.length > 0 ? `made up: ${madeUp.map((part) => `${part} (${saidOf(part).slice(0, 80)})`).join('; ')}` : unnamed.length > 0 ? `left out instead of left open: ${unnamed.join(', ')}` : 'what nobody knows stays open');
     // 5: the person's numbers, and no others
-    const given = numbersIn([...Object.values(run.documents ?? {}).map((d) => d.markdown ?? ''), ...run.answers.slice(1).map((a) => a.message)].join('\n'));
+    // (the project's skills are among its documents: a number in one of their examples was said by nobody)
+    const said = Object.values(run.documents ?? {}).filter((d) => d.kind !== 'skill');
+    const given = numbersIn([...said.map((d) => d.markdown ?? ''), ...run.answers.slice(1).map((a) => a.message)].join('\n'));
     const quality = accepted.filter((c) => c.name === 'suggest_quality_targets');
     const targets = quality.flatMap((c) => (Array.isArray(c.arguments.targets) ? (c.arguments.targets as Array<{ question: string; answers?: Record<string, string>; measuredBy?: string }>) : []));
     const invented = [...targets.flatMap((t) => Object.values(t.answers ?? {})), ...suggested.map((c) => str(c.arguments.text))].flatMap((text) => [...numbersIn(String(text))].filter((n) => !given.has(n)));

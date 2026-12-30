@@ -52,6 +52,22 @@ describe('a question about tables', () => {
     expect(words(show(asked({ query: { ...QUERY, most: { rows: 1000, bytes: null } } })))).toContain('3 lines · 1.1 MB read ')
     expect(words(show(asked({ query: { ...QUERY, ms: null, readBytes: null, statedBytes: null } })))).toContain('How this was asked 3 lines ')
   })
+  test('says beside the numbers that only some rows count, and of a person who sees all of them it says nothing', () => {
+    const partly = show(asked({ query: { ...QUERY, partly: ['order'] } }))
+    // not in the part that is closed
+    expect(words(partly.slice(0, partly.indexOf('data-how-asked')))).toContain('Only the rows of Orders count that the roles of this made-up person show.')
+    expect(show(asked())).not.toContain('data-only-some-rows')
+  })
+  test('says what the numbers mean, when the tables were read, and what else the agent was told about it', () => {
+    const more = {
+      meanings: [{ id: 'turnover', about: 'What customers pay.\u202e', formula: 'sum(net_amount)', where: 'state != "cancelled"' }, { id: 'gone', about: null, formula: 'count()', where: null }],
+      at: '2027-06-01T08:30:00.000Z', notes: ['The database is a copy and can be 2 minutes behind.'],
+    }
+    const text = words(show(asked({ query: { ...QUERY, ...more } })))
+    for (const part of ['Turnover What customers pay.[U+202E] Worked out as sum(net_amount), of the rows with state != "cancelled".', 'gone Worked out as count().', 'The tables were read on Jun 1, 2027', 'can be 2 minutes behind.']) expect(text).toContain(part)
+    // a Runtime from before says none of it
+    expect(words(show(asked()))).not.toMatch(/Worked out|were read on|undefined/)
+  })
   test('of a Runtime that does not say how it asked, or with a pinned answer, shows the lines alone', () => {
     const text = words(show(asked({ query: undefined, pinned: true })))
     expect(text).toContain('1,200.50 EUR')

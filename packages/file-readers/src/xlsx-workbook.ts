@@ -53,7 +53,8 @@ export const allLines = (text: string) =>
     .split('\n')
     .map((line) => line.replace(/[\u0000-\u0008\u000c\u000e-\u001f\u007f]/g, '').replace(/\u00a0/g, ' ').trimEnd())
     .join('\n')
-    .replace(/^\n+|\s+$/g, '')
+    .trimEnd()
+    .replace(/^\n+/, '')
 
 /** What formulas and values of the whole workbook need. */
 export interface WorkbookFacts {
@@ -79,8 +80,11 @@ export interface WorkbookParts extends WorkbookFacts {
 /** Parts that no one reads here and that can be large; sheets and strings are read in pieces. */
 const NOT_UNPACKED = /(^|\/)(worksheets|pivotCache|pivotTables|externalLinks|queryTables|charts|drawings|customXml|model)\/[^/]+\.xml$|sharedStrings[^/]*\.xml$|calcChain\.xml$/i
 
+/** Whether `openWorkbook` unpacks this part. */
+export const opensWith = (path: string): boolean => !NOT_UNPACKED.test(path)
+
 export function openWorkbook(bytes: Uint8Array): WorkbookParts {
-  const parts = openPackage(bytes, (path) => !NOT_UNPACKED.test(path))
+  const parts = openPackage(bytes, opensWith)
   const main = relationships(parts, '').find((r) => r.kind === 'officeDocument' && !r.external)?.target ?? 'xl/workbook.xml'
   const text = partText(parts, main)
   if (text === null) throw new Error('the file holds no workbook')

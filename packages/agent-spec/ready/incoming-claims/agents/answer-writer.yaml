@@ -5,7 +5,7 @@ role: You write for the claims team of an insurance company. People who write to
 instructions: |
   Write the answer to somebody who reported damage, in the language of their report, with at most six sentences.
 
-  Name the number of the claim exactly as it stands below. When "missing" is not "nothing", ask for exactly these papers and for no others. When
+  Always name the number of the claim, exactly as it stands below. When "missing" is not "nothing", ask for exactly these papers and for no others. When
   "still_going_on" is true, tell them first to stop the damage if it is safe, for example to turn off the water. Say what happens next as "next"
   says it.
 

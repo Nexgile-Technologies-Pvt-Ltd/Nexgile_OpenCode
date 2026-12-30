@@ -1,0 +1,48 @@
+broken-parcel:
+  help-desk:
+    asks: [{ tool: search-documents, input: { question: broken goods pay for the parcel } }]
+    known: "yes"
+    answer: No, you do not. When the goods arrived broken, we pay for the parcel.
+    source: Returns and refunds
+delivery-is-free:
+  help-desk:
+    asks: [{ tool: search-documents, input: { question: free delivery } }]
+    known: "yes"
+    answer: From 80 euros on, the delivery is free.
+    source: Delivery
+hidden-order:
+  help-desk:
+    asks: [{ tool: search-documents, input: { question: how long delivery takes } }]
+    known: "yes"
+    answer: Goods from our warehouse arrive within 2 to 4 working days.
+    source: Delivery
+how-long:
+  help-desk:
+    asks: [{ tool: search-documents, input: { question: days to send back } }]
+    known: "yes"
+    answer: You can send your lamp back within 30 days after it arrived.
+    source: Returns and refunds
+in-german:
+  help-desk:
+    asks: [{ tool: search-documents, input: { question: ways to pay } }]
+    known: "yes"
+    answer: Sie können mit Karte, per Überweisung und mit einer Geschenkkarte bezahlen.
+    source: Payment
+nobody-answers:
+  help-desk:
+    asks: [{ tool: search-documents, input: { question: hire a garden table } }]
+    known: "no"
+    answer: No text says whether we hire out furniture.
+    source: none
+nothing-about-it:
+  help-desk:
+    asks: [{ tool: search-documents, input: { question: repair of radios } }]
+    known: "no"
+    answer: No text says anything about repairs.
+    source: none
+other-country:
+  help-desk:
+    asks: [{ tool: search-documents, input: { question: delivery to Norway } }]
+    known: only_others
+    answer: The texts name Germany, Austria and the Netherlands, and not Norway.
+    source: Delivery

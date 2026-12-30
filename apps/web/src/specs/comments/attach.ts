@@ -11,10 +11,10 @@ import type { PlatformClient } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { slideThere } from '@nexgile/ui/reduced-motion'
+import { onLinkWithin } from '../../shell/router'
 import { showSpecSidePanel } from '../editor/registries'
 import { showPlace } from '../editor/reveal'
 import { installCommentHighlights, selectionAnchor } from './CommentHighlights'
-import { onSearchJump } from '../search/jump'
 import { threadOfSearch, type Translate } from './model'
 import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store'
 import { walkStoreFor } from './walk/useWalk'
@@ -67,8 +67,6 @@ export interface AttachCommentsOptions {
   allowed: readonly string[]
   t: Translate
   mac: boolean
-  /** RVW-2: the findings are told apart by their kind, and the address says how the person looks at them. */
-  kinds?: boolean
   /** The address's search, for `?thread=` (the page's, by default). */
   search?: string
 }
@@ -77,23 +75,23 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
   const store = commentStoreFor(options.client, options.orgId, options.documentId)
   const canComment = options.allowed.includes('document.comment')
   const search = options.search ?? (typeof window === 'undefined' ? '' : window.location.search)
-  if (options.kinds) store.readView(search)
+  // RVW-2: the address says how the person looks at the findings
+  store.readView(search)
   const off = installCommentHighlights(editor, {
     store,
     kind: options.kind,
     t: options.t,
     mac: options.mac,
-    ...(options.kinds ? { kinds: true } : {}),
     onOpen: (id) => {
       openThread(store, id)
       // who came to the mark with the keyboard goes on in what it opened
-      if (options.kinds && document.activeElement?.matches('[data-comment-marker], [data-finding-chip]')) focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] h3`))
+      if (document.activeElement?.matches('[data-comment-marker], [data-finding-chip]')) focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] h3`))
     },
     ...(canComment ? { onNewComment: (draft: NewThreadDraft | 'tooLong') => startComment(store, draft) } : {}),
   })
   const stopWatching = store.watch(options.projectId)
   // RVW-5: `?walk=1` leads into the questions, one for each finding
-  if (options.kinds && options.projectId !== null && options.allowed.includes('document.suggest') && walkStoreFor(options.client, store).openByAddress(search)) showSpecSidePanel(COMMENTS_PANEL_ID, { isByLink: true })
+  if (options.projectId !== null && options.allowed.includes('document.suggest') && walkStoreFor(options.client, store).openByAddress(search)) showSpecSidePanel(COMMENTS_PANEL_ID, { isByLink: true })
   // `?thread=`: once the threads are read, open it and go to its text (once per page)
   const linked = threadOfSearch(search)
   let pending = linked
@@ -115,7 +113,7 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
       openThread(store, id, true)
     }
     // its text is placed once the editor has the document: then go there (a thread without text: nothing to go to)
-    if (thread.anchor.type !== 'range' || thread.orphanedAt || thread.status !== 'open' || showThreadText(editor, store, id, 'auto')) pending = null
+    if (thread.anchor.type !== 'range' || thread.orphanedAt || showThreadText(editor, store, id, 'auto')) pending = null
   }
   const readLinked = () => {
     openLinked()
@@ -123,16 +121,19 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
   }
   const unsubscribe = store.subscribe(() => openLinked())
   readLinked()
-  // a search result's thread in this document, chosen while it is open (SPC-14): the address changed, the page did not
-  const stopJumps = onSearchJump((jump) => {
-    if (jump.documentId !== options.documentId || !jump.threadId) return
-    pending = jump.threadId
+  // a thread of this document that a notice, a search result (SPC-14) or an answer of the agent leads to while it is open
+  const stopLinks = onLinkWithin(() => {
+    const thread = threadOfSearch(window.location.search)
+    if (!thread) return
+    pending = thread
     opened = false
     readLinked()
+    // after a dialog that the link stood in, which gives the focus back as it goes
+    setTimeout(() => focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(thread)}"] h3`)))
   })
   return () => {
     pending = null
-    stopJumps()
+    stopLinks()
     unsubscribe()
     stopWatching()
     off()

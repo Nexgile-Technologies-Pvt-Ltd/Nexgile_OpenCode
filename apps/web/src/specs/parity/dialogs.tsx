@@ -9,6 +9,8 @@ import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
+import { documentsApart, projectsApart, withNames } from '../by-name'
+import { AddSomebody } from '../components/AddSomebody'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useEditVersion } from '../edit-version'
@@ -16,7 +18,7 @@ import { allMembers, everyPage, pageAt } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useVersionTimes } from '../versions/parts'
 import { entityLabel, nodesInside, parityProblem, refOf, type ParityProblem } from './model'
-import { describedBy, Field, useAction } from './parts'
+import { ALONE, describedBy, Field, useAction } from './parts'
 
 const AREA = `${SPECS_FIELD} min-h-24 py-2`
 
@@ -42,10 +44,11 @@ export function useOnce<T>(read: (() => Promise<T>) | null, key: string): { valu
 /** The features of a side as options, each below its folder by its indent; it can take the focus while they are read. */
 export function FolderSelect({ id, nodes, value, onChange, disabled, whole, wholeLabel, fault }: { id: string; nodes: readonly FeatureTreeNode[] | null; value: string; onChange(id: string): void; disabled: boolean; whole: boolean; wholeLabel?: string; fault?: string | null }) {
   const { t } = useTranslation()
+  const titles = documentsApart(nodes ?? [])
   return (
     <select id={id} className={SPECS_FIELD} value={value} disabled={disabled} aria-busy={nodes === null} onChange={(event) => onChange(event.target.value)} aria-invalid={fault ? true : undefined} aria-describedby={describedBy(id, false, Boolean(fault))}>
       {whole ? <option value="">{wholeLabel ?? t('specs.parity.form.wholeProject')}</option> : <option value="">{nodes === null ? t('specs.parity.form.reading') : t('specs.parity.form.chooseFolder')}</option>}
-      {(nodes ?? []).map((n) => <option key={n.id} value={n.id}>{`${'\u2003'.repeat(n.level - 1)}${n.title}`}</option>)}
+      {(nodes ?? []).map((n) => <option key={n.id} value={n.id}>{`${'\u2003'.repeat(n.level - 1)}${titles.get(n.id)}`}</option>)}
     </select>
   )
 }
@@ -137,7 +140,7 @@ export function PlanDialog({ orgId, project, client, plan, onClose, onSaved }: {
             data-parity-old=""
           >
             <option value="">{projects.value === null ? t('specs.parity.form.reading') : t('specs.parity.form.chooseProject')}</option>
-            {(projects.value ?? []).map((p) => <option key={p.id} value={p.id}>{p.id === project.id ? t('specs.parity.form.thisProject', { name: p.name }) : p.name}</option>)}
+            {withNames(projects.value ?? [], projectsApart(projects.value ?? [])).map((p) => <option key={p.id} value={p.id}>{p.id === project.id ? t('specs.parity.form.thisProject', { name: p.name }) : p.name}</option>)}
           </select>
         </Field>
       )}
@@ -192,17 +195,21 @@ const DECIDE_KEYS = {
 } as const
 
 /** Changed, dropped, or a second person's no: each with its reason, for one item or for all that are ticked. In a personal space nobody is asked to agree. */
-export function ReasonDialog({ orgId, projectId, planId, client, kind, items, me, personal = false, reason: given = '', onClose, onDone }: { orgId: string; projectId: string; planId: string; client: SpecsClient; kind: DecideKind; items: readonly ParityItem[]; me: string | null; personal?: boolean; reason?: string; onClose(): void; onDone(answer: ParityChanged): void }) {
+export function ReasonDialog({ orgId, projectId, planId, client, kind, items, me, personal = false, agrees, membersHref, reason: given = '', onClose, onDone }: { orgId: string; projectId: string; planId: string; client: SpecsClient; kind: DecideKind; items: readonly ParityItem[]; me: string | null; personal?: boolean; /** Who beside the person can agree to a drop. */ agrees?: ParityPlan['othersAgree']; membersHref?: string | null; reason?: string; onClose(): void; onDone(answer: ParityChanged): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useAction()
   const [reason, setReason] = useState(given)
   const [second, setSecond] = useState('')
   const [touched, setTouched] = useState(false)
-  const asksSecond = kind === 'dropped' && !personal
+  const isDrop = kind === 'dropped' && !personal
+  const asksSecond = isDrop && agrees !== 'nobody'
+  /** No other owner or admin is there: the drop waits for whom the person chooses, and for nobody else. */
+  const mustName = asksSecond && agrees === 'named'
   const members = useOnce<SpecProjectMember[]>(asksSecond ? () => allMembers(client, { orgId, projectId }) : null, `members:${kind}`)
   const text = reason.trim()
   const fault = text === '' ? t('specs.parity.decide.reasonMissing') : text.length > PARITY_LIMITS.reasonChars ? t('specs.parity.decide.reasonTooLong', { max: formatNumber(PARITY_LIMITS.reasonChars) }) : null
+  const secondFault = mustName && second === '' ? t('specs.parity.decide.secondMissing') : null
   const keys = DECIDE_KEYS[kind]
   const first = items[0]!
   return (
@@ -216,6 +223,7 @@ export function ReasonDialog({ orgId, projectId, planId, client, kind, items, me
       onSubmit={() => {
         setTouched(true)
         if (fault) return document.getElementById(`${id}-reason`)?.focus()
+        if (secondFault) return document.getElementById(`${id}-second`)?.focus()
         const params = { orgId, projectId, planId }
         void run(async () =>
           onDone(
@@ -236,13 +244,14 @@ export function ReasonDialog({ orgId, projectId, planId, client, kind, items, me
         <textarea id={`${id}-reason`} rows={4} autoFocus className={AREA} value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} aria-invalid={touched && fault ? true : undefined} aria-describedby={describedBy(`${id}-reason`, false, touched && fault !== null)} data-parity-reason="" />
       </Field>
       {asksSecond && (
-        <Field id={`${id}-second`} label={t('specs.parity.decide.second')} hint={t('specs.parity.decide.secondHint')}>
-          <select id={`${id}-second`} className={SPECS_FIELD} value={second} disabled={busy} onChange={(event) => setSecond(event.target.value)} aria-describedby={describedBy(`${id}-second`, true, false)} data-parity-second="">
-            <option value="">{t('specs.parity.decide.anyAdmin')}</option>
+        <Field id={`${id}-second`} label={t('specs.parity.decide.second')} hint={t(mustName ? 'specs.parity.decide.secondOnlyYou' : 'specs.parity.decide.secondHint')} fault={touched ? secondFault : null}>
+          <select id={`${id}-second`} className={SPECS_FIELD} value={second} disabled={busy} onChange={(event) => setSecond(event.target.value)} aria-invalid={touched && secondFault ? true : undefined} aria-describedby={describedBy(`${id}-second`, true, touched && secondFault !== null)} data-parity-second="">
+            <option value="">{t(mustName ? 'specs.parity.decide.chooseSecond' : 'specs.parity.decide.anyAdmin')}</option>
             {(members.value ?? []).filter((m) => m.userId !== me && !m.accountDeleted).map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? t('specs.members.unnamed')}</option>)}
           </select>
         </Field>
       )}
+      {isDrop && agrees === 'nobody' && <p className={ALONE} data-parity-nobody-agrees="">{t('specs.parity.decide.nobodyAgrees')}<AddSomebody href={membersHref} /></p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
@@ -297,6 +306,7 @@ export function PairDialog({ orgId, projectId, client, plan, item, onClose, onDo
   const words = q.trim().toLowerCase()
   const shown = (list ?? []).filter((c) => words === '' || chosen.has(c.id) || `${c.name} ${c.text ?? ''}`.toLowerCase().includes(words))
   const others = rule && side.value ? side.value.nodes.filter((n) => !from.includes(n)) : []
+  const titles = documentsApart(side.value?.nodes ?? [])
   const tooMany = chosen.size > PARITY_LIMITS.pairsPerItem
   const label = entityLabel(item.old!)
   return (
@@ -324,7 +334,7 @@ export function PairDialog({ orgId, projectId, client, plan, item, onClose, onDo
         <Field id={`${id}-more`} label={t('specs.parity.pair.moreRules')}>
           <select id={`${id}-more`} className={SPECS_FIELD} value="" disabled={busy} onChange={(event) => setAdded((now) => [...now, event.target.value])} data-parity-pair-feature="">
             <option value="">{t('specs.parity.pair.chooseFeature')}</option>
-            {others.map((n) => <option key={n.id} value={n.id}>{`${'\u2003'.repeat(n.level - 1)}${n.title}`}</option>)}
+            {others.map((n) => <option key={n.id} value={n.id}>{`${'\u2003'.repeat(n.level - 1)}${titles.get(n.id)}`}</option>)}
           </select>
         </Field>
       )}

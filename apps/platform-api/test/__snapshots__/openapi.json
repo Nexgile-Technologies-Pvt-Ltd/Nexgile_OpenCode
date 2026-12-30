@@ -1033,6 +1033,14 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  "separator": {
+                    "type": "string",
+                    "enum": [
+                      "comma",
+                      "semicolon",
+                      "semicolon_point"
+                    ]
                   }
                 },
                 "required": [
@@ -2911,7 +2919,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           },
           {
@@ -4455,7 +4463,7 @@
                         {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 512
+                          "maxLength": 8192
                         },
                         {
                           "type": "null"
@@ -6863,7 +6871,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "maxLength": 1000
+              "maxLength": 8192
             }
           }
         ],
@@ -33163,7 +33171,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 512
+              "maxLength": 8192
             }
           },
           {
@@ -34689,7 +34697,7 @@
                         {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 512
+                          "maxLength": 8192
                         },
                         {
                           "type": "null"
@@ -45910,6 +45918,67 @@
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
+                    },
+                    "before": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "draft",
+                              "active",
+                              "deprecated"
+                            ]
+                          },
+                          "defaultAssigneeId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "labels": {
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 200
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "kept": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
                     }
                   },
                   "required": [
@@ -46002,6 +46071,19 @@
                   "delete": {
                     "type": "boolean",
                     "const": true
+                  },
+                  "versions": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "additionalProperties": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    }
                   }
                 },
                 "required": [
@@ -47260,6 +47342,10 @@
                           "title": {
                             "type": "string",
                             "maxLength": 2000
+                          },
+                          "name": {
+                            "type": "string",
+                            "maxLength": 200
                           },
                           "proposed": {
                             "type": "integer",
@@ -54609,6 +54695,131 @@
                               "since"
                             ],
                             "additionalProperties": false
+                          },
+                          "codeToday": {
+                            "minItems": 1,
+                            "maxItems": 3,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "place": {
+                                  "type": "string",
+                                  "maxLength": 400
+                                },
+                                "known": {
+                                  "minItems": 1,
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "why": {
+                                        "type": "string",
+                                        "enum": [
+                                          "code_is_wrong",
+                                          "undecided",
+                                          "new_words",
+                                          "changed"
+                                        ]
+                                      },
+                                      "does": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 4000
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "right": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 4000
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "differences": {
+                                        "maxItems": 50,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "openPoint": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "at": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "work": {
+                                        "maxItems": 20,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "key": {
+                                              "type": "string",
+                                              "maxLength": 40
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "maxLength": 4000
+                                            }
+                                          },
+                                          "required": [
+                                            "key",
+                                            "title"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "why",
+                                      "does",
+                                      "right",
+                                      "differences",
+                                      "openPoint",
+                                      "at",
+                                      "work"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "place",
+                                "known"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -56922,6 +57133,20 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 400
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "comma",
+              "type": "string",
+              "enum": [
+                "comma",
+                "semicolon",
+                "semicolon_point"
+              ]
             }
           }
         ],
@@ -79404,7 +79629,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/compare": {
@@ -88633,7 +88859,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 1000
+              "maxLength": 8192
             }
           },
           {
@@ -91076,6 +91302,10 @@
                       "until"
                     ],
                     "additionalProperties": false
+                  },
+                  "timeZone": {
+                    "type": "string",
+                    "maxLength": 64
                   },
                   "entries": {
                     "minItems": 1,
@@ -102256,11 +102486,18 @@
                                     "enum": [
                                       "ledgerly",
                                       "servicenow",
+                                      "box",
+                                      "docusign",
                                       "dynamics",
                                       "freshdesk",
                                       "hubspot",
                                       "intercom",
                                       "salesforce",
+                                      "sap-s4hana",
+                                      "shopify",
+                                      "stripe",
+                                      "successfactors",
+                                      "workday",
                                       "zendesk",
                                       "knowledge"
                                     ]
@@ -102627,11 +102864,18 @@
                                             "enum": [
                                               "ledgerly",
                                               "servicenow",
+                                              "box",
+                                              "docusign",
                                               "dynamics",
                                               "freshdesk",
                                               "hubspot",
                                               "intercom",
                                               "salesforce",
+                                              "sap-s4hana",
+                                              "shopify",
+                                              "stripe",
+                                              "successfactors",
+                                              "workday",
                                               "zendesk",
                                               "knowledge"
                                             ]
@@ -109038,6 +109282,20 @@
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             },
             "example": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600"
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "comma",
+              "type": "string",
+              "enum": [
+                "comma",
+                "semicolon",
+                "semicolon_point"
+              ]
+            }
           },
           {
             "name": "format",
@@ -118160,6 +118418,16 @@
                               "maxLength": 100,
                               "pattern": "^[a-z0-9][a-z0-9-]*$"
                             }
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "email": {
+                            "type": "string",
+                            "maxLength": 254,
+                            "pattern": "^[^\\s@]{1,64}@[^\\s@.]+(\\.[^\\s@.]+)+$"
                           }
                         },
                         "required": [
@@ -119840,6 +120108,12 @@
                           "items": {
                             "type": "string"
                           }
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -126825,6 +127099,20 @@
                 "failed",
                 "cost",
                 "owner"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "comma",
+              "type": "string",
+              "enum": [
+                "comma",
+                "semicolon",
+                "semicolon_point"
               ]
             }
           }
@@ -143345,11 +143633,18 @@
                                             "enum": [
                                               "ledgerly",
                                               "servicenow",
+                                              "box",
+                                              "docusign",
                                               "dynamics",
                                               "freshdesk",
                                               "hubspot",
                                               "intercom",
                                               "salesforce",
+                                              "sap-s4hana",
+                                              "shopify",
+                                              "stripe",
+                                              "successfactors",
+                                              "workday",
                                               "zendesk",
                                               "knowledge"
                                             ]
@@ -157357,6 +157652,24 @@
                     },
                     "mayStop": {
                       "type": "boolean"
+                    },
+                    "mostUsd": {
+                      "type": "object",
+                      "properties": {
+                        "perCase": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "run": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "perCase",
+                        "run"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -157664,6 +157977,24 @@
                     },
                     "mayStop": {
                       "type": "boolean"
+                    },
+                    "mostUsd": {
+                      "type": "object",
+                      "properties": {
+                        "perCase": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "run": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "perCase",
+                        "run"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -158014,6 +158345,24 @@
                     },
                     "mayStop": {
                       "type": "boolean"
+                    },
+                    "mostUsd": {
+                      "type": "object",
+                      "properties": {
+                        "perCase": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "run": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "perCase",
+                        "run"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -160207,6 +160556,19 @@
             }
           },
           {
+            "name": "separator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "comma",
+                "semicolon",
+                "semicolon_point"
+              ]
+            }
+          },
+          {
             "name": "from",
             "in": "query",
             "required": true,
@@ -160408,6 +160770,14 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "withoutPrice": {
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 400
+                            }
                           }
                         },
                         "required": [

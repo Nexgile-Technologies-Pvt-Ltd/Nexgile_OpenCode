@@ -55,8 +55,8 @@ const STARTS = `${STRUCK_START}${UNSEEN_START}${Object.values(CHANGE_START).join
 const ENDS = `${STRUCK_END}${UNSEEN_END}${CHANGE_END}`
 /** The marks that `renderMarks` leaves for the step after it. */
 const KEPT = new Set([PICTURE_START, PICTURE_END, UNSEEN_START, UNSEEN_END])
-const SPACE_AFTER_START = new RegExp(`(^|.)[ \\t]*([${STARTS}]+)[ \\t]+`, 'gm')
-const SPACE_BEFORE_END = new RegExp(`[ \\t]+([${ENDS}]+)[ \\t]*(?=(.?))`, 'g')
+const SPACE_AFTER_START = new RegExp(`(^|(?![ \\t]).)[ \\t]*([${STARTS}]+)[ \\t]+`, 'gm')
+const SPACE_BEFORE_END = new RegExp(`(?<![ \\t])[ \\t]+([${ENDS}]+)[ \\t]*(?=(.?))`, 'g')
 
 /**
  * The Markdown with every mark as words. A space just inside a mark stands outside of it, once. A comment (`comments`,

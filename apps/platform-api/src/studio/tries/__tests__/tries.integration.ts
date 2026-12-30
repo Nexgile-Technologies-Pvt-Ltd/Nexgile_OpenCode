@@ -31,7 +31,8 @@ const CASE = { invoice: 'R-17', note: 'a secret of the person' }
 async function connected(orgId = A, who: Person = c.members.A.admin): Promise<MadeUpRuntime> {
   const { pairing } = StudioRuntimeMade.parse((await w.call(who, 'POST', `/api/v1/orgs/${orgId}/studio/runtimes`, { name: `Plant ${++n}` })).body)
   const made = new MadeUpRuntime(w, w.clock)
-  made.areas = [REAL_AREA, { ...TEST_AREA, models: ['main', 'small', 'large', 'other'].map((role) => ({ role, model: `${role}-1` })) }]
+  // the last two answer nobody: one makes vectors, as a program of before names it, and one pictures
+  made.areas = [REAL_AREA, { ...TEST_AREA, models: [...['main', 'small', 'large', 'other', 'embedding'].map((role) => ({ role, model: `${role}-1` })), { role: 'picture', model: 'picture-1', writes: false }] }]
   expect((await made.pair(pairing.code, {}, `10.9.0.${n}`)).status).toBe(200)
   await made.news()
   return made
@@ -362,8 +363,11 @@ describe('several models, and going on from a step', () => {
 
   test('five models, one of them twice, or one that the area does not have: nothing is started', async () => {
     for (const models of [['a', 'b', 'c', 'd', 'e'], ['small', 'small'], [null, null], []]) expect([models, (await w.call(c.members.A.editor, 'POST', tries(), body({ models }))).status]).toEqual([models, 400])
-    expect(refusal(await w.call(c.members.A.editor, 'POST', tries(), body({ models: ['small', 'tiny'] })))).toEqual([409, 'conflict', 'model_unknown'])
+    for (const none of ['tiny', 'embedding', 'picture']) expect([none, ...refusal(await w.call(c.members.A.editor, 'POST', tries(), body({ models: ['small', none] })))]).toEqual([none, 409, 'conflict', 'model_unknown'])
     expect((await program.news()).orders).toEqual([])
+    // the page offers those that can answer
+    const seen = (await w.call(c.members.A.editor, 'GET', `/api/v1/orgs/${A}/studio/runtimes`)).body.runtimes.find(({ id }: { id: string }) => id === program.id)
+    expect(seen.areas.map(({ models }: { models: Array<{ role: string }> }) => models.map(({ role }) => role))).toEqual([[], ['main', 'small', 'large', 'other']])
   })
 
   test('all of them or none: the third would be one order too many for this Runtime', async () => {

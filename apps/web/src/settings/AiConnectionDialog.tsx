@@ -6,13 +6,15 @@
  *   line, with the provider's known models as buttons), for a server of the organisation's own what each model can do and
  *   costs (`AiModelDetailsFields`), the default model, the API key (a password field) and "All
  *   workspaces" or chosen workspaces. Save with a problem shows every field's reason and sends nothing.
- * - Add with `short` (the agent's setup card): the provider and its key come first, and the rest (name, address, models,
+ * - Add: the provider and its key come first, and the rest (name, address, models,
  *   workspaces) is folded under More choices with what most people keep. The name is the provider's, a key that says
  *   whose it is (`sk-ant-…`) picks its provider until the person picked one, and More choices opens by itself for a
  *   provider that needs an address or models, and for a mistake inside it.
  * - Edit: the same without the key (`PATCH` with the version the page read; 409 `version_conflict` shows
  *   `web.settings.ai.changedElsewhere` with the edits kept and Reload, which shows the stored connection).
  * - Replace key: a password field; the new key reaches every workspace in scope at their next heartbeat.
+ * - Add and Replace key ask the provider at once whether it takes the key (`ai-key-check.ts`). Nobody has to wait for it. While it does not, Add
+ *   turns into Replace key, which stays open: the connection is stored, and only its key is wrong.
  *
  * A key lives only in this dialog's state: it is emptied when the dialog saves or closes, and never put in a URL,
  * browser storage, `console` or a crash report (`reportSettingsProblem` reports codes only).
@@ -20,7 +22,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from './components/SettingsLoading'
-import type { AiConnection, AiProviderType, Workspace } from '@nexgile/platform-client'
+import type { AiConnection, AiKeyCheck, AiProviderType, Workspace } from '@nexgile/platform-client'
 import { ChevronRight } from 'lucide-react'
 import { useErrorSummary } from '../pages/error-summary'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
@@ -28,6 +30,7 @@ import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { devEndpointHosts } from '../host/dev-endpoint-hosts'
 import { AiModelDetailsFields } from './AiModelDetailsFields'
+import { checkKey } from './ai-key-check'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsDialog } from './components/SettingsDialog'
 import { reportSettingsProblem } from './settings-crash'
@@ -74,20 +77,20 @@ export interface ConnectionDialogProps {
   editing?: AiConnection | null
   /** The slugs in the list: a new connection's slug is not one of them. */
   takenSlugs: readonly string[]
-  /** Add only: ask for the provider and its key, the rest under More choices. */
-  short?: boolean
-  onSaved(connection: AiConnection, mode: 'add' | 'edit'): void
+  /** `check`: what the provider said of the key of a new connection; null when nobody was asked. */
+  onSaved(connection: AiConnection, mode: 'add' | 'edit', check: AiKeyCheck | null): void
   /** Reload after a conflict: the list is read again and the dialog shows the stored connection. */
   onReload(): Promise<AiConnection | null>
   onClose(): void
 }
 
-export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort = false, onSaved, onReload, onClose }: ConnectionDialogProps) {
+export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload, onClose }: ConnectionDialogProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
   const mode = editing ? 'edit' : 'add'
-  const short = asksShort && mode === 'add'
+  /** Adding asks for the provider and its key; the rest is under More choices. */
+  const short = mode === 'add'
   const firstField = useRef<HTMLInputElement & HTMLSelectElement>(null)
   // showModal() initially focuses the scrollable region. Start typing in the first field instead.
   useLayoutEffect(() => { firstField.current?.focus({ preventScroll: true }) }, [])
@@ -105,6 +108,10 @@ export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort 
   const [touched, setTouched] = useState<ReadonlySet<ConnectionField> | 'all'>(() => new Set())
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<AiProblem | null>(null)
+  // Add: it is stored, and its provider is asked whether it takes the key
+  const [added, setAdded] = useState<AiConnection | null>(null)
+  const [refused, setRefused] = useState<AiKeyCheck | null>(null)
+  const finished = useRef(false)
   const running = useRef(false)
   const allowHosts = useMemo(() => devEndpointHosts(), [])
   const problems = connectionProblems(form, { mode, allowHosts })
@@ -140,7 +147,15 @@ export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort 
     if (owner && owner.id !== form.presetId) pick(owner.id)
   }
 
+  /** Once: whoever did not wait for the provider has closed the dialog before it answers. */
+  function finish(connection: AiConnection, check: AiKeyCheck | null) {
+    if (finished.current) return
+    finished.current = true
+    onSaved(connection, 'add', check)
+  }
+
   function close() {
+    if (added) return finish(added, null)
     if (busy) return
     setForm(current => ({ ...current, apiKey: '' }))
     onClose()
@@ -167,12 +182,15 @@ export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort 
       if (mode === 'add') {
         const answer = await platform.call('ai.connections.create', { params: { orgId: org.orgId }, body: createBody(form, takenSlugs) })
         setForm(current => ({ ...current, apiKey: '' }))
-        onSaved(answer.connection, 'add')
+        setAdded(answer.connection)
+        const check = await checkKey(org.orgId, answer.connection.id)
+        if (check?.result === 'credentials' && !finished.current) setRefused(check)
+        else finish(answer.connection, check)
       } else if (stored) {
         const body = updateBody(form, stored)
         if (!body) return
         const answer = await platform.call('ai.connections.update', { params: { orgId: org.orgId, connectionId: stored.id }, body })
-        onSaved(answer.connection, 'edit')
+        onSaved(answer.connection, 'edit', null)
       }
     } catch (error) {
       const found = aiProblem(error)
@@ -221,8 +239,9 @@ export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort 
     { id: `${id}-scope-chosen`, label: t('web.settings.ai.workspaces'), message: words(shown('workspaceIds')) },
   ])
   const required = modelsRequired(form)
-  const shareable = presets.filter(option => !option.problem)
-  const refused = presets.filter(option => option.problem)
+  // "Another provider" stands behind all the others, also behind those that cannot be shared: the line below the field says so
+  const shareable = presets.filter(option => !option.problem && option.id !== 'custom')
+  const barred = presets.filter(option => option.problem)
 
   // Its key says whose it is: which provider it picked, or that another one is chosen
   const keyOwner = short && form.presetId !== 'custom' ? presetOfKey(form.apiKey, presets) : undefined
@@ -269,24 +288,25 @@ export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort 
         >
           {/* An organisation's own preset this build no longer lists still shows (Edit) */}
           {!preset && <option value={form.presetId}>{form.presetId}</option>}
-          {shareable.map(option => <option key={option.id} value={option.id}>{option.id === 'custom' ? t('web.settings.ai.presetCustom') : option.label}</option>)}
-          {refused.length > 0 && (
+          {shareable.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+          {barred.length > 0 && (
             <optgroup label={t('web.settings.ai.cannotShare')}>
-              {refused.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+              {barred.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
             </optgroup>
           )}
+          <option value="custom">{t('web.settings.ai.presetCustom')}</option>
         </select>
       )}
     </Field>
   )
-  const keyField = mode === 'add' && (
-    <Field id={`${id}-key`} label={t('web.settings.ai.apiKey')} hint={t(short ? 'web.settings.ai.apiKeyHintShort' : 'web.settings.ai.apiKeyHint')} error={words(shown('apiKey'))}>
+  const keyField = short && (
+    <Field id={`${id}-key`} label={t('web.settings.ai.apiKey')} hint={t('web.settings.ai.apiKeyHintShort')} error={words(shown('apiKey'))}>
       {described => (
         <input
           id={`${id}-key`}
           type="password"
           value={form.apiKey}
-          placeholder={short ? preset?.keyPlaceholder : undefined}
+          placeholder={preset?.keyPlaceholder}
           disabled={busy}
           autoComplete="off"
           spellCheck={false}
@@ -426,21 +446,23 @@ export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort 
     />
   )
 
+  if (added && refused) return <ReplaceKeyDialog key="refused" connection={added} refused={refused} onSaved={finish} onClose={() => finish(added, refused)} />
+
   return (
     <SettingsDialog
       name={mode === 'add' ? 'add-ai-connection' : 'edit-ai-connection'}
       wide
       scrollBody
-      title={short ? t('web.settings.ai.connectTitle') : mode === 'add' ? t('web.settings.ai.addTitle') : t('web.settings.ai.editTitle', { name: stored?.name ?? '' })}
-      description={<p>{short ? t('web.settings.ai.connectDescription') : mode === 'add' ? t('web.settings.ai.addDescription') : t('web.settings.ai.editDescription')}</p>}
-      busy={busy}
+      title={short ? t('web.settings.ai.connectTitle') : t('web.settings.ai.editTitle', { name: stored?.name ?? '' })}
+      description={<p>{short ? t('web.settings.ai.connectDescription') : t('web.settings.ai.editDescription')}</p>}
+      busy={busy && !added}
       onClose={close}
       onSubmit={() => void save()}
       actions={
         <>
-          <SecondaryButton onClick={close} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton>
+          <SecondaryButton onClick={close} disabled={busy && !added}>{t(added ? 'web.settings.ai.check.skip' : 'cloud.common.cancel')}</SecondaryButton>
           <PrimaryButton type="submit" disabled={busy || unchanged} aria-disabled={busy || unchanged} data-ai-connection-save="">
-            {busy ? t('web.settings.ai.saving') : t(short ? 'web.settings.ai.connect' : 'web.settings.ai.save')}
+            {busy ? t(added ? 'web.settings.ai.check.trying' : 'web.settings.ai.saving') : t(short ? 'web.settings.ai.connect' : 'web.settings.ai.save')}
           </PrimaryButton>
         </>
       }
@@ -455,6 +477,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort 
       )}
 
       {errors.summary}
+      {added && <Asking name={added.name} />}
       {short ? (
         <>
           {providerField}
@@ -493,7 +516,6 @@ export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort 
           {nameField}
           {providerField}
           {modelFields}
-          {keyField}
           {scopeFields}
         </>
       )}
@@ -582,14 +604,23 @@ function WorkspaceScope({ id, form, busy, error, onChange }: {
   )
 }
 
+/** Said while the provider is asked whether it takes the key. */
+function Asking({ name }: { name: string }) {
+  const { t } = useTranslation()
+  return <p role="status" className="text-label-sm text-foreground/80" data-ai-key-check="asking">{t('web.settings.ai.check.asking', { name })}</p>
+}
+
 export interface ReplaceKeyDialogProps {
   connection: AiConnection
-  onSaved(connection: AiConnection): void
+  /** Opened because the provider refused the key that was just entered with the connection. */
+  refused?: AiKeyCheck | null
+  /** `check`: what the provider said of the new key; null when nobody was asked. */
+  onSaved(connection: AiConnection, check: AiKeyCheck | null): void
   onClose(): void
 }
 
 /** Replace key: the new key replaces the old one at once; neither can be read back. */
-export function ReplaceKeyDialog({ connection, onSaved, onClose }: ReplaceKeyDialogProps) {
+export function ReplaceKeyDialog({ connection, refused = null, onSaved, onClose }: ReplaceKeyDialogProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
@@ -597,13 +628,29 @@ export function ReplaceKeyDialog({ connection, onSaved, onClose }: ReplaceKeyDia
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<AiProblem | null>(null)
+  // The key was replaced, and what its provider said of it: a refused one keeps the dialog open for the next
+  const [replaced, setReplaced] = useState<AiConnection | null>(null)
+  const [refusal, setRefusal] = useState<AiKeyCheck | null>(refused)
+  const finished = useRef(false)
+  const field = useRef<HTMLInputElement>(null)
   const keyProblem = apiKeyProblem(apiKey)
-  const shown = touched ? keyProblem : null
+  const isRefused = refusal !== null && apiKey === ''
+  const shown: FieldProblem | null = isRefused ? { key: 'web.settings.ai.check.otherKey', values: { name: connection.name } } : touched ? keyProblem : null
+  const isAsking = busy && replaced !== null
+  // The dialog opened by itself for another key, or found the next one wrong too: the field is where to go on
+  useLayoutEffect(() => { if (refusal && !busy) field.current?.focus() }, [refusal, busy])
+
+  function finish(stored: AiConnection, check: AiKeyCheck | null) {
+    if (finished.current) return
+    finished.current = true
+    onSaved(stored, check)
+  }
 
   function close() {
-    if (busy) return
+    if (busy && !isAsking) return
     setApiKey('')
-    onClose()
+    if (replaced) finish(replaced, isAsking ? null : refusal)
+    else onClose()
   }
 
   async function save() {
@@ -614,10 +661,16 @@ export function ReplaceKeyDialog({ connection, onSaved, onClose }: ReplaceKeyDia
     }
     setBusy(true)
     setProblem(null)
+    setRefusal(null)
+    setReplaced(null)
     try {
       const answer = await platform.call('ai.connections.rotateKey', { params: { orgId: org.orgId, connectionId: connection.id }, body: { apiKey } })
       setApiKey('')
-      onSaved(answer.connection)
+      setTouched(false)
+      setReplaced(answer.connection)
+      const check = await checkKey(org.orgId, connection.id)
+      if (check?.result === 'credentials' && !finished.current) setRefusal(check)
+      else finish(answer.connection, check)
     } catch (error) {
       const found = aiProblem(error)
       if (!found.silent) setProblem(found)
@@ -630,15 +683,19 @@ export function ReplaceKeyDialog({ connection, onSaved, onClose }: ReplaceKeyDia
   return (
     <SettingsDialog
       name="replace-ai-key"
-      title={t('web.settings.ai.replaceKeyTitle', { name: connection.name })}
-      description={<p>{t('web.settings.ai.replaceKeyDescription')}</p>}
-      busy={busy}
+      title={t(refused ? 'web.settings.ai.check.refusedTitle' : 'web.settings.ai.replaceKeyTitle', { name: connection.name })}
+      description={<p>{t(refused ? 'web.settings.ai.check.refusedDescription' : 'web.settings.ai.replaceKeyDescription')}</p>}
+      busy={busy && !isAsking}
       onClose={close}
       onSubmit={() => void save()}
       actions={
         <>
-          <SecondaryButton onClick={close} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy}>{busy ? t('web.settings.ai.saving') : t('web.settings.ai.replaceKey')}</PrimaryButton>
+          <SecondaryButton onClick={close} disabled={busy && !isAsking} data-ai-key-later={refused || replaced ? '' : undefined}>
+            {t(isAsking ? 'web.settings.ai.check.skip' : refused || replaced ? 'web.settings.ai.check.later' : 'cloud.common.cancel')}
+          </SecondaryButton>
+          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy}>
+            {t(isAsking ? 'web.settings.ai.check.trying' : busy ? 'web.settings.ai.saving' : 'web.settings.ai.replaceKey')}
+          </PrimaryButton>
         </>
       }
     >
@@ -646,6 +703,7 @@ export function ReplaceKeyDialog({ connection, onSaved, onClose }: ReplaceKeyDia
         {described => (
           <input
             id={`${id}-key`}
+            ref={field}
             type="password"
             value={apiKey}
             disabled={busy}
@@ -666,6 +724,7 @@ export function ReplaceKeyDialog({ connection, onSaved, onClose }: ReplaceKeyDia
           />
         )}
       </Field>
+      {isAsking && <Asking name={connection.name} />}
       {problem && !problem.fieldReasons && <ProblemNotice problem={problem} />}
     </SettingsDialog>
   )

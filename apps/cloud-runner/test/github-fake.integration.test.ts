@@ -29,7 +29,7 @@ import { NOT_CONNECTED_MESSAGE } from '../src/github/credential-socket.ts'
 import { UNAVAILABLE_MESSAGE } from '../src/github/token-broker.ts'
 import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
-import { canDropRoot, giveToChild, isRoot, NOBODY, unprivilegedBun } from '../src/__tests__/helpers/run-as.ts'
+import { canDropRoot, giveToChild, isRoot, NOBODY, unprivilegedBun, unprivilegedPath } from '../src/__tests__/helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs, runnerMustExit, spawnRunner, type RunnerProcess, runnerEvents } from '../src/__tests__/helpers/runner-process.ts'
 import { filesHolding } from '../src/__tests__/helpers/files-holding.ts'
 import { storySteps } from '../src/__tests__/helpers/story.ts'
@@ -97,7 +97,7 @@ describe.skipIf(!!skipReason)('RUN-03 on a running runner against the fake GitHu
       unprivileged: true,
       env: {
         // The helpers run `#!/usr/bin/env bun`: a Bun the runner's user can execute comes first
-        PATH: `${bunDir}${delimiter}${process.env.PATH ?? ''}`,
+        PATH: `${bunDir}${delimiter}${unprivilegedPath()}`,
         NEXGILE_WORKSPACE_ID: platform.workspaceId,
         NEXGILE_RUNNER_ID: platform.runnerId,
         NEXGILE_PLATFORM_URL: platform.url,
@@ -128,7 +128,7 @@ describe.skipIf(!!skipReason)('RUN-03 on a running runner against the fake GitHu
 
   /** What an agent's command gets from the runner: its user, HOME, PATH (helpers first) and socket; no token. */
   const agentEnv = (): Record<string, string> => ({
-    PATH: `${HELPERS}${delimiter}${bunDir}${delimiter}${process.env.PATH ?? ''}`,
+    PATH: `${HELPERS}${delimiter}${bunDir}${delimiter}${unprivilegedPath()}`,
     HOME: dirs.home,
     NEXGILE_ENV: 'test',
     NEXGILE_GIT_CREDENTIAL_SOCKET: socket,

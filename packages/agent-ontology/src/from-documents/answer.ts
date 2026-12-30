@@ -74,10 +74,10 @@ function titleOf(value: unknown, sentences: string, language: ReadDocument['lang
   if (!words || [...words].length > 200 || textProblem(words, 'one') !== null || speaksToModel(words, 'document')) return null
   const signs = signsOf(sentences)
   const values = new Set(amountsIn(sentences, language).map(({ value: one }) => one))
-  return (words.match(/\d[\d.,]*/g) ?? []).every((number) => signs.includes(signsOf(number.replace(/[.,]+$/, ''))) || amountsIn(number, language).some(({ value: one }) => values.has(one))) ? words : null
+  return (words.match(/\d[\d.,]*/g) ?? []).every((number) => signs.includes(signsOf(number.replace(/(?<![.,])[.,]+$/, ''))) || amountsIn(number, language).some(({ value: one }) => values.has(one))) ? words : null
 }
 
-const firstWords = (sentence: string): string => { const words = sentence.replace(/^\||\|$/g, '').replace(/\s*\|\s*/g, ', ').trim(); return [...words].length <= 90 ? words.replace(/[.;,]+$/, '') : `${[...words].slice(0, 88).join('').replace(/\s+\S*$/, '')} …` }
+const firstWords = (sentence: string): string => { const words = sentence.replace(/^\||\|$/g, '').replace(/(?:(?<!\s)\s+)?\|\s*/g, ', ').trim(); return [...words].length <= 90 ? words.replace(/(?<![.;,])[.;,]+$/, '') : `${[...words].slice(0, 88).join('').replace(/\s+\S*$/, '')} …` }
 
 function valueOf(value: unknown, kinds: readonly SaidValue['kind'][]): SaidValue | null {
   if (!isFields(value)) return null

@@ -285,7 +285,7 @@ function readDatadog(body: Json): Alarm[] {
   const event = words(body.id)
   const at = firstOf(body.last_updated, body.date)
   // what a monitor's message has only for Datadog itself: its marks, its pictures, and whom it tells
-  const text = words(body.body)?.replace(/%%%/g, '').replace(/\[?!\[[^\]]*\]\([^)]*\)(?:\]\([^)]*\))?/g, '').replace(/(^|\s)@[\w.-]+(?:@[\w.-]+)?/g, '$1').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim()
+  const text = words(body.body)?.replace(/%%%/g, '').replace(/\[?!\[(?:(?!!\[)[^\]])*\]\((?:(?!\]\()[^)])*\)(?:\]\((?:(?!\]\()[^)])*\))?/g, '').replace(/(^|\s)@[\w.-]+(?:@[\w.-]+)?/g, '$1').replace(/(?<![ \t])[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim()
   const group = id ? `monitor:${id}|${scope ?? ''}` : words(body.aggreg_key)
   return [
     alarm(isResolved ? 'resolved' : 'firing', {

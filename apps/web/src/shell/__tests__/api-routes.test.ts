@@ -6,17 +6,18 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
-import { ROUTES } from '@nexgile/platform-client'
+import { NOTIFICATION_ROUTES, ROUTES } from '@nexgile/platform-client'
+import { STUDIO_AREA_ROUTES } from '@nexgile/platform-client/studio-routes'
 import { SHELL_API_ROUTES } from '../api-routes'
 import { createWebPlatformClient } from '../platform'
 import { fakeFetch, meBody } from './fake-fetch'
 
 const SRC = resolve(import.meta.dir, '../..')
 
-/** `main.tsx` and every module of the web app it imports statically, by path in `src/`, with their code. */
-function loadedAtOnce(): Map<string, string> {
+/** A module (`main.tsx` for what loads at once) and every module of the web app it imports statically, by path in `src/`, with their code. */
+function loadedWith(entry: string): Map<string, string> {
   const seen = new Map<string, string>()
-  const stack = [resolve(SRC, 'main.tsx')]
+  const stack = [resolve(SRC, entry)]
   while (stack.length > 0) {
     const file = stack.pop()!
     const name = relative(SRC, file).replace(/\\/g, '/')
@@ -32,8 +33,23 @@ function loadedAtOnce(): Map<string, string> {
   return seen
 }
 
+const SCHEMAS = resolve(SRC, '../../../packages/platform-client/src/schemas')
+const code = new Map(readdirSync(SCHEMAS).filter((name) => name.endsWith('.ts')).map((name) => [name, readFileSync(resolve(SCHEMAS, name), 'utf8')]))
+/** These files of schemas and those that they import. */
+function withTheirs(files: readonly string[]): Set<string> {
+  const brought = new Set<string>()
+  const stack = [...files]
+  while (stack.length > 0) {
+    const name = stack.pop()!
+    if (brought.has(name)) continue
+    brought.add(name)
+    for (const [, found] of code.get(name)!.matchAll(/^(?:import|export)\s+(?!type\b)[^'";]*?\sfrom\s+'\.\/([\w-]+\.ts)'/gm)) stack.push(found!)
+  }
+  return brought
+}
+
 describe('the routes the shell starts with', () => {
-  const modules = loadedAtOnce()
+  const modules = loadedWith('main.tsx')
 
   test('every route a module of the shell calls is among them', () => {
     expect(modules.has('shell/session.ts')).toBe(true)
@@ -42,27 +58,37 @@ describe('the routes the shell starts with', () => {
     expect(called.filter(({ id }) => !Object.hasOwn(SHELL_API_ROUTES, id))).toEqual([])
   })
 
-  test('no module of the shell brings the whole table', () => {
-    const whole = [...modules].filter(([, code]) =>
-      [...code.matchAll(/^import\s+(?!type\b)\{([^}]*)\}\s+from\s+'@nexgile\/platform-client(?:\/routes)?'/gm)].some((match) => /\b(?:ROUTES|createPlatformClient)\b/.test(match[1]!)))
-    expect(whole.map(([name]) => name)).toEqual([])
-  })
+  // The bell is in the header of every page. An old check of one page of the settings brought all with it until 29 December 2026.
+  for (const entry of ['main.tsx', 'notifications/NotificationBell.tsx', 'studio/routes.tsx', 'studio/project/ProjectPage.tsx', 'studio/ontology/MapView.tsx']) {
+    test(`${entry} does not bring the whole table: making its schemas takes nearly half a second`, () => {
+      const loaded = loadedWith(entry)
+      expect(loaded.size).toBeGreaterThan(20)
+      const whole = [...loaded].filter(([, code]) =>
+        [...code.matchAll(/^import\s+(?!type\b)\{([^}]*)\}\s+from\s+'@nexgile\/platform-client(?:\/routes)?'/gm)].some((match) => /\b(?:ROUTES|createPlatformClient)\b/.test(match[1]!)))
+      expect(whole.map(([name]) => name)).toEqual([])
+    })
+  }
 
   test('their schemas bring few others: one import between two areas put those of everything a requirement is connected with before every page', () => {
-    const SCHEMAS = resolve(SRC, '../../../packages/platform-client/src/schemas')
-    const code = new Map(readdirSync(SCHEMAS).filter((name) => name.endsWith('.ts')).map((name) => [name, readFileSync(resolve(SCHEMAS, name), 'utf8')]))
     const groups = [...modules.get('shell/api-routes.ts')!.matchAll(/\b[A-Z_]+_ROUTES\b(?=[^']*from '@nexgile\/platform-client')/g)].map(([name]) => name)
     expect(groups).toContain('GUEST_ROUTES')
-    const brought = new Set<string>()
-    const stack = groups.map((group) => [...code].find(([, text]) => text.includes(`export const ${group} = {`))![0])
-    while (stack.length > 0) {
-      const name = stack.pop()!
-      if (brought.has(name)) continue
-      brought.add(name)
-      for (const [, found] of code.get(name)!.matchAll(/^(?:import|export)\s+(?!type\b)[^'";]*?\sfrom\s+'\.\/([\w-]+\.ts)'/gm)) stack.push(found!)
-    }
+    const brought = withTheirs(groups.map((group) => [...code].find(([, text]) => text.includes(`export const ${group} = {`))![0]))
     // 24 on 29 December 2026, before that 71: 85 KB (compressed) more
     expect(brought.size, [...brought].sort().join(' ')).toBeLessThanOrEqual(32)
+  })
+
+  test('the bell brings hardly more: it is on every page, and builds addresses and lines of the inbox', () => {
+    const files = new Set<string>()
+    for (const [, text] of loadedWith('notifications/NotificationBell.tsx'))
+      for (const [, names] of text.matchAll(/^import\s+(?!type\b)\{([^}]*)\}\s+from\s+'@nexgile\/platform-client[^']*'/gm))
+        for (const name of names!.split(',').map((one) => one.trim()).filter((one) => one !== '' && !one.startsWith('type '))) {
+          const file = [...code].find(([, schema]) => new RegExp(`^export (?:const|function) ${name.split(' as ')[0]}\\b`, 'm').test(schema))?.[0]
+          if (file) files.add(file)
+        }
+    expect(files).toContain('names-in-addresses.ts')
+    const brought = withTheirs([...files])
+    // 28 on 29 December 2026, before that all of nearly 300
+    expect(brought.size, [...brought].sort().join(' ')).toBeLessThanOrEqual(36)
   })
 
   test('the client knows them at once, and the whole table after the first call of another route', async () => {
@@ -80,6 +106,29 @@ describe('the routes the shell starts with', () => {
     expect(loads).toBe(0)
     await client.call('orgs.list', {}).catch(() => undefined)
     expect(loads).toBe(1)
+    expect(client.routes).toBe(ROUTES)
+  })
+
+  test('the questions of the bell load their routes alone', async () => {
+    const { fetch } = fakeFetch(() => ({ status: 200, body: {} }))
+    const client = createWebPlatformClient({ fetch, onUnauthorized: () => undefined })
+    await client.call('me.notifications.unreadCount', { query: {} } as never).catch(() => undefined)
+    await client.call('me.notificationPreferences.get', {} as never).catch(() => undefined)
+    expect(Object.keys(client.routes).toSorted()).toEqual([...new Set([...Object.keys(SHELL_API_ROUTES), ...Object.keys(NOTIFICATION_ROUTES)])].toSorted())
+    expect(Object.keys(ROUTES).filter((id) => id.startsWith('me.notification') && !Object.hasOwn(NOTIFICATION_ROUTES, id))).toEqual([])
+  })
+
+  test("a call of Studio loads Studio's routes alone: the schemas of all of them hold each page back for nearly half a second", async () => {
+    const { fetch } = fakeFetch(() => ({ status: 200, body: {} }))
+    const client = createWebPlatformClient({ fetch, onUnauthorized: () => undefined })
+    await client.call('studio.projects.list', { params: { orgId: 'org' } } as never).catch(() => undefined)
+    await client.call('studioLink.now' as never, {} as never).catch(() => undefined)
+    const known = Object.keys(client.routes)
+    expect(known).toEqual(expect.arrayContaining(Object.keys(STUDIO_AREA_ROUTES)))
+    expect(known.filter((id) => id.startsWith('specs.') && !Object.hasOwn(SHELL_API_ROUTES, id))).toEqual([])
+    // each route by those names is among them, so no page of Studio loads the others for one of its own
+    expect(Object.keys(ROUTES).filter((id) => /^studio(Link)?\./.test(id) && !Object.hasOwn(STUDIO_AREA_ROUTES, id))).toEqual([])
+    await client.call('orgs.list', {}).catch(() => undefined)
     expect(client.routes).toBe(ROUTES)
   })
 })

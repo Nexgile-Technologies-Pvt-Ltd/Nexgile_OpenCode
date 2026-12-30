@@ -4,12 +4,13 @@
  * (`secret.org.manage` for connections, `org.update` for policies), and the others read it with no key data
  * (`keyLast4` is null for them).
  *
+ * - AI in this organisation (`UsesAiPanel.tsx`): whether it uses AI at all. While it uses none, the page has that switch and the
+ *   connections that are kept, and nothing else.
  * - Shared connections: name (with the slug a workspace sees, `org-<slug>`), provider, models, workspaces, the key's
  *   last four characters (`••••abcd`), the last error a workspace reported, updated; Add connection (refused before any
  *   request at 50), Edit, Replace key and Delete (typed confirmation; sessions running on it stop working at their next
  *   call). The dialogs are `AiConnectionDialog.tsx`, the rules `ai-settings-org-model.ts`.
- * - A link to `#connect` (the home's "AI model", `CONNECT_HASH`) opens Add connection by itself, with the provider and its key only on the
- *   new screens (`short`).
+ * - A link to `#connect` (the home's "AI model", `CONNECT_HASH`) opens Add connection by itself.
  * - The last error (owners and admins only): the newest error code a workspace's runner reported for the connection
  *   (a refused key, billing, rate limit, a missing model, the provider down or out of reach), in which workspace and
  *   when, so an admin sees why a shared connection fails without opening the workspace. A new key, provider, address
@@ -47,6 +48,7 @@ import { AgentLimitsPanel } from './AgentLimitsPanel'
 import { ConnectionDialog, ReplaceKeyDialog } from './AiConnectionDialog'
 import { HostedModelPanel } from './AiHostedModelPanel'
 import { LastError } from './AiConnectionLastError'
+import { savedWords } from './ai-key-check'
 import { ConfirmByTyping } from './components/ConfirmByTyping'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from './components/SettingsPageHeading'
@@ -55,11 +57,11 @@ import { usePagedList } from './components/use-paged-list'
 import { formatShortDateTime } from './format'
 import { reportSettingsProblem } from './settings-crash'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
-import { useNewScreens } from '../specs/hooks/useNewScreens'
 import { CoworkSpecsPanel } from './CoworkSpecsPanel'
 import { DescribePicturesPanel } from './DescribePicturesPanel'
 import { ModelWordsPanel } from './ModelWordsPanel'
 import { SpecsWebSearchPanel } from './SpecsWebSearchPanel'
+import { UsesAiPanel, useUsesAi } from './UsesAiPanel'
 import {
   connectionChoiceName,
   aiPageControls,
@@ -132,7 +134,6 @@ function AiSettings() {
     return { items: [...answer.items].sort((a, b) => a.name.localeCompare(b.name)), nextCursor: null }
   })
   const [dialog, setDialog] = useState<Dialog | null>(null)
-  const newScreens = useNewScreens()
   const addButton = useRef<HTMLButtonElement>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [policyReads, setPolicyReads] = useState(0)
@@ -142,7 +143,10 @@ function AiSettings() {
   const atLimit = snapshot.status !== 'loading' && atConnectionLimit(connections.length, limit.current)
   const takenSlugs = useMemo(() => connections.map(c => c.slug), [connections])
 
-  const mayOpen = controls.manageConnections && snapshot.status === 'ready' && !atLimit
+  const [readUsesAi, setUsesAi] = useUsesAi(org.orgId)
+  // an organisation without AI sees its switch, and the connections that it may want to delete
+  const usesAi = readUsesAi !== false
+  const mayOpen = controls.manageConnections && snapshot.status === 'ready' && !atLimit && usesAi
   useEffect(() => {
     if (!mayOpen) return
     const onHash = () => {
@@ -208,7 +212,7 @@ function AiSettings() {
             key: 'key',
             header: t('web.settings.ai.columnKey'),
             cell: (c: AiConnection) => (
-              <span className="whitespace-nowrap font-mono" data-ai-connection-key={c.keyLast4 ?? ''} aria-label={c.keyLast4 ? t('web.settings.ai.keyEndingIn', { last4: c.keyLast4 }) : t('web.settings.ai.keyHidden')}>
+              <span role="img" className="whitespace-nowrap font-mono" data-ai-connection-key={c.keyLast4 ?? ''} aria-label={c.keyLast4 ? t('web.settings.ai.keyEndingIn', { last4: c.keyLast4 }) : t('web.settings.ai.keyHidden')}>
                 {keyHint(c.keyLast4)}
               </span>
             ),
@@ -260,18 +264,20 @@ function AiSettings() {
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SettingsPageHeading title={t('web.settings.ai.title')}>{t('web.settings.ai.description')}</SettingsPageHeading>
-        {controls.manageConnections && (
+        {controls.manageConnections && usesAi && (
           <PrimaryButton ref={addButton} className="min-h-9 gap-2 max-sm:w-full" onClick={() => open({ kind: 'add' })} disabled={atLimit} aria-disabled={atLimit} data-ai-control="add">
             <Plus aria-hidden="true" className="size-4" />
             {t('web.settings.ai.add')}
           </PrimaryButton>
         )}
       </div>
-      <SettingsCard
+      {readUsesAi !== null && <UsesAiPanel key={org.orgId} canEdit={controls.editPolicy} usesAi={usesAi} onChanged={setUsesAi} />}
+
+      {(usesAi || connections.length > 0) && <SettingsCard
         id="settings-ai-connections"
         icon={Cable}
         title={<>{t('web.settings.ai.connectionsTitle')}{snapshot.status === 'ready' && <ListCount count={connections.length} />}</>}
-        footer={<p className="text-label-sm leading-relaxed text-secondary">{t('web.settings.ai.connectionsHelp')}</p>}
+        footer={<p className="text-label-sm leading-relaxed text-secondary">{t(usesAi ? 'web.settings.ai.connectionsHelp' : 'web.settings.ai.use.kept')}</p>}
       >
         {controls.manageConnections && atLimit && <Notice tone="info">{t('web.settings.ai.limitReached', { max: limit.current })}</Notice>}
         {!controls.manageConnections && <p className="text-label-sm text-secondary" data-ai-read-only="">{t('web.settings.ai.readOnly')}</p>}
@@ -288,8 +294,9 @@ function AiSettings() {
           onLoadMore={() => {}}
           onRetry={() => void list.load()}
         />
-      </SettingsCard>
+      </SettingsCard>}
 
+      {usesAi && <>
       <HostedModelPanel reads={hostedReads + policyReads} />
 
       <SettingsCard icon={ShieldCheck} id="settings-ai-policies" title={t('web.settings.ai.policiesTitle')}>
@@ -313,22 +320,22 @@ function AiSettings() {
       <SettingsCard icon={ListTodo} id="settings-ai-cowork-specs" title={t('web.settings.ai.coworkSpecs.title')}>
         <CoworkSpecsPanel canEdit={controls.editPolicy} />
       </SettingsCard>
+      </>}
 
       {(dialog?.kind === 'add' || dialog?.kind === 'edit') && (
         <ConnectionDialog
           editing={dialog.kind === 'edit' ? dialog.connection : null}
           takenSlugs={takenSlugs}
-          short={newScreens}
           onClose={closeAdded}
           onReload={async () => {
             await list.refresh()
             const id = dialog.kind === 'edit' ? dialog.connection.id : null
             return id ? list.getSnapshot().items.find(c => c.id === id) ?? null : null
           }}
-          onSaved={(connection, mode) => {
+          onSaved={(connection, mode, check) => {
             closeAdded()
             list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort((a, b) => a.name.localeCompare(b.name)))
-            const said = t(mode === 'add' ? 'web.settings.ai.added' : 'web.settings.ai.updated', { name: connection.name })
+            const said = savedWords(t, connection.name, check, t(mode === 'add' ? 'web.settings.ai.added' : 'web.settings.ai.updated', { name: connection.name }))
             setNotice(said)
             void list.refresh()
             if (mode !== 'add') return
@@ -336,7 +343,7 @@ function AiSettings() {
             setPolicyReads(n => n + 1)
             setHostedReads(n => n + 1)
             void platform.call('ai.policy.get', { params: { orgId: org.orgId } }).then(
-              ({ policy }) => { if (policy.defaultConnectionSlug === connection.slug) setNotice(now => (now === said ? t('web.settings.ai.addedAsDefault', { name: connection.name }) : now)) },
+              ({ policy }) => { if (policy.defaultConnectionSlug === connection.slug) setNotice(now => (now === said ? savedWords(t, connection.name, check, t('web.settings.ai.addedAsDefault', { name: connection.name })) : now)) },
               () => undefined,
             )
           }}
@@ -346,10 +353,10 @@ function AiSettings() {
         <ReplaceKeyDialog
           connection={dialog.connection}
           onClose={() => setDialog(null)}
-          onSaved={(connection) => {
+          onSaved={(connection, check) => {
             setDialog(null)
             list.update(items => items.map(c => (c.id === connection.id ? connection : c)))
-            setNotice(t('web.settings.ai.keyReplaced', { name: connection.name }))
+            setNotice(savedWords(t, connection.name, check, t('web.settings.ai.keyReplaced', { name: connection.name })))
           }}
         />
       )}

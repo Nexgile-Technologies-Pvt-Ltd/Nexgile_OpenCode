@@ -17,6 +17,7 @@ export { createAuditWriter, type AuditActorType, type AuditEventInput, type Audi
 export { assertAppRole, UNSAFE_ROLE_MESSAGE, UnsafeDatabaseRoleError } from './roles.ts'
 export { databasePassword, databaseUser, redactDatabaseUrl, sslMode } from './url.ts'
 export { readVectorSupport, vectorIndexName, VECTOR_EXTENSION, VECTOR_GUIDE, VECTOR_LENGTHS, VECTOR_MIN_VERSION, vectorAdvice, type VectorState, type VectorSupport } from './vector.ts'
+export { wholeJson, wholeText, wholeValue } from './whole-text.ts'
 export type { FragmentTag, QueryResult, Row, SqlFragment, SqlTag } from './sql-tag.ts'
 export type {
   SpecActivityRow,

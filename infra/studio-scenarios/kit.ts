@@ -11,6 +11,8 @@ const SYSTEMS = 'http://127.0.0.1:4151'
 export const needsKit = async (): Promise<string | null> =>
   needsModel()
   ?? (process.env.TEST_DATABASE_URL ? null : 'it needs a PostgreSQL of this machine: TEST_DATABASE_URL')
+  // The made-up systems of this machine, which speak no TLS (OPS-05 sast).
+  // nosemgrep: react-insecure-request
   ?? (await fetch(`${SYSTEMS}/_dev`).then(({ ok }) => (ok ? null : 'the made-up business systems do not answer'), () => 'it needs the made-up business systems: bun run agents:dev'))
 
 /** The made-up systems of `bun run agents:dev`; each test gets one of its own. */

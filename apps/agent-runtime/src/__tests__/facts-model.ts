@@ -10,6 +10,14 @@ interface Link {
 }
 
 const linksIn = (text: string): Link[] => [...text.matchAll(/^- (\S+): from "(.+?)" to "(.+?)"\. \2 "(.+?)" \3\./gmu)].map(([, id, from, to, title]) => ({ id: id!, from: from!, to: to!, title: title! }))
+/** For a path each link is written in both directions: X is where the path is, and Y where the link leads. */
+interface Way {
+  link: string
+  near: string
+  far: string
+  says: string
+}
+const waysIn = (text: string): Way[] => [...text.matchAll(/^- link "(.+?)": "(.+?)".*? X is of the kind "(.+?)", Y of the kind "(.+?)"\./gmu)].map(([, link, says, near, far]) => ({ link: link!, near: near!, far: far!, says: says! }))
 const kindsIn = (text: string): Map<string, string> => new Map([...(/Kinds of things:\n([\s\S]*?)\n\n/u.exec(text)?.[1] ?? '').matchAll(/^- (\S+): ([^\n.]+)/gmu)].map(([, id, title]) => [id!, title!]))
 
 /** Null: it was asked for something else. */
@@ -37,17 +45,15 @@ function factsIn(system: string, text: string): string {
 }
 
 function pathFor(asked: string): string {
-  const [links, kinds] = [linksIn(asked), kindsIn(asked)]
+  const kinds = kindsIn(asked)
   const start = /^1\. (\S+) "/mu.exec(asked)?.[1]
   const question = asked.slice(asked.lastIndexOf('The question:')).toLowerCase()
   const goal = [...kinds].filter(([id, title]) => id !== start && question.includes(title.toLowerCase())).toSorted(([, a], [, b]) => question.indexOf(a.toLowerCase()) - question.indexOf(b.toLowerCase()))[0]?.[0]
   if (start === undefined || goal === undefined) return JSON.stringify({ cannot: true })
-  const ways = new Map<string, Array<{ link: string; back: boolean }>>([[start, []]])
-  for (const [kind, way] of ways) {
-    for (const { id, from, to } of links) {
-      for (const [near, far, back] of [[from, to, false], [to, from, true]] as const) if (near === kind && !ways.has(far)) ways.set(far, [...way, { link: id, back }])
-    }
+  const paths = new Map<string, Array<{ link: string; says: string }>>([[start, []]])
+  for (const [kind, path] of paths) {
+    for (const { link, near, far, says } of waysIn(asked)) if (near === kind && !paths.has(far)) paths.set(far, [...path, { link, says }])
   }
-  const path = ways.get(goal)
+  const path = paths.get(goal)
   return JSON.stringify(path ? { start: 1, path, answer: goal } : { cannot: true })
 }

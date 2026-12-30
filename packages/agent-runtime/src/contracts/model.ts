@@ -55,6 +55,8 @@ export interface ModelRequest {
   instructions: string
   messages: ModelMessage[]
   tools: ModelTool[]
+  /** False: the answer may call none of the tools. They stand there because the messages speak of them, and some vendors refuse a request without them. */
+  mayCall?: false
   /** The most tokens that the answer may have. */
   maxOutputTokens: number
   /** False: the model answers at once, also when the settings of the area let it think. For a question whose answer matters little. */

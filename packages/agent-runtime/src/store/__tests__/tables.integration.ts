@@ -2,7 +2,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import * as store from '../index.ts'
-import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
+import { addTestRelease, addTestRun, createTestStore, type TestStore, whileRestored } from '../testing/index.ts'
 
 let t: TestStore
 let releaseId: string
@@ -499,6 +499,7 @@ describe('connections, observations, entries and stops', () => {
       await store.addObservation(tx, seen(1))
     })
     expect(await inFinance((tx) => store.listObservations(tx, runId))).toEqual([{ ...seen(1), ...open }, { ...seen(2), ...open }])
+    expect(await whileRestored(t.store, 'finance', () => inFinance((tx) => store.overdueObservations(tx, at(31))))).toEqual([])
     expect((await inFinance((tx) => store.overdueObservations(tx, at(31)))).map((o) => o.id)).toEqual(['o-1'])
     expect(await inFinance((tx) => store.forgetObservation(tx, 'o-1', at(32)))).toBe(true)
     expect(await inFinance((tx) => store.forgetObservation(tx, 'o-1', at(33)))).toBe(false)

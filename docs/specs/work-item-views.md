@@ -40,7 +40,7 @@ first of the built-in views, so its address is the page's own (`/o/<org>/specs/<
   the mouse; each item gets the phase (or the person, the requirement) that it stands under. One that could not be saved stays there with **Try again**. When
   the filters do not show the new item, the page names it with a link.
 - **Several items.** The box at the start of a row, Shift for a range, or **Choose all items of this group** in the menu of a heading;
-  then the bar above the list [changes them all](#changing-many-items-at-once).
+  then the bar at the foot of the window [changes them all](#changing-many-items-at-once).
 - **Keys.** The list is one stop for Tab. The arrows go from line to line and through the parts of a row; on a heading the right arrow
   opens and the left one folds, and from an item the left arrow goes to its heading. Enter opens the item (on its box too), or the field; Space chooses.
 - A project **without phases** opens as a plain list and offers to make them.
@@ -65,6 +65,7 @@ a link opens the same items for anyone who may see them:
 | `linked` | with a Context link of any of these kinds: `document`, `knowledge_file`, `feedback_item`, `theme` (WI-3) | `linked=document,theme` |
 | `linkedTo` | with a Context link to any of these: a document, knowledge file, feedback item or theme by id, or a spec's id (a link to any of its documents) | `linkedTo=0193…` |
 | `blocked` | Blocked, or, while it is not Done or Canceled itself, waiting for an item that is not | `blocked=true` |
+| `reworded` | begun, or done, while a requirement of it said [something else than now](work-items.md#when-a-requirement-changes) (QAL-1); canceled items are not | `reworded=true` |
 | `due` | past due and not finished, due this week (Monday to Sunday), or before or after a date | `due=overdue` |
 | `dates` | items whose start or due date falls in the range (the roadmap's visible part) | `dates=2027-01-01..2027-03-31` |
 | `q` | words of the title, in any order, or a key or number | `q=NEX-12` |
@@ -89,11 +90,13 @@ press away; **Board** and **Roadmap** beside it open the same items as a [board]
 (`/items/roadmap`), with the same filters. The address holds the view and
 its filters (`?view=…&status=ready,in_progress&assignee=me&group=priority&sort=-due_date`), so a copied link, a reload or
 signing in again shows the same rows. A part of a link that can no longer be read is left out and named above the table.
+`assignee=me` is whoever opens the link; when nothing is assigned to them, the list says so. Choose a person by name for a link that shows the
+same rows to everyone.
 **Work** in the menu shows all items again, and Back brings the filters back. A filter that you choose while an item is open beside the list
 stays when you close the item.
 
 - **Filters**: status, priority, type, assignee (Me, Unassigned or people), phase, labels, due date (overdue, this week),
-  blocked or waiting, and words of the title or a key (the list follows while you type). **Linked** keeps items whose Context links to documents,
+  blocked or waiting, requirements that changed after the work began, and words of the title or a key (the list follows while you type). **Linked** keeps items whose Context links to documents,
   knowledge files, feedback or themes, and **Linked to** keeps items linked to the specs, documents, files, feedback
   items or themes picked with the Context's picker (a spec: any of its documents; WI-3, [work-items.md](work-items.md#context)).
   "My work" has **Linked** but not **Linked to**. **Clear filters** removes them all. A filter by a phase, a person or a
@@ -114,8 +117,8 @@ stays when you close the item.
   answer within 10 seconds, the service unavailable, no connection), the row goes back as it was and **Your change was
   not saved** offers **Try again**.
 - **Selecting rows**: tick a row's box, then Shift and tick another to select every row between them; the header's box
-  selects every row read. A row someone else edits stays selected. With rows selected, the bar above the table changes
-  them all at once (see "Changing many items at once").
+  selects every row read. A row someone else edits stays selected. With rows selected, the bar at the foot of the window
+  changes them all at once (see "Changing many items at once").
 - **Live updates**: other people's changes appear within a couple of seconds, in their place (a row that no longer
   matches the filters leaves; one that now does comes in). When the connection drops, the page says **Live updates
   paused** and reads the rows again once it is back. A browser tab that you do not look at gets no live updates; when you
@@ -149,7 +152,8 @@ order. Everyone who can see the project can export it, Viewers too.
 ### A table in your spreadsheet
 
 This is the same for every table that Specs saves as a CSV file: work items, change requests, urgent fixes, demands, places,
-parity plans, test runs, controls and releases of a programme.
+parity plans, test runs, controls and releases of a programme. Studio does the same with the list of agents, the reports of
+tests and the numbers of all Runtimes, the settings of an organisation with its audit log and its usage, and the [Console](../agents/console.md#a-file-in-your-spreadsheet) too.
 
 Excel expects between two cells the character that the region of the computer has for lists: a comma in the United States or
 the United Kingdom, a semicolon in Germany, France, Switzerland and wherever else a number is written 1,5. A file with the
@@ -162,6 +166,11 @@ numbers stay `4.5`.
 
 A program that reads the file through the API always gets commas and `4.5`, unless it asks for `?separator=semicolon`, or for
 `semicolon_point`, which keeps the point in numbers.
+
+**A text that a spreadsheet would change begins with `'`.** That is a text that begins with `=`, `+`, `-` or `@`, which would run as a
+formula, and in a file with semicolons one such as `5.1` or `1.2.0`: there a control 5.1 would turn into the fifth of January, and a
+release 1.2.0 into the first of February 2000. One thing the file cannot prevent: a spreadsheet takes the zeros in front of a number
+away, so `004711` stands there as 4711. To keep them, load the file with **Data**, **From Text/CSV** and choose **Text** for that column.
 
 ## Groups
 
@@ -183,7 +192,8 @@ columns of a view you may edit, **Save changes** keeps them; **Delete view** rem
 holding filters of its own shows those filters with the view still named, so you can save them into it.
 
 - **Personal views** are yours alone: nobody else sees them in the list, and a link to one opens the project's
-  built-in view instead (it never shows the view's name or filters).
+  built-in view instead and says so (it never shows the view's name or filters). Share the view first, or send the filters
+  without it.
 - **Shared views** are seen by everyone who can see the project. Sharing a view needs a role that can edit items
   (Editor, Admin or Owner); Viewers and Commenters save views for themselves. A shared view is changed or deleted by the
   person who made it and by the project's Admins and Owners.
@@ -233,11 +243,13 @@ it named that day, and the time zone is not part of it. A relative value can be 
 
 ## Changing many items at once
 
-Select up to 200 items of a project and set their status, assignee, priority, phase or due date, or add and remove
-labels. Either every item changes or none does: if someone changed one of them since you loaded the list, nothing is
-changed and you are told which item. Each item shows the change in its own history, and the project's activity shows
-one entry for the whole edit. Blocked needs a reason, as for one item. In a project with statuses of its own the
-status menu lists them by name ([work-items.md](work-items.md#your-projects-own-statuses)).
+Select items of a project and set their status, assignee, priority, phase or due date, or add and remove labels. Either
+every item changes or none does: if someone changed one of them since you loaded the list, nothing is changed and you are
+told which item. More than 200 items go in groups of 200, one after the other: what was changed before a refusal stays,
+the page says how many, and the others stay selected. Each item shows the change in its own history, and the project's
+activity shows one entry for each group. **Undo** beside "12 items changed." takes all of it back. On a phone the bar is
+one line, and **Change…** opens the rest of it. Blocked needs a reason, as for one item. In a project with statuses of
+its own the status menu lists them by name ([work-items.md](work-items.md#your-projects-own-statuses)).
 
 ## Moving cards
 
@@ -260,11 +272,14 @@ The board (`/o/<org>/specs/<KEY>/items/board`) shows the items as cards in colum
 - **Swimlanes** by assignee, spec or phase split each column into rows. A card moves between the columns of its own
   lane (a move changes one field); to change the lane's field too, change the item itself.
 - A card shows its key (a link to the item), title, priority, assignee, labels, its pull request's state, why it is
-  blocked, and "Waits for 2 items" when it waits for items that are not done.
+  blocked, "Waits for 2 items" when it waits for items that are not done, and "Requirement changed" when it was begun with other words.
 - A press anywhere on a card opens its item beside the board. A drag opens nothing.
 - Each column reads 50 cards, and the next 50 when you scroll to its end (or with **Show more**).
 - Drag a card to another column or between two cards (see "Moving cards"). **Move to…** on every card does the same
   without dragging: pick the column and the place (at the top, at the bottom, or after a card you choose).
+- **With a finger**, on a phone, a tablet or a laptop with a touch screen, a move over a card scrolls the board. To take a card,
+  rest on it for half a second, then carry it; let go at once, and it stays where it is. The bars of the roadmap, **Scope** and the messages
+  of **Feedback** do the same.
 - Other people's moves appear within a couple of seconds. Viewers and Commenters see the board without **Move to…** and
   cannot drag.
 
@@ -278,7 +293,7 @@ The roadmap (`/o/<org>/specs/<KEY>/items/roadmap`) shows the items with dates as
   date, then "No phase"), by assignee or by spec. Bars that overlap in a lane go on rows of their own.
 - A bar runs from the item's start date to its due date; an item with one date is one day long. Drag a bar to move both
   dates, or drag its left or right edge (where the pointer turns into a resize arrow; a bar too short to show the
-  edges moves whole) to change one. In phase lanes, dragging a bar up or down also moves it to that phase. Click a bar
+  edges moves whole) to change one. With a finger rest on the bar first: a move at once scrolls the chart. In phase lanes, dragging a bar up or down also moves it to that phase. Click a bar
   to open the item beside the roadmap, where its dates and its phase are; so does a click on the title of an unscheduled item.
 - **Dependency lines** go from an item to the items that wait for it. A line is red and dashed when the waiting item
   starts before the item it waits for is due.

@@ -16,6 +16,7 @@ import { useSettings } from '../../settings/pages/state.ts'
 import { areaPath } from '../../state/address.ts'
 import { type Shown as Asked, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { UsedBy } from '../../systems/pages/UsedBy.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -106,6 +107,7 @@ export function SavedPage({ area, me, name, known, above, about, hasOwnTest, lis
         <div className="space-y-4">
           {children(data, { area, me, name, settings, proposals, at: all.at, refresh: shared.refresh, onSaved: () => shared.refresh(), onChanged: setUnsaved })}
           <More {...{ area, name, about, data, isUnsaved }} hasTest={hasOwnTest?.(data) ?? false} refresh={known.refresh} />
+          <AreaClock timeZone={data.timeZone} />
         </div>
       )}
     </Frame>
@@ -121,6 +123,7 @@ export function ReadPage({ area, name, known, above, about, children }: ReadPage
         <div className="space-y-4">
           {children(known.data)}
           <More {...{ area, name, about }} data={known.data} isUnsaved={false} hasTest={false} refresh={known.refresh} />
+          <AreaClock timeZone={known.data.timeZone} />
         </div>
       )}
     </Frame>

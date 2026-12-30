@@ -247,6 +247,29 @@ describe('one run of a draft', () => {
     expect(refundsOf(business, invoiceId)).toEqual([])
   }, 60_000)
 
+  test('an action that says for whom it is works for somebody made up who may start it by hand, and one that only the clock starts for nobody (FIN-7)', async () => {
+    const asks = (files: Map<string, string>) => {
+      replaced('ontology/actions/book-refund.yaml', '  required: [invoiceId, amount, reason]', '    askedBy: { type: string, from_person: email }\n  required: [invoiceId, amount, reason, askedBy]')(files)
+      // as in the area, whoever starts it has to be somebody who may do it
+      files.set('policies/people.cedar', 'permit (principal in Role::"operator", action in [Action::"get-invoice", Action::"book-refund"], resource);\n')
+    }
+    const invoiceId = await newInvoice(business)
+    const id = order({ start: { workflow: 'short' }, input: { invoiceId, amount: '900.00' } }, draft(asks))
+    await comesTo(id, 'it asks', () => asksOf(id, 'book') > 0)
+    expect(openAsk(id, 'book').about).toMatchObject({ action: 'book-refund', input: { value: { invoiceId, askedBy: 'somebody@example.test' } } })
+    studio.say(id, { do: 'decide', ask: openAsk(id, 'book').id, answer: 'yes', reason: null })
+    expect(await resultOf(id)).toMatchObject({ state: 'done' })
+    expect(refundsOf(business, invoiceId)).toEqual(['booked'])
+
+    const other = await newInvoice(business)
+    const alone = order({ start: { workflow: 'short' }, input: { invoiceId: other, amount: '900.00' } }, draft((files) => {
+      asks(files)
+      files.set('workflows/short.yaml', files.get('workflows/short.yaml')!.replace(/^triggers: .*$/m, 'triggers: [{ id: by-program, kind: api }]'))
+    }))
+    expect(await resultOf(alone)).toMatchObject({ state: 'failed', problem: { code: 'no_person', message: expect.stringContaining('this run works for nobody'), step: 'book' } })
+    expect(refundsOf(business, other)).toEqual([])
+  }, 60_000)
+
   test('two people have to say yes: the person says it twice', async () => {
     const invoiceId = await newInvoice(business)
     const id = order({ start: { workflow: 'short' }, input: { invoiceId, amount: '900.00' } }, draft(replaced('ontology/actions/book-refund.yaml', 'by: role:finance-lead,', 'by: role:finance-lead, people: 2,')))
@@ -816,6 +839,21 @@ describe('what is long, and what never ends', () => {
     expect(step(id, 'agent')!.models.length).toBeLessThanOrEqual(8)
     expect(step(id, 'agent')!.tools.length).toBeGreaterThan(0)
   }, 60_000)
+
+  test('sixteen tries that wait, for a time and for a person, hold nobody up: the next ones run, and what is said to the first is heard at once (FIN-5)', async () => {
+    const invoiceId = await newInvoice(business)
+    const waiting = Array.from({ length: 16 }, (_, i) => (i % 2 ? order({ start: { workflow: 'short' }, input: { invoiceId, amount: `${900 + i}.00` } }) : order({ input: { invoiceId, amount: '900.00' } })))
+    for (const [i, id] of waiting.entries()) await comesTo(id, 'it waits', () => (i % 2 ? asksOf(id, 'book') > 0 : step(id, 'pause')?.state === 'waiting'))
+    const next = Array.from({ length: 4 }, () => order({ start: { workflow: 'same' }, input: { note: 'x' } }))
+    for (const id of next) expect(await resultOf(id)).toMatchObject({ state: 'done' })
+    expect(studio.asked.at(-1)!.waiting!.toSorted()).toEqual(waiting.toSorted())
+    const { id: ask } = openAsk(waiting[1]!, 'book')
+    const began = performance.now()
+    studio.say(waiting[1]!, { do: 'decide', ask, answer: 'no', reason: 'Too much' })
+    expect(await resultOf(waiting[1]!)).toMatchObject({ state: 'failed', problem: { code: 'approval_refused' } })
+    expect(performance.now() - began).toBeLessThan(4_000)
+    for (const id of waiting.filter((one) => one !== waiting[1])) expect(await stopped(id)).toBe('canceled')
+  }, 90_000)
 
   test('a run whose model does not answer is stopped from the page', async () => {
     vendors.plan({ kind: 'silent' })

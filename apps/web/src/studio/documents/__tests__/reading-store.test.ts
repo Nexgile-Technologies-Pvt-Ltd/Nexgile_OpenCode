@@ -164,6 +164,17 @@ describe('an email with files (FIL-3)', () => {
     expect(store.getSnapshot().map((one) => [one.name, one.read?.notes?.length ?? 0])).toEqual([['claim.zip/mail.eml', 1], ['claim.zip/mail.eml/offer.docx', 0], ['claim.zip/mail.eml/photo.jpg', 0]])
   })
 
+  test('an archive on it that can do harm says why it was not opened, and the other files are read', async () => {
+    const { store, calls, settled } = begin(reader, WITH_ARCHIVES)
+    const logs = zipFile([{ name: 'a.zip', bytes: zipFile([{ name: 'b.zip', bytes: zipFile([{ name: 'c.txt', bytes: 'x' }]) }]) }])
+    store.add([new File([emlFile({ subject: 'Claim', text: 'See the files.', attachments: [{ name: 'logs.zip', bytes: logs }, { name: 'out.zip', bytes: zipFile([{ name: '../a.txt', bytes: 'x' }]) }, ...attachments] }) as Uint8Array<ArrayBuffer>], 'mail.eml')])
+    await settled()
+    expect(store.getSnapshot().map(({ name, state, problem }) => [name, state, problem?.key.replace('studio.documents.errors.', '') ?? null])).toEqual([
+      ['mail.eml', 'ready', null], ['mail.eml/logs.zip', 'failed', 'archive_depth'], ['mail.eml/out.zip', 'failed', 'archive_names'], ['mail.eml/offer.docx', 'ready', null], ['mail.eml/photo.jpg', 'failed', 'picture'],
+    ])
+    expect(calls.toSorted()).toEqual(['mail.eml', 'offer.docx'])
+  })
+
   test('that cannot be opened here says it, when the service has found that files are attached', async () => {
     const { store, settled } = begin(reader, WITH_ARCHIVES)
     store.add([file('mail.msg', 'no message of Outlook')])

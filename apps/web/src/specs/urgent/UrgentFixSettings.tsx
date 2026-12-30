@@ -11,8 +11,12 @@ import { saveSettings } from '../../settings/merge-settings'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { BothChanged } from '../components/SavedMeanwhile'
+import { useLiveForm } from '../edit-version'
 import { useQuietRead } from '../feature-rules/useQuietRead'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { urgentFixesPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { urgentFixProblem, type UrgentFixProblem } from './model'
@@ -45,20 +49,20 @@ export function settingsOf(v: Values): { settings: Settings } | { fault: 'label'
 export function SettingsForm({ settings, mayChange, onSave }: { settings: Settings; mayChange: boolean; onSave(settings: Settings, before: Settings): Promise<Settings> }) {
   const { t } = useTranslation()
   const id = useId()
-  // what the form was made from: the page may read newer settings while somebody types
-  const [before, setBefore] = useState(settings)
-  const [values, setValues] = useState(() => valuesOf(settings))
+  // what somebody else saves comes into the fields that this person left as they were
+  const { values, setValues, set: put, theirs } = useLiveForm(settings, valuesOf)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [problem, setProblem] = useState<UrgentFixProblem | null>(null)
   const running = useRef(false)
   const set = (change: Partial<Values>) => {
     setSaved(false)
-    setValues(v => ({ ...v, ...change }))
+    put(change)
   }
   const checked = settingsOf(values)
   const fault = 'fault' in checked ? checked.fault : null
   const dirty = 'fault' in checked || JSON.stringify(checked.settings) !== JSON.stringify(settings)
+  useUnsavedSettings(mayChange && dirty && !busy)
 
   async function save() {
     if (running.current || !('settings' in checked)) return
@@ -66,9 +70,8 @@ export function SettingsForm({ settings, mayChange, onSave }: { settings: Settin
     setBusy(true)
     setProblem(null)
     try {
-      const now = await onSave(checked.settings, before)
+      const now = await onSave(checked.settings, settings)
       // also what somebody else saved meanwhile
-      setBefore(now)
       setValues(valuesOf(now))
       setSaved(true)
     } catch (error) {
@@ -98,6 +101,13 @@ export function SettingsForm({ settings, mayChange, onSave }: { settings: Settin
         </label>
         {values.blocks && <TextField id={`${id}-block`} type="number" inputMode="numeric" min={1} max={URGENT_FIX_LIMITS.blockAtMax} className="w-28" label={t('specs.urgentFixes.settings.blockAt')} value={values.blockAt} disabled={!mayChange || busy} error={fault === 'blockAt' ? t('specs.urgentFixes.errors.blockAt') : null} onChange={event => set({ blockAt: event.target.value })} data-urgent-setting="blockAt" />}
       </div>
+      <BothChanged
+        fields={[
+          theirs.label !== undefined && [t('specs.urgentFixes.settings.label'), theirs.label],
+          theirs.workingDays !== undefined && [t('specs.urgentFixes.settings.workingDays'), theirs.workingDays],
+          theirs.blockAt !== undefined && [t('specs.urgentFixes.settings.blockAt'), theirs.blockAt],
+        ]}
+      />
       {mayChange ? <div><PrimaryButton type="submit" disabled={busy || !dirty || fault !== null} aria-disabled={busy || !dirty || fault !== null} data-urgent-settings-save="">{busy ? t('specs.urgentFixes.edit.saving') : t('specs.urgentFixes.edit.save')}</PrimaryButton></div> : <p className="text-label-sm text-foreground/70" data-urgent-settings-read-only="">{t('specs.urgentFixes.settings.readOnly')}</p>}
       <SpecsProblemNotice problem={problem} />
       <div aria-live="polite">{saved && !dirty && <Notice tone="info">{t('specs.urgentFixes.settings.saved')}</Notice>}</div>
@@ -110,6 +120,7 @@ export function UrgentFixSettings({ org, project, client, onNotAllowed }: { org:
   const params = { orgId: org.orgId, projectId: project.id }
   const read = useCallback(async () => (await client.call('specs.urgentFixes.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 1 } })).settings, [client, org.orgId, project.id])
   const { state, reload } = useQuietRead<Settings>(read, org.orgId, null)
+  useChangedSettings(org.orgId, project.id, ['specs.urgent_fix.settings_changed'], () => void reload(true))
   return (
     <div className="flex flex-col gap-5">
       <ProjectSettingsHeading title={t('specs.project.settings.urgentFixes')} description={t('specs.urgentFixes.settings.intro')}>

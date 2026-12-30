@@ -1,5 +1,5 @@
 /** Measuring a base with questions whose answer is known (KBS-5): the numbers, what happens after a change, what the owner hears, and a program that ends in the middle. */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { VectorProblem } from '../../search/index.ts'
 import { addKnownQuestion, giveRole, listTroubles, type SearchSettings, takeRole } from '../../store/index.ts'
 import { madeUpModels, madeUpVectorModel } from '../../testing/index.ts'
@@ -239,7 +239,7 @@ describe('After a change', () => {
     // the words alone do not find "reimbursement"
     await set({ by: 'words' })
     await quiet()
-    const worse = { number: 2, version: 2, lost: 1, won: 0 }
+    const worse = { number: 2, version: 2, lost: 1, won: 0, isOfModel: false }
     expect(await now()).toMatchObject({ newest: { ...worse, before: 1 }, worse })
     expect((await list(2, { only: 'lost' })).questions.map(({ question }) => question)).toEqual(['When does the reimbursement come?'])
     expect([(await w.bases.get(AREA, EDDIE, base)).worse, (await w.bases.get(AREA, SVEN, base)).worse, (await w.bases.list(AREA, OLGA)).find(({ id }) => id === base)!.worse]).toEqual([worse, null, worse])
@@ -439,3 +439,76 @@ test('Only the last thirty measurements are kept', async () => {
   expect([all.length, all[0]!.number, all.at(-1)!.number]).toEqual([30, 32, 3])
   expect((await w.measurements.list(AREA, EDDIE, base, { limit: 5, before: 10 })).map(({ number, ways }) => [number, ways.length, ways[0]!.numbers.among])).toEqual([[9, 1, 1], [8, 1, 1], [7, 1, 1], [6, 1, 1], [5, 1, 1]])
 }, 30_000)
+
+describe('After another model for the meaning', () => {
+  /** It finds nothing by its meaning: every question is like no text. */
+  const deaf = { ...madeUpVectorModel({ name: 'deaf@1:384', least: 0.5 }), question: async () => Float32Array.from({ length: 384 }, (_, at) => (at === 383 ? 1 : 0)) }
+  afterEach(() => {
+    models.now = model
+  })
+  const worse = { number: 2, version: 1, lost: 1, won: 0, isOfModel: true }
+
+  test('a base is measured by itself when the new one has read everything, the owner hears once that it got worse, and hears nothing when it is better again', async () => {
+    await make()
+    await quiet()
+    expect((await now()).newest).toMatchObject({ number: 1, version: 1, before: null, isOfModel: false })
+    models.now = deaf
+    // the vectors of the first one still answer, so there is nothing to measure yet
+    await quiet()
+    expect(await now()).toMatchObject({ newest: { number: 1 }, worse: null })
+    await settle()
+    await quiet()
+    expect(await now()).toMatchObject({ inUse: 1, newest: { number: 2, version: 1, why: 'changed', before: 1, lost: 1, won: 0, isOfModel: true }, worse })
+    expect((await list(2, { only: 'lost' })).questions.map(({ question }) => question)).toEqual(['When does the reimbursement come?'])
+    expect((await w.bases.get(AREA, EDDIE, base)).worse).toEqual(worse)
+    expect(await notices()).toEqual(['olga'])
+    await quiet()
+    expect(await measure()).toMatchObject({ number: 3, before: 1, lost: 1, isOfModel: true })
+    expect(await notices()).toEqual(['olga'])
+    models.now = model
+    await settle()
+    await quiet()
+    expect(await now()).toMatchObject({ newest: { number: 4, before: 3, lost: 0, won: 1, isOfModel: true }, worse: null })
+    expect(await notices()).toEqual(['olga'])
+    // another version is another version, whatever the model
+    await set({ by: 'words' })
+    await quiet()
+    expect(await now()).toMatchObject({ newest: { number: 5, version: 2, before: 4, lost: 1, isOfModel: false }, worse: { isOfModel: false } })
+  })
+
+  test('whoever measures while the new one still reads gets the numbers of the one before, and it is measured again by itself', async () => {
+    await make()
+    await quiet()
+    models.now = deaf
+    expect(await measure()).toMatchObject({ number: 2, before: null, lost: 0, isOfModel: false })
+    await settle()
+    await quiet()
+    expect((await now()).newest).toMatchObject({ number: 3, before: 2, lost: 1, isOfModel: true })
+    await quiet()
+    expect((await now()).newest!.number).toBe(3)
+  })
+
+  test('without any model from now on it is measured by its words, and with one again it is measured once more', async () => {
+    await make()
+    await quiet()
+    models.now = null
+    await quiet()
+    expect(await now()).toMatchObject({ newest: { number: 2, before: 1, lost: 1, isOfModel: true }, worse })
+    await quiet()
+    expect((await now()).newest!.number).toBe(2)
+    models.now = model
+    await settle()
+    await quiet()
+    expect(await now()).toMatchObject({ newest: { number: 3, won: 1 }, worse: null })
+  })
+
+  test('nobody is its owner: it stands under the problems of the area, with what has changed', async () => {
+    await make({ owner: 'nobody-here' })
+    await quiet()
+    models.now = deaf
+    await settle()
+    await quiet()
+    const alone = (await w.t.store.inArea(AREA, (tx) => listTroubles(tx, {}))).filter(({ message }) => message.includes(`"${base}"`)).map(({ message }) => message)
+    expect(alone).toEqual([expect.stringContaining('since another model compares the meaning, fewer of its known questions find the right part')])
+  })
+})

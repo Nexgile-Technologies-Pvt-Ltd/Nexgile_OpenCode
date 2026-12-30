@@ -16,7 +16,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { connectPath, everyFile, filesHere, openFile, panel, row } from './support/knowledge-page.ts'
-import { clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
 import { openPanel } from './support/side-panel.ts'
 
@@ -45,6 +45,8 @@ const waiting = (page: Page) => page.locator('[data-questions-page]')
 const entry = (page: Page) => page.locator('[data-question]')
 
 async function press(target: Locator): Promise<void> {
+  // a button is off while the row's last change is still saved: a key pressed then does nothing
+  await expect(target).toBeEnabled()
   await target.focus()
   await target.press('Enter')
 }
@@ -121,17 +123,10 @@ test('an owner is named, asked and answers, and the answer becomes a source, by 
     await expect(file.locator('[data-knowledge-owner-by]')).toHaveText(/^said by .+ on .+$/)
     await expectNoSeriousViolations(page)
     await narrow(page)
-
-    if (HAS_NEW_SCREENS) {
-      await filesHere(page)
-      await press(page.locator('[data-tree-filter-button]'))
-      await page.locator('[data-tree-only]').selectOption('unowned')
-      await expect(page.getByText(en('specs.knowledge.tree.nothingFound'))).toBeVisible()
-    } else {
-      await press(page.locator('[data-knowledge-unowned]'))
-      await expect(page.locator('[data-knowledge-unowned]')).toHaveAttribute('aria-pressed', 'true')
-      await expect(page.getByText(en('specs.knowledge.owner.onlyEmpty'))).toBeVisible()
-    }
+    await filesHere(page)
+    await press(page.locator('[data-tree-filter-button]'))
+    await page.locator('[data-tree-only]').selectOption('unowned')
+    await expect(page.getByText(en('specs.knowledge.tree.nothingFound'))).toBeVisible()
     await expect(everyFile(page)).toHaveCount(0)
   })
 

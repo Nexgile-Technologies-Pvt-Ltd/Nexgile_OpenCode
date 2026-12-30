@@ -66,11 +66,11 @@ export function createOwnDocuments(source: FactSource, { now = () => new Date(),
         // no owner approves them one by one: what decides stands in a rule of the business map
         if (call.onlyPages !== undefined) throw new CallFailure('refused', 'only_explains', 'The documents of a package explain, and nothing is decided by them.')
         if ('facts' in call.operation) {
-          const { documents: said, ...answer } = answerFacts(source, call.operation, call.input, schema, documentOf)
+          const { documents: said, ...answer } = answerFacts(source, call, schema, documentOf)
           return { kind: 'done', at: now().toISOString(), version: null, ...answer, output: fitted(schema, answer.output, SYSTEM), documents: said.map((id) => foundOf(documentOf(id), null)) }
         }
         const { search, by = 'words', limit = USUAL_PARTS } = operationOf(call.operation)
-        const question = questionOf(search, call.input)
+        const question = questionOf(search, call)
         const words = searchWords(question)
         if (words.length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is searched.')
         const at = now().toISOString()

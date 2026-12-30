@@ -7,7 +7,8 @@
  * of its lines:
  *   - It stands there, at whatever line, or in the file that took its place: the place has the new lines.
  *   - Its line says something else: what it says and the value it comes to follow. When all sides come to one value the
- *     difference is **gone**, with the commit; when one that was gone is not in step any more it is open again.
+ *     difference is **gone**, with the commit; when one that was gone is not in step any more it is open again. It is gone as well when the
+ *     push took back the change that it was found after (taken-back.ts).
  *   - It is nowhere: the place says so (`gone_at`), and the difference stays for the next check of the agent.
  * A place that was kept without its extract, because the host did not answer (check-code.ts), is read whatever the push touched.
  *
@@ -23,6 +24,7 @@ import type { OrgTx } from '@nexgile/db'
 import { repositoryOf } from '../../code-index/store.ts'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
+import type { CommitChanges } from '../../modules/git/github/client.ts'
 import { defaultBranchCommit, PUSH_EVENTS, pushKey, pushOf } from '../../modules/git/push.ts'
 import { findLiveProject } from '../../specs/authz.ts'
 import type { RepoRef } from '../../specs/repo-sync/git-host.ts'
@@ -32,12 +34,15 @@ import type { DifferencesEnv } from './env.ts'
 import { outcome } from './follow-text.ts'
 import { askToFollow, askToMark, askToTell, DIFFERENCES_PUSH_JOB, PUSH_ATTEMPTS } from './queue.ts'
 import { changed, endDifference, openAgain, SYSTEM } from './states.ts'
-import { isShownOtherwise, lockRows, placesOf, type PlaceRow } from './store.ts'
+import { isShownOtherwise, lockRows, placesOf, textArray, type PlaceRow } from './store.ts'
+import { foundAt, isAsBefore, linesReadFrom, wasTakenBack, type AsBefore } from './taken-back.ts'
 import { readWhoChanged } from './who-changed.ts'
 
 export const DIFFERENCES_PUSH_SUBSCRIBER = 'drift.differences.pushes'
 /** Commits one run compares with the head; places read at others follow with the next push. */
 const BASES = 40
+/** Earlier pushes that one run compares with the commit before them, to see whether one was taken back. */
+const CHANGES = 10
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -108,17 +113,31 @@ export async function followCodeOfDifferences(env: DifferencesEnv, orgId: string
   const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
   const head = await host.getBranchHead(ref, repo.defaultBranch ?? 'main')
   if (!head) return counts
-  const files = new Files(host, ref, head.commitSha, repo.codePage)
+  const filesOf = new Map<string, Files>()
+  const filesAt = (commit: string): Files => {
+    const files = filesOf.get(commit) ?? new Files(host, ref, commit, repo.codePage)
+    filesOf.set(commit, files)
+    return files
+  }
+  const files = filesAt(head.commitSha)
   const behind = await env.db.withOrg(
     orgId,
-    (tx) => tx.named('drift.differences.behind')<{ id: string; commit: string }>`
-      select x.difference_id as id, x.commit_sha as commit from drift_difference_places x join drift_differences d on d.org_id = x.org_id and d.id = x.difference_id
+    (tx) => tx.named('drift.differences.behind')<{ id: string; commit: string; state: string }>`
+      select x.difference_id as id, x.commit_sha as commit, d.state from drift_difference_places x join drift_differences d on d.org_id = x.org_id and d.id = x.difference_id
       where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.repository_id = ${repositoryId} and (x.commit_sha <> ${head.commitSha} or x.says is null) and not d.before_merge and d.ended_why is distinct from 'same'
       order by x.commit_sha, x.difference_id`,
     { name: 'drift.differences.behind' },
   )
   const byBase = new Map<string, string[]>()
   for (const b of behind) byBase.set(b.commit, [...(byBase.get(b.commit) ?? []), b.id])
+  const waits = new Set(behind.flatMap((b) => (ENDS.has(b.state) ? [b.id] : [])))
+  const changes = new Map<string, Promise<CommitChanges | null>>()
+  const changesOf = (before: string, commit: string): Promise<CommitChanges | null> => {
+    const key = `${before} ${commit}`
+    const known = changes.get(key) ?? (changes.size < CHANGES && host.compareCommits ? host.compareCommits(ref, before, commit) : null)
+    if (known) changes.set(key, known)
+    return known ?? Promise.resolve(null)
+  }
   for (const [base, ids] of [...byBase].slice(0, BASES)) {
     const compared = (await host.compareCommits?.(ref, base, head.commitSha)) ?? null
     // a push that dropped commits, or one of very many files: the comparison does not list all of them
@@ -127,6 +146,7 @@ export async function followCodeOfDifferences(env: DifferencesEnv, orgId: string
       const read = await env.db.withOrg(orgId, async (tx) => (await placesOf(tx, [id])).get(id) ?? [], { name: 'drift.differences.push_places' })
       const now = new Map<number, PlaceRow>()
       const at = new Date(env.now())
+      let isRead = false
       for (const p of read) {
         if (p.repositoryId !== repositoryId || p.commit !== base) continue
         // code that was not found any more may have come back in any file, and nobody has read one that is kept without its extract
@@ -137,13 +157,31 @@ export async function followCodeOfDifferences(env: DifferencesEnv, orgId: string
         counts.looked++
         const found = await find(files, compared?.files ?? null, p)
         if (found === 'unread') continue
+        isRead ||= found !== null
         now.set(p.position, found ? placeNow(p, found, head.commitSha, at) : { ...p, commit: head.commitSha, goneAt: p.goneAt ?? at })
       }
-      if (now.size > 0) await env.db.withOrg(orgId, (tx) => write(tx, env, id, base, now, { repositoryId, commit: head.commitSha, projectId, at }, counts), { name: 'drift.differences.push_write' })
+      if (now.size === 0) continue
+      const places = read.map((p) => now.get(p.position) ?? p)
+      const isTakenBack = waits.has(id) && (await isBack(env, orgId, { id, projectId, connection: repo.id, isRead, repositoryId, places, was: read, head: files, filesAt, changesOf, touched: all }))
+      await env.db.withOrg(orgId, (tx) => write(tx, env, id, base, now, { repositoryId, commit: head.commitSha, projectId, at, ...(isTakenBack ? { takenBack: read } : {}) }, counts), { name: 'drift.differences.push_write' })
     }
   }
   if (behind.length > 0) env.logger.info('Differences followed a push', { event: 'drift.differences.followed', org_id: orgId, project_id: projectId, repository_id: repositoryId, commit: head.commitSha.slice(0, 12), ...counts })
   return counts
+}
+
+/** Whether the push took back what this difference was found after. Nothing is read at the host where no rule among its sides was read from this repository. */
+async function isBack(env: DifferencesEnv, orgId: string, { id, projectId, connection, isRead, ...o }: { id: string; projectId: string; connection: string; isRead: boolean } & Omit<AsBefore, 'found' | 'read'>): Promise<boolean> {
+  const known = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const found = await foundAt(tx, id)
+      const read = found && (await linesReadFrom(tx, projectId, connection, o.places, new Date(env.now())))
+      return read && read.length > 0 ? { found: found!, read } : null
+    },
+    { name: 'drift.differences.read_from' },
+  )
+  return known !== null && ((isRead && (await wasTakenBack({ ...known, ...o }))) || (await isAsBefore({ ...known, ...o })))
 }
 
 /** The differences of a pull request that is not merged, at its new head `commit`; those that the check of this head `found` itself are left alone. */
@@ -181,7 +219,7 @@ export async function followPullRequest(env: DifferencesEnv, orgId: string, inpu
   return counts
 }
 
-async function write(tx: OrgTx, env: DifferencesEnv, id: string, base: string, now: ReadonlyMap<number, PlaceRow>, push: { repositoryId: string; commit: string; projectId: string; at: Date; isPullRequest?: true }, counts: Followed): Promise<void> {
+async function write(tx: OrgTx, env: DifferencesEnv, id: string, base: string, now: ReadonlyMap<number, PlaceRow>, push: { repositoryId: string; commit: string; projectId: string; at: Date; isPullRequest?: true; takenBack?: readonly PlaceRow[] }, counts: Followed): Promise<void> {
   const difference = (await lockRows(tx, [id])).get(id)
   if (!difference || difference.beforeMerge !== Boolean(push.isPullRequest)) return
   const before = (await placesOf(tx, [id])).get(id) ?? []
@@ -199,13 +237,13 @@ async function write(tx: OrgTx, env: DifferencesEnv, id: string, base: string, n
     isNews ||= next.says !== p.says || (next.goneAt === null) !== (p.goneAt === null)
     isOther ||= isShownOtherwise(p, next)
     await tx.named('drift.differences.follow_code')`
-      update drift_difference_places set commit_sha = ${next.commit}, path = ${next.path}, line_from = ${next.lineFrom}, line_to = ${next.lineTo}, says = ${next.says}, value = ${next.value}, since = ${next.since},
+      update drift_difference_places set commit_sha = ${next.commit}, path = ${next.path}, line_from = ${next.lineFrom}, line_to = ${next.lineTo}, shapes = ${textArray(tx, next.shapes)}, says = ${next.says}, value = ${next.value}, since = ${next.since},
         by_user_id = ${next.byUserId}, by_name = ${next.byName}, changed_at = ${next.changedAt}, gone_at = ${next.goneAt}
       where org_id = ${tx.orgId} and difference_id = ${id} and position = ${p.position}`
   }
   // a pull request that no longer has the code has nothing to decide; on the default branch it may only have another name
   const isTakenOut = Boolean(push.isPullRequest) && after.some((p) => p.kind === 'code') && after.every((p) => p.kind !== 'code' || p.goneAt !== null)
-  const became = isTakenOut ? 'gone' : isNews ? outcome(difference, before, after) : null
+  const became = isTakenOut || isTakenBack(difference.state, before, push.takenBack) ? 'gone' : isNews ? outcome(difference, before, after) : null
   if (became === 'gone') {
     await endDifference(tx, env.events, SYSTEM, difference, { why: 'agree', repositoryId: push.repositoryId, commit: push.commit }, push.at)
     counts.gone++
@@ -217,6 +255,14 @@ async function write(tx: OrgTx, env: DifferencesEnv, id: string, base: string, n
   // it still differs, in another way or in other lines: its marks say so
   if (became === null && isOther && !difference.beforeMerge) await askToMark(tx, id, { by: null })
 }
+
+/** The states that end by themselves. */
+const ENDS: ReadonlySet<string> = new Set(['open', 'asked', 'code_wrong', 'text_wrong'])
+const isAsRead = (p: PlaceRow, was: PlaceRow | undefined) => was !== undefined && p.anchor === was.anchor && p.says === was.says && p.goneAt?.getTime() === was.goneAt?.getTime()
+
+/** `read`: the places as they were when it was seen that the change was taken back. A text that got other words since says something else. */
+const isTakenBack = (state: string, before: readonly PlaceRow[], read: readonly PlaceRow[] | undefined): boolean =>
+  read !== undefined && ENDS.has(state) && before.length === read.length && before.every((p) => isAsRead(p, read.find((r) => r.position === p.position)))
 
 export function registerDifferencePushJob(registry: JobRegistry, envOf: () => DifferencesEnv): void {
   if (registry.has(DIFFERENCES_PUSH_JOB)) return

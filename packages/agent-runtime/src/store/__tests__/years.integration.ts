@@ -4,7 +4,8 @@
  */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { type AreaTx, listApprovalsAlike, listInbox, listRunRecordEnds, listRuns, type RunFilter, type RunSearch, searchRuns, takeNotices } from '../index.ts'
+import { type AreaTx, getAreaFiles, listApprovalsAlike, listInbox, listRunRecordEnds, listRuns, type RunFilter, type RunSearch, rightsToLookAt, searchRuns, takeNotices } from '../index.ts'
+import { sqlOf } from '../internal.ts'
 import { addHistory, readsInside } from '../testing/history.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
 
@@ -172,4 +173,42 @@ test('the approvals like this one are found without all runs of the workflow', a
   // another workflow, the same rule
   await owner`update runs set workflow = 'letters' where id = ${`old-${RUNS - OPEN_APPROVALS + 1}`}`
   expect((await inArea((tx) => listApprovalsAlike(tx, like)))[0]!.id).toBe(`approval-old-${RUNS - OPEN_APPROVALS + 2}`)
+})
+
+test('the logo that came with every case: the list of files counts the first hundred other cases with it', async () => {
+  const digest = '7'.repeat(64)
+  await owner.begin(async (sql) => {
+    await sql`set local session_replication_role = replica`
+    await sql`insert into files (area_id, id, name, type, size, state, digest, given_as, given_by, run_id, case_id, added_at)
+      select 'finance', 'file-' || lpad(i::text, 36, '0'), 'logo.png', 'image/png', 70, 'ready', case when i > 2 then ${digest} else ${'8'.repeat(64)} end, 'person', 'lea', 'old-' || i, 'old-' || i, now() from generate_series(1, ${RUNS}::int) i`
+  })
+  await owner`vacuum analyze files`
+  const files = await readsFew((tx) => getAreaFiles(tx, [1, 2, 3, 4, 5, 6, 7, 8, 9, RUNS].map((i) => `file-${String(i).padStart(36, '0')}`)))
+  expect(files.map(({ sameElsewhere }) => sameElsewhere)).toEqual([1, 1, 100, 100, 100, 100, 100, 100, 100, 100])
+})
+
+test('whose rights another system knows: each document is looked up in its own source, and not among all pages of the area', async () => {
+  const [source, shelf, name] = [crypto.randomUUID(), crypto.randomUUID(), (i: number) => `sharepoint:${i}`]
+  await owner.begin(async (sql) => {
+    await sql`insert into search_shelves (area_id, id, kind, owner, made_at) values ('finance', ${shelf}, 'base', 'rules', now())`
+    await sql`insert into knowledge_bases (area_id, id, title, owner, shelf_id, made_as, made_by, made_at, changed_at) values ('finance', 'rules', 'Rules', 'role:operator', ${shelf}, 'person', 'lea', now(), now())`
+    await sql`insert into knowledge_sources (area_id, id, base_id, kind, title, settings, time_zone, made_as, made_by, made_at, changed_at) values ('finance', ${source}, 'rules', 'sharepoint', 'Files', '{"rights": "there"}', 'UTC', 'person', 'lea', now(), now())`
+    // asked a moment ago, for all but the first
+    await sql`insert into knowledge_source_pages (area_id, source_id, address, depth, reading, turn, there, readers_at) select 'finance', ${source}, 'sharepoint:' || i, 0, 1, 1, jsonb_build_object('id', i::text), case when i > 1 then now() end from generate_series(1, ${RUNS}::int) i`
+    // the last one is gone there
+    await sql`insert into search_documents (area_id, id, shelf_id, name, title, digest, about, readers, parts, words)
+      select 'finance', gen_random_uuid(), ${shelf}, 'sharepoint:' || i, 'File ' || i, 'd' || i, jsonb_build_object('source', ${source}::text), array['there:1'], 1, 10 from generate_series(1, ${RUNS + 1}::int) i`
+  })
+  await owner`vacuum analyze knowledge_source_pages, search_documents`
+  const names = [1, ...Array.from({ length: 48 }, (_, i) => 800 * (i + 1)), RUNS + 1].map(name)
+  for (let time = 1; time <= TIMES; time++) {
+    const { found, blocks } = await inArea(async (tx) => {
+      const read = async () => (await sqlOf(tx)<{ n: number }>`select sum(pg_stat_get_xact_blocks_fetched(oid))::float8 as n from pg_class where relname like 'knowledge_source_pages%'`)[0]!.n
+      const before = await read()
+      return { found: await rightsToLookAt(tx, 'rules', names, new Date(Date.now() - 600_000)), blocks: (await read()) - before }
+    })
+    expect(found).toEqual([{ address: name(1), source, id: '1', attachedTo: null }, { address: name(RUNS + 1), source, id: null, attachedTo: null }])
+    // a few of the index and one of the table, twice for each name
+    expect(blocks).toBeLessThan(names.length * 12)
+  }
 })

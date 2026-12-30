@@ -17,6 +17,11 @@ describe('the text', () => {
   test('of two articles both count, because the page is a list of them', () => {
     expect(lines(`<nav>Menu</nav><article><h2>One</h2><p>${HOURS}</p></article><article><h2>Two</h2><p>${HOURS} Really.</p></article>`)).toEqual(['One', HOURS, 'Two', `${HOURS} Really.`])
   })
+  test('the head of an article is its title, and that of the page is none', () => {
+    const teaser = (title: string) => `<article><a href="/x"><header><h3>${title}</h3></header><p>${HOURS}</p></a><aside>On time.</aside><footer>1 hour ago</footer></article>`
+    expect(lines(`<header><h2>Customs</h2></header><section><header><h2>News</h2></header>${teaser('One')}${teaser('Two')}<aside>Follow us</aside></section><aside>More</aside>`)).toEqual(['News', 'One', HOURS, 'On time.', 'Two', HOURS, 'On time.'])
+    expect(lines(`<article><p>${HOURS}</p></article><article><p>Short.</p></article><header>Customs</header><header role="banner">Customs</header>`)).toEqual([HOURS, 'Short.'])
+  })
   test('has no notice about cookies', () => {
     const notice = (attributes: string) => `<body><div ${attributes}><p>We value your privacy. Accept all cookies?</p><button>Accept</button></div><h1>Hamburg</h1><p>${HOURS}</p></body>`
     for (const attributes of ['id="cookie-banner"', 'class="cmp cookie_notice"', 'id="onetrust-consent-sdk"', 'class="cookieConsent"', 'role="dialog"', 'role="alertdialog" class="x"']) expect([attributes, lines(notice(attributes))]).toEqual([attributes, ['Hamburg', HOURS]])

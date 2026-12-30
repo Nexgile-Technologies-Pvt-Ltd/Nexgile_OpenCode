@@ -264,6 +264,7 @@ the agent works in the chat they fold to one line; a card that stops the person,
 | **A source of this page has changed** | what a requirement rests on changed, and nobody looked at it ([sources](sources.md)) | **Read what changed** opens the sources to check of this page |
 | **N sources changed** | a page, a phase or a decision that this [one-page summary](one-page-summary.md) rests on is another one now, or is gone | **Bring it up to date** lets the agent suggest what is different |
 | **The design is out of date** | the requirements of the spec say something else than when the design was last written or approved; or finished specs changed the feature or the part since that its design is about | **Read what changed** shows the requirements then and now beside each other; **Bring it up to date** lets the agent suggest the changes |
+| **N work items were begun with other words** | work items of the spec that somebody began, or finished, name requirements that [say something else since](work-items.md#when-a-requirement-changes) | **Open SHOP-4**, or **See the items** for the list of them; there **It still fits** or a new state settles each |
 | **Ready for approval** | the page of the spec's step of now is written, nobody changed it for 10 minutes, nothing above is open on it, no suggestion waits in it, and nobody was asked | **Approve** for whoever may approve it, **Ask for approval** for everybody else |
 
 **Nothing is worked out for an alert**, and no model is asked: each is read from what is stored, so it is gone when its cause is. When one
@@ -284,7 +285,8 @@ until something new comes to the alert, and where nobody looks after the page th
 [a part of the project](areas.md) does not read the question of a difference on the card, because it may quote another page, and is told
 no name.
 
-The same alerts stand in **[Waits for you](getting-started.md#waits-for-you)** of whoever looks after the page, in the same order. The API is
+The same alerts stand in **[Waits for you](getting-started.md#waits-for-you)** of whoever looks after the page, in the same order; the one about work items only
+once the requirements are approved again, or were left alone for ten minutes, and not for items that the person builds themselves: those are lines of their own. The API is
 `GET /api/v1/orgs/:orgId/documents/:documentId/alerts`, with `PUT …/:kind` for **Not now** and **Show again**, and `POST …/:kind/tell`.
 
 ## The API

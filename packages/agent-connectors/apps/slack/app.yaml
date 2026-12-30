@@ -59,7 +59,8 @@ refusals:
     not_in_channel: not_allowed
     restricted_action: not_allowed
     restricted_action_read_only_channel: not_allowed
-    restricted_action_thread_only_channel: not_allowed
+    # there everybody may only answer in a thread, so no right helps
+    restricted_action_thread_only_channel: not_possible
     channel_not_found: not_found
     thread_not_found: not_found
     file_not_found: not_found

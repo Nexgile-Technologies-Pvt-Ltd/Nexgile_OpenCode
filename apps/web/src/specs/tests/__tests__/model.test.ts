@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { TestCase, TestCaseSummary } from '@nexgile/platform-client'
 import {
-  bulkInGroups,
+  bulkInGroups, casesBackOf,
   CASES_PAGE,
   caseFaults,
   draftedFromChat,
@@ -262,7 +262,7 @@ describe('one change of many cases', () => {
       return { changed: group.length - 1, deleted: 0 }
     })
     expect(sent).toEqual([100, 100, 50])
-    expect(out).toEqual({ changed: 247, deleted: 0, left: [], error: null })
+    expect(out).toEqual({ changed: 247, deleted: 0, before: [], left: [], error: null })
   })
 
   test('a group that is refused stops the rest: what was changed stays, and the others are still there to change', async () => {
@@ -271,8 +271,18 @@ describe('one change of many cases', () => {
       if (group.includes(ID(120))) throw refused
       return { changed: group.length, deleted: 0 }
     })
-    expect(out).toEqual({ changed: 100, deleted: 0, left: ids.slice(100), error: refused })
+    expect(out).toEqual({ changed: 100, deleted: 0, before: [], left: ids.slice(100), error: refused })
   })
+})
+
+test('Undo of one change of many cases: a request for all that had the same, 100 at most in each, with the versions they got (#1865)', () => {
+  const was = Array.from({ length: 130 }, (_, i) => ({ id: `c${i}`, version: 2, status: i === 7 ? ('active' as const) : ('draft' as const), labels: i === 7 ? ['Smoke'] : [] }))
+  const back = casesBackOf(was, { status: 'deprecated', labelsAdd: ['smoke', 'night'] })
+  expect(back.map((b) => [b.ids.length, b.status, b.labelsRemove, b.labelsAdd])).toEqual([[100, 'draft', ['smoke', 'night'], undefined], [29, 'draft', ['smoke', 'night'], undefined], [1, 'active', ['night'], undefined]])
+  expect(back[2]!.versions).toEqual({ c7: 2 })
+  // nobody looked after them before, so nobody does again
+  expect(casesBackOf([{ id: 'c1', version: 3, defaultAssigneeId: null }], { defaultAssigneeId: 'u1' })).toEqual([{ defaultAssigneeId: null, ids: ['c1'], versions: { c1: 3 } }])
+  expect(casesBackOf([], { status: 'draft' })).toEqual([])
 })
 
 test('the filter offers every label of the project, also one that only cases further down the list have', () => {
@@ -300,18 +310,29 @@ describe('a list read again because somebody changed something', () => {
 
   test('is as long as it was, so nobody is taken back to the first page; the totals are those of the first page', async () => {
     const p = pages(rows(1, 26), 10)
-    const now = await readAsLong(20, p.read)
+    const now = await readAsLong(() => 20, p.read)
     expect([now.items.length, now.next, now.first.total, p.asked]).toEqual([20, '20', 26, [null, '10']])
     // a first read asks for one page
-    expect((await readAsLong(0, pages(rows(1, 26), 10).read)).items).toHaveLength(10)
+    expect((await readAsLong(() => 0, pages(rows(1, 26), 10).read)).items).toHaveLength(10)
     // what is gone meanwhile is not waited for
-    const fewer = await readAsLong(26, pages(rows(1, 12), 10).read)
+    const fewer = await readAsLong(() => 26, pages(rows(1, 12), 10).read)
     expect([fewer.items.length, fewer.next]).toEqual([12, null])
+  })
+
+  test('whoever presses "Load more" while the list is read again gets the page too', async () => {
+    const p = pages(rows(1, 40), 10)
+    let shown = 20
+    const now = await readAsLong(() => shown, async (cursor) => {
+      const page = await p.read(cursor)
+      if (cursor === '10') shown = 21
+      return page
+    })
+    expect([now.items.length, now.next, p.asked]).toEqual([30, '30', [null, '10', '20']])
   })
 
   test('a row that moved to the next page meanwhile is there once', async () => {
     const answers = [{ items: rows(1, 2), nextCursor: 'b' }, { items: rows(2, 4), nextCursor: null }]
-    const now = await readAsLong(4, async () => answers.shift()!)
+    const now = await readAsLong(() => 4, async () => answers.shift()!)
     expect(now.items.map((r) => r.id)).toEqual(['tc1', 'tc2', 'tc3', 'tc4'])
   })
 

@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
-import { clientOf, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 /** A list of the project: its field to choose or to look for something, or its buttons of which one is pressed. */
 interface List {
@@ -115,7 +115,6 @@ test('a filtered list of what came in is the same after a reload, in a second ta
 })
 
 test('the page Work beside an open item: a filter chosen meanwhile stays when the item closes, and the entry Work closes both until Back', async ({ bigProject, page }) => {
-  test.skip(!HAS_NEW_SCREENS, 'an item opens beside the list on the new screens')
   test.setTimeout(180_000)
   const { team, project, items } = await bigProject()
   const own = `${specsPaths.project(team.orgSlug, project.key)}/items`

@@ -8,7 +8,7 @@
 import { ATLASSIAN_API_HOST, GOOGLE_ADMIN_HOST, GRAPH_HOST } from '@nexgile/document-systems/hosts'
 import { BusyProblem as AnyBusyProblem, ConnectionProblem as AnyProblem } from '@nexgile/document-systems/problems'
 import { createPrivateKey, type KeyObject } from 'node:crypto'
-import type { KnowledgeConnectionKind, KnowledgeConnectionPlace, KnowledgeConnectionProblem, ThroughRelay } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_LIMITS, type KnowledgeConnectionKind, type KnowledgeConnectionPlace, type KnowledgeConnectionProblem, type ThroughRelay } from '@nexgile/platform-client'
 import { z } from 'zod'
 import { AZURE_DEVOPS_HOST, organisationOf } from '../../modules/git/azure-devops/names.ts'
 import { normaliseBaseUrl } from '../../modules/git/url-normalise.ts'
@@ -173,6 +173,14 @@ const INSIDE = {
 
 const withScheme = (text: string) => (/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`)
 
+/** Signs outside of ASCII take up to nine in a stored address, so that one that was short enough as it was typed may not be any more. */
+const isTooLong = (address: string): boolean => address.length > KNOWLEDGE_CONNECTION_LIMITS.addressChars
+
+function storable(address: string): string {
+  if (isTooLong(address)) throw new ConnectionProblem('address_invalid', 'The address is too long.')
+  return address
+}
+
 const decoded = (part: string): string => {
   try {
     return decodeURIComponent(part)
@@ -199,7 +207,7 @@ export function siteOf(text: string): string | null {
   if (/^:[a-z]:$/i.test(parts[0] ?? '')) parts.splice(0, 2)
   if (parts.some((p) => p === '..' || p === '.' || p.includes('/') || p.includes(':'))) return null
   // a person's OneDrive for work is a site of its own: `contoso-my.sharepoint.com/personal/mia_contoso_com`
-  if (/-my\.sharepoint\.com$/.test(host)) return parts[0]?.toLowerCase() === 'personal' && parts[1] ? `https://${host}/personal/${encodeURIComponent(parts[1])}` : null
+  if (/-my\.sharepoint\.com$/.test(host)) return parts[0]?.toLowerCase() === 'personal' && parts[1] ? siteAt(host, ['personal', parts[1]]) : null
   const own = ['sites', 'teams'].includes(parts[0]?.toLowerCase() ?? '') ? 2 : 0
   if (own > parts.length) return null
   let end = parts.length
@@ -209,7 +217,12 @@ export function siteOf(text: string): string | null {
     if (part === 'forms') end = Math.max(own, i - 1)
     else if (IN_A_SITE.has(part) || part.endsWith('.aspx')) end = i
   }
-  return `https://${host}${parts.slice(0, end).map((p) => `/${encodeURIComponent(p)}`).join('')}`
+  return siteAt(host, parts.slice(0, end))
+}
+
+function siteAt(host: string, parts: readonly string[]): string | null {
+  const site = `https://${host}${parts.map((p) => `/${encodeURIComponent(p)}`).join('')}`
+  return isTooLong(site) ? null : site
 }
 
 /** The space's key from what a person gives: the key, or the address of the space or of a page in it. */
@@ -299,7 +312,7 @@ export function gitlabAddressOf(text: string): string {
   if (url.hostname.toLowerCase() === 'gitlab.com') url.pathname = '/'
   const base = normaliseBaseUrl(url.href)
   if ('problem' in base) throw refused(`The address ${base.problem}.`)
-  return base.baseUrl
+  return storable(base.baseUrl)
 }
 
 /** The path of a project from what a person gives: `group/shop`, or an address of something in it. */
@@ -324,7 +337,7 @@ export function mcpAddressOf(text: string): string {
   const base = normaliseBaseUrl(url.username || url.password ? url.href : url.origin)
   if ('problem' in base) throw refused(`The address ${base.problem}.`)
   if ([...url.searchParams.keys()].some((name) => SECRET_PARAMETER.test(name))) throw refused('The address holds a secret. Give the address without it, and the secret as the token.')
-  return `${base.baseUrl}${url.pathname === '/' ? '' : url.pathname}${url.search}`
+  return storable(`${base.baseUrl}${url.pathname === '/' ? '' : url.pathname}${url.search}`)
 }
 
 // ── Atlassian ────────────────────────────────────────────────────────────────
@@ -356,7 +369,7 @@ export function baseAddressOf(kind: AtlassianKind, text: string): string {
     return `https://${base.host}${kind === 'confluence_cloud' ? '/wiki' : ''}`
   }
   if (ATLASSIAN_CLOUD_HOST.test(base.host)) throw refused(`This is the address of a ${product} Cloud site, not of a ${product} of your own.`)
-  return base.baseUrl
+  return storable(base.baseUrl)
 }
 
 const PLACE: Readonly<Record<Exclude<KnowledgeConnectionKind, AtlassianKind> | 'Confluence' | 'Jira', { read: (text: string) => string | null; refused: string }>> = {

@@ -6,9 +6,9 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
+import { AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
-import { formatDateTime } from '../../format'
+import { formatDate, formatDateTime } from '../../format'
 import { descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
 
 const en = JSON.parse(readFileSync(join(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
@@ -167,6 +167,15 @@ describe('linesOf', () => {
     expect(silent.sort()).toEqual(alone.sort())
   })
 
+  test('two questions in one document are told apart by their words', () => {
+    const line = (comment?: string) => linesOf({ type: 'specs.comment.replied', payload: SAMPLE_PAYLOADS['specs.comment.replied'], name: 'Dark mode', comment }, WORDS)
+    expect(line('Why 15 minutes?').detail).toEqual({ key: 'web.notifications.inbox.comment', values: { text: 'Why 15 minutes?' } })
+    expect(line('Why 15 minutes?').subject).toBe(line().subject)
+    // a question that was deleted, a guest, a server of before
+    expect(line().detail).toBeNull()
+    expect(en['web.notifications.inbox.comment']).toBe('“{{text}}”')
+  })
+
   test('which limit of the plan is near, and how near', () => {
     expect(said('quota.warning', { limitKey: 'runner.seconds.monthly', threshold: '80', percent: 83 })).toEqual([null, 'inbox.quota.runner', { percent: 83 }])
     expect(said('quota.warning', { limitKey: 'ai.cost_estimate_microusd.monthly', threshold: '100', percent: 100 })).toEqual([null, 'inbox.quota.ai', { percent: 100 }])
@@ -181,6 +190,24 @@ describe('linesOf', () => {
     expect((said('quota.warning', { limitKey: 'ai.cost_estimate_microusd.monthly', threshold: 'grace', percent: 111, stopsAt: '2026-12-26T13:30:00.000Z' }))[1]).toBe('inbox.quota.aiStops')
     for (const stopsAt of [null, 'soon', 5]) expect((said('quota.warning', { limitKey: 'runner.seconds.monthly', threshold: '100', percent: 100, stopsAt }))[1]).toBe('inbox.quota.runner')
     for (const k of ['ai', 'runner']) expect(en[`web.notifications.inbox.quota.${k}Stops`]).toContain('{{when}}')
+  })
+
+  test('QAL-1: an automation that nobody watches says what it needs', () => {
+    const of = (type: string, rest: Record<string, unknown>) => said(type, { projectKey: 'PAY', automationName: 'Nightly check', runId: 'x', ...rest })
+    const date = formatDate('2027-01-01T00:00:00Z', { timeZone: 'UTC', locale: 'en' })
+    expect(of('automations.run_waits', { kind: 'first', count: 2, date: '2027-01-05' })).toEqual(['Nightly check', 'inbox.automationWaits', { count: 2 }])
+    expect(of('automations.run_waits', { kind: 'last_day', count: 2, date: '2027-01-01' })).toEqual(['Nightly check', 'inbox.automationLastDay', { date }])
+    expect(of('automations.needs_look', { reason: 'failed', date: null })).toEqual(['Nightly check', 'inbox.automationFailed', {}])
+    expect(of('automations.needs_look', { reason: 'month_limit', date: '2027-01-01' })).toEqual(['Nightly check', 'inbox.automationMonthLimit', { date }])
+    expect(of('automations.needs_look', { reason: 'day_limit', date: '2027-01-01' })).toEqual(['Nightly check', 'inbox.automationDayLimit', { date }])
+    for (const reason of AUTOMATION_PAUSED_REASONS) {
+      expect(of('automations.paused', { reason })).toEqual(['Nightly check', `inbox.automationPaused.${reason}`, {}])
+      expect(en[`web.notifications.inbox.automationPaused.${reason}`]).toBeString()
+    }
+    expect(of('automations.paused', { reason: 'other' })).toEqual(['Nightly check', null, null])
+    // what a newer server says, or a date that is none, is left out and never shown as it came
+    for (const rest of [{ reason: 'other', date: '2027-01-01' }, { reason: 'month_limit', date: 'soon' }, { reason: 'day_limit' }]) expect(of('automations.needs_look', rest)).toEqual(['Nightly check', null, null])
+    for (const rest of [{ kind: 'last_day', count: 1 }, { kind: 'first', count: '2' }]) expect(of('automations.run_waits', rest)).toEqual(['Nightly check', null, null])
   })
 
   test('an item says which thing it is about', () => {
@@ -289,13 +316,60 @@ describe('detailOf (SGN-8)', () => {
     }
   })
 
+  test('what became of a suggestion, an open point and a request between projects: the title alone does not say it', () => {
+    const sentence = (type: string, payload: Record<string, unknown>) => {
+      const detail = said(type, payload)
+      if (!detail) return null
+      const { count } = detail.values
+      const text = en[detail.key] ?? en[`${detail.key}_${count === 1 ? 'one' : 'other'}`]!
+      return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name: string) => String(detail.values[name]))
+    }
+    const decided = (more: object) => sentence('specs.suggestion.decided', { decision: 'accepted', count: 1, deciderName: 'Olivia', ...more })
+    expect(decided({})).toBe('Olivia accepted your suggestion')
+    expect(decided({ decision: 'rejected' })).toBe('Olivia rejected your suggestion')
+    expect(decided({ count: 3, deciderName: null })).toBe('somebody accepted 3 of your suggestions')
+    expect(decided({ decision: 'rejected', hasReason: true })).toBe('Olivia rejected your suggestion and said why')
+    expect([1, 2].map((count) => decided({ decision: 'overtaken', count }))).toEqual([
+      'Olivia accepted another change of the same text, so your suggestion no longer applies',
+      'Olivia accepted another change of the same text, so 2 of your suggestions no longer apply',
+    ])
+    expect(decided({ decision: 'later' })).toBeNull()
+    expect(sentence('specs.suggestion.proposed', { reason: 'proposed', source: 'agent' })).toBeNull()
+    expect(sentence('specs.suggestion.proposed', { reason: 'paused', source: 'agent' })).toContain('200')
+
+    const settled = (outcome: string) => sentence('specs.open_point.decided', { projectKey: 'PAY', pointKey: 'OP-3', actorName: 'Olivia', outcome })
+    expect(['decided', 'confirmed', 'wrong', 'dismissed'].map(settled)).toEqual(['Olivia decided OP-3', 'Olivia confirmed OP-3', 'OP-3 was wrong', 'Olivia dismissed OP-3'])
+    expect(settled('toString')).toBeNull()
+
+    const request = { projectKey: 'PAY', requestKey: 'REQ-4', neededBy: '2027-01-05', date: '2027-01-08' }
+    expect(sentence('specs.project_request.received', request)).toBe('REQ-4: something is needed by Jan 5, 2027')
+    expect(sentence('specs.project_request.changed', { ...request, kind: 'withdrawn' })).toBe('REQ-4: the request is withdrawn')
+    expect(sentence('specs.project_request.answered', { ...request, kind: 'accepted' })).toBe('REQ-4: accepted for Jan 8, 2027')
+    expect(sentence('specs.project_request.answered', { ...request, kind: 'refused', date: null })).toBe('REQ-4: refused')
+    expect(sentence('specs.project_request.warning', { ...request, kind: 'late' })).toBe('REQ-4: promised for Jan 8, 2027, needed by Jan 5, 2027')
+    for (const kind of ['edited', 'asking_canceled', 'done', 'moved', 'reopened', 'unanswered', 'item_canceled']) expect(sentence('specs.project_request.warning', { ...request, kind })).toStartWith('REQ-4: ')
+    // a day that is not known is not left out of a sentence that names it
+    expect(sentence('specs.project_request.warning', { ...request, kind: 'moved', date: null })).toBeNull()
+  })
+
   test('the title of a notice about several items says so', () => {
     for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked']) {
       expect(en[titleKeyOf(type, { more: 1 })]).toStartWith('Work items ')
       expect(titleKeyOf(type, { more: 0 })).toBe(titleKeyOf(type))
     }
     expect(en[titleKeyOf('specs.test_case.assigned', { more: 3 })]).toBe('Test cases assigned to you')
+    expect(en[titleKeyOf('specs.work_item.taken_back', { more: 3 })]).toBe('Changes of work items taken back')
     expect(titleKeyOf('specs.test_bug.assigned', { more: 3 })).toBe(titleKeyOf('specs.test_bug.assigned'))
+  })
+
+  test('a change that was taken back: which pull request did it, and whether the item still says Done', () => {
+    const given = (payload: Record<string, unknown>) => said('specs.work_item.taken_back', payload)
+    expect(given({ pullRequest: 'acme/shop#43', isStillDone: false })).toEqual({ key: 'web.notifications.inbox.itemTakenBack', values: { pullRequest: 'acme/shop#43' } })
+    expect(given({ pullRequest: 'acme/shop#43', isStillDone: true })!.key).toBe('web.notifications.inbox.itemTakenBackStillDone')
+    // of several: "The work item" would be one of them
+    expect(given({ pullRequest: 'acme/shop#43', isStillDone: false, more: 2 })!.key).toBe('web.notifications.inbox.itemsTakenBack')
+    expect(given({ pullRequest: 'acme/shop#43', isStillDone: true, more: 2 })!.key).toBe('web.notifications.inbox.itemsTakenBackStillDone')
+    for (const payload of [{}, { pullRequest: 7 }, { isStillDone: true }]) expect(given(payload)).toBeNull()
   })
 
   test.each(['specs.work_item.unassigned', 'specs.open_point.unassigned', 'specs.test_bug.unassigned'])("%s: what is no longer the person's, and who has it now", (type) => {
@@ -314,7 +388,7 @@ describe('detailOf (SGN-8)', () => {
     const payload = { kind: 'set', you: 'deputy', personName: 'Kim', deputyName: 'Dana', actorName: 'Olivia', from: '2027-01-05', until: '2027-01-25' }
     expect(said('specs.deputy.changed', payload)).toEqual({ key: 'web.notifications.email.specs.deputy.deputy.set.subject', values: { name: 'Kim', from: 'Jan 5, 2027', until: 'Jan 25, 2027' } })
     for (const you of ['deputy', 'person'] as const) {
-      for (const kind of ['set', 'changed', 'ended']) {
+      for (const kind of ['set', 'changed', 'ended', 'left']) {
         const detail = said('specs.deputy.changed', { ...payload, you, kind })!
         expect(detail.values.name).toBe(you === 'deputy' ? 'Kim' : 'Dana')
         expect(Object.hasOwn(en, detail.key)).toBe(true)

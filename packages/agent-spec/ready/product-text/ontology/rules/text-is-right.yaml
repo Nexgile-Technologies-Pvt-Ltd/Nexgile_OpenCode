@@ -28,7 +28,7 @@ table:
         text:
           expr: contains(lower(${input.text}), 'cheapest') or contains(lower(${input.text}), 'healthy') or contains(lower(${input.text}), 'climate') or contains(lower(${input.text}), 'the best')
       then: { right: false, wrong: It says that it is the best or the cheapest or healthy or good for the climate. }
-    - { id: short, when: { text: { expr: "len(${input.text}) < 200" } }, then: { right: false, wrong: It is shorter than 200 characters. } }
+    - { id: short, when: { text: { expr: "len(${input.text}) < 40" } }, then: { right: false, wrong: It is shorter than 40 characters. } }
     - { id: long, when: { text: { expr: "len(${input.text}) > 900" } }, then: { right: false, wrong: It is longer than 900 characters. } }
   otherwise: { right: true, wrong: "" }
 state: approved

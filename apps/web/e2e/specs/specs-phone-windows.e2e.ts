@@ -16,7 +16,7 @@ import { sideways } from '../support/sideways.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
 import { connectModel } from './support/connect-model.ts'
 import { openStill } from './support/measure.ts'
-import { expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { expect, specsPaths, test } from './support/specs-fixtures.ts'
 import { missedByThumb } from './support/thumb.ts'
 
 const OVER = 'dialog[open], [role="dialog"], [role="menu"], [role="listbox"]'
@@ -114,7 +114,6 @@ async function onPhone(browser: Browser, shop: BigProject): Promise<BrowserConte
 test('on a phone every menu and window is made for a thumb, stays in the window, is sound for axe and closes with Escape', async ({ browser, specsTeam }) => {
   test.setTimeout(900_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   await connectModel(shop.team)
   const base = specsPaths.project(shop.team.orgSlug, shop.project.key)
   const context = await onPhone(browser, shop)
@@ -149,7 +148,6 @@ test('on a phone every menu and window is made for a thumb, stays in the window,
 test('on a phone the menu of the project closes by its X, the side tabs are made for a thumb, and the agent makes way for the next page', async ({ browser, specsTeam }) => {
   test.setTimeout(300_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   await connectModel(shop.team)
   const base = specsPaths.project(shop.team.orgSlug, shop.project.key)
   const spec = `/s/${shop.specs[0]!.slug}/requirements`

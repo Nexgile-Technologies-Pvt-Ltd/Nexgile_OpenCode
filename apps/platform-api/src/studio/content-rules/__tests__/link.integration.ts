@@ -46,11 +46,13 @@ async function takes(runtime: MadeUpRuntime, before: SaysOfRules): Promise<SaysO
 test('two Runtimes hear of each new version at once, take the signed file, and the page says where it works', async () => {
   const [kiel, trier] = [await s.runtime('Kiel'), await s.runtime('Trier')]
   let [inKiel, inTrier] = [NOTHING_YET, NOTHING_YET]
-  // nobody has written anything yet
-  expect((await kiel.news(says(inKiel))) as object).not.toHaveProperty('contentRules')
-  await trier.news(says(inTrier))
+  // nobody has written anything yet: what they hear is the key of the organisation, and from then on they say that they have it
+  const heard = await kiel.news(says(inKiel))
+  expect(heard as object).not.toHaveProperty('contentRules')
+  const releases = heard.releases!.digest
+  expect((await trier.news(says(inTrier))).releases!.digest).toBe(releases)
   // both wait for something new
-  const waiting = [kiel.news({ ...says(inKiel), wait: true }), trier.news({ ...says(inTrier), wait: true })]
+  const waiting = [kiel.news({ ...says(inKiel), releases, wait: true }), trier.news({ ...says(inTrier), releases, wait: true })]
   await Bun.sleep(100)
   const first = await s.signed(only('hide'))
   const started = performance.now()

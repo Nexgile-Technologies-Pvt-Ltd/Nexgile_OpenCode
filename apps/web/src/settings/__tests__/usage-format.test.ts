@@ -36,7 +36,8 @@ describe('formatMeterValue', () => {
   test('ai.cost_estimate_microusd: US dollars; under a cent is "< $0.01"', () => {
     expect(formatMeterValue('ai.cost_estimate_microusd', 1_234_567, 'en')).toBe('$1.23')
     expect(formatMicroUsd(0, 'en')).toBe('$0.00')
-    expect(formatMicroUsd(9_999, 'en')).toBe('< $0.01')
+    expect(formatMicroUsd(4_200, 'en')).toBe('$0.0042')
+    expect(formatMicroUsd(1, 'en')).toBe('$0.0001')
     expect(formatMicroUsd(10_000, 'en')).toBe('$0.01')
     expect(formatMicroUsd(25_000_000_000, 'en')).toBe('$25,000.00')
   })

@@ -35,7 +35,8 @@ export class HungPageError extends Error {
   }
 }
 
-const settled = (work: Promise<unknown>, ms: number): Promise<boolean> => new Promise((resolve) => {
+/** Whether `work` has an end within `ms`, a good or a bad one. */
+export const settled = (work: Promise<unknown>, ms: number): Promise<boolean> => new Promise((resolve) => {
   const timer = setTimeout(() => resolve(false), ms)
   const answered = () => {
     clearTimeout(timer)

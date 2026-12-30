@@ -1,4 +1,4 @@
-/* A work item on the new screens (WRK-2): the text at the left, the fields in a column of 188 pixels at the right. Under 640 pixels
+/* A work item (WRK-2): the text at the left, the fields in a column of 188 pixels at the right. Under 640 pixels
    of its own width (not of the window: it stands in a sheet too) the fields are one line of chips under the title. In rem, so that
    the column grows with the text size of the browser. */
 .item-screen {
@@ -268,6 +268,22 @@ button.item-tick {
 .item-line-text { min-width: 0; }
 .item-line-passed, .item-line-wrong { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .5rem; color: var(--success-text); }
 .item-line-wrong { color: var(--destructive-text); }
+
+/* What the requirements say since the work began: the words of then and of now, above the lines */
+.item-changed {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .5rem;
+  padding: .625rem .75rem;
+  border: 1px solid var(--info-border);
+  border-radius: .5rem;
+  background: var(--info-tint);
+
+  & > ul { display: flex; min-width: 0; flex-direction: column; gap: .625rem; }
+  & > ul > li { min-width: 0; }
+  & dl { display: grid; min-width: 0; grid-template-columns: auto minmax(0, 1fr); gap: .125rem .75rem; }
+}
 
 .item-chip {
   display: inline-flex;

@@ -3,7 +3,7 @@
  * dates) or one of its edges (one date), and in phase lanes up or down into another phase; a click opens its dates.
  * With the keyboard: the bar takes the focus, Alt+Left and Alt+Right move it by a day (Shift+Alt by a week), Enter
  * opens the dates to type them.
- * WRK-1: with the new screens the bar is a link (`href`), and a click or Enter opens the item beside the roadmap, where its dates
+ * WRK-1: the bar is a link (`href`), and a click or Enter opens the item beside the roadmap, where its dates
  * are too.
  */
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactElement } from 'react'
@@ -64,7 +64,7 @@ export function roadmapBar(props: RoadmapBarProps): ReactElement {
           { href: props.href, draggable: false, 'data-sheet-link': sheetName(itemSheet(item.key)), 'aria-current': props.isShown ? ('true' as const) : undefined })}
       className={`pointer-events-auto absolute h-[24px] overflow-hidden text-ellipsis whitespace-nowrap rounded-sm border px-2 text-left text-caption leading-[22px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 ${
         item.status === 'done' || item.status === 'canceled' ? 'border-border bg-foreground/10 text-foreground' : 'border-accent-solid bg-accent-solid text-on-accent'
-      } ${props.isShown ? 'ring-2 ring-accent ring-offset-1 ring-offset-background' : ''} ${props.moving ? 'opacity-80 shadow-elev-2' : ''} ${editable ? 'cursor-grab touch-none' : ''}`}
+      } ${props.isShown ? 'ring-2 ring-accent ring-offset-1 ring-offset-background' : ''} ${props.moving ? 'opacity-80 shadow-elev-2' : ''} ${editable ? 'cursor-grab touch-manipulation [-webkit-touch-callout:none]' : ''}`}
       style={{ left: props.x, top: props.y, width: Math.max(props.width, 6) }}
       aria-label={props.label}
       aria-keyshortcuts={editable ? 'Alt+ArrowLeft Alt+ArrowRight Shift+Alt+ArrowLeft Shift+Alt+ArrowRight' : undefined}

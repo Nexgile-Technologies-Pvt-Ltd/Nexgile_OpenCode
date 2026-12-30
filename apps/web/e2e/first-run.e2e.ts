@@ -176,12 +176,37 @@ test.describe('the first page after a first sign-in', () => {
       await expect(page.getByText(en('web.settings.joinRequests.letIn', { name: 'Priya Shah', role: en('web.orgs.role.viewer') }))).toBeVisible()
       await expect(page.locator('[data-requests="join-requests"]')).toHaveCount(0)
       await expect(page.locator('[data-member-name]', { hasText: 'Priya Shah' })).toBeVisible()
-      // Her page goes in, by itself when she comes back to it
-      await colleague.evaluate(() => window.dispatchEvent(new Event('focus')))
+      // Her page goes in by itself: it hears of it at once, and nobody has to come back to it or press anything
       await expect(colleague).toHaveURL(url => url.pathname.startsWith(`/o/${org.slug}/`), { timeout: 30_000 })
       expect((await me(colleague)).memberships).toEqual([expect.objectContaining({ slug: org.slug, role: 'viewer' })])
     } finally {
       await context.close()
+    }
+
+    // Without the bell the page looks by itself when they come back to it, and they are let in while it does
+    const unbelled = await browser.newContext()
+    try {
+      const colleague = await unbelled.newPage()
+      await colleague.route('**/api/v1/me/notifications/stream**', route => route.abort())
+      await arrive(colleague, `noor@${domain}`)
+      await nameField(colleague).fill('Noor Aziz')
+      await terms(colleague).check()
+      await press(colleague).click()
+      await expect(colleague.getByText(en('web.firstRun.ask.waitingTitle'))).toBeVisible({ timeout: 20_000 })
+      await page.reload()
+      const letIn = page.getByRole('button', { name: en('web.settings.joinRequests.letInOf', { name: 'Noor Aziz' }) })
+      await expect(letIn).toBeVisible()
+      await colleague.route('**/api/v1/me/company', async (route) => {
+        if (await letIn.isVisible()) {
+          await letIn.click()
+          await expect(letIn).toHaveCount(0)
+        }
+        await route.continue()
+      })
+      await colleague.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(colleague).toHaveURL(url => url.pathname.startsWith(`/o/${org.slug}/`), { timeout: 20_000 })
+    } finally {
+      await unbelled.close()
     }
 
     await page.goto(`/o/${org.slug}/settings/sso`)

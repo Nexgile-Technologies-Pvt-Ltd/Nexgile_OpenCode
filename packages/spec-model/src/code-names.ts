@@ -6,12 +6,14 @@
  * Pure and browser-safe.
  */
 
+import { besideCode } from './text-ends.ts';
+
 const NAME = '__[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*__';
 /** The name with the path or the file name it is a part of; not one that is escaped, in code or in bold already. */
 const IN_PATH = new RegExp(`(?<![\\w\\\\\`*/.-])((?:[\\w.-]+/)*${NAME}(?:[\\w./-]*[\\w/])?)(?![\\w\`*])`, 'g');
 const ALONE = new RegExp(`(?<![\\w\\\\\`*])__(${NAME.slice(2, -2)})__(?![\\w\`*])`, 'g');
-/** What keeps its signs: code, links to files, the address of a link, tags and addresses. */
-const KEPT = /((`+)[\s\S]*?[^`]\2(?!`)|#\[\[[^\]\n]*\]\]|\]\([^)\n]*\)|<[^>\s][^>\n]*>|\bhttps?:\/\/\S+)/g;
+/** What keeps its signs beside code: links to files, the address of a link, tags and addresses. */
+const KEPT = /#\[\[(?:(?!#\[\[)[^\]\n])*\]\]|\]\((?:(?!\]\()[^)\n])*\)|<[^<>\s][^<>\n]*>|\bhttps?:\/\/\S+/g;
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 
 /** An agent's Markdown with such names as code (`` `__init__` ``). Fenced code, code and links stay as they are. */
@@ -33,9 +35,9 @@ export function codeNamesAsCode(markdown: string): string {
       if (!line.includes('__')) return line;
       let out = '';
       let at = 0;
-      for (const kept of line.matchAll(KEPT)) {
-        out += line.slice(at, kept.index).replace(IN_PATH, '`$1`') + kept[0];
-        at = kept.index + kept[0].length;
+      for (const kept of besideCode(line, KEPT, 'first')) {
+        out += line.slice(at, kept.start).replace(IN_PATH, '`$1`') + line.slice(kept.start, kept.end);
+        at = kept.end;
       }
       return out + line.slice(at).replace(IN_PATH, '`$1`');
     })

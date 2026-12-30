@@ -118,8 +118,9 @@ test.describe('touch on a phone', () => {
       const header = await menu.locator('h2').first().textContent()
       const pages = context.pages().length
       await menu.getByRole('button', { name: action, exact: true }).tap()
-      // Something happened: the drawer went, its header changed (a sub-list), or a tab opened
-      await expect.poll(async () => !(await menu.isVisible()) || (await menu.locator('h2').first().textContent()) !== header || context.pages().length > pages, { message: `a tap on "${action}"`, timeout: 5_000 }).toBe(true)
+      // Something happened: the drawer went, its header changed (a sub-list), or a tab opened. Read in one look: a drawer that
+      // went between "is it there" and "what is its header" would be waited for
+      await expect.poll(async () => (await menu.locator('h2').allTextContents())[0] !== header || context.pages().length > pages, { message: `a tap on "${action}"`, timeout: 5_000 }).toBe(true)
       for (const extra of context.pages().slice(pages)) await extra.close()
       await closeDialogs(page)
       // An action that opened the chat (a panel) leaves the list off screen: back to it

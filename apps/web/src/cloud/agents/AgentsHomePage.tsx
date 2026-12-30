@@ -194,6 +194,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
   // Keep the private Cowork default in the shared store for chats, but out of this list.
   const items = workspaces.filter(ws => !ws.cowork)
   const createOn = useFlag('cloud.workspace.create', org.orgId)
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [problem, setProblem] = useState<AgentsProblem | null>(null)
   const [deleting, setDeleting] = useState<Workspace | null>(null)
@@ -237,10 +238,10 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
     <div className="min-h-full bg-background font-sans text-foreground">
       <div className="flex w-full min-w-0 max-w-full flex-col gap-5 px-4 pt-3 pb-5 sm:gap-8 sm:px-8 sm:pt-6 sm:pb-12">
         <header className="flex flex-col gap-2">
-          <ShellLink href={coworkPath(org.slug)} className="inline-flex min-h-10 items-center gap-2 self-start text-label-sm font-medium text-accent underline-offset-4 hover:underline" data-back-to-cowork="">
+          {usesAi && <ShellLink href={coworkPath(org.slug)} className="inline-flex min-h-10 items-center gap-2 self-start text-label-sm font-medium text-accent underline-offset-4 hover:underline" data-back-to-cowork="">
             <ArrowLeft aria-hidden className="size-4 rtl:rotate-180" />
             {t('cloud.agents.backToCowork')}
-          </ShellLink>
+          </ShellLink>}
           <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
             <div className="flex min-w-0 flex-col gap-2">
               <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>

@@ -3,7 +3,7 @@
  * is in none of them.
  */
 import type { CalledKind } from '@nexgile/agent-spec/others'
-import { type AgentPackage, agentOfStep, ownWorkflowOf, type RecordedKind, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, comesTooLate, ownWorkflowOf, type RecordedKind, type Step, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { type CaseData, FILE } from './build.ts'
 import { type MadeUpCase, piecesIn } from './made-up-case.ts'
@@ -42,6 +42,8 @@ export interface ShownCase {
   /** What the workflow kept: before the case, and after it. */
   kept: Array<{ name: string; when: 'before' | 'after'; value: ShownText }>
   answers: Array<{ step: string; title: string; by: string | null; answer: 'yes' | 'no' | 'none' | null; after: string | null; value: ShownText | null; reason: ShownText | null }>
+  /** What came from outside while a step waited for it. `isLate`: after its deadline, so it came in vain. */
+  events: Array<{ step: string; title: string; after: string | null; isLate: boolean; brings: ShownField[] }>
   end: { result: string | null; state: string; actions: Array<{ action: string; title: string; times: number; fields: ShownField[] }> }
   /** How many different values made-up ones took the place of. */
   replaced: Array<{ kind: ReplacedKind; count: number }>
@@ -57,7 +59,7 @@ export function shownCase(pkg: AgentPackage, { shape, data, state: { pieces } }:
     return { name: shownText(name, pieces), value: text(one), ...((typeof plain === 'string' || typeof plain === 'number' || typeof plain === 'boolean') && { plain }) }
   })
   const workflow = pkg.workflows[shape.workflow]!
-  const steps = stepsOf(pkg, shape.workflow)
+  const steps = stepsWithin(pkg, shape.workflow)
   const titleOf = { read: pkg.reads, action: pkg.actions, function: {} } as Record<RecordedKind, Record<string, { title: string }>>
   const optional = (value: Json | undefined): ShownText | null => (value === undefined ? null : text(value))
   const kept = (when: 'before' | 'after', names: readonly { name: string }[], values: CaseData['expect']['kept']) =>
@@ -81,6 +83,10 @@ export function shownCase(pkg: AgentPackage, { shape, data, state: { pieces } }:
     memory: shape.memory.map(({ agent }, at) => ({ agent, title: pkg.agents[agent]?.title ?? agent, about: optional(data.memory[at]!.about), text: text(data.memory[at]!.text) })),
     kept: [...kept('before', shape.kept, data.kept), ...kept('after', shape.expect.kept, data.expect.kept)],
     answers: shape.answers.map(({ step, by, answer, after }, at) => ({ step, title: steps.get(step)?.title ?? step, by: by ?? null, answer: answer ?? null, after: after ?? null, value: optional(data.answers[at]!.value), reason: optional(data.answers[at]!.reason) })),
+    events: (shape.events ?? []).map(({ step, after }, at) => {
+      const is = steps.get(step)
+      return { step, title: is?.title ?? step, after: after ?? null, isLate: is?.kind === 'wait' && is.deadline !== undefined && comesTooLate({ after }, is.deadline), brings: fields(data.events![at]!.brings ?? {}) }
+    }),
     end: {
       result: shape.expect.result ?? null, state: shape.expect.state!,
       actions: shape.expect.actions.map(({ action, times }, at) => ({ action, title: pkg.actions[action]?.title ?? action, times, fields: fields(data.expect.actions[at]!.with ?? {}) })),
@@ -97,6 +103,13 @@ export function replacedIn(data: Json, pieces: readonly Piece[]): Array<{ kind: 
   return [...made].map(([kind, all]) => ({ kind, count: all.length })).sort((a, b) => b.count - a.count || (a.kind < b.kind ? -1 : 1))
 }
 
+/** Those of the workflow, and of the ones that it starts. A test names a step by its id alone, and the one of the workflow itself comes first. */
+function stepsWithin(pkg: AgentPackage, workflow: string): Map<string, Step> {
+  const steps = new Map<string, Step>()
+  for (const id of workflowsWithin(pkg, workflow)) walkSteps(pkg.workflows[id]!, (step) => void (steps.has(step.id) || steps.set(step.id, step)))
+  return steps
+}
+
 const stepsOf = (pkg: AgentPackage, workflow: string) => {
   const steps = new Map<string, { title: string } & ({ kind: 'end'; result: string } | { kind: string; result?: undefined })>()
   walkSteps(pkg.workflows[workflow]!, (step) => void steps.set(step.id, step as never))
@@ -106,23 +119,30 @@ const stepsOf = (pkg: AgentPackage, workflow: string) => {
 /** The results with which this workflow can end, each once. */
 export const endsOf = (pkg: AgentPackage, workflow: string): string[] => [...new Set([...stepsOf(pkg, workflow).values()].flatMap((step) => (step.kind === 'end' ? [step.result!] : [])))]
 
+/** This one, and those of the package that it starts, each once. What a flow of another package does is not part of this one. */
+function workflowsWithin(pkg: AgentPackage, workflow: string): string[] {
+  const found = new Set<string>()
+  const look = (id: string): void => {
+    if (found.has(id) || !Object.hasOwn(pkg.workflows, id)) return
+    found.add(id)
+    walkSteps(pkg.workflows[id]!, (step) => step.kind === 'workflow' && look(ownWorkflowOf(step) ?? ''))
+  }
+  look(workflow)
+  return [...found]
+}
+
 /** The actions that this workflow can do: those of its own steps, of its agents with their helpers, and of the workflows that it starts. */
 export function actionsOf(pkg: AgentPackage, workflow: string): string[] {
-  const [found, seen] = [new Set<string>(), new Set<string>()]
-  const look = (id: string): void => {
-    if (seen.has(id) || !Object.hasOwn(pkg.workflows, id)) return
-    seen.add(id)
+  const found = new Set<string>()
+  for (const id of workflowsWithin(pkg, workflow)) {
     walkSteps(pkg.workflows[id]!, (step) => {
       if (step.kind === 'action') found.add(step.action)
-      // what a flow of another package does is none of the actions of this one
-      else if (step.kind === 'workflow') look(ownWorkflowOf(step) ?? '')
       else if (agentOfStep(step) !== null) {
         const { tools = [], team } = pkg.agents[agentOfStep(step)!] ?? {}
         for (const tool of [...tools, ...(team?.tools ?? [])]) if (tool.startsWith('action:')) found.add(tool.slice('action:'.length))
       }
     })
   }
-  look(workflow)
   return [...found].filter((id) => Object.hasOwn(pkg.actions, id)).sort()
 }
 

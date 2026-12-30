@@ -22,7 +22,7 @@ import { cardLines, cards, meetingShop, putFound } from './support/meeting.ts'
 import {
   appAt, arrivalsOf, arrivalsPage, changeMeeting, connectPlace, endSignIn, holdMeeting, letMeetingsArrive, lookNow, placeOf, recentOf, SIGN_IN_PAGE, signInAtPlace, untilLooked, waitingOf,
 } from './support/own-meetings.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -171,7 +171,6 @@ test('Microsoft Teams from the connection to the cards: the series that was chos
     await putFound(shop, fileId, weekly)
     await openShown(page, team, `${shop.filePath(fileId)}?panel=meeting`, cards(page).first())
     expect(await cardLines(page)).toHaveLength(4)
-    await setNewScreens(team, true)
     const waits = page.locator('[data-wait-kind="meeting"]')
     await openShown(page, team, specsPaths.project(team.orgSlug, shop.project.key), waits)
     await expect(waits).toHaveCount(1)
@@ -183,7 +182,6 @@ test('Microsoft Teams from the connection to the cards: the series that was chos
 test('Zoom, asked after each: who from outside was there, yes, no and only for me; and nobody sees the meetings of another', async ({ browser, specsTeam, page }) => {
   test.setTimeout(420_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'Shop', key: 'SHP' })
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
@@ -272,7 +270,6 @@ test('Google Meet, by words: a sign-in that ended there, a stop, and an end that
   test.setTimeout(420_000)
   requestGuard.allow(SIGN_IN_PAGE)
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'Shop', key: 'SHP' })
   await letMeetingsArrive(team)
   await connectPlace(team, 'google_meet')

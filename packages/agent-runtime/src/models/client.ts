@@ -491,6 +491,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       if (!isBlind) shown.add(request)
       const stream = vendor.stream(context, {
         ...(chances?.options ?? vendor.options),
+        // Amazon Bedrock has no word for it, and Pi would leave the tools out, which it refuses when the messages speak of them
+        ...(request.mayCall === false && request.tools.length > 0 && vendor.model.api !== 'bedrock-converse-stream' && { toolChoice: 'none' as const }),
         maxTokens: Math.max(request.maxOutputTokens, Math.min(request.maxOutputTokens + vendor.roomToThink, vendor.model.maxTokens)),
         onResponse: response => {
           seen.status = response.status

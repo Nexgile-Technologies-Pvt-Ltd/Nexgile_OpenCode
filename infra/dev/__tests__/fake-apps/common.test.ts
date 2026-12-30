@@ -453,10 +453,11 @@ describe('the program', () => {
   })
 
   it('reads its options, and listens on this machine only', () => {
-    expect(parseArgs([], {})).toEqual({ port: FAKE_APPS_PORT, hostname: '127.0.0.1', json: false, writeGuide: false })
-    expect(parseArgs(['--port', '0', '--json', '--host', '::1'], {})).toEqual({ port: 0, hostname: '::1', json: true, writeGuide: false })
+    expect(parseArgs([], {})).toEqual({ port: FAKE_APPS_PORT, hostname: '127.0.0.1', json: false, writeGuide: false, ownNames: [] })
+    expect(parseArgs(['--port', '0', '--json', '--host', '::1'], {})).toEqual({ port: 0, hostname: '::1', json: true, writeGuide: false, ownNames: [] })
+    expect(parseArgs(['--own-names', 'slack,telegram'], {}).ownNames).toEqual(['slack', 'telegram'])
     expect(parseArgs([], { NEXGILE_DEV_APPS_PORT: '4254' }).port).toBe(4254)
-    for (const wrong of [['--port', 'x'], ['--port', '70000'], ['--host', '0.0.0.0'], ['--fast']]) expect(() => parseArgs(wrong, {})).toThrow()
+    for (const wrong of [['--port', 'x'], ['--port', '70000'], ['--host', '0.0.0.0'], ['--fast'], ['--own-names'], ['--own-names', 'slack,nobody']]) expect(() => parseArgs(wrong, {})).toThrow()
   })
 
   const run = (env: Record<string, string>) => Bun.spawn([process.execPath, '--no-env-file', 'infra/dev/fake-apps.ts', '--port', '0', '--json'], { cwd: ROOT, env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', ...env }, stdout: 'pipe', stderr: 'pipe' })

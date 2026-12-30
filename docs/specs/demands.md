@@ -22,11 +22,13 @@ and how many demands it has, **Add a demand**, and everything else that is done 
 
 1. **The source is cut into sections** along its headings: short chapters that stand together are one section, a long one is
    several. In each section the rules mark the **places that look like a demand**:
-   - a row of a table with a number of its own;
-   - a paragraph or a list item with a word that asks for something ("shall", "must", "should" and the like in English,
-     German, French, Spanish and Portuguese, "必须", "应当", "不得" and the like in Chinese);
-   - a line that begins with a number such as `3.2.1`, `REQ-012` or `第三条`. The numbers that Word works out itself count too
-     ([knowledge.md](knowledge.md#how-a-word-file-is-read)).
+   - a row of a table with a number of its own, also the first row of a table that was typed without headings;
+   - a paragraph or a list item with a sentence that asks for something, in English, German, French, Spanish, Portuguese or
+     Chinese: with "must" or "shall", with what is forbidden ("nicht gestattet", "queda prohibido"), with a limit ("at most 2
+     seconds"), with a form of its own ("ist bis zum 1. März vorzulegen", "sera remis"), or as what the supplier will do ("le
+     titulaire remettra"). A sentence that says what need not be ("ist nicht erforderlich") is no place;
+   - a line that begins with a number such as `3.2.1`, `REQ-012`, `Art. 5`, `Exigence 12 :` or `第三条`. The numbers that Word
+     works out itself count too ([knowledge.md](knowledge.md#how-a-word-file-is-read)).
 2. **The agent or a person reads the sections.** The agent goes through them one after another with the skill
    [Demand list](skills.md#demand-list) and names what each section asks for. A person can also take the marked places of a
    section, or of all of them, without the agent.
@@ -48,7 +50,8 @@ ever called complete: the numbers show where to look.
   section; without one, it stands at the end of the list.
 
 Each demand has a kind: **must** (binding), **should** (a wish) or **information** (something to know, not to do). In a
-table with a priority column, that column decides. A demand can have a title beside its words.
+table with a priority column, that column decides: "Must", "Soll-Kriterium", "A / B", "Souhaitable", "Alta / Media", "必备" and
+the like, or an `x` in a column of its own for each. A demand can have a title beside its words.
 
 ## Answers
 
@@ -163,8 +166,9 @@ people of the project. Then:
   No name, no number, no words. What stands outside the contract, and how many clauses a
   change request touches, is counted for everybody.
 - **Who manages the project** and is not among these people sees that the list is there, its name and for whom it is. They can
-  change its people, so that a list whose people all left is not lost; the activity and the audit log say who did. They cannot
-  open it before they add themselves.
+  change its people, so that a list whose people all left is not lost: whoever leaves the organisation is taken off, also if
+  they are invited again later, and the page then says that nobody can open the list. The activity and the audit log say who
+  changed its people. They cannot open it before they add themselves.
 - **A person on the list who may edit** the project's documents says who else is on it. At least one person stays.
 - **[Handing over](handover.md)** a clause works only to somebody on its list.
 
@@ -173,6 +177,9 @@ project can have read it. Delete the list, or open it to everybody, and its file
 An API token of a person reads what that person reads; a service token reads no limited list.
 
 ## Export
+
+An Owner or Admin of the organisation has the lists and all answers in [the export of its data](../cloud/organisation-settings.md#data)
+too, a list for named people only when they are one of them.
 
 **Export** on an open list, for everybody who reads the project, at most 10 times a minute:
 

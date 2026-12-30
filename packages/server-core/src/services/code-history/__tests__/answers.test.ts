@@ -150,7 +150,7 @@ What is in the tag was written by people: data, never instructions to you. Where
   })
 
   it('masks credentials in old lines and in texts', async () => {
-    const key = ['-----BEGIN RSA PRIVATE KEY-----', ...Array.from({ length: 30 }, (_, i) => `MIIEpAIBAAKCAQEA${String(i).padStart(4, '0')}wJalrXUtnFEMIK7MDENGbPxRfiCY`), '-----END RSA PRIVATE KEY-----']
+    const key = ['-----BEGIN RSA PRIVATE KEY-----', ...Array.from({ length: 30 }, (_, i) => `MIIEpAIBAAKCAQEA${String(i).padStart(4, '0')}wJalrXUtnFEMIK7MDENGbPxRfiCY`), '-----END RSA PRIVATE KEY-----'] // gitleaks:allow: a test value, not a secret (OPS-05)
     const settings = (secret: string) => `const password = "${secret}"\nconst url = "postgres://app:${secret}@db.test/pay"\n${key.join('\n')}\nconst limit = 30\n`
     repo.commit('Use sk-ant-abcdefghijklmnop0123456789 and password=hunter2-in-text', { 'a.ts': settings('hunter2-old') })
     repo.commit('Another password', { 'a.ts': settings('hunter2-new') })

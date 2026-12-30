@@ -1,5 +1,5 @@
 /** RVW-2: the open findings of the document on the page, as the text, the bar above it and the list show them alike. */
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useSyncExternalStore } from 'react'
 import type { Transaction } from '@tiptap/pm/state'
 import type { SpecCommentThread } from '@nexgile/platform-client'
 import type { SourceAnchor } from '@nexgile/spec-model/source-anchors'
@@ -37,21 +37,27 @@ export const useDocumentComments = (ctx: Pick<SpecDocumentContext, 'orgId' | 'do
 /**
  * The criterion, requirement or heading that a position of the text belongs to: read again shortly after the text changed, and until then
  * each moves with its line, as the comments do. `isWanted`: nothing is read for a list that is empty.
+ *
+ * What moves is not drawn again: no place says another name by it, and a list of 200 findings that was drawn at every key made React
+ * walk through the whole text each time, to keep the caret where it was.
  */
 export function usePlaceAt({ editor, kind }: Pick<SpecDocumentContext, 'editor' | 'kind'>, isWanted: boolean): (position: number | undefined) => SourceAnchor | null {
-  const [anchors, setAnchors] = useState<readonly PlacedAnchor[]>([])
+  const anchors = useRef<readonly PlacedAnchor[]>([])
+  const [, drawAgain] = useReducer((n: number) => n + 1, 0)
   useEffect(() => {
     if (!editor || !isWanted) return
     let timer: ReturnType<typeof setTimeout>
     const readIn = (ms: number) => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        if (!editor.isDestroyed) setAnchors(placesIn(editor, kind))
+        if (editor.isDestroyed) return
+        anchors.current = placesIn(editor, kind)
+        drawAgain()
       }, ms)
     }
     const onTransaction = ({ transaction }: { transaction: Transaction }) => {
       if (!transaction.docChanged) return
-      setAnchors((before) => followPlaces(before, editMapping(transaction)))
+      anchors.current = followPlaces(anchors.current, editMapping(transaction))
       readIn(waitAfter({ transaction }, FOLLOW_DEBOUNCE_MS))
     }
     readIn(0)
@@ -61,5 +67,5 @@ export function usePlaceAt({ editor, kind }: Pick<SpecDocumentContext, 'editor' 
       editor.off('transaction', onTransaction)
     }
   }, [editor, isWanted, kind])
-  return (position) => (position === undefined ? null : anchorAt(anchors, position))
+  return (position) => (position === undefined ? null : anchorAt(anchors.current, position))
 }

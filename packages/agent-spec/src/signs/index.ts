@@ -100,6 +100,18 @@ export const nameWritten = (name: string): string => written(name).replace(/[^\P
  */
 export const asSeen = (text: string): string => withoutStrange(text.replace(/\r\n?|[\u000b\u000c\u0085\u2028\u2029]/g, '\n')).replace(/\p{Zs}/gu, ' ').normalize('NFC')
 
+/** The nought of the digits that other keyboards write: Arabic, Persian and Urdu, Hindi, Bengali, Thai. */
+const NOUGHTS = [0x660, 0x6f0, 0x966, 0x9e6, 0xe50]
+/**
+ * A number, a day or a condition as another keyboard writes it, with the signs of the usual one: `１２．５`, `＞＝ １００`, `٣٫٥`. Whoever writes
+ * Japanese gets them from the same keys, and sees no difference. Small digits (`m²`) are no digits here.
+ */
+export const asTyped = (text: string): string => text.replace(/[\uff01-\uff5e\u0660-\u0669\u06f0-\u06f9\u0966-\u096f\u09e6-\u09ef\u0e50-\u0e59\u066b\u066c]/g, (sign) => {
+  const code = sign.charCodeAt(0)
+  if (code >= 0xff01) return String.fromCharCode(code - 0xfee0)
+  return sign === '٫' ? '.' : sign === '٬' ? ',' : String(code - NOUGHTS.find((nought) => code >= nought && code <= nought + 9)!)
+})
+
 /** Two titles with the same `asRead` are one for whoever reads them: `Amount` and `amount `. */
 export const asRead = (title: string): string => title.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase()
 

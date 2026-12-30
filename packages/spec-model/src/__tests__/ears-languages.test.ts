@@ -174,7 +174,7 @@ describe('reading a German criterion', () => {
   test('the messages name the German words', () => {
     const issues = lintEarsRequirements(parseRequirementsMd(documentOf('de', ['Das System sollte schnell sein', 'Das System MUSS die Karte NICHT belasten']), { language: 'de' }));
     expect(issues.map((i) => i.message)).toEqual([
-      'Criterion 1.1 uses "sollte" instead of MUSS; rewrite it in EARS form, e.g. "WENN <Auslöser>, MUSS <das System> <Reaktion>".',
+      'Criterion 1.1 uses "sollte" instead of MUSS; rewrite it, e.g. "WENN <Auslöser>, MUSS <das System> <Reaktion>".',
       'Criterion 1.2 says "MUSS … NICHT", which does not say what the system has to do; write MUSS or DARF NICHT, e.g. "WENN <Auslöser>, MUSS <das System> <Reaktion>".',
     ]);
   });

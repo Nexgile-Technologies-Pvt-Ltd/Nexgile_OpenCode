@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { CLOUD_TASK_PROMPT_MAX } from '@nexgile/shared/threads/work-items'
+import { refusalEnd } from '../../automations/actions/run.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { HandoffEnv } from '../service.ts'
 import { cloudTaskMode, startCloudTaskWith, type StartCloudTaskInput } from '../start-cloud-task.ts'
@@ -48,14 +49,14 @@ function stubEnv(rows: Rows, opts: { flag?: boolean } = {}) {
 
 const input = (o: Partial<StartCloudTaskInput> = {}): StartCloudTaskInput => ({ orgId: ORG, projectId: PROJECT, prompt: 'Read the README.', budgetUsd: 1, runAs: PERSON, ...o })
 
-async function refusal(p: Promise<unknown>): Promise<{ code: string; status: number; details: unknown }> {
+async function refusal(p: Promise<unknown>): Promise<Pick<ApiError, 'code' | 'status' | 'details' | 'message'>> {
   const err = await p.then(
     () => null,
     (e: unknown) => e,
   )
   expect(err).toBeInstanceOf(ApiError)
   const e = err as ApiError
-  return { code: e.code, status: e.status, details: e.details }
+  return { code: e.code, status: e.status, details: e.details, message: e.message }
 }
 
 const workspaceRow = (o: Record<string, unknown> = {}) => ({ id: WS, name: 'Dana', state: 'running', role: 'editor', orgRole: 'member', repositories: [REPO], lastRun: null, lastActive: new Date('2026-12-01T00:00:00Z'), ...o })
@@ -158,8 +159,16 @@ describe('refusals', () => {
   })
 
   test('a project with no connected repository: 403 run_as_no_access without asking for workspaces', async () => {
-    const s = stubEnv({ 'specs.authz.project': [{ id: PROJECT, visibility: 'private', kind: 'project' }], 'handoff.options.repositories': [] })
+    const s = stubEnv({ 'specs.authz.project': [{ id: PROJECT, visibility: 'private', kind: 'project' }], 'handoff.options.repositories': [], 'handoff.options.archived': [] })
     expect((await refusal(startCloudTaskWith(s.env, input()))).code).toBe('run_as_no_access')
+    expect(s.asked).not.toContain('handoff.options.workspaces')
+  })
+
+  test('a project whose only repositories are archived: 409 repository_archived with their names, which an automation keeps as the reason', async () => {
+    const s = stubEnv({ 'specs.authz.project': [{ id: PROJECT, visibility: 'private', kind: 'project' }], 'handoff.options.repositories': [], 'handoff.options.archived': [{ fullName: 'acme/old' }, { fullName: 'acme/older' }] })
+    const refused = await refusal(startCloudTaskWith(s.env, input()))
+    expect([refused.code, refused.message, refused.details]).toEqual(['conflict', 'acme/old, acme/older are archived on the Git host, so nothing can be pushed there.', { reason: 'repository_archived' }])
+    expect(refusalEnd(refused)).toEqual({ status: 'failed', errorCode: 'repository_archived' })
     expect(s.asked).not.toContain('handoff.options.workspaces')
   })
 })

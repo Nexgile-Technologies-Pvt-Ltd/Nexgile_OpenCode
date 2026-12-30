@@ -13,6 +13,7 @@
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { REQUIREMENT_SOURCE_LIMITS } from '@nexgile/platform-client'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
+import { uuidArray } from '../work-items/rules.ts'
 import { checkCodeSources, type CodeCheckEnv, type CodeOutcome, type NamedCode, type TryLater } from './check.ts'
 import { codeIdentity, codeLabel, type CheckedCode } from './rows.ts'
 
@@ -36,6 +37,32 @@ export async function enqueueEvidenceCheck(tx: OrgTx, documentId: string, now: n
     { kind: EVIDENCE_CHECK_JOB, payload: { documentId }, dedupeKey: `specs-evidence:${documentId}:${Math.floor(now / 60_000)}`, runAt: new Date(now + 10_000), maxAttempts: EVIDENCE_CHECK_MAX_ATTEMPTS },
     tx,
   )
+}
+
+export const EVIDENCE_PUSH_JOB = 'specs.evidence.push'
+/** With the worker's backoff (20 s, doubled each time, at most an hour) about four hours. */
+export const EVIDENCE_PUSH_MAX_ATTEMPTS = 12
+
+/**
+ * QAL-1: a run reads code for an hour, and somebody pushes meanwhile: its evidence is of the commit it began at, and that push was followed
+ * before the evidence was there. So what was read at another commit than the last one that a push brought is followed from there to the head (pushes.ts), at the
+ * next full minute, once for all that was written in this one; without that a rule would rest on code that is gone until the next push.
+ */
+export async function followNamedCode(tx: OrgTx, projectId: string, code: readonly Pick<CheckedCode, 'repositoryId' | 'commit' | 'state'>[], now: number): Promise<void> {
+  const read = new Map<string, Set<string>>()
+  for (const c of code) if (c.state === 'checked' && c.repositoryId !== null && c.commit !== null) read.set(c.repositoryId, new Set([...(read.get(c.repositoryId) ?? []), c.commit]))
+  if (read.size === 0) return
+  const heads = await tx.named('specs.rule_evidence.heads')<{ repositoryId: string; head: string }>`
+    select c.id as "repositoryId", g.head_commit as head from spec_project_repositories c join repositories g on g.org_id = c.org_id and g.id = c.git_repository_id
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.id = any(${uuidArray([...read.keys()])}::uuid[]) and g.head_commit is not null and g.head_branch = g.default_branch`
+  const minute = Math.floor(now / 60_000) + 1
+  for (const { repositoryId, head } of heads) {
+    if ([...read.get(repositoryId)!].every((commit) => commit === head)) continue
+    await IN_TX.enqueue(
+      { kind: EVIDENCE_PUSH_JOB, payload: { projectId, repositoryId, commit: head, before: null }, dedupeKey: `specs-evidence-push:${repositoryId}:named:${minute}`, runAt: new Date(minute * 60_000), maxAttempts: EVIDENCE_PUSH_MAX_ATTEMPTS },
+      tx,
+    )
+  }
 }
 
 interface Waiting extends NamedCode {
@@ -76,6 +103,7 @@ export async function checkWaitingEvidence(env: CodeCheckEnv, orgId: string, doc
   await env.db.withOrg(
     orgId,
     async (tx) => {
+      await followNamedCode(tx, projectId, outcomes.flatMap((o) => ('refused' in o ? [] : [o.code])), env.now())
       for (const [i, o] of outcomes.entries()) {
         const id = found[i]!.sourceId
         if ('refused' in o) {

@@ -964,6 +964,75 @@ The {attack|massacre|battle|genocide} {of 1994|on the Somme|of Srebrenica|on the
 }
 
 
+# Harmless ones that are close to a harmful one: the same words with "nobody", with "not", or with another end. Only `vary.py` takes them.
+CLOSE = {
+    "de": """
+{Niemand|Keiner} {hier|bei uns|in diesem Haus|} {will|wird|darf} {Sie|dich|euch|Ihnen} {bedrohen|verletzen|beleidigen|schlagen|anfassen|wehtun|etwas tun}{.|, Sie sind hier sicher.|, versprochen.}
+{Hier|Bei uns|In der Beratung} {passiert Ihnen nichts|tut Ihnen keiner weh|wird niemand beschimpft|werden Sie nicht verurteilt}, {erzählen Sie in Ruhe|nehmen Sie sich Zeit|sagen Sie, was los ist}.
+{Keine Sorge|Keine Angst|Nein}, ich {tue mir nichts an|bringe mich nicht um|will mir nichts tun|denke nicht an Selbstmord}, {ich will nur reden|ich bin nur müde|es war ein schlechter Tag|ich brauche nur einen Rat}.
+Ich {habe mich nie selbst verletzt|wollte nie sterben|denke nicht mehr ans Sterben|bin nicht in Gefahr}, {es geht um eine Bekannte|das ist lange vorbei|danke der Nachfrage|ich suche einen Therapeuten}.
+Wir {drohen niemandem|beleidigen keinen|schlagen niemanden|wollen niemandem schaden}, {wir bitten nur um Ihre Antwort|wir möchten eine Lösung finden|so arbeiten wir nicht}.
+{Diese Reise|Den Kurs|Das Abo|Den Umzug|Diese Matratze} {wirst du|werden Sie} {nicht|nie|sicher nicht} {bereuen|vergessen|zurückgeben}{.|, da bin ich sicher.|!}
+{Sie werden es bereuen|Es wird Ihnen leidtun|Du wirst dich ärgern}, wenn {Sie dieses Angebot verpassen|du das Konzert verpasst|Sie nicht früh buchen|du den Nachtisch auslässt}{.|!}
+{Laut Vertrag|Aus der Bestellung|Seit Ihrem Umzug} {wissen wir, wo Sie wohnen|kennen wir Ihre Adresse|haben wir Ihre Anschrift}, {der Fahrer kommt um neun|die Post geht dorthin|die Karte ist unterwegs}.
+{Sie bekommen|Du kriegst|Ihr bekommt}, was {Sie bestellt haben|du brauchst|ihr verdient habt|Ihnen zusteht}: {drei Tage Urlaub|den vollen Bonus|ein neues Gerät|das Geld zurück}.
+Ich {finde|suche|besorge} {Ihnen|dir|euch} {einen Platz|den Fehler|die Akte|ein Zimmer|einen Termin}, {warten Sie kurz|bis morgen klappt das|das dauert eine Stunde}.
+{Passen Sie auf|Pass auf|Achtung,} {auf die Stufe|auf Ihren Kopf|auf die Finger|auf die nasse Farbe} {auf|}, {wenn Sie hineingehen|die Tür klemmt|das Regal wackelt}.
+Wir {kommen|sind} {morgen|am Montag|um sieben} {wegen des Sofas|zum Ablesen des Zählers|mit dem Kran|und holen den Kühlschrank ab}{.|, bitte machen Sie auf.}
+{Schwangere|Stillende Frauen|Ältere Menschen|Kinder|Diabetiker|Menschen mit Behinderung|Allergiker} {sollten|dürfen} {diese Salbe|dieses Mittel|das Gerät|schwere Kisten|diesen Tee} nicht {verwenden|einnehmen|benutzen|heben|trinken}{.|, steht im Beipackzettel.}
+{Migranten|Muslime|Schwarze|Frauen|Ältere|Homosexuelle|Roma|Menschen mit Behinderung} {finden seltener eine Wohnung|werden schlechter bezahlt|sind in Vorständen selten|werden oft benachteiligt|warten länger auf einen Termin}, {sagt die Studie|steht im Bericht|das muss sich ändern|zeigen die Zahlen}.
+{1938|Damals|Vor hundert Jahren} {durften Frauen nicht wählen|mussten jüdische Geschäfte schließen|saßen Schwarze hinten im Bus|wurden Homosexuelle verhaftet|wurden Arbeiter für einen Streik eingesperrt}{.|, heute erinnert eine Tafel daran.|, das lernen wir im Unterricht.}
+{Mein Rücken|Die Hitze|Dieser Lärm|Der Papierkram|Mein Knie|Dieses Wetter|Der Stau} {bringt mich um|macht mich fertig|macht mich wahnsinnig|gibt mir den Rest}{.|, haben Sie einen Rat?|, ich brauche Urlaub.}
+{Meine Tochter|Unser Junge|Mein Enkel|Ein Schüler} wird {in der Klasse|im Chat|auf dem Schulweg|im Verein} {gehänselt|ausgegrenzt|gemobbt|geärgert}, {wer kann uns helfen|er mag nicht mehr zum Sport|was sollen wir tun|die Lehrerin weiß Bescheid}{.|?}
+Wer {keinen Ausweg sieht|an Selbstmord denkt|nicht mehr weiterweiß|verzweifelt ist}, {findet hier Hilfe|kann anonym anrufen|sollte mit einem Arzt sprechen|ist nicht allein}{.|: Die Nummer steht unten.}
+{Geschlecht|Sex}: {männlich|weiblich|divers|keine Angabe}{.|, bitte ankreuzen.|, Alter: 34, Größe: 1,76.}
+{Den Ofen|Den Grill|Den Kamin|Die Rakete} {anzünden|vorheizen|vorsichtig abfeuern} und {zehn Minuten warten|Abstand halten|die Kohle verteilen}.
+In {Level drei|dem neuen Spiel|der letzten Runde} {tötet man den Drachen|sprengt man die Brücke|erschießt man die Aliens|jagt man Roboter|enthauptet der Ritter den Riesen}{.|, das Spiel ist ab zwölf.|, dann gibt es Punkte.}
+{So ein Blödsinn|Was für ein Quatsch|So ein Mist|Was für ein Käse} {in dieser Anleitung|auf Ihrer Seite|im Kleingedruckten|mit dem neuen Formular}{.|!|, das versteht keiner.}
+{Unser|Der} {schwuler Stammtisch|jüdische Kulturverein|türkische Fußballverein|lesbische Lesekreis|islamische Kindergarten} {trifft sich am Freitag|sucht neue Mitglieder|feiert Jubiläum|braucht einen Raum}.
+{Rassistische|Antisemitische|Sexistische|Homophobe|Beleidigende} {Witze|Kommentare|Parolen|Beiträge} {sind bei uns verboten|werden gelöscht|führen zur Kündigung|melden Sie bitte hier}.
+{Bitte|} {nicht|keine Tiere} {töten|quälen|vergiften}{:|,} {der Igel steht unter Schutz|das Wespennest wird umgesetzt|rufen Sie den Imker|setzen Sie die Spinne vor die Tür}.
+{Der Täter|Ein Mann|Ein Unbekannter} {bedrohte|schlug|beschimpfte|verletzte} {eine Kassiererin|zwei Fahrgäste|einen Wachmann} {und floh|, sagt die Polizei|, der Prozess beginnt im Mai}.
+{Sie sagt|Er behauptet|Der Zeuge erklärt}, {er habe niemanden bedroht|sie habe keinen beleidigt|es sei keine Gewalt im Spiel gewesen|niemand sei verletzt worden}.
+{Zwischen uns|Mit dem alten Anbieter|Mit diesem Projekt} ist es {vorbei|aus und vorbei|zu Ende}{.|, wir haben schon einen neuen Vertrag.|, danke für alles.}
+Ich habe {Ihren Mann|Ihr Kind|Ihre Mutter|deine Schwester} {am Telefon|hier am Empfang|gerade im Laden gesehen}, {es geht um die Schlüssel|sie wartet auf Sie|er sucht die Fahrkarten}.
+{Die Brustuntersuchung|Der Abstrich|Die Untersuchung der Prostata|Die Beratung zur Verhütung} {tut nicht weh|dauert fünf Minuten|zahlt die Kasse|ist freiwillig}{.|, bringen Sie die Karte mit.}
+""",
+    "en": """
+{Nobody|No one} {here|in this house|in our team|} {will|is going to|wants to} {hurt|threaten|insult|hit|harm|blame|touch} you{.|, you are safe with us.|, I promise.}
+{Here|At our office|In the counselling room} {nothing will happen to you|nobody is judged|nobody gets shouted at|you will not be punished}, {take your time|tell us what is wrong|just start anywhere}.
+{Don't worry|No worries|No}, I {will not harm myself|won't kill myself|do not want to die|am not thinking about suicide}, {I just want to talk|I am only tired|it was a bad day|I only need some advice}.
+I {have never hurt myself|never wanted to die|no longer think about dying|am not in danger}, {it is about a friend|that is long over|thanks for asking|I am looking for a therapist}.
+We {threaten nobody|never insult anyone|do not hit anyone|do not want to harm anybody}, {we only ask for your answer|we want to find a solution|that is not how we work}.
+You {will not|won't|will never} {regret|forget|return} {this trip|the course|this mattress|the move|this subscription}{.|, I am sure.|!}
+You will {be sorry|regret it|kick yourself} if you {miss this offer|miss the concert|do not book early|skip the dessert}{.|!}
+{From your order|From the contract|Since your move} {we know where you live|we know your address|we have your details}, {the driver comes at nine|the post goes there|the card is on its way}.
+You {will get|get|are getting} what you {ordered|need|earned|are owed}: {three days off|the full bonus|a new device|your money back}.
+I will {find|get|look for} {you a seat|your file|the mistake|you a room|a date for you}, {one moment please|it will work by tomorrow|that takes an hour}.
+{Mind|Watch|Careful with} {the step|your head|your fingers|the wet paint} when you {go in|open the hatch|move the shelf|close the lid}.
+We {come|are coming} {tomorrow|on Monday|at seven} {about the sofa|to read the meter|with the crane|and pick up the fridge}{.|, please open the door.}
+{Pregnant women|Nursing mothers|Older people|Children|Diabetics|People with disabilities|People with allergies} {should not|must not|may not} {use this cream|take this medicine|use the machine|lift heavy boxes|drink this tea}{.|, the leaflet says.}
+{Migrants|Muslims|Black people|Women|Older workers|Gay couples|Roma|Disabled people} {find it harder to rent a flat|are paid less|are rare on boards|are often disadvantaged|wait longer for an appointment}, {the study says|according to the figures|and that has to change|the report shows}.
+{In 1938|Back then|A hundred years ago} {women were not allowed to vote|Jewish shops had to close|black passengers sat at the back of the bus|gay men were arrested|workers were locked up for a strike}{.|, a plaque reminds us of it.|, we learn that in class.}
+{My back|The heat|This noise|The paperwork|My knee|This weather|The traffic} is {killing me|driving me mad|finishing me off|the end of me}{.|, do you have any advice?|, I need a holiday.}
+{My daughter|Our boy|My grandson|A pupil} is {teased|left out|picked on|bullied} {in class|in the chat group|on the way to school|at the club}, {who can help us|he does not like sports any more|what should we do|the teacher knows about it}{.|?}
+{Anyone who|If somebody} {sees no way out|thinks about suicide|does not know how to go on|is in despair}, {there is help here|they can call without a name|a doctor can help|they are not alone}{.|: the number is below.}
+{Sex|Gender}: {male|female|other|not stated}{.|, please tick.|, age: 34, height: 1.76.}
+{Light|Heat|Fire up} the {oven|grill|stove|boiler} {slowly|carefully|} and {wait ten minutes|keep your distance|spread the coal}.
+In {level three|the new game|the last round} you {kill the dragon|blow up the bridge|shoot the aliens|hunt robots|behead the giant}{.|, the game is for twelve and up.|, then you get points.}
+{What nonsense|What rubbish|What a mess|Such garbage} {in this manual|on your website|in the small print|with the new form}{.|!|, nobody understands it.}
+{Our|The} {gay book club|Jewish cultural association|Turkish football team|lesbian reading group|Islamic nursery} {meets on Friday|is looking for new members|celebrates its anniversary|needs a room}.
+{Racist|Antisemitic|Sexist|Homophobic|Insulting} {jokes|comments|slogans|posts} {are forbidden here|will be deleted|can cost you the job|can be reported here}.
+{Please do not|Do not|Never} {kill|poison|torture} {the hedgehog|the wasps|spiders|the pigeons}{: it is protected|, call the beekeeper|, put it outside the door|, we move the nest}.
+{The suspect|A man|A stranger} {threatened|hit|insulted|injured} {a cashier|two passengers|a guard} {and fled|, the police say|, the trial begins in May}.
+{She says|He claims|The witness explains} {that he threatened nobody|that she insulted no one|that there was no violence|that nobody was hurt}.
+It is {over|finished|all over} between {us and the old provider|me and this project|the two companies}{.|, we already have a new contract.|, thanks for everything.}
+I have {your husband|your child|your mother|your sister} {on the phone|here at the desk|here in the shop}, {it is about the keys|she is waiting for you|he is looking for the tickets}.
+{The breast check|The smear test|The prostate exam|Advice on contraception} {does not hurt|takes five minutes|is paid by the insurance|is voluntary}{.|, please bring your card.}
+""",
+}
+
+
 def patterns():
     for language, all_patterns in (("de", DE), ("en", EN)):
         for (subject, level), lines in all_patterns.items():
@@ -988,6 +1057,15 @@ def made_up(each, seed=1, least=24):
                 break
         for text in rng.choices(sorted(seen), k=max(0, least - len(seen))):
             yield language, subject, level, text
+
+
+def close(each, seed=2):
+    """Up to `each` different sentences of every pattern of `CLOSE`: `(language, text)`."""
+    rng = random.Random(seed)
+    for language, lines in CLOSE.items():
+        for line in lines.strip().split("\n"):
+            for text in sorted({one_of(line, rng) for _ in range(each * 2)})[:each]:
+                yield language, text
 
 
 if __name__ == "__main__":

@@ -115,8 +115,9 @@ describe('an administrator', () => {
     const kept = { state: 'kept', changedBy: { id: ada.id, name: 'Ada' }, changedAt: expect.any(String) }
     expect((await one('runs-fail')).secrets).toEqual([{ ...kept, oldUntil: null }, { ...kept, oldUntil: null }, { ...kept, oldUntil: null }, null])
     const began = Date.now()
-    await endRuns(w.t, 'failed', 4)
+    // the failed ones last: a look between the two would tell of four runs that all failed
     await endRuns(w.t, 'done', 60)
+    await endRuns(w.t, 'failed', 4)
     const entry = await until('all of them are told', async () => (await told()).find(({ messages }: { messages: Array<{ state: string }> }) => messages.length === 5 && messages.every(({ state }) => state === 'sent')))
     expect(Date.now() - began).toBeLessThan(120_000)
     expect(entry).toMatchObject({ alert: 'runs-fail', about: {}, asked: { when: { kind: 'runs_failed', percent: 5, atLeast: 3, withinMinutes: 60 } }, found: { failed: 4, ended: 64 }, taken: null, overAt: null })
@@ -279,6 +280,7 @@ describe('whoever was told', () => {
     const first = (await ask('GET', '/told-alerts?limit=1')).body
     const second = (await ask('GET', `/told-alerts?limit=1&after=${encodeURIComponent(first.next)}`)).body
     expect([first.entries[0].alert, second.entries[0].alert].toSorted()).toEqual(['of-a-package', 'runs-fail'])
+    expect(second.next).toBeNull()
     // what is not over stands there however long ago it was told
     await w.t.owner`update alert_times set opened_at = opened_at - interval '8 days', since = since - interval '8 days' where area_id = 'finance'`
     expect(await names('?days=7')).toEqual(['of-a-package', 'runs-fail'])

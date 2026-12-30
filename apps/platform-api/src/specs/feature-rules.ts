@@ -54,6 +54,7 @@ import { retiredWith } from './retirement/store.ts'
 import { noteRuleIds } from './rule-ids.ts'
 import { handbookOfRules } from './old-specs/of-rules.ts'
 import { codeChecksOf } from './rule-verdicts/marks.ts'
+import { todayOfRules } from './code-today/pages.ts'
 import { codeWrongOfRules } from './source-changes/known-differences.ts'
 import { knownDifferencesShown } from './source-changes/switch.ts'
 import { getSpecRow, limitReached, type SpecsChangeActor, type SpecsContext } from './store.ts'
@@ -443,6 +444,7 @@ export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts
   const checks = isOfProject && opts.codeChecksFor ? await codeChecksOf(tx, doc.projectId, documentId) : null
   const handbook = isOfProject && opts.handbookFor ? await handbookOfRules(tx, documentId) : null
   const codeWrong = isOfProject && opts.codeWrongFor ? await codeWrongOfRules(tx, documentId) : null
+  const today = isOfProject && opts.codeWrongFor ? await todayOfRules(tx, reader!, doc.projectId, rows.filter((r) => r.goneAt === null).map((r) => r.id)) : null
   const open = (await linksOfDocument(tx, documentId)).filter(isOpenChange)
   const wording = await wordingsOf(tx, open)
   const specs = await ruleSpecs(tx, rows.flatMap((r) => [r.liveSpecId, r.retiredSpecId]).filter((id): id is string => id !== null))
@@ -477,6 +479,7 @@ export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts
       certainty: certainty.get(r.id) ?? null,
       decision: decisions?.get(r.id) ?? null,
       ...(codeWrong?.has(r.id) && r.goneAt === null ? { codeWrong: codeWrong.get(r.id)! } : {}),
+      ...(today?.has(r.id) ? { codeToday: today.get(r.id)! } : {}),
       tests: tests?.get(r.id) ?? null,
       ...(checks?.has(r.id) && r.goneAt === null ? { codeCheck: checks.get(r.id)! } : {}),
       ...(handbook?.has(r.id) ? { handbook: handbook.get(r.id)! } : {}),
@@ -812,7 +815,8 @@ export function featureRuleHandlers(deps: AppDeps): Handlers<R> {
         traceProject(ctx, projectId)
         const { tx } = orgScope(ctx)
         const mayAsk = on('specs.rule_why') && on('specs.rule_evidence') && (await documentActionsOf(tx, ctx.principal!, params.documentId))?.actions.has('specs.document.suggest')
-        return mayAsk ? { ...list, whyPrice: await priceOfQuestion(tx, WHY_TOKENS) } : list
+        const whyPrice = mayAsk ? await priceOfQuestion(tx, WHY_TOKENS) : null
+        return whyPrice ? { ...list, whyPrice } : list
       },
     },
 

@@ -242,6 +242,8 @@ export function cloudClient(session: ConnectionSession): TrackerClient {
         return isObjectOf(answer).nextPageToken && found.length < some.length && some.length > 1 ? null : await jira.whole(found, q, Number.POSITIVE_INFINITY)
       }),
     // without `redirect=false` Jira sends us to the host of its files, which a connection may not call
+    // An address of Jira, not SQL (OPS-05 custom rules).
+    // nosemgrep: sql-built-from-strings
     file: (file: Pick<ReadFile, 'externalId'>, maxBytes) => jira.file(`${api}/attachment/content/${file.externalId}?redirect=false`, maxBytes),
   }
 }
@@ -287,6 +289,8 @@ export function dataCenterClient(session: ConnectionSession): TrackerClient {
         return res.status === 400 ? null : jira.whole(jira.ticketsOf(read(res), q), q, Number.POSITIVE_INFINITY)
       }),
     // a relay has to be told whose file it is; Jira is not asked with that
+    // An address of Jira, not SQL (OPS-05 custom rules).
+    // nosemgrep: sql-built-from-strings
     file: (file, maxBytes) => jira.file(`/secure/attachment/${file.externalId}/${encodeURIComponent(file.name)}${session.config.relay ? `?issue=${encodeURIComponent(file.ticket)}` : ''}`, maxBytes),
   }
 }

@@ -402,7 +402,7 @@
   background: none;
   color: var(--text-secondary);
 
-  @media (hover: hover) and (pointer: fine) { .map-bar:not(:hover) > &:not(:focus, [aria-expanded=true]) { opacity: 0; } }
+  @media (hover: hover) and (pointer: fine) { :root:not([data-finger]) .map-bar:not(:hover) > &:not(:focus, [aria-expanded=true]) { opacity: 0; } }
 }
 
 /* What was written, and what was found in the code */

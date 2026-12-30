@@ -72,6 +72,20 @@ describe('how deep, and how much', () => {
     expect(await refusal(inside(zip({ name: 'inner.zip', bytes: zip({ name: '../a.txt' }) })).list())).toBe('archive_names')
   })
 
+  test('an archive that is attached to an email is refused by itself, and the email and its other files are read', async () => {
+    const [out, deep, good] = [zip({ name: 'a.txt', bytes: 'x' }, { name: '../b.txt', bytes: 'x' }), nested(3), zip({ name: 'good.txt', bytes: 'fine' })]
+    const many = zipFile(Array.from({ length: ARCHIVE_LIMITS.lines + 1 }, (_, index) => ({ name: `${index}`, method: 0 })))
+    const seen: string[] = []
+    const files = await inside(mail('m', [{ name: 'one.txt', bytes: 'one' }, { name: 'out.zip', bytes: out }, { name: 'deep.zip', bytes: deep }, { name: 'many.zip', bytes: many }, { name: 'good.zip', bytes: good }]), EML).list(async ({ name }) => void seen.push(name))
+    // of a refused one nothing is listed, also not what was seen before the bad file
+    expect(files.map(({ name, why }) => [name, why])).toEqual([['one.txt', null], ['out.zip', 'archive_names'], ['deep.zip', 'archive_depth'], ['many.zip', 'archive_size'], ['good.zip/good.txt', null]])
+    expect(seen).toEqual(['one.txt', 'good.zip/good.txt'])
+    // the same for an email that is attached to it, and not for one that lies in an archive
+    const inner = mail('inner', [{ name: 'out.zip', bytes: out }, { name: 'two.txt', bytes: 'two' }])
+    expect((await inside(mail('m', [{ name: 'inner.eml', bytes: inner }]), EML).list()).map(({ name, why }) => [name, why])).toEqual([['inner.eml', null], ['inner.eml/out.zip', 'archive_names'], ['inner.eml/two.txt', null]])
+    expect(await refusal(inside(zip({ name: 'inner.eml', bytes: inner })).list())).toBe('archive_names')
+  })
+
   test('all archives in it together have one limit, and so have their files', async () => {
     // 200 MB each, of which nothing is unpacked: a file has at most 100 MB
     const large = (name: string) => zip({ name, says: { size: ARCHIVE_LIMITS.allBytes * 0.4 } })

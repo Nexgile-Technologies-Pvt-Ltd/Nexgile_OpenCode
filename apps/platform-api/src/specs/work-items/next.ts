@@ -181,14 +181,14 @@ export function whyNext(item: NonNullable<WorkItemNext['item']>): string {
   return `${after}${place}${item.isMine ? '; it is assigned to them' : ''}`
 }
 
-/** "Everything waits for SHOP-2, which waits for a review of its pull request" */
+/** "Everything waits for SHOP-2, which is in review" */
 export function whyNone(next: WorkItemNext): string {
   const { way } = next
   if (!way) return 'Nothing is left to do here'
   const who = way.person ? (way.person.isMe ? 'the person you work for' : (way.person.name ?? 'a former member')) : 'nobody'
   const is = {
     free: `can start${way.phase ? ` (it is in the phase ${way.phase.name})` : ''}`,
-    review: 'waits for a review of its pull request',
+    review: 'is in review',
     criteria: 'does not say when it is done: it needs at least one "Done when" line',
     circle: 'waits for items that wait for it: one of these links has to go',
     blocked: `is ${statusWord('blocked').toLowerCase()}${way.reason ? `: ${way.reason.replace(/\s+/g, ' ').slice(0, 300)}` : ''}`,

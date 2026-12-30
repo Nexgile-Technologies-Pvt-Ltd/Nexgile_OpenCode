@@ -2,16 +2,47 @@
 import { describe, expect, test } from 'bun:test'
 import { RESULT_NUMBERS, type OrgResultsProject, type ResultNumber, type ResultNumberName } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { BY_NAME, type ResultSort } from '../model'
+import { BY_NAME, readResultsView, type ResultSort } from '../model'
 import { ResultCards } from '../ResultCards'
+import { PeriodLine } from '../ResultsPage'
 import { ResultsTable } from '../ResultsTable'
-import { counted, none, numbersOf, project } from './made-up'
+import { counted, none, numbersOf, project, results } from './made-up'
 
 const points = Array.from({ length: 12 }, (_, n) => `Month ${n + 1}`)
 const cards = (some: Partial<Record<ResultNumberName, ResultNumber>> | null, isCounting = false) =>
   render(<ResultCards numbers={some && numbersOf(some)} points={points} linkOf={(name, words) => <a href={`#${name}`}>{words}</a>} isCounting={isCounting} onRetry={() => undefined} />)
 /** The markup of one card. */
 const card = (html: string, name: ResultNumberName) => html.split('<section').find((part) => part.includes(`data-result="${name}"`)) ?? ''
+
+describe('the time that is shown', () => {
+  /** On the second day of a year, for a project that is there since `since`. */
+  const line = (some: Partial<Record<ResultNumberName, ResultNumber>>, { search = '', since = '2026-05-04' } = {}) => {
+    const now = Date.parse('2027-01-02T09:00:00Z')
+    const view = readResultsView(search, now)
+    return render(<PeriodLine name="Storefront" view={view} results={{ ...results(numbersOf(some)), since }} now={now} isRunning={view.period.end.getTime() > now} onPeriod={() => undefined} />)
+  }
+  const offered = (html: string) => /data-results-offered="">([^<]*)</.exec(html)?.[1] ?? null
+
+  test('in the first days of a year, with little to count yet, the time that has just ended is offered by its name', () => {
+    expect(textOf(line({}))).toContain('Storefront, January to March 2027, compared with the three months before. It is not over yet, and most numbers still have too little to count. Show October to December 2026')
+    expect(offered(line({}, { search: '?period=month' }))).toBe('Show December 2026')
+    expect(offered(line({}, { search: '?period=year' }))).toBe('Show 2026')
+    // a release was frozen on the first working day
+    expect(offered(line({ tested: counted(0.4) }))).toBe('Show October to December 2026')
+  })
+
+  test('not once half of it is counted, not where nothing was before, and not for a time that is over', () => {
+    const counts = line({ agreed: counted(3.5), sentBack: counted(0.1), tested: counted(0.4) })
+    expect(offered(counts)).toBeNull()
+    expect(textOf(counts)).toContain(en('specs.results.about.running'))
+    const isNew = line({}, { since: '2027-01-01' })
+    expect(offered(isNew)).toBeNull()
+    expect(textOf(isNew)).toContain(en('specs.results.about.running'))
+    const over = line({}, { search: '?from=2026-10' })
+    expect(offered(over)).toBeNull()
+    expect(textOf(over)).not.toContain('It is not over yet')
+  })
+})
 
 describe('the cards', () => {
   test('six, in the order of the picture, each with its name, its value and one sentence that says how it is counted', () => {
@@ -23,6 +54,18 @@ describe('the cards', () => {
       expect(text).toContain(value)
       expect(text).toContain(en(`specs.results.${name}.how`))
     }
+  })
+
+  test('five where no AI is used: neither a card nor a column speaks of agents', () => {
+    const shown = RESULT_NUMBERS.filter((name) => name !== 'cost')
+    const some = { agreed: counted(3.5), cost: none('no_agent') }
+    const html = render(<ResultCards shown={shown} numbers={numbersOf(some)} points={points} linkOf={(name, words) => <a href={`#${name}`}>{words}</a>} isCounting={false} onRetry={() => undefined} />)
+    expect([...html.matchAll(/data-result="([^"]+)"/g)].map((m) => m[1])).toEqual(shown)
+    const table = render(<ResultsTable shown={shown} results={{ projects: [project('Shop', some), project('New', {})], moreProjects: 0 }} problem={null} isRetrying={false} onRetry={() => undefined} current={null} sort={BY_NAME} onSort={() => undefined} hrefOf={(p) => `/${p.key}`} />)
+    expect([...table.matchAll(/data-results-cell="([^"]+)"/g)].map((m) => m[1])).toEqual(shown)
+    expect(table.match(/role="columnheader"/g)).toHaveLength(6)
+    expect(table).toContain('aria-colspan="5"')
+    expect(textOf(table)).not.toContain(en('specs.results.table.cost'))
   })
 
   test('better and worse are said, not only coloured', () => {

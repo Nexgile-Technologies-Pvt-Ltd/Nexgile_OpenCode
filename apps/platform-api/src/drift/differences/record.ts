@@ -28,7 +28,7 @@ import { wordsOf } from '@nexgile/spec-model/source-anchors'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { findLiveProject, refuseReadOnly } from '../../specs/authz.ts'
 import { CODE_FILE_MAX_BYTES, codeRepositories, hostFailure, type CodeRepository } from '../../specs/rule-evidence/check.ts'
-import { codeFileText } from '../../specs/rule-evidence/file-text.ts'
+import { codeFileLines, codeFileText } from '../../specs/rule-evidence/file-text.ts'
 import type { DifferencesEnv } from './env.ts'
 import { agree, passageAfter } from './follow-text.ts'
 import { askToFollow, askToMark, askToTell } from './queue.ts'
@@ -197,7 +197,7 @@ async function isGoneFromFile(env: DifferencesEnv, orgId: string, repositories: 
   }
   if (!got) return true
   const text = got.bytes && codeFileText(was.path, got.bytes, repo.codePage)
-  return text ? locateCode(text.replace(/\r\n?/g, '\n').split('\n'), was.code, 1) === null : false
+  return text ? locateCode(codeFileLines(was.path, text), was.code, 1) === null : false
 }
 
 interface Known {

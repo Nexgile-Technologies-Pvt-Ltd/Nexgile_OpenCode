@@ -121,7 +121,9 @@ describe.skipIf(!hasVector)('over a table that is filled already', () => {
     program.kill('SIGKILL')
     await program.exited
     expect(await atWork()).toBe(true)
-    const [index] = [await lacking()]
+    // in the first moment PostgreSQL has read none yet, and says no number
+    await until(async () => (await lacking())?.percent !== null)
+    const index = await lacking()
     expect(index).toEqual({ index: NEAR, isBuilding: true, percent: expect.any(Number) })
     expect(index!.percent).toBeWithin(0, 100)
     // an update meanwhile leaves it to the one that is at it

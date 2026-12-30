@@ -4,7 +4,7 @@ A requirement is asked for by somebody, decided in a meeting, designed, built an
 **Connection map** shows them together, beside the text: the decision, the theme, the design, the work items, the pull requests, the code
 and the tests that belong to the open page, or to one criterion of it.
 
-![The page of a spec on the left, narrower than before, with a criterion marked in the text; on the right the sheet with the map: the meeting and the criterion on top, below them the design, the work and the tests, joined by lines; one test that failed has an orange border and a dashed line](../ui/connections-map.webp)
+![The page of a spec on the left, narrower than before, with a criterion marked in the text; on the right the sheet with the map: the meeting and the criterion on top, below them the design, the work and the tests, joined by lines; one test that failed has an orange border and a dashed line](assets/connections-map.webp)
 
 The button **Connection map** stands at the top of a spec, a feature, a design, a work item, a theme, a test and a knowledge file. A page that
 **only you** see has none: the map shows what the project knows ([private-area.md](private-area.md)).
@@ -14,7 +14,7 @@ The button **Connection map** stands at the top of a spec, a feature, a design, 
 - **From top to bottom in the order of the work:** what was decided and asked for, the feature and the spec, the requirement, the
   design, the work, the pull requests, the code. Tests stand at the side. A kind is always in the same column, so nothing jumps.
 - **A box** has the symbol of its kind, the kind with one fact ("Test, passed today", "Spec, 1 of 4 done"), and the title. The text of
-  the page stands in a green box.
+  the page stands in a green box. Two pages of one title have their short name behind it, "Basket (basket-2)".
 - **What is not proved** says so in words, has an orange border, and a dashed line leads to it: a test that failed or never ran, one
   that passed before the last change of the text, code that is no longer in the repository or that a push changed, and code that was
   **named for an earlier wording**: the rule says something else since somebody read its lines.
@@ -46,7 +46,7 @@ The criterion stays marked in the text while its map is open. The numbers are dr
 
 A wish of a customer for the whole page is not the source of one criterion, and work on its design counts as work on it. A work item that rests
 on a feature counts as work on the rules that its title, its purpose or its **Done when** names by their number (`REQ-DUE-002`), not on
-those under **Not part of this**. The design of a feature belongs to the rules that its text names, one by one or from the first to the last
+those under **Not part of this**. One without a spec counts as work on the rules whose IDs are among its requirements; where two features have the ID, the one in the item's Context. The design of a feature belongs to the rules that its text names, one by one or from the first to the last
 ("REQ-DUE-005 to REQ-DUE-009"). A part that could not be read, or
 that you cannot see, is never called missing.
 
@@ -61,7 +61,8 @@ changes by itself.
 ## Save it as evidence
 
 An auditor asks why something is as it is, and who agreed to it. At the lower end of the map, and of the list, one sentence answers that:
-"Decided in “Weekly”, wished by 2 people, built in pull request 219, one test still to run." **Download as evidence** beside it makes a
+"Decided in “Weekly”, wished by 2 people, built in pull request 219, one test still to run." Code that is there already stays in it while
+somebody changes it: "Built in PRMDUE02.cbl (changed since), PA-6 not done yet." **Download as evidence** beside it makes a
 PDF of the same, which can be read without the app. Of a feature, and of the requirements of a spec, the sentence says too when no test is
 connected to any of it; when some of its requirements have a test and others do not, the first page of the PDF names those without.
 

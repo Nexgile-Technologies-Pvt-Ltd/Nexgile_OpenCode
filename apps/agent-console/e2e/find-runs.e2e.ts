@@ -3,8 +3,10 @@
  * two runs to compare. An area without the part `runs` has the list of before: `runs.e2e.ts`.
  */
 import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
@@ -13,7 +15,7 @@ const rows = (page: Page): Locator => main(page).getByRole('region', { name: 'Li
 const chart = (page: Page, name: RegExp): Locator => main(page).getByRole('img', { name })
 const asked = (page: Page): Record<string, string> => Object.fromEntries(new URL(page.url()).searchParams)
 const noSideways = async (page: Page): Promise<void> => {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
 }
 /** So many runs in the last seven days, the newest one has the case `LETTER-1`. The reads got slow two days ago. */
 async function filled(bench: Bench, area: string, count: number, more: object = {}): Promise<void> {
@@ -226,7 +228,8 @@ test('the whole way with the keyboard: a filter, another one, other days, two ru
   await page.keyboard.press('Enter')
   await expect.poll(() => asked(page).longerThanMs).toBe('1500')
 
-  await page.goto(`${bench.address}/areas/vista/runs`)
+  // "found by what stands in the record" above leaves a run of another workflow here, and it is the newest
+  await page.goto(`${bench.address}/areas/vista/runs?workflow=pay`)
   await rows(page).nth(0).getByRole('checkbox').press('Space')
   await expect(main(page).getByText('Choose a second one to compare them.')).toBeVisible()
   await rows(page).nth(1).getByRole('checkbox').press('Space')
@@ -248,6 +251,15 @@ test('a tag is found again, and nobody who has only a role of the package sees i
   await expect(own).toBeVisible()
   await expect(main(page).getByRole('textbox', { name: 'New tag' })).toHaveValue('')
   await expectAccessible(page)
+  // the button beside the field is no narrower than its word, on the narrowest phone too
+  const { width, height } = page.viewportSize()!
+  const language = page.getByRole('banner').getByRole('combobox')
+  await language.selectOption('Deutsch')
+  await page.setViewportSize({ width: 320, height })
+  await expect(main(page).getByRole('button', { name: 'Hinzufügen' })).toBeVisible()
+  await fits(page)
+  await page.setViewportSize({ width, height })
+  await language.selectOption('English')
   await page.goto(`${bench.address}/areas/knoll/runs?tag=${encodeURIComponent(tag)}`)
   await expect(rows(page)).toHaveCount(1)
   await expect(rows(page).first()).toContainText(tag)
@@ -295,7 +307,7 @@ test('the numbers fail, and the list stands there all the same. They come by the
   await expect(main(page).getByRole('img')).toHaveCount(3)
 })
 
-test('a thousand runs stand there within a second, light and dark, wide and on a phone, in both languages', async ({ bench, context }) => {
+test('a thousand runs stand there within a second, light and dark, wide and on a phone, in both languages', async ({ bench, context, browserName }) => {
   await filled(bench, 'summit', 1000)
   const page = await open(bench, context, 'summit', ['administrator', 'operator'])
   const took: number[] = []
@@ -327,6 +339,13 @@ test('a thousand runs stand there within a second, light and dark, wide and on a
     await noSideways(page)
   }
   await expectAccessible(page)
+  // the three lines of the first chart are there with a contrast theme of the system too
+  if (browserName !== 'webkit') {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      expect(await lostInHighContrast(page, { stops: 0 })).toEqual([])
+    }
+  }
 })
 
 test('an area without the part has the list of before, and none of the new addresses', async ({ bench, context }) => {

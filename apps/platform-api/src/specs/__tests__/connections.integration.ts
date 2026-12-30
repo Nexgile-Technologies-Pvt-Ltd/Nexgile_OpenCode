@@ -374,6 +374,49 @@ describe('the other links', () => {
     expect(await lines(p, names.third, 1, names)).toEqual(['third refers_to due'])
   })
 
+  test('QAL-2: an item without a spec is the work on the rules of a feature whose numbers it has among its requirements', async () => {
+    const p = await x.project()
+    const due = await x.document(p, { kind: 'feature', name: 'due', title: 'Reminders' })
+    for (const [i, ref] of ['REQ-DUE-002', 'REQ-DUE-003'].entries()) await x.rule(p, due.id, ref, `The system shall do ${ref.slice(-3)}.`, i)
+    await x.write(due.id, '# Reminders\n\n## Requirements\n\n- REQ-DUE-002: The system shall do 002.\n- REQ-DUE-003: The system shall do 003.\n')
+    const spec = await x.spec(p, 'Returns', { features: [due.id] })
+    const wish = await x.item(p, 'Remind by post', { requirementIds: ['REQ-DUE-002'] })
+    const typed = await x.item(p, 'Typed by hand', { requirementIds: ['reminders:req-due-002', 'REQ-DUE-009', '1.1'] })
+    const ofSpec = await x.item(p, 'Of the spec', { specId: spec.id, requirementIds: ['REQ-DUE-003'] })
+    const names = { two: `requirement:${due.id}/REQ-DUE-002`, three: `requirement:${due.id}/REQ-DUE-003`, wish: `work_item:${wish.id}`, typed: `work_item:${typed.id}`, ofSpec: `work_item:${ofSpec.id}` }
+    expect(await lines(p, names.two, 1, names)).toEqual(['two built_by typed', 'two built_by wish'])
+    expect((await lines(p, names.three, 1, names)).filter((line) => line.includes('ofSpec'))).toEqual([])
+    expect(await lines(p, names.wish, 1, names)).toEqual(['two built_by wish'])
+    expect(await lines(p, names.typed, 1, names)).toEqual(['two built_by typed'])
+    // the rule is gone: nothing says that it is built
+    await x.w.t.admin`update feature_rules set gone_at = now() where document_id = ${due.id} and ref = 'REQ-DUE-002'`
+    expect(await lines(p, names.wish, 1, names)).toEqual([])
+  })
+
+  test('QAL-2: a feature in the Context of an item without a spec says of which rule a number is that two features have', async () => {
+    const p = await x.project()
+    const due = await x.document(p, { kind: 'feature', name: 'due', title: 'Reminders' })
+    const lapse = await x.document(p, { kind: 'feature', name: 'lapse', title: 'Lapse' })
+    for (const [doc, only] of [[due, 'REQ-DUE-003'], [lapse, 'REQ-DUE-004']] as const) {
+      for (const [i, ref] of ['REQ-DUE-002', only].entries()) await x.rule(p, doc.id, ref, `The system shall do ${ref}, ${i}.`, i)
+      await x.write(doc.id, `# Rules\n\n## Requirements\n\n- REQ-DUE-002: The system shall do it.\n- ${only}: The system shall say it.\n`)
+    }
+    const numbers = ['REQ-DUE-002', 'REQ-DUE-003']
+    const about = await x.ok(P.editor, 'POST', `/spec-projects/${p.id}/work-items`, { title: 'About lapse', contextDocumentId: lapse.id, requirementIds: numbers })
+    const bare = await x.item(p, 'Numbers only', { requirementIds: numbers })
+    const names = {
+      dueTwo: `requirement:${due.id}/REQ-DUE-002`, dueThree: `requirement:${due.id}/REQ-DUE-003`, lapseTwo: `requirement:${lapse.id}/REQ-DUE-002`,
+      about: `work_item:${about.id}`, bare: `work_item:${bare.id}`, lapse: `feature:${lapse.id}`,
+    }
+    const built = async (of: string) => (await lines(p, of, 1, names)).filter((line) => line.includes('built_by'))
+    expect(await built(names.lapseTwo)).toEqual(['lapseTwo built_by about', 'lapseTwo built_by bare'])
+    expect(await built(names.dueTwo)).toEqual(['dueTwo built_by bare'])
+    // a number that only the other feature has
+    expect(await built(names.dueThree)).toEqual(['dueThree built_by about', 'dueThree built_by bare'])
+    expect(await built(names.about)).toEqual(['dueThree built_by about', 'lapseTwo built_by about'])
+    expect(await built(names.bare)).toEqual(['dueThree built_by bare', 'dueTwo built_by bare', 'lapseTwo built_by bare'])
+  })
+
   test('each kind of source of one criterion', async () => {
     const s = await aShop()
     const said = await x.ok(P.editor, 'POST', `/documents/${s.returns.requirements}/comment-threads`, { anchor: { type: 'document' }, body: 'Fourteen days, please.' })

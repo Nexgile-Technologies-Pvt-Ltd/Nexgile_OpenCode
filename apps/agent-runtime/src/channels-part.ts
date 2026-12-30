@@ -8,6 +8,7 @@ import { type AreaSecrets, openSecret, referenceOf, SecretUnreadable } from '@ne
 import { inboxLink, namesOf } from '@nexgile/agent-runtime/people'
 import { type AreaTx, countInbox, getChannelSecret, listChannelAgreements, listInbox, type PersonInArea, setAskingChannels, setChannels, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import { KEEP_GROUP_ROLES_DAYS } from './cleaning.ts'
 import { type ChannelSettings, eventsAddress, placeOf, programOf } from './channel-programs.ts'
 import { hasFeature } from './features.ts'
 import { type AnswersThere, asksThere, NOTHING_THERE } from './inbox/cards/settings.ts'
@@ -131,7 +132,7 @@ export function createChannels(base: ChannelsBase, { areas: made, answers = NOTH
     }, 'channels.set_asking')
 
   const areas = new Map(settings.areas.filter(({ id }) => hasFeature(settings, id, 'channels')).map(({ id }) => [id, channelsOf(id)]))
-  const channels = new ChannelDesk({ store, clock, log, keys: settings.encryptionKeys, talks, asks: base.asks(answersIn), address, channels: areas, waitsFor, ...(leaseMs !== undefined && { leaseMs }) })
+  const channels = new ChannelDesk({ store, clock, log, keys: settings.encryptionKeys, talks, asks: base.asks(answersIn), address, channels: areas, look: () => areaSettings.look(), waitsFor, rolesEndAfterDays: KEEP_GROUP_ROLES_DAYS, ...(leaseMs !== undefined && { leaseMs }) })
   const forget = areaSettings.onChange(({ areaId, names }) => {
     const kinds = names.flatMap((name) => (name.startsWith('channels.') ? [name.slice('channels.'.length)] : []))
     if (kinds.length === 0 || !areas.has(areaId)) return

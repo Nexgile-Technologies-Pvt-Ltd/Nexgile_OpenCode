@@ -110,6 +110,19 @@ export function namedPasswordLines(lines: readonly string[]): number[] {
   });
 }
 
+/** A password's name, the word or sign that gives it a value, and the value. For comparing only, so "The admin password is …" counts too. */
+const PASSWORD_SAID =
+  /(?:pass(?:word|wort|code|phrase|wd)|pwd|kennwort|mot de passe|contraseña|(?:api|access|client|secret)[ _-]?(?:key|token|secret)|token|secret)["'`*_]{0,3}(?:\s{1,3}(?:is|now|ist|lautet|est|es|è)\s{0,3}[:=]?|\s{0,3}[:=])[\s"'`*_“”„«]{0,6}([^\s"'`“”„«»]{6,128})/giu;
+
+/**
+ * The passwords and keys that a text says, to find them again in another one: never show or log them. Not a rule about passwords ("is
+ * required", "is 8-character"), not a place to fill in and not an address.
+ */
+export function passwordsSaidIn(text: string): string[] {
+  const values = [...text.matchAll(PASSWORD_SAID)].map((m) => m[1]!.replace(/[*_.,;:!?)\]]{1,20}$/, ''));
+  return [...new Set(values)].filter((v) => v.length >= 6 && isValue(v) && /\p{L}/u.test(v) && /[\d!#$%&+~^@]/.test(v) && !/^\d{1,4}-?\p{L}{1,40}$/u.test(v));
+}
+
 function lineAt(text: string, index: number): number {
   let line = 1;
   for (let i = 0; i < index; i++) if (text.charCodeAt(i) === 10) line++;

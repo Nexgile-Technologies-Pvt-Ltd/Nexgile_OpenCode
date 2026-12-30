@@ -426,10 +426,18 @@ describe('a wireframe and its versions', () => {
     await accept(v1.structuredContent.suggestion.id)
     const id = v1.structuredContent.wireframe.attachment.id as string
     const before = await stored(doc)
-    const [a, b] = await Promise.all([withTurn(turn, (c) => call(c, changeArgs(doc, id, { html: signInPage('Save') }))), withTurn(turn, (c) => call(c, changeArgs(doc, id, { html: signInPage('Keep') })))])
-    const codes = [codeOf(a), codeOf(b)].sort((x, y) => String(x).localeCompare(String(y)))
-    expect(codes).toEqual([null, 'version_conflict'].sort((x, y) => String(x).localeCompare(String(y))))
-    const won = codeOf(a) === null ? a : b
+    // both have read version 1 before one of them writes: they wait for the document. One that comes later finds version 2 waiting for the person, as above
+    let changes!: Promise<[ToolResult, ToolResult]>
+    await w.t.admin.begin(async (tx) => {
+      await tx`select 1 from spec_documents where id = ${doc} for update`
+      changes = Promise.all([withTurn(turn, (c) => call(c, changeArgs(doc, id, { html: signInPage('Save') }))), withTurn(turn, (c) => call(c, changeArgs(doc, id, { html: signInPage('Keep') })))])
+      const waiting = async () => ((await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%for update of d%'`) as [{ n: number }])[0].n
+      for (let i = 0; i < 400 && (await waiting()) < 2; i++) await Bun.sleep(25)
+      expect(await waiting()).toBe(2)
+    })
+    const [a, b] = await changes
+    const [won, refused] = codeOf(a) === null ? [a, b] : [b, a]
+    expect([codeOf(won), codeOf(refused)]).toEqual([null, 'version_conflict'])
     expect(won.structuredContent.wireframe.version).toBe(2)
     // one new version, its file and its suggestion; nothing of the refused one
     expect(await stored(doc)).toEqual({ attachments: before.attachments + 1, objects: before.objects + 1, suggestions: before.suggestions + 1 })

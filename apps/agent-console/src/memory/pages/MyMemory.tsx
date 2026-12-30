@@ -7,6 +7,7 @@ import { addressOf, type Answer } from '../../api/client.ts'
 import { type AreaOfMe, seesAllRuns } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { FileMenu } from '../../ui/FileMenu.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
@@ -70,6 +71,7 @@ export function MyMemory({ area: { id: area, roles }, me, path, children }: MyMe
           {data.count > 0 && data.alsoAt !== null && <p className="max-w-prose text-label wrap-anywhere">{t('memories.mine.alsoAt', { service: visible(data.alsoAt) })}</p>}
           {data.count > 0 && <p className="text-label font-medium break-words">{`${t('memories.mine.count', { count: data.count, name: visible(me.name) })} ${t('memories.mine.agents', { count: data.agents })}`}</p>}
           {data.count + data.proposals.length === 0 && data.isSetUp && <Notice>{t('memories.mine.none')}</Notice>}
+          {data.count > 0 && data.entries.length === 0 && <Notice>{t('shell.list.emptyPage')}</Notice>}
           <ul className="space-y-4">
             {data.entries.map((entry) => {
               const params = { area, memory: entry.memory, number: String(entry.number) }
@@ -104,6 +106,7 @@ export function MyMemory({ area: { id: area, roles }, me, path, children }: MyMe
               <ProposalList area={area} timeZone={data.timeZone} proposals={data.proposals} as="own" at={known.at} refresh={known.refresh} />
             </section>
           )}
+          {data.count + data.proposals.length > 0 && <AreaClock timeZone={data.timeZone} />}
           <Elsewhere area={area} />
         </div>
       )}

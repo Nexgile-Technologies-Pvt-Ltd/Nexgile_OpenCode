@@ -38,8 +38,8 @@ export interface VariantUnit {
 }
 
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
-const HEADING = /^\s{0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
-const ITEM = /^(\s*)(?:[-*+]|(\d{1,9})[.)])[ \t]+(?:\[[^\]]\][ \t]+)?(.*)$/;
+const HEADING = /^\s{0,3}(#{1,6})[ \t]+(?![ \t])(|.*?(?![ \t]).)(?:[ \t]+#+)?[ \t]*$/;
+const ITEM = /^(\s*)(?:[-*+]|(\d{1,9})[.)])[ \t]+(?![ \t])(?:\[[^\]]\][ \t]+(?![ \t]))?(.*)$/;
 const PLACEHOLDER = /\{([^{}\n]{1,200})\}/g;
 
 const indentOf = (line: string): number => /^\s*/.exec(line)![0].replace(/\t/g, '    ').length;
@@ -420,8 +420,8 @@ export function variantView(markdown: string, kind: string, variants: ProjectVar
   if (options.forOthers) keepNumbers(units, gone, lines);
   // what ends the text stays as it was
   let text = lines.filter((_, i) => !drop.has(i)).join('');
-  if (/\n$/.test(markdown)) text = `${text.replace(/(?:\r?\n)+$/, '')}${/(?:\r?\n)+$/.exec(markdown)![0]}`;
-  else text = text.replace(/(?:\r?\n)+$/, '');
+  if (/\n$/.test(markdown)) text = `${text.replace(/(?<!\n|\r(?=\n))(?:\r?\n)+$/, '')}${/(?<!\n|\r(?=\n))(?:\r?\n)+$/.exec(markdown)![0]}`;
+  else text = text.replace(/(?<!\n|\r(?=\n))(?:\r?\n)+$/, '');
   return { markdown: text, left, leftIds: units.flatMap((u, at) => (gone[at] && u.id !== null ? [u.id] : [])), missing: [...missing.values()], unknown: index.inOrder([...unknown]) };
 }
 

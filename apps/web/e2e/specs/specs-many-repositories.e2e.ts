@@ -18,7 +18,7 @@
  *
  * Without runners: one of seven is disconnected on the page, and the page says at once that the sixth has its place.
  *
- * HLP-4, on the new screens, how much of a repository is read:
+ * HLP-4, how much of a repository is read:
  * - With answers of the test in place of the runner's: Get started, the chat, the settings and the page of a new change say the
  *   same, and follow without a reload; what was left out is a list; a failure says what to do; a press is sent once, also when
  *   the server takes three seconds; a member sees the states without a button; 1 file, an empty repository, only pictures.
@@ -35,7 +35,7 @@ import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { lastToolCallName } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@many.test'
 const VIEWER = 'viewer@many.test'
@@ -57,14 +57,14 @@ const SEARCH_QUESTION = 'On which day does the ledger close?'
 const chat = (page: Page) => page.locator('[data-agent-chat]')
 const answer = (page: Page) => chat(page).locator('[data-chat-message="agent"]').last()
 const codeLine = (page: Page) => chat(page).locator('[data-chat-code-line]')
-/** A repository in the chat's list: on the new screens it says how much of it is read (HLP-4), before them whether it is open. */
-const REPOSITORY = HAS_NEW_SCREENS ? 'data-code-read' : 'data-chat-code-repository'
+/** A repository in the chat's list: it says how much of it is read (HLP-4). */
+const REPOSITORY = 'data-code-read'
 const stateOf = (page: Page, fullName: string) => chat(page).locator(`[${REPOSITORY}="${fullName}"]`)
 const expectState = (page: Page, fullName: string, now: CodeReadKind, before: string) =>
-  HAS_NEW_SCREENS ? expect(stateOf(page, fullName)).toHaveAttribute('data-code-read-state', now) : expect(stateOf(page, fullName)).toContainText(before)
+  expect(stateOf(page, fullName)).toHaveAttribute('data-code-read-state', now)
 const inSection = (page: Page, place: 'main' | 'on_demand', repository = `[${REPOSITORY}]`) => chat(page).locator(`[data-chat-code-section="${place}"] ${repository}`)
 /** The chat's line about the code, in the words of the screens of this run. */
-const expectLine = (page: Page, now: string, before: string) => expect(codeLine(page)).toHaveText(`Code the agent reads: ${HAS_NEW_SCREENS ? now : before}`)
+const expectLine = (page: Page, now: string, before: string) => expect(codeLine(page)).toHaveText(`Code the agent reads: ${now}`)
 const reads = (page: Page, fullName: string) => page.getByRole('row').filter({ hasText: fullName }).locator('[data-agent-reads]')
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
 
@@ -201,7 +201,7 @@ test.describe('A project with twelve repositories, with runner containers', () =
     await page.locator('[data-chat-list] [data-chat-item]').first().click()
     await expect(answer(page).locator('[data-answer-code-line="failed"]')).toHaveCount(1)
     await page.setViewportSize({ width: 320, height: 700 })
-    await codeLine(page).click()
+    // the list was open before the page was loaded again, and is so now without a press
     await expect(stateOf(page, names[11]!)).toBeVisible()
     expect(await sideways(page)).toBeLessThanOrEqual(0)
     await expectNoSeriousViolations(page)
@@ -262,7 +262,7 @@ test.describe('A project with twelve repositories, with runner containers', () =
         }, { message: 'the switch reaches the page', timeout: 60_000, intervals: [2_000] })
         .toContain('7 not read')
       await codeLine(page).click()
-      await expect(stateOf(page, names[0]!)).toContainText(en(HAS_NEW_SCREENS ? 'specs.codeRead.notRead.turnedOff' : 'specs.agent.chat.code.notRead.turnedOff'))
+      await expect(stateOf(page, names[0]!)).toContainText(en('specs.codeRead.notRead.turnedOff'))
       await reloadShown(owner, team, owner.locator('[data-agent-reads-note]'))
       await expect(owner.locator('[data-agent-reads-note]')).toContainText('is turned off for now')
       await expect(reads(owner, names[0]!)).toHaveText(en('specs.project.repositories.notReadNow'))
@@ -282,7 +282,6 @@ test.describe('A project with twelve repositories, with runner containers', () =
     // the runner container starts first
     test.setTimeout(600_000)
     const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
-    await setNewScreens(team, true)
     await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
     const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['shop-demo', 'billing-demo', 'specs-demo'] })
     const refused = repositories[1]!.fullName
@@ -342,7 +341,6 @@ test.describe('A project with twelve repositories, with runner containers', () =
   test('an empty repository, one with only pictures, one that is read in part, and one whose access is taken away later', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
     test.setTimeout(600_000)
     const team = await specsTeam(browser, [])
-    await setNewScreens(team, true)
     await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
     const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['hello-world', 'billing-demo', 'shop-demo', 'specs-demo'] })
     const [empty, pictures, mixed, changing] = repositories.map((r) => r.fullName) as [string, string, string, string]
@@ -415,7 +413,6 @@ const codeRead = (place: Locator, fullName: string) => place.locator(`[data-code
 test('how much of the code is read: the same words in four places at the same time, without a reload, and a press that is sent once', async ({ browser, specsTeam, fakeGithub, scriptedModel }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
   const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['shop-demo', 'billing-demo'] })
   const [shop, billing] = repositories

@@ -592,8 +592,8 @@ actions:
     version: "1"
     title: { en: Change a deal, de: Einen Deal ändern }
     words:
-      en: [move a deal to another stage, win a deal, lose a deal, change the amount of a deal]
-      de: [Deal in eine andere Phase schieben, Deal gewinnen, Deal verlieren, Betrag eines Deals ändern]
+      en: [move a deal to another stage, win a deal, lose a deal, change the amount of a deal, close a deal]
+      de: [Deal in eine andere Phase schieben, Deal gewinnen, Deal verlieren, Betrag eines Deals ändern, Deal abschließen]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/deals/guide
     changes: true
     undo: null
@@ -797,8 +797,8 @@ actions:
     version: "1"
     title: { en: Change a ticket, de: Ein Ticket ändern }
     words:
-      en: [move a ticket to another stage, close a ticket, assign a ticket, set the priority of a ticket]
-      de: [Ticket in eine andere Phase schieben, Ticket schließen, Ticket zuweisen, Priorität eines Tickets setzen]
+      en: [move a ticket to another stage, close a ticket, assign a ticket, set the priority of a ticket, hand a ticket to a colleague]
+      de: [Ticket in eine andere Phase schieben, Ticket schließen, Ticket zuweisen, Priorität eines Tickets setzen, Ticket an einen Kollegen geben]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/tickets/guide
     changes: true
     undo: null

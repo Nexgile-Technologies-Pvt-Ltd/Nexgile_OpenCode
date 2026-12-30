@@ -17,7 +17,7 @@ chat's title, `call_llm` or a prompt hook. Those often go to the connection's sm
 | --- | --- | --- | --- | --- | --- |
 | `runner.seconds` | seconds | counter | `resourceClass`, `workspaceId` | `usage.runner_seconds`, hourly | 3600 |
 | `ai.tokens.input`, `.output`, `.cache_read`, `.cache_creation` | tokens | counter | `model`, `connectionKind`, `workspaceId`, `userId` | PLT-15's `usage.ai_tokens` runner events | 1,000,000,000 (an event is a whole turn, with every request in it) |
-| `ai.cost_estimate_microusd` | millionths of a US dollar | counter | as the tokens | the same events' `costUsd` | 1,000,000,000 |
+| `ai.cost_estimate_microusd` | millionths of a US dollar | counter | as the tokens | the same events' `costUsd`; nothing for a model without a price, and `usage.summary` names those in `withoutPrice` | 1,000,000,000 |
 | `specs.agent_jobs` | jobs | counter | `projectId`, `userId` | SAG-01 | 1000 |
 | `specs.agent_chat_turns` | turns | counter | `projectId`, `userId` | SAG-09 | 1000 |
 | `studio.assistant_answers` | turns | counter | `projectId`, `userId` | STU-3 | 1000 |
@@ -157,7 +157,7 @@ start; no deploy is needed.
 | --- | --- | --- |
 | `GET /api/v1/orgs/:orgId/usage/summary?period=current\|previous` | owners and admins (`usage.read`); token scope `usage:read` | `{ period: { start, end }, plan: { id, name }, meters: [{ meter, unit, used, limitKey, limit, percent }] }` |
 | `GET /api/v1/orgs/:orgId/usage/daily?meter&from&to&groupBy` | `usage.read` | `{ series: [{ key, points: [{ day, quantity }] }] }`; `key` is `total` or the dimension's value |
-| `GET /api/v1/orgs/:orgId/usage/export?from&to` | `usage.read` | CSV `day,meter,dimension,quantity` |
+| `GET /api/v1/orgs/:orgId/usage/export?from&to` | `usage.read` | CSV `day,meter,dimension,quantity`; with `&separator=semicolon` for a spreadsheet of a region that writes 4,5 |
 | `GET /api/v1/orgs/:orgId/plan` | every member (`org.read`), so people understand a refusal | `{ plan: { id, name }, limits, periodEnd }` |
 
 - **Ranges.** `from` and `to` are UTC days, both included, at most 400 days apart. A longer range, `to` before `from`,
@@ -176,7 +176,8 @@ start; no deploy is needed.
   count its limit uses), and the period's latest recorded day for `previous`. `percent` is for the current period only.
 - **Reads.** The summary reads `usage_daily` only. With 2 million events for one organisation, it answered at p50
   about 11 ms and p95 about 20 ms (`test/usage-api.integration.ts`).
-- **Export.** The export streams pages of 5000 rows, and its cells go through `csvCell`. It is audited
+- **Export.** The export streams pages of 5000 rows, and its cells go through `csvCell`. With `separator`, which the page takes from the
+  language of the browser, it is a file [for a spreadsheet](../specs/work-item-views.md#a-table-in-your-spreadsheet) of that region. It is audited
   `usage.exported` (`from`, `to`).
 - **Rate limits:**
   - summary and plan: 60 a minute per person;

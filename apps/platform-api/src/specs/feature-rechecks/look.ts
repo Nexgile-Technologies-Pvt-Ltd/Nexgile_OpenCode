@@ -23,7 +23,8 @@
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { RECHECK_LIMITS, type RecheckReason, type RecheckVerdict } from '@nexgile/platform-client'
-import { codeLinesOf, codeSigns } from '@nexgile/spec-model/code-evidence'
+import { cardCode } from '@nexgile/shared/codebase-index/mainframe-code'
+import { codeSigns } from '@nexgile/spec-model/code-evidence'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
 import { exclusionsOf, headCode, isCodeFile, readProject, unreadable, type CoverageEnv, type ProjectLinks } from '../design-docs/coverage.ts'
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
@@ -35,7 +36,7 @@ import { errorOrWait } from '../recovery/jobs.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { atMost } from '../at-most.ts'
 import { CODE_FILE_MAX_BYTES, READS_AT_ONCE, type CodeCheckEnv } from '../rule-evidence/check.ts'
-import { codeFileText } from '../rule-evidence/file-text.ts'
+import { codeFileLines, codeFileText } from '../rule-evidence/file-text.ts'
 import { followEvidence } from '../rule-evidence/pushes.ts'
 import { takeLinesOfNow } from '../rule-evidence/rows.ts'
 import { readCommits, rememberFirstCommits, writeCommits, type FeatureCommit } from './commits.ts'
@@ -80,7 +81,7 @@ export async function readPairs(host: GitHostClient, ref: RepoRef, repo: Pick<Pr
           const file = await host.readFileAt(ref, commit, path, CODE_FILE_MAX_BYTES)
           if (!file) return null
           const text = file.bytes && codeFileText(path, file.bytes, repo.codePage)
-          return text === null ? 'unread' : codeLinesOf(text)
+          return text === null ? 'unread' : codeFileLines(path, text)
         })
   const read = await Promise.all(
     pairs.map(async (p): Promise<FilePair | null> => {
@@ -171,7 +172,8 @@ export async function compareFeature(code: FeatureCode, trees: TwoTrees, evidenc
   const isForeign = (p: FilePair) => {
     if (p.path === null || p.before === null || !unsure.has(p.path)) return false
     const old = codeSigns(p.before.join('\n'))
-    return !evidenceIn(p.path).some((lines) => old.includes(codeSigns(lines)))
+    const cards = cardCode(p.previousPath ?? p.path, p.before)
+    return !evidenceIn(p.path).some((lines) => old.includes(codeSigns(cards.of(lines))))
   }
   const foreign = both.filter(isForeign)
   const own = both.filter((p) => !foreign.includes(p))

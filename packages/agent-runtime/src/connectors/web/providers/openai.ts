@@ -51,7 +51,7 @@ function sentenceAt(whole: string, cited: ReadonlyArray<{ start_index: number; e
       from = Math.max(from, last)
     }
   }
-  return plain((line + whole.slice(from, end)).replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').replace(/\*\*/g, '')).replace(/\s+([.,;])/g, '$1')
+  return plain((line + whole.slice(from, end)).replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').replace(/\*\*/g, '')).replace(/(?<!\s)\s+([.,;])/g, '$1')
 }
 
 export const openai: SearchProvider = {

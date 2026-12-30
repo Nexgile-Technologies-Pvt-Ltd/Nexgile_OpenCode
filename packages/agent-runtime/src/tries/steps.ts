@@ -12,7 +12,7 @@ import { errorIn } from '../code/index.ts'
 import { fileIdsIn } from '../files/index.ts'
 import type { Approval, ApprovalState, Decimal, Json, JsonObject, KeptEvent, Question, RunEvent } from '../contracts/index.ts'
 import { fieldOfComputer } from '../computers/index.ts'
-import { whoOf } from '../people/index.ts'
+import { personIn, roleOfPlayed, whoOf } from '../people/index.ts'
 import { sum } from '../models/decimal.ts'
 import type { RuntimeKeys, StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/index.ts'
@@ -308,17 +308,22 @@ export class TrySteps {
         return
       }
       case 'database.asked': {
-        const { system, sql, values, tables, numbers, today, limits, example } = event
+        const { system, sql, values, tables, numbers, today, limits, example, partly } = event
         const found = toolOf(event.requestKey)
         if (found) found.tool.query = {
           system: system.slice(0, 40), sql: sql.slice(0, L.toolValueBytes), values: values.slice(0, L.perStep).map((value) => value.slice(0, L.text)), tables: tables.slice(0, L.perStep), numbers: numbers.slice(0, L.perStep),
-          ...(example !== undefined && { example }), today, most: limits, ms: null, readBytes: null, statedBytes: null,
+          ...(example !== undefined && { example }), ...(partly && { partly: partly.slice(0, L.perStep) }), today, most: limits, ms: null, readBytes: null, statedBytes: null,
+          meanings: numbers.slice(0, L.perStep).flatMap((id) => {
+            const { description, formula, where } = (Object.hasOwn(this.pkg.numbers, id) && this.pkg.numbers[id]) || {}
+            return formula === undefined ? [] : [{ id, about: description?.slice(0, L.text) ?? null, formula: formula.slice(0, L.text), where: where?.slice(0, L.text) ?? null }]
+          }),
         }
         return
       }
       case 'action.done': {
         const found = toolOf(event.requestKey)
         const query = found?.tool.query
+        if (query) Object.assign(query, { at, ...('notes' in event && event.notes.length > 0 && { notes: event.notes.slice(0, L.perStep).map((note) => note.slice(0, L.text)) }) })
         if (query && 'used' in event && event.used) Object.assign(query, { ms: event.used.ms, readBytes: event.used.readBytes, statedBytes: event.used.statedBytes })
         const isPinned = found?.tool.kind === 'read' && this.of.pins?.reads.has(found.tool.id)
         // the lines of a table are what the person wants to see
@@ -488,9 +493,18 @@ function keepNewest(told: Told, all: Map<string, unknown>): void {
 
 const APPROVAL_STATES: Record<ApprovalState, TryAsk['state']> = { open: 'open', given: 'given', used: 'given', refused: 'refused', over: 'over', withdrawn: 'withdrawn' }
 
+/**
+ * Who is asked, as the package names them. Somebody who is asked about their own request has a role there, and a test out of this try knows them by it;
+ * the id of a made-up person says nothing to anybody.
+ */
+function askedOf(role: string, ofRole?: string): Pick<TryAsk, 'role' | 'own'> {
+  const person = personIn(role)
+  return person === null ? { role } : { role: ofRole !== undefined ? whoOf(ofRole) : (roleOfPlayed(person) ?? role), own: true }
+}
+
 function approvalAsk({ approvalId, request, state, decisions }: Approval, role: string): TryAsk {
   return {
-    id: approvalId, role, title: request.title.slice(0, L.text), until: request.people.end, state: APPROVAL_STATES[state],
+    id: approvalId, ...askedOf(role, request.people.ofRole), title: request.title.slice(0, L.text), until: request.people.end, state: APPROVAL_STATES[state],
     about: {
       kind: 'approval', action: request.actionId, input: shown(request.input, L.toolValueBytes), amount: request.amount, effect: request.effect, askedBy: request.askedBy, because: request.because?.slice(0, L.text) ?? null,
       given: decisions.filter(({ answer }) => answer === 'yes').length, needed: request.twoPeople ? 2 : 1,
@@ -499,6 +513,6 @@ function approvalAsk({ approvalId, request, state, decisions }: Approval, role: 
 }
 
 const questionAsk = ({ questionId, request, state }: Question, role: string): TryAsk => ({
-  id: questionId, role, title: request.title.slice(0, L.text), until: request.people.end, state,
+  id: questionId, ...askedOf(role), title: request.title.slice(0, L.text), until: request.people.end, state,
   about: { kind: 'question', text: request.text.slice(0, L.text), form: request.form, details: (request.details ?? {}) as Record<string, unknown> },
 })

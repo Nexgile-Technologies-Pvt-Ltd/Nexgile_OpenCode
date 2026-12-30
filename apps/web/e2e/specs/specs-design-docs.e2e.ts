@@ -29,9 +29,9 @@ import { buildDesignTemplate } from '@nexgile/spec-model/flows'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openSpec, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { expectPanelOpen, openPanel, SIDE_PANEL } from './support/side-panel.ts'
+import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
 
 const HOSTILE_FLOW = [
   'flowchart LR',
@@ -139,57 +139,6 @@ async function pick(page: Page, query: string, choice: string): Promise<void> {
   await page.locator('[data-link-picker-query]').press('Enter')
   await expect(picker(page)).toHaveCount(0)
 }
-
-// the toolbar, the outline and the panels of the screens of before; `specs-one-page` does the same on a phone with the new ones
-test('system design controls keep the link picker and document panels reachable on narrow screens', async ({ page, browser, specsTeam }) => {
-  const team = await specsTeam(browser, [])
-  if (HAS_NEW_SCREENS) await setNewScreens(team, false)
-  const project = await createProject(team, { name: 'Leave', key: 'LV' })
-  const doc = await clientOf(team).call('specs.projectDocs.create', {
-    params: { orgId: team.orgId, projectId: project.id },
-    body: { kind: 'system_design', name: 'leave-service', title: 'Leave Management Service', scope: 'service' },
-  })
-  await openDesignDoc(page, team, 'LV', 'leave-service')
-  await expect(editorContent(page).locator('.spec-front-matter .spec-text-block-label')).toHaveText(en('specs.productDocs.frontMatter.title'))
-  const toolbar = page.locator('[data-document-toolbar]')
-  const headings = page.locator('[data-outline] ul')
-  const outlineToggle = page.locator('[data-outline] h2 button')
-  await expect(headings).toHaveCSS('overflow-y', 'visible')
-  await outlineToggle.click()
-  await expect(headings).toBeHidden()
-  await outlineToggle.click()
-  await expect(headings).toBeVisible()
-  const toggle = page.getByRole('button', { name: en('specs.editor.sidePanel.label'), exact: true })
-  await toggle.click()
-  await expect(page.locator('[data-editor-sidebar]')).toBeHidden()
-  await toggle.click()
-  await openPanel(page, 'design-docs.backlinks')
-  await expectPanelOpen(page, 'design-docs.backlinks')
-  await page.screenshot({ path: test.info().outputPath('service-design.png') })
-
-  await page.setViewportSize({ width: 360, height: 800 })
-  await toolbar.getByRole('button', { name: en('specs.editor.toolbar.share'), exact: true }).click()
-  await page.locator('[data-document-action="design-docs.link-design"]').click()
-  await expect(picker(page)).toHaveAttribute('data-link-picker', 'design')
-  await page.keyboard.press('Escape')
-  await expect(picker(page)).toHaveCount(0)
-  await expect(editorContent(page)).toContainText('Leave Management Service')
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  await page.screenshot({ path: test.info().outputPath('service-design-narrow.png') })
-  // on a phone the panels are open below the document: the button goes to them instead of hiding what nobody sees
-  await page.setViewportSize({ width: 360, height: 480 })
-  const openTab = page.locator('[data-side-panel] [role="tab"][aria-selected="true"]')
-  await toggle.scrollIntoViewIfNeeded()
-  await expect(openTab).not.toBeInViewport()
-  await toggle.click()
-  await expect(openTab).toBeInViewport()
-  await expect(openTab).toBeFocused()
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  await page.setViewportSize({ width: 360, height: 800 })
-  await caretAtEndOf(page, 'Leave Management Service')
-  await page.keyboard.type(' QA')
-  await untilStored(team, doc.id, md => md.includes('Leave Management Service QA'), 'the edited service title')
-})
 
 test('a service design: the diagram draws as typed, keeps the last drawing on an error, and is clean; the picker links code; Check again marks found and Not on main', async ({ page, browser, specsTeam, fakeGithub }) => {
   test.setTimeout(180_000)

@@ -40,7 +40,7 @@ export function createStandIn({ base, documents, owner }: { base: string; docume
       try {
         const at = new Date().toISOString()
         const only = conditionsOf(where, at.slice(0, 10))
-        const words = searchWords(questionOf(search, call.input))
+        const words = searchWords(questionOf(search, call))
         if (words.length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is searched.')
         const telling = tellingWords(words)
         const question = telling.join(' ')

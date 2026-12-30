@@ -5,6 +5,7 @@
  *
  * `text` is what the model reads. `result` is for programs, and says how much there was.
  */
+import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
 import type { Db, OrgTx } from '@nexgile/db'
 import { ENTRY_KINDS, type EntryKind } from '@nexgile/agent-ontology'
 import { cutText } from '@nexgile/agent-spec/changes'
@@ -433,9 +434,9 @@ async function filesOfFound(env: ToolsEnv, turn: StudioTurnRef, { entries, owner
 
 /**
  * Lays the files over what the model saw, joins that with what others saved meanwhile, and checks the package. The model reads and checks
- * outside of a transaction, so it is done again when somebody was faster.
+ * outside of a transaction, so it is done again when somebody was faster. `on`: the new parts of Studio that the organisation has.
  */
-export async function proposeChange(env: ToolsEnv, turn: StudioTurnRef, input: SpecsMcpToolInput<'propose_package_change'>): Promise<Said<SpecsMcpToolOutput<'propose_package_change'>>> {
+export async function proposeChange(env: ToolsEnv, turn: StudioTurnRef, input: SpecsMcpToolInput<'propose_package_change'>, { on }: { on?: GroupsOn } = {}): Promise<Said<SpecsMcpToolOutput<'propose_package_change'>>> {
   const given = new Map<string, string | null>((input.files ?? []).map(({ path, content }) => [path, content.replace(/\r\n?/g, '\n')]))
   for (const path of input.deleted ?? []) {
     if (given.has(path)) throw new ToolRefusal('invalid_input', `${path} stands in files and in deleted. Say one of the two.`)
@@ -461,7 +462,7 @@ export async function proposeChange(env: ToolsEnv, turn: StudioTurnRef, input: S
       return { draft, baseVersion, files: await textsOf(tx, project.id, baseVersion), locks }
     })
     const isLocked = (path: string): boolean => seen.locks.some((lock) => studioLockHolds(lock.path, path))
-    const over = await packageReading().propose({ package: seen.files, draft: seen.draft?.files ?? [], changes: changes.filter(([path]) => !isLocked(path)), testsStay: because === '' })
+    const over = await packageReading().propose({ package: seen.files, draft: seen.draft?.files ?? [], changes: changes.filter(([path]) => !isLocked(path)), testsStay: because === '', ...(on && { on: [...on] }) })
     if (!over) throw new ToolRefusal('limit_reached', TOO_LARGE)
     const notTaken: Refused[] = [...changes.flatMap(([file]) => (isLocked(file) ? [{ file, message: FILE_LOCKED }] : [])), ...over.refused]
     const refused = new Set(notTaken.map(({ file }) => file))

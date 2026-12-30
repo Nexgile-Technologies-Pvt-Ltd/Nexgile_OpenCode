@@ -160,6 +160,18 @@ describe('the search page', () => {
     expect(html).toContain('role="search"')
   })
 
+  test('QAL-2: a hit whose rule the code does not follow today says so, with the ways to the difference and the work; the whole row is the link', () => {
+    const known = { why: 'code_is_wrong', does: 'more than 45 days late', right: null, differences: [3], openPoint: null, at: null, work: [{ key: 'NEX-5', title: 'Lapse on the 61st day' }] } as const
+    const html = page('unpaid', searched([documentResult({ codeToday: [{ place: 'REQ-PRL-005', known: [{ ...known, differences: [3], work: [...known.work] }] }] }), documentResult()]))
+    expect(html.match(/data-search-code-today="/g)).toEqual(['data-search-code-today="'])
+    expect(textOf(html)).toContain('REQ-PRL-005')
+    expect(textOf(html)).toContain('more than 45 days late')
+    for (const href of ['/o/acme-dev/specs/NEX/differences/3', '/o/acme-dev/specs/NEX/items/NEX-5']) expect(html).toContain(`href="${href}"`)
+    // the links of the note lie above the link that covers the row
+    expect(html).toMatch(/<div class="relative [^"]*" data-search-code-today=/)
+    expect(html).toContain('after:inset-0')
+  })
+
   test('filter chips mirror the box: pressed when the query holds the filter (in any spelling), and one chip removes each other filter', () => {
     const html = page('lockout in:docs is:open project:nex status:in-progress', searched([documentResult()]))
     expect(html).toMatch(/aria-pressed="true"[^>]*data-search-chip="in:documents"/)

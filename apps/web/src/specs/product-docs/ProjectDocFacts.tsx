@@ -6,6 +6,7 @@
 import { useTranslation } from 'react-i18next'
 import type { DocumentLink, ProjectDocumentSummary, SkillSummary, SpecProjectDetail } from '@nexgile/platform-client'
 import type { SteeringInclusion } from '@nexgile/spec-model/steering/types'
+import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK_ACTION } from '../components/specs-styles'
@@ -125,10 +126,12 @@ function OtherFacts({ client, orgId, orgSlug, project, document, skill, isSkillR
   const { t } = useTranslation()
   const points = usePointsOfDocument(client, orgId, project.id, document.id)
   const isSkill = document.kind === 'skill'
+  // when the agent reads it says nothing where none reads
+  const usesAi = useFlag('cloud.ai', orgId)
   return (
     <FactsLine
       isReading={points.isReading || (isSkill && !isSkillRead)}
-      facts={[...(isSkill ? (skill ? skillFacts(skill, skillsPath(orgSlug, project.key), t) : []) : [projectAllows(project, 'document.suggest') && readFact(document, t)]), pointsFact(points.list, { orgSlug, projectKey: project.key }, t)]}
+      facts={[...(isSkill ? (skill ? skillFacts(skill, skillsPath(orgSlug, project.key), t) : []) : [usesAi && projectAllows(project, 'document.suggest') && readFact(document, t)]), pointsFact(points.list, { orgSlug, projectKey: project.key }, t)]}
     />
   )
 }

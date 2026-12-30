@@ -75,7 +75,8 @@ function fieldsOf(shape: unknown): Name[] {
 }
 /** The fields of a business object. */
 const fieldsOfObject = (here: Here, id: string, before = ''): Name[] => Object.entries(fieldsAt(here.value('objects', id), ['fields'])).map(([name, value]) => ({ name: before + name, ...(isFields(value) && about(value)), shape: value }))
-const inputOf = (here: Here, part: PartName, id: string): Name[] => (id === '' ? [] : fieldsOf(here.value(part, id).input))
+/** What a step, a test or a person gives to it. A field that is the person (`from_person`) nobody gives. */
+const inputOf = (here: Here, part: PartName, id: string): Name[] => (id === '' ? [] : fieldsOf(here.value(part, id).input).filter(({ shape }) => part !== 'actions' || !isFields(shape) || shape.from_person === undefined))
 
 const PART_OF: Readonly<Record<string, PartName>> = { agent: 'agents', read: 'reads', rule: 'rules', action: 'actions', workflow: 'workflows', object: 'objects' }
 const tools = (here: Here) => (['read', 'action', 'rule', 'object'] as const).flatMap((kind) => things(here, PART_OF[kind]!, `${kind}:`))
@@ -111,6 +112,8 @@ function askingSteps(here: Here, workflow: string): Fields[] {
     return true
   })
 }
+/** The steps that wait for an event, each once, also in the workflows that this one starts. */
+const waitingSteps = (here: Here, workflow: string): Fields[] => [...new Map([...workflowsOf(here.known.workflows!, workflow).values()].flatMap((one) => stepsOf(one as unknown as Fields)).filter(({ kind, event }) => kind === 'wait' && typeof event === 'string').map((step) => [step.id, step])).values()]
 const named = (step: Fields): Name[] => (typeof step.id === 'string' ? [{ name: step.id, ...about(step) }] : [])
 
 /** What a test tests. */
@@ -188,6 +191,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (/(?:^|\.)steps\.\*\.score\.rule$/.test(where)) return things(here, 'rules')
       if (/(?:^|\.)steps\.\*\.score\.field$/.test(where)) return fieldsOf(here.value('rules', beside('rule')).output)
       if (/(?:^|\.)steps\.\*\.(?:sources|worker)\.model$/.test(where)) return models(here)
+      if (/(?:^|\.)steps\.\*\.browser\.connection$/.test(where)) return connections(here, 'web')
       if (!/(?:^|\.)steps\.\*\.[a-z_]+(?:\.\*)?$/.test(where)) return null
       // the workers of a plan use what its agent may use, and nothing else
       if (path.at(-2) === 'tools') return toolsOf(here, textAt(at(file, path.slice(0, -2)), ['agent']))
@@ -198,7 +202,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (last === 'package') return offering(here, 'workflow')
       if (last === 'release') return rangesOf(here, beside('package'), 'workflow', beside('workflow'))
       if (last === 'workflow' && beside('package') !== '') return offered(here, beside('package'), 'workflow')
-      if (last === 'connection') return connections(here, path.at(-2) === 'browser' ? 'web' : 'worker')
+      if (last === 'connection') return connections(here, 'worker')
       if (last === 'script') return things(here, beside('language') === 'javascript' ? 'javascript' : 'python')
       if (last === 'template') return things(here, 'templates')
       if (last === 'name' && beside('kind') === 'remember') return keptIn(file)
@@ -266,6 +270,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'answers.*.step' && workflow === '') return ['agent', 'action', 'rule'].filter((kind) => textAt(file, [kind]) !== '').map((name) => ({ name }))
       if (workflow === '') return null
       if (where === 'answers.*.step') return askingSteps(here, workflow).flatMap(named)
+      if (where === 'events.*.step') return waitingSteps(here, workflow).flatMap(named)
       return where === 'expect.result' ? [...new Set(stepsOf(here.value('workflows', workflow)).flatMap(({ kind, result }) => (kind === 'end' && typeof result === 'string' ? [result] : [])))].map((name) => ({ name })) : null
     }
     case 'judges':
@@ -342,6 +347,7 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
         const call = callsOf(here).find((one) => one.package === other && one.id === (one.kind === 'agent' ? agent : workflow))
         return fieldsOf(at(call?.expects, [where === 'others.*.with' ? 'input' : 'output']))
       }
+      if (where === 'events.*.brings') return fieldsOf(waitingSteps(here, textAt(file, ['workflow'])).find(({ id }) => id === textAt(file, [...path.slice(0, -1), 'step']))?.output)
       if (where === 'answers.*.value') {
         const rule = textAt(file, ['rule'])
         if (rule !== '') return fieldsOf(here.value('rules', rule).output)

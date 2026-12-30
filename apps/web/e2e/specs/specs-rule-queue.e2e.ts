@@ -246,6 +246,17 @@ test('RUL-3: sent by feature; the code on request; a correction is a suggestion 
   await expect(place).toContainText("if (cents > 500_00 && !second) throw new Error('second_person_needed')")
   await expect(place).toContainText('line 2')
   await expectNoSeriousViolations(expert, { include: '[data-rule-checks]' })
+  // somebody changes the line while it is open: the page says so and shows the new one, without a reload, and the old one once it is back
+  const pushed = async (text: string, message: string) => {
+    await fakeGithub.pushCommit(repo.fullName, { 'src/refunds/refund.ts': text }, message)
+    expect((await fakeGithub.sendWebhook('push', undefined, { repo: repo.fullName })).status).toBeLessThan(300)
+  }
+  await pushed(REFUND.replace('500_00', '700_00'), 'More without a second person')
+  await expect(place).toContainText('if (cents > 700_00 && !second)', { timeout: 30_000 })
+  await expect(expert.locator('[data-rule-check-changed]')).toHaveText(en('specs.ruleChecks.card.changedCode'))
+  await pushed(REFUND, 'Revert "More without a second person"')
+  await expect(expert.locator('[data-rule-check-changed]')).toHaveCount(0, { timeout: 30_000 })
+  await expect(place).not.toContainText('700_00')
 
   // what is right, and the software does it wrong too: the document says what it does today, so nothing is suggested
   await press(expert, LIMIT, '2')
@@ -362,7 +373,7 @@ test('RUL-3: single rules from the Rules tab; who left is listed and their rules
   // a Viewer has no rules, no way to the sender's page, and no button that sends
   await openShown(viewer, team, at(team, '/checks'), viewer.locator('[data-rule-checks-empty="none"]'))
   await expect(viewer.locator('[data-rule-checks-progress-link]')).toHaveCount(0)
-  await openShown(viewer, team, at(team, '/checks/progress'), viewer.getByRole('heading', { name: en('web.shell.notFound.title') }))
+  await openShown(viewer, team, at(team, '/checks/progress'), viewer.locator('[data-closed-to-role="editors"]'))
   await openShown(viewer, team, at(team, '/features/refunds'), viewer.locator('[data-editor-ready="true"]'))
   await openPanel(viewer, 'feature-rules')
   await expect(viewer.locator('[data-rules="3"]')).toBeVisible()

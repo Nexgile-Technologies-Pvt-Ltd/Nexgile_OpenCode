@@ -13,7 +13,7 @@ echo "$out"
 expect "the settings read locked, on and required" contains "$get" '"enabled":true.*"requireSandbox":true|"requireSandbox":true.*"enabled":true'
 expect "the answer says locked" contains "$get" '"locked":true'
 for answer in "$off" "$optional" "$mcp"; do
-  expect "a change to a locked field is refused" contains "$answer" '^error .*The cloud always runs agent commands in the sandbox'
+  expect "a change to a locked field is refused" contains "$answer" '^error .*The cloud always runs agent commands and local MCP servers in the sandbox: this cannot be changed here'
 done
 expect "the settings are still on afterwards" contains "$after" '"enabled":true'
 expect "the next command runs in bubblewrap" contains "$out" '^sandbox=bwrap$'

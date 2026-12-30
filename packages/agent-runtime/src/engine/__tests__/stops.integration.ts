@@ -12,7 +12,7 @@ import { type Clock, NotNow } from '../../contracts/index.ts'
 import { PROGRAM_ROLE } from '../../store/index.ts'
 import type { EngineNotice, PostgresEngine } from '../index.ts'
 import { EngineTables } from '../tables.ts'
-import { ranAgain, STEP, trialProgram, trialResult } from './trial.ts'
+import { ranAgain, readsProgram, STEP, trialProgram, trialResult } from './trial.ts'
 import { createWorld, until, type World } from './world.ts'
 
 const STOPS = Number(process.env.ENGINE_STOPS ?? 20)
@@ -38,7 +38,8 @@ async function look(runIds: string[]): Promise<{ results: unknown[]; steps: numb
   const outputs = (await world.sql`select o.output from agent_engine_dbos.workflow_output o where o.workflow_uuid in ${world.sql(runIds)}`) as Array<{ output: string }>
   return {
     results: [...new Set(outputs.map((o) => (JSON.parse(o.output) as { v: unknown }).v))],
-    steps: different,
+    // on a full machine a worker can stand still right before a step that nobody else does: it did it
+    steps: new Set(all.map((r) => `${r.run_id} ${r.step}`)).size,
     interrupted: rows.length - different,
     ranAgain: steps.flatMap((s, i) => ranAgain(s).map((step) => `${runIds[i]} ${step}`)),
     stoodStill: all.length - rows.length,
@@ -347,6 +348,34 @@ describe('two versions beside each other', () => {
     }
   }, 60_000)
 
+  test('what only the newer one can read goes on there within a moment, whoever got it first, and the older one says it once', async () => {
+    const runs = ids('read', 20)
+    const looks = new Map<string, number>()
+    const notices: EngineNotice[] = []
+    const older = world.engine({ workerId: 'read-1', onNotice: (notice) => notices.push(notice) })
+    older.register('reads@1', readsProgram(null, (runId) => looks.set(runId, (looks.get(runId) ?? 0) + 1)))
+    await older.open()
+    let newer: ReturnType<World['worker']> | undefined
+    try {
+      // nobody but the older one is there at first
+      for (const runId of runs) await older.start({ runId, program: 'reads@1', input: null })
+      const said = () => notices.filter(({ kind }) => kind === 'run_stands_still')
+      await until(() => said().length === runs.length)
+      const listed = (await older.openRuns({ onlyTrouble: true })).find(({ runId }) => runId === runs[0])
+      expect(listed).toMatchObject({ trouble: 'program_missing', workerId: null, waits: [], steps: [{ step: '@version', failures: expect.any(Number), error: 'It has a step that this version does not know.' }] })
+      await until(() => runs.every((runId) => looks.get(runId)! > 1))
+      newer = world.worker({ workerId: 'read-2', version: '2', answer: false })
+      const resultsOf = () => Promise.all(runs.map((runId) => older.result(runId)))
+      await until(async () => (await resultsOf()).every((result) => result?.status === 'done' && result.output === 'read-2'), { withinMs: 20_000, what: () => world.counts() })
+      expect(said()).toHaveLength(runs.length)
+      expect(await world.sql`select 1 from agent_engine.waits where run_id like 'read-%' union all select 1 from agent_engine.steps where run_id like 'read-%' and step_key like '@%'`).toHaveLength(0)
+      expect((await older.openRuns({ onlyTrouble: true })).filter(({ runId }) => runs.includes(runId))).toEqual([])
+    } finally {
+      await older.close()
+      await newer?.end()
+    }
+  }, 60_000)
+
   test('nobody knows the newer one any more: its runs stand in the list of trouble and can be canceled, and the others go on when it is back', async () => {
     const runs = ids('back', 3)
     const newer = world.worker({ workerId: 'back-2', version: '2', start: { runIds: runs, rounds: 2, stepMs: 5 }, answer: false })
@@ -395,6 +424,26 @@ describe('a database that is there and does not let the engine write', () => {
       await alter(repaired)
       await answering(engine, () => until(() => ended(runs), { withinMs: 30_000, what: () => world.counts() }))
       expect(await look(runs)).toMatchObject({ results: [trialResult(2)], ranAgain: [], interrupted: 0 })
+      for (const runId of runs) await engine.forget(runId)
+    }), 60_000)
+
+  test('another server takes its place, and nobody ends the connections to the old one, which takes no changes: the runs go on at the new one', () =>
+    withLogin(async (engine, alter, user) => {
+      const runs = ids('moved', 10)
+      engine.register('trial@1', here('moved'))
+      await engine.open()
+      for (const runId of runs) await engine.start({ runId, program: 'trial@1', input: { rounds: 2, stepMs: 100 } })
+      await until(async () => (await world.sql`select 1 from trial_steps where run_id like 'moved-%' limit 20`).length === 20)
+      await alter('set default_transaction_read_only = on')
+      await Bun.sleep(1500)
+      const toTheOld = (await world.sql`select pid, backend_start::text as began from pg_stat_activity where usename = ${user}`) as Array<{ pid: number; began: string }>
+      expect(toTheOld.length).toBeGreaterThan(0)
+      await alter('reset default_transaction_read_only', { ends: false })
+      await answering(engine, () => until(() => ended(runs), { withinMs: 30_000, what: () => world.counts() }))
+      expect(await look(runs)).toMatchObject({ results: [trialResult(2)], ranAgain: [], interrupted: 0 })
+      // none of them is left, also none that only reads or holds a lock there
+      const left = async () => ((await world.sql`select pid, backend_start::text as began, query from pg_stat_activity where usename = ${user}`) as typeof toTheOld).filter((one) => toTheOld.some(({ pid, began }) => pid === one.pid && began === one.began))
+      await until(async () => (await left()).length === 0, { withinMs: 15_000, what: left })
       for (const runId of runs) await engine.forget(runId)
     }), 60_000)
 
@@ -514,15 +563,15 @@ describe('a database that is there and does not let the engine write', () => {
 })
 
 /** An engine with a login of its own, and a way to change what the login may do from now on. */
-async function withLogin(work: (engine: PostgresEngine, alter: (how: string) => Promise<void>) => Promise<void>): Promise<void> {
+async function withLogin(work: (engine: PostgresEngine, alter: (how: string, options?: { ends: boolean }) => Promise<void>, user: string) => Promise<void>): Promise<void> {
   const user = `engine_${crypto.randomUUID().slice(0, 8)}`
   await world.sql.unsafe(`create role ${user} login password 'test' in role ${PROGRAM_ROLE}`)
   const engine = world.engine({ databaseUrl: withCredentials(world.url, { user, password: 'test' }), workerId: user })
   try {
-    await work(engine, async (how) => {
+    await work(engine, async (how, { ends } = { ends: true }) => {
       await world.sql.unsafe(`alter role ${user} ${how}`)
-      await world.sql`select pg_terminate_backend(pid) from pg_stat_activity where usename = ${user}`
-    })
+      if (ends) await world.sql`select pg_terminate_backend(pid) from pg_stat_activity where usename = ${user}`
+    }, user)
   } finally {
     await engine.close()
     await world.sql.unsafe(`drop role ${user}`)

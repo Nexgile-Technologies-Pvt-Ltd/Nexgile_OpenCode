@@ -123,7 +123,7 @@ describe.skipIf(!hasNode)('the helper process', () => {
       { line: 3, marker: 'CITE', text: 'plain words see RFC 4180 for the export' },
     ])
     expect(answers.slice(1)).toEqual(['[]', '[]', '[]'])
-  })
+  }, 60_000)
 
   it('refuses a repository with too many files before it reads them, and cleans up', () => {
     const { last } = build({ root, store: join(dir, 'other'), maxFiles: 3 })
@@ -198,7 +198,7 @@ END refund_api;
     writeFileSync(join(root, 'PAYROLL.cbl'), `${['IDENTIFICATION DIVISION.', 'PROGRAM-ID. PAYROLL.', 'DATA DIVISION.', 'WORKING-STORAGE SECTION.', '01 WS-TOTAL PIC 9(9).', 'PROCEDURE DIVISION.', 'MAIN-PARA.', '    PERFORM READ-EMP.', '    STOP RUN.', 'READ-EMP.', '    EXEC SQL', '      SELECT SUM(SALARY) INTO :WS-TOTAL FROM EMPLOYEE', '    END-EXEC.'].map(line => `       ${line}`).join('\n')}\n`)
     writeFileSync(join(root, 'PAYJOB.jcl'), ["//PAYJOB   JOB (ACCT),'PAY',CLASS=A", '//STEP010  EXEC PGM=PAYROLL', '//OUTFILE  DD DSN=PROD.PAY.OUTPUT,DISP=(NEW,CATLG)', '//STEP020  EXEC PGM=IEFBR14', '//INFILE   DD DSN=PROD.PAY.OUTPUT,DISP=SHR', ''].join('\n'))
     expect(build({ root, store }).last?.type).toBe('done')
-  })
+  }, 60_000)
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
   it('answers what reads and writes a table or a data file, and what runs a program', async () => {

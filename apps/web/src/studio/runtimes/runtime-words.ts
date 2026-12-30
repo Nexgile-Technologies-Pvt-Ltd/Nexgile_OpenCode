@@ -30,10 +30,13 @@ export function clockLine(t: TFunction, behindMs: number | null): string | null 
 /** The kinds that the Runtime has, in the same words as in its Console. A newer one may have others: they are shown with their code. */
 const TROUBLES: Readonly<Record<string, string>> = {
   'agent.silent': 'studio.runtimes.trouble.agent.silent',
+  'alert.agent_gone': 'studio.runtimes.trouble.alert.agent_gone',
   'alert.not_sent': 'studio.runtimes.trouble.alert.not_sent',
   'area.recovering': 'studio.runtimes.trouble.area.recovering',
+  'budget.agent_gone': 'studio.runtimes.trouble.budget.agent_gone',
   'budget.near': 'studio.runtimes.trouble.budget.near',
   'budget.used_up': 'studio.runtimes.trouble.budget.used_up',
+  'channel.agent_gone': 'studio.runtimes.trouble.channel.agent_gone',
   'channel.button_changed': 'studio.runtimes.trouble.channel.button_changed',
   'channel.file_not_read': 'studio.runtimes.trouble.channel.file_not_read',
   'channel.login': 'studio.runtimes.trouble.channel.login',
@@ -79,6 +82,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'outside.not_asked': 'studio.runtimes.trouble.outside.not_asked',
   'outside.not_delivered': 'studio.runtimes.trouble.outside.not_delivered',
   'pages.nobody': 'studio.runtimes.trouble.pages.nobody',
+  'quality.agent_gone': 'studio.runtimes.trouble.quality.agent_gone',
   'quality.fell': 'studio.runtimes.trouble.quality.fell',
   'quality.low': 'studio.runtimes.trouble.quality.low',
   'record.not_kept': 'studio.runtimes.trouble.record.not_kept',

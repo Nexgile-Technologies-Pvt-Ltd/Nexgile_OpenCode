@@ -79,7 +79,7 @@ export function replyPreviewText(text: string, max = REPLY_PREVIEW_MAX): string 
     .replace(/^\s{0,3}#{1,6}\s+/gm, '')
     .replace(/^\s*>+\s?/gm, '')
     .replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/gm, '')
-    .replace(/^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-*:?\s*$/gm, ' ')
+    .replace(/^\s*(?:\|\s*)?(?::?-{2,}:?\s*\|\s*)+(?::?-*:?\s*)$/gm, ' ')
     .replace(/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/gm, ' ')
     // Table cell bars
     .replace(/\s*\|\s*/g, ' ')

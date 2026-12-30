@@ -11,7 +11,7 @@ export function numberIn(value: Json | undefined, form: RegExp, words: string): 
 /** Slack reads three signs. With them written like this, no value makes a link or calls anybody. https://docs.slack.dev/messaging/formatting-message-text#escaping */
 export const forSlack = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
-const SIGN = /<([@#!]?)([^>|]*)(?:\|([^>]*))?>/g
+const SIGN = /<([@#!]?)([^<>|]*)(?:\|([^<>]*))?>/g
 /**
  * What a person has written in Slack, as it stands before them: https://docs.slack.dev/messaging/formatting-message-text#parsing, read on 28 December
  * 2026. `names`: of the people whom it names. `bot`: its own name goes, wherever it stands.
@@ -30,5 +30,5 @@ export function fromSlack(text: string, names: { get(id: string): string | undef
     }
   })
   // these three alone, and "&amp;" last: "&amp;lt;" stands for "&lt;"
-  return words.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&').replaceAll('\u00a0', ' ').replace(/[ \t]+$/gm, '').trim()
+  return words.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&').replaceAll('\u00a0', ' ').replace(/(?<![ \t])[ \t]+$/gm, '').trim()
 }

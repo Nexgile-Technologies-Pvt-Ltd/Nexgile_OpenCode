@@ -15,7 +15,7 @@ import type { Page } from '@playwright/test'
 import type { CloudRun, CloudRunFilmNote, CloudRunTry } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { answerCloudRuns, answerFilms, FILM_ID, filmNote, readyRun, secondOnScreen, triedLine, triedOut, withTry, type RunPlace } from './support/cloud-run-answers.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const KEY = 'SHOP'
 const film = (page: Page) => page.locator('[data-run-film]')
@@ -24,13 +24,14 @@ const playButton = (page: Page) => page.locator('[data-run-film-play]')
 const line = (page: Page) => page.locator('[data-run-film-line]')
 const chapter = (page: Page, n: number) => page.locator(`[data-run-chapter="line-${n}"]`)
 const isPaused = (page: Page) => video(page).evaluate((el: HTMLVideoElement) => el.paused)
+/** Nothing of it is loading any more: until then a second press is the end of a double one, and does nothing. */
+const isThere = (page: Page) => expect(playButton(page), 'it is loaded').not.toHaveAttribute('aria-disabled', 'true')
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 async function anItem(browser: Parameters<SpecsTeamBuilder>[0], specsTeam: SpecsTeamBuilder, page: Page): Promise<{ team: SpecsTeam; at: RunPlace; item: string; pageOf(run: CloudRun): string; filmed(note: CloudRunFilmNote | null, tried?: Partial<CloudRunTry>): CloudRun }> {
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Shop', key: KEY })
   const made = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Merge the older basket at sign-in', description: { purpose: 'People find one basket on every device.' } } })
-  await setNewScreens(team, true)
   await page.setViewportSize({ width: 1280, height: 900 })
   const item = specsPaths.item(team.orgSlug, KEY, made.key)
   const at = { orgSlug: team.orgSlug, projectId: project.id, itemKey: made.key, userId: team.owner.userId }
@@ -80,6 +81,7 @@ test('it plays, a press on a line jumps to its second, and the address opens it 
   }
   testInfo.annotations.push({ type: 'jumps', description: landed.join(', ') })
   await playButton(page).focus()
+  await isThere(page)
   await page.keyboard.press('Space')
   await expect.poll(() => isPaused(page)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('second-line.png') })
@@ -134,6 +136,9 @@ test('the keyboard alone, and all of it in words', async ({ page, browser, specs
   await expect.poll(() => isPaused(page)).toBe(false)
   // the button is still there while it plays, for the next press
   await expect(playButton(page)).toBeFocused()
+  await isThere(page)
+  // WebKit's player on Linux never jumps again after a pause within the first pictures
+  await expect.poll(() => secondOnScreen(page)).toBeGreaterThanOrEqual(1)
   await page.keyboard.press('Enter')
   await expect.poll(() => isPaused(page)).toBe(true)
 
@@ -145,7 +150,10 @@ test('the keyboard alone, and all of it in words', async ({ page, browser, specs
     await page.keyboard.press('Tab')
   }
   expect(names).toEqual(['Full screen', 'Place in the video', 'also in the pull request', 'What is seen, in words', '0:14, watch it from here: Every item of both baskets is there', '0:38, watch it from here: The higher number wins', '0:55, watch it from here: A failed merge keeps this basket'])
+  // The keyboard was at the lines below: back at the slider the whole picture is in sight again
+  await expect(video(page)).not.toBeInViewport({ ratio: 0.95 })
   await line(page).focus()
+  await expect(video(page)).toBeInViewport({ ratio: 0.95 })
   await page.keyboard.press('Home')
   await expect(line(page)).toHaveAttribute('aria-valuetext', '0:00 of 1:12')
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight')
@@ -404,7 +412,7 @@ test('for how many days videos are kept, and whether a picture stands in the pul
 
   // An Editor has no such page, and their change is refused
   const editor = team.people[EDDIE]!
-  await openShown(editor.page, team, address, editor.page.getByRole('heading', { name: 'Page not found' }))
+  await openShown(editor.page, team, address, editor.page.locator('[data-closed-to-role="managers"]'))
   await expect(card(editor.page)).toHaveCount(0)
   await expect(clientOf(team, editor).call('specs.projects.updateSettings', { params: { orgId: team.orgId, projectId: project.id }, body: { runVideos: { days: 1 } } })).rejects.toMatchObject({ status: 403 })
 })

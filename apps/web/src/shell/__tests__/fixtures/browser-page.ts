@@ -33,7 +33,7 @@ export async function browserPage(entry: string) {
       const child = Bun.spawn([process.execPath, 'run', join(import.meta.dir, 'build-fixture.ts'), entry, outDir], { stdout: 'pipe', stderr: 'pipe' })
       const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
       if (code !== 0) throw new Error(`Bun.build failed:\n${stderr}`)
-      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fixture</title></head><body><div id="root"></div><script type="module" src="/${script}"></script></body></html>`
+      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fixture</title></head><body><div id="root"></div><script type="module" src="/${script}"></script></body></html>`
       server = Bun.serve({
         hostname: '127.0.0.1',
         port: 0,

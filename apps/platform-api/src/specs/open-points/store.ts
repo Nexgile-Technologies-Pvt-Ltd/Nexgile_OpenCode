@@ -36,10 +36,12 @@ import {
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
+import { likeWords, numberSought } from '../../text-search/like-words.ts'
 import { readsCode } from '../authz.ts'
 import { sayTodayOfPoints } from '../code-today/pages.ts'
 import { sourcesFor, type SourceReader, type SourceRow } from '../requirement-sources.ts'
 import { rulesOfNow } from '../rule-certainty.ts'
+import { withoutPlace } from '../said-of-code.ts'
 import { bugsOf, evidenceKeys, evidenceOf, isOtherSinceKept, isUnchanged, shownEvidence, stageOf, type RuleOfPoint } from './behaviour-rows.ts'
 import { oddityStage, placeJson, placesOfPoints, testsOfPoints } from './oddity-rows.ts'
 
@@ -128,6 +130,13 @@ export function concernsCondition(tx: OrgTx, about: { specId?: string | null | u
       and r.removed_at is null and r.activated_at is not null and r.anchor_gone_at is null and r.document_id in ${documents}))`
 }
 
+/** The points with all the words of `q` in what they say, or the one with this key or number. */
+function wordsCondition(tx: OrgTx, q: string | undefined) {
+  if (!q) return tx.fragment`true`
+  return tx.fragment`(concat_ws(' ', p.title, p.note, p.rule_ref, p.rule_text, p.assumed, p.how_to_check, p.if_wrong, p.decision, p.reason) ilike all(${likeWords(q)}::text[])
+    or p.number = ${numberSought(q, 'OP')}::int)`
+}
+
 const badCursor = () => new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
 const encodeCursor = (row: Pick<OpenPointRow, 'dueOn' | 'number'>) => Buffer.from(`p.${row.dueOn ?? ''}.${row.number}`, 'utf8').toString('base64url')
 function decodeCursor(cursor: string | undefined): { due: string | null; number: number } | null {
@@ -156,11 +165,11 @@ export async function listPointRows(tx: OrgTx, projectId: string, query: OpenPoi
   const after = decodeCursor(query.cursor)
   const owners = query.owner === 'me' ? me : query.owner === undefined || query.owner === 'none' ? [] : [query.owner]
   const kinds = query.kind ? [query.kind] : query.view === 'oddities' ? [...ODDITY_KINDS] : [...OPEN_POINT_KINDS]
-  const isAskedFor = Boolean(query.kind ?? query.view ?? query.owner ?? query.specId ?? query.documentId ?? query.chatId)
+  const isAskedFor = Boolean(query.kind ?? query.view ?? query.owner ?? query.specId ?? query.documentId ?? query.chatId ?? (query.q || undefined))
   const where = tx.fragment`p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.kind = any(array(select value from jsonb_array_elements_text((${{ v: kinds }}::jsonb) -> 'v')))
     and (${isAskedFor}::boolean or ${onListOfAll(tx, now)}) and (${query.verdict ?? null}::text is null or p.verdict = ${query.verdict ?? null})
     and (${query.owner === undefined}::boolean or (${query.owner === 'none'}::boolean and p.owner_user_id is null) or p.owner_user_id = any(${uuidArray(owners)}::uuid[])) and ${concernsCondition(tx, query)}
-    and (${query.chatId ?? null}::text is null or p.source_ref->>'agentChatId' = ${query.chatId ?? null})`
+    and (${query.chatId ?? null}::text is null or p.source_ref->>'agentChatId' = ${query.chatId ?? null}) and ${wordsCondition(tx, query.q)}`
   const byDate = query.state === 'open'
   // the last page row's place in the order: the day it is due (`infinity` for none), then the newest first
   const due = after?.due ?? 'infinity'
@@ -272,7 +281,7 @@ async function sidesFor(tx: OrgTx, reader: SourceReader, projectId: string, rows
           ...side,
           readable: true,
           // a comment's words are read now; other sources keep the words of the day they were named
-          says: r.kind === 'comment' ? s.quote : r.quote,
+          says: r.kind === 'comment' ? s.quote : seesCode || r.quote === null ? r.quote : withoutPlace(r.quote),
           name: s.name,
           fileId: s.fileId,
           fileVersion: s.fileVersion,

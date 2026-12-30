@@ -178,6 +178,29 @@ describe('a conversation on a page', () => {
     await until(() => page.talk.get().messages.length === 4 && page.streams() === 2)
   })
 
+  test('shows what the Runtime has after a restore from a backup, also when something else stands behind the same numbers', async () => {
+    const at = (day: number, some: Message[]): Message[] => some.map((one) => ({ ...one, at: `2027-01-0${day}T08:00:00.000Z` }))
+    const old = at(1, [...turn(1), ...turn(2)])
+    const page = made({ messages: [...old, ...at(1, [...turn(3), ...turn(4)])], events: 40 }, { messages: [], events: 9 }, { messages: old, events: 9 }, { messages: at(1, turn(2)), events: 9 }, { messages: [...at(1, turn(2)), ...at(2, turn(3))], events: 12 })
+    await until(() => page.talk.get().messages.length === 8)
+    page.back()
+    await until(() => page.talk.get().messages.length === 4)
+    expect(page.talk.get()).toMatchObject({ cutAfter: 4, error: null })
+    expect(page.asked.slice(1)).toEqual([{ after: 3, limit: 100 }, { limit: 50 }])
+    await until(() => page.streams() === 3)
+    // nothing new, and then a message of now
+    await page.talk.refresh()
+    expect(page.talk.get()).toMatchObject({ messages: old, cutAfter: 4 })
+    await page.talk.refresh()
+    expect(page.talk.get().messages).toEqual([...old, ...at(2, turn(3))])
+
+    const again = made({ messages: [...old, ...at(1, turn(3))], events: 40 }, { messages: at(2, turn(3)), events: 30 }, { messages: [...old, ...at(2, turn(3))], events: 30 })
+    await until(() => again.talk.get().messages.length === 6)
+    again.back()
+    await until(() => again.talk.get().messages.at(-1)!.at.startsWith('2027-01-02'))
+    expect(again.talk.get()).toMatchObject({ messages: [...old, ...at(2, turn(3))], cutAfter: 6 })
+  })
+
   test('says at once that an answer is stopped, and never that one was that is over', async () => {
     const page = made({ messages: [...turn(1), ...turn(2, { state: 'works' })], events: 1 })
     await until(() => page.talk.get().at !== null)

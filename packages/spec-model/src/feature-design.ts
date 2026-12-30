@@ -8,6 +8,7 @@
  */
 import { DESIGN_REASONS_LANGUAGE, escapeUntrustedData, lastFencedBlock, SPEC_AGENT_REPLY_LANGUAGE, SPEC_AGENT_REPLY_MAX_CHARS, untrustedAttr, type SpecAgentDocument } from './agent-jobs.ts';
 import { termsPromptLines, type Term } from './terms.ts';
+import { withoutFences } from './text-ends.ts';
 
 /** The finished specs whose designs one job reads, and the features and parts that one finished spec brings up to date. */
 export const FEATURE_DESIGN_LIMITS = {
@@ -274,10 +275,9 @@ const CHANGE_PHRASES: readonly RegExp[] = [
 
 /** What of these phrases a text has, as it stands there; what is in code, in quotation marks or in a line of guidance does not count. */
 export function tellsOfChange(markdown: string): string[] {
-  const text = markdown
-    .replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n(?:[\s\S]*?\n)?? {0,3}\1[`~]*[ \t]*$/gm, ' ')
+  const text = withoutFences(markdown)
     .replace(/`[^`\n]*`/g, ' ')
-    .replace(/"[^"\n]*"|“[^”\n]*”|„[^“\n]*“|«[^»\n]*»/g, ' ')
+    .replace(/"[^"\n]*"|“[^“”\n]*”|„[^„“\n]*“|«[^«»\n]*»/g, ' ')
     .replace(/^[ \t]*(?:_[^_\n]+_|\*[^*\n]+\*)[ \t]*$/gm, ' ');
   return [...new Set(CHANGE_PHRASES.flatMap((phrase) => [...text.matchAll(phrase)].map((m) => oneLine(m[0]))))];
 }

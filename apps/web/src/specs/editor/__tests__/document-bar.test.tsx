@@ -1,5 +1,5 @@
 /**
- * One bar for a document (PGE-2): where each registered action stands on the new screens, for each kind of document and each
+ * One bar for a document (PGE-2): where each registered action stands in the frame of a document, for each kind of document and each
  * role; the groups of the menu; what is waited for in the panel; and when "/" in the text opens the list. The keys, the
  * waiting and the failures need a browser: `apps/web/e2e/specs/specs-document-bar.e2e.ts`.
  */

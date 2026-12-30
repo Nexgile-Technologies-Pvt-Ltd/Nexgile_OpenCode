@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { DBOS, DBOSWorkflowConflictError } from '@dbos-inc/dbos-sdk'
 import { requireOwnerXid } from '@dbos-inc/dbos-sdk/internal/context'
 import { pause } from '../clock/index.ts'
-import { notJson, NothingHappened, NotNow, notNowPauseMs, RunCanceled, StepFailed, type DurableContext, type Json, type StepFailure, type StepOptions, type StepWork } from '../contracts/index.ts'
+import { notJson, NothingHappened, NotNow, notNowPauseMs, RunCanceled, StepFailed, type DurableContext, type Json, type StandsFor, type StepFailure, type StepOptions, type StepWork } from '../contracts/index.ts'
 import { isKeyAway } from '../keys/not-here.ts'
 import { isDown } from '../store/index.ts'
 import type { AtWork } from './at-work.ts'
@@ -42,6 +42,8 @@ export interface ExecutionTools {
   onGrown(runId: string, bytes: number): void
   /** A step answered after its time, or after its run was canceled. */
   onLetGo(runId: string, code: string): void
+  /** This program cannot go on with a run. */
+  onStands(runId: string, needs: StandsFor, says: string): void
   onLate(late: { runId: string; step: string; attempt: number; lateByMs: number; ended: 'with_a_result' | 'with_an_error' }): void
 }
 
@@ -115,6 +117,8 @@ export class Execution implements DurableContext {
     startedAt: number,
     private readonly history: History,
     private readonly tools: ExecutionTools,
+    /** It stood still, and the program has not said yet that it goes on. */
+    private stands = false,
   ) {
     this.root = { execution: this, path: '', time: startedAt, alls: 0, waits: new Map() }
     this.ended = new Promise((_, reject) => {
@@ -250,6 +254,23 @@ export class Execution implements DurableContext {
 
   async sleepUntil(time: Date): Promise<void> {
     await this.decided(null, time)
+  }
+
+  async standStill(needs: StandsFor, says: string): Promise<never> {
+    const { tables, settings } = this.tools
+    try {
+      if (await tables.standStill(this.runId, settings.workerId, { needs, says, now: settings.clock.now() })) this.tools.onStands(this.runId, needs, says)
+    } catch (err) {
+      return this.letGo(err)
+    }
+    this.leave()
+    return never()
+  }
+
+  async goesOn(): Promise<void> {
+    if (!this.stands) return
+    await this.tools.tables.goesOn(this.runId).catch((err: unknown) => this.letGo(err))
+    this.stands = false
   }
 
   async all<T>(work: ReadonlyArray<() => Promise<T>>, options: { atOnce: number }): Promise<T[]> {
@@ -491,6 +512,7 @@ export class Execution implements DurableContext {
         Math.min(timeoutMs, LONGEST_TIMER_MS),
       )
     })
+    now.number = attempt
     const working = Promise.resolve()
       .then(() => asStep({ runId: this.runId, key }, () => work(attempt, AbortSignal.any([canceled, time.signal]), interruptions), now))
       .then(

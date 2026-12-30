@@ -30,7 +30,6 @@ import { printedMoment } from '../signatures/model'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { WithProject } from '../pages/ProjectHomePage'
 import { RELEASE_VIEWS, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, type ReleaseView } from '../paths'
 import { FrozenScope } from '../scope/frozen'
@@ -72,7 +71,6 @@ interface PageProps {
 
 function Loader({ org, project, releaseId, documentId, client }: PageProps & { documentId: string | null }) {
   const { t } = useTranslation()
-  const isNew = useNewScreens()
   const [contents, retry] = useReleaseContents(client, org.orgId, releaseId)
   const release = contents.status === 'ready' ? contents.value.release : null
   const download = useReleaseDownload(org.orgId, release, client)
@@ -89,16 +87,16 @@ function Loader({ org, project, releaseId, documentId, client }: PageProps & { d
       title={<span {...nameProps(release?.name ?? t('specs.releases.title'), 100)} />}
       own={own}
     >
-      {(!isNew || contents.status === 'error') && <BackToReleases orgSlug={org.slug} projectKey={project.key} />}
+      {contents.status === 'error' && <BackToReleases orgSlug={org.slug} projectKey={project.key} />}
       {contents.status === 'loading' && <SkeletonRows rows={6} label={t('specs.releases.view.loading')} />}
       {contents.status === 'error' && <SpecsProblemNotice problem={releaseProblem(contents.error)} {...(codeOf(contents.error) === 'release_not_frozen' ? {} : { onRetry: retry })} />}
-      {isNew && <SpecsProblemNotice problem={download.problem} />}
+      <SpecsProblemNotice problem={download.problem} />
       {contents.status === 'ready' && <Frozen org={org} project={project} releaseId={releaseId} documentId={documentId} client={client} contents={contents.value} />}
     </ProjectFrame>
   )
 }
 
-export function BackToReleases({ orgSlug, projectKey }: { orgSlug: string; projectKey: string }) {
+function BackToReleases({ orgSlug, projectKey }: { orgSlug: string; projectKey: string }) {
   const { t } = useTranslation()
   return (
     <ShellLink href={releasesPath(orgSlug, projectKey)} className="inline-flex w-fit items-center gap-1.5 text-label-sm font-medium text-muted-foreground hover:text-accent" data-releases-back="">
@@ -141,7 +139,6 @@ export function FrozenBanner({ orgSlug, projectKey, orgId, contents, client }: {
 
 function Frozen({ org, project, releaseId, documentId, client, contents }: PageProps & { documentId: string | null; contents: ReleaseContents }) {
   const { t } = useTranslation()
-  const isNew = useNewScreens()
   const search = new URLSearchParams(useShellSearch())
   const asked = search.get('view')
   const view: ReleaseView = documentId === null && (RELEASE_VIEWS as readonly string[]).includes(asked ?? '') ? (asked as ReleaseView) : 'documents'
@@ -165,13 +162,13 @@ function Frozen({ org, project, releaseId, documentId, client, contents }: PageP
     settled.current = true
   }, [])
   return (
-    <div className={`flex min-w-0 flex-col ${isNew ? 'gap-3' : 'gap-5'}`} data-release-page={releaseId}>
-      {isNew ? <ReleaseInShort release={contents.release} /> : <FrozenBanner orgSlug={org.slug} projectKey={project.key} orgId={org.orgId} contents={contents} client={client} />}
+    <div className="flex min-w-0 flex-col gap-3" data-release-page={releaseId}>
+      <ReleaseInShort release={contents.release} />
       <nav aria-label={t('specs.releases.view.views')} className="min-w-0 overflow-x-auto">
-        <ul data-specs-segments={isNew ? 'compact' : undefined} className={`flex w-max ${isNew ? 'gap-1' : 'gap-1.5'}`}>
+        <ul data-specs-segments="compact" className="flex w-max gap-1">
           {tabs.map((tab) => (
             <li key={tab.view}>
-              <ShellLink href={releasePath(org.slug, project.key, releaseId, tab.view)} aria-current={tab.view === view ? 'page' : undefined} className={isNew ? `inline-flex min-h-8 items-center gap-1.5 px-3 text-label-sm font-medium no-underline focus-visible:ring-inset ${tab.view === view ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}` : `inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-label-sm font-medium focus-visible:ring-inset ${tab.view === view ? 'border-accent bg-accent-tint text-accent' : 'border-border text-foreground hover:bg-fill-hover'}`} data-release-view={tab.view}>
+              <ShellLink href={releasePath(org.slug, project.key, releaseId, tab.view)} aria-current={tab.view === view ? 'page' : undefined} className={`inline-flex min-h-8 items-center gap-1.5 px-3 text-label-sm font-medium no-underline focus-visible:ring-inset ${tab.view === view ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`} data-release-view={tab.view}>
                 {t(VIEW_KEYS[tab.view])}
                 <span className="tabular-nums">{tab.count}</span>
               </ShellLink>

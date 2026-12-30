@@ -20,7 +20,7 @@ const AGAIN_MS = HOUR
 /** Sessions stay for this long after their end, to say who was here. */
 const KEEP_SESSIONS_MS = 30 * DAY
 /** Roles of the settings end for people who were not here for this long. They come back with the next sign-in. */
-const KEEP_GROUP_ROLES_MS = 90 * DAY
+export const KEEP_GROUP_ROLES_DAYS = 90
 /** Problems that an operator has taken note of. */
 const KEEP_TROUBLES_MS = 90 * DAY
 /** The names that senders gave to their events and requests. When one comes again later than this, the key of its case still holds it back for as long as the workflow says. */
@@ -43,7 +43,7 @@ export function cleaning({ settings, store, clock, log }: { settings: Settings; 
 
   const clean = async (): Promise<Record<string, number>> => {
     const before = (ms: number) => new Date(clock.now().getTime() - ms)
-    const done = await store.asAdministrator(async (tx) => ({ sessions: await deleteOldSignIns(tx, before(KEEP_SESSIONS_MS)), roles: await endOldSettingsRoles(tx, clock, before(KEEP_GROUP_ROLES_MS)), studioDays: await deleteOldStudioDays(tx, before(KEEP_STUDIO_DAYS_MS).toISOString().slice(0, 10)), agentDays: await deleteOldAgentDays(tx, before(KEEP_STUDIO_DAYS_MS).toISOString().slice(0, 10)) }), 'cleaning')
+    const done = await store.asAdministrator(async (tx) => ({ sessions: await deleteOldSignIns(tx, before(KEEP_SESSIONS_MS)), roles: await endOldSettingsRoles(tx, clock, before(KEEP_GROUP_ROLES_DAYS * DAY)), studioDays: await deleteOldStudioDays(tx, before(KEEP_STUDIO_DAYS_MS).toISOString().slice(0, 10)), agentDays: await deleteOldAgentDays(tx, before(KEEP_STUDIO_DAYS_MS).toISOString().slice(0, 10)) }), 'cleaning')
     let troubles = 0
     let eventNames = 0
     let memories = 0

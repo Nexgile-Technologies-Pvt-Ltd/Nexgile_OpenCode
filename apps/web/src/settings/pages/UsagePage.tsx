@@ -24,13 +24,14 @@ import type { z } from 'zod'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { sizeWords } from '../../specs/knowledge/model'
+import { spreadsheetSeparator } from '../../specs/spreadsheet'
 import { platform } from '../../shell/platform'
 import { allMembers } from '../all-members'
 import { saveBlobAs } from '../audit-export'
 import { LoadFailed } from '../components/LoadFailed'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { useLoaded } from '../components/use-loaded'
-import { formatNumber } from '../../format'
+import { formatList, formatNumber } from '../../format'
 import { formatShortDateTime } from '../format'
 import { reportSettingsProblem } from '../settings-crash'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
@@ -183,13 +184,15 @@ export function MetersTable({ summary, personal }: { summary: Summary; personal:
             const used = formatMeterValue(m.meter, m.used, locale)
             const limit = m.limit === null ? null : formatMeterValue(m.meter, m.limit, locale)
             const note = meterNoteKey(m)
+            const unpriced = m.withoutPrice ?? []
             return (
               <tr key={m.meter} className="border-t border-border align-middle" data-usage-meter={m.meter} data-usage-used={m.used} data-usage-limit-value={m.limit ?? ''} data-usage-percent={m.percent ?? ''} data-usage-level={level}>
                 <th scope="row" className="px-3 py-2 font-normal">
                   {METER_KEYS[m.meter] ? t(METER_KEYS[m.meter]!) : m.meter}
                   {note && <span className="block max-w-80 text-secondary" data-usage-note="">{t(note)}</span>}
+                  {unpriced.length > 0 && <span className="block max-w-80 wrap-anywhere text-secondary" data-usage-no-price="">{t('web.settings.usage.meter.aiCostWithoutPrice', { count: unpriced.length, models: formatList(unpriced, { locale }) })}</span>}
                 </th>
-                <td className="px-3 py-2 text-right tabular-nums">{estimate ? t('web.settings.usage.estimate', { amount: used }) : used}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{unpriced.length > 0 && m.used === 0 ? t('web.settings.usage.notKnown') : estimate ? t('web.settings.usage.estimate', { amount: used }) : used}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{limit ?? t('web.settings.usage.noLimit')}</td>
                 <td className="px-3 py-2">
                   {m.percent === null ? (
@@ -260,7 +263,7 @@ function DailySection() {
     if (exporting.status === 'running' || rangeProblem) return
     setExporting({ status: 'running' })
     try {
-      const res = await platform.download('usage.export', { params: { orgId: org.orgId }, query: { from: range.from, to: range.to } })
+      const res = await platform.download('usage.export', { params: { orgId: org.orgId }, query: { from: range.from, to: range.to, separator: spreadsheetSeparator() } })
       saveBlobAs(await res.blob(), usageExportFileName(org.slug, range))
       setExporting({ status: 'idle' })
     } catch (error) {

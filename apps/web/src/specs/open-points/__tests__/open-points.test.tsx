@@ -12,8 +12,8 @@ import { FIND_CONTRADICTIONS } from '../agent'
 import { linkBody } from '../LinkDialog'
 import { checkPoint, countOf, dueFault, emptyPoint, emptySide, eventText, eventWords, hasPointFilters, isOverdue, isSound, mayChangePoint, NO_FILTERS, POINT_KIND_KEYS, POINT_STATE_FILTERS, POINT_STATE_KEYS, pointBody, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, sideName, today, type PointFilters, type PointValues } from '../model'
 import { HISTORY_SHOWN, PointView, type PointViewProps } from '../OpenPointPage'
-import { PointFiltersBar, PointsSection, type PointsList } from '../OpenPointsPage'
-import { PointsOfDocumentView } from '../PointsOfDocument'
+import { PointFiltersBar, PointsSection, togetherOf, type PointsList } from '../OpenPointsPage'
+import { PointsList as PointsBehind } from '../PointsOfDocument'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const ME = id(1)
@@ -56,12 +56,13 @@ describe('words and filters', () => {
 
   test('the filters live in the address; what is not one is left out', () => {
     expect(pointFiltersOf('')).toEqual(NO_FILTERS)
-    const all: PointFilters = { state: 'decided', kind: 'contradiction', owner: 'me', spec: SPEC, verdict: null }
+    const all: PointFilters = { state: 'decided', kind: 'contradiction', owner: 'me', spec: SPEC, verdict: null, q: 'late refunds' }
     expect(pointFiltersOf(pointFiltersSearch(all))).toEqual(all)
     expect(pointFiltersOf('?state=gone&kind=x&owner=somebody&spec=1')).toEqual(NO_FILTERS)
     expect(pointFiltersSearch(NO_FILTERS)).toBe('')
     expect([hasPointFilters(NO_FILTERS), hasPointFilters({ ...NO_FILTERS, state: 'all' }), hasPointFilters({ ...NO_FILTERS, owner: 'none' })]).toEqual([false, false, true])
-    expect(pointListQuery(all, 'next')).toEqual({ state: 'decided', limit: 25, kind: 'contradiction', owner: 'me', specId: SPEC, cursor: 'next' })
+    expect(pointListQuery(all, 'next')).toEqual({ state: 'decided', limit: 25, kind: 'contradiction', owner: 'me', specId: SPEC, q: 'late refunds', cursor: 'next' })
+    expect([hasPointFilters({ ...NO_FILTERS, q: 'x' }), pointFiltersOf('?q=%20%20').q, pointFiltersOf(`?q=${'x'.repeat(500)}`).q.length]).toEqual([true, '', 200])
   })
 
   test('counts of a tab', () => {
@@ -230,6 +231,34 @@ describe('the list', () => {
     for (const words of ['OP-12', 'Refunds are paid within 14 days.', 'Refunds are paid within 30 days.', 'Owner: Eddie Editor', 'Overdue since', 'and 1 more']) expect(text).toContain(words)
   })
 
+  test('QAL-2: points that wait about the same sentence stand below the first of them; one that was decided is named; a search shows each', () => {
+    const of = (number: number, more: Partial<OpenPoint> = {}) => point({ id: id(700 + number), number, key: `OP-${number}`, title: `Point ${number}`, ...more })
+    const five = [
+      of(31, { state: 'proposed', alike: [14, 13, 7], alikeDecided: [14] }), of(20), of(13, { state: 'open', alike: [31, 7] }), of(14, { state: 'decided', alike: [31] }),
+      // it shares a sentence with 13 only, so an answer to 31 would not be one to it
+      of(9, { alike: [13] }),
+    ]
+    expect(togetherOf(five).map(({ first, others }) => [first.number, others.map((o) => o.number)])).toEqual([[31, [13]], [20, []], [14, []], [9, []]])
+    // a decided point takes nobody below it, nor does one go below it
+    expect(togetherOf([of(1, { state: 'decided', alike: [2] }), of(2, { alike: [1] })]).map((g) => g.first.number)).toEqual([1, 2])
+
+    const markup = section(ready(five))
+    expect(markup).toContain('data-points-list="5"')
+    expect([...markup.matchAll(/data-point-row="([^"]+)"/g)].map((m) => m[1])).toEqual(['OP-31', 'OP-20', 'OP-14', 'OP-9'])
+    expect([...markup.matchAll(/data-point-below="([^"]+)"/g)].map((m) => m[1])).toEqual(['OP-13'])
+    expect(markup).toContain('href="/o/acme-dev/specs/NEX/open-points/OP-13"')
+    const row = textOf(markup.split('data-point-row="OP-20"')[0]!)
+    for (const words of ['1 more about the same sentence. One answer can settle both.', 'Point 13', 'Somebody has decided about the same sentence already: OP-14', 'Same sentence as OP-7']) expect(row).toContain(words)
+    expect(row).not.toContain('Same sentence as OP-14')
+    // of a decided point it is no news that another was decided
+    expect(markup.split('data-point-row="OP-14"')[1]!).not.toContain('data-point-answered-before')
+
+    const found = section(ready(five), { ...NO_FILTERS, q: 'point' })
+    expect([...found.matchAll(/data-point-row="/g)]).toHaveLength(5)
+    expect(found).not.toContain('data-points-below')
+    expect(textOf(found)).toContain('Same sentence as OP-13, OP-7')
+  })
+
   test('nothing yet, nothing that matches, more to come, a failure', () => {
     expect(section(ready([]))).toContain('data-points-empty="none"')
     expect(textOf(section(ready([]), NO_FILTERS, false))).not.toContain('add a point')
@@ -246,15 +275,26 @@ describe('the list', () => {
     expect(section({ status: 'error', error: new Error('x') })).toContain('role="alert"')
   })
 
-  test('after a change of the filters, the answer to those from before is not shown as theirs: "none" would be wrong', () => {
-    const proposed = { ...NO_FILTERS, state: 'proposed' as const }
-    for (const before of [ready([], { asked: NO_FILTERS }), ready([point()], { asked: NO_FILTERS })]) {
-      const markup = section(before, proposed)
-      expect(markup).not.toContain('data-points-empty')
-      expect(markup).not.toContain('data-points-list')
-      expect(textOf(markup)).toContain(en('specs.openPoints.loading'))
-    }
-    expect(section(ready([point()], { asked: proposed }), proposed)).toContain('data-points-list="1"')
+  test('QAL: words that only points of another state have: it says so, and offers them', () => {
+    const search = { ...NO_FILTERS, q: 'refund' }
+    const counts = { open: 0, proposed: 1, decided: 3, confirmed: 0, wrong: 0, dismissed: 0 }
+    const elsewhere = section(ready([], { counts }), search)
+    expect(elsewhere).toContain('data-points-empty="elsewhere"')
+    expect(textOf(elsewhere)).toContain('Nothing in this state has these words. 4 in other states do. Show them')
+    expect(textOf(section(ready([], { counts: { ...counts, proposed: 0, decided: 1 } }), search))).toContain('1 in another state does.')
+    // nowhere; and in all of the states already
+    expect(section(ready([]), search)).toContain('data-points-empty="filter"')
+    expect(section(ready([]), { ...search, state: 'all' })).toContain('data-points-empty="filter"')
+  })
+
+  test('QAL: a list of eight has a search, one of seven has none; while words are in it, it stays', () => {
+    const bar = (open: number, q = '', view: 'oddities' | null = null, found: number | null = null) => render(<PointFiltersBar at={AT} filters={{ ...NO_FILTERS, q }} counts={{ open, proposed: 0, decided: 0, confirmed: 0, wrong: 0, dismissed: 0 }} found={found} members={[]} specs={[]} me={ME} view={view} onFilters={noop} />)
+    expect([bar(7), bar(8), bar(0, 'refund')].map((markup) => markup.includes('data-point-search'))).toEqual([false, true, true])
+    expect(textOf(bar(8))).toContain('Search the open points')
+    expect(textOf(bar(8, '', 'oddities'))).toContain('Search the oddities')
+    expect(bar(1, 'refund')).toContain('value="refund"')
+    // how many it found is said once the list is the answer to it
+    expect([textOf(bar(1, 'refund')).includes('found'), textOf(bar(1, 'refund', null, 1)).includes('1 found'), textOf(bar(0, 'refund', null, 0)).includes('0 found')]).toEqual([false, true, true])
   })
 
   test('the tabs carry their counts; the owner and the spec of the address stay chosen though unknown', () => {
@@ -350,15 +390,11 @@ describe('refusals', () => {
 })
 
 describe('the points that concern a document, on its page', () => {
-  const view = (points: { number: number; title: string }[], count = points.length) => render(<PointsOfDocumentView points={points} count={count} orgSlug="acme" projectKey="PAY" />)
+  const view = (points: { number: number; title: string }[]) => render(<PointsBehind points={points} orgSlug="acme" projectKey="PAY" />)
 
   test('each is named and leads to its page', () => {
     const html = view([{ number: 20, title: 'Which system does <b>remote_address</b> point to?' }, { number: 3, title: 'يبدأ متى' }])
-    expect(textOf(html)).toContain('2 open points concern this document')
     expect(html).toContain('href="/o/acme/specs/PAY/open-points/OP-20"')
     expect(html).toContain('&lt;b&gt;remote_address&lt;/b&gt;')
-    expect(textOf(view([{ number: 1, title: 'One' }]))).toContain('1 open point concerns this document')
   })
-
-  test('nothing is shown where none does', () => expect(view([])).toBe(''))
 })

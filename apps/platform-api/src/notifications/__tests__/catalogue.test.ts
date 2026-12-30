@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { ACTIONS } from '../../authz/actions.ts'
 import { GENERATED_PATH, generatedNotificationTypes } from '../../../scripts/notification-types.ts'
 import { NOTIFICATION_TYPE_NAME, NOTIFICATION_TYPES, publicNotificationTypes, ThreadNotificationPayload, titleKey, type NotificationTypeSpec } from '../catalogue.ts'
+import { PERSON_NAME_FIELDS } from '../privacy.ts'
 import { packEncrypted, unpackEncrypted } from '../email-data.ts'
 
 const EN = JSON.parse(readFileSync(resolve(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
@@ -40,6 +41,16 @@ describe('the catalogue', () => {
       expect([type, def.type, def.catchall?.def?.type]).toEqual([type, 'object', 'never'])
       for (const key of keysOf(spec.payload)) expect([type, key, FORBIDDEN_KEYS.test(key)]).toEqual([type, key, false])
     }
+  })
+
+  test('each name in a payload is that of a person, and goes with their account, or that of a thing', () => {
+    // the names of things: they stay as they were when somebody deletes their account
+    const things = new Set(['automationName', 'connectionName', 'docName', 'fileName', 'orgName', 'planName', 'projectName', 'providerName', 'sourceName', 'stepName', 'workspaceName'])
+    const named = new Set(ENTRIES.flatMap(([, spec]) => keysOf(spec.payload)).filter((key) => /Name$|^standsInFor$/.test(key)))
+    const people = new Set<string>(PERSON_NAME_FIELDS)
+    // a new field: write it into PERSON_NAME_FIELDS (privacy.ts) when a person is called by it, else into the list above
+    expect([...named].filter((key) => !people.has(key) && !things.has(key))).toEqual([])
+    expect([...people, ...things].filter((key) => !named.has(key))).toEqual([])
   })
 
   test('an address recipient only for a mandatory email type; sensitive data only for a type that sends email', () => {
@@ -308,8 +319,8 @@ describe('the catalogue', () => {
   test('batched types are the quiet ones (no email by default, or digest-friendly)', () => {
     // SPC-04's suggestion notices come in bursts (a bulk decision, an agent's run), and SPC-05's replies: one digest email.
     // A release of Studio is often signed a minute after its approval (#1580), and so are content rules (SAF-1). Notes on a picture are written several at a time (FLW-8)
-    // Whoever goes through a list gives one thing after the other to somebody (QAL-1)
-    expect(ENTRIES.filter(([, s]) => s.batch).map(([t]) => t).sort()).toEqual(['join_request.made', 'member.joined', 'role_request.made', 'specs.comment.replied', 'specs.open_point.assigned', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'specs.test_bug.assigned', 'specs.test_case.assigned', 'specs.work_item.assigned', 'studio.answer.not_right', 'studio.note.named', 'studio.release.decided', 'studio.rules.decided', 'thread.finished', 'thread.turn_finished'])
+    // Whoever goes through a list gives one thing after the other to somebody (QAL-1). Whoever looks at a run that waits decides within minutes: no email then
+    expect(ENTRIES.filter(([, s]) => s.batch).map(([t]) => t).sort()).toEqual(['automations.run_waits', 'join_request.made', 'member.joined', 'role_request.made', 'specs.comment.replied', 'specs.open_point.assigned', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'specs.test_bug.assigned', 'specs.test_case.assigned', 'specs.work_item.assigned', 'studio.answer.not_right', 'studio.note.named', 'studio.release.decided', 'studio.rules.decided', 'thread.finished', 'thread.turn_finished'])
   })
 
   test('packages/platform-client’s NOTIFICATION_TYPES_PUBLIC is what scripts/notification-types.ts writes', () => {

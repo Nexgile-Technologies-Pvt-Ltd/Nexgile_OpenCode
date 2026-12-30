@@ -85,7 +85,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service' }, ctx)
   one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service', directory: true }, ctx)
   one('billing.payment_failed', { ...SAMPLE_PAYLOADS['billing.payment_failed'], reminder: true }, ctx)
-  for (const decision of ['accepted', 'rejected'] as const) {
+  one('specs.suggestion.decided', { ...SAMPLE_PAYLOADS['specs.suggestion.decided'], decision: 'rejected', count: 1, hasReason: true }, ctx)
+  for (const decision of ['accepted', 'rejected', 'overtaken'] as const) {
     for (const count of [1, 3]) one('specs.suggestion.decided', { ...SAMPLE_PAYLOADS['specs.suggestion.decided'], decision, count, deciderName: null }, ctx)
   }
   for (const source of ['agent', 'automation', 'mcp', 'api'] as const) {
@@ -99,7 +100,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   // SPC-07: a phase notice without the actor's name (an account that was deleted)
   for (const type of ['specs.review.requested', 'specs.phase.approved', 'specs.phase.reopened'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   // SPC-10: a work item notice without the actor's name, and Blocked without its reason (minimal email detail)
-  for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
+  for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked', 'specs.work_item.reworded'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   one('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], { ...ctx, detail: 'minimal' })
   // FDB-2: a reason only where an email may hold the words of a project
   for (const type of ['specs.work_item.raised', 'specs.work_item.start_asked', 'specs.theme_answer.asked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
@@ -168,8 +169,10 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   }
   // SPC-11, TST-1: several at once
   for (const more of [1, 13]) one('specs.test_case.assigned', { ...SAMPLE_PAYLOADS['specs.test_case.assigned'], more }, ctx)
-  for (const more of [1, 13]) for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], more }, ctx)
+  for (const more of [1, 13]) for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked', 'specs.work_item.reworded'] as const) one(type, { ...SAMPLE_PAYLOADS[type], more }, ctx)
   one('specs.work_item.blocked', { ...SAMPLE_PAYLOADS['specs.work_item.blocked'], more: 2 }, { ...ctx, detail: 'minimal' })
+  // SPC-12: a change that was taken back: one or several, open again or still Done, with the name of the pull request and without
+  for (const more of [undefined, 1, 13]) for (const isStillDone of [false, true]) for (const detail of ['full', 'minimal'] as const) one('specs.work_item.taken_back', { ...SAMPLE_PAYLOADS['specs.work_item.taken_back'], ...(more ? { more } : {}), isStillDone }, { ...ctx, detail })
   for (const decision of ['accepted', 'refused', 'postponed'] as const) one('specs.change_request.decided', { ...SAMPLE_PAYLOADS['specs.change_request.decided'], actorName: null, decision }, ctx)
   // DSI-2: an exception that was rejected
   one('specs.standards.exception_decided', { ...SAMPLE_PAYLOADS['specs.standards.exception_decided'], decision: 'rejected' }, ctx)
@@ -218,7 +221,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('guest.access_ending', { ...SAMPLE_PAYLOADS['guest.access_ending'], guestName: null, days: 1 }, ctx)
   one('member.access_ending', { ...SAMPLE_PAYLOADS['member.access_ending'], memberName: null, days: 1 }, ctx)
   // SGN-8: what became of a deputy, to either of the two; and why a deputy hears of a request
-  for (const you of ['deputy', 'person'] as const) for (const kind of ['set', 'changed', 'ended'] as const) one('specs.deputy.changed', { ...SAMPLE_PAYLOADS['specs.deputy.changed'], you, kind, actorName: null }, ctx)
+  for (const you of ['deputy', 'person'] as const) for (const kind of ['set', 'changed', 'ended', 'left'] as const) one('specs.deputy.changed', { ...SAMPLE_PAYLOADS['specs.deputy.changed'], you, kind, actorName: null }, ctx)
   // #1308: a version of a library skill, with and without the names (minimal email detail)
   for (const detail of ['full', 'minimal'] as const) {
     one('skills.version.waits', { ...SAMPLE_PAYLOADS['skills.version.waits'], actorName: null }, { ...ctx, detail })
@@ -261,6 +264,11 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   }
   for (const reason of ['run_as_no_access', 'run_as_left', 'failing'] as const) {
     for (const detail of ['full', 'minimal'] as const) one('automations.paused', { ...SAMPLE_PAYLOADS['automations.paused'], reason }, { ...ctx, detail })
+  }
+  for (const detail of ['full', 'minimal'] as const) {
+    for (const kind of ['first', 'last_day'] as const) for (const count of [1, 2]) one('automations.run_waits', { ...SAMPLE_PAYLOADS['automations.run_waits'], kind, count }, { ...ctx, detail })
+    one('automations.needs_look', SAMPLE_PAYLOADS['automations.needs_look'], { ...ctx, detail })
+    for (const reason of ['month_limit', 'day_limit'] as const) one('automations.needs_look', { ...SAMPLE_PAYLOADS['automations.needs_look'], reason, date: '2027-01-01' }, { ...ctx, detail })
   }
   digest([{ type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }], ctx)
   digest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
@@ -330,6 +338,34 @@ describe('what a guest of an organisation is sent (SGN-2)', () => {
   })
 })
 
+test('an automation that nobody watches: the email names it, says what to do by when, and leads to the run or to the automation; a careful organisation reads no name (QAL-1)', () => {
+  const { automationId, runId, automationName } = SAMPLE_PAYLOADS['automations.run_waits']
+  const of = <T extends 'automations.run_waits' | 'automations.needs_look'>(type: T, more: object, detail: 'full' | 'minimal' = 'full') => renderEmail(type, { ...SAMPLE_PAYLOADS[type], ...more } as never, { ...ctxRecording().ctx, detail })
+  const run = `/o/${SAMPLE_ORG.slug}/specs/NEX/automations/runs/${runId}`
+  const page = `/o/${SAMPLE_ORG.slug}/specs/NEX/automations/${automationId}`
+  const first = of('automations.run_waits', {})
+  expect(first.subject).toBe('An automation in NEX waits for your approval')
+  expect(first.text).toContain(`The agent of the automation “${automationName}” in NEX wants to do 2 things that it must ask about first.`)
+  expect(first.text).toContain('If nobody does by 5 January 2027 (UTC), the run is cancelled.')
+  expect(first.text).toContain(run)
+  expect(of('automations.run_waits', { count: 1 }).text).toContain('wants to do 1 thing that it must ask about first')
+  const last = of('automations.run_waits', { kind: 'last_day' })
+  expect(last.subject).toBe('Last day to answer: an automation in NEX waits for approval')
+  expect(last.text).toContain('The run is cancelled on 5 January 2027 (UTC), and nothing of it is done.')
+  const failed = of('automations.needs_look', {})
+  expect(failed.text).toContain(run)
+  expect(failed.text).toContain('Open the run')
+  for (const reason of ['month_limit', 'day_limit']) {
+    const limit = of('automations.needs_look', { reason, date: '2027-01-01' })
+    expect(limit.text).toContain('1 January 2027 (UTC)')
+    expect(limit.text).toContain(page)
+    expect(limit.text).not.toContain('/runs/')
+  }
+  for (const e of [of('automations.run_waits', {}, 'minimal'), of('automations.run_waits', { kind: 'last_day' }, 'minimal'), of('automations.needs_look', {}, 'minimal'), of('automations.needs_look', { reason: 'month_limit', date: '2027-01-01' }, 'minimal')]) {
+    expect(`${e.subject}${e.text}${e.html}`).not.toContain(automationName)
+  }
+})
+
 test('the email on Mondays says each number that is there, and none that no Runtime tells (OBS-5)', () => {
   const lines = (more: object) => renderEmail('studio.all_runtimes.weekly', { ...SAMPLE_PAYLOADS['studio.all_runtimes.weekly'], ...more }, ctxRecording().ctx).text.split('\n').filter((line) => /^\W*(Runs|Failed|Cost|Runtimes|\d+ )/.test(line)).map((line) => line.replace(/^\W+/, ''))
   expect(lines({})).toEqual([
@@ -376,10 +412,10 @@ describe('every type', () => {
       const present = key in EN || `${key}_one` in EN || `${key}_other` in EN
       expect([key, present]).toEqual([key, true])
     }
-    // and no email string in en.json is left unused (a personal space's wording goes with its sentence: see below)
+    // and no email string in en.json is left unused (the wording for a personal space, and for an organisation without AI, goes with its sentence: see below)
     const unused = Object.keys(EN)
       .filter((k) => k.startsWith('web.notifications.email.'))
-      .map((k) => k.replace(/_(one|other)$/, '').replace(/_personalSpace$/, ''))
+      .map((k) => k.replace(/_(one|other)$/, '').replace(/_(personalSpace|noAi)$/, ''))
       .filter((k) => !keys.has(k))
     expect(unused).toEqual([])
   })
@@ -645,6 +681,21 @@ describe('organisation detail', () => {
     expect(renderEmail('specs.feedback.live', told, ctxRecording({ detail: 'minimal' }).ctx).html).not.toContain(told.subject)
   })
 
+  test('SPC-12: a change that was taken back: which pull request did it with full detail, and whether the item still says Done', () => {
+    const sample = SAMPLE_PAYLOADS['specs.work_item.taken_back']
+    const said = (payload: Partial<typeof sample> & { more?: number }, detail: 'full' | 'minimal' = 'full') => renderEmail('specs.work_item.taken_back', { ...sample, ...payload }, ctxRecording({ detail }).ctx)
+    const one = said({})
+    expect(one.subject).toBe('The change of NEX-3 was taken back')
+    expect(one.text).toContain("acme/shop#43 was merged and took the change of NEX-3 out of the code again.")
+    expect(one.text).toContain("So the work item isn't done: it's open again.")
+    expect(one.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/items/NEX-3`)
+    expect(said({ isStillDone: true }).text).toContain('The work item still says Done.')
+    expect(said({}, 'minimal').html).not.toContain('acme/shop')
+    const several = said({ more: 2 })
+    expect(several.subject).toBe('The changes of NEX-3 and 2 more work items were taken back')
+    expect(several.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/items`)
+  })
+
   test("SPC-10: Blocked says the setter's reason with full detail and leaves it out with minimal; the link opens the item", () => {
     const full = renderEmail('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], ctxRecording().ctx)
     expect(full.subject).toBe('NEX-3 is blocked')
@@ -679,6 +730,21 @@ describe('organisation detail', () => {
       expect(project.text).toContain('Open the document')
       expect(project.text).not.toContain('steering.md')
     }
+  })
+
+  test('a decided suggestion: who did what, that a reason was written, and the document with the suggestion', () => {
+    const data = SAMPLE_PAYLOADS['specs.suggestion.decided']
+    const email = (more: Partial<typeof data>) => renderEmail('specs.suggestion.decided', { ...data, count: 1, ...more }, ctxRecording().ctx)
+    const at = `/o/acme/specs/NEX/s/sign-in-links/requirements?suggestion=${data.suggestionId}`
+    expect(email({}).subject).toBe('Dana Owner accepted your suggestion')
+    expect(email({}).text).toContain(at)
+    expect(email({ decision: 'rejected' }).text).not.toContain('read why')
+    const why = email({ decision: 'rejected', hasReason: true })
+    expect(why.subject).toBe('Dana Owner rejected your suggestion and said why')
+    for (const part of ['Open the document to read why.', at]) expect(why.text).toContain(part)
+    expect(email({ decision: 'overtaken' }).subject).toBe('Dana Owner accepted another change of the same text, so your suggestion no longer applies')
+    // a document that has no page: its project, without the suggestion
+    expect(email({ specSlug: null, documentKind: 'feature' }).text).not.toContain('?suggestion=')
   })
 
   test('#1284: a comment on a document of the project itself opens its own page with the thread', () => {
@@ -768,4 +834,59 @@ test('one day, one file, one of anything is not written as several', () => {
     return [subject, ...text.split('\n')].filter((line) => /(?<![\w.,:-])1 (?:days|hours|minutes|months|weeks|files|folders|people|documents|items|cases|rules|requirements|sources|places|versions|members|questions|workspaces|errors|findings|changes)\b/.test(line)).map((line) => `${type}: ${line}`)
   })
   expect(wrong).toEqual([])
+})
+
+describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () => {
+  /** Emails that say what an agent did or asks, or what its connection or budget does: none of it happens there, so none of them is written. */
+  const OF_AGENTS = (type: string) =>
+    ['thread.', 'studio.', 'automations.', 'specs.recovery_run.'].some((group) => type.startsWith(group)) ||
+    ['ai.connection_failing', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
+  /** What the others may say, and why. */
+  const STAYS: Readonly<Record<string, RegExp>> = {
+    'privacy.breach_notice': /files or chats\.$/, // chats of before are kept, so they can be affected
+    'quota.warning': /monthly AI spending/, // nothing is spent there
+    'specs.suggestion.proposed': /spec agent/, // it made them before AI was turned off
+    'setup.step_received': /which AI models/, // that step is not handed over there (setup-steps.ts of the web app)
+    'setup.handover_finished': /what agents may use/, // the same step
+    'knowledge.connection_ending': /the agent/, // a system that only an agent asks: nobody is told while none may (connections/care.ts)
+  }
+  const VARIANT = /_noAi(_(?:one|other))?$/
+  const without = (o: Partial<RenderContext> = {}) => ctxRecording({ usesAi: false, ...o }).ctx
+
+  test('no email offers its people an agent', () => {
+    const speaks: string[] = []
+    for (const { type, email } of renderEveryBranch(without())) {
+      if (type === 'digest' || OF_AGENTS(type)) continue
+      const lines = `${email.subject}\n${email.text}`.replace(/https?:\S+/g, '').split('\n')
+      for (const line of lines) if (/\b(agents?|AI|chats?)\b/i.test(line) && !STAYS[type]?.test(line)) speaks.push(`${type}: ${line}`)
+    }
+    expect([...new Set(speaks)]).toEqual([])
+  })
+
+  test('every such wording in en.json is the one its email shows, and nobody else reads it', () => {
+    const variants = Object.keys(EN).filter((k) => k.startsWith('web.notifications.email.') && VARIANT.test(k))
+    expect(variants.length).toBeGreaterThan(5)
+    const base = emailTranslator()
+    const shown = new Set<string>()
+    const t: TranslateFn = (key, options) => {
+      const text = base(key, options)
+      if (options?.context === 'noAi' && text !== base(key, { ...options, context: undefined })) shown.add(`${key}_noAi`)
+      return text
+    }
+    renderEveryBranch({ ...without(), t })
+    expect([...shown].sort()).toEqual([...new Set(variants.map((k) => k.replace(/_(one|other)$/, '')))].sort())
+    for (const usesAi of [true, undefined]) {
+      expect(renderEmail('invitation.received', SAMPLE_PAYLOADS['invitation.received'], without({ usesAi })).text).toContain('to work with its agents and specs.')
+    }
+    const invited = renderEmail('invitation.received', SAMPLE_PAYLOADS['invitation.received'], without())
+    for (const part of [invited.text, invited.html]) expect([part.includes('to work on its specs.'), part.includes('agents')]).toEqual([true, false])
+  })
+
+  test('a personal space without AI is still called one, also in a digest', () => {
+    const personal = without({ personal: true, orgName: 'Stored', orgSlug: 'personal-abcdefghijkl' })
+    expect(renderEmail('quota.warning', SAMPLE_PAYLOADS['quota.warning'], personal).subject).toBe('Your personal space has used 80% of its monthly runner time')
+    const digest = renderDigest([{ type: 'specs.repositories.unread', data: SAMPLE_PAYLOADS['specs.repositories.unread'] }, { type: 'specs.work_item.assigned', data: SAMPLE_PAYLOADS['specs.work_item.assigned'] }], personal)
+    expect(digest.subject).toBe(renderDigest([{ type: 'specs.repositories.unread', data: SAMPLE_PAYLOADS['specs.repositories.unread'] }, { type: 'specs.work_item.assigned', data: SAMPLE_PAYLOADS['specs.work_item.assigned'] }], { ...personal, usesAi: true }).subject)
+    expect(digest.subject).not.toContain('Stored')
+  })
 })

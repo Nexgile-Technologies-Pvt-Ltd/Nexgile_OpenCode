@@ -17,7 +17,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { steady } from '../support/waits.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -63,20 +63,11 @@ const requirements = (criteria: readonly string[]) =>
   ['# Requirements Document', '', '## Introduction', '', 'Customers find their basket again.', '', '## Requirements', '', '### Requirement 1: The basket survives', '', '**User Story:** As a customer, I want to keep my basket, so that I need not search again.', '', '#### Acceptance Criteria', '',
     ...criteria.map((c, i) => `${i + 1}. ${c}`), ''].join('\n')
 
-test('the made-up shop: each number is pressed and its list has as many lines; each choice above a list too; without the new screens neither is there', async ({ page, bigProject, consoleGuard }) => {
+test('the made-up shop: each number is pressed and its list has as many lines; each choice above a list too', async ({ page, bigProject, consoleGuard }) => {
   test.setTimeout(240_000)
   const shop = await bigProject()
   const { team } = shop
   const url = home(team, shop.project.key)
-  const list = `${url}/progress/requirements`
-  await setNewScreens(team, false)
-  await openShown(page, team, url, page.locator('[data-project-name]'))
-  await expect(page.locator('[data-specs-view]').or(page.locator('[data-specs-list]')).first()).toBeVisible()
-  await expect(page.locator('[data-stages]')).toHaveCount(0)
-  consoleGuard.allow(/status of 404/)
-  await openShown(page, team, list, page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') }))
-
-  await setNewScreens(team, true)
   await openShown(page, team, url, stages(page))
   // counted by hand in what the shop is made of
   expect((await said(page, 'work')).split(' | ').slice(1).join(' ')).toBe('14 of 22 done 3 in progress, 1 blocked')
@@ -118,7 +109,6 @@ async function small(team: SpecsTeam, key: string) {
 test('a suggestion accepted, an item finished and a test added change their number within 5 seconds, without a reload', async ({ page, browser, specsTeam }) => {
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { project, params, spec, document, item } = await small(team, 'LIVE')
   await addProjectMember(team, project.id, EDITOR, 'editor')
   const editor = clientOf(team, team.people[EDITOR])
@@ -153,7 +143,6 @@ test('a suggestion accepted, an item finished and a test added change their numb
 test('a new project uses none of the five; a Viewer has the numbers of the Owner; with a part of the project they are of that part and Feedback is not named; another organisation gets 404', async ({ page, browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }, { email: SUPPLIER, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const client = clientOf(team)
   const project = await createProject(team, { name: 'Storefront checkout', key: 'NEWP' })
   const params = { orgId: team.orgId, projectId: project.id }
@@ -211,10 +200,9 @@ test('one number that fails offers Try again and asks once for two presses; the 
   test.setTimeout(120_000)
   consoleGuard.allow(/status of 503/)
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   const { project } = await small(team, 'FAIL')
   const url = home(team, project.key)
-  const answer = `**/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/home`
+  const answer = `**/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/home**`
   const down = { status: 503, json: { error: { code: 'unavailable', message: 'Unavailable', requestId: 'e2e' } } }
 
   let asked = 0
@@ -299,7 +287,6 @@ const wrongIn = (root: Locator) =>
 test('from 320 to 1920 pixels, light and dark, with large letters, by keyboard, after a reload and in a second tab', async ({ page, browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   const { project, params } = await small(team, 'SIZE')
   await clientOf(team).call('specs.feedback.submit', { params, body: { title: 'My basket was empty', body: 'It was gone.' } })
   const url = home(team, project.key)

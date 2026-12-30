@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { copyText } from '../copy-text'
+import { copyTable, copyText } from '../copy-text'
 
 /** A document as far as copying goes: `execCommand('copy')` tells whoever listens, as a browser does. */
 function pageThat(old: 'copies' | 'refuses' | 'breaks' | 'tells nobody' | 'has none') {
   const listeners = new Set<(event: ClipboardEvent) => void>()
   let held: string | null = null
+  let table: string | null = null
   let isStopped = false
   const doc = {
     addEventListener: (_: string, listener: (event: ClipboardEvent) => void) => void listeners.add(listener),
@@ -14,12 +15,12 @@ function pageThat(old: 'copies' | 'refuses' | 'breaks' | 'tells nobody' | 'has n
         if (old === 'breaks') throw new Error('not here')
         if (old === 'refuses') return false
         if (old === 'tells nobody') return true
-        for (const listener of listeners) listener({ clipboardData: { setData: (_: string, words: string) => void (held = words) }, preventDefault() {}, stopImmediatePropagation: () => void (isStopped = true) } as unknown as ClipboardEvent)
+        for (const listener of listeners) listener({ clipboardData: { setData: (type: string, words: string) => void (type === 'text/html' ? (table = words) : (held = words)) }, preventDefault() {}, stopImmediatePropagation: () => void (isStopped = true) } as unknown as ClipboardEvent)
         return true
       },
     }),
   }
-  return { doc, listeners, held: () => held, isStopped: () => isStopped }
+  return { doc, listeners, held: () => held, table: () => table, isStopped: () => isStopped }
 }
 
 const before = { document: Object.getOwnPropertyDescriptor(globalThis, 'document'), clipboard: Object.getOwnPropertyDescriptor(navigator, 'clipboard') }
@@ -64,4 +65,32 @@ describe('copyText', () => {
       expect(page.listeners.size).toBe(0)
     })
   }
+})
+
+describe('copyTable', () => {
+  const table = { text: 'a\tb', html: '<table></table>' }
+
+  it('gives both forms in the way that leaves the marks for a spreadsheet as they are', async () => {
+    const page = pageThat('copies')
+    const written: string[] = []
+    use(page, { writeText: async (words: string) => void written.push(words) })
+    await copyTable(table)
+    expect([page.held(), page.table(), written, page.listeners.size]).toEqual([table.text, table.html, [], 0])
+  })
+
+  for (const old of ['refuses', 'breaks', 'tells nobody', 'has none'] as const) {
+    it(`gives the text alone where the older way ${old}`, async () => {
+      const written: string[] = []
+      use(pageThat(old), { writeText: async (words: string) => void written.push(words) })
+      await copyTable(table)
+      expect(written).toEqual([table.text])
+    })
+  }
+
+  it('rejects when neither works', async () => {
+    use(pageThat('refuses'), refused)
+    expect(copyTable(table)).rejects.toThrow('refused')
+    use(pageThat('has none'), undefined)
+    expect(copyTable(table)).rejects.toThrow()
+  })
 })

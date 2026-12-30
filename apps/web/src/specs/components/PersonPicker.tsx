@@ -9,9 +9,12 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type R
 import { useTranslation } from 'react-i18next'
 import type { Member } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
-import { matchPeople, personLabel, type OrgPeople, type Pickable } from '../org-people'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
+import { matchPeople, nobodyToChoose, personLabel, type OrgPeople, type Pickable } from '../org-people'
+import { orgMembersInvitePath } from '../paths'
+import { canInviteToOrg } from '../permissions'
 import { specsProblem } from '../specs-errors'
-import { SpecsProblemNotice } from './parts'
+import { ShellLink, SpecsProblemNotice } from './parts'
 
 export type PeopleLoad<P extends Pickable = Member> = { status: 'loading' } | { status: 'ready'; value: OrgPeople<P> } | { status: 'error'; error: unknown }
 
@@ -80,6 +83,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const matches = useMemo(() => matchPeople<P>(people.status === 'ready' ? people.value.people : [], exclude, query), [people, exclude, query])
+  const nobody = people.status === 'ready' && value === null ? nobodyToChoose(people.value, exclude) : null
   const searching = query.trim() !== '' && value === null
   const expanded = open && searching
   const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
@@ -178,7 +182,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
       </div>
       {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive">{problem}</p>}
       <p id={`${id}-hint`} className="text-label-sm text-foreground/70">
-        {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : (hint ?? t('specs.members.personHint'))}
+        {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : nobody ? <NobodyToChoose why={nobody} hint={hint} /> : (hint ?? t('specs.members.personHint'))}
       </p>
       <p aria-live="polite" className="text-label-sm text-foreground/70 empty:sr-only" data-person-matches="">
         {/* It stays when the field is left: a line that went away then moved the button under the pointer, and the press was lost */}
@@ -187,5 +191,19 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
       {people.status === 'ready' && people.value.truncated && <p className="text-label-sm text-foreground/70">{t('specs.members.truncated')}</p>}
       {people.status === 'error' && <SpecsProblemNotice problem={specsProblem(people.error)} />}
     </div>
+  )
+}
+
+/** In place of "Type a name": nobody is left whose name could be typed. `hint`: the list is not that of the whole organisation. */
+export function NobodyToChoose({ why, hint, noLink = false }: { why: 'alone' | 'all'; hint?: string | undefined; /** The way to invite somebody stands beside it already. */ noLink?: boolean }) {
+  const { t } = useTranslation()
+  const org = useOptionalCurrentOrg()
+  return (
+    <span data-person-nobody={why}>
+      {hint ? `${t('specs.members.nobodyToChoose')} ${hint}` : t(why === 'alone' ? 'specs.members.nobodyElse' : 'specs.members.nobodyLeft')}
+      {why === 'alone' && !hint && !noLink && org && !org.personal && canInviteToOrg(org.role) && (
+        <> <ShellLink href={orgMembersInvitePath(org.slug)} className="font-medium text-accent underline underline-offset-4">{t('specs.members.inviteFirst')}</ShellLink></>
+      )}
+    </span>
   )
 }

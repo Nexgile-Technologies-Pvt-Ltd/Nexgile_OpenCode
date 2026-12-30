@@ -70,8 +70,9 @@ GitHub.
 
 3. By what you find:
    - No row, GitHub shows 401: the signature failed, so the webhook secret on GitHub and in the deployment differ.
-     Fix the secret (above), then press **Redeliver**.
-   - No row, GitHub shows no answer or a 5xx: platform-api did not take it (a deploy, an outage). Press **Redeliver**.
+     Fix the secret (above). It is asked for again by itself; press **Redeliver** to have it at once.
+   - No row, GitHub shows no answer or a 5xx: platform-api did not take it (a deploy, an outage). The job
+     `github.deliveries.lost` asks GitHub for it again within 15 minutes, up to ten times. Press **Redeliver** to have it at once.
    - No row, and `github_webhook_dropped` for that delivery id: the installation sent more than 3,000 deliveries in a
      minute (OPS-13). Redeliver it from GitHub once the burst is over.
    - `failed`: the job is retrying with backoff (8 attempts); `last_error` says why.
@@ -83,9 +84,11 @@ GitHub.
    `POST /api/v1/orgs/:orgId/repositories/sync` (an owner or admin presses **Refresh list** on the organisation's
    **Settings → Git** page, at most once every 5 minutes).
 
-Many deliveries failed (an outage, a wrong secret for an hour)? Redeliver them from **Recent Deliveries** one by one,
-newest first: each delivery the job applies reads GitHub's state as it is now, so the newest one of a repository is
-enough for its state, and the 6-hourly sync catches the rest.
+Many deliveries failed (an outage, a wrong secret for an hour)? Nothing has to be done by hand: `github.deliveries.lost` asks for
+them again, the oldest first, 100 a minute once one of them arrives. Watch `github_webhooks_total{outcome="asked_again"}` and the log event
+`github_deliveries_asked_again`. GitHub keeps deliveries for three days: after a longer outage the 6-hourly sync catches the rest.
+When the log says `github_deliveries_unknown`, GitHub did not give the list (an older GitHub server, or a refused key): redeliver
+them from **Recent Deliveries** one by one, newest first, because each delivery the job applies reads GitHub's state as it is now.
 
 ## When to escalate
 

@@ -10,7 +10,7 @@ import type { RuleSample, RuleToGrade } from '@nexgile/platform-client'
 import type { FakeGithubHelpers } from '../../support/fixtures.ts'
 import { literal, systemSql } from './chat-turns.ts'
 import { seedDocument } from './spec-editor.ts'
-import { addProjectMember, clientOf, createProject, setNewScreens, specsPaths, type SpecsTeam } from './specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, specsPaths, type SpecsTeam } from './specs-fixtures.ts'
 
 export const POLICY_PROGRAM = 'cobol/PRMDUE02.cbl'
 export const POLICY_FILE = readFileSync(join(import.meta.dirname, '../../../../../infra/dev/fixtures/policy-demo', POLICY_PROGRAM), 'utf8')
@@ -35,6 +35,8 @@ export interface SampledSystem {
   url: string
   /** The document of each area, by its name. */
   documents: Record<string, string>
+  /** Its repository on GitHub, "owner/name". */
+  repository: string
   /** The GitHub installation that its repository comes from. */
   githubInstallationId: number
 }
@@ -44,7 +46,6 @@ export const refOf = (a: Pick<SampledArea, 'prefix'>, i: number) => `REQ-${a.pre
 
 export async function sampledSystem(team: SpecsTeam, fakeGithub: FakeGithubHelpers, key: string, people: ReadonlyArray<readonly [string, 'editor' | 'commenter' | 'viewer']>, areas: readonly SampledArea[]): Promise<SampledSystem> {
   const client = clientOf(team)
-  await setNewScreens(team, true)
   const { repositories, githubInstallationId } = await fakeGithub.installApp(team.org, { repositories: ['policy-demo'] })
   const project = await createProject(team, { name: 'Policy administration', key, visibility: 'private' })
   for (const [email, role] of people) await addProjectMember(team, project.id, email, role)
@@ -66,7 +67,7 @@ export async function sampledSystem(team: SpecsTeam, fakeGithub: FakeGithubHelpe
     ])
   }
   const { system } = await client.call('specs.oldSystem.create', { params, body: { name: 'Policy administration', repositoryIds: (await client.call('specs.repositories.list', { params })).items.map((r) => r.id) } })
-  return { params, systemId: system!.id, url: `${specsPaths.project(team.orgSlug, key)}/old-system?system=${system!.id}&step=experts`, documents, githubInstallationId }
+  return { params, systemId: system!.id, url: `${specsPaths.project(team.orgSlug, key)}/old-system?system=${system!.id}&step=experts`, documents, repository: repositories[0]!.fullName, githubInstallationId }
 }
 
 type Client = ReturnType<typeof clientOf>

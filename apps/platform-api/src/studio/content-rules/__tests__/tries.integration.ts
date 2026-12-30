@@ -274,7 +274,7 @@ describe('the text of a file', () => {
   test('comes back to whoever gave it, a table sign by sign, and also with a password in it', async () => {
     expect((await file('letter.txt', 'Hello,\r\nI am Jonas Weber.')).body).toEqual({ name: 'letter.txt', text: 'Hello,\nI am Jonas Weber.' })
     expect((await file('table.csv', 'name,iban\nJonas,DE89370400440532013000\n')).body.text).toBe('name,iban\nJonas,DE89370400440532013000\n')
-    expect((await file('config.txt', 'password = "hunter2-Very-Secret-91"')).body.text).toContain('hunter2')
+    expect((await file('config.txt', 'password = "hunter2-Very-Secret-91"')).body.text).toContain('hunter2') // gitleaks:allow: a test value, not a secret (OPS-05)
     expect((await file('letter.pdf', pdfFile([{ width: 1_000, height: 1_600, lines: ['Invoice 4711 for Jonas Weber'] }]))).body.text).toContain('Invoice 4711 for Jonas Weber')
   })
 

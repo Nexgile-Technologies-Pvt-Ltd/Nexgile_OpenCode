@@ -5,7 +5,7 @@
  * was agreed on is quiet below the others until a wording changes. A spec of another project that the person may not see
  * is named as such. Nothing is shown when no other spec changes the same.
  *
- * On the page of a document of the new screens (PGE-2) it stands in the panel, and a card leads people there who may edit the
+ * In the frame of a document (PGE-2) it stands in the panel, and a card leads people there who may edit the
  * spec while there is a pair that nobody agreed on.
  */
 import { useId, useRef, useState } from 'react'

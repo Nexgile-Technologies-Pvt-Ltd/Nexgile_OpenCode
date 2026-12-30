@@ -37,6 +37,9 @@ export interface ConnectionFormProps extends EditProps {
   more?(draft: Draft, set: (next: Draft) => void): ReactNode
 }
 
+/** A sign-in inside of a message is in no request of a test, so nobody is asked what that one reads. What somebody has written there stays on the page. */
+const hasNoUse = (field: string, { way, values }: Draft): boolean => field === 'test_path' && way === 'soap_header' && values.test_path === undefined
+
 export function ConnectionForm({ kind = 'http', words = wordsOfKind(kind), of = '', create = 'connect.create', proposed, children, lacks, looser, before, more, ...props }: ConnectionFormProps) {
   const { t } = useTexts()
   const { client } = useConsole()
@@ -61,7 +64,7 @@ export function ConnectionForm({ kind = 'http', words = wordsOfKind(kind), of = 
       <section aria-labelledby={`${id}-where`} className="space-y-4 rounded-lg border bg-paper p-4">
         <CardHead id={`${id}-where`}>{t('connect.where')}</CardHead>
         {edit.nameField}
-        <Fields fields={fieldsOfPlace(form)} place="" draft={draft} change={change} wrong={wrong} words={words} {...(kind !== 'http' && { more: t('connect.more.few') })} />
+        <Fields fields={fieldsOfPlace(form).filter(({ name }) => !hasNoUse(name, draft))} place="" draft={draft} change={change} wrong={wrong} words={words} {...(kind !== 'http' && { more: t('connect.more.few') })} />
         <Tick field="test" label={t('connect.test')} hint={t('connect.test.hint')} error={wrong.get('test') ?? null} isOn={draft.test} set={(test) => (heal('test'), setDraft({ ...draft, test }))} />
       </section>
       {form.signIn.length > 0 ? (

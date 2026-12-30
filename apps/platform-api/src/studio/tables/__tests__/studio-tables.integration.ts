@@ -15,7 +15,7 @@ import { ORDER_DAYS, WAITS_MS } from '../../runtimes/orders.ts'
 setDefaultTimeout(120_000)
 
 type TablesOrder = Extract<StudioLinkOrder, { do: 'tables' }>
-const AREA = { ...TEST_AREA, databases: ['warehouse'] }
+const AREA = { ...TEST_AREA, models: [...TEST_AREA.models, { role: 'embedding', model: 'vectors-1', writes: false }], databases: ['warehouse'] }
 
 let m: MapWorld
 let A: MapWorld['c']['members']['A']

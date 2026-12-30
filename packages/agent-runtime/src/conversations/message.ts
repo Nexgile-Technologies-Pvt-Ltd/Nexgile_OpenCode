@@ -56,9 +56,14 @@ export async function checkMessage(
   const harms = (note.harms ?? []).filter(({ rule }) => rule === 'refuse')
   // what others wrote there is no reason to refuse the question of this person. Then the agent hears only that something is left out
   if (before.length > 0 && !isAgain && (note.verdict === 'refuse' || harms.length > 0)) return checkMessage({ content, harm }, { ...given, before: [{ ...NOT_LET_IN, at: before[0]!.at }] }, true, hides)
-  if (harms.length > 0) return { hides, harms, refusal: refused('content_refused', harm.answer(areaId, harms, said)) }
+  if (harms.length > 0) {
+    const say = harm.answer(areaId, harms, said)
+    return { hides, harms, refusal: { ...refused('content_refused', say), say } }
+  }
   if (note.verdict === 'refuse') {
-    return { hides, harms, refusal: refused('content_refused', note.refusedBy ? `The check "${note.refusedBy.name}" does not let this message in: ${note.refusedBy.reason}` : 'The rules of this area do not let this message in. It holds something that must not be written here.') }
+    const { refusedBy } = note
+    const refusal = refused('content_refused', refusedBy ? `The check "${refusedBy.name}" does not let this message in: ${refusedBy.reason}` : 'The rules of this area do not let this message in. It holds something that must not be written here.')
+    return { hides, harms, refusal: { ...refusal, ...(refusedBy?.forPeople && { say: refusedBy.reason }) } }
   }
   const { text, files: names, before: read } = typeof value === 'string' ? { text: value, files: [], before: [] } : (value as typeof whole)
   return { text, files: files.map((file, index) => ({ ...file, name: names[index]! })), before: read, hides, note: saysSomething(note) ? note : null }

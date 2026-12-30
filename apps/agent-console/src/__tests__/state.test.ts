@@ -4,7 +4,7 @@ import { Address, areaPath, pathAtWork, placeOf, workPath } from '../state/addre
 import { Answers } from '../state/answers.ts'
 import { Connection, type Answered } from '../state/connection.ts'
 import { createConsole } from '../state/console.tsx'
-import { createMemory } from '../state/storage.ts'
+import { createMemory, languageCookie } from '../state/storage.ts'
 
 const WELL: Answered = { reached: true, signedOut: false, build: 'b1' }
 const AWAY: Answered = { reached: false, signedOut: false, build: null }
@@ -190,7 +190,49 @@ describe('what the Runtime answered last', () => {
     await second
     open[0]!.answer('old')
     await first
-    expect(answers.get(key)).toEqual({ data: 'new', at: 77, error: null, isLoading: false, isLost: false })
+    expect(answers.get(key)).toEqual({ data: 'new', at: 77, heardAt: 77, error: null, isLoading: false, isLost: false })
+  })
+  test('the voice waits for what the page asks right after a change, and for nothing else', async () => {
+    let [now, held] = [0, 0]
+    const open: Array<() => void> = []
+    const answers = new Answers((() => new Promise<void>((answer) => open.push(answer))) as unknown as Client, () => now, false, () => {
+      held += 1
+      return () => void (held -= 1)
+    })
+    const asks = [answers.ask('me.get', undefined)]
+    expect(held).toBe(0)
+    answers.changed()
+    now = 1000
+    asks.push(answers.ask('me.get', undefined), answers.ask('me.get', undefined))
+    // a test of another system takes long, and says itself what came of it
+    asks.push(answers.ask('me.get', undefined, 60_000))
+    expect(held).toBe(2)
+    now = 1001
+    asks.push(answers.ask('me.get', undefined))
+    expect(held).toBe(2)
+    for (const answer of open) answer()
+    await Promise.all(asks)
+    expect(held).toBe(0)
+  })
+  test('whoever asked first waits for the answer to the later question too', async () => {
+    const { answers, open, key } = asked()
+    const went: string[] = []
+    const first = answers.ask('me.get', undefined).then(() => went.push('first'))
+    const second = answers.ask('me.get', undefined).then(() => went.push('second'))
+    open[0]!.answer('old')
+    await new Promise((done) => setTimeout(done))
+    expect(went).toEqual([])
+    expect(answers.get(key).data).toBeUndefined()
+    open[1]!.answer('new')
+    await Promise.all([first, second])
+    expect(answers.get(key).data).toBe('new')
+    // nobody waits for an answer that was there before
+    const [third, fourth] = [answers.ask('me.get', undefined), answers.ask('me.get', undefined)]
+    open[3]!.fail(new Error('cut off'))
+    await fourth
+    open[2]!.answer('late')
+    await third
+    expect(answers.get(key)).toMatchObject({ data: 'new', isLost: true })
   })
   test('a page that nobody signs in to hears that its session is over, and keeps what it had; every other page stays behind the question to sign in', async () => {
     const isOver = new ApiError(401, 'not_signed_in', 'Ask for a code first.', [], 'r-1')
@@ -201,7 +243,7 @@ describe('what the Runtime answered last', () => {
         act()
         await question
       }
-      expect(answers.get(key)).toEqual({ data: 'page', at: 77, error: saysItIsOver ? isOver : null, isLoading: false, isLost: false })
+      expect(answers.get(key)).toEqual({ data: 'page', at: 77, heardAt: 77, error: saysItIsOver ? isOver : null, isLoading: false, isLost: false })
     }
   })
   test('an answer is fresh for a moment, but not when something was changed since', async () => {
@@ -232,6 +274,27 @@ describe('what the Runtime answered last', () => {
       await Bun.sleep(2)
     }
   })
+  test('every request says for whom the page is drawn, except the question who is signed in: also after somebody else has signed in', async () => {
+    // an id with such letters is one that no header takes as it is
+    let id = 'ميا 王 🧾'
+    const asked: Array<string | null> = []
+    const { client, openStream, answers } = createConsole({
+      base: 'https://tools.example.com/agents/', build: 'b1', window: windowAt('https://tools.example.com/agents/'),
+      fetch: async (url, { headers, method }) => {
+        asked.push(`${method} ${new URL(url).pathname.split('/').at(-1)} ${new Headers(headers).get('x-runtime-person')}`)
+        return url.includes('/events') ? new Response('', { headers: { 'content-type': 'text/event-stream' } }) : method === 'GET' ? Response.json({ id, areas: [] }) : new Response(null, { status: 204 })
+      },
+    })
+    await client('sign_in.end')
+    await answers.ask('me.get', undefined)
+    id = 'max'
+    await answers.ask('me.get', undefined)
+    await client('sign_in.end')
+    await openStream('conversations.events', { params: { area: 'a', conversation: 'c' } }, { signal: new AbortController().signal })
+    // the Runtime answers who is signed in to every page, whatever it says
+    const first = encodeURIComponent('ميا 王 🧾')
+    expect(asked).toEqual(['POST sign-out null', 'GET me null', `GET me ${first}`, `POST sign-out ${first}`, `GET events ${first}`])
+  })
   test('it is known whether an answer is still on its way, so that a page that asks again and again waits for a slow one', async () => {
     const { answers, open, key } = asked()
     expect(answers.isAsked(key)).toBe(false)
@@ -252,10 +315,10 @@ describe('what the Runtime answered last', () => {
       return answers.get(key)
     }
     await ask((one) => one.answer('known'))
-    expect(await ask((one) => one.fail(new Unreachable(false)))).toEqual({ data: 'known', at: 77, error: null, isLoading: false, isLost: true })
+    expect(await ask((one) => one.fail(new Unreachable(false)))).toEqual({ data: 'known', at: 77, heardAt: 77, error: null, isLoading: false, isLost: true })
     expect(await ask((one) => one.fail(new ApiError(401, 'not_signed_in', '', [], null)))).toMatchObject({ data: 'known', error: null })
     const forbidden = new ApiError(403, 'forbidden', '', [], null)
-    expect(await ask((one) => one.fail(forbidden))).toEqual({ data: undefined, at: null, error: forbidden, isLoading: false, isLost: false })
+    expect(await ask((one) => one.fail(forbidden))).toEqual({ data: undefined, at: null, heardAt: 77, error: forbidden, isLoading: false, isLost: false })
     expect(await ask((one) => one.answer('again'))).toMatchObject({ data: 'again', error: null })
   })
   test('an answer that does not come is lost until one comes, also while the page asks again', async () => {
@@ -443,5 +506,9 @@ describe('what the browser remembers', () => {
     one.set('area', 'finance')
     two.set('area', 'sales')
     expect(one.get('area')).toBe('finance')
+  })
+  test('the Runtime hears the language for the pages that it shows itself, below its own path only', () => {
+    expect(languageCookie('/', 'de', false)).toBe('nexgile_console_language=de; Path=/; Max-Age=31536000; SameSite=Lax')
+    expect(languageCookie('/agents/', 'en', true)).toBe('nexgile_console_language=en; Path=/agents; Max-Age=31536000; SameSite=Lax; Secure')
   })
 })

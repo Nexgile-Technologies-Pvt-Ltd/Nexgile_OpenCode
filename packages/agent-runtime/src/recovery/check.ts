@@ -4,7 +4,7 @@
  */
 import { checkEngine } from '../engine/index.ts'
 import { type AreaCheck, type CheckOptions, verifyArea } from '../record/index.ts'
-import { countKeyUses, countOpenWork, listNamedObjects, listRunsOfEngine, type NamedObject, type OpenWork, sha256 } from '../store/index.ts'
+import { type AreaFile, countKeyUses, countOpenWork, getAreaFiles, listNamedObjects, listRunsOfEngine, type NamedObject, type OpenWork, sha256 } from '../store/index.ts'
 
 export interface RestoredArea {
   record: AreaCheck
@@ -16,6 +16,8 @@ export interface RestoredArea {
     /** Names of objects whose bytes are gone or were changed, `most` at the most. */
     lost: string[]
     lostCount: number
+    /** Those of `lost` that are of a file of a case. Somebody can have deleted it since the backup. */
+    files: Array<Pick<AreaFile, 'id' | 'name' | 'caseKey'>>
   }
   /** Keys that `encryptionKeys` of the settings lacks, and how much was encrypted with each. */
   missingKeys: Array<{ keyId: string; count: number }>
@@ -38,7 +40,7 @@ export const isWhole = ({ record, notInEngine, objects, missingKeys }: RestoredA
 export async function checkRestored(options: RestoredOptions, areaId: string): Promise<RestoredArea> {
   const { store, databaseUrl, keyIds, most = 20 } = options
   const inArea = store.inArea.bind(store)
-  const objects = { named: 0, lost: [] as string[], lostCount: 0 }
+  const objects = { named: 0, lost: [] as string[], lostCount: 0, files: [] as RestoredArea['objects']['files'] }
   const lose = (object: string) => {
     if (++objects.lostCount <= most) objects.lost.push(object)
   }
@@ -66,6 +68,8 @@ export async function checkRestored(options: RestoredOptions, areaId: string): P
     for (const { object } of page) if (lost.has(object)) lose(object)
     if (page.length < PAGE) break
   }
+  const ofFiles = new Set(objects.lost.flatMap((object) => /^[^/]+\/files\/([^/]+)\//.exec(object)?.[1] ?? []))
+  objects.files = (await inArea(areaId, (tx) => getAreaFiles(tx, [...ofFiles]), 'recovery.check')).map(({ id, name, caseKey }) => ({ id, name, caseKey }))
 
   const missing = new Map<string, number>()
   for (const { keyId, count } of await inArea(areaId, countKeyUses, 'recovery.check')) if (!keyIds.includes(keyId)) missing.set(keyId, (missing.get(keyId) ?? 0) + count)

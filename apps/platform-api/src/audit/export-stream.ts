@@ -21,9 +21,10 @@
  * cap, one export per organisation and 5 an hour bound that.
  */
 import type { Db, OrgTx } from '@nexgile/db'
+import type { CsvSeparator } from '@nexgile/shared/audit/csv'
 import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
-import { CSV_HEADER_LINE, csvEventLine, exportEventRecord, exportFileName, exportFooterRecord, exportHeaderRecord, JsonlChain, type ExportRow } from './export-format.ts'
+import { csvEventLine, csvHeaderLine, exportEventRecord, exportFileName, exportFooterRecord, exportHeaderRecord, JsonlChain, type ExportRow } from './export-format.ts'
 import { actionMatch, displayNames, filtersRecord, planWithValues, tokenNames, writtenName, type AuditFilters } from './search.ts'
 import type { AuditActorType, AuditMetrics, AuditSink } from './sink.ts'
 
@@ -51,6 +52,8 @@ export interface AuditExportOptions {
   log: Logger
   orgId: string
   format: 'jsonl' | 'csv'
+  /** The CSV file is for the spreadsheet of a person. */
+  separator?: CsvSeparator | undefined
   filters: AuditFilters
   actor: { type: AuditActorType; id: string | null }
   request: { ip: string | null; userAgent: string | null; requestId: string | null }
@@ -289,7 +292,7 @@ export async function startAuditExport(o: AuditExportOptions): Promise<AuditExpo
           for (;;) {
             if (phase === 'header') {
               phase = 'rows'
-              if (o.format === 'csv') controller.enqueue(encoder.encode(CSV_HEADER_LINE))
+              if (o.format === 'csv') controller.enqueue(encoder.encode(csvHeaderLine(o.separator)))
               else {
                 const header = exportHeaderRecord({
                   timestamp: iso(),
@@ -317,7 +320,7 @@ export async function startAuditExport(o: AuditExportOptions): Promise<AuditExpo
               let text = ''
               for (const row of rows) {
                 written++
-                text += o.format === 'csv' ? csvEventLine(written, row) : chain.line(exportEventRecord(row))
+                text += o.format === 'csv' ? csvEventLine(written, row, o.separator) : chain.line(exportEventRecord(row))
               }
               controller.enqueue(encoder.encode(text))
               return

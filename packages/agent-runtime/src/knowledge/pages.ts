@@ -1,7 +1,7 @@
 /** The approved pages of an area, for the gateway and for the look of each hour (KDL-5). */
 import { randomUUIDv7 } from 'bun'
 import type { Clock } from '../contracts/index.ts'
-import { peopleNamed } from '../people/index.ts'
+import { missedBy, peopleNamed } from '../people/index.ts'
 import { dayOf } from '../ledger/index.ts'
 import { addNotices, type AreaTx, getArea, listApprovedPages, noteSeenVersions, type PageNeed, setPagesMessage, settleTroubles, type Store } from '../store/index.ts'
 import type { PageApproval } from './found.ts'
@@ -41,7 +41,7 @@ export class StoredPages implements ApprovedPages {
 
 /**
  * One email to each owner for everything that is new to them: another version, a last day that is near, and one that is over. While nobody has
- * the role, the operators read it instead, and the owner hears it as soon as there is one.
+ * the role, the operators read it instead, and the owner hears it as soon as there is one. So does whoever follows an owner who heard it.
  */
 async function tellOwners(tx: AreaTx, at: Date): Promise<void> {
   const { timeZone } = (await getArea(tx))!
@@ -54,7 +54,8 @@ async function tellOwners(tx: AreaTx, at: Date): Promise<void> {
   for (const [owner, own] of Map.groupBy(needing, (one) => one.owner)) {
     const people = await peopleNamed(tx, [owner])
     if (people.length === 0) alone.push({ about: { owner }, message: `There is nobody here who is "${owner}", the owner of approved documents: ${saidOf(own)}. Give somebody this role, or withdraw these documents.` })
-    const news = own.filter(({ need, told }) => need !== told)
+    const missed = await missedBy(tx, people, own.map(({ messageId }) => messageId))
+    const news = own.filter(({ need, told, messageId }) => need !== told || missed.has(messageId!))
     if (people.length === 0 || news.length === 0) continue
     const id = randomUUIDv7()
     await setPagesMessage(tx, news, id)

@@ -13,7 +13,7 @@ import {
   type AutomationRunsOf,
 } from '@nexgile/platform-client'
 import { newWorkspacePath } from '../../cloud/agents/agents-model'
-import { formatNumber } from '../../format'
+import { formatDollars, formatNumber } from '../../format'
 import { settingsPath } from '../../settings/registry'
 import { automationsPath, projectSettingsPath } from '../paths'
 import { codeOf } from '../../shell/errors'
@@ -23,7 +23,7 @@ import { automationProblem, recommendedTriggerWords, runReasonWords, stateWords,
 type Say = (key: string, values?: Record<string, string | number>) => string
 
 /** An amount as people write it: `$200`, `$61.20`, and four decimals below a cent. */
-export const dollars = (amount: number): string => (Number.isInteger(amount) ? `$${formatNumber(amount, { locale: 'en' })}` : usdWords(amount))
+export const dollars = (amount: number): string => formatDollars(amount, { short: true })
 
 // ── the numbers ─────────────────────────────────────────────────────────────
 
@@ -104,6 +104,13 @@ export function doneWords(done: Pick<Done, 'runs' | 'waiting' | 'pullRequests'>,
 export function costWords(done: Pick<Done, 'costUsd' | 'limitUsd'>, t: Say): string | null {
   if (done.limitUsd !== null) return t('specs.automations.figures.ofLimit', { cost: dollars(done.costUsd), limit: dollars(done.limitUsd) })
   return done.costUsd > 0 ? dollars(done.costUsd) : null
+}
+
+/** Beside the heading of the runs: "5 runs, $0.12", and of how many the cost is not known; a sum of runs that all did not say it is not "$0". */
+export function runsFact(all: { total: number; costUsd: number; costUnknown?: number | undefined }, t: Say): string {
+  const unknown = all.costUnknown ?? 0
+  const fact = t('specs.automations.runsPage.fact', { count: all.total, cost: all.costUsd === 0 && unknown > 0 ? t('specs.agent.price.costNotKnown') : dollars(all.costUsd) })
+  return all.costUsd > 0 && unknown > 0 ? `${fact} · ${t('specs.automations.figures.costUnknown', { count: unknown })}` : fact
 }
 
 /** The height of each bar in percent of the highest; a day with a run is never invisible, one without is 0. */

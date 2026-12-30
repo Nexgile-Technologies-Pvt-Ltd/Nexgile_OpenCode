@@ -11,7 +11,6 @@ import { FileCode, Plus } from 'lucide-react'
 import { isNoText } from '@nexgile/agent-spec/files'
 import type { Undecided } from '@nexgile/agent-spec/merge'
 import { STUDIO_PROJECT_LIMITS } from '@nexgile/platform-client'
-import { useEnoughRoom } from '@nexgile/agent-picture/page'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { statusOf } from '../../shell/errors'
@@ -21,10 +20,12 @@ import { guardLeaving, navigateShell, useShellSearch } from '../../shell/router'
 import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS, LINK } from '../changes/parts'
+import { useEnoughRoom } from '../enough-room'
 import { NoText } from '../files/NoText'
-import { useGap } from '../gaps'
+import { useGap, useGroupsOn } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { useLockEnd } from '../locks/SaveCopy'
+import { useKeptBar } from '../kept-bar'
 import { studioProjectPath } from '../paths'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
@@ -56,8 +57,7 @@ type Words = Pick<Found, 'at' | 'length'>
 export default function CodeView({ project, version, files, findings, mayEdit, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const hasScripts = useGap('sbx', org.orgId)
-  const hasFiles = useGap('fil', org.orgId)
+  const groupsOn = useGroupsOn(org.orgId)
   const userId = useKnownSession().session?.user.id ?? ''
   const id = useId()
   const first = useRef({ version, files })
@@ -189,7 +189,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
     return read === undefined ? null : { text: read, found: checked.findings.filter(({ file }) => file === path) }
   }, [checked, path])
 
-  const hints = useHints(code.files, path ?? '', useSystems(code.files, useGap('cnx', org.orgId)))
+  const hints = useHints(code.files, path ?? '', groupsOn, useSystems(code.files, useGap('cnx', org.orgId)))
 
   const lineOfAddress = Number(query.get('line'))
   useEffect(() => {
@@ -208,7 +208,8 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
   // --- Saving ----------------------------------------------------------------------------------------------------------------------------
 
   const [message, setMessage] = useState('')
-  const bar = useRef<HTMLFormElement>(null)
+  const bar = useRef<HTMLFormElement | null>(null)
+  const barRef = useKeptBar(bar)
   const told = useRef<HTMLParagraphElement>(null)
   /** `after` is what the person wanted to do once the version is made. */
   const saveNow = useCallback(async (after?: () => void) => {
@@ -399,7 +400,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
       )}
       {groups.length > 0 && <FindingsPanel checked={checked} isChecking={checked.files !== code.files} path={path} line={place.line} onOpen={open} onAgain={again} />}
       {isChanged && mayEdit && (
-        <form ref={bar} onSubmit={(event: FormEvent) => { event.preventDefault(); void save() }} aria-label={t('studio.code.saveBar')} className="sticky bottom-0 z-[var(--z-sticky)] flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2 border-t border-border bg-background px-3 py-2 sm:px-4" data-save-bar={changes.size}>
+        <form ref={barRef} data-kept-bar="" onSubmit={(event: FormEvent) => { event.preventDefault(); void save() }} aria-label={t('studio.code.saveBar')} className="sticky bottom-0 z-[var(--z-sticky)] flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2 border-t border-border bg-background px-3 py-2 sm:px-4" data-save-bar={changes.size}>
           <p role="status" className="self-center text-label-sm font-medium">{t('studio.code.unsaved', { count: changes.size })}</p>
           <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1 min-[50rem]:flex-row min-[50rem]:items-center min-[50rem]:gap-2">
             <label htmlFor={`${id}-message`} className="shrink-0 text-label-sm text-secondary">{t('studio.code.message')}</label>
@@ -421,7 +422,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
           }
         />
       )}
-      {asks === 'new' && <NewFileDialog files={code.files} like={path} hasScripts={hasScripts} hasFiles={hasFiles} onClose={() => setAsks(null)} onMake={makeFile} />}
+      {asks === 'new' && <NewFileDialog files={code.files} like={path} groupsOn={groupsOn} onClose={() => setAsks(null)} onMake={makeFile} />}
       {asks === 'drop' && path !== null && <DropFileDialog path={path} onClose={() => setAsks(null)} onDrop={dropFile} />}
       {secrets && !leave && (
         <SecretsDialog

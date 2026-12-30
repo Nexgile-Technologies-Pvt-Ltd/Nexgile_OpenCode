@@ -11,7 +11,7 @@
  * A move changes the item's version, so two people moving one card at once get one move stored and one 409.
  */
 import { wholeProject, type OrgTx } from '@nexgile/db'
-import { WORK_ITEM_LIMITS, type BulkUpdateWorkItemsBody, type MoveWorkItemBody, type WorkItemStatus } from '@nexgile/platform-client'
+import { WORK_ITEM_LIMITS, type BulkUpdateWorkItemsBody, type MoveWorkItemBody, type WorkItemBefore, type WorkItemStatus } from '@nexgile/platform-client'
 import { keyBetween, spreadKeys } from '@nexgile/spec-model/order-key'
 import { ApiError } from '../../http/errors.ts'
 import { tellTogether } from '../../notifications/together.ts'
@@ -31,6 +31,19 @@ function aboutItem(err: unknown, key: string): unknown {
   if (!(err instanceof ApiError)) return err
   const details = Array.isArray(err.details) ? { errors: err.details } : err.details && typeof err.details === 'object' ? err.details : {}
   return new ApiError(err.code, err.message, { details: { ...details, item: key }, headers: err.headers, cause: err })
+}
+
+/** What `row` had of the fields that `set` writes, so that a person can take the bulk edit back (#1865). */
+function whatItHad(row: WorkItemRow, set: BulkUpdateWorkItemsBody['set']): WorkItemBefore {
+  return {
+    key: keyOf(row),
+    ...(set.status !== undefined || set.statusId !== undefined ? { status: row.status, statusId: row.statusId ?? null, blockedReason: row.blockedReason } : {}),
+    ...(set.assignee !== undefined ? { assigneeId: row.assigneeId } : {}),
+    ...(set.priority !== undefined ? { priority: row.priority } : {}),
+    ...(set.phase !== undefined ? { phaseId: row.phaseId } : {}),
+    ...(set.labelsAdd || set.labelsRemove ? { labels: row.labels.map((l) => l.name) } : {}),
+    ...(set.dueDate !== undefined ? { dueDate: row.dueDate } : {}),
+  }
 }
 
 /** What a bulk edit or a move reports besides its rows (metrics). */
@@ -54,7 +67,7 @@ export async function bulkUpdateWorkItems(
   projectId: string,
   body: BulkUpdateWorkItemsBody,
   hooks: ViewChangeHooks = {},
-): Promise<{ changed: number; rows: WorkItemRow[] }> {
+): Promise<{ changed: number; rows: WorkItemRow[]; before: WorkItemBefore[] }> {
   const located: Array<{ id: string; key: string; version: number; index: number }> = []
   for (const [index, ref] of body.items.entries()) {
     const found = await findItem(tx, ref.key)
@@ -84,6 +97,7 @@ export async function bulkUpdateWorkItems(
   const rows: WorkItemRow[] = []
   const together = c.notifier ? tellTogether(c.notifier, ['itemKey']) : null
   const one = together ? { ...c, notifier: together.notifier } : c
+  const before: WorkItemBefore[] = []
   for (const l of located) {
     try {
       const row = (await readItem(tx, l.id)) as WorkItemRow
@@ -105,6 +119,7 @@ export async function bulkUpdateWorkItems(
       const after = await updateWorkItem(tx, one, actor, l.id, patch)
       if (after.version !== row.version) {
         changed++
+        before.push(whatItHad(row, set))
         // WI-4: a status of the project's own is a status change in the audit row
         for (const k of Object.keys(set)) fields.add(k === 'statusId' ? 'status' : k)
       }
@@ -125,7 +140,7 @@ export async function bulkUpdateWorkItems(
     meta: actor.meta,
   })
   hooks.onBulkApplied?.(changed)
-  return { changed, rows }
+  return { changed, rows, before }
 }
 
 // ---- move ----

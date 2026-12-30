@@ -2,8 +2,10 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { saidIn } from './support/said.ts'
+import { walkTo } from './support/walk.ts'
 
 interface Asked {
   run: string
@@ -13,7 +15,6 @@ interface Asked {
 }
 
 const PHONE = { width: 390, height: 844 }
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** No other test has asked at this address. */
 const address = (): string => `jonas-${crypto.randomUUID().slice(0, 8)}@weber.test`
 const ask = (bench: Bench, email: string, more: object = {}): Promise<Asked> => bench.tell('outsider', { area: 'envoy', ...more, person: { email, ...(more as { person?: object }).person } })
@@ -47,7 +48,7 @@ test('from the link to the answer on a phone: the link alone shows nothing of th
   await page.goto(asked.page)
   await expect(heading(page, 'Envoy asks you for an answer')).toBeVisible()
   await expect(page).toHaveTitle(/Envoy/)
-  await expect(page.getByText(/j…\u2060@weber\.test/)).toBeVisible()
+  await expect(page.getByRole('main').getByText(/j…\u2060@weber\.test/)).toBeVisible()
   await expect(page.locator('body')).not.toContainText(/4711|Jonas|address of|Sign in/i)
   await expectAccessible(page)
   await fits(page)
@@ -421,12 +422,7 @@ test('the whole way with the keyboard alone, on 320 pixels in the dark, for a na
   const { context: phone, page } = await phoneOf(browser, { viewport: { width: 320, height: 640 }, colorScheme: 'dark', reducedMotion: 'reduce' })
   const tabTo = async (role: 'button' | 'radio', words: string): Promise<void> => {
     const wanted = page.getByRole(role, { name: words, exact: true })
-    await expect(wanted).toBeVisible()
-    for (let times = 0; times < 20 && !(await wanted.evaluate((one) => one === document.activeElement)); times++) {
-      await page.keyboard.press('Tab')
-      expect(await page.evaluate(() => document.activeElement?.matches(':focus-visible'))).toBe(true)
-    }
-    await expect(wanted).toBeFocused()
+    await walkTo(page, wanted, { presses: 20, each: async () => expect(await page.evaluate(() => document.activeElement?.matches(':focus-visible'))).toBe(true) })
     await page.waitForTimeout(750)
   }
   await page.goto(asked.page)

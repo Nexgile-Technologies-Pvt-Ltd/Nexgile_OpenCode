@@ -7,7 +7,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { mustConnectFirst, RunNeedsModel, type RunModel } from '../run-model'
 
 const ORG = { orgId: '01890000-0000-7000-8000-000000000001', slug: 'acme', orgName: 'Acme', step: 'git' } as unknown as MySetupHandover
-const MISSING = { helper: 'Olivia Owner' }
+const MISSING = { helper: 'Olivia Owner', isFirst: false }
 const model = (over: Partial<RunModel> = {}): RunModel => ({ missing: MISSING, isConnected: false, onConnected: () => undefined, ...over })
 const said = (workspaceId: string, over: Partial<RunModel> = {}) => render(<HandedOrg handover={ORG}><RunNeedsModel model={model(over)} workspaceId={workspaceId} /></HandedOrg>)
 

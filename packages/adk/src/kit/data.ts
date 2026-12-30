@@ -6,6 +6,7 @@
  */
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
 import type { SqlDatabase } from '@nexgile/agent-spec/sql'
+import { type RunPersonField, RUN_PERSON_FIELDS } from '@nexgile/agent-spec/expr'
 import { DescriptionError, inWords, isGroup, only } from './entry.ts'
 
 /** The words for a field without more to say. `text` is `type: string` of the format, the others are its formats and types. */
@@ -22,9 +23,9 @@ export type Currency = Uppercase<string>
 
 const FIELD = Symbol('nexgile.adk.field')
 
-/** What the types know about a field. `orNull`: it was made with `nullable: true`. `file`: the text is the number of a file. */
+/** What the types know about a field. `orNull`: it was made with `nullable: true`. `file`: the text is the number of a file. `ofPerson`: made with `fromPerson`. */
 export type Holds = (
-  | { kind: 'text'; of: string; file?: true }
+  | { kind: 'text'; of: string; file?: true; ofPerson?: true }
   | { kind: 'integer' }
   | { kind: 'decimal' }
   | { kind: 'boolean' }
@@ -277,6 +278,19 @@ export function file<const IsNullable extends boolean = false>(options: Said<Fil
 }
 
 /**
+ * Only in the input of an action: the person for whom the run works. The Runtime writes the field from its own list of people. The model does not
+ * see it, no step gives it, and nothing that anybody writes can change it. A run that works for nobody cannot do the action, unless the field is `optional`.
+ *
+ * @example
+ * input: { deviceId: 'text', askedBy: fromPerson('email', { title: 'For' }) }
+ */
+export function fromPerson(of: RunPersonField, options: Pick<TextOptions, 'title' | 'description' | 'maxLength'> = {}): Field<{ kind: 'text'; of: string; ofPerson: true }, false> {
+  if (!RUN_PERSON_FIELDS.includes(of)) throw new DescriptionError(`fromPerson() takes what the field is of the person: ${RUN_PERSON_FIELDS.map((one) => `fromPerson('${one}')`).join(', ')}.`)
+  const { title, description } = common('fromPerson', options, ['title', 'description', 'maxLength'], "{ title: 'For' }")
+  return made(said({ type: 'string' as const, title, description, from_person: of, maxLength: options.maxLength }))
+}
+
+/**
  * A list of items that all have the same shape.
  *
  * @example
@@ -329,6 +343,9 @@ export type HoldsOf<Spec> = Spec extends Field<infer What>
 
 /** The names of the fields of a shape that may be missing. */
 export type OptionalNames<S extends Shape> = { [Name in keyof S]: S[Name] extends Field<Holds, true> ? Name : never }[keyof S]
+
+/** The names of the fields that the Runtime writes itself (`fromPerson`), and nobody else. */
+export type PersonNames<S extends Shape> = { [Name in keyof S]: HoldsOf<S[Name]> extends { ofPerson: true } ? Name : never }[keyof S]
 
 const isField = (spec: unknown): spec is Field => typeof spec === 'object' && spec !== null && FIELD in spec
 

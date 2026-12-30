@@ -6,9 +6,11 @@ import { readFileSync } from 'node:fs'
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { JudgeResult } from '@nexgile/agent-spec/judges'
 import type { StudioTrend, StudioTrendReport } from '@nexgile/platform-client'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { serverAway } from './support/lost-answers.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
@@ -73,9 +75,20 @@ test('see a version fall, open its report, find the two tests, and go back to th
   await expect(chart(page).locator('[data-trend-fell]')).toHaveCount(1)
   await expect(chart(page).locator('[data-trend-fell="7"] text')).toHaveText('version 7: 2 tests fell')
   await expect(chart(page).locator('[data-trend-tick]')).toHaveText(['0%', '50%', '100%'])
-  // at the bottom of the chart the words stand above the numbers of the versions, and not on them
-  const [fallen, number] = [(await chart(page).locator('[data-trend-fell="7"] text').boundingBox())!, (await chart(page).locator('[data-trend-version="8"]').boundingBox())!]
-  expect(fallen.y + fallen.height).toBeLessThanOrEqual(number.y + 1)
+  // a sheet of paper is narrower than the window, and the chart then too: otherwise the browser makes all the letters on the sheet smaller
+  const isWide = () => chart(page).locator('svg').first().evaluate((svg) => svg.getBoundingClientRect().width > 640)
+  expect(await isWide()).toBe(true)
+  await page.evaluate(() => { dispatchEvent(new Event('beforeprint')) })
+  expect(await isWide()).toBe(false)
+  await page.evaluate(() => { dispatchEvent(new Event('afterprint')) })
+  await expect.poll(isWide).toBe(true)
+  // at the bottom of the chart the words stand above the numbers of the versions, and not on them (Playwright's own boundingBox() of a text in
+  // a drawing is the corner of the drawing in WebKit)
+  const [end, start] = await chart(page).evaluate((drawn) => {
+    const boxOf = (one: string) => drawn.querySelector(one)!.getBoundingClientRect()
+    return [boxOf('[data-trend-fell="7"] text').bottom, boxOf('[data-trend-version="8"]').top]
+  })
+  expect(end).toBeLessThanOrEqual(start! + 1)
 
   // each point is the number of its report
   const { reports } = await trendOf(page.request, org, project)
@@ -288,21 +301,22 @@ test('500 reports are drawn in under a second, 1,000 are on the page and searche
   const { reports } = await trendOf(page.request, org, project)
   let count = 500
   await page.route(/\/test-reports$/, (route) => route.fulfill({ json: many(reports, count) }))
-  for (count of [500, 1_000]) {
-    const times: number[] = []
-    for (let round = 0; round < 12; round++) {
-      await page.goto(`${testsPath(org, project, { page: 'proposed' })}`)
-      await page.locator('[data-tests-back]').waitFor()
-      times.push(await page.evaluate(async () => {
-        const start = performance.now()
-        document.querySelector<HTMLElement>('[data-tests-back]')!.click()
-        while (!document.querySelector('[data-trend-line] path')) await new Promise(requestAnimationFrame)
-        return performance.now() - start
-      }))
+  const { value: slowest } = await alone(async () => {
+    const found: Record<number, number> = {}
+    for (count of [500, 1_000]) {
+      const times: number[] = []
+      for (let round = 0; round < 12; round++) {
+        await page.goto(`${testsPath(org, project, { page: 'proposed' })}`)
+        await page.locator('[data-tests-back]').waitFor()
+        times.push(await pressToShown(page, '[data-tests-back]', '[data-trend-line] path'))
+      }
+      found[count] = Math.max(...times)
     }
-    const p95 = times.toSorted((a, b) => a - b)[11]!
-    console.log(`${count} reports: the slowest of 12 ${Math.round(p95)} ms`)
-    expect(p95).toBeLessThan(1_000)
+    return found
+  })
+  for (const [drawn, ms] of Object.entries(slowest)) {
+    console.log(`${drawn} reports: the slowest of 12 ${ms} ms`)
+    expect(ms, `${drawn} reports`).toBeLessThan(1_000)
   }
   await page.getByLabel('Versions', { exact: true }).selectOption({ label: 'All 1,000' })
   await expect(page).toHaveURL(/last=all/)
@@ -345,6 +359,10 @@ test('with the keyboard alone, and on phones of 390 and 320 px with a finger', a
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'The tests of version 2' })).toBeFocused()
+  await page.goBack()
+  // a program that reads the page presses it, and points nowhere
+  await chart(page).evaluate((drawn) => (drawn as HTMLElement).click())
+  await expect(page.getByRole('heading', { name: 'The tests of version 3' })).toBeFocused()
   await page.goBack()
 
   const state = await page.context().storageState()

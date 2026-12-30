@@ -25,7 +25,7 @@ export function FoundEntries({ area, search, found }: { area: string; search: st
       {entries.length > 0 ? (
         <Table
           label={t('memories.found.table')}
-          columns={[{ id: 'entry', name: t('memories.found.entry') }, { id: 'about', name: t('memories.found.about') }, { id: 'how', name: t('memories.found.how') }, { id: 'from', name: t('memories.found.from') }]}
+          columns={[{ id: 'entry', name: t('memories.found.entry') }, { id: 'about', name: t('memories.found.about'), className: 'w-1/4' }, { id: 'how', name: t('memories.found.how') }, { id: 'from', name: t('memories.found.from'), className: 'w-1/5' }]}
         >
           {entries.map((one) => (
             <OneFound key={`${one.memory} ${one.number}`} area={area} entry={one} timeZone={found.timeZone} />

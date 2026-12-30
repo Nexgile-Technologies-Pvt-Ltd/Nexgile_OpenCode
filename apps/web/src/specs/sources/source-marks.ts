@@ -17,6 +17,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { placeLines, type PlacementInput } from '../checks/placement'
 import { editMapping } from '../editor/edit-mapping'
+import { topBlocks, type TopBlocks } from '../editor/top-blocks'
 
 /** One place's mark: at the end of its line. */
 export interface SourceMark {
@@ -144,13 +145,13 @@ export interface PlacedAnchor {
 }
 
 /** The end of the item of a list that holds `pos`, with the lines indented below its first one; `pos` itself outside of a list. */
-function itemEnd(doc: ProseMirrorNode, pos: number): number {
-  const at = doc.resolve(pos)
-  for (let depth = at.depth; depth > 0; depth--) if (at.node(depth).type.name === 'listItem') return at.end(depth)
-  if (at.depth < 2 || at.parent.type.name !== 'specListLine') return pos
+function itemEnd(blocks: TopBlocks, pos: number): number {
+  const { at, offset } = blocks.resolve(pos)
+  for (let depth = at.depth; depth > 0; depth--) if (at.node(depth).type.name === 'listItem') return at.end(depth) + offset
+  if (at.depth < 1 || at.parent.type.name !== 'specListLine') return pos
   const lines = at.node(-1)
   const indent = (at.parent.attrs.indent as string).length
-  let end = at.after()
+  let end = at.after() + offset
   for (let i = at.index(-1) + 1; i < lines.childCount; i++) {
     const line = lines.child(i)
     if (line.type.name === 'specListLine' && (line.attrs.indent as string).length <= indent) break
@@ -165,9 +166,10 @@ export function placeAnchors(anchors: readonly SourceAnchor[], input: PlacementI
     anchors.map((a) => a.line),
     input,
   )
+  const blocks = topBlocks(input.doc)
   return anchors.flatMap((anchor, i) => {
     const line = lines[i]
-    return line ? [{ anchor, ...line, ...(anchor.kind === 'criterion' ? { itemTo: itemEnd(input.doc, line.to) } : {}) }] : []
+    return line ? [{ anchor, ...line, ...(anchor.kind === 'criterion' ? { itemTo: itemEnd(blocks, line.to) } : {}) }] : []
   })
 }
 

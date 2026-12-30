@@ -173,6 +173,7 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "graphql": "16.11.0",
     "husky": "^9.1.7",
+    "jotai-babel": "^0.3.0",
     "js-yaml": "^5.6.1",
     "mermaid": "11.10.0",
     "node-api-headers": "1.9.0",
@@ -182,6 +183,7 @@
     "smee-client": "5.0.0",
     "tailwindcss": "^4.1.18",
     "typescript": "^5.0.0",
+    "typescript-7": "npm:typescript@7.1.2",
     "vite": "^8.4.5"
   },
   "dependencies": {
@@ -223,7 +225,7 @@
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
     "gray-matter": "^4.0.3",
-    "jotai": "^2.16.0",
+    "jotai": "^3.1.1",
     "katex": "^0.16.33",
     "linkify-it": "^5.0.0",
     "lucide-react": "^0.561.0",
@@ -266,6 +268,7 @@
     "@tiptap/y-tiptap@3.3.3": "patches/@tiptap%2Fy-tiptap@3.3.3.patch",
     "@vscode/ripgrep@1.17.1": "patches/@vscode%2Fripgrep@1.17.1.patch",
     "playwright-core@1.63.0": "patches/playwright-core@1.63.0.patch",
-    "oracledb@26.2.0": "patches/oracledb@26.2.0.patch"
+    "oracledb@26.2.0": "patches/oracledb@26.2.0.patch",
+    "prosemirror-view@1.44.3": "patches/prosemirror-view@1.44.3.patch"
   }
 }

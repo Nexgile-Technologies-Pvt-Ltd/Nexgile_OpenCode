@@ -229,9 +229,10 @@ describe('the people of a unit', () => {
 
   test('the search finds people and groups with what they have in the unit', async () => {
     const europe = await s.unit('Europe', null, [[fiona, 'change'], [erik, 'people']])
-    await s.group('Fiona and friends', [])
+    // a name that comes after hers however the database sorts: one that sorts by characters looks at the space, one that sorts as English does not
+    await s.group('Fionas team', [])
     const { found } = StudioUnitFound.parse(await s.ok(erik, 'GET', `/units/${europe}/find?q=fiona`))
-    expect(found.map(({ who, may }) => [who.kind, who.name, may])).toEqual([['group', 'Fiona and friends', null], ['person', nameOf(fiona), 'change']])
+    expect(found.map(({ who, may }) => [who.kind, who.name, may])).toEqual([['person', nameOf(fiona), 'change'], ['group', 'Fionas team', null]])
     expect(reasonOf(await s.call(fiona, 'GET', `/units/${europe}/find?q=a`))).toEqual([403, 'unit_right'])
   })
 

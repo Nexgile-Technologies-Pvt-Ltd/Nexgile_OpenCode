@@ -1,6 +1,6 @@
 /**
- * RPO-2.2: what the platform last heard of the default branch of a repository of GitLab, Azure DevOps or Bitbucket (`repositories.head_*`),
- * so that a push the webhook reports and one the look finds (push-look.ts) are the same push, and start one thing.
+ * RPO-2.2: what the platform last heard of the default branch of a repository (`repositories.head_*`), so that a push the webhook reports and
+ * one the look finds (push-look.ts for GitLab, Azure DevOps and Bitbucket, read-again.ts for all) are the same push, and start one thing.
  */
 import type { OrgTx } from '@nexgile/db'
 
@@ -12,6 +12,9 @@ export interface HeadReport {
   /** When the webhook's delivery arrived, or the look. */
   at: Date
 }
+
+/** How the source of a head begins that the platform found itself, by a look or by reading again. */
+export const LOOKED = 'look:'
 
 interface HeadRow {
   branch: string | null
@@ -38,15 +41,16 @@ export async function keepPushReported(tx: OrgTx, repositoryId: string, at: Date
  * Keeps the head of the default branch a webhook's delivery reports, and tells whether its push is to be published. It is
  * not when something else already reported this very head: the push was published then. (A head without a source is one a
  * first look saw, which published nothing.) A delivery that comes late, after a newer report, is published and leaves the
- * newer head.
+ * newer head. `isSentOnce`: the host sends a push once (GitHub), so another delivery of the same commit is one that a person sent again, and only
+ * a push that a look found counts as told.
  */
-export async function reportHead(tx: OrgTx, repositoryId: string, r: HeadReport): Promise<boolean> {
+export async function reportHead(tx: OrgTx, repositoryId: string, r: HeadReport, { isSentOnce = false } = {}): Promise<boolean> {
   const [known] = await tx.named('git.heads.known')<HeadRow>`
     select head_branch as branch, head_commit as commit, head_source as source, head_checked_at as "checkedAt"
     from repositories where org_id = ${tx.orgId} and id = ${repositoryId} for update`
   if (!known) return false
   const same = known.commit === r.commit && known.branch === r.branch
-  if (same && known.source !== null && known.source !== r.source) return false
+  if (same && known.source !== null && known.source !== r.source && (!isSentOnce || known.source.startsWith(LOOKED))) return false
   if (known.source !== null && known.checkedAt !== null && known.checkedAt > r.at) return true
   await tx.named('git.heads.report')`
     update repositories set head_branch = ${r.branch}, head_commit = ${r.commit}, head_source = ${r.source}, head_checked_at = ${r.at}
@@ -64,17 +68,17 @@ export interface HeadToLookAt {
 }
 
 /**
- * Keeps what a look found. `moved` when the branch went from the commit known before to another one; `first` when nothing
- * was known of this branch, so that nothing can be said to be pushed; `same`; or `overtaken` when a delivery reported a
- * head meanwhile, which is newer than what the look read.
+ * Keeps what a look found. `moved` when the branch went from the commit known before to another one; `switched` when the default
+ * branch is another one now and stands at another commit; `first` when nothing was known of the repository, so that nothing can be said to be
+ * pushed; `same`, also where the branch only got another name; or `overtaken` when a delivery reported a head meanwhile, which is newer than
+ * what the look read. `isFirstTold`: what the look found is told also when it is the first.
  */
-export async function keepLook(tx: OrgTx, repo: HeadToLookAt, r: Omit<HeadReport, 'branch'>): Promise<'moved' | 'first' | 'same' | 'overtaken'> {
-  const known = repo.headBranch === repo.defaultBranch ? repo.headCommit : null
-  const result = known === null ? 'first' : known === r.commit ? 'same' : 'moved'
+export async function keepLook(tx: OrgTx, repo: HeadToLookAt, r: Omit<HeadReport, 'branch'>, { isFirstTold = false } = {}): Promise<'moved' | 'switched' | 'first' | 'same' | 'overtaken'> {
+  const result = repo.headCommit === null ? 'first' : repo.headCommit === r.commit ? 'same' : repo.headBranch === repo.defaultBranch ? 'moved' : 'switched'
   const rows = await tx.named('git.heads.look')`
     update repositories
     set head_branch = ${repo.defaultBranch}, head_commit = ${r.commit}, head_checked_at = ${r.at},
-        head_source = case ${result}::text when 'same' then head_source when 'moved' then ${r.source} end,
+        head_source = case when ${result === 'same'} then head_source when ${result !== 'first' || isFirstTold} then ${r.source} end,
         pushed_at = case ${result}::text when 'moved' then greatest(pushed_at, ${r.at}) else pushed_at end
     where org_id = ${tx.orgId} and id = ${repo.id}
       and head_commit is not distinct from ${repo.headCommit}::text and head_branch is not distinct from ${repo.headBranch}::text

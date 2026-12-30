@@ -1,4 +1,4 @@
-import type { ApiError } from '../api/client.ts'
+import { type ApiError, DISK_FULL } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { useConnection, useTexts } from '../state/console.tsx'
 import { Notice } from './Notice.tsx'
@@ -14,7 +14,7 @@ const WORDS: Record<string, TextKey> = {
   too_large_on_the_way: 'shell.error.tooLargeOnTheWay',
 }
 
-type Said = Pick<ApiError, 'code' | 'requestId'>
+type Said = Pick<ApiError, 'code' | 'requestId'> & { reason?: string | null }
 
 /** Why the Runtime said no, read out as soon as it stands there. `isPage`: to what the address of a page asks for, and not to something that a person sent. */
 export function ErrorNotice({ error, isPage = false }: { error: Said; isPage?: boolean }) {
@@ -29,10 +29,10 @@ export function ErrorNotice({ error, isPage = false }: { error: Said; isPage?: b
 export function ErrorWords({ error, isPage = false }: { error: Said; isPage?: boolean }) {
   const { t } = useTexts()
   const wasSignedOut = useWasSignedOut(error)
-  const words = isPage && error.code === 'bad_request' ? 'shell.error.badAddress' : (WORDS[error.code] ?? 'shell.error.other')
+  const words = isPage && error.code === 'bad_request' ? 'shell.error.badAddress' : error.reason === DISK_FULL ? 'shell.error.diskFull' : (WORDS[error.code] ?? 'shell.error.other')
   return (
     <Notice kind="bad" title={t(wasSignedOut ? 'shell.error.wasSignedOut' : words)}>
-      {!wasSignedOut && error.requestId && <p className="break-all text-secondary">{t('shell.error.number', { number: error.requestId })}</p>}
+      {!wasSignedOut && error.requestId && <p className="wrap-anywhere text-secondary">{t('shell.error.number', { number: error.requestId })}</p>}
     </Notice>
   )
 }

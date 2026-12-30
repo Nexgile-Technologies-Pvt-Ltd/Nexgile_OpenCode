@@ -25,9 +25,11 @@ import { ShellLink } from '../../../shell/ShellLink'
 import { useShellTitle } from '../../../shell/titles'
 import { useTypedSearch } from '../../../shell/use-typed-search'
 import { fileNameOf } from '../../../specs/demands/model'
+import { spreadsheetQuery } from '../../../specs/spreadsheet'
 import { LINK, MoreButton, Problem, SaidHere } from '../../changes/parts'
 import { useRead } from '../../changes/use-read'
 import type { StudioClient } from '../../home-store'
+import { useKeptBar } from '../../kept-bar'
 import { STUDIO_PAGE } from '../../layout'
 import { FIELD } from '../../ontology/parts'
 import { studioNewOutsideAgentPath, studioPath, studioStorePath } from '../../paths'
@@ -122,7 +124,7 @@ export function RegistryView({ client, orgId, orgSlug, list, views, onViews, fil
   }
   const isNone = said !== null && said.all === 0 && said.waiting === 0
   const save = () => void csv.run('csv', async () => {
-    const res = await client.download('studio.registry.csv', { params: { orgId }, query: filters })
+    const res = await client.download('studio.registry.csv', { params: { orgId }, query: { ...filters, ...spreadsheetQuery() } })
     saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), 'agents.csv'))
   })
   const add = mayEdit && (
@@ -241,11 +243,12 @@ interface ChosenBarProps {
 /** Under the list: what to do with those that are chosen, and what "Answers" means. */
 function ChosenBar({ items, chosen, mayEdit, now, done, onAll, total, reading, onNote, onNone }: ChosenBarProps) {
   const { t } = useTranslation()
+  const barRef = useKeptBar()
   const asked = items.reduce<string | null>((last, { state, sign }) => (state === 'answers' && sign && (last === null || sign.askedAt > last) ? sign.askedAt : last), null)
   const count = chosen.length
   if (!mayEdit && asked === null) return null
   return (
-    <div className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-sunken px-4 py-3 text-label-sm ${count > 0 ? 'sticky bottom-2 z-10 shadow-lift-1' : ''}`} data-registry-bar={count}>
+    <div ref={barRef} data-kept-bar="" className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-sunken px-4 py-3 text-label-sm ${count > 0 ? 'sticky bottom-2 z-10 shadow-lift-1' : ''}`} data-registry-bar={count}>
       {mayEdit && (count === 0 ? <p className="text-secondary">{t('studio.registry.chosen.none')}</p> : (
         <div role="group" aria-label={t('studio.registry.chosen.label')} className="flex min-w-0 flex-wrap items-center gap-2">
           <strong className="font-semibold" data-chosen={count}>{t('studio.registry.chosen.count', { count, number: formatNumber(count) })}</strong>

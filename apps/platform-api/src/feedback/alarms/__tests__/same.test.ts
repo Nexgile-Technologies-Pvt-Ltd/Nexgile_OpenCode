@@ -21,7 +21,7 @@ const mark = (body: unknown): string => {
 const own = (a: OwnAlarm | string): string => mark(typeof a === 'string' ? { name: a } : a)
 const alert = (labels: Record<string, string>, tool: AlarmTool = 'alertmanager', fingerprint?: string) => ({ ...(tool === 'grafana' ? { state: 'alerting' } : {}), alerts: [{ status: 'firing', labels, fingerprint }] })
 const datadog = (title: string, more: object = {}) => ({ event_type: 'metric_alert_monitor', title, org: { id: '1', name: 'Shop' }, ...more })
-const pagerduty = (title: string, service: string, incident_key = 'd3640fbd41094207a1c11e58e46b1662') => ({ event: { id: 'e', event_type: 'incident.triggered', resource_type: 'incident', data: { title, incident_key, service: { summary: service } } } })
+const pagerduty = (title: string, service: string, incident_key = 'd3640fbd41094207a1c11e58e46b1662') => ({ event: { id: 'e', event_type: 'incident.triggered', resource_type: 'incident', data: { title, incident_key, service: { summary: service } } } }) // gitleaks:allow: a test value, not a secret (OPS-05)
 const sentry = (issue_id: string, title: string) => ({ action: 'triggered', data: { event: { issue_id, title, url: 'https://sentry.io/api/0/projects/shop/web/events/1/' } } })
 
 const DIFFERENT: Array<[why: string, one: unknown, other: unknown]> = [

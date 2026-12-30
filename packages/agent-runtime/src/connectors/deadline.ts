@@ -1,4 +1,7 @@
-/** The time of one call, and its cancel: one signal for both, and afterwards the way to tell which of them it was. */
+/**
+ * The time of one call, and its cancel: one signal for both, and afterwards the way to tell which of them it was. Whoever asks may have less time
+ * than the call: when their signal ends by its time (`AbortSignal.timeout`), nobody has canceled anything.
+ */
 import type { ToolOutcome } from '../contracts/index.ts'
 
 class OverError extends Error {
@@ -7,6 +10,9 @@ class OverError extends Error {
     this.name = 'OverError'
   }
 }
+
+/** Whether a signal has ended because its time was over, and not because somebody ended it. */
+export const isTime = (reason: unknown): boolean => (reason as { name?: unknown } | null | undefined)?.name === 'TimeoutError'
 
 /** What stands in the message of a call whose turn did not come. */
 export const inWords = (ms: number): string => (ms >= 1000 ? `${Math.round(ms / 1000)} seconds` : `${Math.round(ms)} milliseconds`)
@@ -18,7 +24,11 @@ export class Deadline {
   private readonly controller = new AbortController()
   private readonly begun = performance.now()
   private timer: ReturnType<typeof setTimeout>
-  private readonly cancel = () => this.controller.abort(new OverError('canceled'))
+  private wasOuterTime = false
+  private readonly cancel = () => {
+    this.wasOuterTime = isTime(this.outer?.reason)
+    this.controller.abort(new OverError(this.wasOuterTime ? 'timeout' : 'canceled'))
+  }
   /** Aborted when the time is over or the call is canceled. */
   readonly signal = this.controller.signal
 
@@ -63,10 +73,10 @@ export class Deadline {
     if (!(error instanceof OverError)) return null
     // a read that is canceled is always "not known": nothing depends on whether it left
     if (error.code === 'canceled') return { kind: hasLeft || call === 'read' ? 'not_known' : 'not_sent', code: 'canceled', message: `The ${call} was canceled${hasLeft && call === 'write' ? ' after it had been sent' : ''}.` }
-    const time = inWords(this.timeoutMs)
-    if (!hasLeft && wasAsked) return { kind: 'not_sent', code: 'timeout', message: `${system} did not answer within ${time}. Nothing was changed before that.` }
-    if (!hasLeft) return { kind: 'not_sent', code: 'timeout', message: `${system} was not called: the way to it, with its settings and its sign-in, was not open within ${time}.` }
-    return { kind: 'not_known', code: 'timeout', message: `${system} did not answer within ${time}.` }
+    const time = this.wasOuterTime ? 'in time' : `within ${inWords(this.timeoutMs)}`
+    if (!hasLeft && wasAsked) return { kind: 'not_sent', code: 'timeout', message: `${system} did not answer ${time}. Nothing was changed before that.` }
+    if (!hasLeft) return { kind: 'not_sent', code: 'timeout', message: `${system} was not called: the way to it, with its settings and its sign-in, was not open ${time}.` }
+    return { kind: 'not_known', code: 'timeout', message: `${system} did not answer ${time}.` }
   }
 
   /** Waits, unless the deadline ends before. */

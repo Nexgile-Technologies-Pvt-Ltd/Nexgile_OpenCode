@@ -302,8 +302,8 @@ async function decide(env: DriftEnv, orgId: string, input: PullRequestJobPayload
         if (prData.fork && (repo.provider !== 'github' || !settings.forkPullRequests)) return 'fork'
         return completeUrgent(env, tx, { input, projectId: urgent.projectId, settings, pr: prData, reason: urgent.reason, repositoryPrivate })
       }
-      const links = await tx.named('drift.pr_linked_items')<{ id: string; projectId: string; key: string; unlinked: boolean }>`
-        select w.id, w.project_id as "projectId", p.key || '-' || w.number as key, l.unlinked_at is not null as unlinked
+      const links = await tx.named('drift.pr_linked_items')<{ id: string; projectId: string; key: string; unlinked: boolean; takesBack: boolean }>`
+        select w.id, w.project_id as "projectId", p.key || '-' || w.number as key, l.unlinked_at is not null as unlinked, l.ref->>'takesBack' is not null as "takesBack"
         from work_item_links l
           join work_items w on w.id = l.item_id and w.org_id = l.org_id
           join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
@@ -314,10 +314,11 @@ async function decide(env: DriftEnv, orgId: string, input: PullRequestJobPayload
         order by p.key, w.number`
       const mentioned = (await mentionedItems(tx, mentionedKeys({ title: prData.title, body: prData.body, headRef: prData.headRef }), projects)).items
       const items = new Map<string, { id: string; projectId: string; key: string }>()
-      for (const { id, projectId, key, unlinked } of links) if (!unlinked) items.set(id, { id, projectId, key })
-      // a person took the link away: the item's key in the text does not bring it back, here as on the item's page
-      const taken = new Set(links.filter((l) => l.unlinked).map((l) => l.id))
-      for (const i of mentioned) if (!items.has(i.id) && !taken.has(i.id)) items.set(i.id, i)
+      for (const { id, projectId, key, unlinked, takesBack } of links) if (!unlinked && !takesBack) items.set(id, { id, projectId, key })
+      // a person took the link away: the item's key in the text does not bring it back, here as on the item's page. And a pull request
+      // that takes an item's change out of the code again is not asked whether it does what the item says
+      const taken = new Set(links.filter((l) => l.unlinked || l.takesBack).map((l) => l.id))
+      for (const i of mentioned) if (!i.takesBack && !items.has(i.id) && !taken.has(i.id)) items.set(i.id, i)
       const projectId = chooseProject(projectIds, [...items.values()])
       if (!projectId) return 'no_linked_items'
       const settings = await readDriftSettings(tx, projectId)

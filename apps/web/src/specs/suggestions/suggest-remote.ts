@@ -6,8 +6,9 @@
  * arrive through the shared document like anyone's change; the draft shows "Sending…" until they do.
  *
  * - A draft is one place: a range to delete and the text that goes after it. Typing at its end adds to it,
- *   Backspace takes back typed text and then strikes the character before it, Delete strikes the one after it,
- *   Escape drops it. Typing elsewhere sends it and starts another.
+ *   Backspace takes back typed text and then strikes the character before it, Delete strikes the one after it (with
+ *   Ctrl or Alt a word, with Cmd the line), Escape drops it. What is struck already is passed over, and of a text that
+ *   is still on its way the letters go that stand before the caret. Typing elsewhere sends it and starts another.
  * - The anchor is the range's relative positions in the shared document, with its quote when there is one (SPC-15's
  *   `anchorAt`), so the server finds it however the text moved since.
  * - A refused draft stays with the reason (`specs.suggestions.errors.*`) and Retry and Discard. Retry sends the same
@@ -20,8 +21,11 @@
  *   drawn, with Retry and Discard, and goes on being sent. After the person went to another page of the app, what
  *   waits is still sent from there.
  * - Undo (Mod+Z) takes back the last text: what is not sent yet goes, a suggestion that waits is withdrawn; Redo makes
- *   it again. The history of the shared document has nothing of it, because this person changes nothing there. One
- *   that somebody decided stays as it was decided, and that is said.
+ *   it again (`typed-history.ts`). The history of the shared document has nothing of it, because this person changes
+ *   nothing there. One that somebody decided stays as it was decided, and that is said.
+ * - Words that correct their own suggestion change that one (`typed`, the server's `proposeTyped`), and are drawn as a
+ *   draft until then. What is typed right behind a text of theirs is sent once the server has answered for that one:
+ *   before, it does not know it as theirs and would begin a second one.
  * - Line breaks, formatting, drops and code blocks follow the writer's rules (`suggest-plugin.ts`).
  */
 import type { Editor } from '@tiptap/core'
@@ -31,17 +35,18 @@ import type { Mapping } from '@tiptap/pm/transform'
 import { ReplaceStep } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
-import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
+import { createRelativePositionFromJSON, type Doc as YDoc, type RelativePosition, type XmlFragment } from 'yjs'
 import { SUGGESTION_LIMITS, type CreateSuggestionBody, type SuggestionAnchorInput } from '@nexgile/platform-client'
-import { N, SPEC_COLLAB_FIELD, suggestionsIn, utf8Length, yjsAdapter, type CollabDoc, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { N, replacesNothing, SPEC_COLLAB_FIELD, suggestionsIn, utf8Length, yjsAdapter, type CollabDoc, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { answerHistory } from '../editor/browser-undo'
 import { readableLines } from '../editor/pasted-lines'
 import { beforeWord } from './beside-struck'
 import { enterIn, flattenSlice, formOf, lineBreakIn, losesForm, suggestWriterKey, type SuggestRefusal } from './suggest-plugin'
-import { decidesHere, isMine } from './decided-here'
 import { suggestionErrorKey } from './errors'
+import { expectedOf, isSame, placeOfText, saidBy, type Expected } from './own-words'
 import { REGISTER_BACKOFF_MS, registerRetryable } from './registrar'
+import { createTypedHistory, saidAfter, type Making, type Step, type SuggestionAnswer } from './typed-history'
 import { statusOf } from '../../shell/errors'
 
 /** What was being typed is finished this long after the text lost the focus. */
@@ -62,6 +67,8 @@ export interface Draft {
   to: number
   /** The text that goes after the range. */
   text: string
+  /** So many letters go of the text before `from` that is still on its way; the range has them once they are in the document. */
+  eats?: number
   status: DraftStatus
   /** Why it was refused (an i18n key). */
   reason?: string
@@ -69,18 +76,31 @@ export interface Draft {
   waits?: boolean
   /** Finished, and not asked for yet: a text before it at the same place is still on its way (`isBehind`). */
   held?: boolean
+  /** Its change stands in the text, in `from..to`, and the server did not answer yet: it is drawn no more. */
+  came?: boolean
   /** The suggestion it became. */
   id?: string
   /** The range in the shared document itself (`placeOf`); none in an editor without one. */
   place?: DraftPlace
   /** The last request, sent again by Retry while the draft is unchanged. */
-  request?: { body: CreateSuggestionBody; idempotencyKey: string }
+  request?: DraftRequest
 }
+
+export interface DraftRequest {
+  body: CreateSuggestionBody
+  idempotencyKey: string
+  /** What it makes of the suggestions of this person. */
+  expects?: Expected
+  /** Makes those again that it changes, as they are before it. */
+  makes?: ReadonlyMap<string, Making>
+}
+
+/** How much one key takes. */
+export type DraftUnit = 'letter' | 'word' | 'line'
 
 export type DraftAction =
   | { type: 'type'; from: number; to: number; text: string }
-  | { type: 'backspace'; from: number; to: number }
-  | { type: 'delete'; from: number; to: number }
+  | { type: 'backspace' | 'delete'; from: number; to: number; unit?: DraftUnit }
   | { type: 'escape' }
 
 export interface DraftEdit {
@@ -91,16 +111,23 @@ export interface DraftEdit {
   caret: number | null
 }
 
-const hasContent = (d: Pick<Draft, 'from' | 'to' | 'text'>) => d.text.length > 0 || d.from < d.to
+const hasContent = (d: Pick<Draft, 'from' | 'to' | 'text' | 'eats'>) => d.text.length > 0 || d.from < d.to || !!d.eats
+
+/** Whether its text is not in the document yet, and is on its way there. */
+const isOnItsWay = (d: Draft): boolean => !d.came && (d.waits === true || d.status === 'sending' || d.status === 'sent')
+
+/** The suggestions of this person that a draft changes. */
+const changedBy = (d: Draft): string[] => [...(d.request?.expects?.changed ?? []), ...(d.request?.expects?.otherwise?.changed ?? [])].map((one) => one.id)
 
 /**
- * Whether a draft made before this one touches it and is not in the document yet. The server writes each where its anchor
+ * Whether a draft made before this one touches it, or changes the same suggestion, and is not in the document yet. The server writes each where its anchor
  * says, and this page has no anchor behind a text that it does not have: asked for at the same time, "30 minut", "e" and "s"
  * became "e30 minuts" where the first answer took longer than a pause in typing.
  */
 export function isBehind(drafts: readonly Draft[], draft: Draft): boolean {
   const index = drafts.findIndex((d) => d.key === draft.key)
-  return drafts.slice(0, Math.max(index, 0)).some((d) => (d.waits || d.status === 'sending' || d.status === 'sent') && d.from <= draft.to && d.to >= draft.from)
+  const changed = new Set(changedBy(draft))
+  return drafts.slice(0, Math.max(index, 0)).some((d) => (d.waits || d.status === 'sending' || d.status === 'sent') && ((d.from <= draft.to && d.to >= draft.from) || changedBy(d).some((id) => changed.has(id))))
 }
 
 /** A position before the character (a whole surrogate pair) before `pos` in its block, or null at its start, after a non-text node or in a block that takes no marks. */
@@ -126,9 +153,73 @@ export function nextCharPos(doc: ProseMirrorNode, pos: number): number | null {
   return high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff ? pos + 2 : pos + 1
 }
 
-/** `text` without its last character (a surrogate pair counts as one). */
-function withoutLastChar(text: string): string {
-  return Array.from(text).slice(0, -1).join('')
+const LAST: Readonly<Record<DraftUnit, RegExp>> = { letter: /[^]$/u, word: /(?:[\p{L}\p{M}\p{N}_'’]+|[^\p{L}\p{M}\p{N}_'’\s]+)?\s*$/u, line: /(?:[^\n]+|\n)$/u }
+const FIRST: Readonly<Record<DraftUnit, RegExp>> = { letter: /^[^]/u, word: /^\s*(?:[\p{L}\p{M}\p{N}_'’]+|[^\p{L}\p{M}\p{N}_'’\s]+)?/u, line: /^(?:[^\n]+|\n)/u }
+
+/** `text` without its last character (a surrogate pair counts as one), word or line. */
+const withoutLast = (text: string, unit: DraftUnit): string => text.replace(LAST[unit], '')
+
+/**
+ * How many letters of each text on its way are left, for those that stand before `pos`: they come one behind the other, and a draft
+ * after them may have taken the last ones back.
+ */
+function lettersAt(drafts: readonly Draft[], pos: number): { draft: Draft; left: number }[] {
+  const texts: { draft: Draft; left: number }[] = []
+  for (const d of drafts) {
+    let eats = d.from === pos ? (d.eats ?? 0) : 0
+    for (const text of texts.toReversed()) {
+      const less = Math.min(text.left, eats)
+      text.left -= less
+      eats -= less
+    }
+    if (isOnItsWay(d) && d.text && d.to === pos) texts.push({ draft: d, left: d.text.length })
+  }
+  return texts
+}
+
+const underwayAt = (drafts: readonly Draft[], pos: number): string => lettersAt(drafts, pos).map(({ draft, left }) => draft.text.slice(0, left)).join('')
+
+/** The nearest place on the way from `pos` to `end` where letters stand that are on their way; else `end`. */
+function upToWords(drafts: readonly Draft[], pos: number, end: number): number {
+  const side = end < pos ? -1 : 1
+  const places = drafts.map((d) => d.to).filter((at) => (at - pos) * side > 0 && (end - at) * side > 0 && underwayAt(drafts, at) !== '')
+  return places.length === 0 ? end : side < 0 ? Math.max(...places) : Math.min(...places)
+}
+
+/**
+ * `pos`, or the other side of the words beside it that are struck already, in the text or by a draft: nothing is taken there. It ends
+ * where letters stand that are on their way.
+ */
+function pastStruck(drafts: readonly Draft[], doc: ProseMirrorNode, pos: number, side: -1 | 1): number {
+  const struck = doc.type.schema.marks[N.suggestionDelete]!
+  let at = pos
+  for (let was = -1; was !== at && (underwayAt(drafts, at) === '' || (side > 0 && at === pos)); ) {
+    was = at
+    const over = drafts.find((d) => d.status !== 'editing' && !d.came && d.from < d.to && (side < 0 ? d.from < at && at <= d.to : d.from <= at && at < d.to))
+    const beside = side < 0 ? doc.resolve(at).nodeBefore : doc.resolve(at).nodeAfter
+    if (over) at = upToWords(drafts, at, side < 0 ? over.from : over.to)
+    else if (beside?.isText && struck.isInSet(beside.marks)) at = upToWords(drafts, at, at + side * beside.nodeSize)
+  }
+  return at
+}
+
+/** What one key takes of the document at `pos`, or null at the edge of the block, beside a node that is no text and in a block that takes no marks. */
+function besideCaret(drafts: readonly Draft[], doc: ProseMirrorNode, at: number, side: -1 | 1, unit: DraftUnit): { from: number; to: number } | null {
+  const letter = side < 0 ? previousCharPos(doc, at) : nextCharPos(doc, at)
+  if (letter === null) return null
+  if (unit === 'letter') return side < 0 ? { from: letter, to: at } : { from: at, to: letter }
+  // up to what is no text, is struck, or stands on the other side of words on their way
+  const struck = doc.type.schema.marks[N.suggestionDelete]!
+  let end = at
+  for (let was = -1; was !== end; ) {
+    was = end
+    const beside = side < 0 ? doc.resolve(end).nodeBefore : doc.resolve(end).nodeAfter
+    if (beside?.isText && !struck.isInSet(beside.marks) && (end === at || underwayAt(drafts, end) === '')) end = upToWords(drafts, end, end + side * beside.nodeSize)
+  }
+  const text = doc.textBetween(Math.min(at, end), Math.max(at, end))
+  const length = (side < 0 ? LAST : FIRST)[unit].exec(text)?.[0].length ?? 0
+  if (length === 0) return null
+  return side < 0 ? { from: at - length, to: at } : { from: at, to: at + length }
 }
 
 /** What a keystroke does to the drafts (pure: the plugin applies the result). */
@@ -137,7 +228,7 @@ export function editDrafts(drafts: readonly Draft[], doc: ProseMirrorNode, actio
   const others = drafts.filter((d) => d !== editing)
   const send: Draft[] = []
   // letters struck one by one, and then the whole word they are in: one deletion
-  const isWithin = editing !== undefined && action.type !== 'escape' && !editing.text && action.from <= editing.from && editing.to <= action.to
+  const isWithin = editing !== undefined && action.type !== 'escape' && action.from < action.to && !editing.text && !editing.eats && action.from <= editing.from && editing.to <= action.to
   const finish = (): Draft[] => {
     if (!editing || !hasContent(editing) || isWithin) return others
     const sending: Draft = { ...editing, status: 'sending' }
@@ -167,23 +258,33 @@ export function editDrafts(drafts: readonly Draft[], doc: ProseMirrorNode, actio
         return done([...list, draft], draft.to)
       }
       const caret = action.from
-      if (editing && inEditing(caret)) {
-        if (action.type === 'backspace') {
-          if (editing.text) {
-            const next = { ...editing, text: withoutLastChar(editing.text) }
-            return done([...others, next], next.to)
-          }
-          const from = previousCharPos(doc, editing.from)
-          return done([...others, from === null ? editing : { ...editing, from }], editing.to)
-        }
-        const to = nextCharPos(doc, editing.to)
-        const next = to === null ? editing : { ...editing, to }
+      const { unit = 'letter' } = action
+      const side = action.type === 'backspace' ? -1 : 1
+      const open = editing && inEditing(caret) ? editing : null
+      if (open?.text && side < 0) {
+        const next = { ...open, text: withoutLast(open.text, unit) }
+        return done([...others, next], next.to)
+      }
+      const edge = side < 0 ? (open?.from ?? caret) : (open?.to ?? caret)
+      const at = pastStruck(drafts, doc, edge, side)
+      const underway = side < 0 || at !== edge ? underwayAt(drafts, at) : ''
+      if (underway) {
+        // the letter that goes is on its way: it goes when it is there. The first one of a text cannot, and no other goes in its place
+        if (side > 0) return done([...others, ...(open ? [open] : [])], null)
+        const fewer = underway.length - withoutLast(underway, unit).length
+        if (open && at === open.from) return done([...others, { ...open, eats: (open.eats ?? 0) + fewer }], open.to)
+        const next: Draft = { key: newKey(), from: at, to: at, text: '', status: 'editing', eats: fewer }
+        return done([...finish(), next], at)
+      }
+      const taken = besideCaret(drafts, doc, at, side, unit)
+      const eats = open?.eats ?? 0
+      if (open && (!taken || ((!eats || side > 0) && (side < 0 ? taken.to : taken.from) === edge))) {
+        const next = taken ? { ...open, from: Math.min(open.from, taken.from), to: Math.max(open.to, taken.to) } : open
         return done([...others, next], next.to)
       }
       const list = finish()
-      const edge = action.type === 'backspace' ? previousCharPos(doc, caret) : nextCharPos(doc, caret)
-      if (edge === null) return done(list, null)
-      const draft: Draft = { key: newKey(), from: Math.min(edge, caret), to: Math.max(edge, caret), text: '', status: 'editing' }
+      if (!taken) return done(list, null)
+      const draft: Draft = { key: newKey(), ...taken, text: '', status: 'editing' }
       return done([...list, draft], draft.to)
     }
   }
@@ -246,13 +347,13 @@ export function mapDrafts(drafts: readonly Draft[], mapping: Mapping, doc: Prose
   const out: Draft[] = []
   let present: Map<string, unknown> | null = null
   for (const d of drafts) {
-    if (d.status === 'sent' && d.id) {
+    if (d.status === 'sent' && d.id && d.request?.expects?.into !== d.id) {
       present ??= suggestionsIn(doc)
       if (present.has(d.id)) continue
     }
     const found = placed(d)
     const now = found === 'gone' ? null : found
-    const isOpen = d.status === 'editing' || d.status === 'refused'
+    const isOpen = !d.came && (d.status === 'editing' || d.status === 'refused')
     if (d.from === d.to) {
       const at = now?.to ?? mapping.map(d.from, 1)
       out.push({ ...d, from: at, to: at, ...(found === 'gone' && isOpen ? NO_PLACE : {}) })
@@ -270,14 +371,27 @@ export function mapDrafts(drafts: readonly Draft[], mapping: Mapping, doc: Prose
   return out
 }
 
-/** The texts of these drafts that stand in the document since this change, each where its first run of letters does. */
-function textsThatCame(drafts: readonly Draft[], was: ProseMirrorNode, is: ProseMirrorNode): { draft: Draft; from: number; to: number }[] {
-  const waiting = drafts.filter((d) => d.text && !d.held && (d.status === 'sending' || d.status === 'sent'))
+interface Came {
+  draft: Draft
+  /** Where its words stand now, or null when it only took some away. */
+  text: { from: number; to: number } | null
+}
+
+/** The drafts whose change stands in the document since this one, each with the place of its first run of letters. */
+function whatCame(drafts: readonly Draft[], was: ProseMirrorNode, is: ProseMirrorNode): Came[] {
+  const waiting = drafts.filter((d) => !d.held && !d.came && (d.waits || d.status === 'sending' || d.status === 'sent'))
   if (waiting.length === 0) return []
   const before = suggestionsIn(was)
-  const out: { draft: Draft; from: number; to: number }[] = []
-  for (const s of suggestionsIn(is).values()) {
-    const draft = before.has(s.id) ? undefined : waiting.find((d) => (d.id ? d.id === s.id : d.text === s.inserted))
+  const after = suggestionsIn(is)
+  const out: Came[] = []
+  for (const draft of waiting) {
+    const { into, changed, end } = draft.request?.expects ?? {}
+    const words = changed?.find((one) => one.id === into)
+    if (!into || !words || !isSame(before.get(into), words.before) || !isSame(after.get(into), words.after)) continue
+    out.push({ draft, text: placeOfText(is, into, draft.text, end!) })
+  }
+  for (const s of after.values()) {
+    const draft = before.has(s.id) ? undefined : waiting.find((d) => d.text && (d.id ? d.id === s.id : d.text === s.inserted) && !out.some((one) => one.draft === d))
     const inserts = s.parts.filter((part) => part.kind === 'insert' && !part.block)
     if (!draft || inserts.length === 0) continue
     let to = inserts[0]!.to
@@ -285,9 +399,78 @@ function textsThatCame(drafts: readonly Draft[], was: ProseMirrorNode, is: Prose
       if (part.from !== to) break
       to = part.to
     }
-    out.push({ draft, from: inserts[0]!.from, to })
+    out.push({ draft, text: { from: inserts[0]!.from, to } })
   }
   return out
+}
+
+/** The lines of a document, each with the place where it begins. */
+function linesOf(doc: ProseMirrorNode): { start: number; text: string }[] {
+  const lines: { start: number; text: string }[] = []
+  doc.descendants((node, pos) => {
+    if (node.isTextblock) lines.push({ start: pos + 1, text: node.textBetween(0, node.content.size, '\n', '\ufffc') })
+  })
+  return lines
+}
+
+/**
+ * Where a place in the line of a change that came is now, when nothing else changed in this line: so far from its beginning or its end
+ * as before. The shared document cannot always say it: of two letters that are the same it takes the wrong one for the one that went.
+ * Null where the change does not tell on which side of it the place is.
+ */
+function besideWhatCame(came: readonly Came[], was: ProseMirrorNode, is: ProseMirrorNode): (from: number, to: number) => { from: number; to: number } | null {
+  if (came.length === 0) return () => null
+  const [before, after] = [linesOf(was), linesOf(is)]
+  if (before.length !== after.length) return () => null
+  const known = came.flatMap(({ draft, text }) => {
+    const index = before.findLastIndex((line) => line.start <= draft.from)
+    const [old, now] = [before[index], after[index]]
+    if (!old || !now || draft.to > old.start + old.text.length) return []
+    const [head, tail] = [old.text.slice(0, draft.from - old.start), old.text.slice(draft.to - old.start)]
+    if (now.text.length < head.length + tail.length || !now.text.startsWith(head) || !now.text.endsWith(tail)) return []
+    return [{ draft, text, start: old.start, end: old.start + old.text.length, fromStart: now.start - old.start, fromEnd: now.start + now.text.length - (old.start + old.text.length) }]
+  })
+  return (from, to) => {
+    const one = known.find(({ start, end }) => start <= from && to <= end)
+    if (!one) return null
+    const { draft, text, fromStart, fromEnd } = one
+    const isRange = from < to
+    const isStruck = draft.from < draft.to
+    /** `side`: the letter that the place belongs to is behind it, or before it. */
+    const place = (at: number, side: 'behind' | 'before' | null) => {
+      if (at < draft.from || (at === draft.from && (side === 'before' || isStruck))) return at + fromStart
+      if (at > draft.to || (at === draft.to && (side === 'behind' || (side === null && isStruck && !text)))) return at + fromEnd
+      return null
+    }
+    const [a, b] = [place(from, isRange ? 'behind' : null), place(to, isRange ? 'before' : null)]
+    return a === null || b === null ? null : { from: a, to: b }
+  }
+}
+
+/** What came is with the server: a draft goes when its answer is here too, and else stays, not drawn, where its words are. */
+function settled(drafts: readonly Draft[], came: readonly Came[], placed: (from: number, to: number) => DraftPlace | undefined): Draft[] {
+  return drafts.flatMap((d) => {
+    const one = came.find(({ draft }) => draft.key === d.key)
+    if (!one) return [d]
+    if (d.status === 'sent') return []
+    // what is typed beside it waits for the answer
+    const [from, to] = [Math.min(d.from, one.text?.from ?? d.from), Math.max(d.to, one.text?.to ?? d.to)]
+    return [{ ...d, from, to, came: true, place: placed(from, to) }]
+  })
+}
+
+/** Those that took letters of a text on its way: once all of it is in the document, their range has these letters. */
+function eaten(drafts: readonly Draft[], doc: ProseMirrorNode, placed: (from: number, to: number) => DraftPlace | undefined): Draft[] {
+  /** What drafts before take of the same letters. */
+  const taken = new Map<number, number>()
+  return drafts.map((d, index) => {
+    if (!d.eats || drafts.slice(0, index).some((one) => isOnItsWay(one) && one.text && one.to === d.from)) return d
+    const last = d.from - (taken.get(d.from) ?? 0)
+    taken.set(d.from, d.from - last + d.eats)
+    const from = Math.max(last - d.eats, doc.resolve(d.from).start())
+    const to = d.from === d.to ? Math.max(last, from) : d.to
+    return { ...d, from, to, eats: 0, place: placed(from, to) }
+  })
 }
 
 /**
@@ -295,27 +478,52 @@ function textsThatCame(drafts: readonly Draft[], was: ProseMirrorNode, is: Prose
  * it: what is typed on stands at the same character as the text before it, and where the text that came begins like the
  * words after it, the shared document takes the letters of the one for those of the other.
  */
-function behindWhatCame(next: readonly Draft[], was: readonly Draft[], came: ReturnType<typeof textsThatCame>, placed: (from: number, to: number) => DraftPlace | undefined): Draft[] {
-  return next.map((d) => {
+function behindWhatCame(next: readonly Draft[], was: readonly Draft[], came: readonly Came[], placed: (from: number, to: number) => DraftPlace | undefined): Draft[] {
+  const out: Draft[] = []
+  for (const d of next) {
     const at = was.findIndex((one) => one.key === d.key)
     const old = was[at]!
     let { from, to } = d
-    for (const { draft, to: end } of came) {
+    for (const { draft, text } of came) {
+      if (!text) continue
+      const end = text.to
       const [first, edge] = [was.indexOf(draft), draft.to]
       const isInsertion = old.from === old.to
-      if (first === at || (isInsertion && old.from === edge && at < first)) continue
-      const after = (then: number, now: number) => (now < end ? end + then - edge : now)
-      if (old.from >= edge) from = after(old.from, from)
-      if (old.to > edge || (isInsertion && old.to === edge)) to = after(old.to, to)
+      const isBehindIt = old.from === edge && at > first && (isInsertion || !!old.eats)
+      if (isBehindIt) {
+        // right behind it, whatever the server put between it and what stood there
+        from = end
+        if (isInsertion) to = end
+      }
+      if ((isBehindIt && isInsertion) || first === at || (isInsertion && old.from === edge && at < first)) continue
+      // the letter that it is tied to is taken for one of those that came
+      const isTaken = (letter: number) => letter >= text.from && letter < end
+      const size = end - text.from
+      if (isInsertion) {
+        if (old.from >= edge && isTaken(from - 1)) from = to = from + size
+        continue
+      }
+      if (!isBehindIt && old.from >= edge && isTaken(from)) from += size
+      if (old.to > edge && isTaken(to - 1)) to += size
     }
-    return from === d.from && to === d.to ? d : { ...d, from, to, place: placed(from, to) }
-  })
+    if (old.from === old.to || old.eats) {
+      // of several texts at one place, it stands behind the last one, which may still be on its way
+      const last = was.slice(0, at).findLast((one) => one.to === old.from && isOnItsWay(one) && one.text)
+      const now = last && !came.some(({ draft }) => draft === last) ? out.find((one) => one.key === last.key) : undefined
+      if (now) {
+        from = now.to
+        if (old.from === old.to) to = from
+      }
+    }
+    out.push(from === d.from && to === d.to ? d : { ...d, from, to, place: placed(from, to) })
+  }
+  return out
 }
 
-/** The kind and body of a draft's suggestion. */
+/** The kind and body of a draft's suggestion: typed in the text, so that a correction of the person's own suggestion changes that one. */
 export function draftBody(draft: Pick<Draft, 'from' | 'to' | 'text'>, anchor: SuggestionAnchorInput): CreateSuggestionBody {
   const kind = draft.text ? (draft.from < draft.to ? 'replace' : 'insert') : 'delete'
-  return { kind, anchor, ...(kind === 'delete' ? {} : { text: draft.text }) }
+  return { kind, anchor, ...(kind === 'delete' ? {} : { text: draft.text }), typed: true }
 }
 
 /** The anchor of `from..to` in the shared document behind `state` (SPC-15's `anchorAt`), its quote when it has one. */
@@ -335,7 +543,7 @@ export function collabAnchor(kind: SpecDocumentKind, state: EditorState, from: n
 }
 
 export interface RemoteApi {
-  create(body: CreateSuggestionBody, idempotencyKey: string): Promise<{ id: string }>
+  create(body: CreateSuggestionBody, idempotencyKey: string): Promise<SuggestionAnswer>
   /** Takes a suggestion of this person back that nobody decided. */
   withdraw(id: string): Promise<unknown>
 }
@@ -345,6 +553,8 @@ export interface SuggestRemoteOptions {
   /** The anchor of a range (`collabAnchor` in the page; tests pass their own). */
   anchor: (state: EditorState, from: number, to: number) => SuggestionAnchorInput
   t: Translate
+  /** Whether a suggestion is this person's own, from before this page was opened, and waits. */
+  isOwn?: (id: string) => boolean
   onRefused: (reason: SuggestRefusal | 'drop') => void
   /** Undo or Redo could not be done; the key of the sentence that says why. */
   onNotUndone?: (key: string) => void
@@ -373,6 +583,9 @@ function unanswered(error: unknown): boolean {
 
 /** Whether a draft goes on by itself. Of an editor that is gone only these are kept: nobody sees a refusal there. */
 const isUnderway = (draft: Draft): boolean => draft.waits === true || draft.status === 'sending'
+
+/** Whether its words would be lost with the page. */
+const isUnsent = (draft: Draft): boolean => draft.status !== 'sent' && !draft.came && hasContent(draft)
 
 interface RemoteState {
   drafts: Draft[]
@@ -453,11 +666,19 @@ function endOfStruck(): HTMLElement {
   return end
 }
 
+/** The drafts as they are drawn: a text on its way without the letters that were taken back since. */
+function withoutEaten(drafts: readonly Draft[]): readonly Draft[] {
+  const left = new Map([...new Set(drafts.map((d) => d.to))].flatMap((pos) => lettersAt(drafts, pos).map((one) => [one.draft, one.left])))
+  return drafts.map((d) => (left.has(d) ? { ...d, text: d.text.slice(0, left.get(d)) } : d))
+}
+
 function decorationsOf(state: EditorState, t: Translate, act: { retry(key: string): void; discard(key: string): void }): DecorationSet {
-  const drafts = draftsOf(state)
+  const drafts = withoutEaten(draftsOf(state))
   if (drafts.length === 0) return DecorationSet.empty
   const decos: Decoration[] = []
   for (const d of drafts) {
+    // it stands in the text; its words came first, or it only took some away and is nothing by now
+    if (d.came || (d.status !== 'refused' && !hasContent(d))) continue
     if (d.from < d.to) decos.push(Decoration.inline(d.from, d.to, { class: 'spec-suggest-draft-delete', 'data-suggest-draft': d.status, 'aria-description': t('specs.suggestions.draft.deletion') }))
     if (d.status === 'editing' && !d.text) {
       // the caret stands behind it, and a word that is put together there is not drawn struck through
@@ -520,21 +741,110 @@ function pastedText(slice: Slice, clipboard: DataTransfer | null, state: EditorS
   return lineBreak ? normal : normal.replace(/\n+/g, ' ')
 }
 
+/** What ProseMirror notes at an element that it drew. */
+interface Drawn {
+  dom: Node
+  node?: ProseMirrorNode
+  innerDeco?: unknown
+  update(node: ProseMirrorNode, outerDeco: unknown, innerDeco: unknown, view: EditorView, pos: number): boolean
+  markDamage(damage: number): void
+}
+/** The parts of ProseMirror's view that have no public name. A later version may not have them: then a word is read letter by letter. */
+interface ViewParts {
+  /** What reads the changes that the browser made in the page. */
+  domObserver?: { flush(readSelection?: boolean): void; pendingRecords(): MutationRecord[] }
+  /** What puts the selection of the text into the page. */
+  domSel?: { sync(force?: boolean): void }
+}
+/** How often it is asked whether a word that rests is done. */
+const REST_MS = 250
+/** Draws the element and all in it anew. */
+const DRAW_ANEW = 4
+
+/** The line of text that `node` stands in. */
+function lineAround(view: EditorView, node: Node | undefined): Drawn | null {
+  for (let at: Node | null | undefined = node; at && at !== view.dom; at = at.parentNode) {
+    const drawn = (at as { pmViewDesc?: Drawn }).pmViewDesc
+    if (drawn?.node?.isTextblock) return drawn
+  }
+  return null
+}
+
+/**
+ * Leaves `line` and the selection as they stand in the page while a word is put together in it: drawn again, for a colleague's caret or
+ * words in the same line, the word was gone from the page, and the input method had forgotten it. The function returned ends that, and
+ * says whether the line is another one by now.
+ */
+function holdStill(view: EditorView, line: Drawn): () => boolean {
+  const { domSel } = view as unknown as ViewParts
+  let isBehind = false
+  const letGo = () => {
+    // what is of the line itself goes, and what ProseMirror does for every line is there again
+    delete (line as Partial<Drawn>).update
+    if (domSel) delete (domSel as Partial<typeof domSel>).sync
+  }
+  line.update = (node, _outerDeco, innerDeco) => {
+    isBehind = true
+    if (view.composing && node.sameMarkup(line.node!)) {
+      line.node = node
+      line.innerDeco = innerDeco
+      return true
+    }
+    letGo()
+    return false
+  }
+  if (domSel) domSel.sync = () => undefined
+  return () => {
+    letGo()
+    if (isBehind && view.dom.contains(line.dom)) line.markDamage(DRAW_ANEW)
+    return isBehind
+  }
+}
+
 /**
  * ProseMirror reads each letter of a word that an input method puts together, and draws the text again without it: nobody saw the word
  * before it was done, and it was gone where a press elsewhere ended it. The keyboard of a phone puts every word together so. While
- * `isOn` the word stays in the page as the browser wrote it, and is read when it is done. The function returned ends that.
+ * `isOn` the word stays in the page as the browser wrote it, and is read when it is done. Where the line changed meanwhile, the page
+ * says no more what is new in it: `write` writes the word at the caret then. `readIfDone` reads one that is done already; `end` ends all this.
  */
-function readWordsWhenDone(view: EditorView, isOn: () => boolean): () => void {
-  // ProseMirror has no public way to wait; without its reader (a later version, a test's view) a word is read letter by letter
-  const reader = (view as unknown as { domObserver?: { flush(readSelection?: boolean): void } }).domObserver
-  if (!reader) return () => undefined
+function readWordsWhenDone(view: EditorView, isOn: () => boolean, write: () => void, setTimer: (fn: () => void, ms: number) => unknown): { readIfDone(): void; end(): void } {
+  const { domObserver: reader } = view as unknown as ViewParts
+  if (!reader) return { readIfDone: () => undefined, end: () => undefined }
   const flush = reader.flush.bind(reader)
-  reader.flush = (readSelection) => {
-    if (!isOn() || !view.composing) flush(readSelection)
+  let release: (() => boolean) | null = null
+  const isOtherLine = () => {
+    const isOther = release?.() ?? false
+    release = null
+    return isOther
   }
-  return () => {
-    reader.flush = flush
+  const readIfDone = () => {
+    if (release && !view.composing && !view.isDestroyed) reader.flush()
+  }
+  // on a phone with Android ProseMirror takes a word that rests for a few seconds as done, and nothing else says so
+  const askAgain = () => {
+    readIfDone()
+    if (release && !view.isDestroyed) setTimer(askAgain, REST_MS)
+  }
+  reader.flush = (readSelection) => {
+    if (isOn() && view.composing) {
+      const line = release ? null : lineAround(view, reader.pendingRecords().at(-1)?.target)
+      if (!line) return
+      release = holdStill(view, line)
+      setTimer(askAgain, REST_MS)
+      return
+    }
+    if (!isOtherLine()) return flush(readSelection)
+    reader.pendingRecords().length = 0
+    write()
+    // without a word nothing drew the line yet
+    view.updateState(view.state)
+  }
+  return {
+    readIfDone,
+    end() {
+      isOtherLine()
+      reader.flush = flush
+    },
   }
 }
 
@@ -562,13 +872,20 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
   let left: readonly Draft[] | null = null
   let resendTimer: unknown = null
   let resendDelay: number = REGISTER_BACKOFF_MS.first
-  /** What Undo takes back and Redo makes again, the last one last. */
-  let made: { id: string; body: CreateSuggestionBody }[] = []
-  let undone: CreateSuggestionBody[] = []
-  /** Taken back while the server had not answered: withdrawn as soon as it did. */
-  const takenBack = new Set<string>()
+  /** Taken back while the server had not answered: told what it did, or null when it did nothing. */
+  const takenBack = new Map<string, (step: Step | null) => void>()
+  /** The drafts that the server was asked for and that take all words of a suggestion: that one stays when it is refused. */
+  const takesOut = new Map<string, (() => void)[]>()
+  /** Told after each change of the text. */
+  const onChange = new Set<() => void>()
 
-  const readAtOnce = readWordsWhenDone(view, () => on)
+  /** The word that an input method puts together, as far as it is. */
+  let word = ''
+  const words = readWordsWhenDone(view, () => on, () => {
+    const { doc, selection: { from, to } } = view.state
+    // the keyboard of a phone often gives a word back as it was
+    if (word !== doc.textBetween(from, to)) act({ type: 'type', from, to, text: word })
+  }, setTimer)
   const current = (): readonly Draft[] => (editor.isDestroyed ? (left ??= draftsOf(view.state).filter(isUnderway)) : draftsOf(view.state))
   const setDrafts = (drafts: Draft[], caret: number | null = null) => {
     if (removed) return
@@ -592,7 +909,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     if (sendTimer !== null) clearTimer(sendTimer)
     for (const h of sentTimers.values()) clearTimer(h)
     sentTimers.clear()
-    readAtOnce()
+    words.end()
     if (!editor.isDestroyed) editor.unregisterPlugin(suggestRemoteKey)
   }
   const patch = (key: string, change: Partial<Draft> | null) => {
@@ -601,36 +918,104 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     setDrafts(change === null ? drafts.filter((d) => d.key !== key) : drafts.map((d) => (d.key === key ? { ...d, ...change } : d)))
   }
 
-  const send = (draft: Draft) => {
-    let request: NonNullable<Draft['request']>
+  const history = createTypedHistory({
+    doc: () => view.state.doc,
+    create: (body) => options.api.create(body, newKey()),
+    withdraw: (id) => options.api.withdraw(id),
+    placeOf: (anchor) => {
+      const binding = bindingOf(view.state)
+      if (!binding || !('relative' in anchor)) return null
+      try {
+        return relativePositionToAbsolutePosition(binding.doc, binding.type, createRelativePositionFromJSON(anchor.relative.start), binding.mapping as never) as number | null
+      } catch {
+        return null
+      }
+    },
+    bodyOf: (edit) => draftBody(edit, options.anchor(view.state, edit.from, edit.to)),
+    shown: (isShown, ms) =>
+      new Promise<void>((resolve) => {
+        const done = () => {
+          onChange.delete(look)
+          clearTimer(timer)
+          resolve()
+        }
+        const look = () => {
+          if (isShown()) done()
+        }
+        const timer = setTimer(done, ms)
+        onChange.add(look)
+      }),
+    onWithdrawn: (id) => patch(current().find((d) => d.id === id)?.key ?? '', null),
+    isUnanswered: unanswered,
+    onNotDone: (key) => options.onNotUndone?.(key),
+  })
+  const isOwn = (id: string) => history.has(id) || options.isOwn?.(id) === true
+
+  /** The request for a draft as it stands in the text of now. */
+  const requestFor = (draft: Draft): DraftRequest => {
+    if (utf8Length(draft.text) > SUGGESTION_LIMITS.textBytes) throw Object.assign(new Error('too long'), { localReason: 'specs.suggestions.errors.tooLong' })
+    const { state } = view
+    const body = draftBody(draft, options.anchor(state, draft.from, draft.to))
+    const same = draft.request && JSON.stringify(draft.request.body) === JSON.stringify(body)
+    const expects = expectedOf(state.doc, draft, isOwn)
+    // of several beside it, the server takes the one that they wrote last
+    const makes = new Map<string, Making>()
+    for (const { id, from, to } of expects.knew.values()) {
+      const making = from <= draft.to && to >= draft.from && isOwn(id) ? history.makingOf(id) : null
+      if (making) makes.set(id, making)
+    }
+    return { body, idempotencyKey: same ? draft.request!.idempotencyKey : newKey(), expects, makes }
+  }
+
+  /** Those that a draft took out stay, when it is refused. */
+  const staysAll = (key: string) => {
+    for (const stays of takesOut.get(key) ?? []) stays()
+    takesOut.delete(key)
+  }
+
+  const send = (asked: Draft) => {
+    let held = !asked.came && isBehind(current(), asked)
+    // the text never came of which it took letters
+    const draft: Draft = held || !asked.eats ? asked : { ...asked, eats: 0 }
+    // the same words again, too
+    if (!draft.came && (!hasContent(draft) || (!editor.isDestroyed && !draft.waits && replacesNothing(view.state.doc, draft)))) return patch(draft.key, null)
+    let request: DraftRequest
     try {
-      // an editor that is gone has no place to work out: the last request says it
-      const last = editor.isDestroyed ? draft.request?.body : undefined
-      if (utf8Length(draft.text) > SUGGESTION_LIMITS.textBytes) throw Object.assign(new Error('too long'), { localReason: 'specs.suggestions.errors.tooLong' })
-      const body = last ?? draftBody(draft, options.anchor(view.state, draft.from, draft.to))
-      const same = draft.request && JSON.stringify(draft.request.body) === JSON.stringify(body)
-      request = { body, idempotencyKey: same ? draft.request!.idempotencyKey : newKey() }
+      // The same request while nobody answered: the server may have it. An editor that is gone has no place to work one out.
+      request = (editor.isDestroyed || draft.waits) && draft.request ? draft.request : requestFor(draft)
     } catch (error) {
       patch(draft.key, { status: 'refused', reason: (error as { localReason?: string }).localReason ?? 'specs.suggestions.errors.anchorNotFound' })
       return
     }
-    const held = isBehind(current(), draft)
-    patch(draft.key, { status: 'sending', waits: false, held, request })
+    held ||= !draft.came && isBehind(current().map((d) => (d.key === draft.key ? { ...draft, request } : d)), { ...draft, request })
+    patch(draft.key, { status: 'sending', waits: false, held, request, eats: draft.eats })
     if (held) return
-    options.api.create(request.body, request.idempotencyKey).then(
-      ({ id }) => {
+    const { body, idempotencyKey, expects = { knew: new Map(), changed: [], into: null, end: 0 }, makes = new Map() } = request
+    if (!takesOut.has(draft.key)) takesOut.set(draft.key, expects.changed.filter((one) => one.after === null).map((one) => history.takesOut(one.id)))
+    options.api.create(body, idempotencyKey).then(
+      (answer) => {
         resendDelay = REGISTER_BACKOFF_MS.first
-        if (takenBack.delete(draft.key)) {
-          withdraw({ id, body: request.body })
+        takesOut.delete(draft.key)
+        const step = history.stepOf(body, expects, makes, answer)
+        const back = takenBack.get(draft.key)
+        if (back) {
+          takenBack.delete(draft.key)
+          back(step)
           return
         }
-        made.push({ id, body: request.body })
+        history.add(step)
+        const { id } = answer
+        const { doc } = view.state
+        const isCorrection = expects.knew.has(id)
+        const after = saidAfter(expects, answer)
         // the server sends the marks before it answers: they may be here already
-        if (editor.isDestroyed || suggestionsIn(view.state.doc, id).has(id)) {
+        if (editor.isDestroyed || current().find((d) => d.key === draft.key)?.came || (isCorrection ? isSame(saidBy(doc, id), after) || !isSame(saidBy(doc, id), expects.knew.get(id)) : suggestionsIn(doc, id).has(id))) {
           patch(draft.key, null)
           return
         }
-        patch(draft.key, { status: 'sent', id })
+        // what it waits for is what the answer says
+        const waitsFor: Expected = isCorrection ? { ...expects, into: id, changed: [{ id, before: saidBy(doc, id) ?? { inserted: '', deleted: '' }, after }] } : { ...expects, into: null }
+        patch(draft.key, { status: 'sent', id, request: { ...request, expects: waitsFor } })
         // marks normally arrive within a second; the panel lists the suggestion either way
         sentTimers.set(
           draft.key,
@@ -641,7 +1026,12 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
         )
       },
       (error) => {
-        if (takenBack.delete(draft.key)) return
+        const back = takenBack.get(draft.key)
+        if (back || !unanswered(error)) staysAll(draft.key)
+        if (back) {
+          takenBack.delete(draft.key)
+          return back(null)
+        }
         if (!unanswered(error)) return patch(draft.key, { status: 'refused', reason: suggestionErrorKey(error) })
         patch(draft.key, { status: 'refused', reason: NOT_SENT_YET, waits: true })
         armResend()
@@ -649,54 +1039,28 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     )
   }
 
-  const withdraw = (one: (typeof made)[number]) => {
-    const settle = decidesHere([one.id])
-    options.api.withdraw(one.id).then(
-      () => patch(current().find((d) => d.id === one.id)?.key ?? '', null),
-      (error) => {
-        settle([])
-        undone = undone.filter((body) => body !== one.body)
-        // nobody answered: it is still there, and Undo is asked again
-        if (unanswered(error)) made.push(one)
-        options.onNotUndone?.(suggestionErrorKey(error))
-      },
-    )
+  /** Words that were taken back before the server had them, once more where they were. */
+  const writeAgain = ({ from, to, text, place }: Draft) => {
+    if (editor.isDestroyed) return
+    const range = place ? rangeOfPlace(view.state, place) : { from, to }
+    if (!range) return options.onNotUndone?.('specs.suggestions.errors.anchorNotFound')
+    const draft: Draft = { key: newKey(), ...range, text, status: 'sending', place: placeOf(view.state, range.from, range.to) }
+    setDrafts([...current(), draft])
+    send(draft)
   }
 
   /** Takes back the last text of this person: the one that is not sent, or the last suggestion. False: there is none. */
   const undo = (): boolean => {
     const draft = current().findLast((d) => d.status === 'editing' || d.status === 'sending' || d.waits)
-    if (draft) {
-      if (sendTimer !== null) clearTimer(sendTimer)
-      sendTimer = null
-      try {
-        undone.push(draft.request?.body ?? draftBody(draft, options.anchor(view.state, draft.from, draft.to)))
-      } catch {
-        // its place is gone, and Redo with it
-      }
-      if (draft.status === 'sending' && !draft.held) takenBack.add(draft.key)
-      patch(draft.key, null)
-      return true
-    }
-    // taken back in the panel already: the one before it
-    made = made.filter(({ id }) => !isMine(id))
-    const last = made.pop()
-    if (!last) return false
-    undone.push(last.body)
-    withdraw(last)
-    return true
-  }
-
-  const redo = (): boolean => {
-    const body = undone.pop()
-    if (!body) return false
-    options.api.create(body, newKey()).then(
-      ({ id }) => void made.push({ id, body }),
-      (error) => {
-        if (unanswered(error)) undone.push(body)
-        options.onNotUndone?.(suggestionErrorKey(error))
-      },
-    )
+    if (!draft) return history.undo()
+    if (sendTimer !== null) clearTimer(sendTimer)
+    sendTimer = null
+    const write = () => writeAgain(draft)
+    // the server has it, or may have it: what came of it goes when it says so
+    if ((draft.status === 'sending' && !draft.held) || draft.came) takenBack.set(draft.key, history.takesBack(write))
+    else history.tookBack(write)
+    if (draft.waits && draft.came) send(draft)
+    patch(draft.key, null)
     return true
   }
 
@@ -725,7 +1089,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     sendWaiting()
   }
   const onBeforeUnload = (event: Event) => {
-    if (current().some((d) => d.status !== 'sent' && hasContent(d))) event.preventDefault()
+    if (current().some(isUnsent)) event.preventDefault()
   }
   options.target?.addEventListener('online', onOnline)
   options.target?.addEventListener('beforeunload', onBeforeUnload)
@@ -757,7 +1121,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
   const act = (asked: DraftAction) => {
     const action = asked.type === 'escape' ? asked : { ...asked, ...rangeOfText(view.state.doc, asked.from, asked.to) }
     if (action.type !== 'escape' && !takesSuggestions(view.state, action.from, action.to)) return options.onRefused('code')
-    undone = []
+    history.forgetUndone()
     const before = draftsOf(view.state)
     const edit = editDrafts(before, view.state.doc, action, newKey)
     const isWhereItWas = (d: Draft) => before.some((b) => b.key === d.key && b.from === d.from && b.to === d.to)
@@ -774,6 +1138,16 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     discard: (key: string) => patch(key, null),
   }
 
+  // The keyboard of a phone writes a word anew that stands in the text, also for one Backspace: the word is struck, and what
+  // the keyboard writes behind it is taken when it is done. A word that takes the place of marked text finds it struck too, and
+  // stands in front of it until then: were it still marked, a caret of a colleague in the line, drawn meanwhile, marked it again.
+  const wordEvents = beforeWord((v, isChange) => {
+    const { from, to } = v.state.selection
+    if (!on || from === to) return
+    act({ type: 'backspace', from, to })
+    if (!isChange) v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, from)))
+  })
+
   const plugin = new Plugin<RemoteState>({
     key: suggestRemoteKey,
     state: {
@@ -783,13 +1157,17 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
         if (meta) return meta
         if (!tr.docChanged || value.drafts.length === 0) return value
         // the binding is one object, and has the new text before it is drawn
-        const next = mapDrafts(value.drafts, tr.mapping, state.doc, (d) => (d.place ? (rangeOfPlace(old, d.place) ?? 'gone') : null))
-        const came = textsThatCame(value.drafts, old.doc, state.doc)
-        return { ...value, drafts: came.length === 0 ? next : behindWhatCame(next, value.drafts, came, (from, to) => placeOf(old, from, to)) }
+        const came = whatCame(value.drafts, old.doc, state.doc)
+        const drafts = value.drafts.map((d) => (came.some((one) => one.draft === d) ? { ...d, came: true } : d))
+        const beside = besideWhatCame(came, old.doc, state.doc)
+        const next = mapDrafts(drafts, tr.mapping, state.doc, (d) => (d.came ? null : beside(d.from, d.to)) ?? (d.place ? (rangeOfPlace(old, d.place) ?? 'gone') : null))
+        const placed = (from: number, to: number) => placeOf(old, from, to)
+        return { ...value, drafts: came.length === 0 ? next : eaten(settled(behindWhatCame(next, value.drafts, came, placed), came, placed), state.doc, placed) }
       },
     },
     view: () => ({
       update: (v) => {
+        for (const look of [...onChange]) look()
         if (draftsOf(v.state).some((d) => d.held || d.status === 'editing')) queueMicrotask(sendHeld)
       },
     }),
@@ -799,9 +1177,19 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     // 2026-12-21). A caret at the start of the text of this person's draft that just arrived goes after it.
     appendTransaction(trs, oldState, newState) {
       const caret = newState.selection
+      const caretAt = (at: number) => (newState.doc.resolve(at).parent.inlineContent ? newState.tr.setSelection(TextSelection.create(newState.doc, at)) : null)
       if (!caret.empty || !trs.some((tr) => tr.docChanged && tr.getMeta(ySyncPluginKey) !== undefined)) return null
-      for (const text of textsThatCame(draftsOf(oldState), oldState.doc, newState.doc)) {
-        if (text.from === caret.from) return newState.tr.setSelection(TextSelection.create(newState.doc, text.to))
+      const was = oldState.selection
+      // where the person writes, the caret stays with what they write
+      const open = was.empty ? draftsOf(oldState).find((d) => d.status === 'editing' && d.to === was.from) : undefined
+      const now = open && draftsOf(newState).find((d) => d.key === open.key)
+      if (now) return now.to === caret.from ? null : caretAt(now.to)
+      const came = whatCame(draftsOf(oldState), oldState.doc, newState.doc)
+      const beside = was.empty ? besideWhatCame(came, oldState.doc, newState.doc)(was.from, was.from) : null
+      if (beside) return beside.to === caret.from ? null : caretAt(beside.to)
+      for (const { draft, text } of came) {
+        // of a word that is corrected a part can stand there already, and the caret behind it
+        if (text && caret.from !== text.to && (text.from === caret.from || (was.empty && was.from === draft.to))) return caretAt(text.to)
       }
       return null
     },
@@ -827,7 +1215,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
         const step = historyKey(event)
         if (step) {
           if (step === 'undo') undo()
-          else redo()
+          else history.redo()
           return true
         }
         const { from, to } = v.state.selection
@@ -838,7 +1226,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
           return true
         }
         if (event.key === 'Backspace' || event.key === 'Delete') {
-          act({ type: event.key === 'Backspace' ? 'backspace' : 'delete', from, to })
+          act({ type: event.key === 'Backspace' ? 'backspace' : 'delete', from, to, unit: event.metaKey ? 'line' : event.ctrlKey || event.altKey ? 'word' : 'letter' })
           return true
         }
         if (event.key === 'Escape' && draftsOf(v.state).some((d) => d.status === 'editing')) {
@@ -862,7 +1250,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
       },
       handleDOMEvents: {
         // Undo and Redo of the browser's own menu, and of a phone
-        beforeinput: (_view, event) => on && answerHistory(event, (step) => (step === 'undo' ? undo() : redo())),
+        beforeinput: (_view, event) => on && answerHistory(event, (step) => (step === 'undo' ? undo() : history.redo())),
         // the last word of an input method is read a moment after the focus went; one that is back by then ends nothing
         blur: (v) => {
           setTimer(() => {
@@ -870,12 +1258,19 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
           }, BLUR_MS)
           return false
         },
-        // The keyboard of a phone writes a word anew that stands in the text, also for one Backspace: the word is struck, and what
-        // the keyboard writes behind it is taken when it is done
-        compositionupdate: beforeWord((v, isChange) => {
-          const { from, to } = v.state.selection
-          if (on && isChange && from < to) act({ type: 'backspace', from, to })
-        }).compositionupdate!,
+        compositionstart(v, event) {
+          words.readIfDone()
+          return wordEvents.compositionstart!.call(this, v, event)
+        },
+        compositionupdate(v, event) {
+          words.readIfDone()
+          word = event.data
+          return wordEvents.compositionupdate!.call(this, v, event)
+        },
+        compositionend(_view, event) {
+          word = event.data
+          return false
+        },
         cut: (v) => {
           const { from, to } = v.state.selection
           // the browser copies first; the deletion it then asks for is refused above and drafted here
@@ -894,7 +1289,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     on = false
     if (sendTimer !== null) clearTimer(sendTimer)
     sendTimer = null
-    setDrafts(current().filter((d) => d.status !== 'sent' && hasContent(d)))
+    setDrafts(current().filter((d) => d.status !== 'sent' && (d.came || hasContent(d))))
   }
   const resume = (again: SuggestRemoteOptions): boolean => {
     if (removed || editor.isDestroyed) return false

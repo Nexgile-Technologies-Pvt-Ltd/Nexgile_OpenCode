@@ -11,6 +11,7 @@
  *   and a closed one an item that is dropped.
  * - `known` keeps the last value of each field on both sides.
  */
+import { wholeText } from '@nexgile/db'
 import { TrackerOwners as TrackerOwnersSchema, WORK_ITEM_LIMITS, WORK_ITEM_TICKET_FIELDS, type TrackerOwners, type WorkItemPriority, type WorkItemStatus, type WorkItemTicket, type WorkItemTicketField, type WorkItemTicketProblem } from '@nexgile/platform-client'
 import { createHash } from 'node:crypto'
 import { isOpen } from '../mapping.ts'
@@ -146,7 +147,7 @@ export function settle(owners: TrackerOwners, ticket: TicketFacts, item: ItemFac
   const change: FromTicket = {}
   const known: Known = {}
   const problems: Settled['problems'] = []
-  const problem = (field: WorkItemTicketField, code: WorkItemTicketProblem, value: string | null = null) => void problems.push({ field, code, value: value === null ? null : value.slice(0, 255).toWellFormed() })
+  const problem = (field: WorkItemTicketField, code: WorkItemTicketProblem, value: string | null = null) => void problems.push({ field, code, value: value === null ? null : wholeText(value.slice(0, 255)) })
   const note = (field: WorkItemTicketField, theirs: string | null, ours: string | null) => void (known[field] = { theirs: theirs === null ? null : short(theirs), ours: ours === null ? null : short(ours) })
   const sets = new Set(setsOf(owners))
 

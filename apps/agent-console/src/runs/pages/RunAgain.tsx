@@ -4,8 +4,8 @@ import { maySee } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import type { RunAgainProps, WhyNotProps } from './AgainButton.tsx'
 
-const BUTTON = { path: 'runs/again', load: async () => (await withLateTexts(import('./AgainButton.tsx'), 'runs.again')).AgainButton }
-const WHY_NOT = { path: 'runs/why-not', load: async () => (await withLateTexts(import('./AgainButton.tsx'), 'runs.again')).WhyNot }
+const BUTTON = { path: 'runs/again', load: async () => (await withLateTexts(import('./AgainButton.tsx'), 'runs.again', 'runs.fact', 'runs.problem')).AgainButton }
+const WHY_NOT = { path: 'runs/why-not', load: async () => (await withLateTexts(import('./AgainButton.tsx'), 'runs.again', 'runs.fact', 'runs.problem')).WhyNot }
 
 /** There is no button while something else has to be done before: `WhyNotAgain` says what. */
 export function RunAgain(props: RunAgainProps) {

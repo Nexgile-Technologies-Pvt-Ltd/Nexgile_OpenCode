@@ -77,6 +77,7 @@ export {
   type FrontMatterState,
 } from './front-matter.ts'
 export { isSafeHref, isSafeImageSrc } from './links.ts'
+export { newItemsOf, type NewItem } from './new-items.ts'
 export { furtherBlocks, hasNewLines, newLinesPlace, type NewLinesPlace } from './new-lines.ts'
 export { EMBED_MARKER, embedLine, isEmbedHref, parseEmbedLine, type EmbedAttrs } from './embeds.ts'
 export { isTableAlign, TABLE_ALIGNS, type TableAlign } from './tables.ts'
@@ -122,6 +123,7 @@ export {
   type SuggestionPartKind,
   type SuggestionTargetReason,
 } from './suggestions.ts'
+export { editInTurn, ownAround, ownTextIn, proposeTyped, TYPED_ON_MS, type TypedSuggestion } from './typed-suggestion.ts'
 export { applyUndo, findUndo, reopen, reopenPlaces, storedUndo, undoPlaces, type ReopenPlace, type StoredUndoPlace, type UndoPlace } from './decision-undo.ts'
 export {
   findQuoteInDoc,
@@ -130,6 +132,7 @@ export {
   yjsAdapter,
   type CollabDoc,
   type CollabDocAdapter,
+  type PlacedComment,
   type SpecAnchor,
   type SpecQuote,
   type ValidateUpdateResult,

@@ -1,11 +1,11 @@
 /**
- * MAP-5 (#1939): "Do not touch" on the new screens, with the made-up shop of the plan's picture (`support/design-shop.ts`) on the local stack.
+ * MAP-5 (#1939): "Do not touch", with the made-up shop of the plan's picture (`support/design-shop.ts`) on the local stack.
  *
  * - On the map and in its list: the sign at the piece whose code it is in, at its part while that is closed, and the line under the map with why,
  *   who found it and the way to its page; several one after the other; a part shows its own; the page of a box. What is in no box is under the system.
  * - Light and dark, 1280 and 1440 px, twice as large, on a phone; with the keys; axe. Long names, and names written from the right.
  * - In the design document of the part or the piece at its top, in the card of a component, on the page of the component; with its places in the code.
- *   It comes and goes while the page is open, and with the switch off there is none.
+ *   It comes and goes while the page is open.
  */
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
@@ -19,7 +19,7 @@ import { box, expectSound, first as line, map, named, outOfSight, row, sheet, sh
 import { designShop, type DesignShop } from './support/design-shop.ts'
 import { seedDocuments, storedMarkdown } from './support/spec-editor.ts'
 import { openFacts } from './support/facts.ts'
-import { clientOf, expect, openShown, reloadShown, setNewScreens, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, test } from './support/specs-fixtures.ts'
 
 const l = (key: string, values?: Record<string, string | number>) => en(`specs.designMap.line.${key}`, values)
 const m = (key: string, values?: Record<string, string | number>) => en(`specs.doNotTouch.${key}`, values)
@@ -184,7 +184,7 @@ test.describe('"do not touch" on the map', () => {
 })
 
 test.describe('"do not touch" in the designs', () => {
-  test('at the top of the document of its piece, in the card of a component, on its page; it comes and goes; not with the switch off', async ({ page, browser, specsTeam, fakeGithub }) => {
+  test('at the top of the document of its piece, in the card of a component, on its page; it comes and goes', async ({ page, browser, specsTeam, fakeGithub }) => {
     test.setTimeout(300_000)
     const team = await specsTeam(browser, TEAM)
     const shop = await shopWithCode(team, fakeGithub)
@@ -262,14 +262,10 @@ test.describe('"do not touch" in the designs', () => {
       await expect(block(page)).toContainText(PORT)
       await expect(block(page)).not.toContainText(NIGHT)
     })
-    await test.step('who may only read has it too; with the switch off nobody', async () => {
+    await test.step('who may only read has it too', async () => {
       const victor = team.people[VICTOR]!.page
       await openDocument(victor, 'checkout-service')
       await expect(block(victor)).toContainText(NIGHT)
-      await setNewScreens(team, false)
-      await openShown(page, team, doc('checkout-service'), text(page))
-      await expect(page.locator('[data-design-block]').first()).toBeVisible()
-      await expect(block(page)).toHaveCount(0)
     })
   })
 })

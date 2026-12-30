@@ -1,5 +1,5 @@
 /** What the pages of the inbox say about an approval, in the words of the person. */
-import { calculate, type Money, moneyIn } from '@nexgile/agent-spec/values'
+import { calculate, moneyIn } from '@nexgile/agent-spec/values'
 import type { Answer } from '../api/client.ts'
 import { kindName } from '../files/words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
@@ -20,13 +20,11 @@ const ROLES: Record<string, TextKey> = { builder: 'role.builder', approver: 'rol
 
 /** A role of the Runtime by its name, and one of a package, such as `finance-lead`, read as words. */
 export function roleName({ t }: Texts, role: string): string {
+  // what somebody wants for themselves alone asks them, and no role (#2104). A stand-in reads this sentence
+  if (role.startsWith('person:')) return t('inbox.role.person')
   const id = role.replace(/^role:/, '')
   return t('runs.quoted', { text: Object.hasOwn(ROLES, id) ? t(ROLES[id]!) : id.replaceAll('-', ' ') })
 }
-
-/** `Book the refund: EUR 800.00`: what stands on the button, and in every list. */
-export const deedOf = ({ t, language }: Texts, { title, amount }: { title: string; amount: Money | null }): string =>
-  amount ? t('inbox.deed', { title: visible(title), amount: moneyIn(language, amount) }) : visible(title)
 
 export const toolName = ({ tools }: PackageNames, kind: string, id: string): string => visible(nameIn(tools, `${kind}:${id}`) ?? id)
 
@@ -89,3 +87,10 @@ export function limitWords({ t, language }: Texts, { name, per, max, takes, left
 
 /** Every reason of the Runtime for a no, and why somebody may not decide (`INBOX_REFUSALS` in `@nexgile/agent-runtime/people`). */
 export const problemText = ({ t }: Texts, code: string): string => t(`inbox.problem.${code}` as TextKey)
+
+/** Why what a person sent was not taken. The area, or a check of the company, can have words of its own for them. Of a stop, the Runtime says who made it. */
+export function refusedText(texts: Texts, problem: { code: string; message?: string | undefined; say?: string | undefined } | null | undefined): string {
+  if (!problem) return problemText(texts, 'answer_refused')
+  if (problem.say !== undefined) return visible(problem.say)
+  return problem.code === 'stopped' && problem.message !== undefined ? `${problemText(texts, problem.code)} ${visible(problem.message)}` : problemText(texts, problem.code)
+}

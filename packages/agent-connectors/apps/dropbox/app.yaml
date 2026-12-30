@@ -191,8 +191,8 @@ actions:
     title: { en: Put a file into Dropbox, de: Eine Datei in Dropbox ablegen }
     about: { en: "At most 50 MB. The folder has to be there.", de: "Höchstens 50 MB. Den Ordner muss es schon geben." }
     words:
-      en: [upload a file, save a file in dropbox, store a document, file an invoice]
-      de: [Datei hochladen, Datei in Dropbox speichern, Dokument ablegen, Rechnung ablegen]
+      en: [upload a file, save a file in dropbox, store a document, file an invoice, put a contract into a folder]
+      de: [Datei hochladen, Datei in Dropbox speichern, Dokument ablegen, Rechnung ablegen, Vertrag in einen Ordner legen]
     docs: https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/upload
     changes: true
     undo: trash-file
@@ -281,8 +281,8 @@ actions:
       en: "They get a mail from Dropbox about it. Only addresses of the domains that the settings of the area list. Who gets a folder, gets all that is in it."
       de: "Sie bekommen eine E-Mail von Dropbox darüber. Nur Adressen der Domains, die in den Einstellungen des Bereichs stehen. Wer einen Ordner bekommt, bekommt alles darin."
     words:
-      en: [give access to a file, let somebody see a document, invite somebody to a folder, let a colleague edit]
-      de: [Zugriff auf eine Datei geben, jemanden ein Dokument sehen lassen, jemanden in einen Ordner einladen, Kollegen bearbeiten lassen]
+      en: [give access to a file, let somebody see a document, invite somebody to a folder, let a colleague edit, share a document with a colleague]
+      de: [Zugriff auf eine Datei geben, jemanden ein Dokument sehen lassen, jemanden in einen Ordner einladen, Kollegen bearbeiten lassen, Dokument mit einem Kollegen teilen]
     docs: https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/sharing/add-file-member
     changes: true
     undo: unshare-file

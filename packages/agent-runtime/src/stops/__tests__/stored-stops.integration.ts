@@ -51,6 +51,12 @@ describe('a stop', () => {
     await lift(stop.stopId)
     expect(await stops.covering(question)).toBeNull()
     expect(await switches.lift('finance', stop.stopId, 'Again.', otto)).toBe('over')
+    // the same request once more, because its answer got lost, is done already, and stands in the record once
+    const written = (await events()).length
+    expect(await switches.lift('finance', stop.stopId, 'Repaired.', otto)).toBe('lifted')
+    expect(await switches.lift('finance', stop.stopId, 'Repaired.', { kind: 'person', id: 'ada' })).toBe('over')
+    expect(await switches.lift('finance', stop.stopId, 'Repaired.', { kind: 'access_key', id: 'otto' })).toBe('over')
+    expect(await events()).toHaveLength(written)
     expect(await switches.lift('finance', 'no-such-stop', 'Again.', otto)).toBe('not_found')
     expect(await switches.lift('sales', stop.stopId, 'Of another area.', otto)).toBe('not_found')
   })

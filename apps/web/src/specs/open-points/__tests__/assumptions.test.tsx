@@ -8,7 +8,7 @@ import { CreateOpenPointBody, OPEN_POINT_LIMITS, OpenPoint, RestsOnPoint, type A
 import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
 import { PointsToDecide } from '../../approvals/PointsToDecide'
 import { approvalProblem } from '../../approvals/model'
-import { ItemAssumptions } from '../../items/ItemAssumptions'
+import { AssumptionList } from '../../items/ItemAssumptions'
 import { ASSUMPTION_KEYS, assumptionOf, toCheck } from '../../sources/model'
 import { dismissIntroKey } from '../dialogs'
 import { KeepQuestionsView, passedOver, questionsLeft, type KeepQuestionsViewProps } from '../KeepQuestions'
@@ -220,14 +220,12 @@ describe('the questions of a chat', () => {
 })
 
 describe('elsewhere', () => {
-  test('a work item lists them with their state; without any there is no heading', () => {
+  test('a work item lists them with their state', () => {
     const list = [{ number: 12, key: 'OP-12', title: '<b>How long?</b>', state: 'open' as const }, { number: 13, key: 'OP-13', title: 'Who pays?', state: 'wrong' as const }]
-    const markup = render(<ItemAssumptions orgSlug="acme-dev" projectKey="NEX" assumptions={list} />)
-    expect(textOf(markup)).toContain('Rests on an assumption')
+    const markup = render(<AssumptionList orgSlug="acme-dev" projectKey="NEX" assumptions={list} />)
     expect(markup).toContain('href="/o/acme-dev/specs/NEX/open-points/OP-12"')
     expect(markup).not.toContain('<b>How')
     expect([...markup.matchAll(/data-assumption-state="([a-z]+)"/g)].map((m) => m[1])).toEqual(['open', 'wrong'])
-    expect(render(<ItemAssumptions orgSlug="acme-dev" projectKey="NEX" assumptions={[]} />)).toBe('')
   })
 
   test('the Approve dialog says what the agent proposed and nobody looked at, and that keeps nobody from approving', () => {

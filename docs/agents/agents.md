@@ -27,6 +27,7 @@ Builders, operators, auditors and administrators may read all of this. Nobody ch
 | `unknown_results` | Nobody can say whether an action of it happened. Look into the business system and write it down in the [inbox](console.md#a-result-that-nobody-knows) |
 | `paused`, `sponsor_gone`, `no_sponsor` | [Name somebody who answers for it](identities.md) |
 | `no_access` | It uses a connection that nobody has given it: [identities.md](identities.md) |
+| `base_closed` | People who may write to it may not search in a [knowledge base](knowledge-bases.md#who-may-do-what) in which it searches with their rights (`access: person`), so it finds nothing there for them. `closedBases` says which base and which roles, and the page leads an administrator to the form that lets them in |
 | `no_model` | The settings have no [model](models.md) for its role |
 | `limit_full`, `limit_near` | All of a limit is used, or 80 % of it. A limit is part of the package: a new release changes it |
 | `no_price` | It used a model today without a price, so its cost is not whole. Write the [price](models.md) into the settings |

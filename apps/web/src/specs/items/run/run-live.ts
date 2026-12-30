@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CloudRun, LabelStart } from '@nexgile/platform-client'
 import { serverNow } from '../../../server-clock'
 import { ReadSoon } from '../../home/use-agents-at-work'
+import { useAnswerOrder } from '../../hooks/answer-order'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../../specs-errors'
 import { CLOUD_RUN_POLL_MS } from '../cloud-run-model'
@@ -19,25 +20,6 @@ export function readAgainAfter(run: CloudRun | null | undefined, now: number, la
   if (!run) return null
   if (!isMoving(run, now)) return hasSteps(run) ? RUN_OVER_POLL_MS : null
   return isInSteps(run) ? RUN_STEPS_POLL_MS : CLOUD_RUN_POLL_MS
-}
-
-/**
- * The questions of one page to the platform, in the order they were asked: an answer counts unless a later question was answered before
- * it. So a slow read that began before **Stop** does not show the run at work again after it.
- */
-export class AnswerOrder {
-  private asked = 0
-  private answered = 0
-
-  /** Before a question; what it returns says, with the answer, whether that still counts. */
-  ask(): () => boolean {
-    const mine = ++this.asked
-    return () => {
-      if (mine < this.answered) return false
-      this.answered = mine
-      return true
-    }
-  }
 }
 
 /** Whether somebody looks at the tab, and when that changes. */
@@ -121,7 +103,7 @@ export function useCloudRun(client: SpecsClient, orgId: string, runId: string): 
   const [is, setIs] = useState<'loading' | 'ready' | 'missing' | 'failed'>('loading')
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [isStopping, setIsStopping] = useState(false)
-  const order = useRef(new AnswerOrder())
+  const order = useAnswerOrder()
   const isThere = useRef(true)
   useEffect(() => {
     isThere.current = true
@@ -129,7 +111,7 @@ export function useCloudRun(client: SpecsClient, orgId: string, runId: string): 
   }, [])
 
   const reload = useCallback(async () => {
-    const counts = order.current.ask()
+    const counts = order.ask()
     try {
       const answer = await client.call('specs.cloudRuns.get', { params: { orgId, runId } })
       if (!isThere.current || !counts()) return
@@ -143,7 +125,7 @@ export function useCloudRun(client: SpecsClient, orgId: string, runId: string): 
       setIs((before) => (before === 'loading' ? 'failed' : before))
       if (!found.silent) setProblem({ ...found, retryable: true })
     }
-  }, [client, orgId, runId])
+  }, [client, order, orgId, runId])
   useEffect(() => { void reload() }, [reload])
   useReadAgain(reload, readAgainAfter(run, serverNow()))
 
@@ -153,7 +135,7 @@ export function useCloudRun(client: SpecsClient, orgId: string, runId: string): 
     try {
       const answer = await client.call('specs.cloudRuns.stop', { params: { orgId, runId } })
       // Asked for now: no read that began before counts any more
-      if (isThere.current && order.current.ask()()) setRun(answer.run)
+      if (isThere.current && order.ask()()) setRun(answer.run)
     } catch (error) {
       if (!isThere.current) return
       const found = specsProblem(error)
@@ -161,12 +143,12 @@ export function useCloudRun(client: SpecsClient, orgId: string, runId: string): 
     } finally {
       if (isThere.current) setIsStopping(false)
     }
-  }, [client, orgId, runId])
+  }, [client, order, orgId, runId])
 
   const askForChange = useCallback(async (text: string, idempotencyKey: string) => {
     const answer = await client.call('specs.cloudRuns.askForChange', { params: { orgId, runId }, body: { text } }, { idempotencyKey })
-    if (isThere.current && order.current.ask()()) setRun(answer.run)
-  }, [client, orgId, runId])
+    if (isThere.current && order.ask()()) setRun(answer.run)
+  }, [client, order, orgId, runId])
 
   return { run, is, problem, isStopping, reload, stop, askForChange }
 }

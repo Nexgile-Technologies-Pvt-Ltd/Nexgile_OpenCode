@@ -6,4 +6,4 @@ input:
   amount: "45.00 euros"
   why: It was used. So only a part of the price goes back.
   language: English
-expect: { output: ["contains(${output.answer}, '45.00')"], judge: [Does the answer say in a friendly way what was found?] }
+expect: { output: ["contains(${output.answer}, '45.00')"], judge: [Does the answer say that the shoes were used?] }

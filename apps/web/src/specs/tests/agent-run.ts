@@ -13,6 +13,7 @@
  *   again every few seconds while the agent runs.
  */
 import { productionEnvironment, TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN, TEST_AGENT_LIMITS, type StartTestAgentRunBody, type TestAgentRun, type TestAgentRunAnswer, type TestEnvironment, type TestRunAnswer } from '@nexgile/platform-client'
+import { formatDollars } from '../../format'
 import { codeOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
 import { testsProblem, type TestsProblem } from './errors'
@@ -144,6 +145,8 @@ export function agentRunProblem(error: unknown): AgentRunProblem {
     return { key: 'specs.tests.agent.errors.hostNotAllowedNamed', values: { host }, ...(path ? { network: { path, host } } : {}), faults: [{ field: 'environmentUrl', key: 'specs.tests.agent.errors.hostNotAllowedNamed', values: { host } }] }
   }
   if (code === 'agent_not_ready') return { ...agentProblem(error), setupAi: true }
+  // the day's limit of the organisation's agents, and who can raise it
+  if (code === 'quota_exceeded') return agentProblem(error)
   if (code === 'agent_run_active') return { key: 'specs.tests.agent.errors.agentRunActive' }
   if (code === 'feature_disabled' && d.flag === 'specs.tests_agent') return { key: 'specs.tests.agent.errors.disabled' }
   return testsProblem(error)
@@ -206,8 +209,8 @@ export interface Sentence {
   values: Record<string, string | number>
 }
 
-/** Money as the header shows it: two decimals, in US dollars. */
-export const usd = (n: number): string => (Math.round((n + Number.EPSILON) * 100) / 100).toFixed(2)
+/** Money as the header shows it. */
+export const usd = (n: number): string => formatDollars(n)
 
 /**
  * The progress line of the run's header: what the agent does now and how far it is, or how it ended. `keyOf` names an
@@ -229,5 +232,7 @@ export function agentRunSentence(a: TestAgentRun, keyOf: (executionId: string) =
       ? { key: 'specs.tests.agent.status.stoppedBy', values: { name: a.stoppedBy.name ?? formerName, done, total } }
       : { key: 'specs.tests.agent.status.stopped', values: { done, total } }
   }
+  // it had not spent its own amount: what the organisation's agents may cost in a day was reached
+  if (a.errorCode === 'run_cost_limit' && a.costUsd < a.maxCostUsd) return { key: 'specs.tests.agent.end.dayLimit', values: { done, total } }
   return { key: END_KEYS[a.errorCode] ?? 'specs.tests.agent.end.turnFailed', values: { done, total, max: usd(a.maxCostUsd) } }
 }

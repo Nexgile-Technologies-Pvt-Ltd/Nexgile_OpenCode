@@ -42,7 +42,7 @@ function addressOf(value: unknown): string | undefined {
 }
 
 /** A line of the Markdown that ends without a mark goes on in the same line. */
-const flowing = (text: string) => text.replace(/[^\S\n]*\n[^\S\n]*/g, ' ')
+const flowing = (text: string) => text.replace(/(?:(?<![^\S\n])[^\S\n]+)?\n[^\S\n]*/g, ' ')
 
 function wordsOf(node: Json): Inline[] {
   return listOf(node.content).flatMap((n): Inline[] => {

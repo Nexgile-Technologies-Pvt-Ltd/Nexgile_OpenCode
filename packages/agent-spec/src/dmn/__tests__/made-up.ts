@@ -38,7 +38,7 @@ export function madeUp(seed: number): Rule {
     const several = () => [...new Set([value(name), value(name), value(name)])]
     switch (random(isLine ? 6 : 4)) {
       case 0: { const all = several(); return all.length === 1 ? all[0]! : (all as Cell) }
-      case 1: return name === 'country' || name === 'isNew' ? { expr: `${ref} != ${name === 'isNew' ? 'true' : "'DE'"}` } : value(name)
+      case 1: return name === 'country' ? { expr: `${ref} != 'DE'` } : value(name)
       case 2: return name === 'country' ? { expr: `not one_of(${ref}, 'DE', 'it\\'s')` } : value(name)
       case 4: return { [pick(random, ['more', 'at_least'])]: value(name) } as Cell
       case 5: { const [low, high] = [value(name), value(name)].sort((one, other) => (typeof one === 'number' ? one - Number(other) : Number(one) - Number(other) || (one < other ? -1 : 1))); return { [pick(random, ['more', 'at_least'])]: low, [pick(random, ['less', 'at_most'])]: high } as Cell }

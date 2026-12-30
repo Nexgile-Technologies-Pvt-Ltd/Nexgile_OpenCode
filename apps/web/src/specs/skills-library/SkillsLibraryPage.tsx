@@ -18,13 +18,17 @@ import { useTranslation } from 'react-i18next'
 import { Library, Settings2 } from 'lucide-react'
 import type { LibraryScanLevel, LibrarySettings, LibrarySkill, LibrarySkillTarget, OrgRole, PlatformClient } from '@nexgile/platform-client'
 import { PrimaryButton } from '../../pages/page-parts'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { formatShortDateTime } from '../../settings/format'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellTitle } from '../../shell/titles'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
+import { useLiveForm } from '../edit-version'
 import { useInAddress } from '../hooks/useInAddress'
+import { useUnsavedSettings } from '../hooks/useUnsaved'
+import { ORG_PAGE_REFRESH_MS } from '../org-pages'
 import { librarySkillPath } from '../paths'
 import { SpecsSearchBar } from '../search/SearchBox'
 import type { SpecsProblem } from '../specs-errors'
@@ -190,20 +194,18 @@ export interface LibrarySettingsFormProps {
   onSave(next: { reviewRequired: boolean; scanLevel: LibraryScanLevel }): void
 }
 
+const valuesOf = ({ reviewRequired, scanLevel }: LibrarySettings) => ({ reviewRequired, scanLevel })
+
 /** The library's settings (step 1), for Admins and Owners; the loosening choices are an Owner's. */
 export function LibrarySettingsForm({ settings, role, saving, problem, saved, locale, onSave }: LibrarySettingsFormProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [reviewRequired, setReviewRequired] = useState(settings.reviewRequired)
-  const [scanLevel, setScanLevel] = useState<LibraryScanLevel>(settings.scanLevel)
-  // A new answer (saved, or read again) resets the form to it
-  useEffect(() => {
-    setReviewRequired(settings.reviewRequired)
-    setScanLevel(settings.scanLevel)
-  }, [settings.reviewRequired, settings.scanLevel])
+  // what somebody else saves comes into the field that this person left as it was
+  const { values: { reviewRequired, scanLevel }, set } = useLiveForm(settings, valuesOf)
   const owner = mayLoosen(role)
-  const from = { reviewRequired: settings.reviewRequired, scanLevel: settings.scanLevel }
+  const from = valuesOf(settings)
   const changed = reviewRequired !== settings.reviewRequired || scanLevel !== settings.scanLevel
+  useUnsavedSettings(changed && !saving)
   // An Admin may only tighten: the choices that would loosen are an Owner's
   const reviewOffLocked = !owner && settings.reviewRequired
   const warnLocked = !owner && settings.scanLevel === 'block-high'
@@ -232,7 +234,7 @@ export function LibrarySettingsForm({ settings, role, saving, problem, saved, lo
                 checked={reviewRequired}
                 disabled={saving || reviewOffLocked}
                 aria-describedby={`${id}-review-hint`}
-                onChange={(event) => setReviewRequired(event.target.checked)}
+                onChange={(event) => set({ reviewRequired: event.target.checked })}
                 className="mt-0.5 size-4 shrink-0 accent-accent-solid"
                 data-library-review-required=""
               />
@@ -251,7 +253,7 @@ export function LibrarySettingsForm({ settings, role, saving, problem, saved, lo
                   value={level}
                   checked={scanLevel === level}
                   disabled={saving || (level === 'warn' && warnLocked)}
-                  onChange={() => setScanLevel(level)}
+                  onChange={() => set({ scanLevel: level })}
                   className="size-4 shrink-0 accent-accent-solid"
                   data-library-scan-level={level}
                 />
@@ -280,25 +282,31 @@ export function LibrarySettingsForm({ settings, role, saving, problem, saved, lo
   )
 }
 
-/** The settings with their data: read once, saved with PATCH (only what changed is sent). */
+/** The settings with their data: read again while the page is open, saved with PATCH (only what changed is sent). */
 function LibrarySettingsSection({ orgId, role, client, locale }: { orgId: string; role: OrgRole; client: LibraryClient; locale: string }) {
   const [settings, setSettings] = useState<LibrarySettings | null>(null)
   const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  /** The newest question counts: an answer from before a save would show the old settings as those of now. */
+  const reads = useRef(0)
   const load = useCallback(async () => {
-    setLoadProblem(null)
+    const mine = ++reads.current
     try {
-      setSettings(await client.call('skills.library.settings.get', { params: { orgId } }))
+      const value = await client.call('skills.library.settings.get', { params: { orgId } })
+      if (mine !== reads.current) return
+      setSettings(value)
+      setLoadProblem(null)
     } catch (error) {
-      setLoadProblem(libraryProblem(error))
+      if (mine === reads.current) setLoadProblem(libraryProblem(error))
     }
   }, [client, orgId])
   useEffect(() => {
     void load()
   }, [load])
-  if (loadProblem) return <SpecsProblemNotice problem={loadProblem} onRetry={() => void load()} />
+  usePeriodicRefresh(() => void load(), ORG_PAGE_REFRESH_MS)
+  if (loadProblem && !settings) return <SpecsProblemNotice problem={loadProblem} onRetry={() => void load()} />
   if (!settings) return null
   const save = async (next: { reviewRequired: boolean; scanLevel: LibraryScanLevel }) => {
     setSaving(true)
@@ -309,7 +317,9 @@ function LibrarySettingsSection({ orgId, role, client, locale }: { orgId: string
         ...(next.reviewRequired !== settings.reviewRequired ? { reviewRequired: next.reviewRequired } : {}),
         ...(next.scanLevel !== settings.scanLevel ? { scanLevel: next.scanLevel } : {}),
       }
-      setSettings(await client.call('skills.library.settings.update', { params: { orgId }, body }))
+      const value = await client.call('skills.library.settings.update', { params: { orgId }, body })
+      reads.current++
+      setSettings(value)
       setSaved(true)
     } catch (error) {
       setProblem(libraryProblem(error))
@@ -346,14 +356,17 @@ export default function SkillsLibraryPage({ client = platform }: { client?: Libr
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const asked = useRef(0)
 
-  const load = useCallback(async (filter: LibraryFilter, words: string, target: LibrarySkillTarget) => {
+  /** `isQuiet`: the list stands there already, and stays when the server does not answer this time. */
+  const load = useCallback(async (filter: LibraryFilter, words: string, target: LibrarySkillTarget, isQuiet = false) => {
     const round = ++asked.current
-    setProblem(null)
+    if (!isQuiet) setProblem(null)
     try {
       const answer = await client.call('skills.library.list', { params: { orgId: org.orgId }, query: listQuery(filter, words, target) })
-      if (round === asked.current) setSkills(answer.skills)
+      if (round !== asked.current) return
+      setSkills(answer.skills)
+      setProblem(null)
     } catch (error) {
-      if (round === asked.current) setProblem(libraryProblem(error))
+      if (round === asked.current && !isQuiet) setProblem(libraryProblem(error))
     }
   }, [client, org.orgId])
 
@@ -362,6 +375,10 @@ export default function SkillsLibraryPage({ client = platform }: { client?: Libr
     const timer = setTimeout(() => void load(search.filter, search.words, search.target), search.words ? SEARCH_DEBOUNCE_MS : 0)
     return () => clearTimeout(timer)
   }, [load, search.filter, search.words, search.target])
+
+  usePeriodicRefresh(() => {
+    if (skills) void load(search.filter, search.words, search.target, true)
+  }, ORG_PAGE_REFRESH_MS)
 
   const change = (next: LibrarySearch) => {
     // another kind of skills: the old list is not shown under the new filter while it loads

@@ -306,7 +306,7 @@ export function warehouseTests(special: WarehouseSpecial, theShop: () => AnyWare
           const controller = new AbortController()
           const outcome = shop.connector.read(callOf(query(slow(`given-up-${at}`)), {}, { ...NATURAL, from: own.from, connection: name, timeoutMs: 20_000 }), controller.signal)
           // before it is sent, while it is on its way, and while it works
-          setTimeout(() => controller.abort(), at * 15)
+          setTimeout(() => controller.abort(), at * 30)
           return codeOf(await outcome)
         }),
       )

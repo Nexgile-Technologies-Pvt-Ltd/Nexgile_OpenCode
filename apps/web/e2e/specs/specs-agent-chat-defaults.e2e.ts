@@ -106,12 +106,16 @@ test('GRN-3.1: a card of defaults opens with them chosen; Ana changes one by key
   await expect(card(ana).locator('[data-question-other-text="q1"]')).toHaveCount(0)
   await ana.setViewportSize(wide)
 
-  // a second tab of Ana's has the same card open, its defaults chosen
+  // a second tab of Ana's has the same card open, its defaults chosen, and so has her other device
   const second = await ana.context().newPage()
-  await openShown(second, team, askPage, chatItem(second))
-  await chatItem(second).click()
-  await expect(card(second)).toHaveAttribute('data-questions-state', 'open')
-  await expect(radio(second, 'q1', 'a')).toBeChecked()
+  const elsewhere = await browser.newContext({ storageState: await ana.context().storageState() })
+  const device = await elsewhere.newPage()
+  for (const page of [second, device]) {
+    await openShown(page, team, askPage, chatItem(page))
+    await chatItem(page).click()
+    await expect(card(page)).toHaveAttribute('data-questions-state', 'open')
+    await expect(radio(page, 'q1', 'a')).toBeChecked()
+  }
 
   // Ben cannot answer Ana's card
   expect(await statusOf(() => clientOf(team, team.people[BEN]!).call('specs.agentChats.send', { params: { orgId: team.orgId, chatId: made.id }, body: { answers: { messageId: sent.answer.id, answers: [{ questionId: 'q1', optionId: 'b' }] } } }))).toBe(404)
@@ -137,13 +141,18 @@ test('GRN-3.1: a card of defaults opens with them chosen; Ana changes one by key
   expect(answers[0]!.text).toContain('3. Remind after how many days?\n   Not answered.')
   await expectNoSeriousViolations(ana)
 
-  // the second tab still shows the card open: Skip all there is refused (the turn the answers started still runs) with
-  // why, and the chat is read again: the card shows what was sent, with the defaults
-  await card(second).locator('[data-questions-skip]').click()
-  await expect(chat(second).locator('[data-chat-problem="specs.agent.chat.errors.turnInProgress"]')).toBeVisible()
+  // the second tab was told by the first one: its card shows what was sent, with the defaults, and nobody pressed anything there
   await expect(card(second)).toHaveAttribute('data-questions-state', 'answered')
   await expect(card(second).locator('[data-question="q1"]')).toContainText(en('specs.agent.chat.questions.default'))
   await second.close()
+
+  // her other device still shows the card open: Skip all there is refused (the turn the answers started still runs) with
+  // why, and the chat is read again: the card shows what was sent there too
+  await card(device).locator('[data-questions-skip]').click()
+  await expect(chat(device).locator('[data-chat-problem="specs.agent.chat.errors.turnInProgress"]')).toBeVisible()
+  await expect(card(device)).toHaveAttribute('data-questions-state', 'answered')
+  await expect(card(device).locator('[data-question="q1"]')).toContainText(en('specs.agent.chat.questions.default'))
+  await elsewhere.close()
 
   // a reload keeps the card answered, with the default marked
   await reloadShown(ana, team, chatItem(ana))

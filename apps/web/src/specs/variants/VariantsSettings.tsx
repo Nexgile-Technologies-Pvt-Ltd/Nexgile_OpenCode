@@ -22,6 +22,7 @@ import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { DOCUMENT_KIND_KEYS } from '../items/context-model'
 import { projectAllows } from '../permissions'
 import { specsProblem } from '../specs-errors'
@@ -226,6 +227,7 @@ export function VariantsSettings({ org, project, client, onNotAllowed }: { org: 
   const dimensions = list?.dimensions ?? []
   const isEditable = list?.enabled === true && projectAllows(project, 'document.edit')
   const isDirty = list !== null && formDiffers(form, dimensions)
+  useUnsavedSettings(isDirty && !isBusy)
   const latest = useRef({ isDirty, list })
   latest.current = { isDirty, list }
 

@@ -4,9 +4,9 @@
  * have to stay what they are in the package.
  */
 import { evaluate } from '@nexgile/agent-spec/expr'
-import { SaidByOthers } from '@nexgile/agent-spec/make-tests'
+import { inTestOrder, lateFor, SaidByOthers, type WaitInTime } from '@nexgile/agent-spec/make-tests'
 import { askedAgentOf, type CalledKind } from '@nexgile/agent-spec/others'
-import { type AgentPackage, agentOfStep, byPlace, DOCUMENT_KINDS, HELD_KINDS, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, TestPageSchema, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, DOCUMENT_KINDS, type EventInTest, HELD_KINDS, inputWithoutPerson, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, TestPageSchema, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, RunEvent } from '../contracts/index.ts'
 import { withoutAttempt } from '../evals/evidence.ts'
 import { checkedWorkflow } from '../interpreter/checked.ts'
@@ -28,6 +28,8 @@ export interface CaseShape {
   /** What flows and agents of other packages answered. Missing in a draft from before there were any. */
   others?: Array<{ package: string; kind: CalledKind; id: string; code?: string; takes?: string }>
   answers: Array<Pick<Answer, 'step' | 'by' | 'answer' | 'after'>>
+  /** The events that came from outside. Missing in a draft from before a test could have any. */
+  events?: Array<Pick<EventInTest, 'step' | 'after'>>
   memory: Array<{ agent: string }>
   kept: Array<{ name: string; workflow?: string }>
   start: Array<{ connection: string; documents: Array<{ version?: string; owner?: string }> }>
@@ -40,6 +42,7 @@ export type CaseData = {
   recorded: Array<{ with?: JsonObject; gave?: Json; message?: string }>
   others?: Array<{ with?: JsonObject; gave?: Json; message?: string }>
   answers: Array<{ value?: Json; reason?: string }>
+  events?: Array<{ brings?: JsonObject }>
   memory: Array<{ about?: string; text: string }>
   kept: KeptData[]
   start: Array<Array<{ address?: string; title: string; text: string; changed_at?: string; until?: string; for?: Json }>>
@@ -98,7 +101,7 @@ export function buildTalk(pkg: AgentPackage, seen: SeenCase, messages: readonly 
   return 'problem' in built ? built : { ...built, data: { ...built.data, input: { messages: [...messages] } } }
 }
 
-interface Both<Part extends 'kept' | 'memory' | 'answers' | 'recorded' | 'others'> {
+interface Both<Part extends 'kept' | 'memory' | 'answers' | 'events' | 'recorded' | 'others'> {
   shape: NonNullable<CaseShape[Part]>[number]
   data: NonNullable<CaseData[Part]>[number]
 }
@@ -137,6 +140,8 @@ interface Call {
 
 /** A call of a flow or of an agent of another package, and what came back. */
 interface Heard {
+  /** Of the step that asked. */
+  place: string
   of: { package: string; kind: CalledKind; id: string }
   input: JsonObject
   isByAgent: boolean
@@ -156,6 +161,9 @@ class Builder {
   private readonly ids: ReadonlySet<string>
   private readonly clock: TestClock
   private readonly heard: readonly Heard[]
+  private readonly came: ReadonlyMap<SeenAsk, Came>
+  private readonly inOrder: readonly Stop[]
+  private readonly waited: readonly WaitedFor[]
 
   constructor(
     private readonly pkg: AgentPackage,
@@ -165,7 +173,10 @@ class Builder {
     for (const { workflow } of seen.runs) if (Object.hasOwn(pkg.workflows, workflow)) walkSteps(pkg.workflows[workflow]!, (step) => void this.steps.set(`${workflow}\n${step.id}`, step))
     this.ids = new Set(seen.runs.map(({ id }) => id))
     this.heard = this.hear()
-    this.clock = new TestClock(seen.runs, this.heard)
+    this.came = cameOf(seen.runs)
+    this.clock = new TestClock(seen.runs, this.heard, this.came)
+    this.inOrder = this.stops()
+    this.waited = this.waitedFor()
   }
 
   build(): BuiltCase | { problem: NoTestOf } {
@@ -176,25 +187,26 @@ class Builder {
     for (const { end } of calls) if (end && 'gave' in end) this.given.add(end.gave)
     for (const { asks } of seen.runs) for (const { answer } of asks) this.given.add(answer)
     for (const { gave } of this.heard) if (gave !== undefined) this.given.add(gave)
+    for (const { output } of this.waited) this.given.add(output)
     for (const { text } of seen.files.values()) if (text !== null) this.given.add(text)
 
     const recorded = this.recorded(calls)
     const others = this.others()
     const answers = this.answers()
+    const events = this.events()
     const memory = this.memory()
     const kept = this.kept()
     const start = this.documents(calls)
     const done = this.done(calls)
-    if (recorded.length > PACKAGE_LIMITS.recorded || others.length > PACKAGE_LIMITS.expectations || answers.length > PACKAGE_LIMITS.expectations || memory.length > PACKAGE_LIMITS.expectations) return { problem: 'too_much' }
-    for (const run of seen.runs) if (run.steps.some(({ step, state }) => state === 'done' && this.isEvent(run, step))) this.notes.add('waited_for_event')
+    if (recorded.length > PACKAGE_LIMITS.recorded || others.length > PACKAGE_LIMITS.expectations || answers.length > PACKAGE_LIMITS.expectations || events.length > PACKAGE_LIMITS.expectations || memory.length > PACKAGE_LIMITS.expectations) return { problem: 'too_much' }
     return {
       shape: {
         workflow: first.workflow, at: first.startedAt.toISOString(), person: this.person(calls), expect: { ...this.end(), actions: done.map(({ shape }) => shape), kept: kept.after.map(({ shape }) => shape) },
-        recorded: recorded.map(({ shape }) => shape), others: others.map(({ shape }) => shape), answers: answers.map(({ shape }) => shape), memory: memory.map(({ shape }) => shape), kept: kept.before.map(({ shape }) => shape), start: start.map(({ shape }) => shape),
+        recorded: recorded.map(({ shape }) => shape), others: others.map(({ shape }) => shape), answers: answers.map(({ shape }) => shape), events: events.map(({ shape }) => shape), memory: memory.map(({ shape }) => shape), kept: kept.before.map(({ shape }) => shape), start: start.map(({ shape }) => shape),
       },
       data: {
         input: this.withFiles(first.input) as JsonObject, expect: { actions: done.map(({ data }) => data), kept: kept.after.map(({ data }) => data) },
-        recorded: recorded.map(({ data }) => data), others: others.map(({ data }) => data), answers: answers.map(({ data }) => data), memory: memory.map(({ data }) => data), kept: kept.before.map(({ data }) => data), start: start.map(({ data }) => data),
+        recorded: recorded.map(({ data }) => data), others: others.map(({ data }) => data), answers: answers.map(({ data }) => data), events: events.map(({ data }) => data), memory: memory.map(({ data }) => data), kept: kept.before.map(({ data }) => data), start: start.map(({ data }) => data),
       },
       notes: [...this.notes],
     }
@@ -202,10 +214,6 @@ class Builder {
 
   private stepOf(run: SeenRun, key: string): Step | undefined {
     return this.steps.get(`${run.workflow}\n${key.split('/')[0]!}`)
-  }
-  private isEvent(run: SeenRun, step: string): boolean {
-    const found = this.stepOf(run, step)
-    return found?.kind === 'wait' && found.event !== undefined
   }
 
   /** The value as a test has it: with the name and the text of a file in place of its number. */
@@ -260,7 +268,7 @@ class Builder {
       }
       // the Runtime itself said no, and will say it again
       if ('refused' in end && !end.isOfSystem) continue
-      const asked = this.asked(event.input, event.agentId !== null)
+      const asked = this.asked(tool ? inputWithoutPerson(tool.input, event.input) : event.input, event.agentId !== null)
       const data = { ...(Object.keys(asked).length > 0 && { with: asked }), ...('refused' in end ? { message: end.refused.message.slice(0, PACKAGE_LIMITS.reason) || end.refused.code } : kind === 'read' || end.gave !== null ? { gave: end.gave } : {}) }
       all.push({ at, question: canonicalJson([kind, id, asked]), answer: canonicalJson(data), isFailed: 'refused' in end, shape: { kind, id, ...('refused' in end && { code: end.refused.code.slice(0, PACKAGE_LIMITS.title) }) }, data })
     }
@@ -334,16 +342,16 @@ class Builder {
   /** Each call of a flow or of an agent of another package that has come to an end, in the order of time. */
   private hear(): Heard[] {
     const all = this.seen.runs.flatMap((run): Heard[] => {
-      const steps = run.steps.flatMap(({ step, state, input, output, problem, startedAt, endedAt }): Heard[] => {
+      const steps = run.steps.flatMap(({ key, step, state, input, output, problem, startedAt, endedAt }): Heard[] => {
         const found = this.stepOf(run, step)
         if (found?.kind !== 'workflow' || found.package === undefined || !endedAt || (state !== 'done' && state !== 'failed')) return []
         const end = state === 'done' ? { ...(found.expects.output && { gave: output }) } : { refused: problem ?? { code: 'run_failed', message: '' } }
-        return [{ of: { package: found.package, kind: 'workflow', id: found.workflow }, input: objectOf(input), isByAgent: false, from: startedAt, to: endedAt, ...end }]
+        return [{ place: `${run.place}${key}`, of: { package: found.package, kind: 'workflow', id: found.workflow }, input: objectOf(input), isByAgent: false, from: startedAt, to: endedAt, ...end }]
       })
-      const asked = new Map<string, Pick<Heard, 'of' | 'input' | 'isByAgent' | 'from'>>()
+      const asked = new Map<string, Pick<Heard, 'place' | 'of' | 'input' | 'isByAgent' | 'from'>>()
       const agents = run.events.flatMap(({ at, event }): Heard[] => {
         const [name, id] = event.type === 'helper.asked' ? event.helper.split('/') : []
-        if (event.type === 'helper.asked' && name !== undefined && id !== undefined) asked.set(event.step, { of: { package: name, kind: 'agent', id }, input: event.input, isByAgent: true, from: at })
+        if (event.type === 'helper.asked' && name !== undefined && id !== undefined) asked.set(event.step, { place: `${run.place}${event.step}`, of: { package: name, kind: 'agent', id }, input: event.input, isByAgent: true, from: at })
         const call = event.type === 'step.finished' ? asked.get(event.step) : undefined
         if (event.type !== 'step.finished' || !call || event.result === 'canceled') return []
         asked.delete(event.step)
@@ -374,15 +382,33 @@ class Builder {
 
   // ── the people ────────────────────────────────────────────────────────────
 
-  private answers(): Array<Both<'answers'>> {
-    const asks = this.seen.runs.flatMap(({ asks, place }) => asks.map((ask) => ({ ...ask, place: `${place}${ask.requestKey}`, step: ask.requestKey.split('/')[0]! }))).filter(({ end }) => end !== 'withdrawn')
-    const compare = byPlace(this.pkg.workflows, this.seen.runs[0].workflow)
-    // a person answers what waits side by side in any order, and a test does it in the order of the list
-    const inOrder = new Map([...Map.groupBy(asks, ({ step }) => step)].map(([step, ofStep]) => [step, sideBySide(ofStep, (a, b) => compare(a.place, b.place)).values()]))
-    return asks.sort((a, b) => a.askedAt.getTime() - b.askedAt.getTime()).flatMap(({ step }) => this.saidTo(inOrder.get(step)!.next().value!, step))
+  /** All for which this case waited, in the order in which a test comes to it: a person can answer one item after the other, and a test answers all that wait at one time. */
+  private stops(): Stop[] {
+    const from = (place: string, begun: Date, ended: Date | null): WaitInTime => {
+      const [at, to] = [begun.getTime(), ended?.getTime() ?? null]
+      return { place, from: at, to, ms: to === null ? 0 : Math.floor((to - at) / MINUTE) * MINUTE }
+    }
+    const { runs } = this.seen
+    const stops = runs.flatMap((run): Stop[] => [
+      ...run.asks.flatMap((ask) => (this.came.get(ask) === 'nothing' ? [] : [{ of: ask, ...from(`${run.place}${ask.requestKey}`, ask.askedAt, ask.endedAt) }])),
+      ...run.steps.flatMap((step) => (step.kind === 'wait' && step.state !== 'skipped' ? [{ of: step, run, ...from(`${run.place}${step.key}`, step.startedAt, step.endedAt) }] : [])),
+    ])
+    const others = this.heard.map((one): Stop => ({ of: one, ...from(one.place, one.from, one.to) }))
+    return inTestOrder(this.pkg.workflows, runs[0].workflow, runs.flatMap((run) => run.steps.map(({ key, startedAt, endedAt }) => from(`${run.place}${key}`, startedAt, endedAt))), [...stops, ...others])
   }
 
-  private saidTo(ask: SeenAsk, step: string): Array<Both<'answers'>> {
+  private answers(): Array<Both<'answers'>> {
+    const stepOf = ({ requestKey }: SeenAsk): string => requestKey.split('/')[0]!
+    const inOrder = new Map([...Map.groupBy(this.inOrder.flatMap(({ of }) => ('requestKey' in of ? [of] : [])), stepOf)].map(([step, asks]) => [step, asks.values()]))
+    // only the questions of one step change places among themselves
+    return this.seen.runs.flatMap(({ asks }) => asks).filter((ask) => this.came.get(ask) !== 'nothing').sort((a, b) => a.askedAt.getTime() - b.askedAt.getTime()).flatMap((ask) => {
+      const step = stepOf(ask)
+      const next = inOrder.get(step)!.next().value!
+      return this.saidTo({ ...next, came: this.came.get(next)! }, step)
+    })
+  }
+
+  private saidTo(ask: SeenAsk & { came: Came }, step: string): Array<Both<'answers'>> {
     const role = (id: string | null): Pick<Answer, 'by'> => (id === null ? {} : { by: `role:${id.replace(/^role:/, '')}` })
     const none = (id: string | null) => ({ shape: { step, ...role(id), answer: 'none' as const }, data: {} })
     if (ask.end === 'over') return [none(ask.role), ...(ask.standIn !== null && ask.standInAskedAt ? [none(ask.standIn)] : [])]
@@ -398,7 +424,35 @@ class Builder {
       const reason = `${one.reason ?? ''}${wanted}`.trim().slice(0, PACKAGE_LIMITS.reason)
       out.push({ shape, data: { ...(ask.kind === 'question' && { value: this.withFiles(ask.answer ?? {}) }), ...(reason !== '' && { reason }) } })
     }
+    // the time of the run was over first
+    if (ask.came === 'in_vain') out.push(none(ask.role), ...(ask.standIn !== null && ask.standInAskedAt ? [none(ask.standIn)] : []))
     return out
+  }
+
+  // ── what came from outside ────────────────────────────────────────────────
+
+  /** Each step that waited for an event. */
+  private waitedFor(): WaitedFor[] {
+    return this.inOrder.flatMap(({ of, run }): WaitedFor[] => {
+      const step = run && 'key' in of ? this.stepOf(run, of.key) : undefined
+      if (!('key' in of) || step?.kind !== 'wait' || step.event === undefined) return []
+      const { state, problem, output, startedAt, endedAt } = of
+      return [{ step: step.id, deadline: step.deadline!, isThere: state === 'done', isWrong: problem?.code === 'output', output: state === 'done' ? output : null, tookMs: (endedAt ?? startedAt).getTime() - startedAt.getTime() }]
+    })
+  }
+
+  private events(): Array<Both<'events'>> {
+    if (this.waited.some(({ isWrong }) => isWrong)) this.notes.add('waited_for_event')
+    return this.waited.flatMap(({ step, deadline, isThere, output, tookMs }, at) => {
+      if (isThere) {
+        const after = durationText(tookMs)
+        const brings = this.withFiles(output ?? {}) as JsonObject
+        return [{ shape: { step, ...(after && { after }) }, data: Object.keys(brings).length > 0 ? { brings } : {} }]
+      }
+      // An event that never came has no entry. Before another one of the same step it needs one, or that one would come in its place: it comes too late
+      const isBeforeAnother = this.waited.slice(at + 1).some((later) => later.step === step && later.isThere)
+      return isBeforeAnother ? [{ shape: { step, after: lateFor(deadline) }, data: {} }] : []
+    })
   }
 
   /** The one for whom the run worked, when a system was asked in their name or a policy asks for their role. */
@@ -525,9 +579,28 @@ class Builder {
   /** Each action that was done, with what it was given, and how often it was done like this. */
   private done(calls: readonly Call[]): Array<{ shape: CaseShape['expect']['actions'][number]; data: CaseData['expect']['actions'][number] }> {
     const byAgents = new Set(calls.filter(({ event }) => event.agentId !== null).map(({ event }) => event.requestKey))
-    const all = this.seen.runs.flatMap(({ done }) => done).map(({ action, requestKey, input }) => ({ action, with: this.asked(input, byAgents.has(requestKey)) }))
+    const all = this.seen.runs.flatMap(({ done }) => done).map(({ action, requestKey, input }) => ({ action, with: this.asked(Object.hasOwn(this.pkg.actions, action) ? inputWithoutPerson(this.pkg.actions[action]!.input, input) : input, byAgents.has(requestKey)) }))
     return [...Map.groupBy(all, (one) => canonicalJson(one)).values()].map((same) => ({ shape: { action: same[0]!.action, times: same.length }, data: { ...(Object.keys(same[0]!.with).length > 0 && { with: same[0]!.with }) } }))
   }
+}
+
+/** A step that stood still until an event came from outside, or in vain. */
+interface WaitedFor {
+  step: string
+  /** So long it waits at most. */
+  deadline: string
+  isThere: boolean
+  /** Something came that the step could not use. */
+  isWrong: boolean
+  output: Json
+  tookMs: number
+}
+
+/** What a case waited for: somebody who was asked, a time or an event, or a flow or an agent of another package. */
+interface Stop extends WaitInTime {
+  of: SeenAsk | SeenStep | Heard
+  /** Of a step. */
+  run?: SeenRun
 }
 
 const MINUTE = 60_000
@@ -538,12 +611,24 @@ export function durationText(ms: number): string | null {
   return minutes % 1_440 === 0 ? `${minutes / 1_440}d` : minutes % 60 === 0 ? `${minutes / 60}h` : `${minutes}m`
 }
 
-/** What waited at the same moment as the first one, in the order of `compare`, and then the rest in the same way. */
-function sideBySide<T extends Pick<SeenAsk, 'askedAt' | 'endedAt'>>(asks: readonly T[], compare: (a: T, b: T) => number): T[] {
-  const [first, ...others] = asks.toSorted((a, b) => a.askedAt.getTime() - b.askedAt.getTime())
-  if (!first) return []
-  const isBeside = ({ askedAt }: T): boolean => first.endedAt === null || askedAt < first.endedAt
-  return [...[first, ...others.filter(isBeside)].sort(compare), ...sideBySide(others.filter((one) => !isBeside(one)), compare)]
+/** What came of a question: an answer, nothing until some time was over, or nothing that a test comes to. */
+type Came = 'answer' | 'in_vain' | 'nothing'
+
+/**
+ * A question that was taken back counts too when the run stood still for it: until its whole time was over, or until something else came that it waited
+ * for. A test stands still there as well, and says that nobody answers. What was taken back without a halt, or was asked once more because it had
+ * changed, nobody had to answer.
+ */
+function cameOf(runs: readonly SeenRun[]): Map<SeenAsk, Came> {
+  const ends = runs.flatMap(({ asks, steps }) => [...asks.filter(({ end }) => end !== 'withdrawn'), ...steps.filter(({ kind }) => kind === 'wait')].map(({ endedAt }) => endedAt))
+  const came = (run: SeenRun, ask: SeenAsk): Came => {
+    if (ask.end !== 'withdrawn') return ask.end === 'over' ? 'in_vain' : 'answer'
+    if (run.asks.some((other) => other !== ask && other.requestKey === ask.requestKey && other.askedAt >= ask.askedAt)) return 'nothing'
+    if (ask.said.filter(({ answer }) => answer === 'yes').length >= (ask.peopleNeeded ?? Infinity)) return 'answer'
+    const wasStill = [...ends, ...(run.state === 'overdue' ? [ask.endedAt] : [])].some((at) => at !== null && at > ask.askedAt && (ask.endedAt === null || at <= ask.endedAt))
+    return wasStill ? 'in_vain' : 'nothing'
+  }
+  return new Map(runs.flatMap((run) => run.asks.map((ask) => [ask, came(run, ask)] as const)))
 }
 
 /**
@@ -554,9 +639,9 @@ class TestClock {
   private readonly waits: Array<{ from: number; to: number; ms: number }>
   private readonly known = new Map<number, number>()
 
-  constructor(runs: readonly SeenRun[], heard: readonly Heard[]) {
+  constructor(runs: readonly SeenRun[], heard: readonly Heard[], came: ReadonlyMap<SeenAsk, Came>) {
     const wait = (from: Date, to: Date | null) => (to === null ? [] : [{ from: from.getTime(), to: to.getTime(), ms: Math.floor((to.getTime() - from.getTime()) / MINUTE) * MINUTE }])
-    this.waits = [...heard.flatMap(({ from, to }) => wait(from, to)), ...runs.flatMap(({ asks, steps }) => [...asks.flatMap(({ askedAt, endedAt, end }) => (end === 'withdrawn' ? [] : wait(askedAt, endedAt))), ...steps.flatMap(({ kind, startedAt, endedAt }: SeenStep) => (kind === 'wait' ? wait(startedAt, endedAt) : []))])]
+    this.waits = [...heard.flatMap(({ from, to }) => wait(from, to)), ...runs.flatMap(({ asks, steps }) => [...asks.flatMap((ask) => (came.get(ask) === 'nothing' ? [] : wait(ask.askedAt, ask.endedAt))), ...steps.flatMap(({ kind, startedAt, endedAt }: SeenStep) => (kind === 'wait' ? wait(startedAt, endedAt) : []))])]
       .filter(({ ms }) => ms > 0).sort((a, b) => a.from - b.from)
   }
 

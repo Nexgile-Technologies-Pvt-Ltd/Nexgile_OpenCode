@@ -5,9 +5,11 @@
  */
 import type { APIRequestContext, Page } from '@playwright/test'
 import { MadeUpRuntime } from '../../../platform-api/src/studio/runtimes/__tests__/made-up-runtime.ts'
+import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { stack } from '../support/stack.ts'
 import { loseAnswers, serverAway } from './support/lost-answers.ts'
@@ -207,19 +209,17 @@ test('as many as can wait: on the page within a second, in parts, on a phone, an
   const { open } = await platformClient(page.request).call('studio.caseTests.list', { params: { orgId: org.id, projectId: project.id } })
   // the service with as many: case-tests.integration.ts
   await page.route(/\/tests\/proposals$/, (route) => route.fulfill({ json: { open: [...open, ...Array.from({ length: 199 }, (_, index) => ({ ...open[0]!, id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`, title: `Case ${index}` }))], decided: Array.from({ length: 500 }, (_, index) => ({ ...open[0]!, id: `00000000-0000-4000-9000-${String(index).padStart(12, '0')}`, state: 'declined', decided: { by: null, at: open[0]!.cameAt } })) } }))
-  const times: number[] = []
-  for (let round = 0; round < 20; round++) {
-    await page.goto(testsPath(org, project))
-    await page.locator('[data-to-proposed]').waitFor()
-    times.push(await page.evaluate(async () => {
-      const start = performance.now()
-      document.querySelector<HTMLElement>('[data-to-proposed]')!.click()
-      while (!document.querySelector('[data-proposed]')) await new Promise(requestAnimationFrame)
-      return performance.now() - start
-    }))
-  }
+  const { value: times } = await alone(async () => {
+    const each: number[] = []
+    for (let round = 0; round < 20; round++) {
+      await page.goto(testsPath(org, project))
+      await page.locator('[data-to-proposed]').waitFor()
+      each.push(await pressToShown(page, '[data-to-proposed]', '[data-proposed]'))
+    }
+    return each
+  })
   const p95 = times.toSorted((a, b) => a - b)[18]!
-  console.log(`200 proposed tests and 500 decided ones: p95 ${Math.round(p95)} ms`)
+  console.log(`200 proposed tests and 500 decided ones: p95 ${p95} ms`)
   expect(p95).toBeLessThan(1_000)
   const waiting = page.locator('[data-tests-part="waiting"]')
   await expect(waiting.locator('[data-proposed]')).toHaveCount(50)

@@ -5,8 +5,9 @@
  * (in Backlog or Ready), and saves the whole list at once; Reset to built-in (asked again first) goes back to the seven
  * built-in statuses. Everyone else who can see the project reads the list.
  *
- * Save sends the revision read: when someone changed the statuses meanwhile (409), the list is read again and the
- * screen says so. Save stays off while nothing changed or while the draft has a problem the server would refuse.
+ * Save sends the revision read: when someone changed the statuses meanwhile (409), their list and this person's changes
+ * are joined (`draftOfBoth`), nothing is saved yet, and the screen says so. Save stays off while nothing changed or while
+ * the draft has a problem the server would refuse. Leaving with a change that is not saved asks first.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,7 +17,10 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { BothChanged } from '../components/SavedMeanwhile'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { STATUS_KEYS } from './model'
@@ -25,6 +29,7 @@ import {
   charsLeft,
   draftChanged,
   draftOf,
+  draftOfBoth,
   draftProblem,
   freshName,
   mayRemove,
@@ -36,6 +41,7 @@ import {
   setDefaultStatus,
   statusesBody,
   type DraftProblem,
+  type JoinedDraft,
   type StatusDraft,
 } from './statuses'
 
@@ -57,15 +63,12 @@ export function draftProblemWords(problem: DraftProblem): { key: string; values?
   }
 }
 
-/** The words of a failed save or reset: a change made meanwhile has its own sentence (the list is read again). */
+/** The words of a failed save or reset: a change made meanwhile has its own sentence (both changes are in the list then). */
 export function statusesProblem(error: unknown): SpecsProblem {
-  const code = codeOf(error)
-  if (code === 'version_conflict') return { key: 'specs.workItems.statuses.changedMeanwhile' }
-  if (code === 'conflict' && reasonOf(error) === 'status_gone') return { key: 'specs.workItems.statuses.goneMeanwhile' }
-  return specsProblem(error)
+  return staleList(error) ? { key: 'web.settings.changedMeanwhile' } : specsProblem(error)
 }
 
-/** Whether a failure means the list on screen is out of date (it is read again). */
+/** Whether a failure means that somebody else changed the list on screen. */
 function staleList(error: unknown): boolean {
   const code = codeOf(error)
   return code === 'version_conflict' || (code === 'conflict' && reasonOf(error) === 'status_gone')
@@ -77,6 +80,8 @@ export interface StatusesSettingsViewProps {
   canManage: boolean
   busy?: 'save' | 'reset' | null
   problem?: SpecsProblem | null
+  /** The names that this person and somebody else changed. */
+  both?: JoinedDraft['both']
   done?: 'saved' | 'reset' | null
   confirmReset?: boolean
   onDraft(draft: StatusDraft): void
@@ -86,7 +91,7 @@ export interface StatusesSettingsViewProps {
   onReset(): void
 }
 
-export function StatusesSettingsView({ list, draft, canManage, busy = null, problem = null, done = null, confirmReset = false, onDraft, onSave, onDiscard, onAskReset, onReset }: StatusesSettingsViewProps) {
+export function StatusesSettingsView({ list, draft, canManage, busy = null, problem = null, both = [], done = null, confirmReset = false, onDraft, onSave, onDiscard, onAskReset, onReset }: StatusesSettingsViewProps) {
   const { t } = useTranslation()
   const uid = useId()
   const fieldRefs = useRef(new Map<string, HTMLInputElement>())
@@ -263,6 +268,7 @@ export function StatusesSettingsView({ list, draft, canManage, busy = null, prob
           {done === 'saved' && <Notice tone="info">{t('specs.workItems.statuses.saved')}</Notice>}
           {done === 'reset' && <Notice tone="info">{t('specs.workItems.statuses.resetDone')}</Notice>}
           <SpecsProblemNotice problem={problem} />
+          <BothChanged fields={both.map(({ was, theirs }) => [was, theirs] as const)} />
           <div className="flex flex-wrap gap-2">
             <PrimaryButton onClick={onSave} disabled={busy !== null || !changed || fault !== null} data-statuses-save="">
               {busy === 'save' ? t('specs.workItems.statuses.saving') : t('specs.workItems.statuses.save')}
@@ -293,7 +299,7 @@ export function StatusesSettingsView({ list, draft, canManage, busy = null, prob
   )
 }
 
-type State = { status: 'loading' } | { status: 'ready'; list: WorkItemStatusList; draft: StatusDraft } | { status: 'error'; error: unknown }
+type State = { status: 'loading' } | { status: 'ready'; list: WorkItemStatusList; draft: StatusDraft; both?: JoinedDraft['both'] } | { status: 'error'; error: unknown }
 
 export function StatusesSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed?: () => void }) {
   const { t } = useTranslation()
@@ -325,9 +331,36 @@ export function StatusesSettings({ org, project, client, onNotAllowed }: { org: 
     void load()
   }, [load])
 
+  const isDirty = state.status === 'ready' && draftChanged(state.draft, state.list, t)
+  useUnsavedSettings(isDirty && busy === null)
+
+  /** Somebody else was faster: their list, with this person's changes in it. Answers whether something of this person is left to save. */
+  const join = async ({ list: before, draft, both }: Extract<State, { status: 'ready' }>): Promise<boolean> => {
+    const now = await client.call('specs.workItemStatuses.list', { params })
+    rememberStatusOrder(now)
+    const joined = draftOfBoth(draft, before, now, t, both)
+    setState({ status: 'ready', list: now, ...joined })
+    return draftChanged(joined.draft, now, t)
+  }
+
+  // somebody else saved: their list is shown, and what this person changed (also while it was read) stays in it
+  useChangedSettings(org.orgId, project.id, ['specs.work_item_statuses.'], () => {
+    client.call('specs.workItemStatuses.list', { params }).then(
+      (now) => {
+        // a save of this person knows better what is there now
+        if (running.current) return
+        rememberStatusOrder(now)
+        setState((s) => (s.status === 'ready' ? { status: 'ready', list: now, ...draftOfBoth(s.draft, s.list, now, t, s.both) } : s))
+      },
+      () => {
+        // what is on the screen stays, and the next save says what is there now
+      },
+    )
+  })
+
   const run = async (which: 'save' | 'reset', op: () => Promise<WorkItemStatusList>) => {
     // one request at a time: a second press while one runs does nothing
-    if (running.current) return
+    if (running.current || state.status !== 'ready') return
     running.current = true
     setBusy(which)
     setProblem(null)
@@ -337,13 +370,22 @@ export function StatusesSettings({ org, project, client, onNotAllowed }: { org: 
       setDone(which === 'save' ? 'saved' : 'reset')
       setConfirmReset(false)
     } catch (error) {
-      const found = statusesProblem(error)
-      setProblem(found)
-      if (found.notAllowed) onNotAllowed?.()
+      let found: SpecsProblem | null = statusesProblem(error)
       if (staleList(error)) {
         setConfirmReset(false)
-        await load()
+        try {
+          // the other one did the same: it is as this person wanted it
+          if (!(await join(state))) {
+            found = null
+            setDone('saved')
+          }
+        } catch (unread) {
+          // what this person did is still there, and the next press asks again
+          found = specsProblem(unread)
+        }
       }
+      setProblem(found)
+      if (found?.notAllowed) onNotAllowed?.()
     } finally {
       running.current = false
       setBusy(null)
@@ -352,7 +394,7 @@ export function StatusesSettings({ org, project, client, onNotAllowed }: { org: 
 
   if (state.status === 'loading') return <SkeletonRows rows={7} label={t('specs.workItems.statuses.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load()} />
-  const { list, draft } = state
+  const { list, draft, both } = state
   return (
     <StatusesSettingsView
       list={list}
@@ -360,11 +402,12 @@ export function StatusesSettings({ org, project, client, onNotAllowed }: { org: 
       canManage={projectAllows(project, 'project.manage')}
       busy={busy}
       problem={problem}
+      {...(both ? { both } : {})}
       done={done}
       confirmReset={confirmReset}
       onDraft={next => {
         setDone(null)
-        setState({ status: 'ready', list, draft: next })
+        setState({ status: 'ready', list, draft: next, ...(both ? { both } : {}) })
       }}
       onSave={() => void run('save', () => client.call('specs.workItemStatuses.replace', { params, body: statusesBody(draft) }))}
       onDiscard={() => {

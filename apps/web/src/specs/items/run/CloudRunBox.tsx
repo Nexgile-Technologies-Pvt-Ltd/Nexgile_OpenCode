@@ -3,12 +3,12 @@
  * (the run's page) and **Stop**. What it waits for, why it ended and what a person has to do stand in the place of that line. Under it
  * are the film of how it was tried out (`TriedOut.tsx`) and the runs before it, each with a link to its page.
  *
- * It is on the new screens and only for a run that has steps; `CloudRunPanel.tsx` shows every other.
+ * It is for a run that has steps; `CloudRunPanel.tsx` shows every other.
  */
 import { forwardRef, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, CircleCheck, CircleStop, Clock, LoaderCircle, MessageCircleQuestion, type LucideIcon } from 'lucide-react'
-import { cloudRunAiWait, isActiveCloudRunStatus, type CloudRun } from '@nexgile/platform-client'
+import { isActiveCloudRunStatus, type CloudRun } from '@nexgile/platform-client'
 import { relativeTime } from '../../../cloud/agents/relative-time'
 import { formatNumber } from '../../../format'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
@@ -27,7 +27,7 @@ import { TriedInBox } from './TriedOut'
 import './run.css'
 
 const STAGE_ICONS: Readonly<Record<RunStage, LucideIcon>> = {
-  waits: Clock, starting: LoaderCircle, works: LoaderCircle, asks: MessageCircleQuestion,
+  waits: Clock, starting: LoaderCircle, works: LoaderCircle, aiWaits: Clock, asks: MessageCircleQuestion,
   ready: CircleCheck, merged: CircleCheck, closed: CircleCheck, finished: CircleCheck, stopped: CircleStop, failed: CircleAlert,
 }
 
@@ -104,7 +104,7 @@ export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(func
         </p>
       ))}
       <div className="run-box-foot">
-        {stage === 'works' && run.status === 'running' && !cloudRunAiWait(run) && <p data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale, steps) })}</p>}
+        {stage === 'works' && run.status === 'running' && <p data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale, steps) })}</p>}
         {stage === 'starting' && <p data-run-starting="">{t('specs.cloudRun.now.starting')}</p>}
         <ShellLink href={cloudRunPath(orgSlug, projectKey, itemKey, run.id)} className={isOver && !asksInThread(orgSlug, run) ? `${PRIMARY_BUTTON_CLASS} h-8 px-3 text-label-sm` : RUN_LINK} data-run-watch="">
           {t(isOver ? 'specs.cloudRun.box.look' : 'specs.cloudRun.box.watch')}

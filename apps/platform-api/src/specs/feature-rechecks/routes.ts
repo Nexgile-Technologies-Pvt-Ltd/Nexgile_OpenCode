@@ -7,6 +7,7 @@
 import type { SPECS_RECHECK_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { orgScope } from '../../authz/authorize.ts'
+import type { FlagKey } from '../../flags/registry.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -32,7 +33,8 @@ export function recheckHandlers(deps: AppDeps): Handlers<R> {
     const project = await findLiveProject(tx, projectId)
     if (!project) throw new ApiError('not_found')
     const { allowed } = await allowedSpecsActions(tx, { userId }, project)
-    return { enabled: deps.flags.isEnabled(FEATURE_RECHECKS_FLAG, { orgId: tx.orgId, userId }), mayLook: allowed.includes('document.edit') }
+    const isOn = (key: FlagKey) => deps.flags.isEnabled(key, { orgId: tx.orgId, userId })
+    return { enabled: isOn(FEATURE_RECHECKS_FLAG), mayLook: allowed.includes('document.edit'), hasAgent: isOn('specs.agent_drafting') }
   }
   type Change = (tx: OrgTx, sctx: SpecsContext, actor: SpecsChangeActor) => Promise<RecheckRow>
   const change = async (ctx: RequestContext, projectId: string, make: Change) => {

@@ -20,8 +20,9 @@ import { ComparisonCandidates, ComparisonList, FeatureComparison, type AnswerPai
 import type { SpecAgentJobRequest } from '@nexgile/spec-model'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
-import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
+import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
 import { EmbedUnavailable } from '@nexgile/text-vectors/embedder'
 import { createRunnerServices, type RunnerServices } from '../../../modules/runners/index.ts'
@@ -170,8 +171,8 @@ async function same(a: string, b: string, who = P.editor): Promise<string> {
   expect([res.status, res.body?.error ?? null]).toEqual([200, null])
   return res.body.comparisonId as string
 }
-const get = async (id: string, who = P.viewer) => {
-  const res = await w.call(who, 'GET', `${base()}/${id}`)
+const get = async (id: string, who = P.viewer, via: Pick<WorldApp, 'call'> = w) => {
+  const res = await via.call(who, 'GET', `${base()}/${id}`)
   expect([res.status, res.body?.error ?? null]).toEqual([200, null])
   return FeatureComparison.parse(res.body)
 }
@@ -366,6 +367,10 @@ describe('saying which are the same', () => {
     expect(comparison).toMatchObject({ rows: [], job: null, comparedAt: null, mayChange: false, mayCompare: false })
     expect(comparison.left).toHaveLength(8)
     expect((await get(id, P.editor)).mayCompare).toBe(true)
+    // an agent compares: where no AI is used the features stand beside each other, and can still be changed
+    const aiOff = new FlagService({ env: 'test', source: staticFlagSource(new Map([['cloud.ai', { enabled: false }]])), logger: w.deps.logger })
+    await aiOff.start()
+    expect(await get(id, P.editor, w.app({ deps: { flags: aiOff } }))).toMatchObject({ enabled: true, mayChange: true, mayCompare: false })
     // what is together cannot be called different
     const res = await answer([shop.get('Pricing')!, depot.get('Conditions')!], 'different')
     expect([res.status, res.body.error.details]).toEqual([409, { reason: 'together' }])

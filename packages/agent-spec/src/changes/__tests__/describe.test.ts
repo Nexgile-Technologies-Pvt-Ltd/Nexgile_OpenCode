@@ -91,6 +91,11 @@ describe('more is riskier, less is safer', () => {
     says(ACTION, [['deadline: 48h', 'deadline: 72h']], ['riskier approval.deadline changed'])
     says(ACTION, [['deadline: 48h', 'deadline: 48h, people: 2']], ['safer approval.people changed'])
     says(ACTION, [['deadline: 48h', 'deadline: 48h, own: { reason: Few people. }']], ['riskier approval.own added'])
+    // whoever asks decides alone: nobody else looks at it, and nobody else reads it
+    const [few, alone] = ['deadline: 48h, own: { reason: Few people. }', 'deadline: 48h, own: { reason: Few people., only: true }']
+    says(ACTION, [['deadline: 48h', alone]], ['riskier approval.own added'])
+    says(ACTION, [[few, alone]], ['unclear approval.own changed'], edited(ACTION, [['deadline: 48h', few]]))
+    says(ACTION, [[few, few.replace('Few', 'So few')]], ['neutral approval.own changed'], edited(ACTION, [['deadline: 48h', few]]))
     // who gives up after four days says what holds without it
     says(ACTION, [['deadline: 48h', 'deadline: 48h, give_up: 5d']], ['riskier approval.give_up changed'])
   })

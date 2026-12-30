@@ -19,7 +19,7 @@
  *   WI-2's `work_item_changes` sets phases and cancels or merges items (`applyItemChanges`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTarget, type AgentChatTargetType, type KnowledgeTreeRef, type SpecStarterTemplate } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTakenBack, type AgentChatTarget, type AgentChatTargetType, type KnowledgeTreeRef, type SpecStarterTemplate } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { agentChatDocumentSections, type AgentChatPastProposal } from '@nexgile/shared/specs/agent-chat-prompt'
 import { MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
@@ -38,6 +38,7 @@ import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsActor, type SpecsCheck, type SpecsTarget } from '../authz.ts'
 import { deleteComment, type CommentsEnv } from '../comments.ts'
 import { sectionApart } from '../agent-jobs/block-diff.ts'
+import { fitText } from '../fit-text.ts'
 import type { CellByName } from '../config-tables/service.ts'
 import { moveFeature } from '../feature-tree.ts'
 import { setSpecFeatures, specFeatures } from '../features.ts'
@@ -58,15 +59,17 @@ import { linkBugCase } from '../../testing/regression.ts'
 import { changeLineTests, linesOf } from '../../testing/line-tests.ts'
 import { draftableFeature, ruleName } from '../../testing/rule-drafts.ts'
 import { linkDraftedRules } from '../../testing/rules.ts'
-import { createTestCase, linksNow, updateTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
-import { criteriaTextOf, readCase } from '../../testing/store.ts'
+import { createTestCase, linksNow, setCriteriaWords, updateTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
+import { readCase } from '../../testing/store.ts'
 import { bulkUpdateWorkItems } from '../work-items/bulk.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { planItems, projectPhases } from '../work-items/planning.ts'
 import { findItem, keyOf, readItem } from '../work-items/records.ts'
 import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
+import { criteriaNow, draftedKeys, rewordedSince } from './drafted-from.ts'
 import { isAboutNewChange, openChange } from './new-change.ts'
 import { eachSpecOnce, inFolders } from './planned-specs.ts'
+import type { ItemBefore } from './take-back.ts'
 import { readMessage, readMessages, type AgentChatMessageRow } from './store.ts'
 
 /** A proposal as a tool makes it: the answer gives it its id, and it is not applied yet. */
@@ -176,10 +179,20 @@ export function relabelRenamed(proposals: readonly AgentChatProposal[], renamed:
 
 // ── what a proposal names ───────────────────────────────────────────────────
 
-const cutLabel = (text: string): string => {
+const cutLabel = (text: string, max: number = AGENT_CHAT_LIMITS.targetLabelChars): string => {
   const one = text.replace(/\s+/g, ' ').trim()
-  const chars = [...one]
-  return chars.length <= AGENT_CHAT_LIMITS.targetLabelChars ? one : `${chars.slice(0, AGENT_CHAT_LIMITS.targetLabelChars - 1).join('')}…`
+  return one.length <= max ? one : `${fitText(one, max - 1)}…`
+}
+
+/** Whether another live document of the project has the title of `d`. */
+export const isTwin = (tx: OrgTx) => tx.fragment`(d.spec_id is null and exists (
+  select 1 from spec_documents o
+  where o.org_id = d.org_id and o.project_id = d.project_id and o.spec_id is null and o.id <> d.id and o.deleted_at is null and o.retired_at is null and lower(btrim(o.title)) = lower(btrim(d.title))))`
+
+/** How a card names a document in at most `max` letters: by its title, and by its short name too where two have that title, "Basket (basket-2)". A person says yes to what stands there. */
+export function documentLabel({ title, name, isTwin }: { title: string; name: string | null; isTwin: boolean }, max: number): string {
+  const tell = isTwin && name ? ` (${name})` : ''
+  return cutLabel(title, max - tell.length) + tell
 }
 
 /** How a tool names a target: a spec by slug or id, a project document or a comment by id, a work item by key or id. */
@@ -226,10 +239,10 @@ export async function findProposalTarget(tx: OrgTx, projectId: string, userId: s
     }
     case 'document': {
       if (!UUID.test(ref.id)) return null
-      const rows = await tx.named('specs.agent_chat.target_document')<{ id: string; title: string }>`
-        select id, title from spec_documents
-        where org_id = ${tx.orgId} and id = ${ref.id} and project_id = ${projectId} and spec_id is null and deleted_at is null`
-      return rows[0] ? { type: 'document', id: rows[0].id, label: cutLabel(rows[0].title) } : null
+      const rows = await tx.named('specs.agent_chat.target_document')<{ id: string; title: string; name: string | null; isTwin: boolean }>`
+        select d.id, d.title, d.name, ${isTwin(tx)} as "isTwin" from spec_documents d
+        where d.org_id = ${tx.orgId} and d.id = ${ref.id} and d.project_id = ${projectId} and d.spec_id is null and d.deleted_at is null`
+      return rows[0] ? { type: 'document', id: rows[0].id, label: documentLabel(rows[0], AGENT_CHAT_LIMITS.targetLabelChars) } : null
     }
     case 'work_item': {
       const loc = await findItem(tx, ref.ref)
@@ -416,12 +429,16 @@ export async function createProposedDocument(
     if (type === 'feature') {
       // the feature of the same name is what this spec changes: without the link its document was never brought up to date
       // when the spec is finished, though the document says so ("the requirements come from its spec")
-      const [feature] = await tx.named('specs.agent_chat.spec_feature')<{ id: string }>`
-        select id from spec_documents
+      const named = await tx.named('specs.agent_chat.spec_feature')<{ id: string; isTitled: boolean }>`
+        select id, lower(title) = lower(${proposal.title.trim()}) as "isTitled" from spec_documents
         where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null
           and (lower(title) = lower(${proposal.title.trim()}) or name = ${projectDocNameOf(proposal.title)})
-        order by lower(title) = lower(${proposal.title.trim()}) desc, created_at, id
-        limit 1`
+        order by "isTitled" desc, created_at, id
+        limit 20`
+      // of two features with this title it is the one of this answer; else nobody said which one is meant, and a person chooses on the page of the spec
+      const titled = named.filter((f) => f.isTitled)
+      const own = titled.filter((f) => answer.some((p) => p.kind === 'document' && p.applied?.created?.id === f.id))
+      const feature = [own, titled].find((some) => some.length === 1)?.[0] ?? (titled.length === 0 ? named[0] : undefined)
       if (feature) await setSpecFeatures(tx, s.specs, person, spec.id, [feature.id])
     }
     if (proposal.folder) await inFolder(tx, s, person, projectId, proposal.folder, { kind: 'spec', id: spec.id })
@@ -489,17 +506,17 @@ type ProposedDesign = Pick<DocumentProposal, 'documentType' | 'scope' | 'name' |
 const isDesignOf = (design: ProposedDesign, feature: { name: string; title: string }): boolean =>
   design.documentType === 'system_design' && design.scope === 'module' && (design.name === `${feature.name}-design` || design.title.trim().toLowerCase() === `${feature.title.trim()} design`.toLowerCase())
 
-/** The feature of the project that a proposed design is about, while that has no design yet; the one with its name goes first. */
+/** The feature of the project that a proposed design is about, while that has no design yet: the one with its name, else the one with its title, when there is one alone. */
 async function featureOfProposedDesign(tx: OrgTx, projectId: string, design: ProposedDesign): Promise<string | null> {
   if (design.scope !== 'module') return null
-  const [feature] = await tx.named('specs.agent_chat.design_feature')<{ id: string }>`
-    select f.id from spec_documents f
+  const [feature, second] = await tx.named('specs.agent_chat.design_feature')<{ id: string; isNamed: boolean }>`
+    select f.id, f.name || '-design' = ${design.name ?? ''} as "isNamed" from spec_documents f
     where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.spec_id is null and f.kind = 'feature' and f.deleted_at is null and f.retired_at is null
       and (f.name || '-design' = ${design.name ?? ''} or lower(trim(f.title)) || ' design' = lower(${design.title.trim()}))
       and not exists (select 1 from spec_documents d where d.org_id = f.org_id and d.design_feature_id = f.id and d.deleted_at is null)
-    order by f.name || '-design' = ${design.name ?? ''} desc, f.created_at, f.id
-    limit 1`
-  return feature?.id ?? null
+    order by "isNamed" desc, f.created_at, f.id
+    limit 2`
+  return feature && (feature.isNamed || !second) ? feature.id : null
 }
 
 /** A design that was created before its feature becomes the design of it; one that is gone, or that a person made something else of, stays as it is. */
@@ -535,16 +552,41 @@ async function placeUnder(tx: OrgTx, s: ProposalServices, person: SpecsChangeAct
 
 /**
  * What became of the chat's proposals, for the prompt of its next answer (`agentChatProposalStateLines`): those applied after `since`
- * (the person's last question), with what each made, and those of the latest answer with proposals that nobody applied.
+ * (the person's last question), with what each made, those that they took back after it, with what stayed, and those of the latest
+ * answer with proposals that nobody applied.
  */
-export function proposalStates(answers: ReadonlyArray<{ proposals: readonly AgentChatProposal[] }>, since: Date): { applied: AgentChatPastProposal[]; waiting: AgentChatPastProposal[] } {
+export function proposalStates(
+  answers: ReadonlyArray<{ proposals: readonly AgentChatProposal[] }>,
+  since: Date,
+): { applied: AgentChatPastProposal[]; waiting: AgentChatPastProposal[]; takenBack: AgentChatPastProposal[] } {
   const past = (p: AgentChatProposal): AgentChatPastProposal => ({ id: p.id, summary: p.summary, made: p.applied ? madeBy(p, p.applied) : [] })
   const latest = answers.findLast((m) => m.proposals.length > 0)
   return {
     applied: answers.flatMap((m) => m.proposals.filter((p) => p.applied && Date.parse(p.applied.at) > since.getTime()).map(past)),
-    waiting: (latest?.proposals ?? []).filter((p) => !p.applied).map(past),
+    waiting: (latest?.proposals ?? []).filter((p) => !p.applied && !takenBackOf(p)).map(past),
+    takenBack: answers.flatMap((m) =>
+      m.proposals.flatMap((p) => {
+        const back = takenBackOf(p)
+        return back && Date.parse(back.at) > since.getTime() ? [{ id: p.id, summary: p.summary, made: back.stays.map((s) => ({ what: s.name, id: s.id })) }] : []
+      }),
+    ),
   }
 }
+
+/**
+ * The key of the item that the `n`th of a card's items (from 1) is by now: the one that Create made of it, or the one that was there already.
+ * `applied.workItems` holds only those that were made, so it is not in the order of the card once one was left out.
+ */
+export function proposedItemKey(proposal: AgentChatProposal | undefined, n: number): string | null {
+  if (proposal?.kind !== 'work_items' || !proposal.applied) return null
+  const made = [...(proposal.applied.workItems ?? [])]
+  const left = [...(proposal.applied.duplicates ?? [])]
+  let key: string | null = null
+  for (const item of proposal.items.slice(0, n)) key = (left[0]?.title === item.title ? left.shift() : made.shift())?.key ?? null
+  return n > proposal.items.length ? null : key
+}
+
+const takenBackOf = (p: AgentChatProposal): AgentChatTakenBack | null => ('takenBack' in p && !p.applied ? (p.takenBack ?? null) : null)
 
 /** A new spec's id is its first document's (`AgentChatApplied.created`). */
 const MADE_NAMES: Record<AgentChatDocumentType, string> = {
@@ -643,6 +685,28 @@ export async function suggestSections(
 }
 
 /**
+ * A `rename` or `delete` is about the thing as its card shows it. One that somebody gave another name meanwhile is not what the
+ * agent looked at: 409 `conflict` (`renamed`, with the name now), so the colleague's name is neither replaced nor deleted unseen
+ * (a rename to the name it has by now is done already). A work item is deleted for good, so any change of it since refuses that
+ * (409 `version_conflict`, as a plan's changes), and so do other words of a comment (409 `stale`). An answer's own rename gives its other cards the new name (`relabelRenamed`).
+ */
+export async function refuseChangedTarget(tx: OrgTx, userId: string, projectId: string, proposal: TargetProposal): Promise<void> {
+  if (proposal.kind === 'move') return
+  const { target } = proposal
+  const now = await findProposalTarget(tx, projectId, userId, target.type === 'spec' || target.type === 'work_item' ? { type: target.type, ref: target.id } : { type: target.type, id: target.id })
+  if (!now) return
+  if (target.type === 'comment' && now.label !== target.label) throw new ApiError('stale', 'The comment says something else by now: nothing was deleted. Ask the agent again.')
+  const key = target.type === 'work_item' ? now.label.split(' ')[0]! : null
+  const name = key === null ? now.label : now.label.slice(key.length + 1)
+  if (now.label !== target.label && !(proposal.kind === 'rename' && now.label === cutLabel(key === null ? proposal.title : `${key} ${proposal.title}`))) {
+    throw new ApiError('conflict', `It is called "${name}" by now: nothing was changed. Ask the agent again.`, { details: { reason: 'renamed', name } })
+  }
+  if (key === null || proposal.kind !== 'delete' || proposal.version === undefined) return
+  const row = await readItem(tx, target.id)
+  if (row && row.version !== proposal.version) throw new ApiError('version_conflict', `${key} changed since this proposal: nothing was deleted. Ask the agent to look at it again.`, { details: { item: key, version: row.version } })
+}
+
+/**
  * A `rename`, `move` or `delete` of a spec, project document or work item, as the person, in the caller's transaction
  * (with the proposal's mark). A comment's delete is `deleteProposedComment`'s (its own transaction).
  */
@@ -652,6 +716,7 @@ export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: 
   if (!right) throw new ApiError('conflict', 'This proposal names nothing that can be changed this way.', { details: { reason: 'unsupported_target' } })
   await s.checkSpecs(tx, person, right.action, right.on)
   const { target } = proposal
+  await refuseChangedTarget(tx, person.userId, projectId, proposal)
   if (proposal.kind === 'rename') {
     if (target.type === 'spec') await updateSpec(tx, s.specs, person, target.id, { title: proposal.title })
     else if (target.type === 'document') await updateProjectDoc(tx, s.specs, person, target.id, { title: proposal.title })
@@ -712,9 +777,11 @@ async function applyKnowledgeMove(tx: OrgTx, s: ProposalServices, person: SpecsC
  * `limit_reached` past 50 cases a bug).
  *
  * RUL-8: the cases of a feature test its rules: one whose rule left the text since refuses the proposal (422, rule
- * `not_in_project`); one whose rule was reworded is made and marked, for the person who reviews the draft.
+ * `not_in_project`); one whose rule was reworded is made and marked, for the person who reviews the draft. The same for the
+ * criteria of a spec: each link keeps the words the case was drafted from (drafted-from.ts), and `reworded` names those that say
+ * something else by now.
  */
-export async function createProposedTestCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, proposal: TestCasesProposal): Promise<NonNullable<AgentChatApplied['testCases']>> {
+export async function createProposedTestCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, proposal: TestCasesProposal): Promise<{ made: NonNullable<AgentChatApplied['testCases']>; reworded: string[] }> {
   const bug = proposal.bug ? await readBug(tx, proposal.bug.id, { forUpdate: true }) : null
   if (proposal.bug && (!bug || bug.projectId !== projectId)) throw new ApiError('not_found', 'The bug this proposal names is gone.')
   const made = await proposedCases(tx, env, actor, projectId, proposal)
@@ -722,7 +789,7 @@ export async function createProposedTestCases(tx: OrgTx, env: TestsEnv, actor: T
     const at = new Date(env.now())
     for (const c of made) await linkBugCase(tx, bug, c.id, 'agent', actor, at)
   }
-  return made
+  return { made, reworded: proposal.specId ? rewordedSince(await criteriaNow(tx, proposal.specId), proposal) : [] }
 }
 
 async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, proposal: TestCasesProposal): Promise<NonNullable<AgentChatApplied['testCases']>> {
@@ -732,7 +799,7 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
     if (!spec || spec.projectId !== projectId || spec.deletedAt) throw new ApiError('not_found', 'The spec this proposal names is gone.')
     slug = spec.slug
     // a criterion taken out of the requirements since the agent proposed: draft again rather than link to nothing
-    const known = (await criteriaTextOf(tx, [spec.id])).get(spec.id) ?? new Map<string, string>()
+    const known = await criteriaNow(tx, spec.id)
     for (const [i, c] of proposal.cases.entries()) {
       const gone = c.criteria.find((id) => !known.has(id))
       if (gone !== undefined) {
@@ -772,6 +839,11 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
     if (!itemRow) return
     for (const text of c.lines ?? []) await changeLineTests(tx, env, actor, projectId, itemRow.id, async () => linesOf(itemRow), { criterion: null, text }, { add: [caseId], remove: [] })
   }
+  const linkCriteria = async (caseId: string, c: AgentChatProposedTestCase) => {
+    if (!proposal.specId) return
+    const drafted = draftedKeys(proposal)
+    await setCriteriaWords(tx, caseId, proposal.specId, Object.fromEntries(c.criteria.flatMap((id) => (drafted[id] ? [[id, drafted[id]]] : []))))
+  }
   const rulesOf = (c: AgentChatProposedTestCase) => (c.rules ?? []).map(({ ruleId, key, limit, side }) => ({ ruleId, key, ...(limit !== undefined && side !== undefined ? { limit, side } : {}) }))
   if (proposal.update) {
     const [c] = proposal.cases
@@ -791,6 +863,7 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
       steps: c.steps,
       ...(added.length > 0 ? { criteria: [...own, ...added] } : {}),
     })
+    await linkCriteria(row.id, c)
     await linkLines(row.id, c)
     await linkDraftedRules(tx, env, actor, row, rulesOf(c))
     return [{ id: changed.id, number: changed.number }]
@@ -805,6 +878,7 @@ async function proposedCases(tx: OrgTx, env: TestsEnv, actor: TestsActor, projec
       status: 'draft',
       ...(specSlug && c.criteria.length > 0 ? { criteria: c.criteria.map((id) => criterionRef(specSlug, id)) } : {}),
     })
+    await linkCriteria(row.id, c)
     await linkLines(row.id, c)
     await linkDraftedRules(tx, env, actor, row, rulesOf(c))
     made.push({ id: row.id, number: row.number })
@@ -832,9 +906,10 @@ export const mergedFromNote = (duplicate: string) => `${duplicate} was canceled 
  *   are the person's comments, not limited by the 30 a minute (a proposal holds 100 changes at most); a discussion that
  *   holds the most comments it may keeps its note out.
  *
- * Answers the items changed, by id and key, in the proposal's order.
+ * Answers the items changed, by id and key, in the proposal's order, and what those that are different now had before
+ * (`take-back.ts`).
  */
-export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, projectId: string, proposal: ItemChangesProposal): Promise<NonNullable<AgentChatApplied['changed']>> {
+export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, projectId: string, proposal: ItemChangesProposal): Promise<{ changed: NonNullable<AgentChatApplied['changed']>; before: ItemBefore[] }> {
   const [items, phases] = await Promise.all([planItems(tx, projectId), projectPhases(tx, projectId)])
   const byId = new Map(items.map((i) => [i.id, i]))
   const phaseIds = new Set(phases.map((p) => p.id))
@@ -860,6 +935,14 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
   }
   // the phases: one bulk edit per phase, all in this transaction
   const byPhase = new Map<string | null, typeof proposal.changes>()
+  const before = new Map<string, ItemBefore>()
+  const had = (key: string): ItemBefore => {
+    const known = before.get(key)
+    if (known) return known
+    const made: ItemBefore = { id: proposal.changes.find((ch) => ch.item.key === key)!.item.id, key }
+    before.set(key, made)
+    return made
+  }
   for (const ch of proposal.changes) {
     if (ch.phase === undefined) continue
     const key = ch.phase?.id ?? null
@@ -867,7 +950,8 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
   }
   for (const [phase, list] of byPhase) {
     try {
-      await bulkUpdateWorkItems(tx, c, actor, projectId, { items: list.map((ch) => ({ key: ch.item.key, version: ch.version })), set: { phase } })
+      const done = await bulkUpdateWorkItems(tx, c, actor, projectId, { items: list.map((ch) => ({ key: ch.item.key, version: ch.version })), set: { phase } })
+      for (const was of done.before) had(was.key).phaseId = was.phaseId ?? null
     } catch (err) {
       // the bulk edit names its stale items: the first is the one the person reads about
       if (!(err instanceof ApiError && err.code === 'version_conflict')) throw err
@@ -881,8 +965,10 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
   const notes: WorkItemsContext = { ...c, rateLimits: undefined }
   for (const ch of proposal.changes) {
     if (!ch.cancel) continue
+    const was = await readItem(tx, ch.item.id)
     try {
       await cancelWorkItem(tx, c, actor, ch.item.id, ch.version)
+      if (was && was.status !== 'canceled') had(ch.item.key).canceled = { blockedReason: was.status === 'blocked' ? was.blockedReason : null }
     } catch (err) {
       if (!(err instanceof ApiError)) throw err
       const details = err.details && typeof err.details === 'object' && !Array.isArray(err.details) ? err.details : {}
@@ -894,13 +980,15 @@ export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: Wo
       [ch.duplicateOf.id, mergedFromNote(ch.item.key)],
     ] as const) {
       try {
-        await addComment(tx, notes, actor, itemId, { body })
+        const note = await addComment(tx, notes, actor, itemId, { body })
+        const own = before.get(ch.item.key)
+        if (own) own.notes = [...(own.notes ?? []), note.id]
       } catch (err) {
         if (!(err instanceof ApiError && err.code === 'limit_reached')) throw err
       }
     }
   }
-  return proposal.changes.map((ch) => ({ id: ch.item.id, key: ch.item.key }))
+  return { changed: proposal.changes.map((ch) => ({ id: ch.item.id, key: ch.item.key })), before: [...before.values()] }
 }
 
 /** A work item of the project by id, or 404. */

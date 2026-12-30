@@ -12,7 +12,7 @@ import { ArrowRight, CircleCheck, X } from 'lucide-react'
 import type { ProjectFirstStep, ProjectFirstSteps, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatList } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { useFlagOffByDefault } from '../../shell/flags'
+import { useFlag, useFlagOffByDefault } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellPath } from '../../shell/router'
@@ -44,14 +44,15 @@ export function FirstStepsDrawer({ org, project, steps, client = platform }: Fir
   const isCodeThere = steps.now?.steps.some((one) => one.step === 'code' && one.done) ?? false
   const oldSystem = places.find((place) => place.id === 'recovery')?.path(org.slug, project) ?? null
   const takesRecordings = useFlagOffByDefault(KNOWLEDGE_RECORDINGS_FLAG, org.orgId) === 'on'
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const code = useCodeReads(isCodeThere ? { client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key } : null)
   return (
     <FirstStepsView
       steps={steps}
       mayConnect={projectAllows(project, 'repositories.manage')}
       takesRecordings={takesRecordings}
-      ways={waysOn({ orgSlug: org.slug, projectKey: project.key, mayAddPeople: !org.personal && projectAllows(project, 'members.manage') })}
-      oldSystemHref={oldSystem && !path.startsWith(oldSystem) ? oldSystem : null}
+      ways={waysOn({ orgSlug: org.slug, projectKey: project.key, mayAddPeople: !org.personal && projectAllows(project, 'members.manage'), usesAi })}
+      oldSystemHref={usesAi && oldSystem && !path.startsWith(oldSystem) ? oldSystem : null}
       code={
         <>
           {code.reads && (code.state.code ? <CodeReadList repositories={code.state.code.repositories} reads={code.reads} /> : code.state.status !== 'failed' && <CodeReadLoading />)}

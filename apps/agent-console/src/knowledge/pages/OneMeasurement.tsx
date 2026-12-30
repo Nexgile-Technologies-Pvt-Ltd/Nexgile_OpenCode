@@ -3,6 +3,7 @@ import { useId } from 'react'
 import { addressOf } from '../../api/client.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { ButtonLink } from '../../ui/Button.tsx'
+import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
@@ -10,6 +11,7 @@ import { ListPages } from '../../ui/ListPages.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
+import { separatorFor } from '../../ui/spreadsheet.ts'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { documentPath, measurementPath } from '../address.ts'
@@ -44,7 +46,7 @@ export function OneMeasurement({ area, base, part }: OfBase) {
     const to = { only, after, ...next }
     address.go(measurementPath(area.id, base.id, number, { ...to, only: to.only === 'all' ? '' : to.only }))
   }
-  const nothing = t(only === 'all' ? 'bases.measured.noneYet' : 'bases.measured.none')
+  const nothing = nothingOn(t, after, t(only === 'all' ? 'bases.measured.noneYet' : 'bases.measured.none'))
   return (
     <section aria-labelledby={id}>
       <BackToTest area={area.id} base={base.id} />
@@ -74,7 +76,7 @@ export function OneMeasurement({ area, base, part }: OfBase) {
                   </select>
                 </ListField>
               </ListForm>
-              <ButtonLink href={address.base + addressOf('knowledge_bases.measurement_file', params, { language })} download>
+              <ButtonLink href={address.base + addressOf('knowledge_bases.measurement_file', params, { language, separator: separatorFor(language) })} download>
                 {t('bases.measured.save')}
               </ButtonLink>
             </div>

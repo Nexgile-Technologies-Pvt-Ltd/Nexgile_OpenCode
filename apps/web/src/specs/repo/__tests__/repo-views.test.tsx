@@ -12,7 +12,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { ConflictView } from '../ConflictView'
 import { Plan } from '../ImportDialog'
 import { choicesKept, exportOutcome, exportRequestKeys, importedCount, importsFrom, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionOf, resolutionsFor, sortedPlan, statusItems, textWith, typedPaths } from '../model'
-import { isSynced, RepositoryOptions, type RepoChoice } from '../parts'
+import { isSynced, RepositoryOptions, takesExports, type RepoChoice } from '../parts'
 import { StatusRows } from '../RepoSyncStatus'
 import { downloadDocument } from '../index'
 
@@ -144,6 +144,19 @@ describe('the status line', () => {
       '<option value="lab/hotel">lab/hotel',
       '<option value="lab/old" disabled="">lab/old (no longer in its Git connection)',
     ])
+  })
+
+  test('an archived repository: said beside how it stands, imported from and not exported to; the export list says why it cannot be chosen', () => {
+    const html = render(createElement(StatusRows, { statuses: [status({ archived: true, changedThere: ['.nexgile/specs/demo/tasks.md'] })], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
+    expect(textOf(html)).toBe('acme-dev/specs-demo In sync with main at abc1234 Archived on its Git host: nothing can be exported to it Repository changed 1 file since last sync Import Import')
+    expect(html).not.toContain('data-repo-export=')
+    expect(statusItems(status({ archived: true, removed: true }))).toEqual([{ kind: 'removed', provider: 'github' }])
+    const old: RepoChoice = { id: 'lab/old', fullName: 'lab/old', provider: 'gitlab', removed: false, archived: true, defaultBranch: 'main' }
+    expect([isSynced(old), takesExports(old), takesExports({ ...old, archived: undefined }), takesExports({ ...old, archived: undefined, removed: true })]).toEqual([true, false, true, false])
+    const list = (forExport?: boolean) => render(createElement('select', null, createElement(RepositoryOptions, { repositories: [old], forExport }))).match(/<option[^>]*>[^<]*/g)
+    expect(list(true)).toEqual(['<option value="lab/old" disabled="">lab/old (archived, it can only be read)'])
+    expect(list()).toEqual(['<option value="lab/old">lab/old'])
+    expect(repoProblem({ status: 409, code: 'conflict', message: 'English never shown', details: { reason: 'repository_archived', provider: 'github' } }).key).toBe('specs.repo.errors.repositoryArchived')
   })
 
   test('an export behind a relay that was refused says what the relay does not let through, in words of its own', () => {
@@ -392,6 +405,13 @@ describe('the import plan', () => {
     expect(en(refusalKey(file({ status: 'refused', reason: 'too_large', kind: 'feature' }))!)).toBe('larger than 256 KB, the most a feature can hold')
     expect(en(refusalKey(file({ status: 'refused', reason: 'name_reserved', kind: 'feature' }))!)).toBe('a feature deleted here in the last 30 days still holds this name')
     expect(en(refusalKey(file({ status: 'refused', reason: 'invalid_name', kind: 'feature' }))!)).toBe('a name the layout does not allow')
+    // a product, steering or system design document: its limit, a deleted one's file, and one that another document has
+    for (const kind of ['product', 'steering', 'system_design'] as const) {
+      expect(en(refusalKey(file({ status: 'refused', reason: 'too_large', kind }))!)).toBe('larger than 256 KB, the most a project document can hold')
+      expect(en(refusalKey(file({ status: 'refused', reason: 'name_reserved', kind }))!)).toBe('a document deleted here in the last 30 days still holds this file: restore it, or wait')
+      expect(en(refusalKey(file({ status: 'refused', reason: 'name_taken', kind }))!)).toBe('another document of the project is written to this file')
+      expect(en(refusalKey(file({ status: 'refused', reason: 'invalid_name', kind }))!)).toBe('a name the layout does not allow')
+    }
     // DSI-1: an API contract's own limit, also of one named as a spec's file of sources
     expect(refusalKey(file({ status: 'refused', reason: 'too_large', kind: 'contract', path: '.nexgile/specs/login/api/sources.json' }))).toBe('specs.repo.import.refusal.tooLargeContract')
     expect(refusalKey(file({ status: 'refused', reason: 'too_large', kind: null, path: '.nexgile/specs/contents.json' }))).toBe('specs.repo.import.refusal.invalidContents')

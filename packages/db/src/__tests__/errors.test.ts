@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, mapDbError, sqlState } from '../errors.ts'
+import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, lacksSharedMemory, mapDbError, sqlState, takesNoChanges } from '../errors.ts'
 import { inetOrNull, AUDIT_ACTION } from '../audit-writer.ts'
 
 const pgError = (errno: string) => Object.assign(new Error(`pg ${errno}`), { errno })
@@ -11,6 +11,17 @@ describe('database errors', () => {
     expect(sqlState(Object.assign(new Error('x'), { code: 'ERR_POSTGRES_CONNECTION_CLOSED' }))).toBeUndefined()
     expect(sqlState(null)).toBeUndefined()
     expect(sqlState('57014')).toBeUndefined()
+  })
+
+  test('what PgBouncer says itself has the code that PostgreSQL gives the same thing', () => {
+    const said = (message: string) => sqlState(Object.assign(new Error(message), { errno: '08P01' }))
+    for (const words of ['SASL authentication failed', 'password authentication failed', 'no such user']) expect(said(words)).toBe('28P01')
+    expect(said('no such database: sales')).toBe('3D000')
+    for (const words of ['no more connections allowed (max_client_conn)', 'query_wait_timeout']) expect(said(words)).toBe('53300')
+    // the way is broken, or the server speaks another language
+    for (const words of ['server login has been failing, try again later (server_login_retry)', 'pgbouncer cannot connect to server', 'invalid message format', '']) expect(said(words)).toBe('08P01')
+    // the same words of anybody else
+    expect(sqlState(Object.assign(new Error('no such user'), { code: '22023' }))).toBe('22023')
   })
 
   test.each([['ERR_POSTGRES_CONNECTION_REFUSED'], ['ERR_POSTGRES_CONNECTION_FAILED'], ['ERR_POSTGRES_CONNECTION_CLOSED'], ['ECONNREFUSED'], ['ECONNRESET'], ['ERR_POSTGRES_CONNECTION_TIMEOUT']])('code %s is a connection error', (code) => {
@@ -30,8 +41,23 @@ describe('database errors', () => {
     const lost = mapDbError(pgError('57P01'), 'q') as DbUnavailableError
     expect(lost).toBeInstanceOf(DbUnavailableError)
     expect(lost.reason).toBe('connection')
+    // it reads, and writes again when somebody has made room
+    const full = mapDbError(pgError('53100'), 'q')
+    expect(full).toMatchObject({ name: 'DbUnavailableError', reason: 'disk_full', queryName: 'q', maybeDone: false })
+    expect(isDbUnavailable(full)).toBe(true)
+    // the same code for the shared memory of its container, which is no disk: whatever language the server speaks
+    for (const words of ['could not resize shared memory segment "/PostgreSQL.1465700236" to 2097152 bytes: No space left on device', 'konnte Größe des Shared-Memory-Segments »/PostgreSQL.7« nicht auf 8 Bytes ändern: Auf dem Gerät ist kein Speicherplatz mehr verfügbar']) {
+      const small = mapDbError(Object.assign(new Error(words), { errno: '53100' }), 'q')
+      expect(small).toMatchObject({ name: 'DbUnavailableError', reason: 'connection', message: 'The database server has too little shared memory (/dev/shm) for this' })
+      expect(lacksSharedMemory(small)).toBe(true)
+    }
+    expect([full, pgError('53100'), lost, null].map(lacksSharedMemory)).toEqual([false, false, false, false])
     const unique = pgError('23505')
     expect(mapDbError(unique, 'q')).toBe(unique)
+    // the copy of another server: whoever asks again finds the new one
+    const copy = mapDbError(pgError('25006'), 'q')
+    expect(copy).toMatchObject({ name: 'DbUnavailableError', reason: 'connection', message: 'The database takes no changes now', queryName: 'q' })
+    expect([copy, pgError('25006'), lost, unique, null].map(takesNoChanges)).toEqual([true, true, false, false, false])
     const timeout = new DbPoolTimeoutError('q', 5000)
     expect(mapDbError(timeout, 'other')).toBe(timeout)
     expect(isDbUnavailable(timeout)).toBe(true)

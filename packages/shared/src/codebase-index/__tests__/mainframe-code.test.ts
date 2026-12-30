@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { canBeMember, cobolFormat, isMainframeFile, languageByContent, languageIn, memberLanguageOf, wordColumns } from '../mainframe-code.ts'
+import { canBeMember, cardCode, cobolFormat, isMainframeFile, languageByContent, languageIn, memberLanguageOf, wordColumns } from '../mainframe-code.ts'
 import { extractSymbols, hasSymbolRules } from '../symbols.ts'
 import { tokenize } from '../tokenize.ts'
 
@@ -240,6 +240,61 @@ describe('the columns of a card', () => {
     const wide = [` DCL A CHAR(1); /*${' '.repeat(54)}BEHIND */`, ' DCL B CHAR(1);']
     expect(wordColumns('PL/I', wide)).toEqual(wide)
     expect(wordColumns('Java', [`${' '.repeat(72)}A0000010`])).toEqual([`${' '.repeat(72)}A0000010`])
+  })
+})
+
+describe('the code of a file without the numbers of its cards', () => {
+  const card = (text: string, number: string | number, front = '      ') => `${front}${text}`.padEnd(72) + String(number).padStart(8, '0')
+  const cobol = ['       IDENTIFICATION DIVISION.', '       PROGRAM-ID. PRMDUE.', '       PROCEDURE DIVISION.', '           IF WS-DAYS > 14', '              MOVE 5 TO WS-FEE.']
+  const body = cobol.map((l) => l.slice(6))
+
+  test('COBOL: each line keeps its columns, whatever stands before and behind them', () => {
+    expect(cardCode('a/PRMDUE.cbl', cobol).lines).toEqual(cobol)
+    expect(cardCode('a/PRMDUE.cbl', body.map((l, i) => card(l, (i + 1) * 100))).lines).toEqual(cobol)
+    expect(cardCode('a/PRMDUE.cbl', body.map((l, i) => card(l, 'T4711', String(i).padStart(6, '0')))).lines).toEqual(cobol)
+    // a tab stands for the first columns, and a short line has no more than it has
+    expect(cardCode('a/PRMDUE.cbl', [...cobol, '0042\tEXIT.', '0043', '']).lines.slice(5)).toEqual(['    \tEXIT.', '    ', ''])
+    // a program without an ending
+    expect(cardCode('loadlib/PRMDUE', body.map((l, i) => card(l, i))).lines).toEqual(cobol)
+  })
+
+  test('taken twice it is the same, and so are lines that were kept with their numbers', () => {
+    const numbered = body.map((l, i) => card(l, (i + 1) * 100))
+    const once = cardCode('PRMDUE.cbl', numbered)
+    expect(cardCode('PRMDUE.cbl', once.lines).lines).toEqual(once.lines)
+    expect(once.of(numbered.slice(3).join('\n'))).toBe(cobol.slice(3).join('\n'))
+    expect(cardCode('PRMDUE.cbl', cobol).of(numbered.slice(3).join('\n'))).toBe(cobol.slice(3).join('\n'))
+    expect(once.of(cobol.slice(3).join('\n'))).toBe(cobol.slice(3).join('\n'))
+  })
+
+  test('free COBOL, long lines and every other language stay as they are', () => {
+    const free = ['identification division.', 'program-id. longname.', 'if x > 14', `display "${'a'.repeat(70)}".`]
+    const read = cardCode('free.cbl', free)
+    expect(read.lines).toBe(free)
+    expect(read.of('if x > 14')).toBe('if x > 14')
+    const long = `           DISPLAY "${'WORD '.repeat(14)}BEHIND THE CARD".`
+    expect(cardCode('long.cbl', ['       IDENTIFICATION DIVISION.', long, long]).lines[1]).toBe(long)
+    const java = [`${' '.repeat(72)}00000010`, 'return 14;']
+    expect(cardCode('A.java', java).lines).toBe(java)
+    expect(cardCode('A.java', java).of(java[0]!)).toBe(java[0]!)
+    expect(cardCode('notes.txt', java).lines).toBe(java)
+  })
+
+  test('JCL, PL/I and assembler: the numbers behind the code, also those that a step reads', () => {
+    const jcl = ["//DUNNING  JOB (ACCT),'DUNNING',CLASS=A", '//SORT     EXEC PGM=SORT', '//SYSIN    DD *', '  SORT FIELDS=(1,10,CH,A)', '  INCLUDE COND=(21,3,ZD,GT,14)', '/*']
+    const numbered = (lines: readonly string[]) => lines.map((l, i) => l.padEnd(72) + String((i + 1) * 100).padStart(8, '0'))
+    expect(cardCode('jcl/DUNNING.jcl', numbered(jcl)).lines).toEqual(jcl)
+    // where no statement has a number, what a step reads may use all 80 columns
+    const data = [...jcl.slice(0, 3), `${'1'.repeat(72)}00000100`]
+    expect(cardCode('jcl/DUNNING.jcl', data).lines).toEqual(data)
+    const pli = [' PAY: PROC OPTIONS(MAIN);', '   IF DAYS > 14 THEN FEE = 5;', ' END PAY;']
+    expect(cardCode('pli/PAY.pli', numbered(pli)).lines).toEqual(pli)
+    expect(cardCode('pli/PAY.pli', pli).lines).toBe(pli)
+    // kept while the cards had numbers, compared with a file that has none any more, and the other way round
+    expect(cardCode('pli/PAY.pli', pli).of(numbered(pli)[1]!)).toBe(pli[1]!)
+    expect(cardCode('pli/PAY.pli', numbered(pli)).of(pli[1]!)).toBe(pli[1]!)
+    const asm = ['LATEFEE  CSECT', '         LA    2,14', '         CLC   DAYS,=F\'14\'']
+    expect(cardCode('asm/LATEFEE.asm', numbered(asm)).lines).toEqual(asm)
   })
 })
 

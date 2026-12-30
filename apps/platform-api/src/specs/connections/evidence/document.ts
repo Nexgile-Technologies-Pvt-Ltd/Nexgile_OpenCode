@@ -440,7 +440,7 @@ class Said {
     ]
   }
   private linesOf(lines: string | null | undefined): Line[] {
-    return this.hasLines && lines ? lines.replace(/\s+$/, '').split('\n').map((line): Line => [code(line === '' ? ' ' : line)]) : []
+    return this.hasLines && lines ? lines.replace(/(?<!\s)\s+$/, '').split('\n').map((line): Line => [code(line === '' ? ' ' : line)]) : []
   }
   /** What somebody else said right after it: a decision of a meeting is one when the others say so. */
   private answered(s: RequirementSource): Line[] {

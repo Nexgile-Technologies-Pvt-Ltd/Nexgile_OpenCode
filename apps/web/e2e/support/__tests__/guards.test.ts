@@ -126,7 +126,7 @@ describe('ConsoleGuard', () => {
       p.emit('console', refused(path))
       return guard.problems().length
     }
-    for (const allow of [/status of 404/, /status of (403|404)/, 'status of 403', OFFLINE_ERRORS, /\/spec-projects\/[^/]+\/(design-documents|events)(\?|$)/]) expect([String(allow), left(allow)]).toEqual([String(allow), 0])
+    for (const allow of [/status of 404/, /status of 429/, /ERR_FAILED/, /status of (403|404)/, 'status of 403', OFFLINE_ERRORS, /\/spec-projects\/[^/]+\/(design-documents|events)(\?|$)/]) expect([String(allow), left(allow)]).toEqual([String(allow), 0])
     for (const allow of [null, /status of (409|500)/, /\/design-documents$/]) expect([String(allow), left(allow)]).toEqual([String(allow), 1])
     expect(left(/status of 404/, 'spec-projects/01a3/files')).toBe(1)
     expect(left(OFFLINE_ERRORS, 'spec-projects/01a3/files')).toBe(1)
@@ -146,6 +146,21 @@ describe('ConsoleGuard', () => {
     p.emit('console', said(`Firefox can’t establish a connection to the server at ${address.replace('collab?', 'terminal?')}.`))
     p.emit('console', message('error', `WebSocket connection to '${address}' failed: Error during WebSocket handshake: Unexpected response code: 403`, file))
     expect(guard.problems()).toHaveLength(3)
+  })
+
+  it('allows WebKit\'s report of a document\'s connection that its page closed before it was open, not of one that was refused or lost', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    const address = 'ws://localhost:5180/api/v1/orgs/01a2c2b8-cbbc-7100-97f8-15a6ce91ca88/collab?ticket=6sT6ojHyCBQ5V-3YowQo&documentId=01a2c2b8-eac4-709e-9584-fb6bd6636a46'
+    const said = (words: string, to = address) => message('error', `WebSocket connection to '${to}' failed: ${words}`)
+    const closed = 'WebSocket is closed before the connection is established.'
+    p.emit('console', said(closed))
+    expect(guard.problems()).toEqual([])
+    p.emit('console', said('Unexpected response code: 403'))
+    p.emit('console', said('The network connection was lost.'))
+    p.emit('console', said(closed, address.replace('localhost:5180', 'evil.example')))
+    p.emit('console', said(closed, address.replace('collab?', 'terminal?')))
+    expect(guard.problems()).toHaveLength(4)
   })
 
   it('allows WebKit\'s report of an app event stream a navigation cut off, not of another site or another error (#829)', () => {

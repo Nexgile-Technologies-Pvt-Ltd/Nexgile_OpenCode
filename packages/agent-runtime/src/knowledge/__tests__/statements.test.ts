@@ -24,6 +24,22 @@ test('gives the value and the passage of each field that the source speaks of', 
   expect(result.ok && [...result.statements]).toEqual([['days', { source: 'handbook:1', value: 14, quote: 'Customers have 14 days to send an order back.' }]])
 })
 
+test('gives nothing for a passage of which the model itself says that it answers another question, whatever its value is', () => {
+  const quote = 'Customers have 14 days to send an order back.'
+  const days = (more: object) => read({ days: { quote, about: 'sending an order back', ...more, value: 14 }, 'terms.fee': null })
+  for (const more of [{ isAsked: true }, {}]) expect(days(more)).toEqual({ ok: true, statements: new Map([['days', { source: 'handbook:1', value: 14, quote }]]) })
+  expect(days({ isAsked: false })).toEqual({ ok: true, statements: new Map() })
+  // it is not held against the document either: a passage that is not used proves nothing
+  expect(read({ days: { quote: 'not there', isAsked: false, value: 14 }, 'terms.fee': null })).toEqual({ ok: true, statements: new Map() })
+  expect(problemOf({ days: { quote, isAsked: 'no', value: 14 }, 'terms.fee': null })).toContain('isAsked')
+})
+test('asks for the passage and what it speaks of before the value', () => {
+  const text = instructionsFor({ task: { role: '', instructions: '' }, input: null, facts: [], fields })
+  const places = ['"quote": {', '"about": {', '"isAsked": {', '"value": {'].map((one) => text.indexOf(one))
+  expect(places).toEqual(places.toSorted((a, b) => a - b))
+  expect(places[0]).toBeGreaterThan(0)
+})
+
 test.each<[string, unknown, string]>([
   ['another shape', { days: 14, 'terms.fee': null }, 'does not fit'],
   ['a field that is missing', { days: null }, 'terms.fee'],

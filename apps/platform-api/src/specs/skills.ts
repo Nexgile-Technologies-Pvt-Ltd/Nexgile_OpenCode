@@ -37,7 +37,8 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
-import { addBuiltinSkill, keepBuiltinVersion, missingBuiltinSkills, offeredVersionOf, updateBuiltinCopy } from './builtin-skills.ts'
+import { addBuiltinSkill, deletedSources, keepBuiltinVersion, missingBuiltinSkills, offeredVersionOf, updateBuiltinCopy } from './builtin-skills.ts'
+import { updateBuiltinSkills } from './builtin-skills-all.ts'
 import { commentsEnv } from './comments.ts'
 import { addLibrarySkill, keepLibraryVersion, libraryInfoOf, libraryOfferedVersion, libraryOffers, librarySkillIdOf, mergeLibraryCopy, publishProjectSkill, updateLibraryCopy, type LibraryCopyInfo } from './library-skills.ts'
 import { deleteProjectDoc, listProjectDocs, requireProjectDoc, type ProjectDocRow } from './project-docs.ts'
@@ -226,7 +227,10 @@ export function skillHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        return { items: (await missingBuiltinSkills(orgScope(ctx).tx, params.projectId)).map(builtinSummary) }
+        const { tx } = orgScope(ctx)
+        const missing = await missingBuiltinSkills(tx, params.projectId)
+        const deleted = await deletedSources(tx, params.projectId, missing.map((s) => s.source))
+        return { items: missing.map((s) => ({ ...builtinSummary(s), ...(deleted.has(s.source) ? { deleted: true as const } : {}) })) }
       },
     },
 
@@ -237,6 +241,14 @@ export function skillHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, body }) {
         return skillSummary(await addBuiltinSkill(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, body.source))
       },
+    },
+
+    'specs.skills.updateBuiltins': {
+      // in transactions of its own around SPC-02's server changes, as the update of one
+      authz: { action: 'specs.spec.create', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      handle: (ctx, { params, body }) => updateBuiltinSkills({ ...versionsEnv(deps), specs: specsContext(deps, ctx) }, actorOf(ctx), params.orgId, params.projectId, body),
     },
 
     'specs.skills.updateBuiltin': {

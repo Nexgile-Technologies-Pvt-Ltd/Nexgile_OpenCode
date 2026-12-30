@@ -997,7 +997,7 @@ export function ApiKeyInput({
         {keyMasked ? (
           // The cloud keeps the key on the runner: only its masked form comes back (WEB-06 step 3)
           <div className="flex items-center gap-2">
-            <div className="field-surface flex h-control min-w-0 flex-1 items-center rounded-md px-3 font-mono text-label text-secondary" data-testid="masked-api-key" aria-label={t('cloud.ai.savedKey')}>
+            <div role="img" className="field-surface flex h-control min-w-0 flex-1 items-center rounded-md px-3 font-mono text-label text-secondary" data-testid="masked-api-key" aria-label={t('cloud.ai.savedKey')}>
               <span className="truncate">{initialValues?.apiKey}</span>
             </div>
             <button

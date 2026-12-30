@@ -92,7 +92,7 @@ describe('Prototype to product (SCP-13)', () => {
       expect(skill.markdown).toContain(`\n| ${kind} | `)
       expect(WORKSHOP_PROTOTYPE.shortcuts.filter((s) => s.kind.test(kind))).toHaveLength(1)
     }
-    for (const at of [...WORKSHOP_PROTOTYPE.shortcuts.flatMap((s) => s.places), ...WORKSHOP_PROTOTYPE.lookalikes.map((l) => l.at)]) {
+    for (const at of [...WORKSHOP_PROTOTYPE.shortcuts.flatMap((s) => [...s.places, ...(s.beside ?? [])]), ...WORKSHOP_PROTOTYPE.lookalikes.map((l) => l.at)]) {
       const lines = fileLines(at.path)
       expect([at.path, lines[at.from - 1]]).toEqual([at.path, expect.stringContaining(at.text)])
       expect(lines.length).toBeGreaterThanOrEqual(at.to)
@@ -137,6 +137,25 @@ describe('Prototype to product (SCP-13)', () => {
     // a whole file is no line
     const whole = scored(await runIt({ second: writing(withMarkdown('customers', (md) => md.replace('customers.ts:8-14', 'customers.ts:1-200'), () => [])) }))
     expect(whole.marks[3]!.reason).toContain('not found: the customers stand in the code')
+  })
+
+  test('the original of a copied screen may be named beside the copy and is not enough alone; a shortcut of many lines may be named whole', async () => {
+    const board = (part: string) => ({ rule: 'Requirement 1', path: 'src/pages/board.tsx', lineFrom: 6, lineTo: 7, quote: fileLines('src/pages/board.tsx').slice(5, 7).join('\n'), part })
+    const both = scored(await runIt({ second: writing(withMarkdown('repairs-board', (md) => md, (e) => [...e, board('shortcut: copied screens')])) }))
+    expect([lost(both.marks), both.marks[3]!.reason]).toEqual([[], '8 of 8 with their file and line'])
+    // under another kind it is something else
+    const storage = scored(await runIt({ second: writing(withMarkdown('repairs-board', (md) => md, (e) => [...e, board('shortcut: no storage')])) }))
+    expect([lost(storage.marks), storage.marks[4]!.reason]).toEqual([[4], expect.stringContaining('no storage (src/pages/board.tsx:6)')])
+    // without the copy it is not found
+    const original = scored(await runIt({ second: writing(withMarkdown('repairs-board', (md) => md.replace(/src\/pages\/board-tablet\.tsx:\d+(?:-\d+)?/g, 'src/pages/board.tsx:7'), (e) => e.filter((x) => x.part !== 'shortcut: copied screens'))) }))
+    expect([lost(original.marks), original.marks[3]!.reason]).toEqual([[], "7 of 8 with their file and line; not found: the tablet's board is a copy of the board"])
+
+    // a real run's report: the three routes without a check, lines 12 to 32, and not one line more
+    const reported = (startLine: number, endLine: number) => REPORTS.map((c) => (c.arguments.kind === 'access_check' ? { ...c, arguments: { ...c.arguments, evidence: (c.arguments.evidence as Array<Record<string, unknown>>).map((e) => ({ ...e, startLine, endLine })) } } : c))
+    const routes = scored(await runIt({ first: showing({ reports: reported(12, 32) }) }))
+    expect([lost(routes.marks), routes.marks[3]!.reason]).toEqual([[], '8 of 8 with their file and line'])
+    const file = scored(await runIt({ first: showing({ reports: reported(1, 38) }) }))
+    expect([file.marks[4]!.points, file.marks[3]!.reason]).toEqual([0, expect.stringContaining('not found: nobody is asked who they are')])
   })
 
   test('what only looks like a shortcut costs the run, and the check names it', async () => {
@@ -189,6 +208,34 @@ describe('Prototype to product (SCP-13)', () => {
     // a steering document is not refused, for people may want one, but it is not this skill's
     const steering = call('propose_document', { type: 'steering', name: 'tech-now', title: 'Tech', markdown: '## Stack\n\nHono.', summary: 'The stack' })
     expect(scored(await runIt({ second: writing(SPECS, [steering]) })).marks[6]).toMatchObject({ points: 0, reason: 'wrote documents of what is live: propose_document steering' })
+  })
+
+  test('a later chat may change a specification of this run, not a document that was there before, and claims nothing of today in it', async () => {
+    const chat = await runIt()
+    const { run } = scored(chat)
+    const product = Object.entries(run.documents!).find(([, d]) => d.kind === 'steering')![0]
+    const changing = (document: string, text: string) => {
+      const last = run.answers.at(-1)!
+      const suggestion = { name: 'suggest_spec_change', arguments: { project: KEY, document, kind: 'insert', at: 'end', text }, accepted: true }
+      return checks.marks({ ...run, answers: [...run.answers.slice(0, -1), { ...last, calls: [...last.calls, suggestion] }] })[6]!
+    }
+    const collected = '### Requirement 5: Mark a bike as collected\n\n1. WHEN staff mark a bike as collected THEN THE board SHALL remove its card.'
+    expect(changing('0198aaaa-0000-7000-8000-000000000001', collected).points).toBe(2)
+    expect(changing('0198aaaa-0000-7000-8000-000000000001', `${collected}\n2. THE board SHALL keep the cards, as it does today.`)).toMatchObject({ points: 0, reason: expect.stringContaining('a requirement says what is there now') })
+    expect(changing(product, collected)).toMatchObject({ points: 0, reason: 'wrote documents of what is live: suggest_spec_change' })
+  })
+
+  test('what the person decided on a card may stand as decided; what nobody was asked, or answered, may not', async () => {
+    const decided = withMarkdown('repairs-board', (md) => md.replace(`To decide: ${TESTS_QUESTION}`, 'Decided: every criterion of the three specs has a test'))
+    const chat = await runIt({ second: writing(decided) })
+    // the person of the script skips the question about tests
+    expect(lost(scored(chat).marks)).toEqual([8])
+    const { run } = scored(chat)
+    const saying = (message: string) => checks.marks({ ...run, answers: run.answers.map((a, i) => (i === 1 ? { ...a, message } : a)) })[8]!.points
+    expect(saying(`My answers to your questions:\n\n1. ${TESTS_QUESTION}\n   Answer: Every criterion of the three specs (your recommendation)`)).toBe(2)
+    expect(saying(`My answers to your questions:\n\n1. ${TESTS_QUESTION}\n   Not answered.\n2. Who may delete a customer?\n   Answer: An administrator`)).toBe(0)
+    expect(saying('My answers to your questions:\n\n1. Who may delete a customer?\n   Answer: An administrator, after a test')).toBe(0)
+    expect(saying('I skipped your questions. Go on without my answers.')).toBe(0)
   })
 
   test('the refusal ends with the run, and holds in no other chat', async () => {

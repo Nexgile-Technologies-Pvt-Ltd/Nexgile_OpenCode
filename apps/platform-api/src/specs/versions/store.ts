@@ -27,6 +27,9 @@ import { writeDocumentVersion } from '../collab/versions.ts'
 import { savedDocumentName, type NamedDocument } from '../saved-names.ts'
 import type { SpecsChangeActor } from '../store.ts'
 
+/** As the schema counts them: an emoji is one. */
+const charsOf = (name: string) => Array.from(name).length
+
 /** What one person may do in a minute (step 7): name or rename, compare, restore. */
 export const VERSION_RATES = {
   name: { limit: VERSION_LIMITS.namesPerMinute, windowSeconds: 60 },
@@ -279,7 +282,7 @@ export async function nameCurrentVersion(env: VersionsEnv, actor: SpecsChangeAct
         source: actor.source,
         actorUserId: actor.userId,
         ...(actor.meta ? { meta: actor.meta } : {}),
-        data: { project_id: doc.projectId, document_id: documentId, kind: 'named', revision: written.revision, name_chars: name.length },
+        data: { project_id: doc.projectId, document_id: documentId, kind: 'named', revision: written.revision, name_chars: charsOf(name) },
       })
       const version = await readVersion(tx, written.versionId, actor.userId)
       if (!version) throw new Error('specs versions: the new version was not read back')
@@ -320,7 +323,7 @@ export async function renameVersion(env: VersionsEnv, actor: SpecsChangeActor, o
         source: actor.source,
         actorUserId: actor.userId,
         ...(actor.meta ? { meta: actor.meta } : {}),
-        data: { project_id: doc.projectId, document_id: before.documentId, kind: before.kind, revision: before.revision, name_chars: name?.length ?? 0 },
+        data: { project_id: doc.projectId, document_id: before.documentId, kind: before.kind, revision: before.revision, name_chars: charsOf(name ?? '') },
       })
       const after = await readVersion(tx, versionId, actor.userId)
       if (!after) throw new ApiError('not_found')

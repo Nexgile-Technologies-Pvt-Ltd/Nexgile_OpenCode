@@ -17,8 +17,13 @@ import { AUDIT_EXPORT_COLUMNS } from '../audit/export-stream.ts'
 import { objectIsReadable, withoutPrivateObjects } from '../knowledge/readers/objects.ts'
 import { redactExportValue } from './export-archive.ts'
 import type { ExportPartContext } from './export-job.ts'
+import { CODE_TABLE_FILES } from './export-code-tables.ts'
+import { KNOWLEDGE_TABLE_FILES } from './export-knowledge-tables.ts'
+import { PLAN_TABLE_FILES } from './export-plan-tables.ts'
+import { REPLACEMENT_TABLE_FILES } from './export-replacement-tables.ts'
 import { SPEC_TABLE_FILES } from './export-spec-tables.ts'
 import { STUDIO_TABLE_FILES } from './export-studio-tables.ts'
+import { TEST_TABLE_FILES } from './export-test-tables.ts'
 import type { ExportKind } from './exports.ts'
 
 type Row = Record<string, unknown>
@@ -39,6 +44,9 @@ export interface TableFile {
    */
   exact?: readonly string[]
 }
+
+/** What the count of a file `tables/<table>.jsonl` begins with, in `manifest.json`. */
+export const TABLE_COUNT = 'tables.'
 
 const afterId = (after: Row | null, key = 'id') => (after ? (after[key] as string) : null)
 
@@ -378,12 +386,12 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by connection_id, workspace_id limit ${limit}`,
   },
   org_ai_policies: {
-    columns: ['org_id', 'allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug', 'hosted_model_enabled', 'model_words', 'model_words_version', 'model_words_at', 'version', 'updated_by', 'updated_at'],
+    columns: ['org_id', 'allowed_models', 'allowed_mcp_servers', 'default_permission_mode', 'allow_bypass_permissions', 'allow_workspace_connections', 'default_connection_slug', 'hosted_model_enabled', 'uses_ai', 'model_words', 'model_words_version', 'model_words_at', 'version', 'updated_by', 'updated_at'],
     page: async (tx, after) =>
       after
         ? []
         : tx.named('privacy.export_t_org_ai_policies')<Row>`
-            select org_id, allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, hosted_model_enabled, model_words, model_words_version, model_words_at, version, updated_by, updated_at
+            select org_id, allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, hosted_model_enabled, uses_ai, model_words, model_words_version, model_words_at, version, updated_by, updated_at
             from org_ai_policies where org_id = ${tx.orgId}`,
   },
   org_agent_limits: {
@@ -397,6 +405,16 @@ export const TABLE_FILES: Record<string, TableFile> = {
   },
   // SPC-13's part (#1132): the specs projects, with their documents, versions, comments, work items and approvals.
   ...SPEC_TABLE_FILES,
+  // QAL-4: where knowledge comes from, meetings, Figma, measurements, the trackers, how feedback arrives, what automations did
+  ...KNOWLEDGE_TABLE_FILES,
+  // QAL-4 (#2107): tests, bugs, test data, and the runs and ticks of work items
+  ...TEST_TABLE_FILES,
+  // QAL-4 (#2107): demands, questions, goals, terms, programmes and the other plans of Specs
+  ...PLAN_TABLE_FILES,
+  // QAL-4 (#2107): code that was brought in, old systems, rules that experts answered for, and what a change touches
+  ...CODE_TABLE_FILES,
+  // QAL-4: old and new system compared, the switch and the closing, recovery runs, the rules of features, where they are live, forks
+  ...REPLACEMENT_TABLE_FILES,
   // STU-2, ONT-6: Studio's projects with every version of their files, and their business maps
   ...STUDIO_TABLE_FILES,
 }
@@ -426,7 +444,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // org.json
     organizations: ['id', 'slug', 'name', 'created_at', 'created_by', 'settings', 'personal'],
     // members.json (a member's email address and name with their membership)
-    memberships: ['org_id', 'user_id', 'role', 'created_at', 'invited_by', 'ends_at', 'studio_approver', 'auditor'],
+    memberships: ['org_id', 'user_id', 'role', 'created_at', 'invited_by', 'ends_at', 'ends_set_by', 'role_group', 'studio_approver', 'auditor'],
     users: ['id', 'primary_email', 'display_name'],
     // invitations.json
     invitations: ['id', 'org_id', 'email', 'role', 'invited_by', 'created_at', 'expires_at', 'accepted_at', 'accepted_by', 'revoked_at', 'start_kind', 'start_id'],
@@ -436,9 +454,6 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     workspace_repositories: ['workspace_id', 'org_id', 'repository_id', 'position'],
     // audit-log.jsonl (PLT-10's export of the sealed rows)
     [AUDIT_EXPORT_COLUMNS.table]: AUDIT_EXPORT_COLUMNS.columns,
-    // KNW-2: the pages of Knowledge at their places in the tree (specs/org-export.ts): their names and those of their folders are the paths
-    knowledge_files: ['name'],
-    knowledge_folders: ['name'],
     // specs/<project key>/feedback.json, themes.json, feedback-links.json, feedback-quotes.json, theme-cases.json, theme-verdicts.json, theme-answers.json and theme-lives.json (SAG-05's part, FB-1's quotes, SCP-8's cases, FDB-1's verdicts, feedback/privacy.ts)
     feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter', 'theme_id', 'duplicate_of', 'kind', 'errors', 'times', 'last_at'],
     // BTN-4: what an alarm has besides, in feedback.json too
@@ -531,8 +546,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     user_tours: ['user_id', 'tour', 'step', 'address', 'quiet', 'changed_at'],
     // private-area.json and private-area/ (KNW-3, knowledge/private/export.ts): what the person keeps for themselves
     spec_projects: ['private_of'],
-    knowledge_files: ['id', 'org_id', 'kind', 'name', 'description', 'status', 'created_at', 'updated_at'],
-    knowledge_versions: ['content_type', 'size_bytes'],
+    knowledge_files: ['id', 'org_id', 'kind', 'name', 'description', 'status', 'created_at', 'updated_at', 'withdrawn_note', 'withdrawn_at'],
+    knowledge_versions: ['content_type', 'size_bytes', 'file_id', 'version', 'personal_data_decision', 'personal_data_at'],
     knowledge_folders: ['name'],
     spec_documents: ['markdown'],
     // oauth-grants.json (HND-06's part, modules/oauth/export.ts): the person's grants, each with its app's name and kind
@@ -556,7 +571,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     feedback_told: ['org_id', 'project_id', 'asked_at'],
     feedback_theme_lives: ['theme_id', 'subject', 'words'],
     // agent-chats.json (SAG-09's part, specs/agent-chat/privacy.ts): the person's chats that are not deleted, with their messages
-    spec_agent_chats: ['id', 'org_id', 'project_id', 'user_id', 'title', 'context', 'continued_from', 'created_at', 'updated_at'],
+    spec_agent_chats: ['id', 'org_id', 'project_id', 'user_id', 'title', 'context', 'continued_from', 'created_at', 'updated_at', 'pinned_at', 'archived_at', 'last_read_at', 'model_connection', 'model_id'],
     spec_agent_chat_messages: ['id', 'org_id', 'chat_id', 'role', 'text', 'status', 'error_code', 'citations', 'proposals', 'tools_unreachable', 'cost_usd', 'model', 'context', 'refs', 'questions', 'answers', 'attachments', 'skill_ids', 'delivery', 'steered_into', 'queued_at', 'todo', 'step_count', 'is_summary', 'edited_at', 'created_at', 'finished_at'],
     spec_agent_chat_steps: ['org_id', 'message_id', 'position', 'kind', 'tool', 'target_kind', 'target_id', 'target_path', 'target_line', 'target_commit', 'state', 'helper', 'started_at', 'ended_at'],
     spec_agent_chat_helpers: ['org_id', 'message_id', 'position', 'title', 'state', 'reason', 'cost_usd', 'result', 'stopped_by', 'started_at', 'ended_at'],
@@ -572,6 +587,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_map_decisions: ['org_id', 'project_id', 'kind', 'entry_id', 'decision', 'person_id', 'decided_at', 'note', 'version'],
     // studio-test-decisions.json (EVL-4): in which settled cases the person said who was right
     studio_test_cases: ['org_id', 'project_id', 'case_id', 'who_was_right', 'decided_by', 'decided_at', 'note'],
+    studio_test_sets: ['title'],
     // studio-case-tests.json (QUA-3): which tests of real cases the person took over or declined
     studio_case_tests: ['org_id', 'id', 'project_id', 'title', 'state', 'decided_by', 'decided_at', 'project_version'],
     // studio-improve-decisions.json (QUA-5, studio/improve/privacy.ts): which changes the person took over or refused, and why
@@ -613,18 +629,105 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // arriving-meetings.json (KNW-6's part, knowledge/meetings/export.ts): which of their meetings the person chose for projects, and what became of each
     meeting_choices: ['org_id', 'project_id', 'kind', 'name', 'is_private', 'agreed_at', 'outside_agreed_at', 'created_at'],
     meeting_arrivals: ['org_id', 'project_id', 'name', 'series', 'started_at', 'ended_at', 'state', 'reason', 'is_private', 'agreed_at', 'outside_agreed_at'],
+    // knowledge-words.json (QAL-4, knowledge/own-words-export.ts): what the person said about knowledge (with `withdrawn_note` and `personal_data_decision` above), and about what an automation asked
+    knowledge_source_asks: ['project_id', 'note', 'asked_at'],
+    document_mark_removals: ['document_id', 'reason', 'removed_at'],
+    knowledge_picture_descriptions: ['file_id', 'description', 'decided_at'],
+    knowledge_recordings: ['file_id', 'version', 'agreed_at'],
+    knowledge_pages: ['file_id', 'version', 'page', 'corrected_text', 'corrected_at'],
+    automation_pending_calls: ['tool', 'status', 'note', 'decided_at'],
+    // replacement-words.json (QAL-4, specs/parity/own-words-export.ts): what the person said about replacing an old system, and the rules that they confirmed
+    parity_items: ['old_name', 'old_ref', 'decision', 'reason', 'decided_at'],
+    parity_run_rules: ['field', 'reason', 'created_at'],
+    parity_run_groups: ['field', 'state', 'note', 'decided_at'],
+    parity_closings: ['switched_off_on', 'open_reason', 'closed_at'],
+    parity_closing_points: ['name', 'proof_kind', 'proof', 'proof_at'],
+    parity_closing_checks: ['due_on', 'worked', 'note', 'done_at'],
+    cutover_entries: ['kind', 'body', 'at'],
+    feature_retirements: ['reason', 'touched', 'told', 'asked_at', 'decision_note', 'decided_at', 'back_reason', 'back_at'],
+    feature_retirement_work: ['decision', 'note', 'decided_at'],
+    feature_rules: ['ref', 'confirmed_text', 'confirmed_at'],
+    // code-words.json (QAL-4, specs/code-words-export.ts): what the person said about code, its rules and changes of them
+    spec_impact_marks: ['project_id', 'spec_id', 'mark', 'reason', 'marked_at'],
+    spec_rule_changes: ['project_id', 'spec_id', 'criterion_id', 'action', 'reason', 'created_at'],
+    spec_overlaps: ['spec_a', 'spec_b', 'agreed_how', 'agreed_at'],
+    spec_api_callers: ['api_id', 'name', 'contact', 'note', 'updated_at'],
+    spec_api_change_plans: ['project_id', 'document_id', 'version', 'told', 'note', 'updated_at'],
+    vendor_risks: ['project_id', 'platform', 'way', 'risk', 'reason', 'changed_at'],
+    vendor_upgrade_findings: ['project_id', 'upgrade_id', 'object_key', 'said', 'reason', 'said_at'],
+    word_changes: ['project_id', 'words', 'writing', 'created_at'],
+    expert_questions: ['project_id', 'interview_id', 'question', 'option_chosen', 'answer', 'who_words', 'answered_at'],
+    rule_check_answers: ['project_id', 'wording', 'state', 'right_text', 'code_wrong', 'answered_at'],
+    rule_sample_grades: ['project_id', 'answer', 'right_text', 'graded_at'],
+    rule_sample_rules: ['rule_text'],
+    old_spec_decisions: ['project_id', 'kind', 'outcome', 'reason', 'decided_at'],
+    lost_program_notes: ['project_id', 'program_id', 'kind', 'text', 'answer', 'by_agent', 'created_at', 'done_at'],
+    lost_programs: ['project_id', 'name', 'about', 'created_at'],
+    config_table_versions: ['table_id', 'version', 'kept', 'keep_reason', 'imported_at'],
+    // project-words.json (QAL-4, specs/project-words-export.ts): what the person wrote and decided in projects
+    work_item_comments: ['project_id', 'item_id', 'body', 'created_at'],
+    spec_drawing_comments: ['drawing_id', 'version', 'body', 'created_at'],
+    spec_drawing_versions: ['drawing_id', 'number', 'note', 'made_at'],
+    open_point_events: ['project_id', 'point_id', 'event', 'body', 'reason', 'created_at'],
+    spec_phase_approvals: ['project_id', 'spec_id', 'phase', 'step_name', 'revision', 'note', 'created_at', 'withdrawn_at'],
+    spec_phase_reopens: ['project_id', 'spec_id', 'phase', 'reason', 'created_at'],
+    change_requests: ['project_id', 'number', 'title', 'asked_by', 'why', 'what', 'created_at'],
+    change_request_decisions: ['project_id', 'request_id', 'step_name', 'decision', 'reason', 'created_at'],
+    work_items: ['project_id', 'id', 'blocked_reason'],
+    requirement_sources: ['project_id', 'document_id', 'confirm_note', 'confirmed_at'],
+    requirement_source_shared: ['project_id', 'shared_id', 'different_reason', 'different_at'],
+    shared_requirements: ['project_id', 'id', 'withdrawn_note', 'withdrawn_at'],
+    spec_releases: ['project_id', 'name', 'delete_reason', 'deleted_at'],
+    feedback_theme_decisions: ['project_id', 'theme_id', 'decision', 'reason', 'decided_at'],
+    feedback_theme_answers: ['project_id', 'theme_id', 'answer', 'reason', 'decided_at'],
+    feedback_theme_cases: ['project_id', 'theme_id', 'result', 'result_note', 'result_at'],
+    role_requests: ['note', 'created_at'],
+    join_requests: ['note', 'created_at'],
+    setup_handovers: ['step', 'note', 'created_at'],
+    guest_invitations: ['project_id', 'message', 'created_at'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
+    // test-comments.json, test-results.json, test-bugs.json and work-reasons.json (QAL-4's part, testing/privacy.ts): what the person wrote while they tested, and their reasons
+    test_comments: ['id', 'org_id', 'project_id', 'target_type', 'target_id', 'author_user_id', 'source', 'body', 'mentions', 'created_at'],
+    test_executions: ['id', 'org_id', 'project_id', 'run_id', 'case_id', 'case_number', 'case_title', 'result', 'comment', 'finished_at', 'recorded_by', 'recorded_source'],
+    test_bugs: ['id', 'org_id', 'project_id', 'number', 'title', 'description', 'status', 'reporter_id', 'created_at'],
+    test_agent_runs: ['id', 'org_id', 'project_id', 'notes', 'started_by', 'created_at'],
+    test_data_sets: ['id', 'org_id', 'project_id', 'reason', 'created_by', 'created_at'],
+    work_item_ticks: ['org_id', 'work_item_id', 'criterion', 'ticked_by', 'ticked_at'],
+    urgent_fixes: ['id', 'org_id', 'project_id', 'body', 'recorded_by', 'recorded_at', 'closed_by', 'closed_at', 'close_note', 'no_test_reason'],
+    design_standard_exceptions: ['id', 'org_id', 'project_id', 'reason', 'requested_by', 'requested_at', 'note', 'decided_by', 'decided_at'],
+    uncovered_code: ['id', 'org_id', 'project_id', 'left_out_reason', 'left_out_by', 'left_out_at'],
+    release_fixes: ['id', 'org_id', 'project_id', 'close_reason', 'closed_by', 'closed_at'],
+    // question-answers.json (SCP-6, specs/question-sets/export.ts): what the person answered to questions, each with the question and its set
+    question_asks: ['id', 'org_id', 'set_id', 'state', 'chosen', 'other', 'number', 'words', 'note', 'passed_to', 'passed_to_user', 'answered_at', 'created_at'],
+    question_set_questions: ['body', 'options', 'unit'],
+    question_sets: ['project_id', 'title'],
+    // plan-words.json (specs/plan-words-export.ts): what the person said while a project was planned
+    goal_changes: ['was', 'now', 'reason', 'reason_at', 'reason_by'],
+    demand_answers: ['demand_id', 'state', 'answer', 'reason', 'updated_at', 'updated_by'],
+    demands: ['number', 'body'],
+    control_proofs: ['demand_id', 'kind', 'title', 'url', 'created_at', 'created_by'],
+    requirement_scope: ['anchor', 'importance', 'value', 'cut_from', 'decided_at', 'decided_by'],
+    product_merge_rows: ['name', 'choice', 'side', 'reason', 'decided_at', 'decided_by', 'difference', 'difference_at', 'difference_by'],
+    project_requests: ['to_project_name', 'title', 'need', 'needed_by', 'sent_at', 'created_by', 'refusal_reason', 'answered_at', 'answered_by'],
+    project_topics: ['topic', 'excluded_reason', 'excluded_at', 'excluded_by'],
+    question_outcomes: ['kind', 'note', 'created_at', 'created_by'],
+    shared_requirement_versions: ['title', 'version', 'note', 'published_at', 'published_by'],
     // AGT-4.2: the files of the person's chats (agent-chat-files.json, and each file itself)
     spec_agent_chat_attachments: ['id', 'org_id', 'chat_id', 'user_id', 'message_id', 'name', 'content_type', 'size_bytes', 'sha256', 'status', 'width', 'height', 'created_at', 'ready_at'],
   },
 }
 
+/**
+ * How an organisation's export reads: as the person who asked for it, by the rules of the rows. `files` alone is not enough: the files of
+ * a list of demands (SCP-2) and the projects of Studio (ORG-1) are kept to people by the person of the transaction, and without one they are open.
+ */
+export const asWhoAsked = (ctx: Pick<ExportPartContext, 'userId'>) => ({ userId: ctx.userId, files: { userId: ctx.userId } })
+
 /** One table file, page by page; returns its row count. */
 async function writeTableFile(ctx: ExportPartContext, table: string, file: TableFile): Promise<number> {
   const encoder = new TextEncoder()
   const limit = file.pageRows ?? TABLE_PAGE_ROWS
-  const ofStudio = Object.hasOwn(STUDIO_TABLE_FILES, table)
   let after: Row | null = null
   let rows = 0
   let done = false
@@ -634,7 +737,7 @@ async function writeTableFile(ctx: ExportPartContext, table: string, file: Table
         controller.close()
         return
       }
-      const page: Row[] = await ctx.db.withOrg(ctx.orgId!, (tx) => file.page(tx, after, limit), { name: `privacy.export_t_${table}`, files: { userId: ctx.userId }, ...(ofStudio && { userId: ctx.userId }) })
+      const page: Row[] = await ctx.db.withOrg(ctx.orgId!, (tx) => file.page(tx, after, limit), { name: `privacy.export_t_${table}`, ...asWhoAsked(ctx) })
       if (page.length < limit) done = true
       if (page.length === 0) {
         controller.close()
@@ -664,14 +767,25 @@ async function noteShutProjects(ctx: ExportPartContext): Promise<void> {
     (tx) => tx.named('privacy.export_shut_projects')<{ n: number }>`select count(*)::int as n from studio_projects_shut()`,
     { name: 'privacy.export_shut_projects', userId: ctx.userId },
   )
-  if (row!.n > 0) ctx.note('tables', `projects of Studio not included: ${row!.n}, which only some people see. An Owner or Admin can give themselves access in Studio, and then ask for the export again`)
+  if (row!.n > 0) ctx.note('tables_studio', `projects of Studio not included: ${row!.n}, which only some people see. An Owner or Admin can give themselves access in Studio, and then ask for the export again`)
+}
+
+/** SCP-2: how many lists of demands are not in the export, because the person who asked is none of those they are for. */
+async function noteLimitedLists(ctx: ExportPartContext): Promise<void> {
+  const [row] = await ctx.db.withOrg(
+    ctx.orgId!,
+    (tx) => tx.named('privacy.export_limited_lists')<{ n: number }>`select cardinality(hidden_demand_lists()) as n`,
+    { name: 'privacy.export_limited_lists', ...asWhoAsked(ctx) },
+  )
+  if (row!.n > 0) ctx.note('tables_lists', `lists of demands not included: ${row!.n}, which are for named people. Who manages the project can add themselves to a list on its page, and then ask for the export again`)
 }
 
 /** The `tables/<table>.jsonl` files of an organisation export; counts `tables.<table>` rows for each. */
 export async function tablesPart(ctx: ExportPartContext): Promise<void> {
   for (const [table, file] of Object.entries(TABLE_FILES)) {
     if (ctx.signal.aborted) throw new Error('the job was taken over')
-    ctx.count(`tables.${table}`, await writeTableFile(ctx, table, file))
+    ctx.count(`${TABLE_COUNT}${table}`, await writeTableFile(ctx, table, file))
   }
   await noteShutProjects(ctx)
+  await noteLimitedLists(ctx)
 }

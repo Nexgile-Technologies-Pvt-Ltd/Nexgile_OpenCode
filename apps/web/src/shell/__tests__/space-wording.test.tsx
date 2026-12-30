@@ -19,7 +19,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider, initReactI18next, useTranslation } from 'react-i18next'
 import { KEY_CONTEXTS, PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
-import { cloudWorkspaceI18n, everySpaceWording, personalSpaceI18n, SpaceWording, spaceWording, usePageWording, withPersonalSpaceContext, wordingOf, wordingOfSpace } from '../space-wording'
+import { cloudWorkspaceI18n, noAiI18n, everySpaceWording, personalSpaceI18n, SpaceWording, spaceWording, usePageWording, withPersonalSpaceContext, wordingOf, wordingOfSpace } from '../space-wording'
 import { KEEPS_ORGANISATION_WORDING, KEEP_REASONS } from './space-wording-keeps'
 
 const STRINGS = {
@@ -33,6 +33,12 @@ const STRINGS = {
   'web.x.count_personalSpace_one': '{{count}} workspace of yours',
   'web.x.count_personalSpace_other': '{{count}} workspaces of yours',
   'web.x.kind_service': 'A service token',
+  'web.x.asks': 'Ask the agent, or write it here.',
+  'web.x.asks_noAi': 'Write it here.',
+  'web.x.made_one': '{{count}} task. Give it to an agent.',
+  'web.x.made_other': '{{count}} tasks. Give them to an agent.',
+  'web.x.made_noAi_one': '{{count}} task. Take it.',
+  'web.x.made_noAi_other': '{{count}} tasks. Take them.',
   'app.x.scope': 'Every workspace of {{name}}',
   'app.x.scope_cloudWorkspace': 'The whole workspace of {{name}}',
 }
@@ -72,6 +78,32 @@ function render(personal: boolean, i18n = instance()): (string | undefined)[] {
     ),
   )
 }
+
+describe('the words of an organisation that uses no AI', () => {
+  test('a page reads them where there are some, and its own wording elsewhere', () => {
+    const base = instance()
+    const [there, inPersonalSpace] = [noAiI18n(base), noAiI18n(personalSpaceI18n(base))]
+    for (const i18n of [there, inPersonalSpace]) {
+      expect(i18n.t('web.x.asks')).toBe('Write it here.')
+      expect(i18n.getFixedT('en')('web.x.asks')).toBe('Write it here.')
+      expect(i18n.t('web.x.limit', { max: 5 })).toContain('5')
+      expect([1, 3].map(count => i18n.t('web.x.made', { count }))).toEqual(['1 task. Take it.', '3 tasks. Take them.'])
+      expect(i18n.t('web.x.missing', 'A default')).toBe('A default')
+      expect(noAiI18n(i18n)).toBe(i18n)
+    }
+    expect(there.t('web.x.intro')).toBe('What this organisation uses.')
+    expect(inPersonalSpace.t('web.x.intro')).toBe('What your personal space uses.')
+    expect(base.t('web.x.asks')).toBe('Ask the agent, or write it here.')
+  })
+
+  test('none of them speaks of an agent, a model or AI, and each is another sentence than the one it stands for', () => {
+    const strings = en as Record<string, string>
+    const own = Object.keys(strings).filter(key => key.endsWith('_noAi'))
+    expect(own.length).toBeGreaterThan(20)
+    expect(own.filter(key => /\bagents?\b|\bAI\b|\bmodels?\b|\bcowork\b/i.test(strings[key]!))).toEqual([])
+    expect(own.filter(key => strings[key] === strings[key.replace(/_noAi$/, '')])).toEqual([])
+  })
+})
 
 describe('the words of a cloud workspace', () => {
   test('the shared app reads them where there are some, and the page\'s own wording elsewhere', () => {

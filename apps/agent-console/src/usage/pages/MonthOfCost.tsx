@@ -19,6 +19,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { Segments } from '../../ui/Segments.tsx'
+import { separatorFor } from '../../ui/spreadsheet.ts'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
 import { RunsOf } from './RunsOf.tsx'
@@ -54,7 +55,7 @@ export function MonthOfCost({ area, me, around }: MonthProps) {
   const stops = useStops(area.id)
   const box = useRef<HTMLHeadingElement>(null)
   useHeard(() => (data ? t('usage.shown', { month: monthIn(language, data.month), by: t(`usage.by.${asked.by}`), amount: dollarsIn(language, data.total.costUsd) }) : null), { when: queryOf(asked) })
-  const file = address.base + addressOf('usage.get', { area: area.id }, { month: data?.month, by: asked.by, format: 'csv', language })
+  const file = address.base + addressOf('usage.get', { area: area.id }, { month: data?.month, by: asked.by, format: 'csv', language, separator: separatorFor(language) })
   return (
     <Page
       title={t('agents.cost')}
@@ -172,7 +173,7 @@ function OfMonth({ area, asked: { by }, report }: { area: AreaOfMe; asked: Asked
           >
             {shown.map(({ line, key, name, of, agent }) => (
               <Row key={key}>
-                <RowName className="max-sm:mb-1">
+                <RowName className="@max-xl:mb-1">
                   {agent ? (
                     <Link to={areaPath(area.id, 'agents', agent.package, agent.id)} className="font-medium underline-offset-2 hover:underline">
                       {name}
@@ -187,7 +188,7 @@ function OfMonth({ area, asked: { by }, report }: { area: AreaOfMe; asked: Asked
                 <Numbers sums={line} runs={<RunsOf runs={line.runs} to={runsPath(area, days, filterOfLine(by, line))} of={name} />} before={before && { month: before.month, costUsd: line.before?.costUsd ?? '0' }} />
                 <Cell of="share">
                   <span className="sm:sr-only">{share(language, shareOf(line, total))}</span>
-                  <span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-fill-selected max-sm:mt-1">
+                  <span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-fill-selected @max-xl:mt-1">
                     <span className="block h-full rounded-e-full bg-accent-solid" style={{ width: `${shareOf(line, total)}%` }} />
                   </span>
                 </Cell>
@@ -195,15 +196,15 @@ function OfMonth({ area, asked: { by }, report }: { area: AreaOfMe; asked: Asked
             ))}
             {shown.length === 0 && (
               <Row>
-                <td role="cell" colSpan={5} className="border-0 px-4 py-3 text-secondary max-sm:block max-sm:p-0">
+                <td role="cell" colSpan={5} className="border-0 px-4 py-3 text-secondary @max-xl:block @max-xl:p-0">
                   {t('usage.find.nothing')}
                 </td>
               </Row>
             )}
             <Row data-total="">
-              <RowName className="font-semibold max-sm:mb-1">{t('agents.cost.total')}</RowName>
+              <RowName className="font-semibold @max-xl:mb-1">{t('agents.cost.total')}</RowName>
               <Numbers sums={total} runs={<RunsOf runs={total.runs} to={runsPath(area, days)} of={t('agents.cost.total')} />} before={before} />
-              <td role="cell" className="border-0 p-0 max-sm:hidden" />
+              <td role="cell" className="border-0 p-0 @max-xl:hidden" />
             </Row>
           </Table>
           {shown.length < found.length && <Button onClick={() => setAll(true)}>{t('agents.cost.all', { count: found.length })}</Button>}
@@ -236,14 +237,14 @@ function Numbers({ sums, runs, before }: { sums: Pick<Report['total'], 'runs' | 
   const { t, language } = useTexts()
   return (
     <>
-      <Cell of="runs" className="whitespace-nowrap tabular-nums sm:text-end">
+      <Cell of="runs" className="whitespace-nowrap tabular-nums @xl:text-end">
         {runs}
       </Cell>
       <Cell of="tokens" className="tabular-nums lg:whitespace-nowrap">
         <span className="whitespace-nowrap">{tokensIn(language, sums.tokensIn)} /</span> <span className="whitespace-nowrap">{tokensIn(language, sums.tokensOut)}</span>
         {sums.tokensCached > 0 && <span className="block text-label-sm text-secondary">{t('usage.cached', { tokens: tokensIn(language, sums.tokensCached) })}</span>}
       </Cell>
-      <Cell of="usd" className="whitespace-nowrap tabular-nums sm:text-end">
+      <Cell of="usd" className="whitespace-nowrap tabular-nums @xl:text-end">
         <span className="font-semibold">{usdIn(language, sums.costUsd)}</span>
         {sums.runs > 1 && <span className="block text-label-sm text-secondary">{t('usage.perRun', { amount: usdIn(language, String(Number(sums.costUsd) / sums.runs)) })}</span>}
         {before && <span className="block text-label-sm text-secondary">{t('usage.before', { month: shortMonthIn(language, before.month), amount: usdIn(language, before.costUsd) })}</span>}

@@ -51,9 +51,10 @@ export function WordForm({ area, file, page, at, sheet, word, refresh, onDone, o
   const failure = state?.failure ?? null
   const isNew = (corrected?.at ?? null) !== seen.current.since
   // the answer got lost, and the page says that it was done after all
+  const wasDone = state !== null && failure instanceof Lost && isHeard(at, failure.since) && isNew && word.text === state.sent
   useEffect(() => {
-    if (state && failure instanceof Lost && isHeard(at, failure.since) && isNew && word.text === state.sent) onDone(state.sent)
-  }, [at, state])
+    if (wasDone) onDone(state.sent)
+  }, [wasDone])
   const isSending = state !== null && failure === null
   // somebody else was here meanwhile: the next press is about what they have said
   const isOther = isNew && !isSending && !(failure instanceof Lost && word.text === state?.sent)

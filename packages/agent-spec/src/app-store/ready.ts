@@ -9,6 +9,7 @@ import type { PackageFiles } from '../files/index.ts'
 import { isTemplateId, newPackage, TEMPLATE_IDS, templateFiles, type TemplateId } from '../templates/index.ts'
 import { INDUSTRY_FILES, INDUSTRY_READY, INDUSTRY_READY_IDS, type Industry, type IndustryReadyId } from './industries.ts'
 import type { StoreArea, StoreSummary } from './summary.ts'
+import type { NewPartsGroup } from '../new-parts/index.ts'
 import type { ToChange } from './what-to-change.ts'
 
 /** Those that are no templates. The folder of each is `packages/agent-spec/ready/<id>`. */
@@ -20,6 +21,8 @@ export interface Ready {
   area: StoreArea
   /** The industry that it was written for. Without it, every company can use it. */
   industry?: Industry
+  /** The new parts of Studio without which nobody can go on with it: it stands in the store where all of them are switched on. */
+  needs?: readonly NewPartsGroup[]
   /** The title and the description of its package. */
   title: string
   description: string
@@ -91,6 +94,7 @@ export const READY: readonly Ready[] = [
     id: 'help-desk',
     area: 'it',
     title: 'Help desk to talk with',
+    needs: ['cht', 'kbs'],
     description: 'People at work ask in a chat, on their page or in Teams. An agent answers from your guides and says where it stands, opens a ticket once the person says yes, and orders a new device after a yes of the IT lead.',
   },
   {

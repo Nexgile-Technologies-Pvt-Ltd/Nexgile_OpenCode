@@ -10,6 +10,14 @@ export const nextZoom = (zoom: number, by: 1 | -1): number =>
 export const startZoom = (width: number, room: number): number => (room <= 0 ? 1 : Math.min(1, Math.max(0.67, room / width)))
 export const fitZoom = (size: { width: number; height: number }, room: { width: number; height: number }): number =>
   clampZoom(Math.min(1, room.width / size.width, room.height / size.height))
+/** What is free on a sheet of A4 or Letter, upright, below the title of a page. */
+const SHEET = { width: 640, height: 780 }
+/** On paper, which does not scroll: whole on one sheet, as long as that can be read. A long picture is as wide as the sheet and goes on on the next one. */
+export const paperZoom = ({ width, height }: { width: number; height: number }): number => {
+  const wide = Math.min(1, SHEET.width / width)
+  const whole = Math.min(wide, SHEET.height / height)
+  return whole >= 0.5 ? whole : wide
+}
 
 /**
  * A size of the picture for the page. The arrangement counts in the pixels of a browser with letters of the usual size; who has larger ones

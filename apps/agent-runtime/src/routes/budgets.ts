@@ -149,6 +149,8 @@ export const budgetRoutes = [
       const by = personOf(caller)
       const refused = (why: WhyNotMore) => new HttpError(...REFUSED[why], { reason: why })
       if (id.startsWith(OF_STUDIO)) throw refused('of_unit')
+      // another copy of the Runtime may have made it a moment ago
+      await runtime.areaSettings.look()
       const { isLocked, second } = runtime.settingsDesk.one(area, `budgets.${id}`)
       if (isLocked) throw new HttpError('forbidden', 'The settings file locks the budgets of this area, so nobody gives more here.', { reason: 'locked' })
       if (second !== 'never') throw new HttpError('forbidden', 'In this area another administrator has to agree to a change of a budget, so nobody gives more alone. Change the budget itself.', { reason: 'two_people' })

@@ -40,6 +40,19 @@ describe('the way back to a project', () => {
     for (const path of [REPOSITORIES, '/o/acme/specs/START', '/o/acme/specs/SHOP/start']) expect(wayBackWords(path)).toEqual({ back: 'specs.firstSteps.wayBack', installed: 'specs.firstSteps.installed' })
   })
 
+  test('a chat of Cowork is one too: what stands in its box waits there (QAL-1)', () => {
+    const store = kept()
+    for (const path of ['/o/acme/agents/open', '/o/acme/agents/open?route=allSessions']) {
+      noteWayBack(path, '/o/acme/settings/ai#connect', store, 0)
+      expect(wayBackTo('acme', store, 1)).toBe(path)
+      expect(wayBackWords(path)).toEqual({ back: 'specs.start.wayBack', installed: 'specs.start.installed' })
+    }
+    for (const path of ['/o/acme/agents', '/o/acme/agents/opened', '/o/acme/agents/new', '/o/other/agents/open']) {
+      noteWayBack(path, GIT, store, 2)
+      expect(wayBackTo('acme', store, 3)).toBeNull()
+    }
+  })
+
   test('it goes with the first page outside the settings', () => {
     const store = kept()
     noteWayBack(REPOSITORIES, GIT, store, 0)

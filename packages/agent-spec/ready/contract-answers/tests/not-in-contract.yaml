@@ -3,11 +3,11 @@ title: The contract does not say it, and a person answers
 workflow: question
 input:
   messageId: q-703
-  question: Is my electric scooter insured when I park it at the office?
+  question: Do you pay for a hotel while my flat is repaired after a fire?
   contract: Household contract 88-3. § 2 The contract covers the things in the flat of the customer against fire, water and theft. § 3 The customer pays an excess of 150 euros.
 answers:
   - step: ask-service
     by: role:service-team
-    value: { answer: "Your scooter is insured at home, and not at your office. We can add it." }
+    value: { answer: "Your contract has no hotel in it. For 20 euros a year we can add it." }
     after: 2h
 expect: { result: answered-by-person, output: ["${output.why} == 'The contract does not say it.'"] }

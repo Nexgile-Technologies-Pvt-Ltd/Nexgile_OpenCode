@@ -44,7 +44,7 @@ const AFTER: readonly (readonly [Cut, RegExp])[] = [
 export function cutAt(sentence: string, amount: Pick<WrittenAmount, 'from' | 'to'>): Cut | null {
   for (const [cut, words] of AFTER) if (words.test(sentence.slice(amount.to))) return cut
   // "above the amount of 500"
-  const before = sentence.slice(Math.max(0, amount.from - 60), amount.from).replace(/[\s:|]+$/, '').replace(/\s+/g, ' ')
+  const before = sentence.slice(Math.max(0, amount.from - 60), amount.from).replace(/(?<![\s:|])[\s:|]+$/, '').replace(/\s+/g, ' ')
   const stripped = before.replace(/(?:^| )(?:the|a|an|den|dem|die|der|einem|einer|eine[nms]?|full|volle[nr]?|amounts? of|Betr[aä]ge?n? von)$/iu, '')
   for (const [cut, words] of BEFORE) if (new RegExp(`(?<!\\p{L})${words.source}`, 'iu').test(before) || new RegExp(`(?<!\\p{L})${words.source}`, 'iu').test(stripped)) return cut
   return null

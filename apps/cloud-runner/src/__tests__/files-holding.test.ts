@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { filesHolding, walk } from './helpers/files-holding.ts'
@@ -19,9 +19,15 @@ test('finds each file that holds one of the texts, in every folder below', () =>
   expect(walk(dir)).toHaveLength(3)
 })
 
+test('a link that leads nowhere is no file that is gone: the search leaves it out and ends', () => {
+  symlinkSync(join(dir, 'no-such-file'), join(dir, 'link'))
+  writeFileSync(join(dir, 'one'), 'token-1')
+  expect(filesHolding(dir, ['token-1'])).toEqual(['one'])
+})
+
 test('a file that another program renames again and again does not end the search, and its text is found all the same', async () => {
   const writer = Bun.spawn(['sh', '-c', 'i=0; while [ $i -lt 4000 ]; do echo token-1 > marks.tmp; mv marks.tmp marks; i=$((i+1)); done'], { cwd: dir, stderr: 'ignore' })
-  while (walk(dir).length === 0) await Bun.sleep(1)
+  while (!existsSync(join(dir, 'marks'))) await Bun.sleep(1)
   try {
     for (const end = Date.now() + 1_000; Date.now() < end;) expect(filesHolding(dir, ['token-1']).length).toBeGreaterThan(0)
   } finally {

@@ -1,6 +1,6 @@
 /** The answer to a question about tables: a chart where one says something, the table, both to take along, and how it was asked. Its words come from the page around it. */
 import { type ReactNode, useId, useMemo, useState } from 'react'
-import { type AnswerColumn, cellText, chartFor, csvOf, headOf, isAmount, isOfTime, type TableAnswer, titleOf } from './answer'
+import { type AnswerColumn, cellText, chartFor, csvOf, type FileSeparator, headOf, isAmount, isOfTime, type TableAnswer, titleOf } from './answer'
 import { AnswerFigure, FigureLegend, type FigureWords } from './AnswerFigure'
 
 export interface AnswerWords extends FigureWords {
@@ -22,6 +22,8 @@ export interface TableAnswerProps {
   words: AnswerWords
   /** Of the file, without its end. */
   fileName: string
+  /** What the spreadsheet of this person takes. */
+  separator: FileSeparator
   /** What the page says above it, such as the sentence of the agent. */
   children?: ReactNode
 }
@@ -31,7 +33,7 @@ const FIRST = 50
 const SHORT = 24
 const LINK = 'min-h-6 cursor-pointer rounded-sm font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] pointer-coarse:min-h-11'
 
-export function TableAnswerCard({ answer, words, fileName, children }: TableAnswerProps) {
+export function TableAnswerCard({ answer, words, fileName, separator, children }: TableAnswerProps) {
   const chart = useMemo(() => chartFor(answer, words), [answer, words])
   const [isTable, setTable] = useState(false)
   const id = useId()
@@ -50,7 +52,7 @@ export function TableAnswerCard({ answer, words, fileName, children }: TableAnsw
         <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-x-4 gap-y-1">
           {about !== '' && <p dir="auto" className="min-w-0 text-secondary wrap-anywhere">{about}</p>}
           {chart && <button type="button" aria-controls={id} onClick={() => setTable(!isTable)} className={LINK} data-answer-as={isTable ? 'figure' : 'table'}>{isTable ? words.chart : words.table}</button>}
-          {answer.rows.length > 0 && <button type="button" onClick={() => save(`${fileName}.csv`, csvOf(answer))} className={LINK} data-answer-csv="">{words.csv}</button>}
+          {answer.rows.length > 0 && <button type="button" onClick={() => save(`${fileName}.csv`, csvOf(answer, separator))} className={LINK} data-answer-csv="">{words.csv}</button>}
         </div>
       </div>
     </div>
@@ -106,7 +108,9 @@ export interface HowItWasAskedProps {
   sql: string
   values: readonly string[]
   valuesLabel: string
-  /** What a program has worked out from the lines and told the agent, in English as everything that an agent hears. */
+  /** What each number with one meaning is that the query uses: in words, and as it is worked out. */
+  numbers?: ReadonlyArray<{ title: string; about: string | null; formula: string | null }>
+  /** What a program has told the agent about the lines, in English as everything that an agent hears. */
   facts: readonly string[]
   factsLabel: string
   /** Who wrote it, what it is about, whose rows it read. */
@@ -114,7 +118,7 @@ export interface HowItWasAskedProps {
   isOpen?: boolean
 }
 
-export function HowItWasAsked({ title, about, sql, values, valuesLabel, facts, factsLabel, children, isOpen = false }: HowItWasAskedProps) {
+export function HowItWasAsked({ title, about, sql, values, valuesLabel, numbers = [], facts, factsLabel, children, isOpen = false }: HowItWasAskedProps) {
   return (
     <details open={isOpen} className="min-w-0 rounded-md bg-sunken px-3 py-2" data-how-asked="">
       <summary className="min-h-6 cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] pointer-coarse:min-h-11">
@@ -126,6 +130,11 @@ export function HowItWasAsked({ title, about, sql, values, valuesLabel, facts, f
           <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-how-values="">{valuesLabel} {values.map((value, at) => <span key={at}>{at > 0 && ', '}<code className="font-mono text-mono-ui">{value}</code></span>)}</p>
         )}
         {children}
+        {numbers.length > 0 && (
+          <ul role="list" className="list-disc ps-4 text-label-sm text-secondary" data-how-numbers="">
+            {numbers.map(({ title, about, formula }, at) => <li key={at} dir="auto" className="wrap-anywhere"><span className="font-medium text-primary">{title}</span>{about !== null && <> {about}</>}{formula !== null && <> {formula}</>}</li>)}
+          </ul>
+        )}
         {facts.length > 0 && (
           <div className="text-label-sm">
             <p className="font-medium">{factsLabel}</p>

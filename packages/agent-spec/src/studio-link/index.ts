@@ -73,6 +73,8 @@ export const STUDIO_LINK_LIMITS = {
   clockMs: 5 * 60_000,
   /** Orders that a Runtime works on at the same time. */
   atOnce: 16,
+  /** Orders beside them that wait for a person, a time or an event: they do nothing meanwhile, and hold nobody up. */
+  waiting: 100,
   /** Areas of a Runtime, and packages that are active in one. */
   areas: 200,
   packages: 1_000,
@@ -124,6 +126,17 @@ export type StudioLinkRefusal = (typeof STUDIO_LINK_REFUSALS)[number]
 /** `ABCD-EFGH-JKMN-PQRS`: 80 bits, without the letters that look like digits. */
 export const PAIRING_CODE = /^[0-9A-HJKMNP-TV-Z]{4}(?:-[0-9A-HJKMNP-TV-Z]{4}){3}$/
 
+/**
+ * The code in what somebody typed or pasted: with small letters, with spaces or longer dashes or nothing in place of its own dashes, with an O for a zero,
+ * or the whole command that Studio shows beside it. Null: there is none.
+ */
+export function pairingCodeIn(text: string): string | null {
+  const written = text.toUpperCase().replace(/[\u200b-\u200d\u2060\ufeff]/g, '')
+  const [, ...groups] = /(?<![0-9A-Z])([0-9A-Z]{4})[\s\p{Pd}]*([0-9A-Z]{4})[\s\p{Pd}]*([0-9A-Z]{4})[\s\p{Pd}]*([0-9A-Z]{4})[^0-9A-Z]*$/u.exec(written) ?? []
+  const code = groups.join('-').replace(/O/g, '0').replace(/[IL]/g, '1')
+  return PAIRING_CODE.test(code) ? code : null
+}
+
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
 const Digest = z.string().regex(/^[0-9a-f]{64}$/)
 const ProgramVersion = z.string().max(60).regex(/^\d{1,9}\.\d{1,9}\.\d{1,9}(?:[-+][0-9A-Za-z.+-]{1,40})?$/)
@@ -164,6 +177,12 @@ export type StudioLinkPaired = z.infer<typeof StudioLinkPaired>
 export const STUDIO_LINK_TAKES = ['releases', 'try', 'tests', 'tables', 'fields', 'rules'] as const
 export type StudioLinkTakes = (typeof STUDIO_LINK_TAKES)[number]
 
+/** The models that a program of before names like the others, although they only work for the search. */
+const ROLES_OF_SEARCH: ReadonlySet<string> = new Set(['embedding', 'search-sorting'])
+/** The models of an area with which an agent, a step or a question can answer. */
+export const writingModels = (models: ReadonlyArray<{ role: string; model: string; writes?: boolean }>): Array<{ role: string; model: string }> =>
+  models.filter(({ role, writes }) => writes ?? !ROLES_OF_SEARCH.has(role)).map(({ role, model }) => ({ role, model }))
+
 export const StudioLinkArea = z.object({
   id: AreaId,
   /** The settings mark it as an area for tests. */
@@ -172,7 +191,7 @@ export const StudioLinkArea = z.object({
   open: Count,
   active: z.array(z.object({ package: Id, version: PackageVersion, digest: Digest })).max(L.packages),
   /** The models of an area for tests, by the role that a package names. The first programs do not say it. */
-  models: z.array(z.object({ role: Id, model: z.string().max(2_048) })).max(L.models).optional(),
+  models: z.array(z.object({ role: Id, model: z.string().max(2_048), /** False: it makes vectors or pictures, or sorts what a search found, so no agent answers with it. Not there: it writes, or the program does not say it yet. */ writes: z.boolean().optional() })).max(L.models).optional(),
   /** A try can begin with a file, and a question of it can be answered with one. Only of an area for tests. */
   files: z.boolean().optional(),
   /** Somebody can talk with an agent of a draft there: the area has the part `chat`. Only of an area for tests. */
@@ -223,10 +242,15 @@ export const StudioLinkAsk = z.object({
   clockBehindMs: z.int().default(0),
   /** The orders that this program works on. Nobody else gets them meanwhile. */
   busy: z.array(Uuid).max(L.atOnce),
+  /**
+   * The same for orders that wait for a person, a time or an event. They take no place of those that work. Not there: the program is from before
+   * this. An older Studio does not read it, so more than it allows (`StudioLinkNews.waiting`) stand in `busy`.
+   */
+  waiting: z.array(Uuid).max(L.waiting).optional(),
   /** How many more it takes. */
   free: z.int().min(0).max(L.atOnce),
   /** The last thing that this program heard of what people said to its orders, by its number. */
-  heard: z.array(z.object({ order: Uuid, number: z.int().min(1) })).max(L.atOnce).optional(),
+  heard: z.array(z.object({ order: Uuid, number: z.int().min(1) })).max(L.atOnce + L.waiting).optional(),
   /** Not there: the program is from before the content rules of the organisation. */
   contentRules: StudioLinkContentRules.optional(),
   /** With which Studio locks a text that somebody tries here (`texts.ts`). Not there: the program is from before the order `text`. */
@@ -487,10 +511,12 @@ export type OrderProgress = z.infer<typeof OrderProgress>
 export const StudioLinkNews = z.object({
   /** Each is read by itself (`readOrder`). */
   orders: z.array(z.unknown()).max(L.atOnce),
-  /** Orders of `busy` that nobody waits for any more: the Runtime ends their runs and answers nothing. */
-  stopped: z.array(Uuid).max(L.atOnce),
-  /** What people said to the orders of `busy`, after the number that the Runtime has heard. `what` is a `TrySaid`. */
-  said: z.array(z.object({ order: Uuid, number: z.int().min(1), what: z.unknown() })).max(L.atOnce * TRY_LIMITS.said).optional(),
+  /** How many orders Studio takes in `waiting`. Only for a program that has it. Not there: a Studio from before this. */
+  waiting: z.int().min(0).optional(),
+  /** Orders of `busy` and `waiting` that nobody waits for any more: the Runtime ends their runs and answers nothing. */
+  stopped: z.array(Uuid).max(L.atOnce + L.waiting),
+  /** What people said to these orders, after the number that the Runtime has heard. `what` is a `TrySaid`. */
+  said: z.array(z.object({ order: Uuid, number: z.int().min(1), what: z.unknown() })).max((L.atOnce + L.waiting) * TRY_LIMITS.said).optional(),
   /** The newest list, when the Runtime has another one; else null. */
   releases: StudioLinkReleases.nullable(),
   /** What the units say, when the Runtime takes rules and has others. */

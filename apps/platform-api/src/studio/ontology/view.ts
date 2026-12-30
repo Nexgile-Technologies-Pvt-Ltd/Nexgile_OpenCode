@@ -2,7 +2,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { EntryKind } from '@nexgile/agent-ontology'
 import { exampleProblems } from '@nexgile/agent-ontology/checks'
-import { REFERENCES, aloneBecause, diffContents, fieldOf, riskOf, withStanding, type EntryContent, type FieldChange, type MapEntry, type OpenPoint } from '@nexgile/agent-ontology/entry'
+import { REFERENCES, aloneBecause, diffContents, fieldOf, riskOf, withKnown, type EntryContent, type FieldChange, type MapEntry, type OpenPoint } from '@nexgile/agent-ontology/entry'
 import { namedIn } from '@nexgile/agent-spec/asked'
 import { checkNumber } from '@nexgile/agent-spec/meanings'
 import { checkRowsOfRoles } from '@nexgile/agent-spec/places'
@@ -243,7 +243,7 @@ export async function entryJson(tx: OrgTx, projectId: string, key: StudioMapKey,
       ? { by: approver?.person ?? null, others, at: inForce.approved.at, tested: inForce.approved.tested, note: note || null, changes: changesJson(diffContents(visible(inForce.content), visible(entry.content))) }
       : null,
     approvalNotKnown: row.saysApproved === true && !row.removed && inForce === undefined,
-    proposals: (entry.proposals ?? []).map(({ content: other, digest, at, open }) => ({ digest, at, changes: changesJson(diffContents(visible(entry.content), visible(withStanding(other, entry.content)))), open: pointsJson(open) })),
+    proposals: (entry.proposals ?? []).map(({ content: other, digest, at, open }) => ({ digest, at, changes: changesJson(diffContents(visible(entry.content), visible(withKnown(other, entry.content)))), open: pointsJson(open) })),
     approvals: { needed, given: approvals.map(({ personId, name, at }) => ({ person: person(personId, name), at: at.toISOString() })) },
     ownerPerson: owner ? person(owner.id, owner.name) : null,
     blocks: blocksOf(row, caller, { today: earliestToday(about.now), problems, owner, given: approvals, needed }),

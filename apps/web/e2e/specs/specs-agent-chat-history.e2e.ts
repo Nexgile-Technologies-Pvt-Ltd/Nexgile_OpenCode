@@ -21,12 +21,12 @@
  * - axe on the list with a menu open and on the Rename dialog; at 320 px the list and its menu fit without a sideways
  *   scroll.
  *
- * LIV-6 (#1898), on the new screens (`specs.new_screens`): the ring at the chat's menu says for five chats of different length
+ * LIV-6 (#1898): the ring at the chat's menu says for five chats of different length
  * what the platform says, and the line stands exactly before the first message the agent gets; the offer at 80 % comes once. **Go
  * on in a new chat** makes one new chat, also pressed twice at a slow server; its summary comes as it is written, after a reload
  * and in a second tab too, is corrected (links by their names; empty and too long say so; a failure keeps the text) and is closed by
  * the first question; stopped and failed ones say so, and are written again into the same chat. 320 to 1440 pixels, light and
- * dark, beside a document, as a copy on a work item, and with the switch off. The last test has a real turn write the summary of
+ * dark, beside a document, and as a copy on a work item. The last test has a real turn write the summary of
  * sixty messages with a scripted model.
  *
  * BRN-1.2 (#706) ends answers the same way to check what Reverse engineering answers with: a ```mermaid block is code
@@ -40,13 +40,14 @@ import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel, StartScriptedModel } from '../support/fixtures.ts'
 import type { ConsoleGuard } from '../support/guards.ts'
+import { closeMessages } from '../support/notices.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { steady } from '../support/waits.ts'
 import { answerPlayer } from './support/answer-progress.ts'
 import { finishCiting } from './support/chat-turns.ts'
 import { editorSpec, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -222,7 +223,7 @@ test.describe('a person’s chat history (AGT-5)', () => {
     // the menu by keyboard: Enter opens it on Rename…, ArrowDown and End move, Escape closes it and gives the focus back
     await openMenu(page, list, older.chat.id)
     await page.keyboard.press('End')
-    await expect(menuItem(page, older.chat.id, HAS_NEW_SCREENS ? 'go-on' : 'download')).toBeFocused()
+    await expect(menuItem(page, older.chat.id, 'go-on')).toBeFocused()
     await page.keyboard.press('Home')
     await expect(menuItem(page, older.chat.id, 'rename')).toBeFocused()
     await expectNoSeriousViolations(page)
@@ -392,6 +393,7 @@ test.describe('a person’s chat history (AGT-5)', () => {
     await expect(tabs.locator(`[data-chat-tab="${second.chat.id}"] [data-chat-tab-open]`)).toHaveAttribute('aria-current', 'true')
     await finishAnswer(streaming.chat.id, 'The fourth answer.')
     await expect(tabs.locator(`[data-chat-tab="${streaming.chat.id}"] [data-chat-unread]`)).toBeVisible({ timeout: 15_000 })
+    await closeMessages(page) // a message that comes late lies over the tabs for as long as the mouse is on it
     await tabs.locator(`[data-chat-tab="${streaming.chat.id}"] [data-chat-tab-open]`).click()
     await expect(tabs.locator(`[data-chat-tab="${streaming.chat.id}"] [data-chat-mark]`)).toHaveCount(0)
     await expect(drawer(page).locator('[data-chat-message="agent"]').last()).toContainText('The fourth answer.')
@@ -603,7 +605,6 @@ test.describe('LIV-6: how much of a chat the agent still knows, and going on in 
     consoleGuard.allow('net::ERR_NETWORK_CHANGED')
     team.people[ANA]!.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
     const target = await setUp(team, await scriptedModel(() => ({ content: '', holdUntil: new Promise<void>(() => undefined) }), { reply: 'ok' }), key)
-    await setNewScreens(team, true)
     const page = team.people[ANA]!.page
     await page.setViewportSize({ width: 1280, height: 900 })
     return { team, target, page, call: clientOf(team, team.people[ANA]!).call }
@@ -832,9 +833,15 @@ test.describe('LIV-6: how much of a chat the agent still knows, and going on in 
     await expect(summary(page)).toContainText('It is kept for sixty days')
     await expect(summary(page).locator('[data-citation="doc"]')).toHaveCount(1)
 
-    // a second tab still shows Edit when the first question is asked: it is told, and shows the chat as it is
+    // Edit is open in a second tab and on the phone when the first question is asked: the tab hears of it, the phone when it saves; both
+    // show the chat as it is, and what was typed there to copy
     const late = await team.people[ANA]!.context.newPage()
-    await openShown(late, team, askPage(w, next), summary(late))
+    const phone = await (await browser.newContext({ storageState: await page.context().storageState() })).newPage()
+    for (const [other, words] of [[late, 'Too late'], [phone, 'Too late on the phone']] as const) {
+      await openShown(other, team, askPage(w, next), summary(other))
+      await summary(other).locator('[data-summary-edit]').click()
+      await summary(other).locator('[data-summary-text]').fill(words)
+    }
     await box(page).fill('And for guests?')
     await chatPage(page).locator('[data-chat-send]').click()
     await expect(chatPage(page).locator('[data-chat-message="person"]')).toHaveCount(1)
@@ -842,12 +849,18 @@ test.describe('LIV-6: how much of a chat the agent still knows, and going on in 
     await expect(summary(page)).toContainText('sixty days')
     team.people[ANA]!.consoleGuard.allow(/\/summary$/)
     team.people[ANA]!.consoleGuard.allow('409')
-    await summary(late).locator('[data-summary-edit]').click()
-    await summary(late).locator('[data-summary-text]').fill('Too late')
-    await summary(late).locator('[data-summary-save]').click()
-    await expect(chatPage(late).locator('[data-chat-problem="specs.agent.chat.errors.summaryClosed"]')).toBeVisible()
-    await expect(summary(late).locator('[data-summary-text]')).toHaveCount(0)
-    await expect(summary(late)).toContainText('sixty days')
+    // the phone has not looked again since: it is refused once
+    await summary(phone).locator('[data-summary-save]').click()
+    for (const [other, words] of [[late, 'Too late'], [phone, 'Too late on the phone']] as const) {
+      await expect(chatPage(other).locator('[data-chat-problem="specs.agent.chat.errors.summaryClosed"]')).toBeVisible()
+      await expect(summary(other).locator('[data-summary-text]')).toHaveCount(0)
+      await expect(summary(other)).toContainText('sixty days')
+      await expect(summary(other).locator('[data-summary-unused]')).toContainText(words)
+      await expectNoSeriousViolations(other)
+      await summary(other).locator('[data-summary-unused-close]').click()
+      await expect(summary(other).locator('[data-summary-unused]')).toHaveCount(0)
+    }
+    await phone.context().close()
     await late.close()
     await finishAnswer(next, 'Guests keep it for one day.')
     await expect(chatPage(page).locator('[data-chat-message="agent"]').last()).toContainText('Guests keep it for one day.', { timeout: 15_000 })
@@ -893,7 +906,7 @@ test.describe('LIV-6: how much of a chat the agent still knows, and going on in 
     await expect(chatPage(page).locator('[data-chat-problem="specs.agent.chat.errors.chatEmpty"]')).toBeVisible()
   })
 
-  test('at every width, light and dark, with a finger; in the drawer and beside a document; on the screens of before the summary is an answer like any other', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test('at every width, light and dark, with a finger; in the drawer and beside a document', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
     test.setTimeout(300_000)
     const w = await world({ browser, specsTeam, scriptedModel, consoleGuard }, 'WID')
     const { page, team, target } = w
@@ -987,22 +1000,13 @@ test.describe('LIV-6: how much of a chat the agent still knows, and going on in 
     const made = await w.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Keep the basket' } }, { idempotencyKey: crypto.randomUUID() })
     const key = (made as { key: string }).key
     await w.call('specs.agentChats.share', { params: { orgId: team.orgId, chatId: chat.id }, body: { item: key } })
-    // The chats of an item are folded on the new screens (WRK-2)
+    // The chats of an item are folded (WRK-2)
     const chats = page.locator('[data-item-fold="chats"]').getByRole('button', { name: en('specs.workItems.sharedChats.title') })
     await openShown(page, team, specsPaths.item(team.orgSlug, target.project.key, key), chats)
     await chats.click()
     await page.locator('[data-shared-chat-toggle]').click()
     await expect(page.locator('[data-shared-summary]')).toContainText(en('specs.agent.chat.summary.title'))
     await expect(page.locator('[data-shared-summary]')).toContainText('It is kept for thirty days')
-
-    // the screens of before
-    await setNewScreens(team, false)
-    await openShown(page, team, askPage(w, chat.id), chatPage(page).locator('[data-chat-message="agent"]'))
-    await expect(chatPage(page).locator('[data-chat-message="agent"]')).toContainText('It is kept for thirty days')
-    await expect(chatPage(page).locator('[data-chat-message="person"]')).toHaveCount(1)
-    for (const none of [ring(page), summary(page), page.locator('[data-memory-reading]'), offer(page)]) await expect(none).toHaveCount(0)
-    await openMenu(page, chatPage(page).locator('[data-chat-list]'), old)
-    await expect(menuItem(page, old, 'go-on')).toHaveCount(0)
   })
 
   test('with a runner: sixty messages with eight decisions, whose summary the agent writes and the new chat knows', async ({ browser, browserName, specsTeam, scriptedModel, consoleGuard }) => {
@@ -1025,7 +1029,6 @@ test.describe('LIV-6: how much of a chat the agent still knows, and going on in 
     consoleGuard.allow('net::ERR_NETWORK_CHANGED')
     team.people[ANA]!.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
     const target = await setUp(team, model, 'RUN')
-    await setNewScreens(team, true)
     const page = team.people[ANA]!.page
     const w: World = { team, target, page, call: clientOf(team, team.people[ANA]!).call }
     // the first decisions stand where the agent of the old chat no longer reads

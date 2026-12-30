@@ -2,7 +2,7 @@
  * The pages of the made-up web: a customs office, a post, and sites that nobody has allowed. Each trouble that a page on the real internet can
  * have has one here. Every name ends in `.example.test`, which no machine on the internet has.
  */
-import { escaped, html, type Listed, moved, type WebAnswer, type WebRequest } from './core.ts'
+import { escaped, html, json, type Listed, moved, type WebAnswer, type WebRequest } from './core.ts'
 
 export const CUSTOMS = 'customs.example.test'
 export const POST = 'post.example.test'
@@ -66,6 +66,27 @@ document.getElementById('said').textContent = 'The program of this page has run.
   [`${CUSTOMS}/ask`]: { title: 'Ask us', body: `<main><h1>Ask us</h1><form action="/ask/sent" method="post"><label>Your question <textarea name="question"></textarea></label><button>Send</button></form></main>` },
   [`${CUSTOMS}/account`]: { title: 'My account', isHidden: true, body: '<main><h1>My account</h1><form action="/account/in" method="post"><label>Name <input name="name"></label><label>Password <input name="password" type="password"></label><button>Sign in</button></form></main>' },
   [`${CUSTOMS}/pay`]: { title: 'Pay the duty', isHidden: true, body: '<main><h1>Pay the duty</h1><form action="/pay/done" method="post"><label>Card number <input name="card" autocomplete="cc-number"></label><label>Name <input name="name"></label><button>Pay now</button></form></main>' },
+  // as many pages of real sites are: nothing stands there until its data has come, and a click asks for more
+  [`${CUSTOMS}/queue`]: {
+    title: 'Who waits now', isHidden: true,
+    body: `<main id="here"><span class="turns"></span></main><script>
+const get = (what) => fetch('/queue/' + what).then((answer) => answer.json())
+get('hamburg').then(({ people }) => {
+  document.getElementById('here').innerHTML = '<h1>Who waits now</h1><p>In Hamburg ' + people + ' people wait.</p><button>Show Bremen</button><p id="more"></p>'
+  document.querySelector('button').onclick = () => { more.textContent = 'Loading...'; get('bremen').then(({ people }) => { more.textContent = 'In Bremen ' + people + ' people wait.' }) }
+})
+</script>`,
+  },
+  // it asks its own site as others send a form
+  [`${CUSTOMS}/offices/near`]: { title: 'Offices near you', isHidden: true, body: `<main><h1>Offices near you</h1><p id="found">Loading...</p></main><script>fetch('/offices/found', { method: 'POST', body: '{"near":"Hamburg"}' }).then((answer) => answer.json()).then(({ name }) => { found.textContent = name + ' is the next one.' }, () => {}); navigator.sendBeacon('/seen')</script>` },
+  // it asks again and again, and has all that it needs
+  [`${CUSTOMS}/ticker`]: { title: 'The number that is called', isHidden: true, body: `<main><h1>The number that is called</h1><p>Number 41.</p></main><script>setInterval(() => fetch('/queue/now?' + Math.random()), 200); fetch('/seen', { method: 'POST', body: 'x' })</script>` },
+  [`${CUSTOMS}/needs-another-site`]: { title: 'Forms', isHidden: true, body: `<div id="app"></div><script src="https://${OUTSIDE}/app.js"></script>` },
+  // signs of a font, which a person sees as little pictures
+  [`${CUSTOMS}/signs`]: {
+    title: 'Forms with signs', isHidden: true, head: '<style>.sign::before { content: "| \\e97e  " } .end::after { content: "\\f105" }</style>',
+    body: `<main><h1>Forms</h1>${['class="sign end"', '', 'class="end"'].map((sign, i) => `<button ${sign} onclick="said.textContent = 'You took number ${i + 1}.'">Order forms</button>`).join('')}<button class="sign"></button><p id="said"></p></main>`,
+  },
   [`${POST}/`]: { title: 'Post', body: '<main><h1>Post</h1><p>Letters and parcels.</p></main>' },
   [`${POST}/branches/hamburg`]: { title: 'Branches in Hamburg', changed: '2027-01-20T10:00:00Z', body: '<main><h1>Branches in Hamburg</h1><p>The branch at the station opens at 8:00. Parcels for customs are at the customs office.</p></main>' },
   [`${TRACKING}/`]: { title: 'Where is my parcel', body: '<main><h1>Where is my parcel</h1><p>A parcel to Hamburg takes two days.</p></main>' },
@@ -100,7 +121,21 @@ const endless = (): WebAnswer => {
   }
 }
 
-export function answerOfPage({ method, host, path, body }: WebRequest): WebAnswer {
+/** The answer begins at once, and what it says comes later. */
+const late = (ms: number, { body, ...answer }: WebAnswer): WebAnswer => ({
+  ...answer,
+  body: new ReadableStream<Uint8Array>({
+    async start(controller) {
+      await new Promise((resolve) => setTimeout(resolve, ms))
+      controller.enqueue(new TextEncoder().encode(body as string))
+      controller.close()
+    },
+  }),
+})
+/** Longer than a page needs until nothing is loaded for a moment, and shorter than anybody waits for one. */
+const LATE_MS = 3_000
+
+export function answerOfPage({ method, host, path, body, headers }: WebRequest): WebAnswer {
   const { pathname, searchParams } = new URL(path, `https://${host}`)
   const place = `${host}${pathname}`
   const page = PAGES[place]
@@ -115,6 +150,17 @@ export function answerOfPage({ method, host, path, body }: WebRequest): WebAnswe
     case `GET ${CUSTOMS}/busy`: return { status: 429, headers: { 'retry-after': '30' }, body: '' }
     case `GET ${CUSTOMS}/broken`: return html('<h1>Internal error</h1>', {}, 500)
     case `GET ${CUSTOMS}/members`: return html('<h1>Sign in</h1>', {}, 401)
+    case `GET ${CUSTOMS}/no-programs`: return html('<h1>Access Denied</h1>', {}, 403)
+    // two ways in which a site asks for a proof that a person is there, as those who guard sites answer
+    case `GET ${CUSTOMS}/proof`: return html('<h1>Just a moment...</h1>', { 'cf-mitigated': 'challenge' }, 403)
+    case `GET ${CUSTOMS}/proof-in-silence`: return html('<div id="box"></div>', { 'x-amzn-waf-action': 'challenge' }, 202)
+    case `GET ${CUSTOMS}/proof-of-a-browser`:
+      return /tried=1/.test(headers.cookie ?? '') ? pageOf({ title: 'Come in', body: '<main><h1>Come in</h1><p>The office opens at 6:45.</p></main>' }) : html(`<script>setTimeout(() => { document.cookie = 'tried=1'; location.reload() }, 1000)</script>`, { 'x-amzn-waf-action': 'challenge' }, 202)
+    case `GET ${CUSTOMS}/queue/hamburg`: return late(LATE_MS, json(200, { people: 14 }))
+    case `GET ${CUSTOMS}/queue/bremen`: return late(LATE_MS, json(200, { people: 5 }))
+    case `POST ${CUSTOMS}/offices/found`: return json(200, { name: 'Hamburg harbour' })
+    case `POST ${CUSTOMS}/seen`: return json(200, {})
+    case `GET ${CUSTOMS}/queue/now`: return json(200, { number: 41 })
     case `GET ${CUSTOMS}/plan.png`: return { status: 200, headers: { 'content-type': 'image/png' }, body: 'PNG' }
     case `GET ${CUSTOMS}/rates.csv`: return { status: 200, headers: { 'content-type': 'text/csv' }, body: 'goods;percent\ndrill;2.7\nsaw;1.9\n' }
     case `GET ${CUSTOMS}/tariffs/found`: {

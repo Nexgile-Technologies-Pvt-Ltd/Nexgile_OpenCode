@@ -13,6 +13,7 @@ import { cutText } from '../feature-rechecks/findings.ts'
 import { ruleWithCode } from '../open-points/behaviour.ts'
 import { createPoint, OpenPointExists } from '../open-points/service.ts'
 import { raisesPoints } from '../rule-checks/code-wrong.ts'
+import { saidOfCode, type SaidFrom } from '../said-of-code.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import type { SecondLookEnv } from './env.ts'
 import { changePairs, type SecondLookReport, type SecondRule, type StoredPair } from './store.ts'
@@ -34,9 +35,9 @@ const span = (c: { path: string; from: number; to: number }) => `${c.path}:${c.f
 
 /** What the second look says of a rule, for the other side of a point. */
 export function statementOf(look: Pick<Look, 'day' | 'repository' | 'commit'>, second: SecondRule, max: number = REQUIREMENT_SOURCE_LIMITS.quoteChars): string {
-  const from = second.code.length > 0 ? `${cutText(second.code.map(span).join(', '), 400)} in ${cutText(look.repository.fullName, 100)}, commit ${look.commit.slice(0, 12)}` : second.concluded ? `concluded: ${cutText(second.concluded, 300)}` : `${cutText(look.repository.fullName, 100)}, commit ${look.commit.slice(0, 12)}`
-  const [before, after] = [`A second look at the code on ${look.day} says: “`, `” (${from})`]
-  return `${before}${cutText(second.text, max - before.length - after.length)}${after}`
+  const at = `${cutText(look.repository.fullName, 100)}, commit ${look.commit.slice(0, 12)}`
+  const from: SaidFrom = second.code.length > 0 ? { place: `${cutText(second.code.map(span).join(', '), 400)} in ${at}` } : second.concluded ? { concluded: cutText(second.concluded, 300) } : { place: at }
+  return saidOfCode(`A second look at the code on ${look.day}`, second.text, from, max)
 }
 
 /** Refusals that keep one point from being made, and nothing else. */

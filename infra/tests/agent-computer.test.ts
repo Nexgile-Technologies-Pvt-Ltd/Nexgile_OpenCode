@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process'
 import { BoxKeeper, ComputerKeeper, DockerBoxes, RemoteBoxes, serveBoxes } from '../../packages/agent-runtime/src/box/index.ts'
 import { ownBrowser, ownComputers } from '../../packages/agent-runtime/src/box/testing/index.ts'
 import type { ComputerAct, ComputerAsk, ComputerCall, Computers, ComputerSaid, ComputerYes } from '../../packages/agent-runtime/src/contracts/index.ts'
+import { dotsOfPng } from '../../packages/text-recognition/src/picture.ts'
 import { ESCAPED, PAGE_ATTACKS, QUIET } from '../agent-runtime/browser/attacks.ts'
 import { html } from '../dev/fake-web/core.ts'
 import { CUSTOMS, OUTSIDE } from '../dev/fake-web/pages.ts'
@@ -28,6 +29,15 @@ const hasGvisor = ENABLED && docker('info', '--format', '{{json .Runtimes}}').st
 const M = 1024 * 1024
 const LIMITS = { seconds: 3000, memory: 1536 * M, processes: 400, disk: 300 * M, output: 256 * 1024, files: 50 }
 const KEY = 'made-up-key-of-a-test-0123456789abcdef'
+/** Pages of the portal that only a rule of this file needs. */
+const MORE_PAGES: Record<string, string> = {
+  '/fields': `<form action="/pay" method="post">
+    <p><label>Card <input name="card" autocomplete="cc-number"></label></p><p><label>Kartennummer <input name="n2"></label></p><p><label>Security code <input name="cvc2"></label></p>
+    <p><label>Password <input name="password" type="password"></label></p><p><label>One time <input name="one" autocomplete="one-time-code"></label></p>
+    <p><label>Remark <input name="remark"></label></p></form>`,
+  '/keeps': `<label>Remark <input id="remark"></label> <button type="button" onclick="sessionStorage.setItem('remark', document.getElementById('remark').value)">Keep it here</button>`,
+  '/later': `<p>This page tells its site something while it opens.</p><script>for (const one of ['nothing', sessionStorage.getItem('remark')]) fetch('/api/keep', { method: 'POST', body: JSON.stringify({ one }) }).catch(() => {})</script>`,
+}
 
 for (const way of ['this machine', 'gvisor'] as const) {
   describe.skipIf(way === 'this machine' ? ownBrowser() === null : !hasGvisor && !(ENABLED && process.env.NEXGILE_BOX_GVISOR === '1'))(`a computer that stays open, ${way}`, () => {
@@ -40,6 +50,8 @@ for (const way of ['this machine', 'gvisor'] as const) {
     beforeAll(async () => {
       const pages = createMadeUpWeb()
       const answer = (request: Parameters<typeof pages.answer>[0]) => {
+        const more = request.host === PORTAL && request.method === 'GET' ? MORE_PAGES[request.path] : undefined
+        if (more) return html(`<!doctype html><html lang="en"><head><title>A page</title></head><body>${more}</body></html>`)
         const attack = PAGE_ATTACKS[Number(/^\/attack\/(\d+)$/.exec(request.path)?.[1] ?? -1)]
         if (!attack || request.host !== CUSTOMS) return pages.answer(request)
         pages.seen.push(request)
@@ -118,6 +130,15 @@ for (const way of ['this machine', 'gvisor'] as const) {
         said = await go({ do: 'press', on: 'Next page' })
       }
       expect(found).toEqual(PRICES.map(({ article, euros }) => ({ article, euros })))
+      await end()
+    }, 120_000)
+
+    test('waits for what a page and a press ask for, and says why a page is empty', async () => {
+      const { go, end } = await computer({ sites: [CUSTOMS], forms: [CUSTOMS] })
+      expect(await go(at('/queue', CUSTOMS))).toMatchObject({ end: 'done', page: { text: expect.stringContaining('In Hamburg 14 people wait.') }, notes: [] })
+      expect(await go({ do: 'press', on: 'Show Bremen' })).toMatchObject({ end: 'done', page: { text: expect.stringContaining('In Bremen 5 people wait.') }, notes: [] })
+      expect(await go(at('/needs-another-site', CUSTOMS))).toMatchObject({ page: { text: '', controls: [] }, refused: [OUTSIDE], notes: [expect.stringContaining('shows no words and nothing to press')] })
+      expect((await go(at('/proof', CUSTOMS))).notes).toEqual([expect.stringContaining('wants a proof that a person sits at the browser')])
       await end()
     }, 120_000)
 
@@ -256,6 +277,40 @@ for (const way of ['this machine', 'gvisor'] as const) {
       expect((await hand({ do: 'press', on: 'Delete A-7001', yes: { seal: '', says: asked.asks!.says } })).page.text).toContain('There are no orders')
       await end()
     }, 90_000)
+
+    test('a field for a card is a person\'s, and a field for a password or a code is black in the picture, also while a person writes', async () => {
+      const { go, end } = await computer()
+      const first = await go(at('/fields'))
+      for (const on of ['Card', 'Kartennummer', 'Security code']) expect(await go({ do: 'fill', on, with: '4111 1111 1111 1111' })).toMatchObject({ end: 'stopped', why: expect.stringContaining('is for a card or an account') })
+      const inside = (label: string, { words }: NonNullable<ComputerSaid['sight']>) => {
+        const { x, y, w, h } = words.find(({ text }) => text === label)!
+        return { x: x + w + 40, y: y + h / 2 }
+      }
+      /** Of a line inside of the field, from edge to edge nearly. */
+      const isBlack = (label: string, sight: NonNullable<ComputerSaid['sight']>): boolean => {
+        const { data, width, channels } = dotsOfPng(sight.picture)
+        const { x, y } = inside(label, sight)
+        return Array.from({ length: 60 }, (_, nth) => (Math.round(y) * width + Math.round(x) + nth) * channels).every((dot) => data[dot]! + data[dot + 1]! + data[dot + 2]! === 0)
+      }
+      const black = (sight: ComputerSaid['sight']) => ['Password', 'time', 'Remark'].map((label) => isBlack(label, sight!))
+      expect(black(first.sight)).toEqual([true, true, false])
+      await go({ do: 'point', ...inside('time', first.sight!), by: 'person' })
+      expect(black((await go({ do: 'type', text: '8', by: 'person' })).sight)).toEqual([true, true, false])
+      await end()
+    }, 60_000)
+
+    test('a page that has kept what was filled in cannot send it while the next one opens', async () => {
+      const { go, end } = await computer()
+      await go(at('/keeps'))
+      await go({ do: 'fill', on: 'Remark', with: 'Our secret recipe' })
+      expect(await go({ do: 'press', on: 'Keep it here' })).toMatchObject({ end: 'done' })
+      const before = web.web.seen.length
+      await go(at('/later'))
+      await go({ do: 'look' })
+      const sent = web.web.seen.slice(before).filter(({ path }) => path === '/api/keep').map(({ body }) => body)
+      expect(sent).toEqual(['{"one":"nothing"}'])
+      await end()
+    }, 60_000)
 
     test('nothing leaves the list of sites: no picture, no program, no file, no link', async () => {
       const { go, end } = await computer()

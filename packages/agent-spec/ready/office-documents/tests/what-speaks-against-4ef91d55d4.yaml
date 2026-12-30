@@ -1,0 +1,16 @@
+id: what-speaks-against-4ef91d55d4
+title: "what-speaks-against: person false, company true, court false, draft false, has_text true"
+description: The row "company" decides.
+rule: what-speaks-against
+made_from:
+  entry: rule:what-speaks-against
+  digest: sha256:5ec28a0c5f79493cd5799ca0e404b22daa80f566f5190485adeed15ea3ec1503
+  test: sha256:dda5b9fab88c627e9699a628dbb921e77a5532d8a7157764d7e886dbcbee4aae
+at: 2026-01-15T12:00:00Z
+input: { person: false, company: true, court: false, draft: false, has_text: true }
+expect:
+  state: done
+  output:
+    - ${output.lawyer} == true
+    - ${output.others_first} == true
+    - ${output.why} == 'It has secrets of a company.'

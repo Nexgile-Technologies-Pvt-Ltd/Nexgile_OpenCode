@@ -13,14 +13,14 @@
 import { plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import { Ones, pause } from '../clock/index.ts'
-import type { Clock } from '../contracts/index.ts'
-import { cannotRead, createDocumentReader, type Cutting, type DocumentReader, FORM_BY_TYPE, formOf, isInPart, OfficeAway, readAny, readerTypeOf, type WholeFile, WHY_UNREADABLE, withoutPictures } from '../documents/index.ts'
+import { type Clock, NotNow } from '../contracts/index.ts'
+import { cannotRead, createDocumentReader, type Cutting, type DocumentReader, FORM_BY_TYPE, formOf, isInPart, readAny, readerTypeOf, type WholeFile, WHY_UNREADABLE, withoutPictures } from '../documents/index.ts'
 import { type Files, whyRefused } from '../files/index.ts'
 import { NoRoomToRead, type PageOfFile, papersOfPicture, papersWithPictures, picturesOn, type ReadPages, recognise } from '../recognition/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { putDocument } from '../search/index.ts'
 import {
-  type EndedChange, type FileRow, finishChange, forgetOldVersions, getBase, getFile, holdItem, type ItemRow, cutOf, itemHasPictures, itemRead, itemUnreadable, itemWentOn, lastOf, letAnswer, letGoItems, listBases, listBasesToFinish, type RereadRow, startOfOldestRun, type Store, takeItem,
+  type EndedChange, type FileRow, finishChange, forgetOldVersions, getBase, getFile, holdItem, type ItemRow, cutOf, itemHasPictures, itemRead, itemUnreadable, itemWentOn, keepBase, lastOf, letAnswer, letGoItems, listBases, listBasesToFinish, type RereadRow, startOfOldestRun, type Store, takeItem,
 } from '../store/index.ts'
 import { writable } from './fields.ts'
 import { splitHead } from './head.ts'
@@ -213,7 +213,7 @@ export class BaseKeeper {
       const parts = found.kind === 'text' ? found.parts.length : 0
       const isIn = await store.inArea(areaId, async (tx) => {
         // it can have been taken out, or another program has it by now
-        if (!(await holdItem(tx, item.id, this.holder, until()))) return false
+        if (!(await keepBase(tx, item.base)) || !(await holdItem(tx, item.id, this.holder, until()))) return false
         const base = (await getBase(tx, item.base))!
         if (found.kind === 'unreadable') await itemUnreadable(tx, base, item, found.why)
         else {
@@ -279,7 +279,7 @@ export class BaseKeeper {
       return { kind: 'text', file, title, fields, parts, left: { notes, noticed, isInPart: isInPart(read) } }
     } catch (err) {
       // the operators have heard of it. The other documents are read meanwhile, and this one counts no attempt
-      if (err instanceof OfficeAway || err instanceof NoRoomToRead) return { kind: 'later' }
+      if (NotNow.is(err) || err instanceof NoRoomToRead) return { kind: 'later' }
       throw err
     }
   }
@@ -317,7 +317,10 @@ export class BaseKeeper {
 
   /** The bases whose new index is complete have it from now on. */
   private async openRebuilt(areaId: string): Promise<void> {
-    for (const { base, version, documents, answers } of await this.rebuilds.open(areaId)) this.parts.log.info('base_index_made', { area: areaId, base, version, documents, answers: answers ? 'yes' : 'no' })
+    for (const { base, version, documents, answers } of await this.rebuilds.open(areaId)) {
+      if (version === null) this.parts.log.info('base_read_again', { area: areaId, base, documents, changed: 0 })
+      else this.parts.log.info('base_index_made', { area: areaId, base, version, documents, answers: answers ? 'yes' : 'no' })
+    }
   }
 
   // --- The next version -----------------------------------------------------------------------------------------------------------------------

@@ -110,7 +110,7 @@ const webFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
  * gateway reaches the client with the gateway's code.
  */
 function startRelay(target: () => string) {
-  type Data = { upstream: WebSocket | null; queue: Array<string | Buffer> }
+  type Data = { upstream: WebSocket | null; queue: Array<string | Buffer<ArrayBuffer>> }
   const state = { refuse: false, upgrades: 0, refused: 0 }
   const open = new Set<import('bun').ServerWebSocket<Data>>()
   const server = Bun.serve<Data>({

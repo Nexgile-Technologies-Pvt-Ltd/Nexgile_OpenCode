@@ -151,6 +151,13 @@ test('each way of the standard says what comes out for the same case, and stands
   await page.locator('[data-table-tool="undo"]').click()
   await expect(ways(page)).toHaveValue('priority')
   expect(await cells(page, 'late')).toEqual(['>= 3', 'any', 'any', '10', ''])
+  // Whoever goes through the list, as with the arrow keys, comes past the count and has the results again behind it
+  await ways(page).selectOption('sum')
+  await ways(page).selectOption('count')
+  await expect(page.locator('[data-table-told]')).toContainText('their columns are gone')
+  await ways(page).selectOption('smallest')
+  expect(await cells(page, 'late')).toEqual(['>= 3', 'any', 'any', '10', ''])
+  await expect(page.locator('[data-table-told]')).toHaveCount(0)
   await ways(page).selectOption('largest')
   await checked(page)
   await page.locator('[data-save-table]').click()

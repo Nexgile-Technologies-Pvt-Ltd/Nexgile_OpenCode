@@ -4,7 +4,6 @@
  * away. Without one nothing is lost. `SyncPage.tsx` sends the requests.
  */
 import { useEffect, useRef } from 'react'
-import { useTranslation } from 'react-i18next'
 import { TRACKER_SYNC_LIMITS, type TrackerSync } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ToldValue, ToldValues } from '../../settings/components/ToldValues'

@@ -41,6 +41,7 @@ import type { Logger } from '../observability/logger.ts'
 import type { SpecsRequestMeta } from '../specs/activity.ts'
 import { effectiveRole, findLiveProject } from '../specs/authz.ts'
 import { runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
+import { isArchivedSql } from '../specs/repo-sync/unread.ts'
 import { claimCheckNames, registerClaimCheck } from '../specs/work-items/claims.ts'
 import { openRequestsOf } from '../specs/project-requests/links.ts'
 import { keyOfRequest } from '../specs/project-requests/store.ts'
@@ -52,6 +53,7 @@ import { wordOf } from './models.ts'
 import type { RunPullRequests } from './pull-requests.ts'
 import { closeSteps, makeSteps } from './steps.ts'
 import { activeRunOfItem, heldRuns, isFinal, itemKeyOf, itemKeysOf, readRun, roundAskedAt, runActor, waitingRuns, type RunRow } from './store.ts'
+import { repositoryArchived } from './workspaces.ts'
 
 export const DISPATCH_JOB = 'handoff.dispatch'
 export const WATCHDOG_JOB = 'handoff.watchdog'
@@ -189,6 +191,7 @@ const NOT_STARTED_WORDS: Readonly<Record<string, string>> = {
   workspace_gone: 'the workspace was deleted',
   requester_gone: 'the person who asked for it was deleted',
   repository_gone: 'the repository is no longer in the workspace or connected to the project',
+  repository_archived: 'the repository is archived on its Git host, so nothing can be pushed there',
 }
 
 /** The most one run may spend, and what it may spend unless somebody chooses: no more than the organisation's runs together in a day. */
@@ -330,14 +333,14 @@ export async function checkWorkspace(tx: OrgTx, workspaceId: string, userId: str
   }
 }
 
-/** The repository when it is one of the workspace's and connected to the project (not removed), else null. */
-export async function runRepository(tx: OrgTx, input: { workspaceId: string; repositoryId: string; projectId: string }): Promise<{ id: string; fullName: string; defaultBranch: string | null } | null> {
-  const rows = await tx.named('handoff.repository')<{ id: string; fullName: string; defaultBranch: string | null }>`
-    select g.id, g.full_name as "fullName", g.default_branch as "defaultBranch"
+/** The repository when it is one of the workspace's and connected to the project (not removed), else null. `archived`: nothing can be pushed there. */
+export async function runRepository(tx: OrgTx, input: { workspaceId: string; repositoryId: string; projectId: string }): Promise<{ id: string; fullName: string; defaultBranch: string | null; archived: boolean } | null> {
+  const rows = await tx.named('handoff.repository')<{ id: string; fullName: string; defaultBranch: string | null; archived: boolean }>`
+    select r.id, r.full_name as "fullName", r.default_branch as "defaultBranch", ${isArchivedSql(tx)} as archived
     from workspace_repositories wr
-      join repositories g on g.id = wr.repository_id and g.org_id = wr.org_id
-    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${input.workspaceId} and wr.repository_id = ${input.repositoryId} and g.removed_at is null and g.provider <> 'import'
-      and exists (select 1 from spec_project_repositories c where c.org_id = g.org_id and c.project_id = ${input.projectId} and c.git_repository_id = g.id)`
+      join repositories r on r.id = wr.repository_id and r.org_id = wr.org_id
+    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${input.workspaceId} and wr.repository_id = ${input.repositoryId} and r.removed_at is null and r.provider <> 'import'
+      and exists (select 1 from spec_project_repositories c where c.org_id = r.org_id and c.project_id = ${input.projectId} and c.git_repository_id = r.id)`
   return rows[0] ?? null
 }
 
@@ -390,6 +393,7 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
   await checkWorkspace(tx, input.workspaceId, input.requestedBy)
   const repository = await runRepository(tx, { workspaceId: input.workspaceId, repositoryId: input.repositoryId, projectId: item.projectId })
   if (!repository) throw invalid('body.repositoryId', "must be one of the workspace's repositories that is connected to the item's project")
+  if (repository.archived) throw repositoryArchived([repository.fullName])
   const open = await openWaitsOf(tx, items)
   if (open.length > 0 && !input.force && !input.wait) {
     throw new ApiError('waits_for_open', `${keyOf(item)} waits for items that are not done: ${open.slice(0, 10).join(', ')}.`, {
@@ -532,6 +536,7 @@ export async function createCloudTaskRun(env: HandoffEnv, tx: OrgTx, input: Crea
   await checkWorkspace(tx, input.workspaceId, input.requestedBy)
   const repository = await runRepository(tx, { workspaceId: input.workspaceId, repositoryId: input.repositoryId, projectId: input.projectId })
   if (!repository) throw invalid('repositoryId', "must be one of the workspace's repositories that is connected to the project")
+  if (repository.archived) throw repositoryArchived([repository.fullName])
 
   const nowMs = env.now()
   await lockOrgHandoff(tx)

@@ -8,7 +8,7 @@
  * - Arabic, Chinese and emoji, a file with nothing in it, and two presses at once.
  */
 import { platformClient } from '../support/platform.ts'
-import { expect, signInAs, signInPath, test } from '../support/fixtures.ts'
+import { expect, signInAs, signInEnds, signInPath, test } from '../support/fixtures.ts'
 import { STAGING_DIR, waitForSignedIn } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { bar, codePath, cursorBehind, filesOf, REFUND, saved, text } from './support/code.ts'
@@ -67,9 +67,7 @@ test('the right, Studio or the session is gone while a file has changes: nothing
     await goOn()
     await isUnsaved()
 
-    await context.clearCookies()
-    await save.click()
-    await theirs.waitForURL(/sign-in/)
+    await signInEnds(theirs, save)
     await signInAs(theirs, 'editor@acme.test', codePath(org, project, REFUND), { fresh: true })
     await goOn()
     await isUnsaved()

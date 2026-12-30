@@ -1,10 +1,11 @@
 /** A conversation with an agent of a draft as the page shows it (CHT-6), without React: what was said, and what each model made of it. */
 import type { PackageModel } from '@nexgile/agent-spec/files'
-import type { Agent } from '@nexgile/agent-spec/schema'
+import { type Agent, EmailSchema } from '@nexgile/agent-spec/schema'
 import { TRY_TOLD, TryToldInput, type TryAsk, type TrySource, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
 import type { StudioTry, StudioTryMessageFile } from '@nexgile/platform-client'
+import { nameOf } from '../../project/name'
 import { endedWith } from '../steps'
-import type { SeenTry } from '../try-store'
+import type { SeenTry } from '../seen'
 
 export interface SeenAnswer {
   try: StudioTry
@@ -20,14 +21,24 @@ export interface SeenTurn {
   files: readonly StudioTryMessageFile[]
   answers: readonly SeenAnswer[]
 }
+/** What the made-up person who writes is called, and their address (FIN-7). */
+export interface PlayedAs { name?: string; email?: string }
+
+/** Without the spaces around and the marks nobody sees, and without what is empty: then the Runtime makes it up. */
+export function asPlayed({ name = '', email = '' }: PlayedAs): PlayedAs {
+  return { ...(nameOf(name) && { name: nameOf(name) }), ...(email.trim() && { email: email.trim() }) }
+}
+/** Something stands in the field that is no address. */
+export const isNoAddress = ({ email }: PlayedAs): boolean => email !== undefined && email.trim() !== '' && !EmailSchema.safeParse(email.trim()).success
+
 export interface SeenChat {
   id: string
   agent: string
   runtime: { id: string; name: string }
   area: string
   models: readonly (string | null)[]
-  /** Those of the made-up person who writes. */
-  roles: readonly string[]
+  /** The made-up person who writes. */
+  as: PlayedAs & { roles: readonly string[] }
   turns: readonly SeenTurn[]
   newestVersion: number
 }

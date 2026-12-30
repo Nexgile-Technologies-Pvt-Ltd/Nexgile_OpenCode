@@ -206,7 +206,7 @@ export function notionMarkdown(source: string, titles: ReadonlyMap<string, strin
   }
   const under = (first: string, tag: Tag) => {
     const { title, rest } = titled(tag)
-    return `${title ? block(`${first}${title.replace(/\s*\n\s*/g, ' ')}`) : ''}${block(rest)}`
+    return `${title ? block(`${first}${title.replace(/(?<!\s)\s*\n\s*/g, ' ')}`) : ''}${block(rest)}`
   }
 
   function fileText(tag: Tag, what: string): string {
@@ -340,6 +340,6 @@ export function notionMarkdown(source: string, titles: ReadonlyMap<string, strin
   }
 
   const written = textIn(parse(source.replace(/\r\n?/g, '\n').replaceAll(CODE, '').replaceAll(END, ''), code))
-  const lines = written.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+  const lines = written.replace(/(?<![ \t])[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
   return { markdown: withCode(asWritten(lines.replace(SIGNATURE, '$1'))), links, unnamed: [...new Set(unnamed)] }
 }

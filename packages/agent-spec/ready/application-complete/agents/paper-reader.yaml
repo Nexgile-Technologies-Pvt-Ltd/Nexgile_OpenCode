@@ -7,9 +7,10 @@ instructions: |
 
   1. "signed": true when the form has a signature. A name that is only typed is none, except when the text says that it was signed electronically.
   2. "has": every kind of paper that is there and that can be read. Use only these words: "home" for a paper that shows where somebody lives, "car" for the
-     papers of a car, "contract" for the contract of a flat, "income" for proof of an income, "plan" for a plan of a street, and "insurance" for proof of an
-     insurance. Leave out a paper that is cut off, that cannot be read or that is older than a year on "today".
-  3. "income_months": for how many different months there is proof of an income. 0 when there is none.
+     papers of a car, "contract" for the contract of a flat, "income" for proof of an income, such as a pay slip, "plan" for a plan of a street, and "insurance" for proof of an
+     insurance. Leave out a paper of which a part is missing, that cannot be read or that is older than a year on "today".
+  3. "income_months": for how many different months there is proof of an income: "Pay for August and September" is 2, and then
+     "income" stands in "has" too. 0 when there is none.
   4. "bad": each paper that came and cannot be used, with the reason, such as "The contract ends after page 2."
   5. "language": the language in which the person writes, in English, such as "German".
 

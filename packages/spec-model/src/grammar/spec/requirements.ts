@@ -55,30 +55,30 @@ import { isVariantLine, LINE_BREAK } from "../../variant-marks.ts"
  */
 
 const REQUIREMENT_HEADING = new RegExp(
-	`^(?:requirement\\s+(\\d+)\\b|(?:requirement\\s+)?(${STABLE_REQUIREMENT_ID_SOURCE})(?![\\w-]))\\s*(?:[:.\\-–—]\\s*)?(.*)$`,
+	`^(?:requirement\\s+(\\d+)\\b|(?:requirement\\s+)?(${STABLE_REQUIREMENT_ID_SOURCE})(?![\\w-]))\\s*(?:[:.\\-–—]\\s*)?(?!\\s)(.*)$`,
 	"i",
 )
 const ACCEPTANCE_HEADING = /^acceptance\s+criteria\b/i
 const ACCEPTANCE_LABEL = /^\s*(?:\*\*|__)acceptance\s+criteria:?(?:\*\*|__):?\s*$/i
-const USER_STORY = /^\s*(?:\*\*|__)user\s+story:?(?:\*\*|__):?\s*(.*)$/i
-const NUMBERED_ITEM = /^ {0,3}(\d+)[.)][ \t]+(.*)$/
+const USER_STORY = /^\s*(?:\*\*|__)user\s+story:?(?:\*\*|__):?\s*(?!\s)(.*)$/i
+const NUMBERED_ITEM = /^ {0,3}(\d+)[.)][ \t]+(?![ \t])(.*)$/
 /**
  * A criterion written with its whole ID, `1.2 WHEN …` (also `1.2.`, `1.2:`,
  * `- 1.2 …` or `**1.2** …`), the way design.md and tasks.md name it. At most
  * one space of indent, so a wrapped line that starts with a number such as
  * `1.5 MB` stays part of the criterion above it.
  */
-const EXPLICIT_ITEM = /^ ?(?:[-*+][ \t]+)?(?:\*\*|__)?(\d+)\.(\d+)(?:\*\*|__)?[.):]?(?:\*\*|__)?[ \t]+(.*)$/
+const EXPLICIT_ITEM = /^ ?(?:[-*+][ \t]+)?(?:\*\*|__)?(\d+)\.(\d+)(?:\*\*|__)?[.):]?(?:\*\*|__)?[ \t]+(?![ \t])(.*)$/
 /** GRN-9: a criterion with its stable ID written out, in the same forms (`- AC-CHK-003.1: WHEN …`, `**AC-CHK-003.1:** WHEN …`). */
 const EXPLICIT_STABLE_ITEM = new RegExp(
-	`^ ?(?:[-*+][ \\t]+)?(?:\\*\\*|__)?(${STABLE_CRITERION_ID_SOURCE})(?:\\*\\*|__)?[.):]?(?:\\*\\*|__)?[ \\t]+(.*)$`,
+	`^ ?(?:[-*+][ \\t]+)?(?:\\*\\*|__)?(${STABLE_CRITERION_ID_SOURCE})(?:\\*\\*|__)?[.):]?(?:\\*\\*|__)?[ \\t]+(?![ \\t])(.*)$`,
 	"i",
 )
 /** A numbered item whose text starts with its stable ID (`1. AC-CHK-003.1: WHEN …`). */
-const LEADING_STABLE_ID = new RegExp(`^(?:\\*\\*|__)?(${STABLE_CRITERION_ID_SOURCE})(?:\\*\\*|__)?[.):]?(?:\\*\\*|__)?[ \\t]+(.*)$`, "i")
+const LEADING_STABLE_ID = new RegExp(`^(?:\\*\\*|__)?(${STABLE_CRITERION_ID_SOURCE})(?:\\*\\*|__)?[.):]?(?:\\*\\*|__)?[ \\t]+(?![ \\t])(.*)$`, "i")
 const BUGFIX_HEADING = /^(current|expected|unchanged)\s+behaviou?rs?\b/i
-const BUGFIX_ITEM = /^ {0,3}[-*+][ \t]+(?:\*\*|__)?([CEU])(\d+)(?:\*\*|__)?[ \t]*[:.)][ \t]*(?:\*\*|__)?[ \t]*(.*)$/
-const BULLET_ITEM = /^ {0,3}[-*+][ \t]+(.*)$/
+const BUGFIX_ITEM = /^ {0,3}[-*+][ \t]+(?:\*\*|__)?([CEU])(\d+)(?:\*\*|__)?[ \t]*[:.)][ \t]*(?![ \t])(?:(?:\*\*|__)[ \t]*(?![ \t]))?(.*)$/
+const BULLET_ITEM = /^ {0,3}[-*+][ \t]+(?![ \t])(.*)$/
 
 type BugfixSection = "current" | "expected" | "unchanged"
 type BugfixLetter = "C" | "E" | "U"

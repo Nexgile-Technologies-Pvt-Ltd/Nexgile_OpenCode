@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { AgentChat, AgentChatHelper, AgentChatMessage, AgentChatStep } from '@nexgile/platform-client'
-import { BREAK_SAID_AFTER_MS, chatStoreFor, createChatStore, isAgentAnswering, isDraftedInChat, resetChatStores, STREAM_SILENCE_MS, subscribeToChatStores, type ChatClient } from '../store'
+import { BREAK_SAID_AFTER_MS, chatStoreFor, createChatStore, isAgentAnswering, isDraftedInChat, isProposalWaiting, resetChatStores, STREAM_SILENCE_MS, subscribeToChatStores, type ChatClient } from '../store'
 import { answer, ANSWER, at, helper, step, todo } from './progress-fixtures'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
@@ -463,6 +463,36 @@ describe('LIV-4: whether the agent works, for the edge of a folded panel', () =>
     quit()
     resetChatStores()
     expect([isAgentAnswering(org, project), told]).toEqual([false, before])
+  })
+})
+
+describe('QAL-1: whether what the agent proposed waits for the person', () => {
+  test('once the answer is finished, until it is made; not for an earlier answer, another project, or drafts that the person may not make', async () => {
+    const [org, project] = ['org-waits', 'project-waits']
+    const [open, made] = [{ id: 'p1', kind: 'document', applied: null }, { id: 'p2', kind: 'document', applied: { created: { type: 'doc', id: 'd1' } } }]
+    const finished = { status: 'done', finishedAt: at(5) }
+    const person = { ...answer(finished as never), id: 'q2', role: 'person', proposals: [] } as unknown as AgentChatMessage
+    const states = async (messages: AgentChatMessage[], testsWrite?: boolean) => {
+      const p = platform()
+      const client = { ...p.client, call: async (route: string, input: never) => (route === 'specs.agentChats.get' ? { chat, messages } : route === 'specs.testCases.list' ? { items: [], allowed: testsWrite ? ['tests.write'] : [], nextCursor: null } : p.client.call(route as never, input)) }
+      const store = chatStoreFor(client as never, { orgId: org, projectId: project })
+      const quit = store.subscribe(() => undefined)
+      await store.open(CHAT)
+      await settle()
+      const now = [isProposalWaiting(org, project), isProposalWaiting(org, 'another')]
+      quit()
+      resetChatStores()
+      return now
+    }
+    expect(isProposalWaiting(org, project)).toBe(false)
+    expect(await states([answer({ ...finished, proposals: [open] } as never)])).toEqual([true, false])
+    expect(await states([answer({ ...finished, proposals: [made, open] } as never)])).toEqual([true, false])
+    expect(await states([answer({ ...finished, proposals: [made] } as never)])).toEqual([false, false])
+    expect(await states([answer({ ...finished, proposals: [] } as never)])).toEqual([false, false])
+    // still being written: "the agent works" is the reason then
+    expect(await states([answer({ proposals: [open] } as never)])).toEqual([false, false])
+    expect(await states([answer({ ...finished, proposals: [open] } as never), person])).toEqual([false, false])
+    expect(await states([answer({ ...finished, proposals: [{ ...open, kind: 'test_cases' }] } as never)])).toEqual([false, false])
   })
 })
 

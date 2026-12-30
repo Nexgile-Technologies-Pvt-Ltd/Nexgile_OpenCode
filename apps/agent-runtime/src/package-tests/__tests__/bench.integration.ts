@@ -45,8 +45,8 @@ describe('rooms and time', () => {
 
   test('a test begins at its own time, whatever the others do with the time', async () => {
     const at = (id: string, time?: string): PackageTest => ({ ...REFUND.tests['large-refund']!, id, ...(time && { at: time }) })
-    // the latest one stands first, and one says no time
-    const pkg = withTests(at('summer', '2027-03-28T00:30:00.000Z'), at('today'), at('winter', '2026-12-31T22:59:00.000Z'), at('winter-too', '2026-12-31T22:59:00.000Z'))
+    // the latest one stands first, and one says no time. The others are long over: less than a day after one of them, today would begin with its time
+    const pkg = withTests(at('summer', '2026-03-29T00:30:00.000Z'), at('today'), at('winter', '2026-01-31T22:59:00.000Z'), at('winter-too', '2026-01-31T22:59:00.000Z'))
     const startOf = async (areaId: string | null) => ((await world.installation.owner`select started_at as at from runs where area_id = ${areaId} and parent_run_id is null`) as Array<{ at: Date }>)[0]!.at.getTime()
     const bench = world.bench()
     // a second time in the same program, as with the version of before: it has the time of the last one, and for "today" it is now all the same

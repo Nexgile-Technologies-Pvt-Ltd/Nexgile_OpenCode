@@ -50,6 +50,11 @@ const OF_ROWS: Readonly<Record<string, string>> = {
 /** "The largest of a and b": what stands beside it would be read as a part of it. Over rows it is another one, with one column. */
 const isExtreme = (expr: Expr, titles: StepTitles): boolean => expr.kind === 'call' && (expr.name === 'max' || expr.name === 'min') && columnsOf(titles) === null
 
+const OF_RUN: Readonly<Record<Extract<Reference, { root: 'run' }>['field'], string>> = {
+  id: 'studio.words.from.run', caseId: 'studio.words.from.case', startedAt: 'studio.words.from.start',
+  'person.email': 'studio.words.from.runPersonEmail', 'person.name': 'studio.words.from.runPersonName', 'person.id': 'studio.words.from.runPersonId',
+}
+
 const NUMBER = /^-?\d+(\.\d+)?$/
 /** More digits than `Intl` keeps. */
 const MOST_DIGITS = 20
@@ -83,7 +88,7 @@ function referenceWords(t: TFunction, reference: Reference, titles: StepTitles):
     case 'deadline': return reference.field === 'day' ? t('studio.words.from.deadlineDay') : t('studio.words.from.deadlineTime')
     case 'row': return columnsOf(titles)?.get(field) ?? field
     case 'person': return t(reference.field === 'email' ? 'studio.words.from.personEmail' : 'studio.words.from.personId')
-    case 'run': return reference.field === 'caseId' ? t('studio.words.from.case') : reference.field === 'startedAt' ? t('studio.words.from.start') : t('studio.words.from.run')
+    case 'run': return t(OF_RUN[reference.field])
   }
 }
 
@@ -290,7 +295,7 @@ export function approvalWords(t: TFunction, approval: Action['approval']): strin
   ]
   if (outside) sentences.push(t('studio.words.approval.outside', { who: formatList(outsideWords(t, outside, 'action')) }), ...outsideFiles(t, outside, 'action'))
   if (approval.give_up) sentences.push(t('studio.words.approval.giveUp', { time: durationWords(t, approval.give_up) }))
-  if (approval.own) sentences.push(t('studio.words.approval.own', { reason: approval.own.reason }))
+  if (approval.own) sentences.push(t(approval.own.only ? 'studio.words.approval.ownOnly' : 'studio.words.approval.own', { reason: approval.own.reason }))
   if (approval.together) sentences.push(t('studio.words.approval.together', { amount: amountWords(approval.together.max_amount.amount, approval.together.max_amount.currency), reason: approval.together.reason }))
   return sentences
 }

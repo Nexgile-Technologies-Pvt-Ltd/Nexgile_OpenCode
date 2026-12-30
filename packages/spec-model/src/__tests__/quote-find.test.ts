@@ -50,6 +50,15 @@ describe('findQuote (TRC-1)', () => {
     expect(exact(f, 'for loads > 100 kg')).toBe('for loads > 100 kg')
   })
 
+  test('a small digit is not one of the number before it', () => {
+    const f = file('The system answers within 10² ms, for 5·10⁶ orders, and cools without CO₂.')
+    for (const right of ['answers within 10² ms', 'for 5·10⁶ orders', 'cools without CO₂', 'cools without CO2']) expect([right, exact(f, right)]).not.toEqual([right, 'not_found'])
+    for (const wrong of ['answers within 102 ms', 'answers within 10 ms', 'for 5·106 orders']) expect([wrong, exact(f, wrong)]).toEqual([wrong, 'not_found'])
+    // a PDF page has it as a piece of its own
+    const page = ['The system answers within 10', '2', ' ms.'].map((text) => ({ headingPath: [], text }))
+    expect(quoteIndex(page).place('answers within 10² ms')).toMatchObject({ start: { passage: 0 }, end: { passage: 2 } })
+  })
+
   test('a quote never starts or ends inside a word or a number', () => {
     const f = file('Customers are unable to pay twice. The fee is non-refundable. It takes 5-10 days or 1.5 months, at most 1400 items.')
     for (const cutOff of ['able to pay twice', 'refundable. It takes', '10 days or', '5 months, at most', 'at most 14', 'at most 140', 'The fee is non']) expect([cutOff, exact(f, cutOff)]).toEqual([cutOff, 'not_found'])

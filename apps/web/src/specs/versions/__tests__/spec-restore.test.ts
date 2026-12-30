@@ -21,4 +21,14 @@ describe('the time to restore to', () => {
     expect(restoreTimeOf('', now)).toBe('none')
     expect(restoreTimeOf('2026-02-30T', now)).toBe('none')
   })
+
+  test('the minute of the version that is shown means its moment, also when something else came in the same minute; another minute means its end', () => {
+    const shown = new Date(2026, 11, 26, 12, 37, 20, 123)
+    const value = localInputValue(shown)
+    // a millisecond later: the server keeps a finer time than it tells
+    expect(restoreTimeOf(value, now, shown.toISOString())).toEqual({ at: new Date(shown.getTime() + 1).toISOString() })
+    expect(restoreTimeOf(value, now)).toEqual({ at: new Date(2026, 11, 26, 12, 37, 59, 999).toISOString() })
+    expect(restoreTimeOf('2026-12-26T12:36', now, shown.toISOString())).toEqual({ at: new Date(2026, 11, 26, 12, 36, 59, 999).toISOString() })
+    expect(restoreTimeOf('', now, shown.toISOString())).toBe('none')
+  })
 })

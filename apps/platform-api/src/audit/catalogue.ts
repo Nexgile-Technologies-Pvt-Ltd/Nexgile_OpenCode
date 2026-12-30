@@ -895,7 +895,7 @@ export const AUDIT_ACTIONS = {
   'member.deputy_ended': {
     targetType: 'user',
     details: DeputyDetails,
-    description: 'A deputy of the member was ended before the last day (SGN-8): by the member, the deputy, or an owner or admin.',
+    description: 'A deputy of the member was ended before the last day (SGN-8): by the member, the deputy, or an owner or admin, or because one of the two left the organisation.',
     sample: { deputy_user_id: '01a2273d-97a2-7000-9e62-918f72541c92', from: '2027-01-05', until: '2027-01-23', projects: null },
   },
   'member.handover_answered': {
@@ -2858,6 +2858,13 @@ export const AUDIT_ACTIONS = {
     description: 'The system added the writing-rules skills a project made before them lacked (how many).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', count: 3 },
   },
+  // QAL: Bring skills up to date, one press for all of them (builtin-skills-all.ts).
+  'specs.project.builtin_skills_updated': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, updated: z.number().int().min(0).max(200), added: z.number().int().min(0).max(200) }),
+    description: "A person brought a project's built-in skills up to date in one step: how many copies that nobody had changed took the text Nexgile ships now, and how many skills were added.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', updated: 19, added: 16 },
+  },
   // SSK-3.1: a project's copy of a built-in skill and the newer version the catalogue ships (its source and version, never the text).
   'specs.skill.builtin_updated': {
     targetType: 'spec_document',
@@ -4282,6 +4289,14 @@ export const AUDIT_ACTIONS = {
     description: 'Someone changed many work items at once from a view (how many were named, how many changed, which fields); each item also has its own `specs.work_item.updated` row.',
     sample: { count: 150, changed: 148, fields: ['assignee', 'priority'] },
   },
+  // #1865: what a program changed without a press goes back in one step (counts, the kind of program and whom it worked for).
+  'specs.work_items.taken_back': {
+    targetType: 'spec_project',
+    details: z.strictObject({ count: Count, stayed: Count, from_source: z.enum(['agent', 'automation', 'mcp', 'api']), from_user_id: Uuid.optional(), work_from: IsoTime, work_until: IsoTime, more: z.literal(true).optional() }),
+    description:
+      'Someone took back what a coding agent, an automation, a script or an agent had changed on work items without a pause: how many have again what they had or are gone, how many stayed because somebody changed or used them since, whom the program worked for and from when until when (`more`: it had changed still other items); each item also has its own row.',
+    sample: { count: 38, stayed: 2, from_source: 'mcp', from_user_id: '01a2273d-97a2-7000-9e62-918f72541c95', work_from: '2026-12-29T10:02:11.000Z', work_until: '2026-12-29T10:14:40.000Z' },
+  },
   // WI-6: a view's rows leave the product as a file (counts, column ids and filter keys; never the filters' values).
   'specs.work_items.exported': {
     targetType: 'spec_project',
@@ -4485,6 +4500,13 @@ export const AUDIT_ACTIONS = {
     description:
       'Someone applied a proposal of an Ask the agent answer: suggestions (Suggest this change), work items or a new document (Create; count is how many suggestions or items were made), a rename, move or deletion (target_type and target_id name the item), or Draft test cases (Create drafts, TST-2; count is how many cases were made, target_id their spec), or a change to the project\'s feedback (Apply, FB-3: kind feedback; the theme, item, quote and link changes have their own feedback.* rows).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c97', message_id: '01a2273d-97a2-7000-9e62-918f72541c98', proposal_id: 'p1', kind: 'suggestion', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 2, skipped_count: 0 },
+  },
+  'specs.agent_chat.proposal_taken_back': {
+    targetType: 'spec_agent_chat',
+    details: AgentChatDetails,
+    description:
+      'Someone took back what a card of an Ask the agent answer did, within a day (Take back): work items, changes to work items or Draft test cases. count is how many went or have again what they had, skipped_count how many stayed because somebody worked on them since. Each item and test case has its own row, too.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c97', message_id: '01a2273d-97a2-7000-9e62-918f72541c98', proposal_id: 'p1', kind: 'work_items', count: 12, skipped_count: 2 },
   },
   'specs.agent_chat.deleted': {
     targetType: 'spec_agent_chat',
@@ -6442,6 +6464,13 @@ export const AUDIT_ACTIONS = {
     description: 'An admin changed what the agents of the organisation may spend or do at once: each limit that changed, with the number before and after (US dollars, or a count).',
     sample: { changes: [{ limit: 'runsDayUsd', from: 200, to: 500 }, { limit: 'jobsAtOnce', from: 3, to: 5 }] },
   },
+  // Whether the organisation uses AI at all (docs/cloud/organisation-ai.md, "An organisation that uses no AI")
+  'ai_use.updated': {
+    targetType: ORG,
+    details: z.strictObject({ uses_ai: z.boolean() }),
+    description: 'An owner or admin said that the organisation uses no AI, or that it uses AI again (Settings > AI).',
+    sample: { uses_ai: false },
+  },
   // ACC-5: an owner turned Nexgile's own model on or off for the organisation (docs/adr/0018-hosted-default-model.md)
   'ai_hosted_model.updated': {
     targetType: ORG,
@@ -6573,6 +6602,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid }),
     description: 'A person turned an automation off: its triggers start no runs until it is turned on.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'automations.paused_itself': {
+    targetType: 'automation',
+    details: z.strictObject({ project_id: Uuid, reason: z.enum(AUTOMATION_PAUSED_REASONS) }),
+    description: 'An automation was paused without a person (actor `system`): the person it runs as lost access or left, or five runs in a row failed or were refused.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', reason: 'failing' },
   },
   'automations.run_requested': {
     targetType: 'automation_run',
@@ -7555,9 +7590,9 @@ export const AUDIT_ACTIONS = {
   },
   'studio.registry.owner_left': {
     targetType: 'studio_registry',
-    details: z.strictObject({ userId: Uuid, agents: Count }),
-    description: 'A person who answered for agents is no member any more, so nobody answers for these agents now.',
-    sample: { userId: '01934f5e-7a1b-7c3d-8e9f-000000000f03', agents: 4 },
+    details: z.strictObject({ userId: Uuid, agents: Count, skills: Count.optional(), tables: Count.optional() }),
+    description: 'A person who answered for agents, or for skills and decision tables of the library, is no member any more, so nobody answers for these now.',
+    sample: { userId: '01934f5e-7a1b-7c3d-8e9f-000000000f03', agents: 4, skills: 2, tables: 1 },
   },
   'studio.registry.settings_changed': {
     targetType: 'studio_registry',

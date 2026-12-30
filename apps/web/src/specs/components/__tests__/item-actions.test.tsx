@@ -40,6 +40,13 @@ describe('the deleted specs and documents of a project', () => {
     expect(html).toContain('aria-label="Restore Rück &lt;b&gt; 💳"')
   })
 
+  test('one that was signed stays stored, and is not announced for deletion', () => {
+    const text = textOf(render(<DeletedSpecsView items={[{ ...gone, staysStored: true }]} {...quiet} />))
+    expect(text).toContain('Can be restored until Dec 31, 2026')
+    expect(text).toContain(en('specs.deletedSpecs.staysStored'))
+    expect(text).not.toMatch(/Scheduled for deletion|permanently deleted/)
+  })
+
   test('a document says what it is, so a feature and a spec of the same name are told apart', () => {
     const { slug: _slug, type: _type, ...rest } = gone as Extract<DeletedThing, { of: 'spec' }>
     const feature: DeletedThing = { ...rest, of: 'document', id: 'd1', kind: 'feature', name: 'checkout', specTitle: null }

@@ -63,7 +63,7 @@ export function placeOf(key: string): StepPlace {
 }
 
 /** Who asks for a person when it is no rule and no action of the package. */
-const OWN_CHECKS = ['company-check', 'content-check', 'documents-check', 'taken-back-check'] as const
+const OWN_CHECKS = ['calculation-check', 'company-check', 'content-check', 'documents-check', 'taken-back-check'] as const
 const isOwnCheck = (id: string): id is (typeof OWN_CHECKS)[number] => (OWN_CHECKS as readonly string[]).includes(id)
 
 export class Words {
@@ -78,10 +78,10 @@ export class Words {
 
   readonly t = (key: TextKey, values?: TextValues): string => this.texts.t(key, values)
 
-  /** A whole sentence: without a gap where a part is missing, and with a large letter when it begins with `an action`. */
+  /** A whole sentence: without a gap where a part is missing, and with a large letter when it begins with `an action` or with `something on the computer`. */
   sentence(key: TextKey, values?: TextValues): string {
     const text = this.t(key, values).replace(/\s+/g, ' ').trim()
-    return text.startsWith(this.t('runs.anAction')) ? text.charAt(0).toLocaleUpperCase(this.texts.language) + text.slice(1) : text
+    return text.startsWith(this.t('runs.anAction')) || text.startsWith(this.t('runs.aPress')) ? text.charAt(0).toLocaleUpperCase(this.texts.language) + text.slice(1) : text
   }
 
   quoted(text: string): string {
@@ -117,8 +117,8 @@ export class Words {
   /** A role is an id of the package, such as `finance-lead`, and is read as words. In its place can stand one person. */
   role = (role: string): string => role.startsWith('person:') ? this.person(role.slice('person:'.length)) : this.quoted(role.replace(/^role:/, '').replaceAll('-', ' '))
 
-  /** What a rule or a policy is called. */
-  rule = (id: string): string => id.startsWith('computer:') ? this.t('runs.asker.computer') : isOwnCheck(id) ? this.t(`runs.asker.${id}`) : this.quoted(nameIn(this.names.rules, id.replace(/^rule:/, ''))?.title ?? id)
+  /** What a rule or a policy is called, and who else asks for a person: `action:send-letter` when the action itself does. */
+  rule = (id: string): string => id.startsWith('computer:') ? this.t('runs.asker.computer') : id.startsWith('action:') ? this.t('runs.asker.action') : isOwnCheck(id) ? this.t(`runs.asker.${id}`) : this.quoted(nameIn(this.names.rules, id.replace(/^rule:/, ''))?.title ?? id)
 
   stepTitle(stepKey: string): string {
     const { id } = placeOf(stepKey)

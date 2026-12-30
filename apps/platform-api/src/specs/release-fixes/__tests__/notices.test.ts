@@ -55,6 +55,19 @@ describe('workItemFor', () => {
     expect(item.description!.purpose).toContain('- and 40 more files')
     expect(item.description!.purpose).not.toContain('https://')
   })
+
+  test('long paths in Japanese: the links go first, then the last files, so that the item can be made', () => {
+    const made = (folder: number) => {
+      const item = workItemFor(fix, repo, Array.from({ length: 30 }, (_, i) => ({ path: `src/${'画面'.repeat(folder)}/${i}.ts`, line: i + 1, answer: 'missing' as const })))
+      expect(CreateWorkItemBody.safeParse(item).error?.issues ?? []).toEqual([])
+      const { purpose = '' } = item.description!
+      return { links: purpose.split('[open]').length - 1, files: purpose.split(': not there').length - 1, more: /and (\d+) more/.exec(purpose)?.[1] }
+    }
+    expect(made(10)).toEqual({ links: 20, files: 20, more: '10' })
+    expect(made(60)).toEqual({ links: 0, files: 20, more: '10' })
+    expect(made(300)).toEqual({ links: 0, files: 5, more: '25' })
+    expect(made(1500)).toEqual({ links: 0, files: 1, more: '29' })
+  })
 })
 
 describe('filesOf', () => {

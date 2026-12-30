@@ -9,12 +9,10 @@
  * - A chip starts a new chat with its prompt in the box and opens the drawer; nothing runs until the person sends it.
  *   **Connect a repository** opens the project's Repositories settings instead: the agent cannot connect one.
  */
-import { AGENT_CHAT_LIMITS, type AgentChatMessageContext, type ProjectHome, type ProjectHomeApproval, type ProjectHomeComments, type ProjectHomeContractClause, type ProjectHomePrompt, type ProjectHomeSuggestions, type SpecPhase } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, type AgentChatMessageContext, type ProjectHomePrompt, type SpecPhase } from '@nexgile/platform-client'
 import { apart } from '../../shell/display'
-import { documentPath } from '../agent/chat/answer-changes'
 import type { ChatState } from '../agent/chat/store'
-import { demandsHref } from '../demands/model'
-import { automationRunPath, projectSettingsPath, specPath, urgentFixPath, workItemPath, workItemsPath } from '../paths'
+import { projectSettingsPath } from '../paths'
 
 /** Where the home's links lead: the organisation's slug and the project's key. */
 export interface HomePlace {
@@ -56,52 +54,14 @@ export function knownPrompts(prompts: readonly string[]): ProjectHomePrompt[] {
   return prompts.filter((p): p is ProjectHomePrompt => Object.hasOwn(PROMPT_WORDS, p))
 }
 
-/** How many things need the person: the lists' counts together. */
-export function attentionTotal(home: Pick<ProjectHome, 'needsAttention'>): number {
-  const n = home.needsAttention
-  return n.approvals.count + n.suggestions.count + n.comments.count + n.statusProposals.count + n.blockedItems.count + n.automationCalls.count + n.urgentFixes.count + n.ruleChecks.count + n.expertQuestions.count + n.contractClauses.count + n.questionSets.count + n.restrictedTexts.count
-}
 
-/** AUTO-3: an automation's call that waits for the person: its run's page, where Approve and Reject are. */
-export function automationCallHref(runId: string, place: HomePlace): string {
-  return automationRunPath(place.orgSlug, place.projectKey, runId)
-}
 
-/** SCP-2: a clause of a contract that is due: it, open in its list. */
-export function contractClauseHref(clause: Pick<ProjectHomeContractClause, 'listId' | 'demandId'>, place: HomePlace): string {
-  return demandsHref(place.orgSlug, place.projectKey, { list: clause.listId, demand: clause.demandId })
-}
 
-/** IMP-5: an urgent fix whose spec is overdue: its page, where the draft and the closing are. */
-export function urgentFixHref(fixId: string, place: HomePlace): string {
-  return urgentFixPath(place.orgSlug, place.projectKey, fixId)
-}
 
-/** An approval asked of the person: the phase's document of the spec. */
-export function approvalHref(a: Pick<ProjectHomeApproval, 'specSlug' | 'phase'>, place: HomePlace): string {
-  return specPath(place.orgSlug, place.projectKey, a.specSlug, a.phase)
-}
 
-/** A document with suggestions to decide: the document (its suggestions show in it and in its Suggestions panel). */
-export function suggestionsHref(d: Pick<ProjectHomeSuggestions, 'documentId' | 'specSlug' | 'kind' | 'name'>, place: HomePlace): string | null {
-  return documentPath(d, place)
-}
 
-/** A document with comments the person has not seen: the document with that thread open (SPC-05's `?thread=`). */
-export function commentsHref(d: Pick<ProjectHomeComments, 'documentId' | 'specSlug' | 'kind' | 'name' | 'threadId'>, place: HomePlace): string | null {
-  const path = documentPath(d, place)
-  return path === null ? null : `${path}?thread=${encodeURIComponent(d.threadId)}`
-}
 
-/** A status proposal: the work items, where **Check against code** shows its proposals with Accept and Reject. */
-export function proposalHref(place: HomePlace): string {
-  return workItemsPath(place.orgSlug, place.projectKey)
-}
 
-/** A blocked work item of the person's: its page. */
-export function blockedHref(key: string, place: HomePlace): string {
-  return workItemPath(place.orgSlug, place.projectKey, key)
-}
 
 /** A spec document's words ("Spec › Requirements"), or a project document's title. */
 export function homeDocumentLabel(d: { specName: string | null; title: string }): string {

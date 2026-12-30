@@ -56,6 +56,8 @@ Each epic of [the plan](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_
 | A route of Studio | Its id under the group in `STUDIO_GAPS` (`apps/platform-api/src/flags/registry.ts`). While the group is off it answers 403 `feature_disabled` |
 | Other work of the platform | `flags.isEnabled('studio.gaps.cht', { orgId, userId })` |
 | A page or a button | `useGap('cht', orgId)` of `apps/web/src/studio/gaps.ts`. It is off until the platform has said that the group is on |
+| What the format of a package gets: a kind of file, a kind of step, a field, a word of a field, one of several forms of a place, a function of an expression | Its group in `packages/agent-spec/src/new-parts`. While the group is off, no list and no form of Studio offers it, the code editor neither, and the [assistant](assistant.md#what-is-not-switched-on) does not write it. Where a package has it already, it shows, and can be changed. A test compares the format with what it was before the plan, and names what has no group |
+| A ready project that begins with a new part | `needs: ['cht']` in `packages/agent-spec/src/app-store/ready.ts`. It stands in the store where all of these are on |
 | A test in the browser | `setFlag('studio.gaps.cht', '--allow-org', org.slug)`, as `apps/web/e2e/studio/support/studio.ts` does it for `studio.enabled` |
 
 To switch one on by hand: `bun run admin flags set studio.gaps.cht --enabled true --allow-org <slug> --reason "<text>" --operator <email>` ([the runbook](../runbooks/kill-switches.md)).

@@ -18,7 +18,7 @@ export const ADF = wayOf<Json>({
 /** The markup of a Jira on own servers. */
 export const WIKI = wayOf<string>({
   parsed: (value) => readWiki(value as string | null), write: writeWiki,
-  joined: (before, added) => (isText(before) ? `${before.replace(/\s+$/, '')}\n\n${String(added)}` : added),
+  joined: (before, added) => (isText(before) ? `${before.trimEnd()}\n\n${String(added)}` : added),
 })
 /** The XHTML in which a Confluence on own servers keeps its pages. */
 export const STORAGE = wayOf<string>({ parsed: (value) => readStorage(value as string | null), write: writeStorage, joined: (before, added) => (isText(before) ? `${before}${String(added)}` : added) })
