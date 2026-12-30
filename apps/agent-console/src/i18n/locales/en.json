@@ -5189,7 +5189,7 @@
   "connect.choice.time_as.iso": "Date and time (ISO 8601)",
   "connect.choice.time_as.milliseconds": "Milliseconds since 1970",
   "connect.choice.time_as.seconds": "Seconds since 1970",
-  "connect.choice.tls.off": "None: everybody on the way can read along",
+  "connect.choice.tls.off": "None: others can read along",
   "connect.choice.tls.verify": "Required, checked",
   "connect.closed": "An administrator of the area changes this.",
   "connect.closed.file": "It stands in the settings file of the Runtime.",

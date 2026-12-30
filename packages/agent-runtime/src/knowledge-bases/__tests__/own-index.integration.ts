@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { DocumentSearch, OwnIndexSearch, type OwnIndexPlace, OwnIndexWriter, type OwnWriterParts, type SearchQuestion } from '../../search/index.ts'
 import { MadeUpOwn, placesOf } from '../../search/__tests__/made-up-own.ts'
 import { IndexAway } from '../../search/stores/index.ts'
-import { fillOwnIndexesAgain, listOwnIndexes, listTroubles } from '../../store/index.ts'
+import { fillOwnIndexesAgain, listOwnIndexes, listTroubles, setOwnIndexState } from '../../store/index.ts'
 import { madeUpModels, madeUpVectorModel, randomFrom } from '../../testing/index.ts'
 import type { GivenDocument } from '../index.ts'
 import { ADA, AREA, type BasesWorld, basesWorld, DAY, EDDIE, OLGA, RULES } from './world.ts'
@@ -397,7 +397,10 @@ describe('What people do', () => {
     await writer.round(AREA, signal)
     await same()
     expect(await writer.takeAway(AREA, base, signal)).toEqual({ dropped: 1 })
-    expect([made.indexes.size, await rows()]).toEqual([0, []])
+    expect([made.indexes.size, await rows()]).toMatchObject([0, [{ isGone: true }]])
+    places.clear()
+    await writer.round(AREA, signal)
+    expect(await rows()).toEqual([])
     expect(plain(await search.ask(asked()))).toEqual(plain(await w.search.ask(asked())))
     expect(await writer.takeAway(AREA, 'another-base', signal)).toEqual({ dropped: 0 })
     nothingWrong()
@@ -411,9 +414,43 @@ describe('What people do', () => {
     expect(await write().takeAway(AREA, base, signal)).toEqual({ dropped: 1 })
     places.clear()
     await writing
+    await writer.round(AREA, signal)
     expect([made.indexes.size, await rows()]).toEqual([0, []])
     nothingWrong()
   }, 60_000)
+
+  test('the way back while other programs still know the setting: none of them makes another index, which nobody could delete any more', async () => {
+    await bring(HANDBOOK)
+    await writer.round(AREA, signal)
+    const [other, begun] = [write(), made.calls.make]
+    // one looks while it is being taken away over there, twice are pressed at once, and one looks before it hears that the setting is gone
+    made.before = async (what) => { if (what === 'drop') await other.round(AREA, signal) }
+    expect((await Promise.all([writer.takeAway(AREA, base, signal), other.takeAway(AREA, base, signal)])).map(({ dropped }) => dropped)).toContain(1)
+    made.before = null
+    await other.round(AREA, signal)
+    expect([made.calls.make, made.indexes.size, await troubles()]).toEqual([begun, 0, []])
+    expect(plain(await search.ask(asked()))).toEqual(plain(await w.search.ask(asked())))
+    // whoever connects it again gets a new one a moment later
+    w.later(11_000)
+    await writer.round(AREA, signal)
+    expect([made.calls.make, (await rows()).map(({ state }) => state)]).toEqual([begun + 1, ['ready']])
+    await same()
+    nothingWrong()
+  })
+
+  test('the way back, and the program ends in the middle of it: the base keeps its index', async () => {
+    await bring(HANDBOOK)
+    await writer.round(AREA, signal)
+    const [one] = await rows()
+    await w.t.store.inArea(AREA, (tx) => setOwnIndexState(tx, one!.id, 'goes', w.clock.now()))
+    await writer.round(AREA, signal)
+    expect(await rows()).toMatchObject([{ id: one!.id, state: 'goes', isGone: false }])
+    w.later(130_000)
+    for (let i = 0; i < 2; i++) await writer.round(AREA, signal)
+    expect(await rows()).toMatchObject([{ id: one!.id, state: 'ready' }])
+    await same()
+    nothingWrong()
+  })
 
   test('another model for the vectors: the old index answers until the new one is whole, and then it goes', async () => {
     await bring(HANDBOOK)

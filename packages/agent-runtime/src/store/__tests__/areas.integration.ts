@@ -1166,6 +1166,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   ownIndexesAreBehind: { call: (tx) => store.ownIndexesAreBehind(tx, SHELF), answer: undefined },
   sayHowOwnIndexIs: { call: (tx) => store.sayHowOwnIndexIs(tx, OWN_INDEX.id, { problem: 'Mine.', nextAt: at }), answer: undefined },
   hurryOwnIndexes: { call: (tx) => store.hurryOwnIndexes(tx, 'rules'), answer: undefined },
+  ownIndexIsGone: { call: (tx) => store.ownIndexIsGone(tx, OWN_INDEX.id, at), answer: undefined },
   deleteOwnIndex: { call: (tx) => store.deleteOwnIndex(tx, OWN_INDEX.id), answer: undefined },
   documentsToWrite: { call: (tx) => store.documentsToWrite(tx, OWN_INDEX, 10), answer: [] },
   documentsAreWritten: { call: (tx) => store.documentsAreWritten(tx, OWN_INDEX.id, [WRITTEN]), answer: 'refused' },

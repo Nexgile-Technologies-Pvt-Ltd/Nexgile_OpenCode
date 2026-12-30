@@ -139,6 +139,12 @@ export class IndexDesk {
     return answer
   }
 
+  /** Somebody has given this connection its secret, or another one: an index that waits for it goes on now, not only after its pause. */
+  async hurryConnection(areaId: string, connection: string): Promise<void> {
+    const its = this.parts.indexes.connections(areaId).find(({ name }) => name === connection)
+    if (its) await this.parts.writer.hurry(areaId, its.base)
+  }
+
   /** How far the index is that this base keeps for itself. Null: it has none. */
   own(areaId: string, base: string): Promise<OwnIndexNow | null> {
     return this.parts.writer.now(areaId, base)

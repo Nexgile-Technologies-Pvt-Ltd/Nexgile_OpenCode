@@ -13,7 +13,7 @@ import { Ones, pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import {
   type AreaTx,
-  addOwnIndex, countOwnIndex, deleteOwnIndex, documentsAreRemoved, documentsAreWritten, documentsToRemove, documentsToWrite, getBase, holdOwnIndex, hurryOwnIndexes, letGoOwnIndexes, listOwnIndexes, listShelfModels, lockOwnIndexesOf, type OwnIndexCounts, type OwnIndexRow, ownIndexIsWhole, type PartKey, readParts, readSearchDocuments, sayHowOwnIndexIs,
+  addOwnIndex, countOwnIndex, deleteOwnIndex, documentsAreRemoved, documentsAreWritten, documentsToRemove, documentsToWrite, getBase, holdOwnIndex, hurryOwnIndexes, letGoOwnIndexes, listOwnIndexes, listShelfModels, lockOwnIndexesOf, ownIndexIsGone, type OwnIndexCounts, type OwnIndexRow, ownIndexIsWhole, type PartKey, readParts, readSearchDocuments, sayHowOwnIndexIs,
   oneWritten, ownIndexIsMade, setOwnIndexState, settleTroubles, sizeOfVectors, startOwnIndexAnew, stateOfOwnIndex, type Store, takeOwnIndex, type ToWrite, type Written,
 } from '../store/index.ts'
 import type { SearchLog } from './indexer.ts'
@@ -47,6 +47,10 @@ const DOCUMENTS_AT_ONCE = 5_000
 const ALL_COMPARED_MS = 600_000
 /** Of a part, when it is looked for by its own words. */
 const LETTERS_ASKED = 200
+/** Whoever takes one away has come to an end by then, or their program has. */
+const TAKEN_WITHIN_MS = 120_000
+/** Every program knows within five seconds that a setting is gone. So long none of them begins another index in its place. */
+const NOT_BEGUN_MS = 10_000
 /** So long the Console says that something of ours lies somewhere, where only a person can take it away. */
 const LEFT_TOLD_MS = 30 * 86_400_000
 const TELL_AGAIN_MS = 600_000
@@ -170,8 +174,13 @@ export class OwnIndexWriter {
   /** What was made for a place that no setting names any more can only be named to a person. When the setting comes back, it goes on where it was. */
   private async sort(areaId: string, rows: readonly OwnIndexRow[], here: ReadonlyMap<string, OwnIndexPlace>): Promise<void> {
     const { store, clock } = this.parts
-    for (const { id, base, place, state, changedAt } of rows) {
+    for (const { id, base, place, state, changedAt, isGone } of rows) {
       const isHere = here.get(base)?.place === place
+      if (isGone) {
+        // the setting has gone with it. Or it is there again, or still, and then its index is to be made anew
+        if (!isHere || clock.now().getTime() - changedAt.getTime() > NOT_BEGUN_MS) await store.inArea(areaId, (tx) => deleteOwnIndex(tx, id), 'own_index.forget')
+        continue
+      }
       if (!isHere && state === 'left' && clock.now().getTime() - changedAt.getTime() > LEFT_TOLD_MS) await store.inArea(areaId, (tx) => deleteOwnIndex(tx, id), 'own_index.forget')
       else if (!isHere && state !== 'left') await store.inArea(areaId, (tx) => setOwnIndexState(tx, id, 'left', clock.now()), 'own_index.left')
       else if (isHere && state === 'left') await store.inArea(areaId, (tx) => setOwnIndexState(tx, id, 'fills', clock.now()), 'own_index.again')
@@ -186,13 +195,17 @@ export class OwnIndexWriter {
       const { shelf = null, latest: newest = 0 } = (await getBase(tx, base)) ?? {}
       return { rows: its, latest: newest, wanted: shelf === null ? [] : (await listShelfModels(tx, shelf)).map(({ model }) => ({ shelf, model })) }
     }, 'own_index.look')
-    const isFor = ({ shelf, model }: { shelf: string; model: string }) => (row: OwnIndexRow) => row.shelf === shelf && row.model === model && row.texts === place.texts && row.state !== 'goes'
+    const isFor = ({ shelf, model }: { shelf: string; model: string }) => (row: OwnIndexRow) => row.shelf === shelf && row.model === model && row.texts === place.texts
     for (const one of rows) if (!wanted.some((its) => isFor(its)(one)) && one.state !== 'goes') await store.inArea(areaId, (tx) => setOwnIndexState(tx, one.id, 'goes', clock.now()), 'own_index.goes')
     for (const one of await store.inArea(areaId, (tx) => listOwnIndexes(tx, base), 'own_index.list')) {
-      if (one.place === place.place && one.state === 'goes') await this.held(areaId, place, one.id, signal, (row, ends) => this.drop(areaId, place, row, ends))
+      if (one.place !== place.place || one.state !== 'goes') continue
+      if (!wanted.some((its) => isFor(its)(one))) await this.held(areaId, place, one.id, signal, async (row, ends) => { if (!row.isGone) await this.drop(areaId, place, row, ends) })
+      // the base needs it, so it is a person who takes it away, and with it the setting. When their program has ended on the way, the base keeps it
+      else if (!one.isGone && clock.now().getTime() - one.changedAt.getTime() > TAKEN_WITHIN_MS) await store.inArea(areaId, (tx) => setOwnIndexState(tx, one.id, 'fills', clock.now()), 'own_index.stays')
     }
     for (const its of wanted) {
       const there = rows.find(isFor(its))
+      if (there?.state === 'goes') continue
       if (there && this.isDone(areaId, there, latest)) continue
       const id = there?.id ?? (await this.begin(areaId, base, place, its))
       if (id !== null) await this.held(areaId, place, id, signal, (row, ends) => this.fill(areaId, place, row, ends))
@@ -208,7 +221,7 @@ export class OwnIndexWriter {
     const { store, clock } = this.parts
     return store.inArea(areaId, async (tx) => {
       await lockOwnIndexesOf(tx, base)
-      if ((await listOwnIndexes(tx, base)).some((row) => row.place === place.place && row.shelf === shelf && row.model === model && row.texts === place.texts && row.state !== 'goes')) return null
+      if ((await listOwnIndexes(tx, base)).some((row) => row.place === place.place && row.shelf === shelf && row.model === model && row.texts === place.texts)) return null
       const size = await sizeOfVectors(tx, { shelf, model })
       if (size === null) return null
       const at = clock.now()
@@ -255,10 +268,10 @@ export class OwnIndexWriter {
       await store.inArea(areaId, (tx) => letGoOwnIndexes(tx, this.holder, id), 'own_index.let_go').catch(() => {})
     }
   }
-  private async drop(areaId: string, place: OwnIndexPlace, row: OwnIndexRow, signal: AbortSignal): Promise<void> {
+  private async drop(areaId: string, place: OwnIndexPlace, row: OwnIndexRow, signal: AbortSignal, { isTaken = false } = {}): Promise<void> {
     const { id, base, name } = row
     await this.wayOf(place).drop({ areaId, place, row }, signal)
-    await this.parts.store.inArea(areaId, (tx) => deleteOwnIndex(tx, id), 'own_index.dropped')
+    await this.parts.store.inArea(areaId, (tx) => (isTaken ? ownIndexIsGone(tx, id, this.parts.clock.now()) : deleteOwnIndex(tx, id)), 'own_index.dropped')
     this.comparedAt.delete(id)
     this.parts.log.info('own_index_dropped', { area: areaId, base, name })
   }
@@ -408,7 +421,9 @@ export class OwnIndexWriter {
     if (!place) return { dropped: 0 }
     if (await isHeld(areaId, place.connection)) throw new IndexAway('stopped', `A person holds the connection "${place.connection}" back, so nothing leaves over it.`, false)
     const rows = await store.inArea(areaId, async (tx) => {
-      const its = (await listOwnIndexes(tx, base)).filter((row) => row.place === place.place)
+      // nobody begins one at the same moment
+      await lockOwnIndexesOf(tx, base)
+      const its = (await listOwnIndexes(tx, base)).filter((row) => row.place === place.place && !row.isGone)
       for (const { id } of its) await setOwnIndexState(tx, id, 'goes', clock.now())
       return its
     }, 'own_index.goes')
@@ -417,7 +432,8 @@ export class OwnIndexWriter {
     } catch (error) {
       // the base keeps it, and what it has over there is looked through once more
       await store.inArea(areaId, async (tx) => {
-        for (const { id } of rows) if ((await stateOfOwnIndex(tx, id)) === 'goes') await setOwnIndexState(tx, id, 'fills', clock.now())
+        const ours = new Set(rows.map(({ id }) => id))
+        for (const { id, state, isGone } of await listOwnIndexes(tx, base)) if (ours.has(id) && state === 'goes' && !isGone) await setOwnIndexState(tx, id, 'fills', clock.now())
       }, 'own_index.stays')
       throw error
     }
@@ -435,7 +451,8 @@ export class OwnIndexWriter {
       if (row === 'gone') return
       if (row !== null) {
         try {
-          return await this.drop(areaId, place, row, signal)
+          // somebody else can have taken it away while this one waited
+          return row.isGone ? undefined : await this.drop(areaId, place, row, signal, { isTaken: true })
         } finally {
           await store.inArea(areaId, (tx) => letGoOwnIndexes(tx, holder, id), 'own_index.let_go')
         }

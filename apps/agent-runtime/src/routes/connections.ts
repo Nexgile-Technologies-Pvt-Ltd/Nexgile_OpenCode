@@ -568,8 +568,9 @@ export const connectionRoutes = [
         throw new HttpError('bad_request', `The value ${result.message}.`, { fields: [{ field, message: result.message }] })
       }
       if (test) await runtime.repairs.tested({ areaId: area, connection }, actor.id, () => Promise.resolve(test))
-      // what waited for the secret goes on now: an account that works again, or a system that is to be told the secret of its events
+      // what waited for the secret goes on now: an account that works again, a system that is to be told the secret of its events, or an index
       await runtime.appAsker.hurryConnection(area, connection)
+      await runtime.indexDesk.hurryConnection(area, connection)
       runtime.log.info('secret_stored', { area, connection, by: actor.id })
       return { wasCut: result.wasCut }
     },

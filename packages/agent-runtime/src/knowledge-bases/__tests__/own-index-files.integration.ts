@@ -268,7 +268,7 @@ describe('What Google does otherwise', () => {
     await writer.round(AREA, signal)
     expect(await writer.takeAway(AREA, base, signal)).toEqual({ dropped: 1 })
     expect(corpora()).toEqual([])
-    expect(await w.t.store.inArea(AREA, (tx) => listOwnIndexes(tx, base))).toEqual([])
+    expect(await row()).toMatchObject({ isGone: true })
     await same({}, false)
   })
 })

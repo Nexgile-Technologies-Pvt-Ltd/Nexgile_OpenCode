@@ -26,6 +26,8 @@ export interface OwnIndexRow {
   state: OwnIndexState
   /** Of all versions up to this one, everything is in it. */
   wholeTo: number
+  /** It was taken away, and nothing of it is over there any more. The row stays until its setting is gone in every program, so that none of them makes another one. */
+  isGone: boolean
   madeAt: Date
   changedAt: Date
   failures: number
@@ -34,11 +36,13 @@ export interface OwnIndexRow {
 }
 export type NewOwnIndex = Pick<OwnIndexRow, 'id' | 'base' | 'shelf' | 'connection' | 'place' | 'whose' | 'name' | 'model' | 'size' | 'texts'>
 
+/** As the last version that is whole in it: there is not even an index any more. */
+const GONE = -1
 /** No version is as high as this one. It is the largest whole number of PostgreSQL, and that of some stores. */
 const NO_END = 2_147_483_647
 
 const columns = (tx: AreaTx) => partOf(tx)`
-  i.id::text as id, i.base_id as base, i.shelf_id::text as shelf, i.connection, i.place, i.whose, i.name, i.there, i.model, i.size, i.with_texts as texts, i.state, i.whole_to as "wholeTo", i.made_at as "madeAt", i.changed_at as "changedAt",
+  i.id::text as id, i.base_id as base, i.shelf_id::text as shelf, i.connection, i.place, i.whose, i.name, i.there, i.model, i.size, i.with_texts as texts, i.state, i.whole_to as "wholeTo", i.whole_to = ${GONE} as "isGone", i.made_at as "madeAt", i.changed_at as "changedAt",
   i.failures, i.next_at as "nextAt", i.problem`
 
 /** All of the area, or those of one base. The oldest first. */
@@ -111,6 +115,11 @@ export async function hurryOwnIndexes(tx: AreaTx, base: string): Promise<void> {
   await sqlOf(tx)`update outside_indexes set next_at = null where area_id = ${tx.area} and base_id = ${base} and next_at is not null`
 }
 
+/** Nothing of it is over there any more, and its setting still is here. */
+export async function ownIndexIsGone(tx: AreaTx, id: string, at: Date): Promise<void> {
+  await sqlOf(tx)`delete from outside_documents where area_id = ${tx.area} and index_id = ${id}::uuid`
+  await sqlOf(tx)`update outside_indexes set whole_to = ${GONE}, changed_at = ${at}, failures = 0, problem = null, next_at = null where area_id = ${tx.area} and id = ${id}::uuid and state = 'goes'`
+}
 /** With what was known of its documents. */
 export async function deleteOwnIndex(tx: AreaTx, id: string): Promise<void> {
   await sqlOf(tx)`delete from outside_indexes where area_id = ${tx.area} and id = ${id}::uuid`
