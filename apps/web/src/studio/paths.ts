@@ -147,6 +147,8 @@ export const studioSearchPath = (orgSlug: string, search: string, unitId: string
 export const studioStartPath = (orgSlug: string): string => `${studioPath(orgSlug)}/start`
 /** The list of the designs for emails, in the settings of the organisation. */
 export const mailDesignsPath = (orgSlug: string): string => `/o/${encodeURIComponent(orgSlug)}/settings/mail-designs`
+/** The key that signs them. */
+export const mailDesignKeyPath = (orgSlug: string): string => `${mailDesignsPath(orgSlug)}?page=key`
 export const mailDesignPath = (orgSlug: string, designId: string): string => `${studioPath(orgSlug)}/mail-designs/${designId}`
 export const studioAccessPath = (orgSlug: string): string => `${studioPath(orgSlug)}/access`
 export const studioPersonPath = (orgSlug: string, userId: string): string => `${studioAccessPath(orgSlug)}/people/${userId}`

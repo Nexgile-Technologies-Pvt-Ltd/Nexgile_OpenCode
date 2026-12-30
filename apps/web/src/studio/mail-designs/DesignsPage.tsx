@@ -16,19 +16,20 @@ import { useFlagOffByDefault } from '../../shell/flags'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, SaidHere } from '../changes/parts'
 import { Refused } from '../content-rules/parts'
 import type { StudioClient } from '../home-store'
 import { FIELD, Labelled } from '../judges/parts'
 import { useOnce } from '../once'
-import { mailDesignPath, studioContentRulesPath } from '../paths'
+import { mailDesignKeyPath, mailDesignPath } from '../paths'
 import { useStep, WordsField } from '../release/parts'
 import { nameOr } from '../release/words'
 import { useKeptFresh } from '../tests/use-kept'
 import { useUnsentFields } from '../unsent'
 import { useWhileOn } from '../while-on'
+import { KeyOfDesigns } from './KeyOfDesigns'
 import { plainName } from './pictures'
 import { designProblem } from './words'
 
@@ -60,7 +61,7 @@ export function DesignsView({ client, orgId, slug }: Of) {
       <SaidHere>{said && <p dir="auto" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm wrap-anywhere" data-designs-said="">{said}</p>}</SaidHere>
       {list && (
         <>
-          {list.mayWrite && !list.key && <Notice tone="info"><span data-no-key="">{t('studio.mailDesigns.refused.noKey')} <ShellLink href={studioContentRulesPath(slug, { page: 'key' })} className={`${LINK} underline underline-offset-2`}>{t('studio.releases.need.key.link')}</ShellLink></span></Notice>}
+          {list.mayWrite && !list.key && <Notice tone="info"><span data-no-key="">{t('studio.mailDesigns.refused.noKey')} <ShellLink href={mailDesignKeyPath(slug)} className={`${LINK} underline underline-offset-2`}>{t('studio.releases.need.key.link')}</ShellLink></span></Notice>}
           <SettingsSection id="mail-designs" title={t('studio.mailDesigns.list.title')}>
             {list.designs.length === 0 ? <p className="text-label-sm text-secondary" data-no-designs="">{t(list.mayWrite ? 'studio.mailDesigns.list.none' : 'studio.mailDesigns.list.noneOthers')}</p> : <Designs designs={list.designs} slug={slug} />}
             {list.mayWrite && (list.designs.length < list.limit
@@ -229,6 +230,9 @@ function RemoveFront({ client, orgId, front, onRefused, onClose, onDone }: Dialo
 export default function DesignsPage() {
   const { orgId, slug } = useCurrentOrg()
   const state = useFlagOffByDefault('studio.gaps.flw', orgId)
+  const isKey = new URLSearchParams(useShellSearch()).get('page') === 'key'
   if (state === 'wait') return <SettingsColumn><SettingsTableSkeleton /></SettingsColumn>
-  return state === 'on' ? <DesignsView key={orgId} client={platform} orgId={orgId} slug={slug} /> : <FeatureDisabledPage flag="studio.gaps.flw" />
+  if (state !== 'on') return <FeatureDisabledPage flag="studio.gaps.flw" />
+  const View = isKey ? KeyOfDesigns : DesignsView
+  return <View key={orgId} client={platform} orgId={orgId} slug={slug} />
 }

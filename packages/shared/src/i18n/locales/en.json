@@ -50345,6 +50345,8 @@
   "studio.mailDesigns.is.draft": "Version {{number}}, a draft.",
   "studio.mailDesigns.is.used": "Version {{number}}, in use.",
   "studio.mailDesigns.is.waiting": "Version {{number}}, waits for its signature.",
+  "studio.mailDesigns.key.about": "One key signs the designs of your emails, your releases and your content rules. By it a Runtime knows that a version comes from you and that nobody changed it. Each Runtime has to trust the public key: two of its administrators say so on its page “Studio”, or its settings file names the key.",
+  "studio.mailDesigns.key.back": "Back to the designs",
   "studio.mailDesigns.list.by": "{{name}}, {{time}}",
   "studio.mailDesigns.list.changed": "Changed",
   "studio.mailDesigns.list.is.changed": "version {{number}} in use, with a draft",
