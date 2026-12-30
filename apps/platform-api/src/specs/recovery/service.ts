@@ -47,8 +47,8 @@ import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { estimateOf, MEASURED_FROM, timeLeftOf, withChecks } from './estimate.ts'
 import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
 import { areaName } from './plan.ts'
-import { countCreated, enqueueWork, featureNames, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readJobs, readMerges, sumDocuments, withoutMachine, type DocumentRow } from './work-store.ts'
 import { hasOpenFeatures } from './tree-store.ts'
+import { answersInLine, countCreated, enqueueWork, featureNames, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readJobs, readMerges, sumDocuments, withoutMachine, type DocumentRow } from './work-store.ts'
 import { countAreas, deleteArea, insertAreas, insertRun, readActiveRun, readArea, readAreas, readCosts, readOrder, readRepositories, readRun, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunRow } from './store.ts'
 
 export const RECOVERY_FLAG = 'specs.recovery_runs'
@@ -352,6 +352,8 @@ export async function pauseRun(tx: OrgTx, ctx: SpecsContext & RecoveryNoticeEnv,
   const at = new Date(ctx.now())
   const next: RunRow = { ...run, state: 'paused', pause: 'person' }
   await writeRun(tx, next, at)
+  // an area that waits in line for a workspace has not begun: it does not begin in the pause
+  if ((await answersInLine(tx, await readJobs(tx, run.id, { state: 'running' }))).length > 0) await enqueueWork(tx, run.id, `paused:${at.getTime()}`, at)
   await said(tx, ctx, actor, run, 'paused')
   return tellPaused(tx, ctx, next, 'person', at, actor.userId)
 }

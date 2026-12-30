@@ -94,7 +94,10 @@ import { ApiError } from '../../http/errors.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { MAX_STARTING_MS, RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
+import { WorkspaceUnavailableError } from '../../modules/runners/errors.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
+import { leaveLine } from '../../modules/runners/line/store.ts'
+import { chatSubject, type Place } from '../../modules/runners/line/work.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
 import { narrowFacts, withoutCode, type PersonScopeCheck } from '../agent-jobs/person-scope.ts'
 import { opensOnDemand, searchesAllCode } from '../agent-jobs/project-repositories.ts'
@@ -112,7 +115,7 @@ import { promptContextOf, sameContext, type ContextReader, type LoadedContext, t
 import { conversationOf, conversationSwitches, keptInChat, summaryOf } from './conversation.ts'
 import { questionAttachments } from './attachments.ts'
 import { codeNotWhole } from '../code-repositories.ts'
-import { noteNotWhole, noteWait, waitedUntil } from './code-read.ts'
+import { noteNotWhole, noteWait } from './code-read.ts'
 import { promptReferencesOf } from './references.ts'
 import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts'
 import { recordAnswerUses } from '../skill-uses/record.ts'
@@ -155,6 +158,7 @@ import { promptDocumentsChosen } from './prompt-documents.ts'
 import { summaryTurn } from './summary-turn.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
 import { orgWebSearchOn } from './web-reads.ts'
+import { placeForTurn, registerAgentChatLineJob, timeOfAnswer } from './in-line.ts'
 import { registerAgentChatQueueJob } from './queue.ts'
 
 export const AGENT_CHAT_EVENT = 'specs:agentChatEvent'
@@ -187,7 +191,8 @@ const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 
 export interface AgentChatTurnsDeps {
   runnerCalls: RunnerCallDeps
-  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
+  /** `line`: TIM-4's line for a workspace; without it a start past the limit fails the answer. */
+  runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'> & Partial<Pick<RunnerServices, 'line'>>
   /**
    * OPS-16's `specs.mcp` (the tools), `specs.knowledge` (SAG-02's tools in the prompt), AGT-2's `specs.agent_writes`
    * (the turn's token may suggest, comment and propose), GRN-2's `specs.agent_questions` (the Questions card),
@@ -292,6 +297,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, Math.max(0,
 const actingForOf = (turn: Pick<AgentChatTurnStart, 'userId'>): PlatformCallActingFor => ({ userId: turn.userId })
 const detailOf = (err: unknown): string => {
   if (err instanceof RunnerCallError) return `${err.reason}${err.detail ? `:${err.detail}` : ''}`.slice(0, 200)
+  if (err instanceof WorkspaceUnavailableError) return `workspace_unavailable:${err.reason}`
   if (err instanceof ApiError) return err.code
   return err instanceof Error ? err.name : 'error'
 }
@@ -1136,6 +1142,9 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   /** LIV-3: the token of the answer's helpers: it reads, and nothing else. */
   let helperToken: string | null = null
   let runner: { target: RunnerCallTarget; runnerWsId: string } | null = null
+  /** TIM-4: its place in the line, until the agent took it. */
+  let place: Place | null = null
+  let waits = false
   const lease = turn.recovery ? keepLease(env, turn, self) : null
   try {
     const p = await prepare(env, deps, turn)
@@ -1184,6 +1193,18 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     if (p.notRead.length > 0) {
       env.logger.info('Ask the agent: some repositories are not read for this person', { event: 'specs.agent_chat.repositories_not_read', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, repositories: p.notRead.length, reasons: [...new Set(p.notRead.map((n) => n.reason))].join(',') })
     }
+    // TIM-4: every workspace is busy: the answer waits, and the job of in-line.ts goes on with it
+    try {
+      const taken = await placeForTurn(env, deps.runners.line, turn, workspaceId, p.repositoryIds.length)
+      if (taken.state === 'waiting') {
+        waits = true
+        return
+      }
+      place = taken.place
+    } catch (err) {
+      return void (await unavailable(detailOf(err), err))
+    }
+    if (self.stopped) return
     const target: RunnerCallTarget = { orgId: turn.orgId, workspaceId }
     let runnerWsId: string
     // the first clone of a very large repository takes minutes: the answer says that it waits, and its time counts after it
@@ -1292,6 +1313,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     }
     self.began = true
     runner = { target, runnerWsId }
+    await place.began()
     await lease?.renew()
     const cancel = async () => {
       self.usage = await cancelOnRunner(env, deps, target, runnerWsId, turn)
@@ -1308,10 +1330,16 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     const usage = runner && !self.usage ? await cancelOnRunner(env, deps, runner.target, runner.runnerWsId, turn) : self.usage
     await whenDbAnswers(env, () => end({ status: 'failed', errorCode: 'turn_failed', usage })).catch(() => {})
   } finally {
+    place?.stop()
+    // it was stopped before its request was in the line, or while it was put there: whatever ended the answer did not see it
+    if (place && self.stopped && !self.lost && deps.runners.line?.isOn(turn.orgId)) {
+      await env.db.withOrg(turn.orgId, (tx) => leaveLine(tx, chatSubject(turn.messageId), new Date(env.now())), { name: 'specs.agent_chat.line_leave' }).catch(() => {})
+    }
     lease?.stop()
     abort.abort()
     held.delete(turn.messageId)
-    if (self.lost) {
+    // one that waits in line goes on in another instance
+    if (self.lost && !waits) {
       env.logger.warn('Ask the agent turn ended: this instance shuts down', { event: 'specs.agent_chat.lost', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId })
       // AGT-9: a message that waited for this answer is started by an instance that stays
       await end({ status: 'failed', errorCode: 'lost', queue: 'later', usage: self.usage }).catch(() => {})
@@ -1669,11 +1697,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * The worker's `agent_chat.watchdog`: an answer still streaming at its time is ended `failed` / `lost` (and AGT-9's
- * message that waited for it starts); one that waited for the project's code gets its time from when that ended, and one that
+ * message that waited for it starts); one that waited in line or for the project's code gets its time from when that ended, and one that
  * got a workflow's caps while it ran the time of those; and queue.ts's `agent_chat.start_queued`.
  */
 export function registerAgentChatTurnJobs(registry: JobRegistry): void {
   registerAgentChatQueueJob(registry, agentChatTurnsShuttingDown)
+  registerAgentChatLineJob(registry, { shuttingDown: agentChatTurnsShuttingDown, holds: (messageId) => held.has(messageId) })
   if (registry.has(AGENT_CHAT_WATCHDOG_JOB)) return
   registry.register(AGENT_CHAT_WATCHDOG_JOB, {
     samplePayload: { messageId: '01a2273d-97a2-7000-9e62-918f72541c99', timeoutMs: 180_000 },
@@ -1691,7 +1720,7 @@ export function registerAgentChatTurnJobs(registry: JobRegistry): void {
           const maxCostUsd = typeof payload.maxCostUsd === 'number' ? payload.maxCostUsd : undefined
           // #1346: the turn got a workflow's caps while it ran: a job of its longer time looks after it
           const raised = maxCostUsd !== undefined && (message.maxCostUsd ?? 0) > maxCostUsd
-          const from = waitedUntil(message.codeRead, env.now(), MAX_STARTING_MS) ?? (raised ? message.createdAt.getTime() : null)
+          const from = (await timeOfAnswer(tx, message, env.now())) ?? (raised ? message.createdAt.getTime() : null)
           const timeoutMs = raised ? env.config.chatWorkflowTimeoutMs : typeof payload.timeoutMs === 'number' ? payload.timeoutMs : env.config.chatTimeoutMs
           const again = from === null ? null : watchdogOf(messageId, from, timeoutMs, `:${from}${raised ? ':raised' : ''}`, raised ? undefined : maxCostUsd)
           if (again && again.runAt.getTime() > env.now()) {

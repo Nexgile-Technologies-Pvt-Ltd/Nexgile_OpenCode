@@ -12,6 +12,7 @@ import { AFTER_DOCUMENT_MS, queueGoOn } from '../old-system/queue.ts'
 import { titleKey } from '../work-items/extract.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { chatSubject, whereInLine } from '../../modules/runners/line/work.ts'
 
 export const RECOVERY_WORK_JOB = 'specs.recovery.work'
 /** Whoever works on a job moves its lease on this often, and it is over this long after the last time. */
@@ -180,6 +181,13 @@ export async function runDocumentsOfChat(tx: OrgTx, chatId: string): Promise<Cha
 export async function renewLease(tx: OrgTx, messageId: string, at: Date, began: boolean): Promise<void> {
   await tx.named('specs.recovery.lease')`
     update recovery_jobs set lease_until = ${new Date(at.getTime() + LEASE_MS)}, began = began or ${began} where org_id = ${tx.orgId} and message_id = ${messageId} and state = 'running'`
+}
+
+/** TIM-4: the answers of a run that wait in line for a workspace. The agent has not seen them yet, so a pause takes them back. */
+export async function answersInLine(tx: OrgTx, running: readonly JobRow[]): Promise<string[]> {
+  const waiting: string[] = []
+  for (const job of running) if ((await whereInLine(tx, chatSubject(job.messageId)))?.state === 'waiting') waiting.push(job.messageId)
+  return waiting
 }
 
 /** An answer ended: when it worked on a run, the run is looked at now, not at its next minute. `commits`: what it read, by repository in lower case. */

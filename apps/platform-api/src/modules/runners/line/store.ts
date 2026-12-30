@@ -1,5 +1,5 @@
 /**
- * The rows of the line (TIM-4, migration 0576 `workspace_line`): one for each request that needs a workspace. line.ts has the rules; the times come
+ * The rows of the line (TIM-4, migration 0577 `workspace_line`): one for each request that needs a workspace. line.ts has the rules; the times come
  * from the module's clock, as in the other runner tables.
  */
 import { createJobQueue, type Db, type OrgTx, type Tx } from '@nexgile/db'

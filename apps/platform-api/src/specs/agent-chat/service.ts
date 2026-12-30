@@ -70,6 +70,8 @@ import { mayOnFeedback } from '../../feedback/authz.ts'
 import { ApiError } from '../../http/errors.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { firstFoundForm, quoteForms } from '../../mcp/tools/quote-forms.ts'
+import { leaveLine } from '../../modules/runners/line/store.ts'
+import { chatSubject } from '../../modules/runners/line/work.ts'
 import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { QuotaService } from '../../modules/usage/quotas.ts'
 import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
@@ -1089,6 +1091,8 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
       cost_usd = ${costUsd}::numeric, model = ${model}, tool_calls = ${toolCalls}::int, tools_unreachable = ${toolsUnreachable}, finished_at = ${at}
     where id = ${message.id} and org_id = ${tx.orgId} returning seq`
   if (finished) await notifyAnswer(tx, chat.id, message.id, finished.seq)
+  // TIM-4: its workspace is free for the next one
+  await leaveLine(tx, chatSubject(message.id), at)
   await tx.named('specs.agent_chat.touch_finished')`update spec_agent_chats set updated_at = ${at} where id = ${chat.id} and org_id = ${tx.orgId}`
   // RVW-2: a review that went to its end
   if (input.status === 'done' && !recovery) await noteReview(tx, { audit: env.audit }, { chatId: chat.id, messageId: message.id, projectId: chat.projectId, userId: chat.userId, byAutomation: chat.automationRunId !== null, at })

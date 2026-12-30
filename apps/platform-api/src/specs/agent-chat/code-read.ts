@@ -100,6 +100,10 @@ export function withoutWait({ wait, ...read }: AgentChatCodeRead): AgentChatCode
   return read.onDemand === 0 && read.opened.length === 0 && !read.search && !read.releases && !read.notWhole ? null : read
 }
 
+/** TIM-4: the answer waits in line for a workspace (`getting`), or has one now. */
+export const noteInLine = (tx: OrgTx, turn: { chatId: string; messageId: string }, main: number, state: 'getting' | 'over', at: Date): Promise<boolean> =>
+  noteCodeRead(tx, turn, (read) => ((read.wait?.for === 'line' && read.wait.state === state) || (state === 'over' && read.wait?.for !== 'line') ? read : { ...read, main, wait: { state, at: at.toISOString(), for: 'line' } }))
+
 /** When the time of an answer that waited for the code counts from, or null for one that did not wait (or whose wait began `startingMs` ago). */
 export function waitedUntil(read: AgentChatCodeRead | null, nowMs: number, startingMs: number): number | null {
   if (!read?.wait) return null

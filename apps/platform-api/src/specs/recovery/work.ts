@@ -30,6 +30,7 @@ import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsRecoveryConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
+import { chatSubject, whereInLine } from '../../modules/runners/line/work.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { mergeCandidates } from '../agent-chat/recovery-turn.ts'
@@ -45,7 +46,7 @@ import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
 import { endRun, RECOVERY_FLAG, said, type DayLimit } from './service.ts'
 import { readArea, readAreas, readRun, writeArea, writeRun, type AreaRow, type RunRow } from './store.ts'
 import { hasOpenFeatures } from './tree-store.ts'
-import { endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, withoutMachine, NO_MACHINE, type JobRow } from './work-store.ts'
+import { answersInLine, endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, renewLease, withoutMachine, NO_MACHINE, type JobRow } from './work-store.ts'
 
 export interface RecoveryWorkEnv {
   db: Db
@@ -101,6 +102,14 @@ export async function workRun(env: RecoveryWorkEnv, orgId: string, runId: string
   if (!going) return
   for (const job of await inOrg('lost', (tx) => readJobs(tx, runId, { state: 'running' }))) {
     if (job.leaseUntil.getTime() > env.now()) continue
+    // TIM-4: it waits in line for a workspace, or just got one: nobody has to say that they work on it
+    const inLine = await inOrg('in_line', async (tx) => {
+      const place = await whereInLine(tx, chatSubject(job.messageId))
+      if (!place || (place.begunAt !== null && place.state === 'started')) return false
+      await renewLease(tx, job.messageId, new Date(env.now()), false)
+      return true
+    })
+    if (inLine) continue
     env.logger.warn('Recovery run: the worker of an area is gone', { event: 'specs.recovery.worker_lost', run_id: runId, job_id: job.id })
     await stopAnswer(env.chat, orgId, job.messageId, { status: 'failed', errorCode: 'lost' })
   }
@@ -146,7 +155,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   }
   if (run.state !== 'running') {
     // paused: what works now ends by itself; stopped, or the agent was turned off: it ends at once
-    if (run.state !== 'paused' || run.pause === 'agent_unavailable') plan.stops = running.map((j) => j.messageId)
+    plan.stops = run.state !== 'paused' || run.pause === 'agent_unavailable' ? running.map((j) => j.messageId) : await answersInLine(tx, running)
     return plan
   }
 
@@ -171,7 +180,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
 
   const pause = async (why: RecoveryPause): Promise<Plan> => {
     await pauseFor(env, tx, run!, why, at)
-    if (why === 'agent_unavailable') plan.stops = running.map((j) => j.messageId)
+    plan.stops = why === 'agent_unavailable' ? running.map((j) => j.messageId) : await answersInLine(tx, running)
     return plan
   }
   const agent = await agentOf(env, tx, run)

@@ -5,6 +5,7 @@
 import { createJobQueue, type ClaimedJob, type JobQueue } from '@nexgile/db'
 import { createAuditSink } from '../../../../audit/sink.ts'
 import { testConfig } from '../../../../config.ts'
+import type { JobRegistry } from '../../../../jobs/registry.ts'
 import { createCapturingLogger } from '../../../../observability/logger.ts'
 import { createHttpMetrics } from '../../../../observability/metrics.ts'
 import { createProject, DEFAULT_SPECS_LIMITS } from '../../../../specs/store.ts'
@@ -77,9 +78,20 @@ export interface LineWorld {
   project(org: { orgId: string; owner: Person }, name: string): Promise<string>
   /** A stopped workspace of the project's agent, as its first question makes one. */
   agentWorkspace(org: { orgId: string; owner: Person }, projectId: string): Promise<string>
-  server(o?: { workMs?: () => number; crashes?: () => boolean; passMs?: number }): Server
+  server(o?: ServerOptions): Server
+  /** The runner's word that nothing goes on in it, as it sends one a moment after its work has ended (control.ts). */
+  saysIdle(orgId: string, workspaceId: string): Promise<void>
   request(o: Partial<LineRequest> & { subject: string; workspaceId: string; orgId: string }): LineRequest
   close(): Promise<void>
+}
+
+export interface ServerOptions {
+  workMs?: () => number
+  crashes?: () => boolean
+  passMs?: number
+  /** The jobs of the services that wait in line, beside those of the line itself. */
+  registry?: JobRegistry
+  runners?: RunnerServices
 }
 
 export interface Server {
@@ -153,7 +165,7 @@ export async function lineWorld(): Promise<LineWorld> {
   })
 
   const server: LineWorld['server'] = (o = {}) => {
-    const runners = services()
+    const runners = o.runners ?? services()
     const work = async (job: Work, crashes: boolean) => {
       await runners.ensureRunning(job.orgId, job.workspaceId, 'platform_call')
       if (crashes) return
@@ -171,6 +183,8 @@ export async function lineWorld(): Promise<LineWorld> {
     const handle = async (job: ClaimedJob) => {
       if (job.kind === LINE_ADVANCE_JOB) return runners.line.advance(job.orgId!)
       if (job.kind === RECONCILE_JOB) return void (await runners.reconciler!.reconcileUntilSettled(job.orgId!, String(job.payload.workspace_id), { intervalMs: 5, maxMs: 2_000 }))
+      const service = o.registry?.get(job.kind)
+      if (service) return void (await service.handler(job.payload, { jobId: job.id, kind: job.kind, orgId: job.orgId, attempt: 1, maxAttempts: job.maxAttempts, log: logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(now()) }))
       return work(job.payload as unknown as Work, o.crashes?.() ?? false)
     }
     return {
@@ -192,7 +206,7 @@ export async function lineWorld(): Promise<LineWorld> {
             lastPass = performance.now()
             await runners.line.pass()
           }
-          for (const job of await queue.claim(id, [LINE_ADVANCE_JOB, RECONCILE_JOB, WORK_JOB], Math.max(0, 16 - active.size), 30)) {
+          for (const job of await queue.claim(id, [LINE_ADVANCE_JOB, RECONCILE_JOB, WORK_JOB, ...(o.registry?.names ?? [])], Math.max(0, 16 - active.size), 30)) {
             const one: Promise<void> = handle(job)
               .then(() => queue.complete(job.id, id), () => queue.fail(job.id, id, new Error('again'), { retryAt: new Date() }))
               .then(() => void active.delete(one))
@@ -206,7 +220,7 @@ export async function lineWorld(): Promise<LineWorld> {
   }
 
   return {
-    w, provider, metrics, limits, flag, said, began, ended, services, server,
+    w, provider, metrics, limits, flag, said, began, ended, services, server, saysIdle,
     async org(name) {
       const owner = await w.signIn(uniqueEmail(name))
       return { owner, orgId: (await createOrg(w, owner, name, `${name.toLowerCase()}-${Bun.randomUUIDv7().slice(-8)}`)).id }
