@@ -116,7 +116,7 @@ describe.skipIf(ownBrowser() === null)('a source of a website that needs its scr
 
   test('each odd page says in the report what came of it, and the others are read', async () => {
     await worldOf()
-    const odd = ['never', 'loop', 'window', 'place', 'heavy', 'memory', 'notice', 'agree', 'sign-in', 'jump', 'moved', 'canvas', 'frame', 'part', 'broken', 'soft']
+    const odd = ['never', 'loop', 'window', 'place', 'heavy', 'memory', 'notice', 'agree', 'sign-in', 'jump', 'moved', 'canvas', 'frame', 'part', 'broken', 'soft', 'noindex']
     const { id } = await w.add({ start: odd.slice(0, 10).map((one) => `${w.origin}/odd/${one}`), read: 'auto', depth: 0 })
     const other = await w.add({ start: odd.slice(10).map((one) => `${w.origin}/odd/${one}`), read: 'auto', depth: 0, title: 'The others' })
     await w.round()
@@ -133,6 +133,7 @@ describe.skipIf(ownBrowser() === null)('a source of a website that needs its scr
       '/odd/part': { group: 'unreadable', why: 'places', how: { refused: ['cdn.nordwind.test'] } },
       '/odd/broken': { group: 'broken', why: 'status' },
       '/odd/soft': { group: 'broken', why: 'not_found' },
+      '/odd/noindex': { group: 'closed', why: 'noindex' },
     })
     expect(await w.documents()).toEqual(['/app/faq/3', ...['agree', 'canvas', 'frame', 'heavy', 'never', 'notice', 'place', 'window'].map((one) => `/odd/${one}`)])
     expect(await textOf('/odd/canvas')).toContain('| Elbe | 18 | 64.50 |')

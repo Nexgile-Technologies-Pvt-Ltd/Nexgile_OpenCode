@@ -190,12 +190,14 @@ describe.skipIf(ownBrowser() === null)('a page that needs its scripts', () => {
     site.robots = 'User-agent: *\nDisallow: /api/\nCrawl-delay: 0.05'
     const { read } = reading()
     const closed = await read('/app/faq/4')
+    // it would ask for six at the same time
+    expect((await read('/odd/many')).text).toContain('Part 5')
     expect(closed.opened.lacks).toEqual({ how: 'closed', why: 'robots', status: null })
     expect(closed.text).toContain('Something went wrong')
     expect(site.asked('/api/faq/4')).toBe(0)
     // one at a time, with the pause between the end of the one and the beginning of the next
     const ofPages = site.log.filter(({ path }) => path !== '/robots.txt')
-    expect(ofPages.length).toBeGreaterThanOrEqual(2)
+    expect(ofPages.length).toBeGreaterThanOrEqual(9)
     expect(Math.max(...ofPages.map(({ atOnce }) => atOnce))).toBe(1)
     expect(ofPages.slice(1).every(({ at }, i) => at - ofPages[i]!.endedAt >= 45)).toBe(true)
 
