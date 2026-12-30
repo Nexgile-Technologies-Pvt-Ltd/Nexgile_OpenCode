@@ -55,7 +55,7 @@ const REASONS: Readonly<Record<string, string>> = {
   broken_judge: 'studio.judges.refused.broken', newer_mark: 'studio.judges.refused.newerMark', measuring: 'studio.judges.refused.measuring', nothing_marked: 'studio.judges.refused.nothingMarked',
   model_unknown: 'studio.judges.refused.modelUnknown', runtime_too_old: 'studio.judges.refused.runtimeTooOld', runtime_silent: 'studio.judges.refused.runtimeSilent', runtime_not_connected: 'studio.judges.refused.runtimeSilent',
   order_not_taken: 'studio.judges.refused.notTaken', area_unknown: 'studio.judges.refused.areaUnknown', area_not_for_tests: 'studio.judges.refused.areaUnknown', program: 'studio.judges.refused.program', too_long: 'studio.judges.refused.tooLong',
-  secret: 'studio.judges.refused.secret',
+  secret: 'studio.judges.refused.secret', newer_severity: 'studio.judges.refused.newerSeverity', looser_than_organisation: 'studio.judges.refused.looser', needs_rules_role: 'studio.judges.refused.needsRulesRole',
 }
 const LIMITS: Readonly<Record<string, string>> = {
   studio_judges: 'studio.judges.refused.tooMany', studio_judge_versions: 'studio.judges.refused.tooManyVersions', studio_judge_answers: 'studio.judges.refused.tooManyAnswers',

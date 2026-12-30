@@ -62,8 +62,8 @@ export * from './tables.ts'
 export * from './texts.ts'
 export * from './tries.ts'
 
-/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. 12: what a judge sees of the work, beside an answer. */
-export const STUDIO_LINK_VERSION = 12
+/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. 12: what a judge sees of the work, beside an answer. 13: no message is new, and the Runtime reads how bad a finding is in the file of a judge (EVA-2). */
+export const STUDIO_LINK_VERSION = 13
 
 export const STUDIO_LINK_LIMITS = {
   /** How long a request stays open when there is nothing new. */

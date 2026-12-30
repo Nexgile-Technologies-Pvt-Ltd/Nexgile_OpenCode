@@ -7722,6 +7722,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.judges.deleteAnswer': studioJudgeFixture({ of: 'answer' }),
   'studio.judges.ofProject': studioJudgeFixture({ of: 'project' }),
   'studio.judges.use': studioJudgeFixture({ of: 'project', body: (name) => ({ name, on: true, base: 1 }) }),
+  'studio.judges.takeAll': studioJudgeFixture({ of: 'project', body: () => ({ judges: ['tone'], base: 1 }) }),
+  'studio.judges.setSeverity': studioJudgeFixture({ of: 'project', body: (name) => ({ base: 1, judges: [{ name, severity: { critical: 0 } }] }) }),
+  // the names of the judges of the program are the same in every organisation
+  'studio.judges.severity': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), judgeId: 'tone' }, body: { severity: { critical: 1 }, was: { medium: 1, low: 3 } } }, ids: [A(ctx)] }) },
   'studio.judges.measure': studioJudgeFixture({ of: 'measure', body: () => ({ version: 1, runtimeId: Bun.randomUUIDv7(), area: 'finance' }) }),
   'studio.judges.stop': studioJudgeFixture({ of: 'measurement' }),
   'studio.classes.list': studioClassFixture({ of: 'project' }),

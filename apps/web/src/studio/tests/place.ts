@@ -24,6 +24,8 @@ export interface TestsPlace {
   file: string | null
   /** The judges of the project, and not those of the library. */
   isProject: boolean
+  /** How bad the findings of its judges are is open to be changed (EVA-2). */
+  isSeverity: boolean
   /** The test from a real case that is open. */
   proposal: string | null
   /** The test report that is open (QUA-6). */
@@ -66,7 +68,7 @@ export function placeOf(search: string): TestsPlace {
   const isOfStep = page === 'scores' && set === null && NAME.test(workflow) && NAME.test(step)
   return {
     set, page: page !== null && WITHOUT_SET.includes(page) === (set === null) ? page : null, list: set === null ? null : among(query.get('cases'), CASE_LISTS), search: set === null ? '' : (query.get('search')?.slice(0, 200) ?? ''),
-    judge, file: judge === null ? named('file') : null, isProject: isJudges && query.get('of') === 'project',
+    judge, file: judge === null ? named('file') : null, isProject: isJudges && query.get('of') === 'project', isSeverity: isJudges && query.get('change') === 'severity',
     proposal: page === 'proposed' && set === null && UUID.test(query.get('proposal') ?? '') ? query.get('proposal')!.toLowerCase() : null,
     report: page === 'report' && set === null && UUID.test(query.get('report') ?? '') ? query.get('report')!.toLowerCase() : null,
     round, talk: round !== null && /^\d{1,3}$/.test(query.get('talk') ?? '') ? Number(query.get('talk')) : null,
@@ -77,7 +79,7 @@ export function placeOf(search: string): TestsPlace {
 }
 
 /** The query of the address, for `studioProjectPath`. */
-export const queryOf = ({ set = null, page = null, list = null, search = '', judge = null, file = null, isProject = false, proposal = null, report = null, round = null, talk = null, group = null, workflow = null, step = null, measure = null, span = SPANS[0] }: Partial<TestsPlace>): Record<string, string | null> => ({ set, page, cases: list, search: search.trim() || null, of: isProject ? 'project' : null, judge, file, proposal, report, round, talk: talk === null ? null : String(talk), group, workflow, step, trend: measure, last: span === SPANS[0] ? null : spanWord(span) })
+export const queryOf = ({ set = null, page = null, list = null, search = '', judge = null, file = null, isProject = false, isSeverity = false, proposal = null, report = null, round = null, talk = null, group = null, workflow = null, step = null, measure = null, span = SPANS[0] }: Partial<TestsPlace>): Record<string, string | null> => ({ set, page, cases: list, search: search.trim() || null, of: isProject ? 'project' : null, change: isSeverity ? 'severity' : null, judge, file, proposal, report, round, talk: talk === null ? null : String(talk), group, workflow, step, trend: measure, last: span === SPANS[0] ? null : spanWord(span) })
 
 /** What the service is asked for. */
 export const LIST_QUERY: Readonly<Record<CaseList, { state?: 'open' | 'ready' | 'left_out'; locked?: 'true' | 'false' }>> = {

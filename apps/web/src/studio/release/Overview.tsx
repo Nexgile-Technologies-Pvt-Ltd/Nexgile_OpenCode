@@ -15,6 +15,8 @@ import type { TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import { AskCard, AskForm } from './AskCard'
+import { HowBadOfProject } from '../judges/HowBad'
+import { queryOf } from '../tests/place'
 import { Beside } from './Beside'
 import { Cases } from './Cases'
 import { Needs, Warnings } from './Needs'
@@ -147,7 +149,7 @@ export function Overview({ client, params, orgSlug, isPersonal, isOfSome, headin
           <ShellLink href={hrefOf({ release: one.id })} onClick={onMove} className={`${LINK} w-fit`} data-open-release={one.id}>{t(one.isOutdated ? 'studio.releases.openOld' : one.state === 'approved' ? 'studio.releases.openToSign' : 'studio.releases.openToReview')}</ShellLink>
         </div>
       ))}
-      {report && <Beside orgId={params.orgId} report={report} version={named?.version ?? t('studio.releases.beside.thisVersion')} onAllow={may.allow ? () => setWish((times) => times + 1) : null} />}
+      {report && <Beside orgId={params.orgId} report={report} version={named?.version ?? t('studio.releases.beside.thisVersion')} onAllow={may.allow ? () => setWish((times) => times + 1) : null} aside={<HowBadOfProject client={client} params={params} agents={Object.keys(model.agents).length} changeHref={may.ask ? studioProjectPath(orgSlug, params.projectId, 'tests', queryOf({ page: 'judges', isSeverity: true })) : null} />} />}
       <div className="release-next">
         <div className="flex min-w-0 flex-col gap-6">
           <Cases report={report} model={model} testsHref={studioProjectPath(orgSlug, params.projectId, 'tests')} />

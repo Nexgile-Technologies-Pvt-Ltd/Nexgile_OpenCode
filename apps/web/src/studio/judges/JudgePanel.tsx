@@ -5,7 +5,7 @@
 import { useCallback, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
-import { STUDIO_PROJECT_LIMITS, type StudioJudge, type StudioJudgeInfo, type StudioJudgeUse, type StudioJudgeVersion, type StudioProjectJudge } from '@nexgile/platform-client'
+import { STUDIO_PROJECT_LIMITS, type StudioJudge, type StudioJudgeInfo, type StudioJudgeProposal, type StudioJudgeUse, type StudioJudgeVersion, type StudioProjectJudge } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -29,6 +29,8 @@ import { AsPeople } from './AsPeople'
 import { cleaned, draftOf, isSame, NEW_DRAFTS, problemsOf, type Draft } from './fields'
 import { JudgeFacts, ReadyFacts, readFile } from './JudgeFacts'
 import { JudgeForm } from './JudgeForm'
+import { whyWords } from './fit-words'
+import { OrgSeverity } from './OrgSeverity'
 import { Card, Refused, Segments } from './parts'
 import { agreementWords, judgesProblem, testsWords, wrongFields } from './words'
 
@@ -123,6 +125,10 @@ interface JudgePanelProps extends PanelProps {
   id: string
   /** What the project has of it. */
   has: readonly StudioProjectJudge[]
+  /** Whether it fits the agents of the project (EVA-2). Undefined for one that does not come with the program. */
+  fits: StudioJudgeProposal | undefined
+  /** This person may write the rules of the organisation. */
+  mayRule: boolean
   /** Says what the person did. */
   onSay(words: string): void
   /** Something of this judge is another one now. */
@@ -134,7 +140,7 @@ interface JudgePanelProps extends PanelProps {
   onCopy(draft: Draft): void
 }
 
-export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, id, has, onSay, onChanged, onDeleted, onTake, isTaking, onCopy }: JudgePanelProps) {
+export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, id, has, fits, mayRule, onSay, onChanged, onDeleted, onTake, isTaking, onCopy }: JudgePanelProps) {
   const { t } = useTranslation()
   const { orgId } = params
   const ask = useCallback((signal: AbortSignal) => client.call('studio.judges.get', { params: { orgId, judgeId: id } }, { signal }), [client, orgId, id])
@@ -156,13 +162,15 @@ export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, i
         {value && judge && (
           <>
             {judge.about && !isMine && <p dir="auto" className="text-secondary wrap-anywhere">{written(judge.about)}</p>}
+            {judge.isReady && fits && <Fits fits={fits} isTaken={has.length > 0} />}
             {judge.isReady && <ReadyFacts judge={judge} />}
+            {judge.isReady && <OrgSeverity client={client} orgId={orgId} judge={judge} severity={value.severity} mayRule={mayRule} onSaved={(isBack) => { onSay(t(isBack ? 'studio.judges.did.severityBack' : 'studio.judges.did.severityOrg', { title })); changed() }} onStale={changed} />}
             {judge.isReady && read && (
               <details className="min-w-0" data-judge-asks="">
                 <summary className={SUMMARY}>{t(read.kind === 'program' ? 'studio.judges.page.checks' : 'studio.judges.page.asks')}</summary>
                 <div className="mt-2 flex min-w-0 flex-col gap-3">
                   <p className="text-label-sm text-secondary">{t('studio.judges.ready.about')}</p>
-                  <JudgeFacts judge={read} />
+                  <JudgeFacts judge={read} saysHowBad={false} />
                 </div>
               </details>
             )}
@@ -205,6 +213,15 @@ export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, i
       )}
     </>
   )
+}
+
+/** Whether it has something to look at here: whoever looks for a judge that nobody offered reads why. */
+function Fits({ fits, isTaken }: { fits: StudioJudgeProposal; isTaken: boolean }) {
+  const { t } = useTranslation()
+  const words = whyWords(t, fits)
+  if (words === null) return null
+  const key = fits.state === 'offered' ? 'studio.judges.fit.itFits' : fits.state === 'possible' ? 'studio.judges.fit.itMay' : 'studio.judges.fit.itSeesNothing'
+  return <p dir="auto" className="rounded-lg bg-sunken px-3 py-2 text-label-sm wrap-anywhere" data-judge-fits={fits.state}><span className="font-medium">{t(key)}</span> {words}{isTaken && fits.state === 'nothing' && ` ${t('studio.judges.fit.takenForNothing')}`}</p>
 }
 
 function Versions({ judge, versions, onLook }: { judge: StudioJudgeInfo; versions: readonly StudioJudgeVersion[]; onLook(version: StudioJudgeVersion): void }) {

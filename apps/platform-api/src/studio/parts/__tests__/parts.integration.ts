@@ -357,6 +357,12 @@ describe('what stops, and which rules hold all the same', () => {
       const token = Bun.randomUUIDv7()
       await admin`insert into api_tokens (id, org_id, kind, user_id, created_by, name, token_hash, display_prefix, scopes, expires_at, revoked_at, revoked_reason) values (${token}, ${s.A}, 'personal', ${s.c.members.A.owner.userId}, ${s.c.members.A.owner.userId}, 'x', ${new Bun.CryptoHasher('sha256').update(token).digest()}, 'ngp_abcd', ${admin.array([...scopes], 'TEXT')}, now() + interval '1 day', ${revoked}, ${revoked && 'revoked'})`
     }
+    await admin`insert into studio_judge_severities (org_id, ready, severity, changed_at) values (${s.A}, 'tone', '{"high":1}', now())`
+    const judge = Bun.randomUUIDv7()
+    await admin`insert into studio_judges (id, org_id, name, version, created_at) values (${judge}, ${s.A}, 'polite', 2, now())`
+    for (const [version, more] of [[1, 'severity: { high: 0 }\n'], [2, 'severity: { critical: 0 }\n']] as const) {
+      await admin`insert into studio_judge_versions (org_id, judge_id, version, title, about, file, looks_at, counts_as, least, most, good_from, note, written_at) values (${s.A}, ${judge}, ${version}, 'P', '', ${`id: polite\n${more}`}, '{answer}', 'yes_no', 0, 1, 1, '', now())`
+    }
     const stopsOf = async (part: StudioGapsGroup) => {
       const { stops, holds } = StudioPartStops.parse((await ask(one, s.c.members.A.owner, 'GET', `/parts/${part}/stops`)).body)
       return Object.fromEntries([...stops, ...holds].map(({ what, count }) => [what, count]))
@@ -365,6 +371,7 @@ describe('what stops, and which rules hold all the same', () => {
     expect(await stopsOf('lib')).toEqual({ waiting_skills: 1, skill_approval: 1, owners_needed: 1 })
     expect(await stopsOf('flw')).toEqual({ waiting_tables: 1 })
     expect(await stopsOf('dat')).toEqual({ known_answers: 1 })
+    expect(await stopsOf('qua')).toMatchObject({ severities: 2 })
     expect(await stopsOf('opn')).toEqual({ tokens: 1 })
     expect(await stopsOf('mem')).toEqual({})
   })

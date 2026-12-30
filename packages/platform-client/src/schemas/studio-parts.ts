@@ -63,7 +63,7 @@ export type StudioParts = z.infer<typeof StudioParts>
  * while the organisation has it off, so that nobody gets around it that way. It is changed once the part is on again.
  */
 export const STUDIO_PART_STOPS = ['tokens', 'trial', 'waiting_skills', 'waiting_tests', 'waiting_tables', 'waiting_rules'] as const
-export const STUDIO_PART_HOLDS = ['locks', 'unit_rules', 'shut_projects', 'owners_needed', 'skill_approval', 'known_answers', 'content_rules'] as const
+export const STUDIO_PART_HOLDS = ['locks', 'unit_rules', 'shut_projects', 'owners_needed', 'skill_approval', 'known_answers', 'content_rules', 'severities'] as const
 export const StudioPartStops = z.strictObject({
   stops: z.array(z.strictObject({ what: z.enum(STUDIO_PART_STOPS), count: z.number().int().min(1) })),
   holds: z.array(z.strictObject({ what: z.enum(STUDIO_PART_HOLDS), count: z.number().int().min(1) })),

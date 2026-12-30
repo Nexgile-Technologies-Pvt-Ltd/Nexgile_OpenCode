@@ -272,6 +272,13 @@ export function readFiles(tx: OrgTx, projectId: string, version: number, paths: 
     order by f.path`
 }
 
+/** What the agents of a version have, and its judges: enough to say which judges fit, without its tests and what else can be large (EVA-2). */
+export function readAgentFiles(tx: OrgTx, projectId: string, version: number): Promise<Array<{ path: string; content: string }>> {
+  return tx.named('studio.files.read_agents')<{ path: string; content: string }>`
+    select f.path, f.content from studio_files f where ${standsIn(tx, projectId, version)} and f.path like any(array['agents/%', 'judges/%', 'ontology/reads/%', 'ontology/actions/%', 'ontology/objects/%'])
+    order by f.path`
+}
+
 /**
  * Each file that is different in two versions, or is only in one of them. `before` and `after` are the texts of files of the map, where a decision of
  * a person is no change of what an entry says; of the others, and where the file is not there, they are null.

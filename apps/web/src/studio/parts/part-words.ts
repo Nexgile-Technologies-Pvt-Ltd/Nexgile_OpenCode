@@ -67,4 +67,5 @@ export const WHAT: Readonly<Record<StudioPartStops['stops' | 'holds'][number]['w
   skill_approval: 'studio.parts.what.skill_approval',
   known_answers: 'studio.parts.what.known_answers',
   content_rules: 'studio.parts.what.content_rules',
+  severities: 'studio.parts.what.severities',
 }

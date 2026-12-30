@@ -11,6 +11,7 @@ import { packPackage, prepareRelease, readReleaseFiles, sha256, verifyRelease } 
 import { sayWhat } from '@nexgile/agent-spec/fairness'
 import { allOffersOf, type PackageOffer } from '@nexgile/agent-spec/others'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
+import { seesPeople } from '@nexgile/agent-spec/judges'
 import { checkReport, comparedGroupsOf, comparedWithOneAgent, judgesBeside, judgesOf, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { type TrialOf, trialOf } from '@nexgile/agent-spec/trial'
 import { STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReportRefusal, type StudioTestReport } from '@nexgile/platform-client'
@@ -54,6 +55,8 @@ export interface Looked {
   notApproved: Array<{ file: string; finding: StudioFinding }>
   /** The ready connections that the package has, by their ids. */
   apps: string[]
+  /** The first thing in the package that says something about people (EVA-2). Null: no agent sees any. */
+  seesPeople: string | null
   /** Null: there is no report, or it cannot be read. */
   report: ShownReport | null
   /** What stays of it for the trend (QUA-6). */
@@ -107,6 +110,7 @@ const sayProblems = (problems: ReadonlyArray<{ file: string; message: string }>)
 
 const WAITS_FOR_AN_APPROVAL: ReadonlySet<string> = new Set(['WRITE_NOT_APPROVED', 'READ_NOT_APPROVED'])
 
+const NO_PARTS = { agents: {}, reads: {}, actions: {}, objects: {}, tests: {}, judges: {} }
 async function look({ files, digest, report: bytes, locked, now }: Extract<ReleaseTask, { task: 'look' }>): Promise<Looked> {
   const all = bytesOf(files)
   const read = readPackage(all)
@@ -124,6 +128,7 @@ async function look({ files, digest, report: bytes, locked, now }: Extract<Relea
     warnings: check.warnings,
     warned: warnings.slice(0, L.findings).map(findingJson),
     apps: appsNamed(read.package.model as Partial<AgentPackage>),
+    seesPeople: seesPeople({ ...NO_PARTS, ...(read.package.model as Partial<AgentPackage>) }),
     notApproved: errors.filter(({ code }) => WAITS_FOR_AN_APPROVAL.has(code)).slice(0, L.entries).map((one) => ({ file: one.file, finding: findingJson(one) })),
   }
   if (!bytes) return { ...base, report: null, kept: null, reasons: [] }

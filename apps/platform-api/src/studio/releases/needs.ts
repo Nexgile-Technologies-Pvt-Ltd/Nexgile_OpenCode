@@ -2,6 +2,7 @@
 import { STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReleaseNeed } from '@nexgile/platform-client'
 import type { KnownAnswers } from '../ontology/catch-up.ts'
 import type { ReleasedNumber } from './store.ts'
+import type { ReleaseSeverities } from '../judges/severity.ts'
 import type { Looked } from './tasks.ts'
 
 export interface ReleaseFacts {
@@ -36,6 +37,8 @@ export interface ReleaseFacts {
   connections: { refused: readonly string[]; total: number } | null
   /** The unit of which somebody has to approve it, by a rule. `name` null: the reader does not see it. */
   approverOf: { name: string | null } | null
+  /** How bad the judges say that a finding is (EVA-2). Null: no judge says it, and the organisation wrote nothing about one of them. */
+  severity: ReleaseSeverities | null
   /** Only some people see the project (ORG-1): others with the right to release are no help until they are among them. */
   isOfSome: boolean
   /** A second person has approved exactly these files. It stays so when they leave or lose the right: it is about what they saw. */
@@ -55,7 +58,7 @@ export function compareNumbers(a: string, b: string): number {
 /** In the order in which a page shows them. */
 export function needsFor(facts: ReleaseFacts, forTests: boolean): StudioReleaseNeed[] {
   if (forTests) return [checkNeed(facts, true), numberNeed(facts, true), ...connectionsNeed(facts), keyNeed(facts)]
-  return [checkNeed(facts, false), mapNeed(facts), ...knownNeed(facts), testsNeed(facts), numberNeed(facts, false), ...ownersNeed(facts), ...connectionsNeed(facts), personNeed(facts), keyNeed(facts)]
+  return [checkNeed(facts, false), mapNeed(facts), ...knownNeed(facts), testsNeed(facts), ...severityNeed(facts), numberNeed(facts, false), ...ownersNeed(facts), ...connectionsNeed(facts), personNeed(facts), keyNeed(facts)]
 }
 
 /** A request needs everything but the key, which only the signature needs. */
@@ -89,6 +92,15 @@ function testsNeed({ reasons }: ReleaseFacts): StudioReleaseNeed {
   const message = reasons === null ? 'There is no test report about exactly these files. Run the tests, and add the report.' : reasons.length === 0 ? '' : `${reasons[0]!.message}${reasons.length > 1 ? ` There ${reasons.length === 2 ? 'is one more reason' : `are ${reasons.length - 1} more reasons`}.` : ''}`
   return { code: 'tests', ok: reasons?.length === 0, message, reasons: (reasons ?? []).slice(0, 20) }
 }
+
+/** Not for tests: such a release is where somebody finds out what a judge says. */
+function severityNeed({ severity }: ReleaseFacts): StudioReleaseNeed[] {
+  if (!severity) return []
+  const { looser, total } = severity
+  const message = looser.length === 0 ? '' : `${count(looser.length, 'judge says', 'judges say')} that a finding is less bad than the organisation does: ${named(looser)}. Take the values of the organisation, on the page Judges of the project. A project may be stricter, never looser.`
+  return [{ code: 'severity', ok: looser.length === 0, message, looser: looser.slice(0, L.entries), total }]
+}
+const named = (names: readonly string[]): string => `${names.slice(0, 5).join(', ')}${names.length > 5 ? ' and others' : ''}`
 
 function numberNeed({ package: named, numbers, digest, again, canSignAgain }: ReleaseFacts, forTests: boolean): StudioReleaseNeed {
   // a release for tests is none that others are compared with, except by those that are only for tests too
@@ -126,14 +138,17 @@ function connectionsNeed({ connections }: ReleaseFacts): StudioReleaseNeed[] {
 }
 
 const NOBODY = 'Nobody can approve this: everybody with the right to release has changed something in it.'
-function personNeed({ isPersonal, others, isApproved, isOfSome, approverOf }: ReleaseFacts): StudioReleaseNeed {
-  const of = approverOf && !isApproved ? { of: approverOf.name } : {}
+function personNeed({ isPersonal, others, isApproved, isOfSome, approverOf, severity }: ReleaseFacts): StudioReleaseNeed {
+  const lowered = isApproved ? [] : (severity?.lowered ?? [])
+  const of = { ...(approverOf && !isApproved && { of: approverOf.name }), ...(lowered.length > 0 && { lowered: lowered.slice(0, L.entries) }) }
   if (isApproved) return { code: 'second_person', ok: true, message: '', people: 0 }
   const ok = !isPersonal && others > 0
   const message = ok
     ? ''
     : isPersonal
       ? 'You are alone in your personal space, and a release for the real work needs a second person. Make the project in an organisation, or release it for tests only.'
+      : lowered.length > 0
+        ? `Nobody can approve this: a finding of ${named(lowered)} is less bad than in the last release, and the agents see people. That takes an Owner or Admin who changed nothing in it. Ask one, or write what the last release said.`
       : approverOf
         ? `Nobody can approve this: a rule wants somebody of ${approverOf.name ? `"${approverOf.name}"` : 'the unit of this project'}, and nobody there has the right to release and changed nothing in it. Give somebody of the unit that right, or release it for tests only.`
       : isOfSome

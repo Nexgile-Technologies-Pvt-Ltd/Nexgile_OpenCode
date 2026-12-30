@@ -7,7 +7,9 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { written } from '@nexgile/agent-spec/signs'
-import { STUDIO_PROJECT_LIMITS, type StudioJudgeTake, type StudioProjectJudges } from '@nexgile/platform-client'
+import type { JudgeSeverity } from '@nexgile/agent-spec/schema'
+import { memberAllows, STUDIO_PROJECT_LIMITS, type StudioJudgesTake, type StudioJudgeTake, type StudioProjectJudges } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { reasonOf } from '../../shell/errors'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -22,6 +24,8 @@ import { useStep } from '../release/parts'
 import type { TestsPlace } from '../tests/place'
 import { useKeptFresh } from '../tests/use-kept'
 import { cleaned, type Draft } from './fields'
+import { Fit } from './Fit'
+import { HowBad } from './HowBad'
 import { JudgeList, type JudgePlace } from './JudgeList'
 import { JudgePanel, NewJudge, OwnJudge } from './JudgePanel'
 import { JudgingWords } from './JudgingCost'
@@ -50,7 +54,8 @@ type Take = Omit<StudioJudgeTake, 'base' | 'message'>
 
 export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, heading, model, version, mayEdit, onReload }: JudgesPageProps) {
   const { t } = useTranslation()
-  const { orgId, name: orgName, slug } = useCurrentOrg()
+  const org = useCurrentOrg()
+  const { orgId, name: orgName, slug } = org
   const { projectId } = params
   const askLibrary = useCallback((signal: AbortSignal) => client.call('studio.judges.list', { params: { orgId } }, { signal }), [client, orgId])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- another version of the project has other files
@@ -63,6 +68,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
   const [asked, setAsked] = useState<{ take: Take; title: string; reason: string } | null>(null)
   const once = useOnce()
   const { busy, error, run } = useStep(undefined, judgesProblem)
+  const severity = useStep(undefined, judgesProblem)
   const hrefOfJudge = useCallback((to: JudgePlace) => hrefOf({ page: 'judges', isProject: place.isProject, judge: 'judge' in to ? to.judge : null, file: 'file' in to ? to.file : null }), [hrefOf, place.isProject])
   const roles = useMemo(() => Object.keys(model.models?.models ?? {}).sort(), [model])
   const judges = library.value?.judges
@@ -97,6 +103,47 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
       }
     })
   }
+  const changed = async (words: string) => {
+    setSaid(words)
+    await onReload()
+    ofProject.again()
+    library.again()
+  }
+  /** Somebody else was faster: the page shows what is true now, beside why this was refused. */
+  const isOutdated = async (caught: unknown) => {
+    if (reasonOf(caught) !== 'newer_version') return
+    await onReload()
+    ofProject.again()
+  }
+  const takeAll = (wanted: string[]) => {
+    setSaid(null)
+    const number = formatNumber(wanted.length)
+    return run('fit', async () => {
+      const body: StudioJudgesTake = { judges: wanted as StudioJudgesTake['judges'], base: ofProject.value!.version, message: t('studio.judges.message.fit', { count: wanted.length, number }) }
+      try {
+        await once(body, (idempotencyKey) => client.call('studio.judges.takeAll', { params: { orgId, projectId }, body }, { idempotencyKey }))
+      } catch (caught) {
+        await isOutdated(caught)
+        throw caught
+      }
+      await changed(t('studio.judges.did.fit', { count: wanted.length, number }))
+    })
+  }
+  const saveSeverity = async (changes: ReadonlyArray<{ name: string; severity: JudgeSeverity }>): Promise<boolean> => {
+    setSaid(null)
+    let isSaved = false
+    await severity.run('severity', async () => {
+      try {
+        await client.call('studio.judges.setSeverity', { params: { orgId, projectId }, body: { base: ofProject.value!.version, judges: [...changes], message: t('studio.judges.message.severity') } })
+      } catch (caught) {
+        await isOutdated(caught)
+        throw caught
+      }
+      isSaved = true
+      await changed(t('studio.judges.did.severity', { count: changes.length, number: formatNumber(changes.length) }))
+    })
+    return isSaved
+  }
   const keepInLibrary = (name: string, draft: Draft) => run(name, async () => {
     const body = { file: cleaned(draft) as unknown as Record<string, unknown>, name, note: t('studio.judges.own.note') }
     const made = await once(body, (idempotencyKey) => client.call('studio.judges.create', { params: { orgId }, body }, { idempotencyKey }))
@@ -108,6 +155,9 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
   })
 
   const open = place.judge ?? place.file
+  const agents = Object.keys(model.agents).length
+  const libraryTitles = useMemo(() => new Map(judges?.map((one) => [one.id as string, written(one.title)])), [judges])
+  const isBusy = busy !== null || severity.busy !== null
   const own = place.file === null ? undefined : has?.find((one) => one.name === place.file)
   const isNew = place.judge === 'new' || place.judge === 'program'
   useEffect(() => {
@@ -126,15 +176,15 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
           <div className={`min-w-0 flex-col gap-4 ${open === null ? 'flex' : 'hidden lg:flex'}`}>
             <JudgeList
               heading={open === null ? heading : undefined}
-              orgName={orgName} library={judges} ofProject={has} files={model.judges} isProject={place.isProject} open={open} mayEdit={mayEdit} busy={busy} onMove={onMove} hrefOf={hrefOfJudge}
+              orgName={orgName} library={judges} ofProject={has} proposal={ofProject.value!.proposal} files={model.judges} isProject={place.isProject} open={open} mayEdit={mayEdit} busy={busy} onMove={onMove} hrefOf={hrefOfJudge}
               onTab={(isProject) => navigateShell(hrefOf({ page: 'judges', isProject }), { replace: true })} onSwitch={(name, on) => void use({ name, on })}
             />
             <Judging judging={ofProject.value!.judging} />
             <Trend {...{ client, params, place, hrefOf, onMove, version }} />
           </div>
-          <div className={`min-w-0 flex-col gap-4 ${open === null ? 'hidden lg:flex' : 'flex'}`}>
+          <div className="flex min-w-0 flex-col gap-4">
             {open !== null && <p className="lg:hidden"><ShellLink href={hrefOf({ page: 'judges', isProject: place.isProject })} onClick={onMove} className={`${LINK} inline-flex items-center gap-1.5 rounded-lg py-1`} data-all-judges=""><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('studio.judges.all')}</ShellLink></p>}
-            {open === null && <div className={CARD}><p className="text-secondary">{t('studio.judges.choose')}</p></div>}
+            {open === null && <div className={`${CARD} max-lg:hidden`}><p className="text-secondary">{t('studio.judges.choose')}</p></div>}
             {isNew && (mayEdit
               ? (
                 <NewJudge
@@ -152,6 +202,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
             {place.judge !== null && !isNew && (
               <JudgePanel
                 key={place.judge} client={client} params={params} orgSlug={slug} mayEdit={mayEdit} roles={roles} heading={heading} id={place.judge} has={has.filter(({ of }) => of?.id === place.judge)}
+                fits={ofProject.value!.proposal.find(({ ready }) => ready === place.judge)} mayRule={memberAllows(org, 'studio.runtime.manage')}
                 onSay={setSaid} onChanged={() => { library.again(); ofProject.again() }} isTaking={busy !== null}
                 onTake={(name, newest) => void use({ name, on: has.find((one) => one.name === name)?.isOn ?? true, version: newest })}
                 onDeleted={(title) => {
@@ -170,6 +221,13 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
             {place.file !== null && (own
               ? <OwnJudge key={own.name} judge={own} file={Object.hasOwn(model.judges, own.name) ? model.judges[own.name]! : null} orgSlug={slug} projectId={projectId} mayEdit={mayEdit} heading={heading} isBusy={busy !== null} onKeep={(name, draft) => void keepInLibrary(name, draft)} />
               : <Card name="gone" title={t('studio.judges.one')} heading={heading}><p>{t('studio.judges.own.gone')}</p></Card>)}
+            <div className={`min-w-0 flex-col gap-4 ${open === null ? 'flex' : 'hidden lg:flex'}`}>
+              <Fit value={ofProject.value!} agents={agents} titles={libraryTitles} hrefOf={(judge) => hrefOfJudge({ judge })} onMove={onMove} mayEdit={mayEdit} isBusy={isBusy} isTaking={busy === 'fit'} onTake={(wanted) => void takeAll(wanted)} />
+              <HowBad
+                value={ofProject.value!} agents={agents}
+                change={mayEdit ? { isOpen: place.isSeverity, onOpen: (isSeverity) => navigateShell(hrefOf({ page: 'judges', isProject: place.isProject, judge: place.judge, file: place.file, isSeverity }), { replace: true }), onSave: saveSeverity, isBusy, error: severity.error } : null}
+              />
+            </div>
           </div>
         </div>
       )}

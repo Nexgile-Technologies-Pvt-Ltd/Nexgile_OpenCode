@@ -15,6 +15,7 @@ import { testsProblem } from './problems'
 import type { TestsPlace } from './place'
 import { Untouched } from './Untouched'
 
+const FitHint = lazy(() => import('../judges/Fit').then((module) => ({ default: module.FitHint })))
 const Trend = lazy(() => import('../trend/Trend').then((module) => ({ default: module.Trend })))
 
 interface OverviewProps {
@@ -59,6 +60,7 @@ export function Overview({ client, params, place, hrefOf, checkHref, onMove, hea
           <Waiting client={client} params={params} hrefOf={hrefOf} onMove={onMove} />
           <Section title={t('studio.judges.title')} name="judges">
             <p className="text-secondary">{t('studio.judges.overview')}</p>
+            <Suspense fallback={null}><FitHint client={client} params={params} version={version} /></Suspense>
             <ShellLink href={hrefOf({ page: 'judges' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-to-judges="">{t('studio.judges.toJudges')}</ShellLink>
           </Section>
           <Section title={t('studio.rounds.users')} name="simulate">

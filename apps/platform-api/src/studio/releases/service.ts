@@ -29,7 +29,8 @@ import { approvedHere, knownAnswersHere } from '../ontology/catch-up.ts'
 import { callerOf, nameInPackage } from '../ontology/view.ts'
 import { refuseLocked } from '../locks/check.ts'
 import { holdProject, openProject, tokenIdOf, type StudioActor, type StudioEnv } from '../projects/service.ts'
-import { person, readFiles, type ProjectRow } from '../projects/store.ts'
+import { judgeFiles, releaseSeverities } from '../judges/severity.ts'
+import { person, readAgentFiles, readFiles, type ProjectRow } from '../projects/store.ts'
 import { noProjectRight, releaseApprovalOf, requireSecondPerson } from '../rights.ts'
 import { releasesChanged } from '../runtimes/releases.ts'
 import { casesAsTests } from '../tests/service.ts'
@@ -140,6 +141,14 @@ async function ownersIn(env: ReleaseEnv, tx: OrgTx, projectId: string, files: Te
 }
 const AGENT_FILE = /^agents\/[^/]+\.yaml$/
 
+/** How bad the judges of these files say that a finding is, beside the organisation and beside the last release (EVA-2). */
+async function severityIn(tx: OrgTx, projectId: string, files: Texts, before: Published | null, seesPeople: boolean): Promise<ReleaseFacts['severity']> {
+  const judges = judgeFiles(files.filter(([path]) => path.startsWith('judges/')))
+  if (judges.size === 0) return null
+  const last = before && judgeFiles((await readAgentFiles(tx, projectId, before.projectVersion)).map(({ path, content }) => [path, content] as const))
+  return releaseSeverities(tx, judges, last, seesPeople)
+}
+
 /** The project as a release is about it: one that signs something again is about the version that is published. */
 const versionOf = (project: ProjectRow, { againOf, projectVersion }: Pick<ReleaseRow, 'againOf' | 'projectVersion'>): ProjectRow => (againOf === null ? project : { ...project, version: projectVersion })
 
@@ -169,7 +178,8 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, { approve
   const editors = await editorsOf(tx, project.id, project.version, again)
   const { personal } = await releaseApprovalOf(tx)
   const unit = await saysOf(env, tx, project)
-  const others = personal ? [] : await othersOf(tx, project.id, editors.ids, unit.approverOf?.id ?? null)
+  const severity = env.saysHowBad(tx.orgId) ? await severityIn(tx, project.id, files, editors.before, looked.seesPeople !== null) : null
+  const others = personal ? [] : await othersOf(tx, project.id, editors.ids, unit.approverOf?.id ?? null, (severity?.lowered.length ?? 0) > 0)
   const named = looked.package
   // the map is that of the newest version. What it said about a version before was approved with its release
   const isNewest = again === null || digest === (await digestOf(tx, await openProject(tx, project.id)))
@@ -182,7 +192,7 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, { approve
     facts: {
       digest, package: named, errors: looked.errors, findings: looked.findings, warnings: looked.warnings, warned: looked.warned, notApproved: looked.notApproved,
       map, known: isNewest && env.asksKnownAnswers(tx.orgId) ? await knownAnswersHere(tx, project.id) : null, reasons: newest ? reasons : null, numbers, again, canSignAgain: same && newest && isNewer(newest, same) ? same.id : null,
-      owners: await ownersIn(env, tx, project.id, files), isPersonal: personal, others: others.length, connections: connectionsIn(unit, looked.apps), approverOf: unit.approverOf, isOfSome: project.access === 'people', isApproved: approvedReport !== null, hasKey: (await activeKey(tx)) !== null,
+      owners: await ownersIn(env, tx, project.id, files), isPersonal: personal, others: others.length, connections: connectionsIn(unit, looked.apps), approverOf: unit.approverOf, severity, isOfSome: project.access === 'people', isApproved: approvedReport !== null, hasKey: (await activeKey(tx)) !== null,
     },
   }
 }
@@ -195,9 +205,9 @@ const mayManage = (actor: ProjectStanding): boolean => allowsInProject(actor, 's
 const beforeJson = (before: Published | null) => before && { id: before.id, version: before.version, digest: before.digest, projectVersion: before.projectVersion }
 
 /** Everybody with the right to release the project, and whose own versions are in the way of some. */
-async function approversOf(tx: OrgTx, projectId: string, { ids, json: { people } }: Editors, { approverOf }: UnitSays): Promise<StudioReleaseApprover[]> {
+async function approversOf(tx: OrgTx, projectId: string, { ids, json: { people } }: Editors, { approverOf }: UnitSays, writesRules: boolean): Promise<StudioReleaseApprover[]> {
   const versions = new Map(people.map((one) => [one.person.id, one.versions]))
-  return (await approversByName(tx, projectId, ids, approverOf?.id ?? null, L.approvers)).map(({ id, name, role }) => ({ person: person(id, name)!, role, versions: versions.get(id) ?? (ids.includes(id) ? 1 : 0) }))
+  return (await approversByName(tx, projectId, ids, approverOf?.id ?? null, writesRules, L.approvers)).map(({ id, name, role }) => ({ person: person(id, name)!, role, versions: versions.get(id) ?? (ids.includes(id) ? 1 : 0) }))
 }
 
 /** The published release of these files, whose tests can run again. Who wrote its version gives no exception for them, although nothing changed since it. */
@@ -219,7 +229,7 @@ export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     needsForTests: needsFor(facts, true),
     before: beforeJson(editors.before),
     editors: editors.json,
-    approvers: facts.isPersonal ? [] : await approversOf(tx, projectId, editors, unit),
+    approvers: facts.isPersonal ? [] : await approversOf(tx, projectId, editors, unit, (facts.severity?.lowered.length ?? 0) > 0),
     places: await workPlacesOf(env, tx),
     report: report?.shown ?? null,
     tests: { places: await placesOf(env, tx), last: await lastRun(env, tx, projectId) },
@@ -433,6 +443,12 @@ export async function approve(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, p
   const target = { project_id: projectId, release_id: id }
   await requireOfUnit(tx, actor.userId, at.unit.approverOf, target)
   requireSecondPerson(at.editors.ids, actor.userId, target)
+  const lowered = at.facts.severity?.lowered ?? []
+  if (lowered.length > 0 && !mayManage(actor)) {
+    throw new AuthzRefusal('studio.runtime.manage', 'needs_rules_role', 'forbidden', {
+      message: `A finding of ${lowered.slice(0, 5).join(', ')} is less bad than in the last release, and the agents of this project see people. An Owner or Admin has to approve that.`, details: { reason: 'needs_rules_role', judges: lowered.slice(0, 20) }, target,
+    })
+  }
   if (at.editors.json.unknown.length > 0) {
     if (row.askedBy === actor.userId) {
       throw new AuthzRefusal('studio.release.approve', 'asked_by_you', 'forbidden', {

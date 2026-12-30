@@ -145,6 +145,15 @@ describe('the next release', () => {
     expect(show({ needs: needs({ check: { errors: 1, findings: warned, warnings: 1, warned } }) })).toContain('data-release-warnings="1"')
     expect(show()).not.toContain('data-release-warnings')
   })
+  test('how bad a finding is: no less than the organisation says, and what is less bad than before takes an Owner or Admin (EVA-2)', () => {
+    const looser = show({ needs: needs({ severity: { looser: ['Leaks nothing', 'Tone'], total: 4 } }) })
+    contains(looser, ['How bad a finding is', 'Leaks nothing and Tone say that a finding is less bad than your organisation does. A project may be stricter, never looser.'])
+    expect(looser).toMatch(/href="[^"]*\/tests\?page=judges&amp;change=severity"[^>]*data-need-link="severity"/)
+    expect(looser).not.toContain('data-ask-form="real"')
+    contains(show({ needs: needs({ severity: { ok: true, message: '', total: 4 } }) }), ['4 judges say how bad a finding is, and no less than your organisation does.'])
+    contains(show({ needs: needs({ second_person: { ok: true, message: '', people: 1, lowered: ['Leaks nothing'] } }) }), ['A finding of Leaks nothing is less bad than in the last release, and agents here see data of people. One Owner or Admin can approve that.'])
+    contains(show({ needs: needs({ second_person: { people: 0, lowered: ['Leaks nothing'] } }) }), ['Only an Owner or Admin who changed nothing in it can approve that, and there is none.'])
+  })
   test('a missing key alone does not stop the request', () => {
     expect(show({ needs: needs({ key: {} }) })).toContain('data-ask-form="real"')
   })

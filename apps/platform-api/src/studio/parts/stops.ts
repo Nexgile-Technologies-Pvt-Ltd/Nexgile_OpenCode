@@ -27,7 +27,14 @@ const WORKS: Partial<Record<StudioGapsGroup, { stops?: Partial<Record<Stop, Coun
         select count(*)::int as n from api_tokens where org_id = ${tx.orgId} and revoked_at is null and expires_at > now() and scopes && ${textList(tx, STUDIO_SCOPES)}`,
     },
   },
-  qua: { stops: { waiting_tests: (tx) => tx.named('studio.parts.waiting_tests')<{ n: number }>`select count(*)::int as n from studio_case_tests where org_id = ${tx.orgId} and state = 'open'` } },
+  qua: {
+    stops: { waiting_tests: (tx) => tx.named('studio.parts.waiting_tests')<{ n: number }>`select count(*)::int as n from studio_case_tests where org_id = ${tx.orgId} and state = 'open'` },
+    holds: {
+      severities: (tx) => tx.named('studio.parts.severities')<{ n: number }>`
+        select (select count(*) from studio_judge_severities where org_id = ${tx.orgId})::int + (
+          select count(*) from studio_judges j join studio_judge_versions v on v.org_id = j.org_id and v.judge_id = j.id and v.version = j.version where j.org_id = ${tx.orgId} and strpos(v.file, E'\\nseverity:') > 0)::int as n`,
+    },
+  },
   flw: { stops: { waiting_tables: (tx) => tx.named('studio.parts.waiting_tables')<{ n: number }>`select count(*)::int as n from studio_decision_table_versions where org_id = ${tx.orgId} and state = 'waits'` } },
   hst: { stops: { trial: (tx) => tx.named('studio.parts.trial')<{ n: number }>`select count(*)::int as n from studio_trials where org_id = ${tx.orgId} and state not in ('ending', 'ended')` } },
   lib: {

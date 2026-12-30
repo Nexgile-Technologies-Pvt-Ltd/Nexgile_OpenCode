@@ -152,6 +152,8 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.judges.deleteAnswer': { says: 'Delete one of these answers.' },
   'studio.judges.ofProject': { says: 'The judges that a project uses.' },
   'studio.judges.use': { says: 'Take judges into a project, or their newest version.' },
+  'studio.judges.takeAll': { says: 'Take the judges that fit the agents of a project, all in one version.' },
+  'studio.judges.setSeverity': { says: 'Say how bad the findings of judges are in a project: as strict as the organisation, or stricter.' },
   'studio.judges.measure': { says: 'Measure how often a judge says the same as people.' },
   'studio.judges.stop': { says: 'Stop measuring a judge.' },
   'studio.rounds.list': { says: 'The rounds of simulated users of a project, and where one can run.' },

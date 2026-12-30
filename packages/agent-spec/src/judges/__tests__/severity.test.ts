@@ -1,7 +1,7 @@
 /** How bad a finding is (EVA-2): from the number in the file of a judge to the word that a report, a list and an alert say. */
 import { describe, expect, test } from 'bun:test'
 import { JudgeSchema, type JudgeSeverity, rangeOfScale, READY_JUDGES } from '../../schema/index.ts'
-import { isReadyCheck, looserAt, rangesOf, rankOf, READY, READY_SEVERITIES, severityOf, uselessIn, worstOf } from '../index.ts'
+import { isReadyCheck, judgeOf, looserAt, looserThan, rangesOf, rankOf, READY, READY_SEVERITIES, severityOf, severityScale, uselessIn, worstOf } from '../index.ts'
 
 const LEVELS = { least: 1, goodFrom: 4 }
 const judge = (severity: unknown, more: object = {}) => JudgeSchema.safeParse({ id: 'polite', title: 'Polite', question: 'Is it polite?', scale: { levels: ['a', 'b', 'c', 'd', 'e'] }, good_from: 4, severity, ...more })
@@ -55,6 +55,23 @@ describe('stricter and looser', () => {
     expect(looserAt({ high: 2, medium: 3 }, org, LEVELS)).toEqual([1, 2, 3])
     expect(looserAt(undefined, org, LEVELS)).toEqual([1, 2, 3])
     expect(looserAt({ low: 1 }, undefined, LEVELS)).toEqual([])
+  })
+  test('a project says from which result on an answer is good, and never that something critical or high is', () => {
+    const org = { severity: { critical: 1, high: 2, low: 3 }, goodFrom: 4 }
+    expect(looserThan(org, org, 1)).toEqual([])
+    // 3 is a small thing for the others, and good enough here
+    expect(looserThan({ severity: { critical: 1, high: 2 }, goodFrom: 3 }, org, 1)).toEqual([])
+    expect(looserThan({ severity: { critical: 1 }, goodFrom: 2 }, org, 1)).toEqual([2])
+    // more is bad here, and each result that is bad there too stays as bad
+    expect(looserThan({ severity: { critical: 1, high: 2, medium: 4 }, goodFrom: 5 }, org, 1)).toEqual([])
+    expect(looserThan({ severity: { high: 4 }, goodFrom: 5 }, org, 1)).toEqual([1])
+    expect(looserThan({ severity: undefined, goodFrom: 4 }, org, 1)).toEqual([1, 2, 3])
+    expect(looserThan({ severity: undefined, goodFrom: 4 }, { severity: undefined, goodFrom: 4 }, 1)).toEqual([])
+  })
+  test('the scale of a judge: a program says 0 or 1, levels begin with 1', () => {
+    const scaleOf = (file: object) => severityScale(judgeOf(JudgeSchema.parse({ id: 'x', title: 'X', ...file }))!)
+    expect([scaleOf({ ready: 'same-call-twice', version: 1 }), scaleOf({ question: 'Is it?', scale: { levels: ['a', 'b', 'c'] }, good_from: 2 }), scaleOf({ question: 'Is it?', scale: 'percent', good_from: 70 }), scaleOf({ question: 'Is it?', scale: 'yes_no' })])
+      .toEqual([{ least: 0, goodFrom: 1 }, { least: 1, goodFrom: 2 }, { least: 0, goodFrom: 70 }, { least: 0, goodFrom: 1 }])
   })
   test('the same in other words is not looser', () => {
     expect(looserAt({ critical: 2 }, { critical: 2, low: 3 }, LEVELS)).toEqual([])
