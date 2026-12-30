@@ -16,7 +16,7 @@ import { putReceivers } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
 import { StoredRights } from '../../teams/index.ts'
 import { RunsWorld } from '../../runs/__tests__/world.ts'
-import { ScriptedModel, type ScriptedAnswer } from '../../testing/index.ts'
+import { pdfFile, ScriptedModel, type ScriptedAnswer } from '../../testing/index.ts'
 import { MadeUpBoxes } from '../../box/testing/index.ts'
 import { ATTRIBUTES_OF, DecisionReader, decisionPage, type DecisionRecord, eventCounter, Follower, LogSender, MetricsSender, traces, type Receiver } from '../index.ts'
 import { startReceiver, type TestReceiver } from '../testing/index.ts'
@@ -202,6 +202,8 @@ describe('the example packages', () => {
       smallest: example('smallest', [(([path, text]) => [path, text.replace('invoiceId:', 'letter: { type: string }\n    invoiceId:')])(workflowFile('flow', '- { id: read, title: Read, kind: agent, agent: reader, with: { letter: "${input.letter}" } }')) as [string, string]]),
     }
     connect((digest) => w.packages.get(digest)!.pkg)
+    // a step of `everything` writes a PDF, and no test needs an Office program on its machine
+    w.outside.printer = { print: async () => ({ ok: true, pdf: pdfFile([{ lines: [MARKS['letter']] }]) }) }
     w.outside.models = new ScriptedModel(({ messages, tools }): ScriptedAnswer => {
       const names = tools.map(({ name }) => name)
       const answers = messages.filter(({ role }) => role === 'assistant').length
