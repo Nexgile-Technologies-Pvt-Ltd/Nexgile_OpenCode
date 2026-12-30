@@ -15,7 +15,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { aboutText, begunText, foundByText } from '../words.ts'
+import { aboutText, begunText, foundByText, whoseText } from '../words.ts'
 import { EntryCard, NotDone } from './entry.tsx'
 import { ProposalList } from './Proposals.tsx'
 
@@ -86,7 +86,7 @@ export function MyMemory({ area: { id: area, roles }, me, path, children }: MyMe
                   }}
                 >
                   <p className="mb-2 text-label break-words text-secondary">
-                    {t('memory.of', { agent: entry.agent, package: entry.package })} · <bdi>{aboutText(texts, entry.about)}</bdi>
+                    {whoseText(texts, entry)} · <bdi>{aboutText(texts, entry.about)}</bdi>
                   </p>
                 </EntryCard>
               )

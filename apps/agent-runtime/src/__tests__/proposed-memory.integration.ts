@@ -79,7 +79,7 @@ describe('from a letter to the next case', () => {
     const [found, ...more] = await waiting(of, aldo)
     expect([found, more]).toEqual([{
       id: expect.any(String), memory: expect.any(String), package: 'letters', agent: 'writer', about: { field: 'customer', is: 'plain', value: of }, run, case: 'My order came late. Please only write emails to me. Thank you!',
-      kind: 'How they want to be reached', text: 'Only wants emails.', sentence: 'Please only write emails to me.', place: 'letter', overAt: null, against: null, at: expect.any(String), expiresAt: expect.any(String),
+      kind: 'How they want to be reached', text: 'Only wants emails.', sentence: 'Please only write emails to me.', place: 'letter', program: null, overAt: null, against: null, at: expect.any(String), expiresAt: expect.any(String),
     }, []])
     // the next case before the answer: the agent knows nothing
     await letter(of, 'Where is my order number seven?')

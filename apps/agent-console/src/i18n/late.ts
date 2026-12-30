@@ -86,6 +86,7 @@ export const LATE = [
   'made',
   'mcp',
   'memories',
+  'memories.owners',
   'memory',
   'memoryService',
   'models',

@@ -9,6 +9,7 @@ const CHOICES: KeyChoices = {
     // the same id in another package is another agent
     { package: 'claims', packageTitle: 'Claims', agent: 'clerk', title: 'Clerk', workflows: [{ id: 'claims', title: 'Claims' }], forPerson: [] },
   ],
+  memory: { owners: [{ name: 'supplier', isPeople: false }, { name: 'customer', isPeople: false }, { name: 'person', isPeople: true }] },
   clients: true,
 }
 const draft = (more: Partial<KeyDraft> = {}): KeyDraft => ({ ...emptyDraft(NOW), name: 'Build server', role: 'operator', ...more })
@@ -61,17 +62,28 @@ describe('what goes to the Runtime', () => {
     expect(fieldsNamed([{ field: 'client.id' }, { field: 'client' }])).toEqual(['clientId'])
   })
 
-  test('a key that can only read costs is offered where there are reports of them, and nowhere else', () => {
-    expect(keyRolesOf({ features: ['chat', 'usage'] })).toEqual(KEY_ROLES)
-    for (const area of [{}, { features: ['budgets' as const] }]) expect(keyRolesOf(area)).toEqual(KEY_ROLES.filter((role) => role !== 'costs'))
+  test('a key that can only read costs, or only the memory, is offered where the area has this part, and nowhere else', () => {
+    expect(keyRolesOf({ features: ['chat', 'usage', 'memory'] })).toEqual(KEY_ROLES)
+    expect(keyRolesOf({ features: ['chat', 'usage'] })).toEqual(KEY_ROLES.filter((role) => role !== 'memory'))
+    for (const area of [{}, { features: ['budgets' as const] }]) expect(keyRolesOf(area)).toEqual(KEY_ROLES.filter((role) => role !== 'costs' && role !== 'memory'))
+    expect(keyRolesOf({ features: ['memory'] })).toEqual(KEY_ROLES.filter((role) => role !== 'costs'))
+  })
+
+  test('a program for the memory names about whom it writes and reads, in the order of the form, and only those that the area has', () => {
+    const memory = { read: ['person', 'gone'], write: ['customer', 'supplier'] }
+    expect(of({ role: 'memory', memory })).toMatchObject({ body: { role: 'memory', memory: { read: ['person'], write: ['supplier', 'customer'] } } })
+    for (const nothing of [{ read: [], write: [] }, { read: ['gone'], write: [] }]) expect(of({ role: 'memory', memory: nothing })).toEqual({ missing: ['memory'] })
+    // the part was taken out of the area while the form was open
+    expect(newKeyOf(draft({ role: 'memory', memory }), { ...CHOICES, memory: null }, NOW)).toEqual({ missing: ['memory'] })
+    expect(fieldsNamed([{ field: 'memory.write.0' }, { field: 'memory' }])).toEqual(['memory'])
   })
 
   test('nothing of a role that was chosen before goes with another one', () => {
-    const all = { comesWith: 'token' as const, clientId: 'shop', connection: 'prices', functions: ['computeTax'], others: 'book', agent: 'refunds/clerk', workflow: 'by-clerk' }
+    const all = { comesWith: 'token' as const, clientId: 'shop', connection: 'prices', functions: ['computeTax'], others: 'book', agent: 'refunds/clerk', workflow: 'by-clerk', memory: { read: ['customer'], write: [] } }
     for (const role of KEY_ROLES) {
       const wanted = of({ role, ...all })
       if ('missing' in wanted) throw new Error(wanted.missing.join())
-      expect(Object.keys(wanted.body).sort()).toEqual(['endsAt', 'name', 'role', ...(role === 'worker' || role === 'agent' ? [role] : role === 'caller' ? ['client'] : [])].sort())
+      expect(Object.keys(wanted.body).sort()).toEqual(['endsAt', 'name', 'role', ...(role === 'worker' || role === 'agent' || role === 'memory' ? [role] : role === 'caller' ? ['client'] : [])].sort())
     }
   })
 })

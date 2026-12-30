@@ -52,6 +52,7 @@ const whoWords = (who: Who): string => {
   if (who.kind === 'signed_in') return 'For everybody who is signed in, and for every access key.'
   if (who.kind === 'worker') return 'Only for the access key of an action worker, of the role worker.'
   if (who.kind === 'outside_agent') return 'Only for the access key of an agent of another kit, of the role agent.'
+  if (who.kind === 'memory') return `Only for the access key of a program of the role memory that may ${who.does} what agents remember.`
   if (who.kind === 'own') return 'For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key.'
   const needs = who.kind === 'any_role' ? 'a role in the area, also one that only a package names' : `the role ${who.roles.join(' or ')} in the area`
   return `Needs ${needs}.${who.people ? ' Not with an access key.' : ''}${who.kind === 'roles' && who.costsKey ? ' Also with the access key of the role costs, which can do nothing else.' : ''}`
@@ -65,12 +66,12 @@ function errorsOf(route: Route): HttpErrorCode[] {
   const codes: HttpErrorCode[] = []
   if (params || query || body) codes.push('bad_request')
   if (who.kind !== 'anyone') codes.push('not_signed_in')
-  if (who.kind === 'roles' || who.kind === 'any_role' || who.kind === 'own') codes.push('forbidden', 'not_found')
+  if (who.kind === 'roles' || who.kind === 'any_role' || who.kind === 'own' || who.kind === 'memory') codes.push('forbidden', 'not_found')
   // the key of a worker or of an agent of another kit opens nothing else, and a session does nothing for another site
   if (who.kind === 'worker' || who.kind === 'outside_agent' || who.kind === 'signed_in') codes.push('forbidden')
   if (body || bytesOf(route)) codes.push('too_large', 'wrong_type')
   // a Runtime that somebody runs for others takes so many requests of programs in a minute, and no more (whole-part.ts)
-  if (who.kind === 'outside_agent' || ((who.kind === 'signed_in' || who.kind === 'roles' || who.kind === 'any_role') && !who.people)) codes.push('too_many')
+  if (who.kind === 'outside_agent' || who.kind === 'memory' || ((who.kind === 'signed_in' || who.kind === 'roles' || who.kind === 'any_role') && !who.people)) codes.push('too_many')
   return [...codes, ...(route.errors ?? []), 'internal', 'unavailable']
 }
 
@@ -107,7 +108,7 @@ export function openApi(routes: readonly Route[]): JsonSchema {
       ...(body ? { requestBody: { required: true, content: { 'application/json': { schema: schemaOf(body, 'input'), ...shown(example?.body) } } } } : {}),
       ...(file ? { requestBody: { required: true, description: `At most ${file.max} bytes.`, content: Object.fromEntries([file.type].flat().map((type) => [type, {}])) } } : {}),
       responses,
-      security: who.kind === 'anyone' ? [] : who.kind === 'worker' || who.kind === 'outside_agent' ? [{ accessKey: [] }] : who.kind === 'own' || who.people ? [{ session: [] }] : [{ session: [] }, { accessKey: [] }],
+      security: who.kind === 'anyone' ? [] : who.kind === 'worker' || who.kind === 'outside_agent' || who.kind === 'memory' ? [{ accessKey: [] }] : who.kind === 'own' || who.people ? [{ session: [] }] : [{ session: [] }, { accessKey: [] }],
       ...(who.kind === 'roles' ? { 'x-roles': who.roles } : who.kind === 'any_role' ? { 'x-roles': ['*'] } : {}),
       ...(route.feature === undefined ? {} : { 'x-feature': route.feature }),
     }
@@ -121,7 +122,7 @@ export function openApi(routes: readonly Route[]): JsonSchema {
       schemas: { Error: schemaOf(ErrorBody, 'output'), RpcError: schemaOf(RpcErrorBody, 'output') },
       securitySchemes: {
         session: { type: 'apiKey', in: 'cookie', name: 'nexgile-agents', description: 'The session of a person, from /sign-in' },
-        accessKey: { type: 'http', scheme: 'bearer', description: 'An access key of an area, beginning with nxr_. The key of an agent of another kit begins with nxd_, and one that can only read what agents cost with nxc_' },
+        accessKey: { type: 'http', scheme: 'bearer', description: 'An access key of an area, beginning with nxr_. The key of an agent of another kit begins with nxd_, one that can only read what agents cost with nxc_, and one that can only use what agents remember with nxm_' },
       },
     },
   }

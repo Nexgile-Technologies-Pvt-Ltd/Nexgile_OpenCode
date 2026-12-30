@@ -42,6 +42,7 @@ import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { type FaultOrder, isOver } from '../../../../infra/dev/fake-warehouses/core.ts'
 import { type MadeUpName, startWarehouses } from '../../../../infra/dev/fake-warehouses/world.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
+import { memoryRules } from '../memory-part.ts'
 import { partsOf, type Program } from '../program.ts'
 import { endRuns, forgetRuns, releaseForRuns } from './alerts-world.ts'
 import { allowDomain, askedOutside, everybodyInvitedTo, JONAS } from './asked-outside.ts'
@@ -1610,7 +1611,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async remembered({ area = 'finance', value = null, field = 'customer_id', agent = 'letter-reader', name = 'refund', texts, days = 90, replaces }) {
     const { runtime } = program!
     const { store, clock, content, settings } = runtime
-    const memory = new StoredAgentMemory({ store, clock, content, keys: settings.encryptionKeys, search: runtime.search.memory, services: runtime.memoryServices.services, onWritten: (area) => (runtime.search.memoryWritten(), runtime.memoryServices.ring(area)) })
+    const memory = new StoredAgentMemory({ store, clock, content, keys: settings.encryptionKeys, search: runtime.search.memory, services: runtime.memoryServices.services, onWritten: (area) => (runtime.search.memoryWritten(), runtime.memoryServices.ring(area)), rulesOf: memoryRules(settings) })
     let id = ''
     const scope = await scopeOf(program!, await openRun(program!, { area }), area)
     for (const [index, text] of (texts as string[]).entries()) {

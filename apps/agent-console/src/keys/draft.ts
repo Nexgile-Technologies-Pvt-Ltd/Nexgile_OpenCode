@@ -4,10 +4,11 @@ import { API_ROUTES } from '../api/routes.ts'
 import type { AreaOfMe } from '../pages/index.ts'
 
 /** An approval is the decision of a person, so no program has this role. The order is that of the form. */
-export const KEY_ROLES = ['operator', 'builder', 'auditor', 'administrator', 'worker', 'agent', 'caller', 'costs'] as const
+export const KEY_ROLES = ['operator', 'builder', 'auditor', 'administrator', 'worker', 'agent', 'caller', 'costs', 'memory'] as const
 export type KeyRole = (typeof KEY_ROLES)[number]
-/** A key that can only read costs has nothing to read in an area without the reports. */
-export const keyRolesOf = ({ features }: Pick<AreaOfMe, 'features'>): readonly KeyRole[] => KEY_ROLES.filter((role) => role !== 'costs' || features?.includes('usage'))
+/** These can only do something in an area that has the part. */
+const NEEDED = { costs: 'usage', memory: 'memory' } as const
+export const keyRolesOf = ({ features }: Pick<AreaOfMe, 'features'>): readonly KeyRole[] => KEY_ROLES.filter((role) => role !== 'costs' && role !== 'memory' ? true : features?.includes(NEEDED[role]))
 export type KeyChoices = Answer<'access_keys.choices'>
 export type NewKey = NonNullable<CallInput<'access_keys.create'>['body']>
 
@@ -24,12 +25,14 @@ export interface KeyDraft {
   /** Of a program that asks our agents: it comes with a token of the sign-in service, where it has this name, and gets no key. */
   comesWith: 'key' | 'token'
   clientId: string
+  /** Of a program that writes and reads what agents remember: about whom. */
+  memory: { read: readonly string[]; write: readonly string[] }
   /** `2027-06-30`: the key works until the end of this day, where the administrator is. */
   lastDay: string
 }
 
 /** In the order of the form: the first one with a problem gets the focus. */
-export const KEY_FIELDS = ['name', 'role', 'connection', 'functions', 'agent', 'workflow', 'clientId', 'lastDay'] as const
+export const KEY_FIELDS = ['name', 'role', 'connection', 'functions', 'agent', 'workflow', 'clientId', 'memory', 'lastDay'] as const
 export type KeyField = (typeof KEY_FIELDS)[number]
 
 const USUAL_DAYS = 90
@@ -48,7 +51,7 @@ export function endOf(day: string): Date {
   return new Date(year, month - 1, date, 23, 59, 59)
 }
 
-export const emptyDraft = (now: Date): KeyDraft => ({ name: '', role: null, connection: '', functions: [], others: '', agent: '', workflow: '', comesWith: 'key', clientId: '', lastDay: daysFor(now).usual })
+export const emptyDraft = (now: Date): KeyDraft => ({ name: '', role: null, connection: '', functions: [], others: '', agent: '', workflow: '', comesWith: 'key', clientId: '', memory: { read: [], write: [] }, lastDay: daysFor(now).usual })
 
 export const nameOfAgent = (one: { package: string; agent: string }): string => `${one.package}/${one.agent}`
 
@@ -61,6 +64,8 @@ export function newKeyOf(draft: KeyDraft, choices: KeyChoices, now: Date): { bod
   const name = draft.name.trim()
   const functions = functionsOf(draft)
   const client = role === 'caller' && draft.comesWith === 'token' && choices.clients ? draft.clientId.trim() : null
+  /** In the order in which the form has them, and none that the settings do not name any more. */
+  const memory = (does: 'read' | 'write'): string[] => choices.memory?.owners.map(({ name: owner }) => owner).filter((owner) => draft.memory[does].includes(owner)) ?? []
   const agent = choices.agents.find((one) => nameOfAgent(one) === draft.agent)
   const { least, most } = daysFor(now)
   const wrong: Record<KeyField, boolean> = {
@@ -71,6 +76,7 @@ export function newKeyOf(draft: KeyDraft, choices: KeyChoices, now: Date): { bod
     agent: role === 'agent' && !agent,
     workflow: role === 'agent' && agent !== undefined && !agent.workflows.some(({ id }) => id === workflow),
     clientId: client !== null && !/^[\x21-\x7e]{1,300}$/.test(client),
+    memory: role === 'memory' && memory('read').length + memory('write').length === 0,
     lastDay: !/^\d{4}-\d{2}-\d{2}$/.test(lastDay) || lastDay < least || lastDay > most,
   }
   const missing = KEY_FIELDS.filter((field) => wrong[field])
@@ -81,12 +87,13 @@ export function newKeyOf(draft: KeyDraft, choices: KeyChoices, now: Date): { bod
       ...(role === 'worker' && { worker: { connection, functions } }),
       ...(role === 'agent' && agent && { agent: { package: agent.package, agent: agent.agent, workflow } }),
       ...(client !== null && { client: { id: client } }),
+      ...(role === 'memory' && { memory: { read: memory('read'), write: memory('write') } }),
     },
   }
 }
 
 const FIELD_OF: ReadonlyArray<readonly [start: string, field: KeyField]> = [
-  ['name', 'name'], ['role', 'role'], ['endsAt', 'lastDay'], ['worker.functions', 'functions'], ['worker', 'connection'], ['agent.workflow', 'workflow'], ['agent', 'agent'], ['client', 'clientId'],
+  ['name', 'name'], ['role', 'role'], ['endsAt', 'lastDay'], ['worker.functions', 'functions'], ['worker', 'connection'], ['agent.workflow', 'workflow'], ['agent', 'agent'], ['client', 'clientId'], ['memory', 'memory'],
 ]
 /** The fields of the form that the Runtime did not take, by the names that it has for them. */
 export const fieldsNamed = (fields: ReadonlyArray<{ field: string }>): KeyField[] => {

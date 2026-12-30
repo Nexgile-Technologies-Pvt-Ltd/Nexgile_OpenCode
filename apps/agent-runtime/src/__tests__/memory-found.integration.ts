@@ -48,7 +48,7 @@ test('a person asks in other words and finds the entry, with whom it is about, h
   const body = await find('Lieferung')
   expect(body).toEqual({
     entries: [{ memory: expect.any(String), package: 'refund', agent: 'helper', about: { field: 'customer_id', is: 'plain', value: 'C-1' }, number: 1, version: 1, text: 'The shipping goes to the neighbour.',
-      at: expect.any(String), until: expect.any(String), run: null, case: null, by: { id: 'test', name: null }, isHeld: false, found: 'meaning', likeness: expect.any(Number) }],
+      at: expect.any(String), until: expect.any(String), run: null, case: null, kind: null, program: null, by: { id: 'test', name: null }, isHeld: false, found: 'meaning', likeness: expect.any(Number) }],
     more: false, without: null, about: [], moreAbout: false, agents: [{ package: 'refund', agent: 'booker' }, { package: 'refund', agent: 'helper' }], timeZone: 'Europe/Berlin',
   })
   expect(body.entries[0].likeness).toBeGreaterThan(0.5)

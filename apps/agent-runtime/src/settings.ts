@@ -43,7 +43,7 @@ import { type SecretPlaces, secretPlacesSchema } from './secrets/places.ts'
 import { isFeature, notAFeature, type AreaFeature } from './features.ts'
 import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
-import { type MemoryOfArea, memorySchema } from './memory-part.ts'
+import { isUsualFor, type MemoryOfArea, memorySchema } from './memory-part.ts'
 
 export const DEFAULT_PORT = 4150
 /** Two weeks: longer than most holidays of an owner, and short enough that a wrong limit is not used for a quarter. */
@@ -965,9 +965,13 @@ function checkParts({ areas = [] }: Partial<Settings>, problem: (path: string[],
   }
 }
 
-/** Whoever names the people waits for their page. */
+/** Whoever names the people waits for their page, and whoever says something about programs waits for their entries. */
 function checkMemory({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
-  for (const { id, features, memory } of areas) if (Object.keys(memory.people).length > 0 && !features.includes('memory')) problem(['areas', id, 'memory', 'people'], `is a new part of the memory of agents, which is off in this area. Write "features: [memory]" in "areas.${id}" to switch it on`)
+  for (const { id, features, memory } of areas) {
+    if (features.includes('memory')) continue
+    const said = [...(Object.keys(memory.people).length > 0 ? ['people'] : []), ...(isUsualFor('owners', memory) ? [] : ['owners']), ...(memory.kinds.length > 0 ? ['kinds'] : []), ...(isUsualFor('programs', memory) ? [] : ['programs'])]
+    for (const name of said) problem(['areas', id, 'memory', name], `is a new part of the memory of agents, which is off in this area. Write "features: [memory]" in "areas.${id}" to switch it on`)
+  }
 }
 
 /** An agent answers in a chat program with a conversation, so both parts have to be there. */

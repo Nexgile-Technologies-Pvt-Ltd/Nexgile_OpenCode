@@ -56328,6 +56328,7 @@
   "studio.try.step.memory.why.hidden": "The text holds a value that this area hides, such as the number of a card.",
   "studio.try.step.memory.why.marked": "The case holds a text that looks like an order to the agent, or signs that nobody sees.",
   "studio.try.step.memory.why.not_there": "The entry that it wanted to replace is not there.",
+  "studio.try.step.memory.why.objected": "The person does not want anything to be remembered about them.",
   "studio.try.step.memory.why.of_a_person": "This case has read something with the own access of a person.",
   "studio.try.step.memory.why.other": "The Runtime says why: {{code}}.",
   "studio.try.step.modelFailures_one": "One of them had no answer.",

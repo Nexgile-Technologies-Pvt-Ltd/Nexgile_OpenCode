@@ -3186,7 +3186,7 @@ export interface ApiRoutes {
         id: string
         name: string
         start: string
-        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs"
+        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory"
         worker: {
           connection: string
           functions: Array<string>
@@ -3195,6 +3195,10 @@ export interface ApiRoutes {
           package: string
           agent: string
           workflow: string
+        } | null
+        memory: {
+          read: Array<string>
+          write: Array<string>
         } | null
         clientId: string | null
         createdBy: string
@@ -3208,7 +3212,7 @@ export interface ApiRoutes {
       next: string | null
     }
   }
-  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. A key of the role `caller` does nothing but ask the agents of this Runtime over A2A, those that name it. */
+  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. A key of the role `caller` does nothing but ask the agents of this Runtime over A2A, those that name it. A key of the role `memory` names about which kinds of owners its program reads and writes what agents remember, and does nothing else. */
   'access_keys.create': {
     params: {
       area: string
@@ -3216,7 +3220,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       name: string
-      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs"
+      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory"
       worker?: {
         connection: string
         functions: Array<string>
@@ -3225,6 +3229,10 @@ export interface ApiRoutes {
         package: string
         agent: string
         workflow: string
+      }
+      memory?: {
+        read: Array<string>
+        write: Array<string>
       }
       client?: {
         id: string
@@ -3271,6 +3279,12 @@ export interface ApiRoutes {
           title: string
         }>
       }>
+      memory: {
+        owners: Array<{
+          name: string
+          isPeople: boolean
+        }>
+      } | null
       clients: boolean
     }
   }
@@ -13648,6 +13662,12 @@ export interface ApiRoutes {
           id: string
           name: string | null
         } | null
+        kind: string | null
+        program: {
+          name: string | null
+          source: string
+          at: string
+        } | null
         isHeld: boolean
         found: "words" | "meaning" | "both"
         likeness: number | null
@@ -13708,6 +13728,12 @@ export interface ApiRoutes {
             name: string | null
           } | null
           reason: string | null
+          kind: string | null
+          program: {
+            name: string | null
+            source: string
+            at: string
+          } | null
         }>
         isHeld: boolean
       }>
@@ -13869,6 +13895,12 @@ export interface ApiRoutes {
           id: string
           name: string | null
         } | null
+        kind: string | null
+        program: {
+          name: string | null
+          source: string
+          at: string
+        } | null
         isHeld: boolean
         usedAt: string | null
         idleSince: string
@@ -13948,6 +13980,12 @@ export interface ApiRoutes {
           id: string
           name: string | null
         } | null
+        kind: string | null
+        program: {
+          name: string | null
+          source: string
+          at: string
+        } | null
         isHeld: boolean
         older: Array<{
           version: number
@@ -13957,6 +13995,11 @@ export interface ApiRoutes {
           by: {
             id: string
             name: string | null
+          } | null
+          program: {
+            name: string | null
+            source: string
+            at: string
           } | null
         }>
       }>
@@ -13970,12 +14013,17 @@ export interface ApiRoutes {
           is: "plain" | "hidden" | "long"
           value: string | null
         } | null
-        run: string
+        run: string | null
         case: string | null
         kind: string
         text: string
-        sentence: string
+        sentence: string | null
         place: string
+        program: {
+          name: string | null
+          source: string
+          at: string
+        } | null
         overAt: string | null
         against: {
           number: number
@@ -14027,6 +14075,12 @@ export interface ApiRoutes {
           id: string
           name: string | null
         } | null
+        kind: string | null
+        program: {
+          name: string | null
+          source: string
+          at: string
+        } | null
         isHeld: boolean
         older: Array<{
           version: number
@@ -14036,6 +14090,11 @@ export interface ApiRoutes {
           by: {
             id: string
             name: string | null
+          } | null
+          program: {
+            name: string | null
+            source: string
+            at: string
           } | null
         }>
       }>
@@ -14049,12 +14108,17 @@ export interface ApiRoutes {
           is: "plain" | "hidden" | "long"
           value: string | null
         } | null
-        run: string
+        run: string | null
         case: string | null
         kind: string
         text: string
-        sentence: string
+        sentence: string | null
         place: string
+        program: {
+          name: string | null
+          source: string
+          at: string
+        } | null
         overAt: string | null
         against: {
           number: number
@@ -14109,6 +14173,182 @@ export interface ApiRoutes {
       left: number
     }
   }
+  /** Adds up to 100 entries to what agents remember, or changes them. The same key of the same source is the same entry, so sending it again changes nothing, and another text is its next version. Each entry is looked at by itself: one that is refused does not hold up the others. */
+  'memory_entries.put': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      entries: Array<{
+        owner: Record<string, string | true>
+        kind: string
+        text: string
+        key: string
+        source: string
+        at?: string
+        until?: string
+      }>
+    }
+    answer: {
+      entries: Array<{
+        is: "kept" | "changed" | "known" | "waits" | "refused"
+        key: string | null
+        entry: {
+          id: string
+          version: number
+        } | null
+        hidden: Array<string>
+        why: "invalid" | "hidden" | "harmful" | "marked" | "rules" | "too_long" | "kind" | "owner" | "no_right" | "future" | "over" | "twice" | "other_owner" | "deleted" | "said_no" | "objected" | "full" | null
+        message: string | null
+      }>
+    }
+  }
+  /** What is remembered about those whom this access key may read about, what was written last first: what programs have sent, and what agents remember by themselves. */
+  'memory_entries.list': {
+    params: {
+      area: string
+    }
+    query: {
+      ownerKind?: string
+      owner?: string
+      from?: "programs" | "agents"
+      kind?: string
+      source?: string
+      key?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      entries: Array<{
+        id: string
+        version: number
+        owner: Record<string, string | true | null>
+        text: string
+        kind: string | null
+        source: string | null
+        key: string | null
+        at: string
+        writtenAt: string
+        until: string
+        by: "program" | "agent" | "person"
+        agent: {
+          package: string
+          agent: string
+        } | null
+      }>
+      next: string | null
+    }
+  }
+  /** The entries that say what a program asks, in the same words or in others, the best one first. */
+  'memory_entries.find': {
+    params: {
+      area: string
+    }
+    query: {
+      search: string
+      ownerKind?: string
+      owner?: string
+      from?: "programs" | "agents"
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      entries: Array<{
+        id: string
+        version: number
+        owner: Record<string, string | true | null>
+        text: string
+        kind: string | null
+        source: string | null
+        key: string | null
+        at: string
+        writtenAt: string
+        until: string
+        by: "program" | "agent" | "person"
+        agent: {
+          package: string
+          agent: string
+        } | null
+        found: "words" | "meaning" | "both"
+        likeness: number | null
+      }>
+      more: boolean
+      without: "no_model" | "not_ready" | "away" | "late" | "kept" | "no_vector" | "only_codes" | "too_many" | "service_away" | null
+    }
+  }
+  /** One entry with what stood there before, the newest first. */
+  'memory_entries.get': {
+    params: {
+      area: string
+      entry: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      version: number
+      owner: Record<string, string | true | null>
+      text: string
+      kind: string | null
+      source: string | null
+      key: string | null
+      at: string
+      writtenAt: string
+      until: string
+      by: "program" | "agent" | "person"
+      agent: {
+        package: string
+        agent: string
+      } | null
+      versions: Array<{
+        version: number
+        text: string
+        kind: string | null
+        source: string | null
+        at: string
+        writtenAt: string
+        by: "program" | "agent" | "person"
+        program: string | null
+      }>
+    }
+  }
+  /** Writes the next version of an entry that a program has sent. What is left out stays as it is. Refused (`conflict`): `changed`, when it is another version by now. What an agent remembers by itself, a program cannot change. */
+  'memory_entries.change': {
+    params: {
+      area: string
+      entry: string
+    }
+    query: undefined
+    body: {
+      version: number
+      text?: string
+      kind?: string
+      at?: string
+    }
+    answer: {
+      is: "kept" | "changed" | "known" | "waits" | "refused"
+      key: string | null
+      entry: {
+        id: string
+        version: number
+      } | null
+      hidden: Array<string>
+      why: "invalid" | "hidden" | "harmful" | "marked" | "rules" | "too_long" | "kind" | "owner" | "no_right" | "future" | "over" | "twice" | "other_owner" | "deleted" | "said_no" | "objected" | "full" | null
+      message: string | null
+    }
+  }
+  /** Deletes an entry that a program has sent, with everything that stood in it before. Its key is free again. Refused (`conflict`): `held`, when it has to stay for a legal case. */
+  'memory_entries.delete': {
+    params: {
+      area: string
+      entry: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
   /** What was found worth keeping in cases and waits for a person, the newest first, 50 at a time. */
   'memory.proposals': {
     params: {
@@ -14131,12 +14371,17 @@ export interface ApiRoutes {
           is: "plain" | "hidden" | "long"
           value: string | null
         } | null
-        run: string
+        run: string | null
         case: string | null
         kind: string
         text: string
-        sentence: string
+        sentence: string | null
         place: string
+        program: {
+          name: string | null
+          source: string
+          at: string
+        } | null
         overAt: string | null
         against: {
           number: number
@@ -25860,6 +26105,12 @@ my_memory.export GET ~/my-memory/export -
 my_memory.correct PUT ~/my-memory/{memory}/entries/{number} -
 my_memory.delete_entry POST ~/my-memory/{memory}/entries/{number}/delete -
 my_memory.delete POST ~/my-memory/delete -
+memory_entries.put POST ~/memory-entries -
+memory_entries.list GET ~/memory-entries -
+memory_entries.find GET ~/memory-entries-found -
+memory_entries.get GET ~/memory-entries/{entry} -
+memory_entries.change PUT ~/memory-entries/{entry} -
+memory_entries.delete DELETE ~/memory-entries/{entry} -
 memory.proposals GET ~/memory-proposals operator,auditor
 memory.answer_proposal POST ~/memory-proposals/{proposal} operator
 my_memory.refuse_proposal POST ~/my-memory/proposals/{proposal}/refuse -

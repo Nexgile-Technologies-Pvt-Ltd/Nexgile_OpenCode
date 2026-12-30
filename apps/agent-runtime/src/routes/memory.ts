@@ -9,7 +9,7 @@ import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, GivenTime, Id, reason, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
-import { About, aboutOf, assertHere, CHANGERS, FEATURE, HELD, Memory, OWN, ownPerson, peopleOf, READERS, zoneOf } from './memory-shared.ts'
+import { About, aboutOf, assertHere, CHANGERS, EntryCursor, entryCursor, FEATURE, FromProgram, fromProgram, HELD, Memory, OWN, ownPerson, peopleOf, READERS, zoneOf } from './memory-shared.ts'
 import { Proposal, proposalOf } from './memory-proposals.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
 
@@ -74,27 +74,21 @@ const Listed = {
   run: z.string().nullable(),
   case: z.string().nullable(),
   by: ChangedBy.nullable(),
+  /** Such as agreement. Null: nobody has said one. */
+  kind: z.string().nullable(),
+  /** A program has sent it. Null: an agent remembers it by itself. */
+  program: FromProgram.nullable(),
   /** It has to stay for a legal case. */
   isHeld: z.boolean(),
 }
-const listedOf = ({ id, package: name, agent, about, number, version: of, text, at, until, runId, caseKey, person, isHeld }: ShownListed, names: ReadonlyMap<string, string>) =>
-  ({ memory: id, package: name, agent, about: aboutOf(about), number, version: of, text, at, until, run: runId, case: caseKey, by: person === null ? null : { id: person, name: names.get(person) ?? null }, isHeld })
-
-/** `2026-12-25T08:00:00.000Z~<number>~<id>`: the last entry of a page of entries. */
-const EntryCursor = z.string().max(300).transform((text, ctx) => {
-  const [time = '', number = '', ...id] = text.split('~')
-  const at = Cursor.safeParse(`${time}~${id.join('~')}`)
-  if (at.success && /^[1-9]\d{0,8}$/.test(number)) return { at: at.data.at, memory: at.data.id, number: Number(number) }
-  ctx.addIssue({ code: 'custom', message: 'is not one that a list has given' })
-  return z.NEVER
-})
-const entryCursor = (at: Date, { memory, number }: { memory: string; number: number }): string => cursorOf(at, `${number}~${memory}`)
+const listedOf = ({ id, package: name, agent, about, number, version: of, text, at, until, runId, caseKey, person, kind, isHeld, ...origin }: ShownListed, names: ReadonlyMap<string, string>) =>
+  ({ memory: id, package: name, agent, about: aboutOf(about), number, version: of, text, at, until, run: runId, case: caseKey, by: person === null ? null : { id: person, name: names.get(person) ?? null }, kind, program: fromProgram(origin, at), isHeld })
 
 /** An entry about whoever is signed in, with what stood there before. */
-const Own = z.object({ ...Listed, about: About, older: z.array(z.object({ version: z.number(), text: z.string(), at: Time, case: z.string().nullable(), by: ChangedBy.nullable() })) })
+const Own = z.object({ ...Listed, about: About, older: z.array(z.object({ version: z.number(), text: z.string(), at: Time, case: z.string().nullable(), by: ChangedBy.nullable(), program: FromProgram.nullable() })) })
 const OwnFile = z.object({ format: z.literal('nexgile.my-memory/v1'), entries: z.array(Own), proposals: z.array(Proposal) })
 const ownOf = ({ older, ...entry }: OwnEntry, names: ReadonlyMap<string, string>) =>
-  ({ ...listedOf(entry, names), about: aboutOf(entry.about)!, older: older.map(({ version: of, text, at, caseKey, person }) => ({ version: of, text, at, case: caseKey, by: person === null ? null : { id: person, name: names.get(person) ?? null } })) })
+  ({ ...listedOf(entry, names), about: aboutOf(entry.about)!, older: older.map(({ version: of, text, at, caseKey, person, ...origin }) => ({ version: of, text, at, case: caseKey, by: person === null ? null : { id: person, name: names.get(person) ?? null }, program: fromProgram(origin, at) })) })
 const peopleIn = (entries: readonly OwnEntry[]): string[] => entries.flatMap(({ person, older }) => [person, ...older.map((one) => one.person)].filter((one) => one !== null))
 
 const NOT_KEPT: Readonly<Record<'hidden' | 'harmful' | 'marked', string>> = {
@@ -186,7 +180,7 @@ export const memoryRoutes = [
       entries: z.array(z.object({
         number: z.number(),
         /** The newest first. `run`: the agent wrote it in this run. `by`: a person corrected it. */
-        versions: z.array(z.object({ version: z.number(), text: z.string(), at: Time, until: Time, run: z.string().nullable(), /** A model found it in this run, and this person said yes. */ agreedBy: ChangedBy.nullable(), by: ChangedBy.nullable(), /** Null: the agent wrote it, or it is about whoever corrected it. */ reason: z.string().nullable() })),
+        versions: z.array(z.object({ version: z.number(), text: z.string(), at: Time, until: Time, run: z.string().nullable(), /** A model found it in this run, and this person said yes. */ agreedBy: ChangedBy.nullable(), by: ChangedBy.nullable(), /** Null: the agent wrote it, or it is about whoever corrected it. */ reason: z.string().nullable(), /** Such as agreement. */ kind: z.string().nullable(), /** A program has sent this version. */ program: FromProgram.nullable() })),
         /** It has to stay for a legal case. */
         isHeld: z.boolean(),
       })),
@@ -211,7 +205,7 @@ export const memoryRoutes = [
         entries: entries.map(({ number, versions, isHeld }) => ({
           number,
           isHeld,
-          versions: versions.map(({ version: of, text, at, until, runId, agreedBy, person, reason: why }) => ({ version: of, text, at, until, run: runId, agreedBy: agreedBy === null ? null : { id: agreedBy, name: names.get(agreedBy) ?? null }, by: person === null ? null : { id: person, name: names.get(person) ?? null }, reason: why })),
+          versions: versions.map(({ version: of, text, at, until, runId, agreedBy, person, reason: why, kind, ...origin }) => ({ version: of, text, at, until, run: runId, agreedBy: agreedBy === null ? null : { id: agreedBy, name: names.get(agreedBy) ?? null }, by: person === null ? null : { id: person, name: names.get(person) ?? null }, reason: why, kind, program: fromProgram(origin, at) })),
         })),
       }
     },

@@ -198,6 +198,9 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.features` | no | The [new parts](#new-parts-of-an-area) that are on in this area, such as `[files, sealed_box]`. What is not named is off |
 | `areas.<id>.memory.people` | no | Which fields of an input name somebody who signs in here, such as `employeeEmail: email`, so that they find [what agents remember about them](memory.md#what-is-kept-about-me). It counts when `memory` is among the features |
 | `areas.<id>.memory.services` | no | Which [memory services of other companies](memory.md#a-memory-service-of-another-company) an administrator of this area may connect: `mem0`, `agentcore`, `azurefoundry`, `vertex`. `[]`: none. Without it, each of them |
+| `areas.<id>.memory.owners` | no | Which fields of an input name the same customer, supplier or other owner for [programs that write into the memory](memory.md#the-rules-for-programs), such as `customer: [customerId, client]`. Without it, the usual names of a customer's number do |
+| `areas.<id>.memory.kinds` | no | Kinds of entries that only this area has, such as `[warranty]`, up to 20 |
+| `areas.<id>.memory.programs` | no | For what programs send: `ask: true` lets each entry wait until a person says yes, `days` is how long an entry is kept at the most, 1 to 3,650. Usually 365 and without a yes |
 | `areas.<id>.memory.waitSeconds` | no | So long a step waits for such a service before it goes on with the database, 0.2 to 30. Usually 2 |
 | `areas.<id>.files` | no | Which program looks for viruses in [files that come in](files.md#look-for-viruses), how long one stays that no run begins with (24 hours), and [how much room](files.md#how-much-room-they-take) all files of the area may take (`spaceGb`, without a limit when nothing is written). It counts when `files` is among the features |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
@@ -457,7 +460,9 @@ The key of an agent of another kit (`"role": "agent"`) names the agent with `"ag
 
 A key of the role `costs` begins with `nxc_`. It reads [what agents cost](usage.md#for-finance-programs), by person too, and nothing else.
 
-`GET /api/v1/areas/<area>/access-keys/choices` says what a new key can be for: the connections for action workers with the functions that the active packages call and the settings name, and the agents of the active packages with their workflows. `DELETE …/access-keys/<key>` ends a key at once.
+A key of the role `memory` begins with `nxm_` and names about which kinds of owners its program writes and reads [what agents remember](memory.md#what-programs-know): `"memory": { "read": ["customer"], "write": ["customer"] }`. It does nothing else, and it can only be made in an area with the part `memory`.
+
+`GET /api/v1/areas/<area>/access-keys/choices` says what a new key can be for: the connections for action workers with the functions that the active packages call and the settings name, the agents of the active packages with their workflows, and the kinds of owners that the memory of the area knows. `DELETE …/access-keys/<key>` ends a key at once.
 
 **Before a key ends,** the operators read it on the page [Problems](console.md#problems) (`key.ends_soon`), because its program would stand still from one moment to the next. The entry comes 14 days before and says which key it is, what it is for, who made it, when it was in use, and how it is replaced. When something still came with the key in its last 7 days, they read once more that it is over, and that entry stays for 14 days. Each is said once, also when several programs run, and goes away when the key is taken back. These are no news: a key that nothing came with for 100 days, and the coming end of a key that was made for 14 days or less.
 

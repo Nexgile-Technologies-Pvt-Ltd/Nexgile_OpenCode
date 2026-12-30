@@ -183,6 +183,12 @@ internal static class Api
         memory.get GET /api/v1/areas/{area}/memory/{memory}
         memory.growth GET /api/v1/areas/{area}/memory-growth
         memory.unused GET /api/v1/areas/{area}/memory-unused
+        memory_entries.put POST /api/v1/areas/{area}/memory-entries
+        memory_entries.list GET /api/v1/areas/{area}/memory-entries
+        memory_entries.find GET /api/v1/areas/{area}/memory-entries-found
+        memory_entries.get GET /api/v1/areas/{area}/memory-entries/{entry}
+        memory_entries.change PUT /api/v1/areas/{area}/memory-entries/{entry}
+        memory_entries.delete DELETE /api/v1/areas/{area}/memory-entries/{entry}
         memory.proposals GET /api/v1/areas/{area}/memory-proposals
         memory.service GET /api/v1/areas/{area}/memory-service
         memory.service_differences GET /api/v1/areas/{area}/memory-service-differences

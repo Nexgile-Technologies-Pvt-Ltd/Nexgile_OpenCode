@@ -92,10 +92,11 @@ export class MemorySearch {
   }
 
   /** In all memories of the area, or in those of one agent. */
-  async inArea(areaId: string, { text, limit, ...of }: MemoryOfAgent & { text: string; limit: number }, signal?: AbortSignal): Promise<MemoryFound> {
+  async inArea(areaId: string, { text, limit, isOfAgents = false, ...of }: MemoryOfAgent & { text: string; limit: number; /** Without what programs have written. */ isOfAgents?: boolean }, signal?: AbortSignal): Promise<MemoryFound> {
     const { store, clock, services } = this.parts
     // of an area that uses a service, no vector is asked for. With an agent named, more of what it finds can be of others
-    const outside = (await services?.near(areaId, text, of.package || of.agent ? 4 * NEAREST : NEAREST + 1, signal)) ?? null
+    const isPart = of.package !== null || of.agent !== null || Boolean(of.fields ?? of.memories) || isOfAgents
+    const outside = (await services?.near(areaId, text, isPart ? 4 * NEAREST : NEAREST + 1, signal)) ?? null
     const asked = outside ? { without: 'without' in outside ? outside.without : 'not_ready', named: null } satisfies Asked : await this.asked({ areaId }, text, signal)
     const model = 'model' in asked ? asked.model.name : null
     const hasPgvector = model !== null && (await this.parts.hasPgvector(areaId))
@@ -110,10 +111,12 @@ export class MemorySearch {
       const likeness = new Map(nearest.map((one) => [keyOf(one), one.likeness]))
       const codes = codesOf(text)
       const [share, listed] = [new Map(words.entries.map((one) => [one.entry, one.share])), (entry: MemoryEntryListed) => keyOf({ memory: entry.id, number: entry.number })]
+      const [fields, memories] = [of.fields && new Set(of.fields), of.memories && new Set(of.memories)]
+      const isMeant = (entry: MemoryEntryListed): boolean => (!fields || fields.has(entry.field ?? '')) && (!memories || memories.has(entry.id)) && !(isOfAgents && entry.package === '')
       const joined = joinByRank<MemoryEntryListed>({
-        words: words.entries.map(({ entry }) => entry),
+        words: words.entries.flatMap(({ entry }) => (isMeant(entry) ? [entry] : [])),
         // an entry can be deleted between two questions to the database
-        meaning: nearest.flatMap((one) => known.get(keyOf(one)) ?? []),
+        meaning: nearest.flatMap((one) => known.get(keyOf(one)) ?? []).filter(isMeant),
         keyOf: listed, isFaint: (entry) => share.get(entry)! < ENOUGH_WORDS, isFirst: (entry) => hasCode(entry.text, codes),
       })
       return {

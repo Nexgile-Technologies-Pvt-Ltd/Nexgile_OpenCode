@@ -83,7 +83,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'evidence', title: 'evidence.title', group: 'setUp', needs: 'evidence.get', feature: 'organization_rules', load: async () => (await withLateTexts(import('./Evidence.tsx'), 'access', 'changes', 'evidence', 'help', 'runs.content', 'setting')).Evidence },
   { path: 'studio', title: 'studio.title', group: 'setUp', needs: 'studio.page', sees: 'studio', load: async () => (await withLateTexts(import('./Studio.tsx'), 'studio')).Studio },
   { path: 'help', title: 'help.title', group: 'setUp', needs: 'help_doors.list', sees: 'help', load: async () => (await withLateTexts(import('./Help.tsx'), 'help')).Help },
-  { path: 'access', title: 'access.title', group: 'setUp', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'access', 'identities', 'inbox.list', 'keys', 'traces')).Access },
+  { path: 'access', title: 'access.title', group: 'setUp', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'access', 'identities', 'inbox.list', 'keys', 'memories.owners', 'traces')).Access },
   { path: 'new-parts', title: 'newParts.title', group: 'setUp', needs: 'new_parts.list', load: async () => (await withLateTexts(import('./NewParts.tsx'), 'newParts', 'runs.head')).NewParts },
 ]
 

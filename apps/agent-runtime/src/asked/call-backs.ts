@@ -139,7 +139,7 @@ export async function taskCallOf(runtime: Runtime, area: string, { taskRunId, ca
   const { row, back, key } = found
   const person = row.personId === null ? null : await personOf(runtime, row.personId)
   if (row.personId !== null && person === null) return null
-  const caller: KeyCaller = { kind: 'access_key', id: key.id, name: key.name, area, role: key.role, worker: key.worker, agent: key.agent, madeBy: key.createdBy }
+  const caller: KeyCaller = { kind: 'access_key', id: key.id, name: key.name, area, role: key.role, worker: key.worker, agent: key.agent, memory: key.memory, madeBy: key.createdBy }
   const asker: Asker = { key: caller, person, until: null }
   const offer = await openOffer(runtime, area, row.address).catch((error: unknown) => {
     if (error instanceof AskedError && error.code === 'NOT_THERE') return null

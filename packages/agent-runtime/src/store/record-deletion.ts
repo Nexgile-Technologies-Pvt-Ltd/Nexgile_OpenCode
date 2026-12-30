@@ -109,7 +109,7 @@ export async function listRunsDeletedBy(tx: AreaTx, areaEvent: number): Promise<
  */
 export async function forgetCase(tx: AreaTx, caseId: string, { erase = null }: { erase?: Date | null } = {}): Promise<{ runs: string[]; wasForgotten: boolean; erased: Array<{ base: string; texts: number }> } | 'open' | 'held' | null> {
   const sql = sqlOf(tx)
-  const before = one(await sql<{ was: boolean }>`select data_key_destroyed_at is not null as was from cases where area_id = ${tx.area} and id = ${caseId}`)
+  const before = one(await sql<{ was: boolean; key: string }>`select data_key_destroyed_at is not null as was, key from cases where area_id = ${tx.area} and id = ${caseId}`)
   if (!before) return null
   await holdConversationOfCase(tx, caseId)
   // the actions before their runs, as in the ledger: something can still be found out about one of them after the end of its run
@@ -136,7 +136,7 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null }: {
   await forgetTurns(tx, runs)
   await forgetScores(tx, runs)
   await forgetCaseTests(tx, runs)
-  await forgetMemoryOf(tx, caseId, runs)
+  await forgetMemoryOf(tx, caseId, runs, before.key)
   await forgetKeptChanges(tx, runs)
   await forgetKeptOfTry(tx, caseId)
   const erased = erase === null ? [] : await eraseDocumentsOfCase(tx, caseId, erase)

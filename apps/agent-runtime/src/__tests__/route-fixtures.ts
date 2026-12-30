@@ -35,8 +35,10 @@ import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
 import { wrongAnswer } from './wrong-answer.ts'
 
 export interface RouteFixture {
-  /** Roles in the area; or any role there, also one that a package names; or everybody who is signed in; or anyone; or only the key of an action worker; or only the key of an agent of another kit. `own`: everybody who is signed in, for what is theirs. */
-  who: readonly Role[] | 'any_role' | 'own' | 'signed_in' | 'anyone' | 'worker' | 'outside_agent'
+  /** Roles in the area; or any role there, also one that a package names; or everybody who is signed in; or anyone; or only the key of an action worker; or only the key of an agent of another kit; or only the key of a program that uses what agents remember. `own`: everybody who is signed in, for what is theirs. */
+  who: readonly Role[] | 'any_role' | 'own' | 'signed_in' | 'anyone' | 'worker' | 'outside_agent' | 'memory'
+  /** For `memory`: what the key has to be allowed to do. */
+  does?: 'read' | 'write'
   /** Where an answer may stay in a cache on its way. Every other one says `no-store`. */
   cache?: string
   /** False: an access key may not, whatever its role. */
@@ -417,6 +419,12 @@ async function rememberedIn({ runtime }: Program, field = 'customerId', value: s
   const { store, clock, content, settings } = runtime
   await fillMemory({ store, clock, content, keys: settings.encryptionKeys }, 'finance', [{ package: 'refund', agent: 'letter-reader', about: { field, value }, text: 'Wants letters on paper.', keepMs: 86_400_000 }])
   return (await runtime.memory.list('finance', { text: value, package: null, agent: null, after: null, limit: 1 })).memories[0]!.id
+}
+/** What a program has sent about a customer, by the id of the entry. */
+async function sentIn({ runtime }: Program): Promise<string> {
+  const [sent] = await runtime.programMemories.put('finance', { kind: 'access_key', id: 'key-of-the-crm' }, { read: ['customer'], write: ['customer'] }, [{ owner: { kind: 'customer', value: crypto.randomUUID() }, kind: 'agreement', text: '30 days to pay', key: crypto.randomUUID(), source: 'CRM', at: null, until: null }])
+  if (sent!.is !== 'kept') throw new Error(`It was not kept: ${JSON.stringify(sent)}`)
+  return `/api/v1/areas/finance/memory-entries/${sent!.entry.memory}~${sent!.entry.number}`
 }
 /** In the settings of the area: the input `employee` names a person by their address. Without it, nothing is about whoever asks. */
 export const withPeopleInMemory = (text: string): string => text.replace(/^( {4})timeZone: /gm, '$1memory: { people: { employee: email } }\n$1timeZone: ')
@@ -982,6 +990,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.hold': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/hold`, body: { reason: 'A case at court.' } }) },
   'memory.end_hold': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await heldMemory(program)}/hold/end`, body: { reason: 'The case is over.' } }) },
   'memory.find': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-found?search=mail') },
+  'memory_entries.put': { who: 'memory', does: 'write', status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-entries', body: { entries: [{ owner: { customer: 'cus-1001' }, kind: 'agreement', text: '30 days to pay', key: crypto.randomUUID(), source: 'CRM' }] } }) },
+  'memory_entries.list': { who: 'memory', does: 'read', status: 200, request: at('/api/v1/areas/finance/memory-entries?ownerKind=customer&owner=cus-1001') },
+  'memory_entries.find': { who: 'memory', does: 'read', status: 200, request: at('/api/v1/areas/finance/memory-entries-found?search=pay') },
+  'memory_entries.get': { who: 'memory', does: 'read', status: 200, request: async (program) => ({ path: await sentIn(program) }) },
+  'memory_entries.change': { who: 'memory', does: 'write', status: 200, request: async (program) => ({ path: await sentIn(program), body: { version: 1, text: '14 days to pay' } }) },
+  'memory_entries.delete': { who: 'memory', does: 'write', status: 204, request: async (program) => ({ path: await sentIn(program) }) },
   'memory.proposals': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-proposals') },
   'memory.answer_proposal': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/memory-proposals/${await proposedIn(program)}`, body: { does: 'keep' } }) },
   'memory.growth': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-growth') },

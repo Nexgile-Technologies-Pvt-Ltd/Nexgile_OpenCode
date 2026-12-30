@@ -1,5 +1,5 @@
 /** Who calls: a person with a session, a program with an access key, or nobody. And whether they may call a route. */
-import { type DoorGrant, findAccessKey, type KeyRole, sha256, touchAccessKey, type WorkerGrant } from '@nexgile/agent-runtime/store'
+import { type DoorGrant, findAccessKey, type KeyMemory, type KeyRole, sha256, touchAccessKey, type WorkerGrant } from '@nexgile/agent-runtime/store'
 import type { Runtime } from '../runtime.ts'
 import { HttpError } from './errors.ts'
 import type { Route } from './routes.ts'
@@ -28,6 +28,8 @@ export interface KeyCaller {
   worker: WorkerGrant | null
   /** The agent of another kit that comes with this key. Null for every other role. */
   agent: DoorGrant | null
+  /** About whom a program reads and writes what agents remember. Null for every other role. */
+  memory: KeyMemory | null
   /** Who made the key. What it starts counts as started by this person too. */
   madeBy: string
 }
@@ -56,9 +58,12 @@ export const AGENT_KEY_START = 'nxd_'
 export const CALLER_KEY_START = 'nxa_'
 /** How the key of a program begins that only reads what agents cost, for the same reason. */
 export const COSTS_KEY_START = 'nxc_'
-const KEY = /^nx[rdac]_[A-Za-z0-9_-]{43}$/
+/** How the key of a program begins that adds to what agents remember and does nothing else, for the same reason. */
+export const MEMORY_KEY_START = 'nxm_'
+const KEY = /^nx[rdacm]_[A-Za-z0-9_-]{43}$/
 /** How a key of this role begins. */
-export const keyStartOf = (role: string): string => (role === 'agent' ? AGENT_KEY_START : role === 'caller' ? CALLER_KEY_START : role === 'costs' ? COSTS_KEY_START : KEY_START)
+const STARTS: Partial<Record<KeyRole, string>> = { agent: AGENT_KEY_START, caller: CALLER_KEY_START, costs: COSTS_KEY_START, memory: MEMORY_KEY_START }
+export const keyStartOf = (role: KeyRole): string => STARTS[role] ?? KEY_START
 /** The time of the last use is written at most this often. */
 const TOUCH_MS = 60_000
 
@@ -85,7 +90,7 @@ export async function callerByHash({ store, clock, whole }: Pick<Runtime, 'store
     whole.countCall()
   }
   if (!found.lastUsedAt || now.getTime() - found.lastUsedAt.getTime() > TOUCH_MS) await store.asAdministrator((tx) => touchAccessKey(tx, found.area, found.id, now), 'access_key.used')
-  return { kind: 'access_key', id: found.id, name: found.name, area: found.area, role: found.role, worker: found.worker, agent: found.agent, madeBy: found.createdBy }
+  return { kind: 'access_key', id: found.id, name: found.name, area: found.area, role: found.role, worker: found.worker, agent: found.agent, memory: found.memory, madeBy: found.createdBy }
 }
 
 export const noSuchArea = (): HttpError => new HttpError('not_found', 'There is no such area, or you have no role in it.')
@@ -110,6 +115,14 @@ export function authorize({ who }: Route, caller: Caller, area: string): void {
   if (caller.kind === 'access_key' && caller.role === 'costs') {
     if (area !== '' && caller.area !== area) throw noSuchArea()
     if (!('costsKey' in who && who.costsKey)) throw new HttpError('forbidden', 'This access key can read what agents cost, and do nothing else.')
+    return
+  }
+  const isOfMemory = caller.kind === 'access_key' && caller.role === 'memory'
+  if (who.kind === 'memory' || isOfMemory) {
+    if (area !== '' && (caller.kind === 'person' ? (caller.areas.get(area)?.size ?? 0) === 0 : caller.area !== area)) throw noSuchArea()
+    if (who.kind !== 'memory') throw new HttpError('forbidden', 'This access key can use what agents remember, and do nothing else.')
+    if (!isOfMemory) throw new HttpError('forbidden', 'Only a program asks for this, with an access key of the role memory. An administrator makes it.')
+    if ((caller.memory?.[who.does] ?? []).length === 0) throw new HttpError('forbidden', who.does === 'write' ? 'This access key may read what agents remember, and write nothing. An administrator makes one that may.' : 'This access key may write what agents remember, and read nothing. An administrator makes one that may.')
     return
   }
   const peopleOnly = () => {

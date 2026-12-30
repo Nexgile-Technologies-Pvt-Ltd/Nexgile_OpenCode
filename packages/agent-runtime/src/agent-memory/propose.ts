@@ -9,10 +9,10 @@ import { signsIn } from '../content-checks/signs.ts'
 import { startOfDay } from '../ledger/index.ts'
 import { spelled } from '../ledger/key.ts'
 import {
-  addMemoryProposal, type AreaTx, findMemoryEntryOfCall, holdMemory, isRunMarked, listMemoryEntries, type MemoryEntryRow, memoryProposalsOf, readMemoryProposals, restsOnPerson,
+  addMemoryProposal, type AreaTx, findMemoryEntryOfCall, holdMemory, isRunMarked, listMemoryEntries, type MemoryEntryRow, memoryProposalsOf, NO_ORIGIN, readMemoryProposals, restsOnPerson,
 } from '../store/index.ts'
 import { speakAgainst, whyNotTheSame } from './facts.ts'
-import { type AgentMemoryOptions, entryOf, type MemoryEntry, type MemoryPlace, MOST_ENTRIES, newMemoryId, type OwnerFinder, writeEntry } from './memory.ts'
+import { type AgentMemoryOptions, entryOf, hasObjected, type MemoryEntry, type MemoryPlace, MOST_ENTRIES, newMemoryId, type OwnerFinder, writeEntry } from './memory.ts'
 
 /** So long a proposal waits for an answer. */
 export const PROPOSAL_WAITS_MS = 30 * 86_400_000
@@ -67,7 +67,7 @@ export type ProposedAs =
   /** A proposal says it already. */
   | { as: 'waited'; proposal: string }
   /** `over`: the day is past until which it holds. `said_no`: somebody has said no to this sentence. */
-  | { as: 'left_out'; why: 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'over' | 'said_no' | 'full' | 'too_many' }
+  | { as: 'left_out'; why: 'hidden' | 'harmful' | 'marked' | 'of_a_person' | 'over' | 'said_no' | 'full' | 'too_many' | 'objected' }
   /** A try proposes nothing to people. */
   | { as: 'try' }
 
@@ -105,6 +105,7 @@ export class Proposals {
       const without = await whyNothing(tx, place, seen)
       if (without !== null) return { memory: null, done: facts.map(() => ({ as: 'left_out', why: without })) }
       if (owner.tryCase !== null) return { memory: null, done: facts.map((_, at) => (refusals[at] ? { as: 'left_out', why: refusals[at] } : { as: 'try' })) }
+      if (await hasObjected(tx, owner)) return { memory: null, done: facts.map(() => ({ as: 'left_out', why: 'objected' })) }
       const memory = (await holdMemory(tx, owner, newMemoryId()))!.id
       const now = clock.now()
       const keyOf = (at: number): string => `${requestKey}/${at + 1}`
@@ -144,7 +145,7 @@ export class Proposals {
     const entry = { text, at: now, until: earlier(new Date(now.getTime() + keepMs), overAt) }
     if (!fact.asks && !against) {
       const place = await writeEntry(tx, memory, { ...entry, by: { runId: by.runId, requestKey: by.requestKey } }, null)
-      rows.unshift({ ...entry, ...place, person: null, reason: null, runId: by.runId, agreedBy: null })
+      rows.unshift({ ...entry, ...place, ...NO_ORIGIN, person: null, reason: null, runId: by.runId, agreedBy: null })
       return { as: 'kept', entry: numberOf(place) }
     }
     if (waiting.length >= MOST_WAITING) return { as: 'left_out', why: 'too_many' }
