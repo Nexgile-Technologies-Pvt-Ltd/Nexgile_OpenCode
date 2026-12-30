@@ -507,7 +507,7 @@
       },
       "devDependencies": {
         "@cedar-policy/cedar-wasm": "4.16.0",
-        "@cfworker/json-schema": "4.2.0",
+        "@cfworker/json-schema": "4.1.9",
         "@readme/openapi-schemas": "5.0.0",
       },
     },
@@ -850,7 +850,7 @@
       "version": "0.15.11",
       "dependencies": {
         "@asyncapi/specs": "6.11.1",
-        "@cfworker/json-schema": "4.2.0",
+        "@cfworker/json-schema": "4.1.9",
         "@readme/openapi-schemas": "5.0.0",
         "js-yaml": "3.15.2",
         "yaml": "^2.9.1",
@@ -1129,7 +1129,7 @@
 
     "@cedar-policy/cedar-wasm": ["@cedar-policy/cedar-wasm@4.16.0", "", {}, "sha512-YB4WP/ei3EMRKhUjVOj6mzbxm2vp0kf/qr5gp8CebhCvsl5o+HWTNNkJ/KsvrnAmmN2e8oNpQvhK46W5z/vHEg=="],
 
-    "@cfworker/json-schema": ["@cfworker/json-schema@4.2.0", "", {}, "sha512-k6JlpjyFdPKZt9C1FjL2DXIh8ntcPIaPOjlhjv/XvqF5usnJAFaHw3yXB8WOTO9OIjaw40S6Uzfhx7E0ILHzsw=="],
+    "@cfworker/json-schema": ["@cfworker/json-schema@4.1.9", "", {}, "sha512-H7IlKgkw7PsiKYpvVEPPZgQAv7kEKuobC4LWVdOW3REgcedGVx214jIwIOWlLSIrKl7497rUlr8upIZG5YqPRQ=="],
 
     "@chevrotain/cst-dts-gen": ["@chevrotain/cst-dts-gen@11.0.3", "", { "dependencies": { "@chevrotain/gast": "11.0.3", "@chevrotain/types": "11.0.3", "lodash-es": "4.17.21" } }, "sha512-BvIKpRLeS/8UbfxXxgC33xOumsacaeCKAjAeLyOn7Pcp95HiRbrpl14S+9vaZLolnbssPIUuiUd8IvgkRyt6NQ=="],
 
