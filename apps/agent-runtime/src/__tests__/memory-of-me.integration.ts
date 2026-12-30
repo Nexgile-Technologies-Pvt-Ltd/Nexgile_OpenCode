@@ -47,7 +47,7 @@ describe('what is kept about me', () => {
     await keep(number, ['Wants a room far from the lift.', 'Travels with a wheelchair.'])
     await keep(number, ['Is deaf <b>in one ear</b>.'], { agent: 'booker' })
     await keep('Mia.First@ACME.test', ['Prefers trains. 🚆 ابجد'], { field: 'employee_email' })
-    expect((await call(program, me, 'GET', '/api/v1/my-memory')).body).toEqual({ areas: [{ id: 'finance', name: 'Finance', entries: 4, proposals: 0 }] })
+    expect((await call(program, me, 'GET', '/api/v1/my-memory')).body).toEqual({ areas: [{ id: 'finance', name: 'Finance', entries: 4, proposals: 0, objectedAt: null }] })
     const { status, body } = await call(program, me, 'GET', MINE)
     expect([status, body.count, body.held, body.agents, body.next, body.isSetUp, body.timeZone]).toEqual([200, 4, 0, 2, null, true, 'Europe/Berlin'])
     expect(body.foundBy).toEqual([{ field: 'employee_email', value: email, by: 'email' }, { field: 'employee_id', value: number, by: 'group' }])
@@ -61,7 +61,7 @@ describe('what is kept about me', () => {
 
     const file = await fetch(`${program.url}${MINE}/export`, { headers: me.headers })
     expect([file.status, file.headers.get('content-type'), file.headers.get('content-disposition'), file.headers.get('cache-control')]).toEqual([200, 'application/json', 'attachment; filename="memory-about-me.json"', 'no-store'])
-    expect(await file.json()).toEqual({ format: 'nexgile.my-memory/v1', entries: now.entries, proposals: [] })
+    expect(await file.json()).toEqual({ format: 'nexgile.my-memory/v1', objectedAt: null, entries: now.entries, proposals: [] })
     for (const [language, title] of [['en', 'What is kept about me'], ['de', 'Was über mich behalten wird']]) {
       const text = await (await fetch(`${program.url}${MINE}/export?format=markdown&language=${language}`, { headers: me.headers })).text()
       expect([language, text.includes(title!), text.includes('Any room.'), text.includes('wheelchair')]).toEqual([language, true, true, false])
@@ -101,9 +101,49 @@ describe('what is kept about me', () => {
     expect((await call(program, me, 'GET', '/api/v1/areas/sales/my-memory')).status).toBe(404)
   })
 
+  test('somebody who wants nothing kept: what a program sends stays out, the area stays on their list, and they can take it back', async () => {
+    const number = staff()
+    const [me, other] = [await mia(number, { email: `${number}@acme.test` }), await mia(staff())]
+    const hr = await addKey(program, 'finance', 'memory', { memory: { read: ['person', 'employee_id'], write: ['person', 'employee_id'] } })
+    const send = async (owner: object, text = 'Is on leave.') => (await call(program, hr, 'POST', `${FINANCE}/memory-entries`, { entries: [{ owner, kind: 'date', text, key: `${number}-${JSON.stringify(owner)}-${text}`, source: 'HR' }] })).body.entries[0]
+    const list = async () => (await call(program, me, 'GET', MINE)).body
+    // the area does not tell somebody without a role and without an entry that it exists
+    for (const method of ['PUT', 'DELETE']) expect(await call(program, other, method, `${MINE}/objection`)).toMatchObject(NO_AREA)
+    await keep(number, ['Travels by train.'])
+    expect((await send({ employee_id: number })).is).toBe('kept')
+    expect(await list()).toMatchObject({ count: 2, objectedAt: null, entries: [{ package: '', agent: '', about: { field: 'employee_id', value: number }, program: { source: 'HR' }, kind: 'date' }, { agent: 'helper', program: null }] })
+
+    expect(await Promise.all([1, 2].map(() => said(me, 'PUT', `${MINE}/objection`)))).toEqual([[204, null], [204, null]])
+    const { objectedAt, count } = await list()
+    expect([Date.now() - Date.parse(objectedAt) < 30_000, count]).toEqual([true, 2])
+    // under each name by which the area knows them, also under one of which nothing was there
+    for (const owner of [{ employee_id: number }, { person: `${number.toUpperCase()}@ACME.test` }]) expect(await send(owner, 'Is back.')).toMatchObject({ is: 'refused', why: 'objected', entry: null })
+    expect((await send({ employee_id: staff() })).is).toBe('kept')
+
+    // with everything deleted, the page stays theirs: only there can they take it back
+    expect((await call(program, me, 'POST', `${MINE}/delete`)).body.entries).toBe(2)
+    expect((await call(program, me, 'GET', '/api/v1/my-memory')).body).toEqual({ areas: [{ id: 'finance', name: 'Finance', entries: 0, proposals: 0, objectedAt }] })
+    expect(await list()).toMatchObject({ count: 0, objectedAt })
+    expect(await (await fetch(`${program.url}${MINE}/export`, { headers: me.headers })).json()).toEqual({ format: 'nexgile.my-memory/v1', objectedAt, entries: [], proposals: [] })
+    for (const [language, words] of [['en', 'I objected on'], ['de', 'widersprochen']]) expect(await (await fetch(`${program.url}${MINE}/export?format=markdown&language=${language}`, { headers: me.headers })).text()).toContain(words!)
+
+    expect(await said(me, 'DELETE', `${MINE}/objection`)).toEqual([204, null])
+    expect(await call(program, me, 'DELETE', `${MINE}/objection`)).toMatchObject(NO_AREA)
+    expect(await call(program, me, 'GET', MINE)).toMatchObject(NO_AREA)
+    expect((await send({ employee_id: number }, 'Is back.')).is).toBe('kept')
+    const kept = [...(await events('memory.objected')), ...(await events('memory.objection_ended'))].filter(({ actor }) => actor.kind === 'person' && actor.id === me.id)
+    expect(kept.map(({ type, details }) => [type, details])).toEqual([['memory.objected', { own: true }], ['memory.objection_ended', { own: true }]])
+  })
+
+  test('an area that names nobody cannot keep to an objection, and says so', async () => {
+    const sam = await addPerson(program, 'Sam', { sales: ['operator'] })
+    expect(await said(sam, 'PUT', '/api/v1/areas/sales/my-memory/objection')).toEqual([409, 'not_set_up'])
+    expect((await call(program, sam, 'GET', '/api/v1/areas/sales/my-memory')).body).toMatchObject({ isSetUp: false, objectedAt: null })
+  })
+
   test('a program with a key is nobody of whom something is kept', async () => {
     const key = await addKey(program, 'finance', 'operator')
-    for (const [method, path] of [['GET', '/api/v1/my-memory'], ['GET', MINE], ['GET', `${MINE}/export`], ['POST', `${MINE}/delete`]] as const) expect((await call(program, key, method, path)).status).toBe(403)
+    for (const [method, path] of [['PUT', `${MINE}/objection`], ['DELETE', `${MINE}/objection`], ['GET', '/api/v1/my-memory'], ['GET', MINE], ['GET', `${MINE}/export`], ['POST', `${MINE}/delete`]] as const) expect((await call(program, key, method, path)).status).toBe(403)
   })
 
   test('a wrong request hears which field is wrong, and one that somebody else has overtaken hears that', async () => {

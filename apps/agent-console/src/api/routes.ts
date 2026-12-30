@@ -3201,6 +3201,7 @@ export interface ApiRoutes {
     query: {
       search?: string
       only?: "working"
+      role?: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs" | "memory"
       before?: string
       limit?: number
     }
@@ -3223,6 +3224,7 @@ export interface ApiRoutes {
         memory: {
           read: Array<string>
           write: Array<string>
+          people: boolean
         } | null
         clientId: string | null
         createdBy: string
@@ -13672,6 +13674,60 @@ export interface ApiRoutes {
       timeZone: string
     }
   }
+  /** The entries of all agents and programs of the area, what was written last first, 50 at a time. Without those of tries. */
+  'memory.entries': {
+    params: {
+      area: string
+    }
+    query: {
+      from?: "programs" | "agents"
+      source?: string
+      kind?: string
+      package?: string
+      agent?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      entries: Array<{
+        memory: string
+        package: string
+        agent: string
+        about: {
+          field: string
+          is: "plain" | "hidden" | "long"
+          value: string | null
+        } | null
+        number: number
+        version: number
+        text: string
+        at: string
+        until: string
+        run: string | null
+        case: string | null
+        by: {
+          id: string
+          name: string | null
+        } | null
+        kind: string | null
+        program: {
+          name: string | null
+          source: string
+          at: string
+        } | null
+        isHeld: boolean
+      }>
+      next: string | null
+      sources: Array<string>
+      kinds: Array<string>
+      agents: Array<{
+        package: string
+        agent: string
+      }>
+      timeZone: string
+    }
+  }
   /** The entries that say what somebody asks, in the same words or in others, the best one first, 50 at the most. Without those of tries. */
   'memory.find': {
     params: {
@@ -13679,6 +13735,9 @@ export interface ApiRoutes {
     }
     query: {
       search: string
+      from?: "programs" | "agents"
+      source?: string
+      kind?: string
       package?: string
       agent?: string
     }
@@ -13729,6 +13788,7 @@ export interface ApiRoutes {
         changedAt: string
       }>
       moreAbout: boolean
+      sources: Array<string>
       agents: Array<{
         package: string
         agent: string
@@ -13972,7 +14032,7 @@ export interface ApiRoutes {
       left: number
     }
   }
-  /** The areas in which agents remember something about whoever is signed in, also those in which this person has no role. */
+  /** The areas in which agents remember something about whoever is signed in, or in which this person has objected to that, also those in which they have no role. */
   'my_memory.areas': {
     params: undefined
     query: undefined
@@ -13983,6 +14043,7 @@ export interface ApiRoutes {
         name: string
         entries: number
         proposals: number
+        objectedAt: string | null
       }>
     }
   }
@@ -14081,6 +14142,7 @@ export interface ApiRoutes {
       held: number
       agents: number
       alsoAt: string | null
+      objectedAt: string | null
       next: string | null
       timeZone: string
     }
@@ -14097,6 +14159,7 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       format: "nexgile.my-memory/v1"
+      objectedAt: string | null
       entries: Array<{
         memory: string
         package: string
@@ -14214,6 +14277,24 @@ export interface ApiRoutes {
       proposals: number
       left: number
     }
+  }
+  /** From now on neither an agent nor a program writes anything new about whoever is signed in. What is there stays until they delete it, and what waits for the yes of somebody else goes. Refused (`conflict`) with `not_set_up`, when the area has no field that says who they are. */
+  'my_memory.object': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** Something may be remembered about whoever is signed in again. Without an objection nothing happens. */
+  'my_memory.end_objection': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
   }
   /** Adds up to 100 entries to what agents remember, or changes them. The same key of the same source is the same entry, so sending it again changes nothing, and another text is its next version. Each entry is looked at by itself: one that is refused does not hold up the others. */
   'memory_entries.put': {
@@ -26568,6 +26649,7 @@ knowledge_bases.source_pages GET ~/knowledge-bases/{base}/sources/{source}/pages
 knowledge_bases.take_page_again POST ~/knowledge-bases/{base}/sources/{source}/take-again *
 knowledge_bases.source_readings GET ~/knowledge-bases/{base}/sources/{source}/readings *
 memory.list GET ~/memory operator,auditor
+memory.entries GET ~/memory-list operator,auditor
 memory.find GET ~/memory-found operator,auditor
 memory.get GET ~/memory/{memory} operator,auditor
 memory.correct PUT ~/memory/{memory}/entries/{number} operator
@@ -26585,6 +26667,8 @@ my_memory.export GET ~/my-memory/export -
 my_memory.correct PUT ~/my-memory/{memory}/entries/{number} -
 my_memory.delete_entry POST ~/my-memory/{memory}/entries/{number}/delete -
 my_memory.delete POST ~/my-memory/delete -
+my_memory.object PUT ~/my-memory/objection -
+my_memory.end_objection DELETE ~/my-memory/objection -
 memory_entries.put POST ~/memory-entries -
 memory_entries.list GET ~/memory-entries -
 memory_entries.find GET ~/memory-entries-found -

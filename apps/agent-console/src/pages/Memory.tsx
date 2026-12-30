@@ -11,13 +11,14 @@ import { MemoryTabs } from '../kept/pages/MemoryTabs.tsx'
 import { MemoryList } from '../memory/pages/MemoryList.tsx'
 import { MemoryPage } from '../memory/pages/MemoryPage.tsx'
 import { MyMemory } from '../memory/pages/MyMemory.tsx'
+import { ProgramCards } from '../memory/pages/ProgramCards.tsx'
 import { ServiceDifferences } from '../memory/pages/ServiceDifferences.tsx'
 import { UnusedPage } from '../memory/pages/UnusedPage.tsx'
 import { WaitingPage } from '../memory/pages/WaitingPage.tsx'
 import { WhereKept } from '../memory/pages/WhereKept.tsx'
 import { WherePage } from '../memory/pages/WherePage.tsx'
 import { areaPath } from '../state/address.ts'
-import { type ConsolePageProps, isHere, maySee } from './index.ts'
+import { type AreaOfMe, type ConsolePageProps, isHere, maySee } from './index.ts'
 
 export function Memory({ area, me, rest: [id, kept] }: ConsolePageProps) {
   const hasParts = isHere({ feature: 'memory' }, area)
@@ -26,7 +27,7 @@ export function Memory({ area, me, rest: [id, kept] }: ConsolePageProps) {
   const isConnecting = hasParts && maySee({ needs: 'memory.service' }, area.roles)
   if (id === 'where' && isConnecting) return <WherePage area={area} />
   // whoever does not look after the area has here what is about themselves
-  if (hasParts && (id === 'me' || !isLooking)) return <MyMemory area={area} me={me} path={areaPath(area.id, 'memory', 'me')}>{isLooking ? <MemoryTabs area={area} shown="me" /> : isConnecting && <WhereKept area={area} />}</MyMemory>
+  if (hasParts && (id === 'me' || !isLooking)) return <MyMemory area={area} me={me} path={areaPath(area.id, 'memory', 'me')}>{isLooking ? <MemoryTabs area={area} shown="me" /> : isConnecting && <ForSettingUp area={area} />}</MyMemory>
   if (id === undefined) return <MemoryList area={area} me={me} />
   if (hasParts && id === 'waiting') return <WaitingPage area={area} />
   if (hasParts && id === 'unused') return <UnusedPage area={area} />
@@ -34,3 +35,13 @@ export function Memory({ area, me, rest: [id, kept] }: ConsolePageProps) {
   if (id !== 'values' || !hasParts) return <MemoryPage key={id} area={area} id={id} />
   return kept === undefined ? <KeptList area={area} /> : <KeptPage key={kept} area={area} id={kept} />
 }
+
+/** What an administrator has to do with the memory: where it is kept, and which programs write into it. */
+const ForSettingUp = ({ area }: { area: AreaOfMe }) => (
+  <div className="mb-6 grid items-start gap-4 md:grid-cols-2">
+    <WhereKept area={area} />
+    <div className="min-w-0 space-y-4">
+      <ProgramCards area={area} />
+    </div>
+  </div>
+)

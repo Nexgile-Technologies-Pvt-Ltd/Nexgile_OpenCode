@@ -429,11 +429,18 @@ async function sentIn({ runtime }: Program): Promise<string> {
 /** In the settings of the area: the input `employee` names a person by their address. Without it, nothing is about whoever asks. */
 export const withPeopleInMemory = (text: string): string => text.replace(/^( {4})timeZone: /gm, '$1memory: { people: { employee: email } }\n$1timeZone: ')
 /** What an agent remembers about the caller themselves. Without a caller, about somebody. */
-const ownMemory = (deed: '' | '/export' | '/delete' | 'entry' | 'entry/delete', body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => {
+const ownMemory = (deed: '' | '/export' | '/delete' | '/objection' | 'entry' | 'entry/delete', body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => {
   const id = await rememberedIn(program, 'employee', `${caller?.id || crypto.randomUUID()}@acme.test`)
   // each request writes one more entry about the same person
   const { number } = (await program.runtime.memory.get('finance', id))!.entries[0]!
   return { path: `/api/v1/areas/finance/my-memory${deed.startsWith('entry') ? `/${id}/entries/${number}${deed.slice(5)}` : deed}`, ...(body === undefined ? {} : { body }) }
+}
+
+/** Whoever has objected, and then takes it back. */
+const ownObjection = async (program: Program, _: unknown, caller?: TestCaller) => {
+  const id = caller?.id || crypto.randomUUID()
+  await program.runtime.ownMemory.object('finance', { id, email: `${id}@acme.test`, groups: [] }, { kind: 'person', id })
+  return { path: '/api/v1/areas/finance/my-memory/objection' }
 }
 
 /** What a model has found in a case about somebody, and nobody has answered yet. */
@@ -1013,6 +1020,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.service_differences': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-service-differences') },
   'memory.settle_differences': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/memory-service-differences/settle', body: { entries: [{ memory: 'memory-1', number: 1 }], how: 'write', reason: WHY } }) },
   'memory.give_up_service': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/memory-service-give-up', body: { reason: WHY } }) },
+  'memory.entries': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-list?from=programs') },
   'my_memory.areas': { who: 'signed_in', keys: false, status: 200, request: at('/api/v1/my-memory') },
   'my_memory.list': { who: 'own', status: 200, request: ownMemory('') },
   'my_memory.export': { who: 'own', status: 200, request: ownMemory('/export') },
@@ -1020,6 +1028,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'my_memory.delete_entry': { who: 'own', status: 204, request: ownMemory('entry/delete', { version: 1 }) },
   'my_memory.refuse_proposal': { who: 'own', status: 204, request: ownProposal },
   'my_memory.delete': { who: 'own', status: 200, request: ownMemory('/delete') },
+  'my_memory.object': { who: 'own', status: 204, request: ownMemory('/objection') },
+  'my_memory.end_objection': { who: 'own', status: 204, request: ownObjection },
   'knowledge_bases.list': { who: 'any_role', status: 200, request: async (program) => (await sameBase(program), { path: BASES }) },
   'knowledge_bases.make': { who: ['administrator', 'builder'], status: 201, request: async () => ({ path: BASES, body: { id: `made-n${crypto.randomUUID().slice(0, 8)}`, title: 'Travel rules', owner: 'administrator' } }) },
   'knowledge_bases.get': { who: 'any_role', status: 200, onlyFor: EVERY_ROLE, request: async (program) => ({ path: (await sameBase(program)).path }) },

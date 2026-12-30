@@ -37,7 +37,7 @@ const Key = z.object({
   /** Only for the role `agent`. */
   agent: Agent.nullable(),
   /** Only for the role `memory`. */
-  memory: z.object({ read: z.array(z.string()), write: z.array(z.string()) }).nullable(),
+  memory: z.object({ read: z.array(z.string()), write: z.array(z.string()), /** One of these kinds of owners is about people who sign in here. */ people: z.boolean() }).nullable(),
   /** Only for the role `caller`: the name that the sign-in service of the company has for the program, which then comes with a token and no key. */
   clientId: z.string().nullable(),
   createdBy: Id,
@@ -67,15 +67,17 @@ export const accessKeyRoutes = [
       search: Search.optional(),
       /** `working`: only those that still work. */
       only: z.enum(['working']).optional(),
+      role: Key.shape.role.optional(),
       /** `next` of the page before. */
       before: Cursor.transform(({ at, id }) => ({ createdAt: at, id })).optional(),
       limit: z.coerce.number().int().min(1).max(PAGE).default(PAGE),
     }),
     answer: z.object({ keys: z.array(Key), /** There are more keys than this list has. */ more: z.boolean(), next: z.string().nullable() }),
-    handle: async ({ runtime: { store, clock }, area, query: { search, only, before, limit } }) => {
-      const found = await store.inArea(area, (tx) => listAccessKeys(tx, { search, before, workingAt: only && clock.now(), limit: limit + 1 }), 'access_keys.list')
+    handle: async ({ runtime: { store, clock, programMemories }, area, query: { search, only, role, before, limit } }) => {
+      const found = await store.inArea(area, (tx) => listAccessKeys(tx, { search, before, workingAt: only && clock.now(), role, limit: limit + 1 }), 'access_keys.list')
       const [keys, last] = [found.slice(0, limit), found.length > limit ? found[limit - 1] : undefined]
-      return { keys, more: last !== undefined, next: last ? cursorOf(last.createdAt, last.id) : null }
+      const ofPeople = new Set(programMemories.kindsOf(area).owners.flatMap(({ name, isPeople }) => (isPeople ? [name] : [])))
+      return { keys: keys.map((key) => ({ ...key, memory: key.memory && { ...key.memory, people: [...key.memory.read, ...key.memory.write].some((kind) => ofPeople.has(kind)) } })), more: last !== undefined, next: last ? cursorOf(last.createdAt, last.id) : null }
     },
   }),
   route({

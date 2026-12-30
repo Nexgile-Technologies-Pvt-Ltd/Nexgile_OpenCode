@@ -3,14 +3,13 @@ import { useRef, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
-import { ownersText } from '../../memory/owners.ts'
+import { MemoryRights } from '../../memory/pages/MemoryRights.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Lingers } from '../../ui/Lingers.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { visible } from '../../ui/outside.ts'
-import { Pill } from '../../ui/Pill.tsx'
 import { Question } from '../../ui/Question.tsx'
 import { momentIn } from '../../ui/time.ts'
 
@@ -59,19 +58,6 @@ export function OneKey({ area, access, now, mayTakeBack, ...change }: OneKeyProp
       </p>
       {mayTakeBack && !isOver && <TakeBack area={area} access={access} {...change} />}
     </li>
-  )
-}
-
-/** What a program may do with what agents remember. */
-export function MemoryRights({ memory: { read, write } }: { memory: NonNullable<AccessKey['memory']> }) {
-  const texts = useTexts()
-  const { t, language } = texts
-  const names = (owners: readonly string[]): string => new Intl.ListFormat(language, { style: 'narrow' }).format(owners.map((name) => ownersText(texts, name)))
-  return (
-    <p className="my-1 flex flex-wrap gap-2">
-      {write.length > 0 && <Pill tone="good">{t('keys.memory.writes', { names: names(write) })}</Pill>}
-      {read.length > 0 && <Pill tone="good">{t('keys.memory.reads', { names: names(read) })}</Pill>}
-    </p>
   )
 }
 

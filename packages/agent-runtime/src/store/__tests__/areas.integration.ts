@@ -731,7 +731,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listMemoryEntriesFor: { call: (tx) => store.listMemoryEntriesFor(tx, { memories: [ASKED_BY_PROGRAM.memory], limit: 10 }, at), answer: [] },
   listMemorySources: { call: (tx) => store.listMemorySources(tx), answer: [] },
   getObjection: { call: (tx) => store.getObjection(tx, PERSON), answer: null },
-  putObjection: { call: (tx) => store.putObjection(tx, 'person-of-finance', [{ field: '@person', subject: 'x', anyCase: true }], at), answer: undefined },
+  putObjection: { call: (tx) => store.putObjection(tx, 'person-of-finance', [{ field: '@person', subject: 'x', anyCase: true }], at), answer: 1 },
   endObjection: { call: (tx) => store.endObjection(tx, PERSON), answer: false },
   objectedAmong: { call: (tx) => store.objectedAmong(tx, [CUSTOMER]), answer: new Set() },
   // talks-outside.ts

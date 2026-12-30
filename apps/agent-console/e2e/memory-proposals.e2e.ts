@@ -31,7 +31,7 @@ test('what was found in cases stands on the first page of the memory, and an ope
   await listen(context)
   const page = await open(bench, context, { area: 'gleanings', path: 'memory' })
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await expect(main(page).getByText('No agent of this area remembers anything.')).toBeVisible()
+  await expect(main(page).getByText('Nothing is remembered in this area.')).toBeVisible()
   await expect(main(page).getByRole('region', { name: 'Proposed after a case' })).toHaveCount(0)
   await page.getByRole('link', { name: 'Waits for a yes', exact: true }).click()
   await expect(main(page)).toContainText('Nothing waits for a yes. After a case, a model proposes something for the agents whose package says under memory what is worth keeping.')

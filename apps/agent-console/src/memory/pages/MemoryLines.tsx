@@ -14,7 +14,7 @@ export function MemoryLines({ area, memories, timeZone }: { area: string; memori
       {memories.map((memory) => (
         <li key={memory.id} className="px-4 py-3">
           <Link to={areaPath(area, 'memory', memory.id)} className="font-medium break-words underline-offset-2 hover:underline">
-            <bdi>{aboutText(texts, memory.about)}</bdi>
+            <bdi>{aboutText(texts, memory.about, memory.agent === '')}</bdi>
           </Link>
           <p className="text-label break-words text-secondary">
             {whoseText(texts, memory)} · {t('memory.count', { count: memory.entries })} · {t('memory.changed', { at: momentIn(language, Date.parse(memory.changedAt), timeZone) })}

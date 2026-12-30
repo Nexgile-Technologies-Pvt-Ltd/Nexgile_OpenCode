@@ -239,6 +239,9 @@ export interface MemoryEntriesQuestion {
   /** Only of these memories. */
   memories?: readonly string[] | null
   from?: MemoryWriters | null
+  /** Of this agent, or of all agents of this package. */
+  package?: string | null
+  agent?: string | null
   kind?: string | null
   source?: string | null
   /** The key of the program. */
@@ -254,7 +257,7 @@ export interface MemoryEntryOfProgram extends MemoryEntryListed {
 }
 
 /** Entries of many memories, what was written last first. Without those of tries. */
-export async function listMemoryEntriesFor(tx: AreaTx, { fields = null, memories = null, from = null, kind = null, source = null, key = null, after = null, limit }: MemoryEntriesQuestion, now: Date): Promise<MemoryEntryOfProgram[]> {
+export async function listMemoryEntriesFor(tx: AreaTx, { fields = null, memories = null, from = null, package: name = null, agent = null, kind = null, source = null, key = null, after = null, limit }: MemoryEntriesQuestion, now: Date): Promise<MemoryEntryOfProgram[]> {
   const part = partOf(tx)
   const [some, these] = [fields && JSON.stringify(fields), memories && JSON.stringify(memories)]
   return all(await sqlOf(tx)<MemoryEntryOfProgram>`
@@ -268,6 +271,7 @@ export async function listMemoryEntriesFor(tx: AreaTx, { fields = null, memories
       and (${these}::text is null or s.memory_id in (select jsonb_array_elements_text(${these}::text::jsonb)))
       and (${some}::text is null or m.field in (select jsonb_array_elements_text(${some}::text::jsonb)))
       ${from === null ? part`` : from === 'programs' ? part`and s.package = ''` : part`and s.package <> ''`}
+      and (${name}::text is null or s.package = ${name}) and (${agent}::text is null or s.agent = ${agent})
       and (${kind}::text is null or e.kind = ${kind}) and (${source}::text is null or e.source = ${source}) and (${key}::text is null or t.program_key = ${key})
       and (${after?.memory ?? null}::text is null or (s.changed_at, s.memory_id, s.number) < (${after?.at ?? null}::timestamptz, ${after?.memory ?? null}::text, ${after?.number ?? null}::int))
     order by s.changed_at desc, s.memory_id desc, s.number desc limit ${limit}`)
@@ -275,7 +279,13 @@ export async function listMemoryEntriesFor(tx: AreaTx, { fields = null, memories
 
 /** The sources that programs of the area have named, by letters. */
 export async function listMemorySources(tx: AreaTx): Promise<string[]> {
-  return all(await sqlOf(tx)<{ source: string }>`select distinct source from agent_memory_sent where area_id = ${tx.area} and source is not null order by source limit 200`).map(({ source }) => source)
+  // from one source to the next: a program may have sent a hundred thousand entries, and there are a handful of sources
+  return all(await sqlOf(tx)<{ source: string }>`
+    with recursive found as (
+      (select source from agent_memory_sent where area_id = ${tx.area} and source is not null order by source limit 1)
+      union all
+      select (select s.source from agent_memory_sent s where s.area_id = ${tx.area} and s.source > f.source order by s.source limit 1) from found f where f.source is not null
+    ) select source from found where source is not null limit 200`).map(({ source }) => source)
 }
 
 // ── whoever does not want it ─────────────────────────────────────────────────
@@ -286,12 +296,12 @@ export async function getObjection(tx: AreaTx, person: string): Promise<{ at: Da
   return rows.length === 0 ? null : { at: rows[0]!.at, values: rows.map(({ field, subject }) => ({ field, subject })) }
 }
 
-/** Notes by what this person is found. What was noted before stays: whoever gets another address has objected under the old one too. */
-export async function putObjection(tx: AreaTx, person: string, about: readonly MemoryAbout[], at: Date): Promise<void> {
-  await sqlOf(tx)`
+/** Notes by what this person is found, and gives how many of these are new. What was noted before stays: whoever gets another address has objected under the old one too. */
+export async function putObjection(tx: AreaTx, person: string, about: readonly MemoryAbout[], at: Date): Promise<number> {
+  return (await sqlOf(tx)`
     insert into memory_objections (area_id, person_id, field, subject, any_case, at)
     select ${tx.area}, ${person}, field, subject, "anyCase", ${at} from jsonb_to_recordset(${JSON.stringify(about)}::text::jsonb) as a(field text, subject text, "anyCase" boolean)
-    on conflict (area_id, person_id, field, subject) do nothing`
+    on conflict (area_id, person_id, field, subject) do nothing returning field`).length
 }
 
 /** False: there was none. */

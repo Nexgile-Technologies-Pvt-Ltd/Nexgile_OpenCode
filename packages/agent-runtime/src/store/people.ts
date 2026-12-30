@@ -243,6 +243,7 @@ export interface KeysQuestion {
   search?: string
   /** Only those that still work at this moment. */
   workingAt?: Date
+  role?: AccessKeyRow['role']
   /** The last key of the page before. */
   before?: { createdAt: Date; id: string }
   /** At most 1,000, and so many without it. */
@@ -250,16 +251,17 @@ export interface KeysQuestion {
 }
 
 /** The newest first, those that ended too. */
-export async function listAccessKeys(tx: AreaTx, { search, workingAt, before, limit }: KeysQuestion = {}): Promise<AccessKeyRow[]> {
+export async function listAccessKeys(tx: AreaTx, { search, workingAt, role, before, limit }: KeysQuestion = {}): Promise<AccessKeyRow[]> {
   const part = partOf(tx)
   const wanted = [
     search === undefined ? part`` : part`and (strpos(lower(k.name), lower(${search})) > 0 or k.key_start ^@ ${search})`,
     workingAt === undefined ? part`` : part`and k.revoked_at is null and k.ends_at > ${workingAt}`,
     before === undefined ? part`` : part`and (k.created_at, k.id) < (${before.createdAt}, ${before.id})`,
+    role === undefined ? part`` : part`and k.role = ${role}`,
   ] as const
   return all(await sqlOf(tx)<RawKey>`
     select ${keyColumns(tx)}
-    from access_keys k left join people p on p.id = k.created_by where k.area_id = ${tx.area} ${wanted[0]} ${wanted[1]} ${wanted[2]}
+    from access_keys k left join people p on p.id = k.created_by where k.area_id = ${tx.area} ${wanted[0]} ${wanted[1]} ${wanted[2]} ${wanted[3]}
     order by k.created_at desc, k.id desc limit ${pageSize(limit, 1000, 1000)}`).map(toKey)
 }
 

@@ -57,7 +57,7 @@ function OneFound({ area, entry, timeZone }: { area: string; entry: Found['entri
       </RowName>
       <Cell of="about">
         <Link to={areaPath(area, 'memory', entry.memory)} className="underline underline-offset-2">
-          <bdi>{aboutText(texts, entry.about)}</bdi>
+          <bdi>{aboutText(texts, entry.about, entry.agent === '')}</bdi>
         </Link>
       </Cell>
       <Cell of="how">

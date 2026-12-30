@@ -114,14 +114,16 @@ export class OwnMemory {
     return deed.is === 'refused' ? 'done' : deed.is === 'held' ? 'held' : 'gone'
   }
 
-  /** How many entries are about them, and how many proposals. */
-  async count(areaId: string, person: OwnPerson): Promise<{ entries: number; proposals: number }> {
-    const memories = await this.memoriesOf(areaId, person)
-    if (memories.length === 0) return { entries: 0, proposals: 0 }
+  /** How many entries are about them, how many proposals, and since when they want nothing more remembered. */
+  async count(areaId: string, person: OwnPerson): Promise<{ entries: number; proposals: number; objectedAt: Date | null }> {
     const { store, clock } = this.options
+    const about = await this.aboutOf(areaId, ownValues(this.options.peopleOf(areaId), person))
     return store.inArea(areaId, async (tx) => {
       const now = clock.now()
-      return { entries: (await countEntriesOf(tx, memories, now)).reduce((sum, { entries }) => sum + entries, 0), proposals: await countMemoryProposals(tx, { package: null, agent: null, memories }, now) }
+      const memories = (await listMemoriesAbout(tx, about)).map(({ id }) => id)
+      const objectedAt = await this.objectedAt(tx, person, about)
+      if (memories.length === 0) return { entries: 0, proposals: 0, objectedAt }
+      return { entries: (await countEntriesOf(tx, memories, now)).reduce((sum, { entries }) => sum + entries, 0), proposals: await countMemoryProposals(tx, { package: null, agent: null, memories }, now), objectedAt }
     }, 'memory.own')
   }
 
@@ -167,8 +169,9 @@ export class OwnMemory {
     if (about.length === 0) return 'unknown'
     return store.inArea(areaId, async (tx) => {
       const before = await getObjection(tx, person.id)
-      await putObjection(tx, person.id, about, before?.at ?? clock.now())
-      if (before) return 'there'
+      // pressed twice at the same moment, the second one waits here and adds nothing
+      const added = await putObjection(tx, person.id, about, before?.at ?? clock.now())
+      if (before || added === 0) return 'there'
       const proposals = await deleteMemoryProposals(tx, (await listMemoriesAbout(tx, about)).map(({ id }) => id))
       await addAreaEvent(tx, clock, { type: 'memory.objected', v: 1, actor, details: { ...(proposals > 0 && { proposals }), own: true } })
       return 'done'

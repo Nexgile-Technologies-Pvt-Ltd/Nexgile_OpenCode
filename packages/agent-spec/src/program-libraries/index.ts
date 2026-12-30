@@ -21,6 +21,56 @@ export const PROGRAM_LIBRARY_VALUES = { address: 'NEXGILE_RUNTIME', key: 'NEXGIL
 /** `area`: the id of an area, which holds small letters, digits and `-` and so ends no text of a program. */
 export const programExample = (library: ProgramLibrary, area = 'finance'): string => EXAMPLES[library](area)
 
+/** How a program has something remembered that agents of the area read later (docs/agents/memory.md, "What programs know"). */
+export const memoryExample = (library: ProgramLibrary, area = 'finance'): string => MEMORY_EXAMPLES[library](area)
+/** The same in Python without what stands before it, for a page with little room. */
+export const memoryCall = (): string => PYTHON_CALL
+
+const PYTHON_CALL = `finance.memory.put(
+    owner={"customer": "cus-1001"},
+    kind="agreement",
+    text="30 days to pay",
+    key="crm-8817",
+    source="CRM")`
+
+const MEMORY_EXAMPLES: Readonly<Record<ProgramLibrary, (area: string) => string>> = {
+  python: (area) => `from nexgile_runtime import Runtime
+
+finance = Runtime().area("${area}")
+${PYTHON_CALL}
+`,
+  typescript: (area) => `import { Runtime } from '@nexgile/runtime'
+
+const finance = new Runtime().area('${area}')
+await finance.memory.put({
+  owner: { customer: 'cus-1001' },
+  kind: 'agreement',
+  text: '30 days to pay',
+  key: 'crm-8817',
+  source: 'CRM' })
+`,
+  java: (area) => `import com.nexgile.runtime.NexgileRuntime;
+import com.nexgile.runtime.Remembered;
+
+var finance = new NexgileRuntime().area("${area}");
+finance.memory().put(Remembered.about("customer", "cus-1001")
+    .kind("agreement")
+    .text("30 days to pay")
+    .key("crm-8817")
+    .source("CRM"));
+`,
+  csharp: (area) => `using Nexgile.Runtime;
+
+var finance = new NexgileRuntime().Area("${area}");
+await finance.Memory.PutAsync(new Remembered {
+    Owner = new { customer = "cus-1001" },
+    Kind = "agreement",
+    Text = "30 days to pay",
+    Key = "crm-8817",
+    Source = "CRM" });
+`,
+}
+
 const EXAMPLES: Readonly<Record<ProgramLibrary, (area: string) => string>> = {
   python: (area) => `from nexgile_runtime import Runtime
 

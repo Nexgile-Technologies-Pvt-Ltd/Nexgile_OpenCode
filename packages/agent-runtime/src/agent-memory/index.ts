@@ -1,6 +1,6 @@
 /** What agents remember from one case for the next one (#1773), what people see and change of it (#2082), and how it is found (#2081). */
 export { type BegunDeletion, deleteOnward } from './deletions.ts'
-export { type FoundInMemory, MemoryDesk, type MemoryDeed, type MemoryGrowth, type MemoryQuestion, type MemorySubject, type SameSubject, type ShownEntry, type ShownListed, type ShownMemory } from './desk.ts'
+export { type EntriesOfArea, type FoundInMemory, MemoryDesk, type MemoryDeed, type MemoryGrowth, type MemoryQuestion, type MemorySubject, type SameSubject, type ShownEntry, type ShownListed, type ShownMemory } from './desk.ts'
 export { type AgentMemory, type AgentMemoryOptions, fillMemory, type HowFound, type MemoryEntry, type MemoryPlace, MOST_ENTRIES, MOST_RECALLED, MOST_TEXT, type Recalled, type Remember, type Remembered, StoredAgentMemory } from './memory.ts'
 export { type MemoryPeople, type OwnDeed, type OwnEntry, OwnMemory, type OwnPerson, type OwnValue, ownValues, type PersonLink } from './own.ts'
 export { type OwnFileEntry, ownAsMarkdown } from './own-file.ts'

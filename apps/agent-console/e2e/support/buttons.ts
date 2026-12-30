@@ -3274,6 +3274,26 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...(await inDialog(first().getByRole('button', { name: 'Delete' }), 'Delete it')), shows: isGone(first), count: async () => 2 - (await entries()).length }
     },
   },
+  'that nothing new is remembered about me': {
+    route: 'my_memory.object',
+    hears: /^From now on nothing new is remembered about you\.$/,
+    async open(bench, context) {
+      const { page, inDialog } = await aboutMe(bench, context)
+      const since = async (): Promise<number> => ((await (await page.request.get(`${bench.address}/api/v1/areas/annals/my-memory`)).json()).objectedAt === null ? 0 : 1)
+      return { page, ...(await inDialog(main(page).getByRole('button', { name: 'Remember nothing about me' }), 'Remember nothing new')), shows: () => expect(main(page)).toContainText(/Since .+ nothing new is remembered about you/), count: since }
+    },
+  },
+  'that something is remembered about me again': {
+    route: 'my_memory.end_objection',
+    hears: /^Something can be remembered about you again\.$/,
+    async open(bench, context) {
+      const { page, inDialog } = await aboutMe(bench, context)
+      const since = async (): Promise<number> => ((await (await page.request.get(`${bench.address}/api/v1/areas/annals/my-memory`)).json()).objectedAt === null ? 1 : 0)
+      await (await inDialog(main(page).getByRole('button', { name: 'Remember nothing about me' }), 'Remember nothing new')).button().click()
+      await expect(dialog(page)).toHaveCount(0)
+      return { page, ...(await inDialog(main(page).getByRole('button', { name: 'Allow it again' }), 'Yes, allow it')), shows: () => expect(main(page).getByRole('button', { name: 'Remember nothing about me' })).toBeVisible(), count: since }
+    },
+  },
   'everything about me that I delete': {
     route: 'my_memory.delete',
     hears: /^(2 entries are deleted|Nothing is kept about you any more)\.$/,
