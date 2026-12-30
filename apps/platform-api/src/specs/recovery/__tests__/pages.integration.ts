@@ -32,6 +32,15 @@ const DUO = {
   ...Object.fromEntries(Object.entries(service('stock', 'Counts the stock.')).map(([k, v]) => [`services/stock/${k}`, v])),
 }
 
+/** A part of five files, one of 900, and a README that says something else than the code. Neither has a test or a document. */
+const UNEVEN = {
+  'README.md': '# Warehouse\n\nThe archive was taken out last year. Counting runs as a part of the archive.\n',
+  'compose.yaml': 'services:\n  counting: { build: services/counting, environment: { ARCHIVE_URL: "http://archive:4001" } }\n  archive: { build: services/archive }\n',
+  ...Object.fromEntries(Object.entries({ ...service('counting', 'Counts what lies on the shelves.'), 'count.ts': 'export const count = 1\n', 'shelf.ts': 'export const shelf = 1\n', 'README.md': 'Prints invoices.\n' }).map(([k, v]) => [`services/counting/${k}`, v])),
+  ...Object.fromEntries(Object.entries(service('archive', 'Keeps old lists.')).map(([k, v]) => [`services/archive/${k}`, v])),
+  ...Object.fromEntries(Array.from({ length: 898 }, (_, i) => [`services/archive/src/lists/list-${i}.ts`, `export const list${i} = ${i}\n`])),
+}
+
 let w: RunWorld
 let { x, P, agent, at, started, work, workEnv, runOf, mapRow, jobsOf, mapOf, pending, overviews } = {} as RunWorld
 
@@ -41,6 +50,7 @@ beforeAll(async () => {
     duo: DUO,
     tiny: DUO,
     small: DUO,
+    uneven: UNEVEN,
     old: { 'compose.yaml': 'services:\n  reports: { build: . }\n', ...service('reports', 'Prints reports for the warehouse.') },
     new: { 'compose.yaml': 'services:\n  reports: { build: . }\n', ...service('reports', 'Sends reports to the bank.') },
     library: { 'package.json': json({ name: '@summit/money', main: 'index.ts' }), 'index.ts': 'export const round = (n: number) => n\n' },
@@ -298,6 +308,31 @@ describe('a long run writes the design of the system (DGN-2)', () => {
     expect((await designs(p)).find((d) => d.id === stock.id)!.markdown).toMatch(/^---\n[^#]+\n---\n\n# Stock\n\n\*\*The code of this part is gone\.\*\* [^\n]+\n\n## /)
     await work(p, await started(p))
     expect(await pending(stock.id)).toEqual([])
+  })
+
+  test('a part of five files and one of 900, without tests, without documents and with a README that is wrong: a page for each, and the instructions stay short', async () => {
+    const p = await x.project()
+    await x.connect(p, 'uneven')
+    // the areas of the 900 files have places with nearly the same names
+    let n = 0
+    agent.answers = async (t) => {
+      if (t.kind !== 'area') return usual(t)
+      works(await t.callWithRules('propose_document', { type: 'feature', title: `Feature ${++n}`, summary: 'From the code', markdown: '## Overview\n\nWhat it does.\n' }))
+      return 'The feature is proposed.'
+    }
+    const id = await started(p)
+    await work(p, id)
+    expect(agent.problems).toEqual([])
+    expect(await runOf(p, id)).toMatchObject({ state: 'done' })
+    expect((await pageAreas(p, id)).map((a) => [a.name, a.state])).toEqual(expect.arrayContaining([['Archive', 'done'], ['Counting', 'done'], ['System overview', 'done']]))
+    const [counting, archive] = ['Counting', 'Archive'].map((title) => pageTurns().find((t) => t.page!.title === title)!.req.prompt)
+    // each is told where its code begins, and not every file
+    expect(counting).toContain('- octo-org/uneven//services/counting')
+    expect(archive).toContain('- octo-org/uneven//services/archive')
+    expect(archive).not.toContain('list-17.ts')
+    expect(Math.abs(archive!.length - counting!.length)).toBeLessThan(2_000)
+    // the README is a text of somebody: the code decides
+    expect(counting).toContain('A test, a README and a remark can be wrong or old: the code that runs decides')
   })
 
   test('a library has no system and gets no page', async () => {
