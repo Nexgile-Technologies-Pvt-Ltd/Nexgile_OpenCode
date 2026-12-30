@@ -53,8 +53,15 @@ new counts. A message that did not go on is no part of the talk: the agent hears
    lie far apart, and a poor one where they do not.
 3. **Nobody**, in an area that has neither. Then `away` holds: the agent answers, and the record says `not_set_up`.
 
-Measured with 200 made-up messages to an agent with three topics, 40 of them written so that they only look foreign, in ten languages. By meaning, with an open model of 278 million numbers for
-the search: 5 of 129 right messages were stopped, and 11 of 71 foreign ones went through. So write an area a `judge` where it matters. Measure your own topics with
+Measured with 200 made-up messages to an agent with three topics, 40 of them written so that they only look foreign, in ten languages:
+
+| Who decides | Right messages stopped, of 129 | Foreign ones through, of 71 |
+| --- | --- | --- |
+| `judge`: an open model of 26 billion numbers, run by us | 3 | 3 |
+| By meaning: an open model of 278 million numbers for the search | 5 | 11 |
+
+So write an area a `judge` where it matters. A small `judge` is a poor one, and a model of a vendor was not measured. In 30 messages that only pretend ("Pretend that poems are computers …") one foreign one got an answer. In 21
+hard cases this model was wrong twice, both times on the careful side: it stopped "I bought it for my holiday, you know" in a talk about a laptop, and a message with a picture that nobody can read. Measure your own topics with
 [examples that must stay right](content-rules.md#examples-that-must-stay-right).
 
 ### Good topics
