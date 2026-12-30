@@ -17,13 +17,13 @@
     "@kenjiuno/msgreader": "1.29.0",
     "@mixmark-io/domino": "2.3.0",
     "@nexgile/sheet-cells": "workspace:*",
-    "@xmldom/xmldom": "0.8.15",
+    "@xmldom/xmldom": "0.9.12",
     "cfb": "1.2.2",
     "chardet": "2.2.3",
-    "fflate": "0.8.2",
-    "mammoth": "1.12.3",
+    "fflate": "0.8.4",
+    "mammoth": "1.13.1",
     "pdf-parse-tt-message-gone": "1.1.2",
-    "postal-mime": "4.3.0",
+    "postal-mime": "4.3.1",
     "turndown": "7.2.5"
   }
 }

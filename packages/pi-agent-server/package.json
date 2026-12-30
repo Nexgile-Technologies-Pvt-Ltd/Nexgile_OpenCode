@@ -21,7 +21,7 @@
     "node-html-parser": "^9.0.23",
     "pdfjs-dist": "^5.4.0",
     "turndown": "^7.2.5",
-    "typebox": "1.4.12"
+    "typebox": "1.4.13"
   },
   "devDependencies": {
     "@types/node": "^22.0.0"
