@@ -47,6 +47,8 @@ interface Failure {
 const KINDS: readonly Kind[] = ['teams_meetings', 'zoom_meetings', 'google_meet']
 const FAILURES: readonly Failure[] = [
   { name: 'the place does not answer', wrong: 'unreachable', async play(kind) { server.fail({ host: HOSTS[kind], times: 1000 }, { kind: 'status', status: 503 }); held(placeOf(kind), 'Weekly'); await pass(12) } },
+  { name: 'the place answers with a page for people', wrong: 'unreachable', async play(kind) { server.fail({ host: HOSTS[kind], times: 1000 }, { kind: 'status', status: 200, headers: { 'content-type': 'text/html' }, body: '<!doctype html><title>We will be back soon</title>' }); held(placeOf(kind), 'Weekly'); await pass(12) } },
+  { name: 'the place takes half a minute for each answer', wrong: 'unreachable', async play(kind) { server.fail({ host: HOSTS[kind], times: 1000 }, { kind: 'slow', ms: 30_000 }); held(placeOf(kind), 'Weekly'); await pass(12) } },
   { name: 'the place asks for more time between two calls', wrong: 'too_many_requests', async play(kind) { server.fail({ host: HOSTS[kind], times: 1000 }, { kind: 'status', status: 429, retryAfter: 1800 }); held(placeOf(kind), 'Weekly'); await pass(12) } },
   { name: 'the sign-in ended over there before a meeting came', wrong: 'sign_in_ended', async play(kind) { placeOf(kind).signIn.signOut(P.editor.email.toLowerCase()); held(placeOf(kind), 'Weekly'); await pass(12) } },
   { name: 'nobody switched the transcript on', kinds: ['teams_meetings', 'google_meet'], wrong: 'no_transcript', async play(kind) { held(placeOf(kind), 'Weekly', { lines: null }); await pass(12); await later(DAY); await pass(12) } },
