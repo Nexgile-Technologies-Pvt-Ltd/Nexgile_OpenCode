@@ -213,9 +213,9 @@ const readFacts: AppFunction = async (parts) => {
   }
 }
 
-const readFile: AppFunction = async (parts) => {
-  const { input } = parts
-  const item = await itemIn(parts, input, input.file)
+/** The bytes of a file as they are there now, and what Graph says about it. */
+export async function fetched(parts: Asks, input: JsonObject, what: Json | undefined): Promise<{ item: DriveItem; bytes: Uint8Array }> {
+  const item = await itemIn(parts, input, what)
   const kind = kindOf(item)
   if (kind === 'folder') throw new BadInput(`"${item.name}" is a folder. Find the files in it, and read those.`)
   if (kind === 'shortcut') throw new BadInput(`"${item.name}" only leads to a place in another drive. Its link opens it.`)
@@ -226,14 +226,18 @@ const readFile: AppFunction = async (parts) => {
   const link = item['@microsoft.graph.downloadUrl']
   if (!isText(link)) throw new TypeError('Graph did not say where the file lies.')
   const { file } = await parts.ask({ method: 'GET', at: 'files', path: '/' }, {}, { link, asFile: MOST })
-  return { ...shown(item, input), version: item.eTag ?? null, content: parts.keep({ name: item.name, type: item.file?.mimeType ?? null, bytes: file!.bytes }) }
+  return { item, bytes: file!.bytes }
+}
+const readFile: AppFunction = async (parts) => {
+  const { item, bytes } = await fetched(parts, parts.input, parts.input.file)
+  return { ...shown(item, parts.input), version: item.eTag ?? null, content: parts.keep({ name: item.name, type: item.file?.mimeType ?? null, bytes }) }
 }
 
 // ── Making ────────────────────────────────────────────────────────────────────────────
 
 /** https://support.microsoft.com/en-us/office/restrictions-and-limitations-in-onedrive-and-sharepoint-64883a5d-228e-48f5-b3d2-eb39e07630fa */
 const FORBIDDEN = /["*:<>?/\\|]/
-function nameIn(name: Json | undefined, usual = ''): string {
+export function nameIn(name: Json | undefined, usual = ''): string {
   const wanted = (isText(name) ? name : usual).replace(/[\r\n\t]+/g, ' ').trim()
   if (wanted === '') throw new BadInput('It needs a name.')
   if (wanted.length > 255) throw new BadInput('A name has at most 255 signs here.')
@@ -292,12 +296,13 @@ const makeFolder: AppFunction = async (parts) => {
   return shown(madeOf(await sent(parts, 'POST', `${place.path}/children`, { values: place.values, body: { name, folder: {}, [FAIL]: 'fail' }, how: { takes: [409] } }), name), input)
 }
 
+type FileToPut = Pick<AppFile, 'name' | 'type' | 'size' | 'read'>
 const typeFor = ({ type }: Pick<AppFile, 'type'>): string => (/^[\w.+-]+\/[\w.+-]+$/.test(type) ? type : 'application/octet-stream')
 /**
  * The bytes of a file. A small one goes in one request, and a larger one in parts to an address that Graph gives: nobody sees it before its last byte is
  * there. `ifVersion`: it takes the place of what is there, while that still has this version.
  */
-async function uploaded(parts: FunctionParts, place: Place, content: AppFile, ifVersion?: string): Promise<AskedAnswer> {
+async function uploaded(parts: FunctionParts, place: Place, content: FileToPut, ifVersion?: string): Promise<AskedAnswer> {
   if (content.size > MOST) throw new BadInput(`"${content.name}" has ${Math.ceil(content.size / MB)} MB, and at most ${MOST / MB} MB go there from here.`)
   const conflict = ifVersion === undefined ? 'fail' : 'replace'
   // a new file that is locked means a site that is: Microsoft says so itself
@@ -314,13 +319,16 @@ async function uploaded(parts: FunctionParts, place: Place, content: AppFile, if
 }
 const isOpen = (name: string): BadInput => new BadInput(`Somebody has "${name}" open, and nobody else can change it as long. Try it again later.`)
 
-const putFile: AppFunction = async (parts) => {
+/** Puts a new file where the input says it: `folder`, `library`, `sameName`. `contentOf` is only asked when it is not there from the try before. */
+export async function placed(parts: FunctionParts, wanted: string, contentOf: () => FileToPut | Promise<FileToPut>): Promise<JsonObject> {
   const { input } = parts
-  const content = parts.file(input.content)
-  const wanted = nameIn(input.name, content.name)
   const { folder, name, made } = await roomFor(parts, wanted)
   if (made !== null) return shown(made, input)
-  return shown(madeOf(await uploaded(parts, inside(input, folder, name), content), name), input)
+  return shown(madeOf(await uploaded(parts, inside(input, folder, name), await contentOf()), name), input)
+}
+const putFile: AppFunction = async (parts) => {
+  const content = parts.file(parts.input.content)
+  return placed(parts, nameIn(parts.input.name, content.name), () => content)
 }
 
 /** Holds the version against the one that the agent has read, and gives the one that is there now. */

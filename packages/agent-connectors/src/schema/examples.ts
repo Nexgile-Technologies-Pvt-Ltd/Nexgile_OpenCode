@@ -4,6 +4,7 @@
  *
  * In `request`, `${run.key}`, `${run.uuid}`, `${run.uuid4}`, `${run.attempt}`, `${run.version}` and `${run.since}` stand for what the test takes for them.
  * In `renew` and `event` of a start, `${run.address}` is where the events go, and `${run.secret}` is the secret that is only for them.
+ * A body or an answer that is no text, such as a workbook, is `base64:UEsDB…`.
  * In a request and in an answer, `{ base64url: "Hello" }` stands for this text as a system wants it: `SGVsbG8`.
  */
 import { z } from 'zod'

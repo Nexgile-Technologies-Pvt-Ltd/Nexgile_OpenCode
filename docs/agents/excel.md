@@ -6,7 +6,7 @@ This page says what the actions of agents and workflows do in the workbooks of [
 | --- | --- |
 | A person who has signed in | Microsoft gives the right for Excel [only for a person](https://learn.microsoft.com/en-us/graph/api/resources/excel). A program that signs in by itself cannot open a workbook |
 | The right `Files.ReadWrite`, also to read | The same page. For a library, `Sites.Selected` and the yes of the site beside it |
-| A workbook `.xlsx` | An old `.xls`, a `.xlsb`, a `.csv` and a template cannot be asked: the refusal says how to save it. A workbook with macros (`.xlsm`) can be read, and nothing is written into it |
+| A workbook `.xlsx` | An old `.xls`, a `.xlsb`, a `.csv` and a template (`.xltx`) cannot be asked: the refusal says how to save it, and `make-workbook` makes a workbook from a template. A workbook with macros (`.xlsm`) can be read, and nothing is written into it |
 
 `file` is the path of a workbook, such as `Finance/Budget.xlsx`, or its number from `find-files`. `library` names a library of SharePoint, and without it the workbook lies in the OneDrive of the person. Hold agents to some folders with `only`:
 
@@ -99,6 +99,47 @@ A table is a range that Excel knows by a name: it grows with its rows, and a col
 **A filter** compares with what a cell holds: `1200` finds what Excel shows as `1.200,00 €`. `conditions` takes one or two, such as `>=1000`, `<2027-03-01`, `<>Open` or `*rent*`. A second filter on the same column takes the place of the first one, and the answer says so.
 
 **Totals.** `change-table` with `sums` puts a sum, an average, a count, or the largest or smallest value under a column. What stood in this row before is in the answer, and `put-table-back` writes it again.
+
+## Charts
+
+| Action | What it does | Taken back by |
+| --- | --- | --- |
+| `list-charts` | Lists the charts with their titles and the names of their series | |
+| `read-chart-as-picture` | Gives a chart as a picture (PNG), as Excel draws it now | |
+| `make-chart` | Makes a chart out of cells whose first row or column has the names | `delete-chart` |
+| `change-chart` | Changes its title, legend, axes, names of series, place, kind, or the cells that it shows | `put-chart-back` |
+| `delete-chart` | Deletes a chart. The cells behind it stay | Nothing. A person is asked first, and sees which one it is |
+
+**Which chart.** `chart` is its name, such as `Chart 1`, and can be left out when the workbook has only one. Two sheets can have a chart of the same name: `sheet` says which one is meant.
+
+**Kinds**: `columns`, `bars`, `area` (each also `stacked_…`), `share_columns` and `share_bars` (each column is 100 %), `line`, `line_with_points`, `pie`, `ring` and `points`. A pie and a ring have no axes.
+
+**Another kind is a new chart.** Microsoft [does not tell](https://learn.microsoft.com/en-us/graph/api/resources/chart) of which kind a chart is, nor which cells it shows, and has no call that changes the kind. So `change-chart` with `kind` wants the cells in `range`, makes the new chart, gives it everything that the old one had, and takes the old one away. To take that back, somebody has to say in `was` which kind it had: its picture shows it. Without `was`, and after a change of `range` alone, the answer has `lost: true`, and `put-chart-back` refuses.
+
+**What it cannot see.** Colours, labels at the points and lines of a trend that somebody has added by hand are not told by Microsoft. They stay with every change except `kind`. A series that got a name of its own keeps it, also when the head of its column changes later.
+
+**A picture** goes on as a file: into a mail, onto a page, or to a model that reads pictures.
+
+## New workbooks
+
+| Action | What it does | Taken back by |
+| --- | --- | --- |
+| `make-workbook` | Makes an empty workbook with the sheets that you name, or one from a template | `delete-file` |
+| `copy-workbook` | Copies a workbook with everything in it, beside the original or into another folder or library | `delete-file` |
+
+**A template** is a workbook (`.xlsx`) or a template of Excel (`.xltx`). It stays as it is, and the new workbook has all its sheets, formulas, tables and charts. `fromLibrary` names the library in which the template lies, `library` the one for the new workbook. A file with macros is no template, whatever its name says.
+
+**Who may open it.** A new workbook belongs to the person whose account it is. `share-file` lets one person open it, and `share-file-with-company` gives a link for the company ([Microsoft 365](microsoft-365.md)).
+
+Hold agents to a folder for new workbooks, and to the templates that they may use:
+
+```yaml
+only:
+  make-workbook: { folder: [Finance/2027], template: [Templates] }
+  copy-workbook: { file: [Templates], folder: [Finance/2027] }
+```
+
+At most 50 MB go at once. Two files in one folder cannot have the same name: the action refuses then, or adds a number with `sameName: keep_both`.
 
 ## Names and comments
 

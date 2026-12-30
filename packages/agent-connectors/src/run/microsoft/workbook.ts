@@ -53,7 +53,7 @@ export interface Book extends Asks {
 const OTHERS: Readonly<Record<string, string>> = {
   xls: 'This is a workbook of the old kind (.xls), and Excel opens only the new kind over the internet. Open it in Excel, save it as "Excel Workbook (.xlsx)", and name that file.',
   xlsb: 'This is a binary workbook (.xlsb), and Excel opens only .xlsx over the internet. Open it in Excel, save it as "Excel Workbook (.xlsx)", and name that file.',
-  xltx: 'This is a template (.xltx). Open it in Excel, save it as "Excel Workbook (.xlsx)", and name that file: a new workbook can be made from it then.',
+  xltx: 'This is a template (.xltx). Open it in Excel, save it as "Excel Workbook (.xlsx)", and name that file. "make-workbook" makes a workbook from it too.',
   xltm: 'This is a template with macros (.xltm). Open it in Excel, save it as "Excel Workbook (.xlsx)", and name that file.',
   ods: 'This is a sheet of another program (.ods). Open it in Excel, save it as "Excel Workbook (.xlsx)", and name that file.',
   csv: 'This is a text with commas (.csv) and no workbook. Read it as a file, or open it in Excel and save it as "Excel Workbook (.xlsx)".',

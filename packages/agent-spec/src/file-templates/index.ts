@@ -19,6 +19,7 @@ export type { RowsToWrite } from './write.ts'
 export { asPlainMarkdown, blocksOf, plainLines, type Block, type Words } from './markdown.ts'
 export type { Place, TemplateProblem } from './pieces.ts'
 export { type Counted, countsIn } from './counts.ts'
+export { emptyWorkbook, workbookFrom } from './workbook.ts'
 export { TEMPLATE_KINDS, type TemplateKind } from '../schema/written-files.ts'
 
 export type Written = { ok: true; bytes: Uint8Array } | { ok: false; message: string }

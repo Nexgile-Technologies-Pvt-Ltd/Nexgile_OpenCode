@@ -1,5 +1,6 @@
 /** Workbooks at the made-up Microsoft 365 for the tests of the actions for Excel (ACT-1): what a colleague puts there, what Excel holds then, and a session that ends. */
 import { expect, test } from 'bun:test'
+import { readWorkbook, type Chart } from '../../../../../../../infra/dev/fake-apps/microsoft/xlsx.ts'
 import type { Json, JsonObject } from '../../../../contracts/index.ts'
 import { microsoftWorld } from './microsoft-world.ts'
 
@@ -24,6 +25,12 @@ export function excelWorld() {
       return answer.body
     },
     get: async (path: string, file = FILE): Promise<any> => (await callAt('GET', path, undefined, file)).body,
+    /** The charts as they stand in the file: Excel tells neither the kind nor the cells of one. */
+    async charts(): Promise<Record<string, Omit<Chart, 'id' | 'names'> & { series: Record<number, string> }>> {
+      const answer = await w.graph.call(await w.graph.asPerson('mia', 'Files.ReadWrite'), 'GET', `/me/drive/root:/${FILE}:/content`)
+      const bytes = new Uint8Array(await (await fetch(answer.headers.get('location')!)).arrayBuffer())
+      return Object.fromEntries((readWorkbook(bytes)?.sheets ?? []).flatMap((sheet) => (sheet.charts ?? []).map(({ id: _, names, ...chart }) => [`${sheet.name}, ${chart.name}`, { ...chart, series: Object.fromEntries(names) }])))
+    },
     writes: (sheet: string, cell: string, value: Json) => world.theirs('PATCH', `worksheets/${encodeURIComponent(sheet)}/range(address='${cell}')`, { values: [[value]] }),
     /** Takes an action back as the gateway does it: each field of the undo from the answer, and else from the input. */
     async undone(action: string, input: JsonObject, given: Json, how: 'done' | 'ask' = 'done'): Promise<any> {

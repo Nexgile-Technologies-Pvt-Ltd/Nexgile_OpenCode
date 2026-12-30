@@ -7214,6 +7214,1086 @@ actions:
           takes: [404]
           tidies: true
       output: {name: Costs, sheet: Costs, range: Costs!A1:C3, style: medium 2}
+  list-charts:
+    - input: {file: Finance/Budget.xlsx}
+      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+        value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts, query: {$select: "id,name,top,left,width,height"}}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000001-0000-4000-A000-000000000000}", name: Chart 1, height: 216, left: 192, top: 75, width: 360}]
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/title}
+          answer: {text: Costs, visible: true, overlay: false}
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/series}
+          answer: {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection", value: [{name: Plan}, {name: Real}]}
+      output: [{sheet: April, chart: Chart 1, title: Costs, series: [Plan, Real]}]
+    - title: none is there
+      input: {file: Finance/Budget.xlsx, sheet: April}
+      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+        value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts, query: {$select: "id,name,top,left,width,height"}}
+          answer: {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection", value: []}
+      output: []
+    - title: the first one of two
+      input: {file: Finance/Budget.xlsx}
+      limit: 1
+      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+        value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts, query: {$select: "id,name,top,left,width,height"}}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value:
+              - {id: "{00000001-0000-4000-A000-000000000000}", name: Chart 1, height: 216, left: 192, top: 75, width: 360}
+              - {id: "{00000002-0000-4000-A000-000000000000}", name: Chart 2, height: 216, left: 192, top: 75, width: 360}
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/title}
+          answer: {text: Chart Title, visible: true, overlay: false}
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/series}
+          answer: {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection", value: [{name: Plan}, {name: Real}]}
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%202/title}
+          answer: {text: Chart Title, visible: true, overlay: false}
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%202/series}
+          answer: {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection", value: [{name: Plan}]}
+      output: [{sheet: April, chart: Chart 1, title: Chart Title, series: [Plan, Real]}]
+      more: true
+  read-chart-as-picture:
+    - input: {file: Finance/Budget.xlsx, chart: Chart 1}
+      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+        value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts, query: {$select: "id,name,top,left,width,height"}}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000001-0000-4000-A000-000000000000}", name: Chart 1, height: 216, left: 192, top: 75, width: 360}]
+        - request: {method: GET, path: "/me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/image(width=960,height=0,fittingMode='fit')"}
+          answer:
+            value: VGhlIHBpY3R1cmU=
+      output: {sheet: April, chart: Chart 1, name: Chart 1.png, content: Chart 1.png}
+      kept: {"Chart 1.png": {type: image/png, text: The picture}}
+  make-chart:
+    - input: {file: Finance/Budget.xlsx, range: April!A1:C3, kind: columns, title: Costs in April, legend: bottom, place: E2:L18}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts
+            query: {$select: "id,name,top,left,width,height"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection", value: []}
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/add
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {type: ColumnClustered, sourceData: April!A1:C3, seriesBy: Auto}
+          status: 201
+          answer: {id: "{00000001-0000-4000-A000-000000000000}", name: Chart 1, height: 216, left: 192, top: 75, width: 360}
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {text: Costs in April, visible: true}
+          answer: {text: Costs in April, visible: true, overlay: false}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/legend
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {visible: true, position: Bottom}
+          answer: {visible: true, position: Bottom, overlay: false}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/setPosition
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {startCell: E2, endCell: L18}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      written: {charts: []}
+      output: {sheet: April, chart: Chart 1}
+    - input: {file: Finance/Budget.xlsx, range: April!A1:C3, kind: columns, title: Costs in April, legend: bottom, place: E2:L18}
+      known: {charts: []}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts
+            query: {$select: "id,name,top,left,width,height"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000001-0000-4000-A000-000000000000}", name: Chart 1, height: 255, left: 192, top: 15, width: 384}]
+          takes: [404]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {text: Costs in April, visible: true}
+          answer: {text: Costs in April, visible: true, overlay: false}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/legend
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {visible: true, position: Bottom}
+          answer: {visible: true, position: Bottom, overlay: false}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/setPosition
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {startCell: E2, endCell: L18}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      output: {sheet: April, chart: Chart 1}
+  change-chart:
+    - input: {file: Finance/Budget.xlsx, chart: Chart 1, title: Costs in April, valueAxis: {title: EUR, from: "0"}}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts
+            query: {$select: "id,name,top,left,width,height"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000001-0000-4000-A000-000000000000}", name: Chart 1, height: 216, left: 192, top: 75, width: 360}]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts
+            query: {$select: "id,name,top,left,width,height"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000001-0000-4000-A000-000000000000}", name: Chart 1, height: 216, left: 192, top: 75, width: 360}]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {text: Costs, visible: true, overlay: false}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/axes/valueAxis
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {id: "", maximum: "", minimum: "", majorUnit: "", minorUnit: ""}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/axes/valueAxis/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {text: "", visible: false}
+          takes: [404]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {text: Costs in April, visible: true}
+          answer: {text: Costs in April, visible: true, overlay: false}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/axes/valueAxis
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {minimum: 0}
+          answer: {id: "", maximum: "", minimum: 0, majorUnit: "", minorUnit: ""}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/axes/valueAxis/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {text: EUR, visible: true}
+          answer: {text: EUR, visible: true}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      written:
+        sheet: April
+        id: "{00000001-0000-4000-A000-000000000000}"
+        name: Chart 1
+        looks: {title: Costs, valueAxis: {title: "", from: "", to: "", step: ""}}
+        charts: ["{00000001-0000-4000-A000-000000000000}"]
+      output: {sheet: April, chart: Chart 1, before: {title: Costs, valueAxis: {title: "", from: "", to: "", step: ""}}}
+    - input: {file: Finance/Budget.xlsx, chart: Chart 1, title: Costs in April, valueAxis: {title: EUR, from: "0"}}
+      known:
+        sheet: April
+        id: "{00000001-0000-4000-A000-000000000000}"
+        name: Chart 1
+        looks: {title: Costs, valueAxis: {title: "", from: "", to: "", step: ""}}
+        charts: ["{00000001-0000-4000-A000-000000000000}"]
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts
+            query: {$select: "id,name,top,left,width,height"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000001-0000-4000-A000-000000000000}", name: Chart 1, height: 216, left: 192, top: 75, width: 360}]
+          takes: [404]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {text: Costs in April, visible: true}
+          answer: {text: Costs in April, visible: true, overlay: false}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/axes/valueAxis
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {minimum: 0}
+          answer: {id: "", maximum: "", minimum: 0, majorUnit: "", minorUnit: ""}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/axes/valueAxis/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {text: EUR, visible: true}
+          answer: {text: EUR, visible: true}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      output: {sheet: April, chart: Chart 1, before: {title: Costs, valueAxis: {title: "", from: "", to: "", step: ""}}}
+    - title: another kind is another chart
+      input: {file: Finance/Budget.xlsx, kind: line, was: columns, range: April!A1:C3}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts
+            query: {$select: "id,name,top,left,width,height"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000001-0000-4000-A000-000000000000}", name: Chart 1, height: 216, left: 192, top: 75, width: 360}]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts
+            query: {$select: "id,name,top,left,width,height"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000001-0000-4000-A000-000000000000}", name: Chart 1, height: 216, left: 192, top: 75, width: 360}]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {text: Costs, visible: true, overlay: false}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/legend
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {visible: true, position: Bottom, overlay: false}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/axes/valueAxis
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {id: "", maximum: "", minimum: "", majorUnit: "", minorUnit: ""}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/axes/valueAxis/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {text: "", visible: false}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/axes/categoryAxis
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {id: "", maximum: "", minimum: "", majorUnit: "", minorUnit: ""}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/axes/categoryAxis/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {text: "", visible: false}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/series
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection", value: [{name: Plan}, {name: Real}]}
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/add
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {type: Line, sourceData: April!A1:C3, seriesBy: Auto}
+          status: 201
+          answer: {id: "{00000002-0000-4000-A000-000000000000}", name: Chart 2, height: 216, left: 192, top: 75, width: 360}
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%202/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {text: Costs, visible: true}
+          answer: {text: Costs, visible: true, overlay: false}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%202/legend
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {visible: true, position: Bottom}
+          answer: {visible: true, position: Bottom, overlay: false}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%202/axes/valueAxis
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {minimum: "", maximum: "", majorUnit: ""}
+          answer: {id: "", maximum: "", minimum: "", majorUnit: "", minorUnit: ""}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%202/axes/valueAxis/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {visible: false}
+          answer: {text: "", visible: false}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%202/axes/categoryAxis/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {visible: false}
+          answer: {text: "", visible: false}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%202
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {top: 75, left: 192, width: 360, height: 216}
+          answer: {id: "{00000002-0000-4000-A000-000000000000}", name: Chart 2, height: 216, left: 192, top: 75, width: 360}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%202/series
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection", value: [{name: Plan}, {name: Real}]}
+          takes: [404]
+        - request:
+            method: DELETE
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%202
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {name: Chart 1}
+          answer: {id: "{00000002-0000-4000-A000-000000000000}", name: Chart 1, height: 216, left: 192, top: 75, width: 360}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      written:
+        sheet: April
+        id: "{00000001-0000-4000-A000-000000000000}"
+        name: Chart 1
+        looks:
+          title: Costs
+          legend: bottom
+          valueAxis: {title: "", from: "", to: "", step: ""}
+          categoryAxis: {title: ""}
+          series: [Plan, Real]
+          box: {top: "75", left: "192", width: "360", height: "216"}
+        charts: ["{00000001-0000-4000-A000-000000000000}"]
+      output: {sheet: April, chart: Chart 1, before: {kind: columns, range: April!A1:C3}}
+  put-chart-back:
+    - input: {file: Finance/Budget.xlsx, chart: Chart 1, before: {title: Costs, valueAxis: {title: "", from: "", to: "", step: ""}}}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts
+            query: {$select: "id,name,top,left,width,height"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000001-0000-4000-A000-000000000000}", name: Chart 1, height: 216, left: 192, top: 75, width: 360}]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts
+            query: {$select: "id,name,top,left,width,height"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000001-0000-4000-A000-000000000000}", name: Chart 1, height: 216, left: 192, top: 75, width: 360}]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {text: Costs in April, visible: true, overlay: false}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/axes/valueAxis
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {id: "", maximum: "", minimum: "", majorUnit: "", minorUnit: ""}
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/axes/valueAxis/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {text: "", visible: false}
+          takes: [404]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {text: Costs, visible: true}
+          answer: {text: Costs, visible: true, overlay: false}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/axes/valueAxis
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {minimum: "", maximum: "", majorUnit: ""}
+          answer: {id: "", maximum: "", minimum: "", majorUnit: "", minorUnit: ""}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/axes/valueAxis/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {visible: false}
+          answer: {text: "", visible: false}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      written:
+        sheet: April
+        id: "{00000001-0000-4000-A000-000000000000}"
+        name: Chart 1
+        looks: {title: Costs in April, valueAxis: {title: "", from: "", to: "", step: ""}}
+        charts: ["{00000001-0000-4000-A000-000000000000}"]
+      output: {sheet: April, chart: Chart 1}
+    - input: {file: Finance/Budget.xlsx, chart: Chart 1, before: {title: Costs, valueAxis: {title: "", from: "", to: "", step: ""}}}
+      known:
+        sheet: April
+        id: "{00000001-0000-4000-A000-000000000000}"
+        name: Chart 1
+        looks: {title: Costs in April, valueAxis: {title: "", from: "", to: "", step: ""}}
+        charts: ["{00000001-0000-4000-A000-000000000000}"]
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts
+            query: {$select: "id,name,top,left,width,height"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000001-0000-4000-A000-000000000000}", name: Chart 1, height: 216, left: 192, top: 75, width: 360}]
+          takes: [404]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {text: Costs, visible: true}
+          answer: {text: Costs, visible: true, overlay: false}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/axes/valueAxis
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {minimum: "", maximum: "", majorUnit: ""}
+          answer: {id: "", maximum: "", minimum: "", majorUnit: "", minorUnit: ""}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201/axes/valueAxis/title
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+            body: {visible: false}
+          answer: {text: "", visible: false}
+          repeats: true
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      output: {sheet: April, chart: Chart 1}
+  delete-chart:
+    - input: {file: Finance/Budget.xlsx, chart: Chart 1}
+      agreed: {parts: [{title: "April, Chart 1", text: "Costs\nPlan, Real"}], facts: [{kind: stands_in, value: Finance/Budget.xlsx}]}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets
+            query: {$select: "name,visibility"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: April, visibility: Visible}]
+          takes: [404]
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts
+            query: {$select: "id,name,top,left,width,height"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection"
+            value: [{id: "{00000001-0000-4000-A000-000000000000}", name: Chart 1, height: 216, left: 192, top: 75, width: 360}]
+          takes: [404]
+        - request:
+            method: DELETE
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts/Chart%201
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          takes: [403, 404, 409, 423]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      written: {sheet: April, chart: Chart 1, id: "{00000001-0000-4000-A000-000000000000}"}
+      output: {sheet: April, chart: Chart 1}
+    - input: {file: Finance/Budget.xlsx, chart: Chart 1}
+      known: {sheet: April, chart: Chart 1, id: "{00000001-0000-4000-A000-000000000000}"}
+      agreed: {parts: [{title: "April, Chart 1", text: "Costs\nPlan, Real"}], facts: [{kind: stands_in, value: Finance/Budget.xlsx}]}
+      request: {method: POST, path: /me/drive/root:/Finance/Budget.xlsx:/workbook/createSession, body: {persistChanges: true}}
+      status: 201
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#microsoft.graph.workbookSessionInfo"
+        id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f
+        persistChanges: true
+      prepares: true
+      repeats: true
+      takes: [409, 423]
+      then:
+        - request:
+            method: GET
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/worksheets/April/charts
+            query: {$select: "id,name,top,left,width,height"}
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          answer: {"@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection", value: []}
+          takes: [404]
+        - request:
+            method: POST
+            path: /me/drive/root:/Finance/Budget.xlsx:/workbook/closeSession
+            headers: {workbook-session-id: cluster=XX1&session=e6a2d5c8-3b0f-4d1c-9b7e-5f1c2a3d4e5f}
+          status: 204
+          prepares: true
+          takes: [404]
+          tidies: true
+      output: {sheet: April, chart: Chart 1}
+  make-workbook:
+    - input: {name: Budget 2027, folder: Finance, sheets: [Plan, Real]}
+      request: {method: GET, path: /me/drive/root:/Finance}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity"
+        createdBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+        createdDateTime: "2027-03-22T09:00:00Z"
+        eTag: "\"{356DFFC4-3C46-443B-A225-1934E935B5B8},1\""
+        id: "01FDAWZ5GKNYYR53PLQH7PSYBZNKDAFUMX"
+        lastModifiedBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+        lastModifiedDateTime: "2027-03-22T09:00:00Z"
+        name: Finance
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: "01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6"
+          name: OneDrive
+          path: "/drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:"
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Finance
+        cTag: "\"c:{356DFFC4-3C46-443B-A225-1934E935B5B8},1\""
+        folder: {childCount: 1}
+        size: 1
+      takes: [404]
+      then:
+        - request: {method: GET, path: /me/drive/items/01FDAWZ5GKNYYR53PLQH7PSYBZNKDAFUMX:/Budget%202027.xlsx, query: {$select: id}}
+          status: 404
+          answer:
+            error:
+              code: itemNotFound
+              message: The resource could not be found.
+              innerError: {date: "2027-03-22T09:00:00", request-id: "533704d4-6766-4797-baac-1eba2a6507f2", client-request-id: "533704d4-6766-4797-baac-1eba2a6507f2"}
+          takes: [404]
+        - request:
+            method: PUT
+            path: /me/drive/items/01FDAWZ5GKNYYR53PLQH7PSYBZNKDAFUMX:/Budget%202027.xlsx:/content
+            query: {"@microsoft.graph.conflictBehavior": fail}
+            body: base64:UEsDBBQAAAAIAAAAIQDds1McEwEAADADAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbLWSzU7DMBCE7zyF5Suq3faAEGrSAz9H4FAeYHE2iRX/yeuW5O1x0sIBtSCk9mTZOzPf2PJq3VvDdhhJe1fwhZhzhk75Srum4G+bp9ktZ5TAVWC8w4IPSHxdXq02Q0Bi2eyo4G1K4U5KUi1aIOEDujypfbSQ8jY2MoDqoEG5nM9vpPIuoUuzNGbwcvWANWxNYo99Pt4XiWiIs/u9cGQVHEIwWkHKc7lz1Q/K7EAQ2TlpqNWBrrOAy6OEcXIacPC95JeJukL2CjE9g80q2Rv54WP37n0nfg850tLXtVZYebW12SIoRISKWsRkjZhWYUG7r94n+JQGg3Ru+hT6B3m8+WQgOS2LM5f4zv9nj+Wle8jpw5efUEsDBBQAAAAIAAAAIQAGWceCsgAAACgBAAALAAAAX3JlbHMvLnJlbHOFz00KwjAQBeC9pwizt6kuRKRpNyJ0K/UAMZ3+0CQTkqjt7c3SiuBymJnv8YpqNpo90YeRrIBdlgNDq6gdbS/g1ly2R2AhSttKTRYFLBigKjfFFbWM6ScMowssITYIGGJ0J86DGtDIkJFDmzYdeSNjGn3PnVST7JHv8/zA/acB5cpkdSvA1+0OWLO4FPzfpq4bFZ5JPQza+CPi6yLJ0vcYBcyav8hPd6IpSyjwsuCrguUbUEsDBBQAAAAIAAAAIQDWwZ7yygAAAEYBAAAPAAAAeGwvd29ya2Jvb2sueG1sjVC7bsMwDNz7FQL3Ro6HojBsZykKZCuK9gNYi46FSKQhqm3y91FeQLJl4ut4d2S72sVg/iipF+5guajAEA/iPG86+P56f34FoxnZYRCmDvaksOqf2n9J2x+RrSn7rB1MOc+NtTpMFFEXMhOXySgpYi5l2lidE6HTiSjHYOuqerERPcOZoUmPcMg4+oHeZPiNxPlMkihgLu518rNC354U9BINYyyuPwIWoVNn7cqZYFLjS5LWbgn2HvtJGG6w9Q22PmLtVcBef9AfAFBLAwQUAAAACAAAACEA4cdCKdAAAAA1AgAAGgAAAHhsL19yZWxzL3dvcmtib29rLnhtbC5yZWxzvZFNa8MwDIbv+xVG90VJBmOMOr2MQa+j+wHGUT5oYhtL/ci/r2lpaaG0l9KTkISe9wHN5rtxUBuK3HunochyUOSsr3vXavhf/r5/gWIxrjaDd6RhIoZ59Tb7o8FIuuGuD6wSxLGGTiR8I7LtaDSc+UAubRofRyOpjS0GY1emJSzz/BPjJQOqK6Za1Brioi5ALaeQgh+zfdP0ln68XY/k5EYEbn1ccUckCWpiS6LhPGI8lCJLVMDbMuWLZcp7Mh/PlGGZhvTZs8mxP8Xj1berPVBLAwQUAAAACAAAACEA/OX6/ugBAAATBQAADQAAAHhsL3N0eWxlcy54bWydlE1r3DAQhu/9FUL3xrtuGkqwHUKLoZdcsoVeZXtsC/SFJKd2f31Hkr27gTTZhIXVzEjzzCtp5OJuloI8gXVcq5Lur3aUgGp1x9VQ0l+H+vM3SpxnqmNCKyjpAo7eVZ8K5xcBjyOAJ0hQrqSj9+Y2y1w7gmTuShtQONNrK5lH1w6ZMxZY50KSFFm+291kknFFE+HWXsLQfc9b+KHbSYLyCWJBMI/63ciNo1XRa+UdafWkfEnzNVAV7i95YgI3uadZVSgmIfn3ljMRQj2TXCwpmIdAlhLTf4OBDyPi4HCeC3GU9iVIw0BVGOY9WFWjQ1b7sBg8boWHnjBx3RurB8uWff718gSnBe+CiuG7FtoSOzQlres6D7+AadYJrjqYoSvpzXWknxGPteKAe2y07bChtl3ukZ9CVSGg95hu+TCG0WsTamjvtUSj42zQiolQYMtYDcS2IMRj6Lrf/TP23BM1yVr6nygP2zec9GaioNVMmOQE/jktsc+w4WLejyVzvxrMGLHcCz6o0KRJJtvc8No8b0OH4P6jmLn/f739qV7+ar0aE+Ly5GHOybtQC/ljmTnAHJe9KOz6AwfxMMkGbB0f8bslbSrihR3vKt7csy44Rkl4lSV9COXEmZRm4sJz9UIHIDM7fc6qf1BLAwQUAAAACAAAACEABTZSu6IAAAD2AAAAGAAAAHhsL3dvcmtzaGVldHMvc2hlZXQxLnhtbI2OzQrCMBCE7z5F2bumehAp/bkUn0AfYGm3TTDZhGz8e3tDC+LR2wzDfDN193K2eFAU47mB/a6Egnjwo+G5gevlvD1BIQl5ROuZGniTQNdu6qePN9FEqcgAlgZ0SqFSSgZNDmXnA3FOJh8dpmzjrCREwnEpOasOZXlUDg3DSqjiPww/TWag3g93R5xWSCSLKd8XbYJAWy8LPSZsa/Wrv5fbD1BLAwQUAAAACAAAACEABTZSu6IAAAD2AAAAGAAAAHhsL3dvcmtzaGVldHMvc2hlZXQyLnhtbI2OzQrCMBCE7z5F2bumehAp/bkUn0AfYGm3TTDZhGz8e3tDC+LR2wzDfDN193K2eFAU47mB/a6Egnjwo+G5gevlvD1BIQl5ROuZGniTQNdu6qePN9FEqcgAlgZ0SqFSSgZNDmXnA3FOJh8dpmzjrCREwnEpOasOZXlUDg3DSqjiPww/TWag3g93R5xWSCSLKd8XbYJAWy8LPSZsa/Wrv5fbD1BLAQIUABQAAAAIAAAAIQDds1McEwEAADADAAATAAAAAAAAAAAAAAAAAAAAAABbQ29udGVudF9UeXBlc10ueG1sUEsBAhQAFAAAAAgAAAAhAAZZx4KyAAAAKAEAAAsAAAAAAAAAAAAAAAAARAEAAF9yZWxzLy5yZWxzUEsBAhQAFAAAAAgAAAAhANbBnvLKAAAARgEAAA8AAAAAAAAAAAAAAAAAHwIAAHhsL3dvcmtib29rLnhtbFBLAQIUABQAAAAIAAAAIQDhx0Ip0AAAADUCAAAaAAAAAAAAAAAAAAAAABYDAAB4bC9fcmVscy93b3JrYm9vay54bWwucmVsc1BLAQIUABQAAAAIAAAAIQD85fr+6AEAABMFAAANAAAAAAAAAAAAAAAAAB4EAAB4bC9zdHlsZXMueG1sUEsBAhQAFAAAAAgAAAAhAAU2UruiAAAA9gAAABgAAAAAAAAAAAAAAAAAMQYAAHhsL3dvcmtzaGVldHMvc2hlZXQxLnhtbFBLAQIUABQAAAAIAAAAIQAFNlK7ogAAAPYAAAAYAAAAAAAAAAAAAAAAAAkHAAB4bC93b3Jrc2hlZXRzL3NoZWV0Mi54bWxQSwUGAAAAAAcABwDGAQAA4QcAAAAA
+          status: 201
+          answer:
+            "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=AyIrFG8zpn8j9xsFnC8bjbyS&Translate=false&ApiVersion=2.0&tempauth=made-up
+            createdBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+            createdDateTime: "2027-03-22T09:00:00Z"
+            eTag: "\"{CA13E0F3-90A9-46E3-A796-784D51805199},1\""
+            id: "013ECSIFTYOYT5OHACZDL6OLARJ5QY4PKU"
+            lastModifiedBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+            lastModifiedDateTime: "2027-03-22T09:00:00Z"
+            name: Budget 2027.xlsx
+            parentReference:
+              driveType: business
+              driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+              id: "01FDAWZ5GKNYYR53PLQH7PSYBZNKDAFUMX"
+              name: Finance
+              path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Finance
+              siteId: null
+            webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Finance/Budget%202027.xlsx
+            cTag: "\"c:{CA13E0F3-90A9-46E3-A796-784D51805199},1\""
+            file: {mimeType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet}
+            size: 2493
+          takes: [409]
+      written: {folder: "01FDAWZ5GKNYYR53PLQH7PSYBZNKDAFUMX", name: Budget 2027.xlsx}
+      output:
+        file: "013ECSIFTYOYT5OHACZDL6OLARJ5QY4PKU"
+        name: Budget 2027.xlsx
+        kind: file
+        type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+        size: 2493
+        path: Finance/Budget 2027.xlsx
+        folder: "01FDAWZ5GKNYYR53PLQH7PSYBZNKDAFUMX"
+        changedAt: "2027-03-22T09:00:00Z"
+        changedBy: member@acme.test
+        link: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Finance/Budget%202027.xlsx
+    - input: {name: Budget 2027, folder: Finance, sheets: [Plan, Real]}
+      known: {folder: "01FDAWZ5GKNYYR53PLQH7PSYBZNKDAFUMX", name: Budget 2027.xlsx}
+      request: {method: GET, path: /me/drive/items/01FDAWZ5GKNYYR53PLQH7PSYBZNKDAFUMX:/Budget%202027.xlsx}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity"
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=m8h2Z1ib8i9GTj-PWy0bp7jS&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+        createdDateTime: "2027-03-22T09:00:00Z"
+        eTag: "\"{CA13E0F3-90A9-46E3-A796-784D51805199},1\""
+        id: "013ECSIFTYOYT5OHACZDL6OLARJ5QY4PKU"
+        lastModifiedBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+        lastModifiedDateTime: "2027-03-22T09:00:00Z"
+        name: Budget 2027.xlsx
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: "01FDAWZ5GKNYYR53PLQH7PSYBZNKDAFUMX"
+          name: Finance
+          path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Finance
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Finance/Budget%202027.xlsx
+        cTag: "\"c:{CA13E0F3-90A9-46E3-A796-784D51805199},1\""
+        file: {mimeType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet}
+        size: 2493
+      takes: [404]
+      output:
+        file: "013ECSIFTYOYT5OHACZDL6OLARJ5QY4PKU"
+        name: Budget 2027.xlsx
+        kind: file
+        type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+        size: 2493
+        path: Finance/Budget 2027.xlsx
+        folder: "01FDAWZ5GKNYYR53PLQH7PSYBZNKDAFUMX"
+        changedAt: "2027-03-22T09:00:00Z"
+        changedBy: member@acme.test
+        link: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Finance/Budget%202027.xlsx
+    - title: from a template
+      input: {name: May, template: Finance/Budget.xlsx}
+      request: {method: GET, path: /me/drive/root}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity"
+        createdBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+        createdDateTime: "2026-01-01T00:00:00Z"
+        eTag: "\"{C73F1AC6-CEFB-4F9C-A36C-81CB7C2EA1E6},1\""
+        id: "01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6"
+        lastModifiedBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+        lastModifiedDateTime: "2026-01-01T00:00:00Z"
+        name: root
+        parentReference: {driveType: business, driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6, siteId: null}
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents
+        cTag: "\"c:{C73F1AC6-CEFB-4F9C-A36C-81CB7C2EA1E6},1\""
+        folder: {childCount: 1}
+        root: {}
+        size: 237
+      takes: [404]
+      then:
+        - request: {method: GET, path: /me/drive/items/01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6:/May.xlsx, query: {$select: id}}
+          status: 404
+          answer:
+            error:
+              code: itemNotFound
+              message: The resource could not be found.
+              innerError: {date: "2027-03-22T09:00:00", request-id: "96c0e658-0d84-4ec0-a948-570dcdb7860d", client-request-id: "96c0e658-0d84-4ec0-a948-570dcdb7860d"}
+          takes: [404]
+        - request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity"
+            "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=gIvZf0caI8OOfv7eSBiwmo0B&Translate=false&ApiVersion=2.0&tempauth=made-up
+            createdBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+            createdDateTime: "2027-03-22T09:00:00Z"
+            eTag: "\"{6B97BBB8-A72D-4F21-A3A6-9DEA93A176AF},1\""
+            id: "01USJQGPHHXP4C54W2FNCC2VZ3EMU4Y3XU"
+            lastModifiedBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+            lastModifiedDateTime: "2027-03-22T09:00:00Z"
+            name: Budget.xlsx
+            parentReference:
+              driveType: business
+              driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+              id: "014ACVE33YWB3Q7ZCEUC77UQEW3BY4TRVU"
+              name: Finance
+              path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Finance
+              siteId: null
+            webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Finance/Budget.xlsx
+            cTag: "\"c:{6B97BBB8-A72D-4F21-A3A6-9DEA93A176AF},1\""
+            file: {mimeType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet}
+            size: 237
+          takes: [404]
+        - request:
+            method: GET
+            path: /personal/member_acme_test/_layouts/15/download.aspx
+            query: {UniqueId: gIvZf0caI8OOfv7eSBiwmo0B, Translate: "false", ApiVersion: "2.0", tempauth: made-up}
+          answer: base64:UEsDBBQAAAAIAAAAIQCHzvvNZQAAAHMAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbCWNSwrCMBBAr1KyLSYXiN14ADdeYEgmOJD5kIxFb9+qqwcPHi8/PoZzy/cdx6CKy03FUfyrrwHMOhVwUkm71KiG8ubedDD4vGhrVLBqefGZxGkDoc4nonOPP0YGkvVMQtpy+r8OUEsBAhQDFAAAAAgAAAAhAIfO+81lAAAAcwAAABMAAAAAAAAAAAAAAIABAAAAAFtDb250ZW50X1R5cGVzXS54bWxQSwUGAAAAAAEAAQBBAAAAlgAAAAAA
+        - request:
+            method: PUT
+            path: /me/drive/items/01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6:/May.xlsx:/content
+            query: {"@microsoft.graph.conflictBehavior": fail}
+            body: base64:UEsDBBQAAAAIAAAAIQCHzvvNZQAAAHMAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbCWNSwrCMBBAr1KyLSYXiN14ADdeYEgmOJD5kIxFb9+qqwcPHi8/PoZzy/cdx6CKy03FUfyrrwHMOhVwUkm71KiG8ubedDD4vGhrVLBqefGZxGkDoc4nonOPP0YGkvVMQtpy+r8OUEsBAhQDFAAAAAgAAAAhAIfO+81lAAAAcwAAABMAAAAAAAAAAAAAAIABAAAAAFtDb250ZW50X1R5cGVzXS54bWxQSwUGAAAAAAEAAQBBAAAAlgAAAAAA
+          status: 201
+          answer:
+            "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=ZPDKFrUduRWCOOjvvC3qhnKr&Translate=false&ApiVersion=2.0&tempauth=made-up
+            createdBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+            createdDateTime: "2027-03-22T09:00:00Z"
+            eTag: "\"{7EC17819-20A5-4809-AD98-69AB1D0AC559},1\""
+            id: "01OYYWHQXNYXTNCVIBO27TYK7VTE5M6F2O"
+            lastModifiedBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+            lastModifiedDateTime: "2027-03-22T09:00:00Z"
+            name: May.xlsx
+            parentReference:
+              driveType: business
+              driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+              id: "01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6"
+              name: OneDrive
+              path: "/drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:"
+              siteId: null
+            webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/May.xlsx
+            cTag: "\"c:{7EC17819-20A5-4809-AD98-69AB1D0AC559},1\""
+            file: {mimeType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet}
+            size: 237
+          takes: [409]
+      written: {folder: "01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6", name: May.xlsx}
+      output:
+        file: "01OYYWHQXNYXTNCVIBO27TYK7VTE5M6F2O"
+        name: May.xlsx
+        kind: file
+        type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+        size: 237
+        path: May.xlsx
+        folder: "01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6"
+        changedAt: "2027-03-22T09:00:00Z"
+        changedBy: member@acme.test
+        link: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/May.xlsx
+  copy-workbook:
+    - input: {file: Finance/Budget.xlsx, name: Budget May}
+      request: {method: GET, path: /me/drive/root:/Finance/Budget.xlsx}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity"
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=X-2fM7ofboMmJQH-K0xLr5uX&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+        createdDateTime: "2027-03-22T09:00:00Z"
+        eTag: "\"{2783A1E7-A4CD-4B14-AD41-6D913BCE75B1},1\""
+        id: "01HWDVZP2NERGELP443CEIX7MQ32REZJSH"
+        lastModifiedBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+        lastModifiedDateTime: "2027-03-22T09:00:00Z"
+        name: Budget.xlsx
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: "012ZXEE6J2ZHMGNYADYBUU4VO2TOGX67A6"
+          name: Finance
+          path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Finance
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Finance/Budget.xlsx
+        cTag: "\"c:{2783A1E7-A4CD-4B14-AD41-6D913BCE75B1},1\""
+        file: {mimeType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet}
+        size: 237
+      takes: [404]
+      then:
+        - request:
+            method: GET
+            path: /personal/member_acme_test/_layouts/15/download.aspx
+            query: {UniqueId: X-2fM7ofboMmJQH-K0xLr5uX, Translate: "false", ApiVersion: "2.0", tempauth: made-up}
+          answer: base64:UEsDBBQAAAAIAAAAIQCHzvvNZQAAAHMAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbCWNSwrCMBBAr1KyLSYXiN14ADdeYEgmOJD5kIxFb9+qqwcPHi8/PoZzy/cdx6CKy03FUfyrrwHMOhVwUkm71KiG8ubedDD4vGhrVLBqefGZxGkDoc4nonOPP0YGkvVMQtpy+r8OUEsBAhQDFAAAAAgAAAAhAIfO+81lAAAAcwAAABMAAAAAAAAAAAAAAIABAAAAAFtDb250ZW50X1R5cGVzXS54bWxQSwUGAAAAAAEAAQBBAAAAlgAAAAAA
+        - request: {method: GET, path: /me/drive/items/012ZXEE6J2ZHMGNYADYBUU4VO2TOGX67A6}
+          answer:
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity"
+            createdBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+            createdDateTime: "2027-03-22T09:00:00Z"
+            eTag: "\"{1F1B6CE3-6347-4126-A35D-A5886AB59BCF},1\""
+            id: "012ZXEE6J2ZHMGNYADYBUU4VO2TOGX67A6"
+            lastModifiedBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+            lastModifiedDateTime: "2027-03-22T09:00:00Z"
+            name: Finance
+            parentReference:
+              driveType: business
+              driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+              id: "01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6"
+              name: OneDrive
+              path: "/drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:"
+              siteId: null
+            webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Finance
+            cTag: "\"c:{1F1B6CE3-6347-4126-A35D-A5886AB59BCF},1\""
+            folder: {childCount: 1}
+            size: 237
+          takes: [404]
+        - request: {method: GET, path: /me/drive/items/012ZXEE6J2ZHMGNYADYBUU4VO2TOGX67A6:/Budget%20May.xlsx, query: {$select: id}}
+          status: 404
+          answer:
+            error:
+              code: itemNotFound
+              message: The resource could not be found.
+              innerError: {date: "2027-03-22T09:00:00", request-id: "114ac1e6-27ab-40e1-a26a-dd521f238e9d", client-request-id: "114ac1e6-27ab-40e1-a26a-dd521f238e9d"}
+          takes: [404]
+        - request:
+            method: PUT
+            path: /me/drive/items/012ZXEE6J2ZHMGNYADYBUU4VO2TOGX67A6:/Budget%20May.xlsx:/content
+            query: {"@microsoft.graph.conflictBehavior": fail}
+            body: base64:UEsDBBQAAAAIAAAAIQCHzvvNZQAAAHMAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbCWNSwrCMBBAr1KyLSYXiN14ADdeYEgmOJD5kIxFb9+qqwcPHi8/PoZzy/cdx6CKy03FUfyrrwHMOhVwUkm71KiG8ubedDD4vGhrVLBqefGZxGkDoc4nonOPP0YGkvVMQtpy+r8OUEsBAhQDFAAAAAgAAAAhAIfO+81lAAAAcwAAABMAAAAAAAAAAAAAAIABAAAAAFtDb250ZW50X1R5cGVzXS54bWxQSwUGAAAAAAEAAQBBAAAAlgAAAAAA
+          status: 201
+          answer:
+            "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=h0i3bNEvkSZBgC2QHLV-sP_m&Translate=false&ApiVersion=2.0&tempauth=made-up
+            createdBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+            createdDateTime: "2027-03-22T09:00:00Z"
+            eTag: "\"{3B6439FF-B32A-487B-A1A6-AB1C6F34AC1C},1\""
+            id: "01VQBTOBA3SXDLZTR37V4THIE6Z5RZVYEC"
+            lastModifiedBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+            lastModifiedDateTime: "2027-03-22T09:00:00Z"
+            name: Budget May.xlsx
+            parentReference:
+              driveType: business
+              driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+              id: "012ZXEE6J2ZHMGNYADYBUU4VO2TOGX67A6"
+              name: Finance
+              path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Finance
+              siteId: null
+            webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Finance/Budget%20May.xlsx
+            cTag: "\"c:{3B6439FF-B32A-487B-A1A6-AB1C6F34AC1C},1\""
+            file: {mimeType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet}
+            size: 237
+          takes: [409]
+      written: {folder: "012ZXEE6J2ZHMGNYADYBUU4VO2TOGX67A6", name: Budget May.xlsx}
+      output:
+        file: "01VQBTOBA3SXDLZTR37V4THIE6Z5RZVYEC"
+        name: Budget May.xlsx
+        kind: file
+        type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+        size: 237
+        path: Finance/Budget May.xlsx
+        folder: "012ZXEE6J2ZHMGNYADYBUU4VO2TOGX67A6"
+        changedAt: "2027-03-22T09:00:00Z"
+        changedBy: member@acme.test
+        link: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Finance/Budget%20May.xlsx
+    - input: {file: Finance/Budget.xlsx, name: Budget May}
+      known: {folder: "012ZXEE6J2ZHMGNYADYBUU4VO2TOGX67A6", name: Budget May.xlsx}
+      request: {method: GET, path: /me/drive/items/012ZXEE6J2ZHMGNYADYBUU4VO2TOGX67A6:/Budget%20May.xlsx}
+      answer:
+        "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity"
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=CLlTaAi94mPEbt84NQvNzbC7&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+        createdDateTime: "2027-03-22T09:00:00Z"
+        eTag: "\"{3B6439FF-B32A-487B-A1A6-AB1C6F34AC1C},1\""
+        id: "01VQBTOBA3SXDLZTR37V4THIE6Z5RZVYEC"
+        lastModifiedBy: {user: {email: member@acme.test, id: "61533a9f-ced7-4f1b-a36d-8f0ce14f5500", displayName: Mia Member}}
+        lastModifiedDateTime: "2027-03-22T09:00:00Z"
+        name: Budget May.xlsx
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: "012ZXEE6J2ZHMGNYADYBUU4VO2TOGX67A6"
+          name: Finance
+          path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Finance
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Finance/Budget%20May.xlsx
+        cTag: "\"c:{3B6439FF-B32A-487B-A1A6-AB1C6F34AC1C},1\""
+        file: {mimeType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet}
+        size: 237
+      takes: [404]
+      output:
+        file: "01VQBTOBA3SXDLZTR37V4THIE6Z5RZVYEC"
+        name: Budget May.xlsx
+        kind: file
+        type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+        size: 237
+        path: Finance/Budget May.xlsx
+        folder: "012ZXEE6J2ZHMGNYADYBUU4VO2TOGX67A6"
+        changedAt: "2027-03-22T09:00:00Z"
+        changedBy: member@acme.test
+        link: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Finance/Budget%20May.xlsx
   find-lists:
     - input: {site: https://fabrikam.sharepoint.com/sites/finance}
       request: {method: GET, path: /sites/fabrikam.sharepoint.com:/sites/finance, query: {$select: "id,displayName,webUrl"}}
@@ -9656,6 +10736,14 @@ tasks:
   - {language: en, text: Add a total row with a sum to the Excel table, finds: change-table}
   - {language: en, text: Give the Excel table its old name and look back, finds: put-table-back}
   - {language: en, text: Convert the table in Excel back to plain cells, finds: delete-table-keep-cells}
+  - {language: en, text: Which diagrams are in the budget workbook?, finds: list-charts}
+  - {language: en, text: Get the chart of the sales as a png for the newsletter, finds: read-chart-as-picture}
+  - {language: en, text: Draw a pie chart of the costs of April in Excel, finds: make-chart}
+  - {language: en, text: Put the legend of the chart at the bottom and turn it into a line chart, finds: change-chart}
+  - {language: en, text: Undo the change of the chart in Excel, finds: put-chart-back}
+  - {language: en, text: Remove the old chart from the spreadsheet, finds: delete-chart}
+  - {language: en, text: Create a new Excel file for the budget 2027 from our template, finds: make-workbook}
+  - {language: en, text: Duplicate the budget workbook for next year, finds: copy-workbook}
   - {language: de, text: Welche Dokumentbibliotheken hat die Website der Buchhaltung?, finds: find-libraries}
   - {language: de, text: Wo liegt das Angebot für Müller in SharePoint?, finds: find-files}
   - {language: de, text: Wer kann dieses Dokument sehen?, finds: read-file-facts}
@@ -9703,6 +10791,14 @@ tasks:
   - {language: de, text: Füg der Excel-Tabelle eine Ergebniszeile mit einer Summe an, finds: change-table}
   - {language: de, text: Gib der Excel-Tabelle den alten Namen und das alte Aussehen zurück, finds: put-table-back}
   - {language: de, text: Wandle die Tabelle in Excel wieder in Zellen um, finds: delete-table-keep-cells}
+  - {language: de, text: Welche Diagramme stehen in der Budgetmappe?, finds: list-charts}
+  - {language: de, text: Hol das Diagramm der Umsätze als PNG für den Newsletter, finds: read-chart-as-picture}
+  - {language: de, text: Zeichne in Excel ein Tortendiagramm der Kosten im April, finds: make-chart}
+  - {language: de, text: Setz die Legende des Diagramms nach unten und mach ein Liniendiagramm daraus, finds: change-chart}
+  - {language: de, text: Mach die Änderung am Diagramm in Excel rückgängig, finds: put-chart-back}
+  - {language: de, text: Entferne das alte Diagramm aus der Excel-Datei, finds: delete-chart}
+  - {language: de, text: Leg aus unserer Vorlage eine neue Excel-Datei für das Budget 2027 an, finds: make-workbook}
+  - {language: de, text: Dupliziere die Budgetmappe für nächstes Jahr, finds: copy-workbook}
   - {language: en, text: Which lists does the site of the finance team have?, finds: find-lists}
   - {language: en, text: Which approvals are still open in the SharePoint list?, finds: find-list-items}
   - {language: en, text: Show me this entry of the SharePoint list, finds: read-list-item}

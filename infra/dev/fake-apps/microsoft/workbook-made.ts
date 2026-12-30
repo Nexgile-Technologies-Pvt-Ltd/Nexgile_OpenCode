@@ -1,12 +1,12 @@
 /** A workbook for a test of the made-up Excel (ACT-1, #2135), as the command `workbook` takes it. */
 import { randomUUID } from 'node:crypto'
 import { BadCommand, isRecord } from '../core.ts'
-import { sheetInAddress } from './xlsx-chart.ts'
+import { CHART_KINDS, NO_AXIS, seriesOf, sheetInAddress, withSheet, type Chart } from './xlsx-chart.ts'
 import { addressOf, cellKey, placeOf, PROTECTED, type Cell, type Sheet, type Value, type Workbook } from './xlsx.ts'
 
 export const TAKES = [
   '`{ in: "mia" \\| "Finance", path: "Payments.xlsx", tables: { "Payments": [["Invoice", "Amount"], ["4711", 120]] } }` a person puts a workbook there, with one sheet and one table for each name; the first row holds the names of the columns.',
-  'In place of `tables`: `sheets: { "April": { rows: [["Item", "Plan"], ["Rent", 1200]], cells: { "D1": "=SUM(B2:B9)" }, formats: { "B2:B9": "#,##0.00" }, tables: { "Costs": "A1:B2" }, totals: ["Costs"], merged: ["D3:E3"], hidden: true, protected: true \\| "password", allows: ["sort"] } }`,',
+  'In place of `tables`: `sheets: { "April": { rows: [["Item", "Plan"], ["Rent", 1200]], cells: { "D1": "=SUM(B2:B9)" }, formats: { "B2:B9": "#,##0.00" }, tables: { "Costs": "A1:B2" }, totals: ["Costs"], merged: ["D3:E3"], hidden: true, protected: true \\| "password", allows: ["sort"], charts: { "Costs in April": { kind: "ColumnClustered", data: "A1:B2", title: "Costs" } } } }`,',
   '`names: { "Rate": "April!$G$1", "April!Head": "April!$A$1:$C$1" }` (the second one counts only in its sheet), `comments: [{ sheet: "April", at: "B2", by: "Nora Nord", text: "Too high?", replies: ["No"] }]`',
 ].join(' ')
 
@@ -24,6 +24,7 @@ const cellOf = (value: unknown): Cell | null => (typeof value === 'string' && va
 
 export function madeUp(input: Record<string, unknown>, now: () => string): Workbook {
   const book: Workbook = { sheets: [], tables: [] }
+  let id = 0
   const rowsIn = (sheet: Sheet, rows: unknown) => {
     for (const [r, row] of (Array.isArray(rows) ? rows : []).entries()) for (const [n, value] of (Array.isArray(row) ? row : []).entries()) {
       const cell = cellOf(value)
@@ -60,8 +61,21 @@ export function madeUp(input: Record<string, unknown>, now: () => string): Workb
     if (merged.length > 0) sheet.merged = merged
     const allows = texts(said.allows, 'allows')
     if (allows.some(one => !PROTECTED.includes(one))) throw new BadCommand(`allows is a list of ${PROTECTED.join(', ')}`)
+    // a chart may show cells of a sheet that comes later, so it is only looked at when all are there
+    const charts = Object.entries(isRecord(said.charts) ? said.charts : {})
+    if (charts.length > 0) sheet.charts = charts.map(([its, one]) => {
+      if (!isRecord(one) || !CHART_KINDS.includes(String(one.kind ?? 'ColumnClustered'))) throw new BadCommand(`${JSON.stringify(its.slice(0, 40))}: a chart is { kind: "${CHART_KINDS.join('" | "')}", data: "A1:B2" }`)
+      const { name: of, rest } = sheetInAddress(String(one.data ?? 'A1:B2'))
+      const at = place(rest)
+      id++
+      return {
+        id, name: its, kind: String(one.kind ?? 'ColumnClustered'), source: withSheet(of ?? name, addressOf(at)), by: at.right - at.left > at.bottom - at.top ? 'Rows' : 'Columns', names: new Map(),
+        title: { text: String(one.title ?? 'Chart Title'), visible: one.title !== null, overlay: false }, legend: { visible: true, position: 'Bottom', overlay: false }, value: { ...NO_AXIS }, category: { ...NO_AXIS }, top: 75, left: 192, width: 360, height: 216,
+      } satisfies Chart
+    })
     if (said.protected) sheet.protection = { hash: typeof said.protected === 'string' ? 'CC1A' : null, allows }
   }
+  for (const chart of book.sheets.flatMap(one => one.charts ?? [])) if (seriesOf(chart, book).sheet === null) throw new BadCommand(`${JSON.stringify(chart.name.slice(0, 40))}: there is no sheet of its data`)
   const names = Object.entries(isRecord(input.names) ? input.names : {})
   if (names.length > 0) book.names = names.map(([full, value]) => {
     // "April!Rate" counts only in this sheet, and Excel hides the names that it makes itself

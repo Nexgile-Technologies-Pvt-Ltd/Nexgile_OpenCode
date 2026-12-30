@@ -22,7 +22,7 @@ const sorted = (value: unknown): unknown =>
 export function bodyRead(body: string | null, type: string): Json | undefined {
   if (body === null || body === '') return undefined
   if (type.startsWith('multipart/form-data')) return partsRead(body, type)
-  if (type.includes('form')) return Object.fromEntries(new URLSearchParams(body))
+  if (type.startsWith('application/x-www-form-urlencoded')) return Object.fromEntries(new URLSearchParams(body))
   // of a SOAP message, the call: the token stands in front of it, and no example has one
   if (type.includes('xml')) return /<soap:Body>(.*)<\/soap:Body>/s.exec(body)?.[1] ?? body
   return type.includes('json') ? (JSON.parse(body) as Json) : body

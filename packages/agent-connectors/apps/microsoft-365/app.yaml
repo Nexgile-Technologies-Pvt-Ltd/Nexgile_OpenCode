@@ -150,6 +150,7 @@ parts:
   files: { en: Files in OneDrive and SharePoint, de: Dateien in OneDrive und SharePoint }
   cells: { en: "Excel: cells", de: "Excel: Zellen" }
   tables: { en: "Excel: sheets and tables", de: "Excel: Blätter und Tabellen" }
+  charts: { en: "Excel: charts and workbooks", de: "Excel: Diagramme und Arbeitsmappen" }
   lists: { en: Lists in SharePoint, de: Listen in SharePoint }
   tasks: { en: Tasks in Planner and To Do, de: Aufgaben in Planner und To Do }
   teams: { en: Teams, de: Teams }
@@ -2203,6 +2204,283 @@ actions:
     output: { type: object, properties: { name: { type: string, title: Name that the table had }, sheet: { type: string, title: Name of the sheet }, range: { type: string, title: Its cells }, style: *table_style }, required: [name, sheet, range] }
     bounds: *bound_book
     code: delete-table-keep-cells
+
+  # Charts: https://learn.microsoft.com/en-us/graph/api/resources/chart
+  list-charts:
+    version: "1"
+    part: charts
+    added: 2026-12-30
+    title: { en: List the charts of a workbook, de: Die Diagramme einer Arbeitsmappe auflisten }
+    about:
+      en: "With their titles and the names of their series. Excel does not say of which kind a chart is, nor which cells it shows: its picture does."
+      de: "Mit ihren Titeln und den Namen ihrer Datenreihen. Excel sagt nicht, von welcher Art ein Diagramm ist und welche Zellen es zeigt: Das zeigt sein Bild."
+    words:
+      en: [which charts are in an excel file, diagrams of a workbook, graphs in a spreadsheet]
+      de: [welche Diagramme hat eine Excel-Datei, Schaubilder einer Mappe, Grafiken in einer Tabelle]
+    docs: https://learn.microsoft.com/en-us/graph/api/worksheet-list-charts
+    changes: false
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, sheet: { type: string, title: "Only this sheet", maxLength: 100 }, library: *library }, required: [file] }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          sheet: { type: string, title: Name of the sheet }
+          chart: { type: string, title: Name of the chart }
+          title: { type: string, title: What stands above it }
+          series: { type: array, title: Names of its series, items: { type: string } }
+        required: [sheet, chart]
+    code: list-charts
+    answer: { list: charts }
+
+  read-chart-as-picture:
+    version: "1"
+    part: charts
+    added: 2026-12-30
+    title: { en: Get a chart as a picture, de: Ein Diagramm als Bild holen }
+    about:
+      en: "A picture (PNG) as Excel draws the chart now, for a mail, a page or a look at it. The numbers behind it are read with the cells."
+      de: "Ein Bild (PNG), wie Excel das Diagramm jetzt zeichnet, für eine E-Mail, eine Seite oder zum Ansehen. Die Zahlen dahinter liest man mit den Zellen."
+    words:
+      en: [show me the chart, export a chart, chart as png, picture of a diagram, screenshot of a chart]
+      de: [zeig mir das Diagramm, Diagramm exportieren, Diagramm als PNG, Bild eines Diagramms]
+    docs: https://learn.microsoft.com/en-us/graph/api/chart-image
+    changes: false
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        sheet: &chart_sheet { type: string, title: "Name of the sheet, when several have a chart of this name", maxLength: 100 }
+        chart: &which_chart { type: string, title: "Name of the chart, such as \"Chart 1\". Without it, the only one", maxLength: 255 }
+        width: { type: integer, title: 'How wide it is, in points. Without it, 960', minimum: 100, maximum: 2000 }
+        library: *library
+      required: [file]
+    output:
+      type: object
+      properties:
+        sheet: { type: string, title: Name of the sheet }
+        chart: { type: string, title: Name of the chart }
+        name: { type: string, title: Name of the file }
+        content: { type: string, format: file, title: The picture }
+      required: [sheet, chart, name, content]
+    code: read-chart-as-picture
+
+  make-chart:
+    version: "1"
+    part: charts
+    added: 2026-12-30
+    title: { en: Make a chart, de: Ein Diagramm anlegen }
+    about:
+      en: "Out of cells whose first row or column has the names. It follows them when they change."
+      de: "Aus Zellen, deren erste Zeile oder Spalte die Namen hat. Es folgt ihnen, wenn sie sich ändern."
+    words:
+      en: [add a chart in excel, draw a diagram, bar chart, line graph, pie chart, visualise numbers]
+      de: [Diagramm in Excel einfügen, Schaubild zeichnen, Balkendiagramm, Liniendiagramm, Tortendiagramm, Zahlen veranschaulichen]
+    docs: https://learn.microsoft.com/en-us/graph/api/worksheet-post-charts
+    changes: true
+    undo: delete-chart
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        range: { type: string, title: 'The cells that it shows, with their names, such as "April!A1:C5"', maxLength: 300 }
+        kind: &chart_kind { type: string, title: "What kind of chart it is", enum: [columns, stacked_columns, share_columns, bars, stacked_bars, share_bars, line, line_with_points, area, stacked_area, pie, ring, points] }
+        by: &chart_by { type: string, title: "Whether each column or each row is a series. Without it, Excel decides", enum: [columns, rows] }
+        sheet: { type: string, title: "The sheet on which it stands. Without it, the one of the cells", maxLength: 100 }
+        place: &chart_place { type: string, title: 'The cells that it covers, such as "E2:L18"', maxLength: 30 }
+        name: { type: string, title: "Its name. Without it, Excel gives one", maxLength: 255 }
+        title: &chart_title { type: string, title: "What stands above it. An empty text means nothing", maxLength: 255 }
+        legend: &chart_legend { type: string, title: Where the names of the series stand, enum: [top, bottom, left, right, corner, none] }
+        valueAxis: &value_axis
+          type: object
+          title: The axis with the values
+          properties:
+            title: { type: string, title: What stands beside it, maxLength: 255 }
+            from: { type: string, title: 'Where it begins, such as "0". An empty text lets Excel choose', maxLength: 40 }
+            to: { type: string, title: Where it ends, maxLength: 40 }
+            step: { type: string, title: The distance between two lines, maxLength: 40 }
+        categoryAxis: &category_axis { type: object, title: The other axis, properties: { title: { type: string, title: What stands below it, maxLength: 255 } } }
+        library: *library
+      required: [file, range, kind]
+    output: &one_chart { type: object, properties: { sheet: { type: string, title: Name of the sheet }, chart: { type: string, title: Name of the chart } }, required: [sheet, chart] }
+    bounds: *bound_book
+    code: make-chart
+
+  change-chart:
+    version: "1"
+    part: charts
+    added: 2026-12-30
+    title: { en: Change a chart, de: Ein Diagramm ändern }
+    about:
+      en: 'Its title, legend, axes, series, place, kind, or the cells that it shows. Excel does not tell the kind that it had: say it in "was" when this is to be taken back.'
+      de: 'Titel, Legende, Achsen, Datenreihen, Platz, Art oder die Zellen, die es zeigt. Excel sagt nicht, welche Art es hatte: Sag sie in „was“, wenn das zurückgenommen werden soll.'
+    words:
+      en: [title of a chart, axis of a chart, turn it into a line chart, move a chart, rename a series, legend at the bottom]
+      de: [Titel eines Diagramms, Achse eines Diagramms, in ein Liniendiagramm umwandeln, Diagramm verschieben, Datenreihe umbenennen, Legende unten]
+    docs: https://learn.microsoft.com/en-us/graph/api/chart-update
+    changes: true
+    undo: put-chart-back
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        sheet: *chart_sheet
+        chart: *which_chart
+        title: *chart_title
+        legend: *chart_legend
+        valueAxis: *value_axis
+        categoryAxis: *category_axis
+        series: &chart_series { type: array, title: New names for its series, maxItems: 255, items: { type: object, properties: { series: { type: string, title: Its name now, maxLength: 255 }, name: { type: string, title: Its new name, maxLength: 255 } }, required: [series, name] } }
+        place: *chart_place
+        kind: *chart_kind
+        was: { type: string, title: "Beside a new kind: the kind that it has now, as its picture shows it", enum: [columns, stacked_columns, share_columns, bars, stacked_bars, share_bars, line, line_with_points, area, stacked_area, pie, ring, points] }
+        range: { type: string, title: 'The cells that it shows from now on. A new kind needs them too', maxLength: 300 }
+        by: *chart_by
+        name: { type: string, title: Its new name, maxLength: 255 }
+        library: *library
+      required: [file]
+    output:
+      type: object
+      properties:
+        sheet: { type: string, title: Name of the sheet }
+        chart: { type: string, title: Name of the chart }
+        before: &chart_before
+          type: object
+          title: What it was before
+          properties:
+            name: { type: string, title: Name, maxLength: 255 }
+            title: *chart_title
+            legend: *chart_legend
+            valueAxis: *value_axis
+            categoryAxis: *category_axis
+            series: *chart_series
+            box: { type: object, title: "Where it stood, in points", properties: { top: { type: string, format: decimal, title: From above }, left: { type: string, format: decimal, title: From the left }, width: { type: string, format: decimal, title: Width }, height: { type: string, format: decimal, title: Height } } }
+            kind: *chart_kind
+            range: { type: string, title: The cells that it shows, maxLength: 300 }
+            by: *chart_by
+            lost: { type: boolean, title: 'Whether it had a kind or cells that nobody has said, so that they cannot be put back' }
+      required: [sheet, chart, before]
+    bounds: *bound_book
+    code: change-chart
+
+  put-chart-back:
+    version: "1"
+    part: charts
+    added: 2026-12-30
+    title: { en: Give a chart its old looks, de: Einem Diagramm das alte Aussehen geben }
+    about:
+      en: "Takes back a change of a chart, with what this change has given as \"before\"."
+      de: "Nimmt die Änderung eines Diagramms zurück, mit dem, was diese Änderung als „before“ ergeben hat."
+    words:
+      en: [undo a change of a chart, old title of a chart, chart as it was]
+      de: [Änderung eines Diagramms rückgängig machen, alter Titel eines Diagramms, Diagramm wie vorher]
+    docs: https://learn.microsoft.com/en-us/graph/api/chart-update
+    changes: true
+    undo: null
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, sheet: *chart_sheet, chart: *which_chart, before: *chart_before, library: *library }, required: [file, before] }
+    output: *one_chart
+    bounds: *bound_book
+    code: put-chart-back
+
+  delete-chart:
+    version: "1"
+    part: charts
+    added: 2026-12-30
+    title: { en: Delete a chart, de: Ein Diagramm löschen }
+    about:
+      en: "Shows which one it is first. The cells behind it stay. Nothing brings the chart back, but it can be made again."
+      de: "Zeigt vorher, welches es ist. Die Zellen dahinter bleiben. Nichts bringt das Diagramm zurück, aber es lässt sich neu anlegen."
+    words:
+      en: [remove a chart from excel, take the diagram out, throw away a graph]
+      de: [Diagramm aus Excel entfernen, Schaubild herausnehmen, Grafik wegwerfen]
+    docs: https://learn.microsoft.com/en-us/graph/api/chart-delete
+    changes: true
+    undo: null
+    repeat: key
+    asks_first: [{ because: deletes }]
+    shows: chart-that-goes
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, sheet: *chart_sheet, chart: *which_chart, library: *library }, required: [file] }
+    output: *one_chart
+    bounds: *bound_book
+    code: delete-chart
+
+  make-workbook:
+    version: "1"
+    part: charts
+    added: 2026-12-30
+    title: { en: Make a workbook, de: Eine Arbeitsmappe anlegen }
+    about:
+      en: "An empty one, or one from a template: a workbook (.xlsx) or a template of Excel (.xltx). Fill it with the other actions, and let others open it with \"Share a file with somebody\"."
+      de: "Eine leere oder eine aus einer Vorlage: einer Mappe (.xlsx) oder einer Excel-Vorlage (.xltx). Die anderen Aktionen füllen sie, und „Eine Datei für jemanden freigeben“ öffnet sie für andere."
+    words:
+      en: [new excel file, create a spreadsheet, empty workbook, workbook from a template, start a new list]
+      de: [neue Excel-Datei, Tabelle erstellen, leere Mappe, Mappe aus einer Vorlage, neue Liste beginnen]
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-put-content
+    changes: true
+    undo: delete-file
+    repeat: key
+    right: *files_write
+    right_with: { library: Sites.Selected, fromLibrary: Sites.Selected }
+    input:
+      type: object
+      properties:
+        name: { type: string, title: 'Its name, such as "Budget 2027"', maxLength: 255 }
+        folder: *into
+        library: *library
+        sheets: { type: array, title: "Names of its sheets. Without them, one with the name \"Sheet1\"", maxItems: 100, items: { type: string, title: Name, maxLength: 31 } }
+        template: { type: string, title: 'The workbook or template from which it comes: its number, or its path such as "Templates/Budget.xltx"', maxLength: 1000 }
+        fromLibrary: { type: string, title: "Number of the library with the template, when it is not in the own OneDrive", maxLength: 200 }
+        sameName: *same_name
+      required: [name]
+    output: *file
+    bounds: { library: { of: values }, folder: { of: paths }, template: { of: paths }, fromLibrary: { of: values } }
+    code: make-workbook
+
+  copy-workbook:
+    version: "1"
+    part: charts
+    added: 2026-12-30
+    title: { en: Copy a workbook, de: Eine Arbeitsmappe kopieren }
+    about:
+      en: "With everything in it: sheets, formulas, tables, charts and looks. The original stays as it is. Without a folder, the copy lies beside it."
+      de: "Mit allem, was darin ist: Blätter, Formeln, Tabellen, Diagramme und Aussehen. Das Original bleibt, wie es ist. Ohne Ordner liegt die Kopie daneben."
+    words:
+      en: [duplicate an excel file, copy a spreadsheet, second version of a workbook, same workbook for next year]
+      de: [Excel-Datei duplizieren, Tabelle kopieren, zweite Fassung einer Mappe, gleiche Mappe für nächstes Jahr]
+    docs: https://learn.microsoft.com/en-us/graph/api/driveitem-put-content
+    changes: true
+    undo: delete-file
+    repeat: key
+    right: *files_write
+    right_with: { library: Sites.Selected, toLibrary: Sites.Selected }
+    input:
+      type: object
+      properties:
+        file: *book
+        library: *library
+        name: { type: string, title: "Name of the copy. Without it, the one of the original", maxLength: 255 }
+        folder: { type: string, title: 'Folder for the copy: its path, such as "Finance/2027", or its number', maxLength: 1000 }
+        toLibrary: { type: string, title: "Number of the library for the copy, when it is another one", maxLength: 200 }
+        sameName: *same_name
+      required: [file]
+    output: *file
+    bounds: { file: { of: paths }, library: { of: values }, folder: { of: paths }, toLibrary: { of: values } }
+    code: copy-workbook
 
   # ── Lists of SharePoint ───────────────────────────────────────────────────────────────
   find-lists:

@@ -5,6 +5,7 @@
  * description is tested here without a line of its own. (docs/agents/ready-connections.md)
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { isUtf8 } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -35,6 +36,7 @@ export interface Seen {
   path: string
   query: Array<[string, string]>
   headers: Record<string, string>
+  /** `base64:…` for bytes that are no text, as an example writes them. */
   body: string | null
 }
 interface Reply {
@@ -50,6 +52,9 @@ interface Reply {
 export type Play = (seen: Seen, count: number) => Reply
 
 type First = (seen: Seen) => Reply | null
+
+const BYTES = 'base64:'
+const textIn = (bytes: Buffer): string => (isUtf8(bytes) ? bytes.toString('utf8') : `${BYTES}${bytes.toString('base64')}`)
 
 /** One server for a whole file of tests. Every scene has an address of its own in it. */
 class Stage {
@@ -81,13 +86,13 @@ class Stage {
     for await (const part of request) parts.push(part as Buffer)
     const scene = this.scenes.get(name)
     if (!scene) return void response.writeHead(404).end()
-    const body = Buffer.concat(parts).toString('utf8')
+    const body = textIn(Buffer.concat(parts))
     const seen: Seen = { method: request.method!, path: `/${path.join('/')}`, query: [...url.searchParams], headers: request.headers as Record<string, string>, body: body === '' ? null : body }
     const { status = 200, headers = {}, body: given, lost, silent } = scene.first(seen) ?? scene.play(seen, scene.seen.push(seen))
     if (silent) return
     if (lost) return void request.socket.destroy()
     const text = given === undefined ? '' : typeof given === 'string' ? given : JSON.stringify(given)
-    response.writeHead(status, { ...(text !== '' && { 'content-type': 'application/json' }), ...headers }).end(text)
+    response.writeHead(status, { ...(text !== '' && { 'content-type': 'application/json' }), ...headers }).end(text.startsWith(BYTES) ? Buffer.from(text.slice(BYTES.length), 'base64') : text)
   }
 }
 
