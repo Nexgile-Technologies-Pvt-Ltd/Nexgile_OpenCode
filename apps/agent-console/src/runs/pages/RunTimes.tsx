@@ -5,11 +5,10 @@ import type { AreaOfMe } from '../../pages/index.ts'
 import type { Answer } from '../../api/client.ts'
 import { areaPath } from '../../state/address.ts'
 import { Button } from '../../ui/Button.tsx'
-import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { Waiting } from '../../ui/Page.tsx'
+import { KnownPart } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { Cell, type Column, Row, RowName, Table } from '../../ui/Table.tsx'
 import { WeekOfModels } from '../../models/pages/WeekOfModels.tsx'
@@ -41,11 +40,12 @@ const CARD = 'min-w-0 rounded-lg border bg-paper px-4 py-3'
 export function RunTimes({ area, run, events, words }: { area: AreaOfMe; run: Run; events: readonly RunEventView[]; words: Words }) {
   const texts = useTexts()
   const { t, language } = texts
-  const { data, error, refresh, isLost } = useAnswer('runs.times', { params: { area: area.id, run: run.id } }, OVER.has(run.state) ? {} : { every: EVERY_MS })
+  const known = useAnswer('runs.times', { params: { area: area.id, run: run.id } }, OVER.has(run.state) ? {} : { every: EVERY_MS })
+  const { data, refresh } = known
   // the last answer can be older than the end
   useEffect(() => void refresh(), [run.state])
   const names = useMemo(() => new NamesAt(run, words, data?.inner ?? []), [run.id, words, data?.inner])
-  if (!data) return error ? <ErrorNotice error={error} /> : <Waiting isLost={isLost} />
+  if (!data) return <div className="mb-8"><KnownPart known={known} isSecond /></div>
   const { models, calls } = data
   return (
     <div className="mb-8 grid grid-cols-[minmax(0,1fr)] gap-4">

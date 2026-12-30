@@ -212,3 +212,31 @@ test('an area without the page of the models has the page of the run as before',
   await expect(main(page).locator('[data-number]')).toHaveCount(0)
   await expect(main(page).getByRole('heading', { name: 'Who asked whom' })).toHaveCount(0)
 })
+
+test('an answer that takes long, is refused or never comes leaves the rest of the page as it is, and somebody can ask again', async ({ bench, context }) => {
+  const area = 'equinox'
+  const { id } = await bench.tell('timedRun', { area, kind: 'letter' })
+  await bench.signInAs(context, 'Olga', { [area]: ['operator'] })
+  const page = await context.newPage()
+  let isBroken = true
+  await page.route(/\/(runs\/[^/]+|models)\/times/, async (route) => {
+    if (!isBroken) return route.fallback()
+    await new Promise((go) => setTimeout(go, 1_000))
+    return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong.', requestId: 'r-1' } } })
+  })
+  for (const [address, there] of [[`runs/${id}/agents`, number(page, 'whole')], ['models', main(page).getByRole('region', { name: 'How long the models take' }).getByRole('table')]] as const) {
+    isBroken = true
+    await page.goto(`${bench.address}/areas/${area}/${address}`)
+    await expect(main(page).getByText('Loading').last()).toBeVisible()
+    await expect(main(page).getByRole('alert')).toContainText('r-1')
+    await expectAccessible(page)
+    const again = main(page).getByRole('button', { name: 'Try again' })
+    await again.press('Enter')
+    await expect(again).toBeEnabled()
+    await expect(there).toHaveCount(0)
+    isBroken = false
+    await again.press('Enter')
+    await expect(there).toBeVisible()
+    await expect(main(page).getByRole('alert')).toHaveCount(0)
+  }
+})

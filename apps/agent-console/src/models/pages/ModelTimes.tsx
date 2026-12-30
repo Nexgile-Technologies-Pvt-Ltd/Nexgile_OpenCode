@@ -3,8 +3,8 @@ import { Fragment, useMemo, useState } from 'react'
 import { lengthIn, tagOf } from '../../runs/lengths.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
-import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { KnownPart } from '../../ui/Page.tsx'
 import { Segments } from '../../ui/Segments.tsx'
 import { dayIn } from '../../ui/time.ts'
 import { EVERY_TIMES_MS, PARTS_OF_HUNDRED, type TimesOfModel, withDays } from '../model-times.ts'
@@ -21,7 +21,8 @@ export function ModelTimes({ area }: { area: string }) {
   const [days, setDays] = useState<(typeof DAYS)[number]>('7')
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const [isWhole, setWhole] = useState(false)
-  const { data, error, isLost } = useAnswer('models.times', { params: { area }, query: { days: Number(days) } }, { every: EVERY_TIMES_MS })
+  const known = useAnswer('models.times', { params: { area }, query: { days: Number(days) } }, { every: EVERY_TIMES_MS })
+  const { data } = known
   const models = useMemo(() => (data ? withDays(data) : []), [data])
   const isTwice = (name: string): boolean => models.filter(({ all }) => all.model === name).length > 1
   const nameOf = ({ connection, model }: TimesOfModel): string => visible(model === '' ? t('times.models.nobody') : isTwice(model) ? `${model} (${connection})` : model)
@@ -82,10 +83,8 @@ export function ModelTimes({ area }: { area: string }) {
         </div>
         <Segments<(typeof DAYS)[number]> label={t('times.models.days')} field="days" options={DAYS.map((id) => ({ id, name: t(`times.models.days.${id}`) }))} chosen={days} onChoose={setDays} />
       </div>
-      {error && <div className="px-4 pb-3"><ErrorNotice error={error} /></div>}
-      {!error && models.length === 0 && (
-        <p className="border-t border-subtle px-4 py-4 text-label text-secondary">{data ? t('times.models.none') : t(isLost ? 'shell.nothingYet' : 'shell.loading')}</p>
-      )}
+      {!data && <div className="px-4 pb-4"><KnownPart known={known} isSecond /></div>}
+      {data && models.length === 0 && <p className="border-t border-subtle px-4 py-4 text-label text-secondary">{t('times.models.none')}</p>}
       {models.length > 0 && (
         <div className="border-t border-subtle text-label">
           <table className="hidden w-full border-collapse @min-[43rem]:table">
