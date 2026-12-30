@@ -6,6 +6,8 @@ import type { PackageFiles } from '@nexgile/agent-spec/files'
 import type { StudioAssistantNote, StudioChatMessage } from '@nexgile/platform-client'
 import { activeLanguage, formatList } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { WorkInLine } from '../../cloud/line/WorkInLine'
+import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
 import { sentencesOf } from '../../specs/agent/chat/answer'
 import { AnswerMarkdown } from '../../specs/agent/chat/AnswerMarkdown'
@@ -23,6 +25,8 @@ export interface ConversationProps {
   isSending: boolean
   /** The address of what changed with a version. */
   versionPath(version: number): string
+  /** TIM-4: whose answers they are, for the card of one that waits in line for a free workspace. Stop in the composer takes it out. */
+  place?: { orgId: string; projectId: string; chatId: string }
   onAnswer(answers: CardAnswers): void
   onGoOn(): void
   /** What the project is now, for the systems that the assistant proposes. Null: this part of Studio is off. */
@@ -54,7 +58,7 @@ function Note({ note, versionPath }: { note: StudioAssistantNote } & Pick<Conver
   )
 }
 
-function Answer({ message, isLast, messages, isSending, onAnswer, onGoOn, proposals }: { message: StudioChatMessage; isLast: boolean } & Omit<ConversationProps, 'versionPath'>) {
+function Answer({ message, isLast, messages, isSending, onAnswer, onGoOn, proposals, place }: { message: StudioChatMessage; isLast: boolean } & Omit<ConversationProps, 'versionPath'>) {
   const { t } = useTranslation()
   const { id, status, text, error, questions, reading, createdAt } = message
   const failed = status === 'failed' ? FAILED[error ?? 'turn_failed'] : null
@@ -62,7 +66,9 @@ function Answer({ message, isLast, messages, isSending, onAnswer, onGoOn, propos
     <>
       {reading && <ReadingLine reading={reading} isWriting={status === 'streaming'} />}
       {text !== '' && <AnswerMarkdown text={text} citations={[]} place={null} />}
-      {status === 'streaming' && <AnswerWaiting since={createdAt} />}
+      {status === 'streaming' && (place && text === '' && !reading ? (
+        <WorkInLine place={{ client: platform, orgId: place.orgId, projectId: null }} of="request" work={{ type: 'studio', studioProjectId: place.projectId, chatId: place.chatId, messageId: id }} canStop={false}><AnswerWaiting since={createdAt} /></WorkInLine>
+      ) : <AnswerWaiting since={createdAt} />)}
       {status === 'canceled' && <p className="text-label-sm text-secondary" data-assistant-stopped="">{t('studio.assistant.stopped')}</p>}
       {failed && (
         <div className="flex min-w-0 flex-col items-start gap-2" data-assistant-failed={error ?? ''}>

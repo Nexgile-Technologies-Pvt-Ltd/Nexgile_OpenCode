@@ -14,6 +14,7 @@ import { familiesWithin } from '@nexgile/spec-model/product-tree'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatList, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useJobInLine } from '../../cloud/line/JobInLine'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { guardLeaving } from '../../shell/router'
@@ -470,12 +471,15 @@ function Answer({ ask, marked, isMine, client, params, onRead }: { ask: Recovery
   const { t } = useTranslation()
   const stop = useSendOf(treeProblem, onRead)
   const isWorking = ask.state === 'working'
+  const waits = useJobInLine({ client, projectId: params.projectId, jobId: isWorking && isMine ? ask.jobId : null, onChanged: onRead })
   if (ask.state === 'taken_back') return null
   const who = ask.person?.name ?? t('specs.workItems.formerMember')
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-sunken p-3 text-label-sm" data-tree-answer={ask.state}>
       <p className="text-secondary wrap-anywhere" dir="auto">{t(isMine ? 'specs.recovery.tree.ask.yours' : 'specs.recovery.tree.ask.theirs', { who, text: ask.text })}</p>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {waits.card}
+      {waits.live}
+      {!waits.card && (<div className="flex min-w-0 flex-wrap items-center gap-2">
         {isWorking && <LoaderCircle aria-hidden="true" className="size-4 shrink-0 text-accent motion-safe:animate-spin" />}
         <p role="status" dir="auto" className="min-w-0 flex-1 wrap-anywhere">
           {isWorking && t('specs.recovery.tree.ask.working')}
@@ -487,7 +491,7 @@ function Answer({ ask, marked, isMine, client, params, onRead }: { ask: Recovery
         {isWorking && isMine && ask.jobId && (
           <SecondaryButton disabled={stop.busy} onClick={() => void stop.send(async () => { await client.call('specs.agentJobs.cancel', { params: { orgId: params.orgId, jobId: ask.jobId! } }); onRead() })} data-tree-ask-stop="">{t('specs.recovery.tree.ask.stop')}</SecondaryButton>
         )}
-      </div>
+      </div>)}
       <SpecsProblemNotice problem={stop.problem} />
     </div>
   )

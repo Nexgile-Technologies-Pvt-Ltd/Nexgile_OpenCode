@@ -13,6 +13,7 @@ import type { RecoveryArea, RecoveryRepository, RecoveryRun, SpecProjectDetail }
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { ProjectWorkInLine } from '../../cloud/line/JobInLine'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag, useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -417,6 +418,8 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
         </div>
         {!run.enabled && <Boxed data-recovery-off="">{t('specs.recovery.off')}</Boxed>}
         <p role="status" className="max-w-3xl text-label wrap-anywhere" data-recovery-now="">{stateText(run)}</p>
+        {/* TIM-4: Pause stands above */}
+        {run.state === 'running' && <ProjectWorkInLine client={client} projectId={projectId} work={{ type: 'recovery', projectId, runId, messageId: runId }} often="seldom" canStop={false} />}
         {stopped && <JobTrouble client={client} projectId={projectId} errorCode={stopped.lastError} at={stopped.startedAt} />}
         <SpecsProblemNotice problem={refused ?? problem} onRetry={refused ? undefined : readAgain} />
         {run.room && !isOver(run) && <NoRoom room={run.room} featuresHref={featuresPath(org.slug, project.key)} />}

@@ -1,5 +1,5 @@
 /** TIM-4: the card of a request in line, and the list "Who is busy?", as they are drawn. What a press does is in the browser tests. */
-import { describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { WorkspaceLine } from '@nexgile/platform-client'
 import { render, textOf } from '../../../specs/__tests__/fixtures'
@@ -8,7 +8,7 @@ import { lineStoreFor } from '../line-store'
 import { waitsOf } from '../line-words'
 import { WhoIsBusyList } from '../WhoIsBusy'
 import { WorkInLine } from '../WorkInLine'
-import { AT, busy, lineClient, lineOf, ORG, refusal, waiting, working } from './fixtures'
+import { AT, busy, lineClient, lineOf, ORG, refusal, switchTo, waiting, working } from './fixtures'
 
 const LONG = 'Ü'.repeat(300)
 const plain = (s: string) => textOf(s).replace(/[\u2066-\u2069]/g, '').replace(/ :/g, ':')
@@ -95,6 +95,8 @@ describe('who is busy', () => {
 })
 
 describe('the card on the page of a piece of work', () => {
+  beforeAll(() => switchTo(true))
+  afterAll(() => switchTo(null))
   const work = { type: 'job', jobId: AT } as never
   async function shown(line: WorkspaceLine | Error, over: Record<string, unknown> = {}): Promise<string> {
     const { client } = lineClient({ 'workspaces.line': [line] })
@@ -114,5 +116,13 @@ describe('the card on the page of a piece of work', () => {
     expect(await shown(lineOf(), own)).toBe('This workspace waits in line: place 4 3 of 3 workspaces are busy. It starts by itself, in about 20 minutes. Keep this tab open. Who is busy? Take it out of the line Place 4 of 7 in line')
     // the line may not be read, and a viewer may not stop it
     expect(await shown(refusal(403, 'forbidden'), { ...own, canStop: false })).toBe('This workspace waits in line: place 4 All workspaces are busy. It starts by itself, in about 20 minutes. Keep this tab open. Place 4 of 7 in line')
+  })
+
+  test('with the switch off nothing is read, and what waits already still says so', async () => {
+    switchTo(false)
+    const { client, calls } = lineClient({ 'workspaces.line': [lineOf()] })
+    expect(plain(render(createElement(WorkInLine, { place: { client, orgId: ORG, projectId: null }, work, at: { id: AT, place: 1, waiting: 1, aboutSeconds: 30 } } as never)))).toBe('This work waits in line: place 1 All workspaces are busy. It starts by itself, in less than a minute. Take it out of the line Place 1 of 1 in line')
+    expect(calls).toEqual([])
+    switchTo(true)
   })
 })

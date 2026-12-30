@@ -1,5 +1,6 @@
 /** TIM-4: the line for a free workspace as the platform answers it, for the unit tests. */
 import { PlatformApiError, type BusyWorkspace, type WaitingWork, type WorkspaceLine, type WorkspaceWork } from '@nexgile/platform-client'
+import { flagsStore } from '../../../shell/flags'
 import type { LineClient } from '../line-store'
 
 export const ORG = '00000000-0000-4000-8000-0000000000a1'
@@ -36,4 +37,10 @@ export function lineClient(answers: Record<string, Answer[]>): { client: LineCli
     return value
   }
   return { client: { call } as unknown as LineClient, calls, routes: () => calls.map((c) => c.route) }
+}
+
+/** `specs.full_depth` in the organisation of these tests; null: nobody is signed in any more. */
+export function switchTo(isOn: boolean | null): void {
+  flagsStore.setSession(null)
+  if (isOn !== null) flagsStore.setSession({ session: { id: 'made-up' }, memberships: [{ orgId: ORG, suspended: false }], productFlags: { [ORG]: { 'specs.enabled': true, 'specs.full_depth': isOn } } } as never)
 }

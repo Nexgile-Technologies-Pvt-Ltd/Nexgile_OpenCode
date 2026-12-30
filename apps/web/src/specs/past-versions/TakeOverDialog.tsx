@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import type { PastVersion, PastVersionFacts, PastVersionList } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { JobInLine, waitingJob } from '../../cloud/line/JobInLine'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import { AgentSetupCard } from '../agent/AgentSetupCard'
@@ -388,6 +389,7 @@ function AgentWay({ client, orgId, projectId, data, busy, problem, reload, onRea
     <div className="flex min-w-0 flex-col gap-3" data-past-agent="ready">
       <p className="text-label-sm text-foreground/70">{t('specs.pastVersions.agent.about')}</p>
       <p role="status" className="text-label-sm" data-past-agent-job={job?.status ?? ''}>{isActive(job) ? t('specs.pastVersions.agent.reading') : last ? [last, tooNew].flatMap((w) => (w ? [t(w.key, w.values)] : [])).join(' ') : ''}</p>
+      <JobInLine projectId={projectId} jobId={waitingJob(job)} onChanged={() => void reload()} client={client} />
       {job?.status === 'failed' && <JobTrouble projectId={projectId} errorCode={job.errorCode} at={job.createdAt} />}
       {!isActive(job) && (
         <>

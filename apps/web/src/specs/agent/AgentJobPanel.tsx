@@ -19,6 +19,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useTranslation } from 'react-i18next'
 import { AGENT_JOB_LIMITS, type AgentJob, type DecideSuggestionsResult, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useJobInLine, waitingJob } from '../../cloud/line/JobInLine'
+import type { LineOfWork } from '../../cloud/line/WorkInLine'
 import { useSession } from '../../shell/session'
 import type { SpecDocumentContext } from '../editor/registries'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
@@ -87,6 +89,8 @@ export interface AgentJobPanelViewProps {
   sources?: ReactNode
   /** GRN-6.2: opens the Comments tab, where the guesses of the job shown are. */
   onOpenComments?(): void
+  /** TIM-4: the job waits in line for a free workspace: its card, in the place of the words for a queued job and of Cancel. */
+  waits?: LineOfWork
   /** The heading takes the focus when the instruction box closes. */
   /** TRC-9: the job's text from restricted sources that waits for the person, or what became of it. */
   held?: React.ReactNode
@@ -224,7 +228,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
           <p className="text-label-sm font-medium" role="status" aria-live="polite" data-agent-status="">
             {statusLine(job, t)}
           </p>
-          {isActive(job) && <p className="text-label-sm text-foreground/80" data-agent-wait="">{t(job.startedAt ? 'specs.agent.panel.runningHint' : 'specs.agent.panel.queuedHint')}</p>}
+          {isActive(job) && (props.waits?.card ?? <p className="text-label-sm text-foreground/80" data-agent-wait="">{t(job.startedAt ? 'specs.agent.panel.runningHint' : 'specs.agent.panel.queuedHint')}</p>)}
           <JobFacts job={job} now={props.now} locale={props.locale} />
           {errorKey && (
             <p className="text-label-sm text-destructive" data-agent-error={job.errorCode ?? ''}>
@@ -248,7 +252,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
               {t('specs.agent.panel.skipped', { count: job.skippedCount })}
             </p>
           )}
-          {props.canCancel && (
+          {props.canCancel && !props.waits?.card && (
             <div>
               <DangerButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={props.onCancel} data-agent-cancel="">
                 {t('specs.agent.panel.cancel')}
@@ -257,6 +261,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
           )}
         </div>
       )}
+      {props.waits?.live}
       {props.held}
       {job !== null && props.runPending > 0 && (
         <div className="flex flex-col gap-1.5 rounded-md border border-border p-2" role="group" aria-labelledby="spec-agent-run" data-agent-run={job.id}>
@@ -438,6 +443,9 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
       isInChat ? <></> : <AgentSetupCard client={client} orgId={orgId} orgSlug={org?.slug ?? ''} readiness={readiness.readiness} onChanged={() => readinessStoreFor(client, orgId, projectId).load()} />
     ) : null
 
+  const asked = job !== null && job.requestedBy === userId
+  const waits = useJobInLine({ client, projectId, jobId: asked ? waitingJob(job) : null, onChanged: () => void store.load() })
+
   return (
     <AgentJobPanelView
       status={state.job === undefined ? 'loading' : 'ready'}
@@ -448,7 +456,8 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
       instruction={instruction}
       busy={state.busy || deciding}
       problem={namedSourceProblem(state.problem, sent)}
-      asked={job !== null && job.requestedBy === userId}
+      asked={asked}
+      waits={waits}
       canCancel={job !== null && canCancel(job, userId, ctx.allowed)}
       canStart={canStart}
       setup={setup}
