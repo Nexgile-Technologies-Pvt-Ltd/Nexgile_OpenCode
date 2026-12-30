@@ -21,7 +21,7 @@ Administrators do it on the page **New parts** in the Console, the last one unde
 | "Waits for a second administrator" | `twoPeople: [parts]`, or a rule that would become looser: somebody else agrees or refuses on the same page |
 | Whoever writes to the bot of a channel hears that it is switched off | `channels` or `chat` is off. Each place hears it once an hour at the most |
 
-A program can do the same: `GET /api/v1/areas/<area>/new-parts` lists the parts and `POST` turns them, for people who administer the area and never for a key ([the API](runtime-openapi.json)). In an older Runtime there is no such page, and only `features` in the settings file turns a part on.
+A program can do the same: `GET /api/v1/areas/<area>/new-parts` lists the parts and `POST` turns them, for people who administer the area and never for a key ([the API](runtime-openapi.json)). In an older Runtime there is no such page, and only `features` in the settings file turns a part on. While copies of the old and of the new release run beside each other during an update, a part that somebody turns on answers only where the new release runs. Turn it on when the last old copy is gone.
 
 ## The switches of an area
 
