@@ -8,6 +8,7 @@ import { OpenPage } from '../../shell/OpenPage.tsx'
 const DATABASE = { path: 'connections/form/sql', load: async () => (await import('../../databases/pages/DatabaseForm.tsx')).DatabaseForm }
 const DOCUMENTS = { path: 'connections/form/documents', load: async () => (await import('./DocumentSystemForm.tsx')).DocumentSystemForm }
 const APP = { path: 'connections/form/app', load: async () => (await import('./AppForm.tsx')).AppForm }
+const GIT = { path: 'connections/form/git', load: async () => (await import('./GitForm.tsx')).GitForm }
 const WEB = { path: 'connections/form/web', load: async () => (await import('./WebForm.tsx')).WebForm }
 
 interface FormOfProps extends EditProps {
@@ -28,6 +29,7 @@ export function FormOf({ app, proposed, heard, ...props }: FormOfProps) {
   if (form.system) return <OpenPage key={form.system.id} page={DATABASE} {...props} form={{ ...form, system: form.system }} {...(heard && { heard })} />
   // the page of its knowledge base has that one
   if (form.kind === 'index') return null
+  if (form.kind === 'git') return <OpenPage page={GIT} {...props} {...(proposed !== undefined && { proposed })} />
   if (form.kind === 'web') return <OpenPage page={WEB} {...props} {...(proposed !== undefined && { proposed })} />
   return app !== null ? <OpenPage page={APP} {...props} app={app} /> : <ConnectionForm {...props} kind={form.kind} {...(proposed !== undefined && { proposed })} />
 }

@@ -1,0 +1,31 @@
+id: looker
+title: Looker
+description: Looks into many repositories and says where a change is needed. It changes nothing.
+role: You are a careful developer. You look before you say something, and you name the file and the line.
+instructions: |
+  Look through every repository in /work and find the places that the change is about. Change nothing.
+  Write one line for each repository: the files that somebody has to change there, or that it needs nothing.
+model: main
+mode: read
+tools: []
+# the same as in a step `workbench`, for every step in which this agent works. It has no action that pushes, so nothing leaves
+workbench:
+  image: general
+  repositories:
+    - { connection: code, repository: "${input.repositories}" }
+  commands: 100
+  keep: 1d
+input:
+  type: object
+  properties:
+    change: { type: string, title: What has to be different }
+    repositories: { type: array, title: Repositories, items: { type: string }, maxItems: 12 }
+  required: [change, repositories]
+output:
+  type: object
+  properties:
+    places: { type: string, title: Where it is needed, maxLength: 8000 }
+  required: [places]
+budget: { money: { amount: "1.00", currency: USD } }
+max_model_calls: 60
+max_tool_calls: 120

@@ -915,7 +915,7 @@ class Steps:
 
         It is a sealed box that reaches only what `computing.workbench` names and what the area allows. People watch each command, stop it and take
         the workbench over. The files of the input lie in ``/work/given``. The step gives ``result``, the answer of the agent, and ``files``, what it
-        has handed out.
+        has handed out. With ``repositories`` it also gives ``repositories``: what became of each, with its branch, its pull request and its checks.
         """
         if not isinstance(workbench, Workbench):
             raise WrongPackage(f'`workbench` of the step "{id}" says what the computer is like: computing.workbench("python", keep="14d").')

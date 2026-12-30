@@ -5226,6 +5226,7 @@
                             "enum": [
                               "app",
                               "document_system",
+                              "git",
                               "http",
                               "mcp",
                               "servicenow",
@@ -6744,6 +6745,7 @@
                     "enum": [
                       "app",
                       "document_system",
+                      "git",
                       "http",
                       "mcp",
                       "servicenow",
@@ -13551,7 +13553,8 @@
                                               "seen_by",
                                               "at",
                                               "costs",
-                                              "left"
+                                              "left",
+                                              "into"
                                             ]
                                           },
                                           "value": {
@@ -16080,6 +16083,7 @@
                                 "enum": [
                                   "app",
                                   "document_system",
+                                  "git",
                                   "http",
                                   "mcp",
                                   "servicenow",
@@ -168366,7 +168370,8 @@
                                       "seen_by",
                                       "at",
                                       "costs",
-                                      "left"
+                                      "left",
+                                      "into"
                                     ]
                                   },
                                   "value": {
@@ -171530,7 +171535,8 @@
                                           "seen_by",
                                           "at",
                                           "costs",
-                                          "left"
+                                          "left",
+                                          "into"
                                         ]
                                       },
                                       "value": {
@@ -174493,7 +174499,8 @@
                                           "seen_by",
                                           "at",
                                           "costs",
-                                          "left"
+                                          "left",
+                                          "into"
                                         ]
                                       },
                                       "value": {
@@ -177437,7 +177444,8 @@
                                           "seen_by",
                                           "at",
                                           "costs",
-                                          "left"
+                                          "left",
+                                          "into"
                                         ]
                                       },
                                       "value": {

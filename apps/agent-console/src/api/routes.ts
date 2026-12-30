@@ -657,7 +657,7 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       forms: Array<{
-        kind: "app" | "document_system" | "http" | "mcp" | "servicenow" | "sftp" | "sharepoint" | "sql" | "web" | "worker" | "a2a"
+        kind: "app" | "document_system" | "git" | "http" | "mcp" | "servicenow" | "sftp" | "sharepoint" | "sql" | "web" | "worker" | "a2a"
         system: {
           id: string
           title: string
@@ -887,7 +887,7 @@ export interface ApiRoutes {
       test: boolean
       replaces: number | null
       reason: string
-      kind: "app" | "document_system" | "http" | "mcp" | "servicenow" | "sftp" | "sharepoint" | "sql" | "web" | "worker"
+      kind: "app" | "document_system" | "git" | "http" | "mcp" | "servicenow" | "sftp" | "sharepoint" | "sql" | "web" | "worker"
     }
     answer: {
       state: "changed" | "waits"
@@ -1640,7 +1640,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left" | "into"
             value: string
           }>
         } | null
@@ -1936,7 +1936,7 @@ export interface ApiRoutes {
       hosts: Array<string>
       form: {
         forms: Array<{
-          kind: "app" | "document_system" | "http" | "mcp" | "servicenow" | "sftp" | "sharepoint" | "sql" | "web" | "worker" | "a2a"
+          kind: "app" | "document_system" | "git" | "http" | "mcp" | "servicenow" | "sftp" | "sharepoint" | "sql" | "web" | "worker" | "a2a"
           system: {
             id: string
             title: string
@@ -20823,7 +20823,7 @@ export interface ApiRoutes {
           why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
         }>
         facts: Array<{
-          kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left"
+          kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left" | "into"
           value: string
         }>
       } | null
@@ -21270,7 +21270,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left" | "into"
             value: string
           }>
         } | null
@@ -21692,7 +21692,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left" | "into"
             value: string
           }>
         } | null
@@ -22112,7 +22112,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left" | "into"
             value: string
           }>
         } | null

@@ -1,0 +1,33 @@
+id: one-line
+title: A price is wrong by a factor
+workflow: repair-issue
+at: 2027-02-01T09:00:00Z
+input:
+  repository: acme/shop
+  issue: "214"
+# the server of this test: what is in the repository, its issue, and what its checks say
+start:
+  code:
+    repositories:
+      - name: acme/shop
+        files:
+          package.json: |
+            { "name": "shop", "type": "module", "scripts": { "test": "node --test" } }
+          src/price.js: |
+            /** The price of a lamp with the tax, in cents. */
+            export const priceOf = (net) => Math.round(net * 1.9)
+          test/price.test.js: |
+            import assert from 'node:assert/strict'
+            import { test } from 'node:test'
+            import { priceOf } from '../src/price.js'
+
+            test('nothing costs nothing', () => assert.equal(priceOf(0), 0))
+        issues:
+          - { number: "214", title: The price of a lamp is far too high, text: "A lamp for 100.00 net costs 190.00 in the shop. With 19 percent tax it has to be 119.00." }
+        checks:
+          - { name: tests, red_first: 1, words: "test/price.test.js: a lamp for 100.00 net costs 119.00" }
+expect:
+  result: ready
+  output:
+    - ${output.is_repaired} == true
+    - len(${output.repositories}) == 1

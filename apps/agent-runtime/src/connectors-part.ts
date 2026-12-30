@@ -12,6 +12,7 @@ import { A2aSettingsSchema } from '@nexgile/agent-runtime/connectors/a2a'
 import { AppEvents, type AppEventsDeps, appSettingsSchema } from '@nexgile/agent-runtime/connectors/app'
 import { CompanyIndexSchema } from '@nexgile/agent-runtime/connectors/company-index'
 import { DocumentSystemSchema } from '@nexgile/agent-runtime/connectors/document-systems'
+import { GitSettingsSchema } from '@nexgile/agent-runtime/connectors/git'
 import { HttpSettingsSchema } from '@nexgile/agent-runtime/connectors/http'
 import { AreaAccess, type ConsentDeps, DayLimits, type ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import { McpSettingsSchema, programSigner } from '@nexgile/agent-runtime/connectors/mcp'
@@ -69,6 +70,8 @@ export const connectionsSchema = z
           z.strictObject({ kind: z.literal('app'), settings: appSettingsSchema(), secret, events: connectionEventsSchema.optional(), test: testOrWorlds }),
           // an account with which the sources of knowledge bases read (docs/agents/document-systems.md). A test of a package brings its own documents
           z.strictObject({ kind: z.literal('document_system'), settings: DocumentSystemSchema, secret, test: z.undefined({ error: 'is nothing for a document system: a test of a package says itself what stands in a knowledge base' }).optional() }),
+          // the repositories in which agents work (docs/agents/repositories.md). A test of a package brings its own ones
+          z.strictObject({ kind: z.literal('git'), settings: GitSettingsSchema, secret, test }),
           z.strictObject({ kind: z.literal('http'), settings: HttpSettingsSchema, secret, test: testOrWorlds }),
           // where the parts of a knowledge base are searched (docs/agents/company-index.md). A test of a package brings its own documents
           z.strictObject({ kind: z.literal('index'), settings: CompanyIndexSchema, secret, test: z.undefined({ error: 'is nothing for an index: a test of a package says itself what stands in a knowledge base' }).optional() }),
@@ -83,7 +86,7 @@ export const connectionsSchema = z
           // a program of the customer: it comes to the Runtime with an access key, and gets for each function the secrets that stand here
           z.strictObject({ kind: z.literal('worker'), settings: WorkerSettingsSchema.prefault({}), secrets: z.record(z.string().regex(WORKER_SECRET), secretPlace).default({}), test: testOrWorlds }),
         ],
-        { error: 'is not a kind of connection that this version knows: a2a, app, documents, http, index, mcp, servicenow, sftp, sharepoint, sql, web or worker' },
+        { error: 'is not a kind of connection that this version knows: a2a, app, documents, git, http, index, mcp, servicenow, sftp, sharepoint, sql, web or worker' },
       )
       .superRefine((connection, ctx) => {
         if (connection.kind === 'worker') return checkWorker(connection, ctx)
@@ -162,6 +165,7 @@ export function checkSwitches({ connections, features }: { connections: readonly
     const files = features.includes('files') ? null : kind === 'sftp' ? 'kind' : kind === 'sharepoint' && settings.files !== undefined ? 'files' : null
     if (files) ctx.addIssue({ code: 'custom', path: ['connections', name, ...(files === 'kind' ? ['kind'] : ['settings', 'files'])], message: `is about files${files === 'kind' ? ' on a server' : ' in SharePoint'}, and those are off in this area. Write "features: [files]" beside "connections" to switch them on`, input: undefined })
     if (features.includes('connections')) continue
+    if (kind === 'git') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a server of Git repositories, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
     if (kind === 'app') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a ready connection, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
     const newWay = kind === 'http' ? newInHttp(settings) : null
     if (newWay) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', ...newWay], message: 'is a new part of connections over HTTP, which is off in this area. Write "features: [connections]" beside "connections" to switch it on', input: undefined })
@@ -228,7 +232,7 @@ export interface TestWorlds {
 
 export interface ConnectionSettings {
   name: string
-  kind: 'a2a' | 'app' | 'document_system' | 'http' | 'index' | 'mcp' | 'servicenow' | 'sftp' | 'sharepoint' | 'sql' | 'web' | 'worker'
+  kind: 'a2a' | 'app' | 'document_system' | 'git' | 'http' | 'index' | 'mcp' | 'servicenow' | 'sftp' | 'sharepoint' | 'sql' | 'web' | 'worker'
   settings: JsonObject
   /** A draft that somebody tries may reach it as it is: the settings say `test: true`, or the program is one for development. */
   forTests: boolean
@@ -515,10 +519,10 @@ export function createPersonAccess({ questions, ...base }: Parameters<typeof con
   return new PersonAccess({ ...consentIn(base), questions, linkTo: (area, connection) => `${origin}${path}${CONNECT_PATH}?${new URLSearchParams({ area, connection })}` })
 }
 
-export type ConnectorsBase = { now: ConnectionsNow; office: OpensOldFiles | null } & Pick<Base, 'settings' | 'store' | 'log'> & { network: Pick<OpenNetwork, 'fetch' | 'proxyOf'>; secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch' | 'web' | 'insteadOf' | 'testIndex' | 'botOf' | 'testDocuments' | 'eventsOf'> & { clock: Pick<Clock, 'now'> }
+export type ConnectorsBase = { now: ConnectionsNow; office: OpensOldFiles | null } & Pick<Base, 'settings' | 'store' | 'log'> & { network: Pick<OpenNetwork, 'fetch' | 'proxyOf'>; secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch' | 'web' | 'git' | 'insteadOf' | 'testIndex' | 'botOf' | 'testDocuments' | 'eventsOf'> & { clock: Pick<Clock, 'now'> }
 
 /** One for the whole program: the limits of a system and its access tokens hold for all runs together. */
-export async function createConnectors({ now, botOf, settings, store, network, secrets, worker, people, accounts, basesOf, testIndex, testDocuments, eventsOf, log, toolChanged, documentsFetch, web, insteadOf, clock, office }: ConnectorsBase): Promise<Connectors> {
+export async function createConnectors({ now, botOf, settings, store, network, secrets, worker, people, accounts, basesOf, testIndex, testDocuments, eventsOf, log, toolChanged, documentsFetch, web, git, insteadOf, clock, office }: ConnectorsBase): Promise<Connectors> {
   // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
   for (const { id } of settings.areas) {
     const all = now.of(id).all.flatMap(({ name, secret: place, moreSecrets = [] }) => [{ row: name, place, field: `${name}.secret` }, ...moreSecrets.map((one) => ({ row: one.name, place: one.place, field: `${name}.secrets.${one.field}` }))])
@@ -536,7 +540,7 @@ export async function createConnectors({ now, botOf, settings, store, network, s
   // the answer of the system counts, also when nobody can write down what it says about the day
   const told = (area: string, connection: string, work: Promise<void>) => work.catch((err: unknown) => log.warn('day_limit_not_told', { area, connection, ...errorWords(err) }))
   const dayLimits: ConnectorsParts['dayLimits'] = { usedUp: (area, connection, system) => told(area, connection, days.usedUp(area, connection, system)), works: (area, connection) => told(area, connection, days.works(area, connection)) }
-  return connectorsOf({ store, people, accounts, toolChanged, basesOf, dayLimits, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, web: { ...webOf(network), ...web }, ...(insteadOf && { insteadOf }), now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), ...(botOf && { botOf }), others: { worker }, testIndex, testDocuments, eventsOf })
+  return connectorsOf({ store, people, accounts, toolChanged, basesOf, dayLimits, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, web: { ...webOf(network), ...web }, ...(git && { git }), ...(insteadOf && { insteadOf }), now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), ...(botOf && { botOf }), others: { worker }, testIndex, testDocuments, eventsOf })
 }
 
 /**

@@ -2,12 +2,12 @@
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
-import { ApprovalSchema, COMPUTER_SIGN_INS, filePath, isScriptLanguage, LimitSchema, needsApproval, KEEPING_WAYS, nameOfHelper, QuestionOutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, USUAL_PLANS, USUAL_WORKBENCH, wayOfWriting, WRITING_WAYS, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
+import { ApprovalSchema, COMPUTER_SIGN_INS, filePath, isScriptLanguage, LimitSchema, needsApproval, KEEPING_WAYS, nameOfHelper, QuestionOutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, USUAL_PLANS, USUAL_TRIES_OF_CHECKS, USUAL_WAIT_FOR_CHECKS, USUAL_WORKBENCH, wayOfWriting, WRITING_WAYS, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { factsOf, isError, isFields, textOf, type FactName, type Fields, type Picture, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
 import { formatLanguageName, formatList, formatNumber } from '../../format'
 import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, numberWords, outsideFiles, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
 import { reshapeFact } from '../reshape/words'
-import { calculates, classOfStep, columnsOf, count as counted, megabytes, money, packagesOf, scoredBy, scriptLanguage, scriptLimits, setRight, sourcesOfAnswer, type Speaker, word, writes } from '../changes/values'
+import { calculates, classOfStep, columnsOf, count as counted, megabytes, money, packagesOf, repositoryOf, scoredBy, scriptLanguage, scriptLimits, setRight, sourcesOfAnswer, type Speaker, word, writes } from '../changes/values'
 import { formLine, limitLines, resultWords, shapeLines, speakerOf } from '../data-words'
 
 /** What the words need beside the step. */
@@ -86,11 +86,11 @@ export function whatWords(context: Context, step: PictureStep): string {
       return t('studio.canvas.what.computer', { count: sites, time: durationWords(t, given('timeout')), money: mostMoney(t, value) ?? '…' })
     }
     case 'workbench': {
-      const { image, network } = isFields(value.workbench) ? value.workbench : ({} as Fields)
+      const { image, network, repositories } = isFields(value.workbench) ? value.workbench : ({} as Fields)
       const sites = isFields(network) && Array.isArray(network.sites) ? network.sites.length : 0
       return t('studio.canvas.what.workbench', {
         image: textOf(image) ? word('image')(image as Json, speakerOf(t, titles)) : '…', time: durationWords(t, given('timeout')), money: mostMoney(t, value) ?? '…',
-        reaches: !isFields(network) ? t('studio.canvas.workbench.closed') : sites > 0 ? t('studio.canvas.workbench.sites', { count: sites }) : t('studio.canvas.workbench.packages'),
+        reaches: Array.isArray(repositories) && repositories.length > 0 && !isFields(network) ? t('studio.canvas.workbench.repositories') : !isFields(network) ? t('studio.canvas.workbench.closed') : sites > 0 ? t('studio.canvas.workbench.sites', { count: sites }) : t('studio.canvas.workbench.packages'),
       })
     }
     case 'read': return usedTitle(context, 'reads', given('read'))
@@ -471,15 +471,20 @@ function computerRows(context: Context, { value }: PictureStep, say: (field: str
 const TIME_ROWS: Readonly<Record<string, string>> = { plan: 'studio.canvas.row.planTimeout', computer: 'studio.canvas.row.computerTimeout', workbench: 'studio.canvas.row.computerTimeout' }
 
 /** What the workbench of a step or of an agent is like: what is on it, what it reaches, how much it may, how long its folder stays, and who is asked about another package. */
-function benchRows({ t }: Context, { image, network, commands, command_seconds: seconds, processors, memory_mb: memory, disk_mb: disk, keep, ask }: Fields, saying: Speaker): Row[] {
+function benchRows({ t }: Context, { image, network, commands, command_seconds: seconds, processors, memory_mb: memory, disk_mb: disk, keep, ask, repositories, checks }: Fields, saying: Speaker): Row[] {
   const { connection, sites, packages } = isFields(network) ? network : ({} as Fields)
   const most = (given: unknown, usual: number): number => (typeof given === 'number' ? given : usual)
   const usual = USUAL_WORKBENCH
   // the file has seconds, and nobody reads 600 of them
   const inMinutes = (count: number): string => durationWords(t, count % 60 === 0 ? `${count / 60}m` : `${count}s`)
   const asked = isFields(ask) ? ask : null
+  const tried = isFields(checks) ? checks : ({} as Fields)
   return [
     { label: t('studio.canvas.row.workbench.image'), text: textOf(image) ? word('image')(image as Json, saying) : '…' },
+    ...(Array.isArray(repositories) && repositories.length > 0 ? [
+      { label: t('studio.canvas.row.workbench.repositories'), text: repositories.map((one) => repositoryOf(one as Json, saying)) },
+      { label: t('studio.canvas.row.workbench.checks'), text: t('studio.canvas.workbench.checks', { count: most(tried.tries, USUAL_TRIES_OF_CHECKS), time: durationWords(t, textOf(tried.within) || USUAL_WAIT_FOR_CHECKS) }) },
+    ] : []),
     { label: t('studio.canvas.row.workbench.reaches'), text: !isFields(network) ? t('studio.canvas.workbench.nothing') : [
       ...(Array.isArray(sites) && sites.length > 0 ? [t('studio.canvas.workbench.onlySites', { sites: formatList(sites.map(textOf)) })] : []),
       ...(isFields(packages) ? [t('studio.canvas.workbench.onlyPackages', { packages: packagesOf(packages as Json, saying) })] : []),

@@ -216,7 +216,12 @@ export class SignIns {
     }
     if ('oauth' in sign_in) {
       const { signed, ...service } = sign_in.oauth
-      const asToken: typeof asBearer = (token) => ('in_header' in service ? { signed: (request) => withHeaders(request, { [service.in_header]: token }), secrets: [token] } : asBearer(token))
+      const asToken: typeof asBearer = (token) => {
+        if ('in_header' in service) return { signed: (request) => withHeaders(request, { [service.in_header]: token }), secrets: [token] }
+        if (!('as_user' in service) || service.as_user === undefined) return asBearer(token)
+        const pair = Buffer.from(`${service.as_user}:${token}`, 'utf8').toString('base64')
+        return { signed: (request) => withHeaders(request, { authorization: `Basic ${pair}` }), secrets: [token, pair] }
+      }
       const make = signed && (signed.as === 'saml' ? this.statementMaker(signed, service.token_url, parts, system) : this.tokenMaker(signed, parts, { issuer: service.client_id, ...(signed.as === 'client' && { subject: service.client_id }), ...(signed.as !== 'bearer' && { audience: service.token_url }) }, system))
       const hasSecret = signed ? service.client_in === 'header' || service.client_in === 'body' : service.client_in !== 'certificate'
       const client: Client = { settings: service, secret: hasSecret ? word(parts.secret) : null, system, ...(make && { proof: signed.as === 'bearer' ? { as: 'bearer', make, answer: { token: (answer) => valueAt(answer as Json, signed.answer.token), endsAt: (answer) => valueAt(answer as Json, signed.answer.ends_at) } } : signed.as === 'saml' ? { as: 'saml', make, beside: signed.beside } : { as: signed.as, make } }), ...('app' in settings && { isWrong: wrongOfReady(signed?.subject !== undefined) }) }

@@ -110,6 +110,8 @@ test.skipIf(!uv).each([
   ['supplier-portal', 'tests/packages/supplier_portal.py'],
   // an agent at a shell, and one that has a shell in every step
   ['data-delivery', 'tests/packages/data_delivery.py'],
+  // Git repositories on a workbench, with a pull request after a yes
+  ['small-repair', 'tests/packages/small_repair.py'],
   // what tables mean, whose rows a role sees, and numbers that have one meaning
   ['sales', 'tests/packages/sales.py'],
 ])('the package %s in Python says the same as the one in YAML, with the bytes that TypeScript writes', async (name, source) => {

@@ -1,0 +1,37 @@
+id: open-pull-request
+title: Open a pull request
+description: Pushes the branch of the agent and opens a pull request for it. Nothing is merged.
+object: repair
+connection: code
+call: { git: open_pull_request }
+# the Runtime fills in everything but the title and the text, from what lies on the workbench
+input:
+  type: object
+  properties:
+    repository: { type: string, title: Repository }
+    branch: { type: string, title: Branch }
+    into: { type: string, title: It goes to }
+    commit: { type: string, title: Last commit }
+    title: { type: string, title: Title, minLength: 1, maxLength: 200 }
+    text: { type: string, title: What it does and why, maxLength: 20000 }
+    files: { type: integer, title: Files, minimum: 1 }
+    added: { type: integer, title: New lines, minimum: 0 }
+    removed: { type: integer, title: Lines taken out, minimum: 0 }
+  required: [repository, branch, into, commit, title, text, files, added, removed]
+output:
+  type: object
+  properties:
+    number: { type: string }
+    address: { type: string }
+  required: [number, address]
+effect: final            # everybody who sees the repository has seen it then
+undo: null
+key: ["${run.caseId}", "${input.repository}", "${input.branch}"]
+key_sent_as: none
+check: { read: open-pull-requests, expect: "len(${output}) > 0", times: "len(${output})" }
+limit: { count_of: actions, max: 20, per: day, for: area }
+approval: { when: always, by: role:shop-team, deadline: 24h, stand_in: role:shop-head }
+state: approved
+source: { kind: person, ref: "role:shop-team" }
+owner: role:shop-team
+valid: { from: 2026-01-01, until: null }
