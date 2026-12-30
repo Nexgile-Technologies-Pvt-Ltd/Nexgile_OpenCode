@@ -22,7 +22,8 @@ const readOut = async (page: Page): Promise<() => Promise<string[]>> => {
     new MutationObserver((records) => {
       for (const node of records.flatMap((record) => [...record.addedNodes])) {
         if (!(node instanceof HTMLElement) || !node.closest('[aria-live="polite"]')) continue
-        for (const notice of [node, ...node.querySelectorAll('*')]) if (notice.matches('[data-sonner-toast]')) said.push(notice.textContent ?? '')
+        // One with "View" is news of another test: all tests sign in as the same people
+        for (const notice of [node, ...node.querySelectorAll('*')]) if (notice.matches('[data-sonner-toast]:not(:has([data-button]))')) said.push(notice.textContent ?? '')
       }
     }).observe(document.body, { childList: true, subtree: true })
   })
