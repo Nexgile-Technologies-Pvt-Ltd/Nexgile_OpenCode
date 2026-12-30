@@ -68,6 +68,8 @@ export function agentChatAskedToWriteLines(): string[] {
     '',
     'When it is about one page or one feature, it also says how to work: write it now. Do not ask how you should work, and do not have a scope, a plan or a list confirmed first, also when a step of a skill that you picked does; take the way of the skill that asks nothing. Such a step is for a whole product or for many pages.',
     '',
+    'When no source decides something that the person asks for, write it all the same: say what is known, and name in the requirement what is open, or mark it as an assumption. Hand that in first. What you want to ask comes after it, in the same answer.',
+    '',
   ];
 }
 
