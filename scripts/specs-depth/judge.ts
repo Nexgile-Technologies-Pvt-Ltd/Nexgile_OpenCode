@@ -15,7 +15,7 @@
  */
 import { createHash } from 'node:crypto'
 import { answerJson } from '../../packages/spec-model/src/answer-json.ts'
-import { CASES_FOR_ONE_CRITERION, CASE_STATES_SAY, caseLines, onOneSentence, partWith, wordsIn, type AskedCase } from '../../packages/spec-model/src/depth-check.ts'
+import { CASES_FOR_ONE_CRITERION, CASE_STATES_SAY, caseLines, onOneSentence, partWith, wordsIn, type AskedCase } from '../../packages/spec-model/src/depth-shown.ts'
 import { ruleKey, ruleSimilarity } from '../../packages/spec-model/src/feature-rules.ts'
 import { caseApplies, isProductCase, REQUIREMENT_CASES } from '../../packages/spec-model/src/requirement-cases.ts'
 import { escapeUntrustedData, untrustedAttr } from '../../packages/spec-model/src/untrusted.ts'
@@ -187,7 +187,7 @@ export interface CaseJudgement {
 /** The list of the project, or the 13 of the product. */
 export const casesAskedOf = (run: Pick<RunExport, 'cases'>): readonly AskedCase[] => run.cases ?? REQUIREMENT_CASES.map(({ id, texts: { en } }) => ({ id, name: en.name, question: en.question, notNeeded: en.notNeeded }))
 
-// what counts as an answer is what the check of a page takes too (DPH-5): `depth-check.ts` says it for both
+// what counts as an answer is what the check of a page takes too (DPH-5): `depth-shown.ts` says it for both
 const casesAsk = (cases: readonly AskedCase[]): string => `Below are ${cases.length} cases. Say for each one what the specification says about it for THE REQUIREMENT that is named at the end.
 
 ${caseLines(cases)}

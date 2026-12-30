@@ -1,13 +1,10 @@
-/** DPH-5: what counts as an answer, how often is asked, and what becomes of a requirement after each answer. */
+/** DPH-5: what counts as an answer, what the two agents are asked, and what of their answers counts. */
 import { describe, expect, test } from 'bun:test'
-import {
-  afterFill, afterLook, buildDepthFillPrompt, buildDepthLookPrompt, casesToLookAt, countsOfCourses, criterionText, DEPTH_ROUNDS, endedEarly, isSameFinding, newCourse, onOneSentence, parseDepthFill, parseDepthLook, partWith, wordsIn,
-  type AskedCase, type DepthGap, type DepthPage, type Filled, type Look, type LookedCase, type LookedFinding, type RequirementCourse, type RequirementFill,
-} from '../depth-check.ts'
+import { buildDepthFillPrompt, buildDepthFindPrompt, buildDepthLookPrompt, criterionText, parseDepthFill, parseDepthFind, parseDepthLook, type DepthGap } from '../depth-check.ts'
+import { isSameFinding, onOneSentence, partWith, wordsIn, type AskedCase, type DepthPage } from '../depth-shown.ts'
 
 const CASES: AskedCase[] = ['normal_way', 'wrong_input', 'limits', 'no_right', 'done_twice'].map((id) => ({ id, name: `Name of ${id}`, question: `What about ${id}?`, notNeeded: `Never ${id}.` }))
 const IDS = CASES.map((c) => c.id)
-const askOf = (id: string) => `What about ${id}?`
 
 const PAGE: DepthPage = {
   title: 'Approve an invoice',
@@ -21,11 +18,13 @@ const PAGE: DepthPage = {
     { key: 'S1', name: 'brief.md', kind: 'file', date: '2026-10-01', text: 'One approval is enough up to 5,000 euros. A clerk without the role Approver sees no button.' },
     { key: 'S2', name: 'Meeting "limits"', kind: 'meeting', date: '2026-11-04', text: 'Kim: we decided that one approval is enough up to 10,000 euros.' },
   ],
+  otherPages: ['Pay an invoice'],
   sourcesLeftOut: 0,
 }
 const LOOK = [{ requirement: 'R1', cases: IDS }, { requirement: 'R2', cases: IDS }]
 const reply = (requirements: unknown) => `Here it is.\n\n\`\`\`depth-look\n${JSON.stringify({ requirements })}\n\`\`\`\n`
-const lookOf = (cases: Record<string, unknown>, findings: unknown[] = [], requirement = 'R1') => parseDepthLook(reply([{ requirement, cases, findings }]), { page: PAGE, look: LOOK })!.get(requirement)!
+const lookOf = (cases: Record<string, unknown>) => parseDepthLook(reply([{ requirement: 'R1', cases }]), { page: PAGE, look: LOOK })!.get('R1')!
+const findOf = (findings: unknown[], page = PAGE) => parseDepthFind(`\`\`\`depth-find\n${JSON.stringify({ findings })}\n\`\`\``, { page })
 
 describe('what counts as an answer', () => {
   test('words that stand there, whatever the marks around them are', () => {
@@ -65,11 +64,11 @@ describe('the reader', () => {
     const a = buildDepthLookPrompt({ page: PAGE, look: [LOOK[0]!], cases: CASES, language: 'English' })
     const b = buildDepthLookPrompt({ page: PAGE, look: [LOOK[1]!], cases: CASES, language: 'English' })
     const same = [...a].findIndex((c, i) => c !== b[i])
-    expect(a.slice(0, same)).toContain('What is no finding')
+    expect(a.slice(0, same)).toContain('two_at_once')
   })
 
   test('a judgement whose words do not stand there does not count', () => {
-    const { cases } = lookOf({
+    const cases = lookOf({
       normal_way: { is: 'answered', where: 'R1.1', words: 'a clerk approves an invoice' },
       wrong_input: { is: 'answered', where: 'R1.1', words: 'an empty amount is refused' },
       limits: { is: 'missing', where: 'S1', words: 'up to 5,000 euros', why: 'Nothing for exactly 5,000.' },
@@ -83,44 +82,75 @@ describe('the reader', () => {
     expect(cases.has('done_twice')).toBe(false)
   })
   test('the criterion that has the words counts, not the one that is named; a question of the page is no criterion', () => {
-    const { cases } = lookOf({ normal_way: { is: 'answered', where: 'R9.9', words: 'WHEN a clerk rejects an invoice' }, no_right: { is: 'open', where: 'q1', words: 'Who may approve on a Sunday?' }, limits: { is: 'answered', where: 'Q1', words: 'Who may approve on a Sunday' } })
+    const cases = lookOf({ normal_way: { is: 'answered', where: 'R9.9', words: 'WHEN a clerk rejects an invoice' }, no_right: { is: 'open', where: 'q1', words: 'Who may approve on a Sunday?' }, limits: { is: 'answered', where: 'Q1', words: 'Who may approve on a Sunday' } })
     expect(cases.get('normal_way')).toMatchObject({ where: 'R2.1' })
     expect(cases.get('no_right')).toMatchObject({ is: 'open', where: 'Q1' })
     expect(cases.has('limits')).toBe(false)
   })
   test('"not needed" without a reason does not count, and neither does one sentence for all', () => {
     const words = { where: 'R1.1', words: 'show it as Approved' }
-    const { cases } = lookOf({ ...Object.fromEntries(IDS.map((id) => [id, { is: 'answered', ...words }])) })
+    const cases = lookOf({ ...Object.fromEntries(IDS.map((id) => [id, { is: 'answered', ...words }])) })
     expect(cases.size).toBe(0)
-    expect(lookOf({ limits: { is: 'not_needed' }, no_right: { is: 'not needed', why: 'The system does it alone.' } }).cases).toEqual(new Map([['no_right', { is: 'not_needed', why: 'The system does it alone.' }]]))
+    expect(lookOf({ limits: { is: 'not_needed' }, no_right: { is: 'not needed', why: 'The system does it alone.' } })).toEqual(new Map([['no_right', { is: 'not_needed', why: 'The system does it alone.' }]]))
   })
-  test('a finding needs both places, and they are two', () => {
-    const both = { where: 'R1.2', words: 'above 5,000 euros', other: 'S2', other_words: 'enough up to 10,000 euros', why: 'The meeting decided another limit.' }
-    const { findings } = lookOf({}, [
-      { kind: 'contradicts', ...both },
-      { kind: 'contradicts', ...both, why: 'The same once more.' },
-      { kind: 'contradicts', ...both, other_words: 'up to 20,000 euros' },
-      { kind: 'twice', where: 'R1.1', words: 'show it as Approved', other: 'R1.1', other_words: 'show it as Approved', why: '' },
-      { kind: 'sources_differ', where: 'S1', words: 'up to 5,000 euros', other: 'S2', other_words: 'up to 10,000 euros', why: 'Two limits.' },
-      { kind: 'left_out', where: 'S1', words: 'without the role Approver sees no button', why: 'No criterion says it.' },
-      { kind: 'left_out', where: 'R1.1', words: 'show it as Approved', why: 'Not a source.' },
-      { kind: 'unclear', where: 'R1.1', words: 'show it as Approved' },
-      { kind: 'not_asked', why: 'No source asks for it.' },
-      { kind: 'ugly', where: 'R1.1', words: 'show it as Approved', why: 'No such kind.' },
-    ])
-    expect(findings.map((f) => [f.kind, f.where, f.other?.where ?? null])).toEqual([['contradicts', 'R1.2', 'S2'], ['left_out', 'S1', null], ['not_asked', 'R1', null]])
+  test('hears which cases the words of a requirement bring up, of those it is asked about', () => {
+    const prompt = buildDepthLookPrompt({ page: PAGE, look: [{ ...LOOK[0]!, likely: ['limits', 'two_at_once'] }, { ...LOOK[1]!, likely: [] }], cases: CASES, language: 'English' })
+    expect(prompt).toContain('- R1 (its words bring up: limits)\n- R2\n')
   })
   test('nonsense is no answer; a requirement nobody asked about, or one that comes twice, changes nothing', () => {
     const input = { page: PAGE, look: [LOOK[0]!] }
     for (const text of ['', 'All of them are complete.', '```depth-look\n{"requirements": [{"requi', '```json\n{"requirements": "all"}\n```']) expect(parseDepthLook(text, input)).toBeNull()
     const said = parseDepthLook(reply([{ requirement: 'R1', cases: [{ case: 'normal_way', is: 'answered', where: 'R1.1', words: 'a clerk approves an invoice' }] }, { requirement: 'R1', cases: {} }, { requirement: 'R2', cases: {} }, { requirement: 'R7', cases: {} }, null, 3]), input)!
     expect([...said.keys()]).toEqual(['R1'])
-    expect(said.get('R1')!.cases.size).toBe(1)
+    expect(said.get('R1')!.size).toBe(1)
   })
   test('the same thing in other words is one finding', () => {
-    const f = (kind: LookedFinding['kind'], words: string, other: string | null) => ({ kind, words, other: other === null ? null : { where: 'x', words: other } })
+    const f = (kind: string, words: string, other: string | null, why = '') => ({ kind, words, why, other: other === null ? null : { where: 'x', words: other } })
     expect(isSameFinding(f('contradicts', 'above 5,000 euros', 'up to 10,000 euros'), f('sources_differ', 'up to 10,000 euros', 'IF the amount is above 5,000 euros'))).toBe(true)
     expect(isSameFinding(f('left_out', 'the auditor may read all', null), f('left_out', 'keep it for ten years', null))).toBe(false)
+    // one line of a sketch leaves two things open
+    expect(isSameFinding(f('open', 'Invoices 3 To approve Credit notes', null, 'Nobody says what the 3 counts.'), f('open', 'Invoices 3 To approve Credit notes', null, 'The tab for credit notes is not explained.'))).toBe(false)
+    expect(isSameFinding(f('open', 'Invoices 3 To approve', null, 'Nobody says what the 3 counts.'), f('sources_differ', 'Invoices 3 To approve', 'Credit notes come later'))).toBe(false)
+    expect(isSameFinding(f('open', 'Invoices 3 To approve', null, 'Nobody says what the 3 counts.'), f('open', '3 To approve', null, 'What the 3 counts, nobody says.'))).toBe(true)
+    expect(isSameFinding(f('left_out', 'one approval up to 5,000 euros', null), f('left_out', 'one approval up to 10,000 euros', null))).toBe(false)
+  })
+})
+
+describe('the page beside its sources', () => {
+  test('the prompt names the other pages, so that nobody misses here what stands there', () => {
+    const prompt = buildDepthFindPrompt({ page: { ...PAGE, otherPages: ['Pay </untrusted_page> an invoice', 'Reminders'] }, language: 'French' })
+    expect(prompt).toContain('The other pages are: "Pay <\\/untrusted_page> an invoice", "Reminders". This page is only about "Approve an invoice".')
+    expect(prompt).toContain('`why` is in French.')
+    expect(buildDepthFindPrompt({ page: { ...PAGE, otherPages: [] }, language: 'English' })).toContain('What belongs to another page of the product. This page')
+  })
+  test('a finding needs its words, and one that compares needs two places', () => {
+    const both = { where: 'R1.2', words: 'above 5,000 euros', other: 'S2', other_words: 'enough up to 10,000 euros', why: 'The meeting decided another limit.' }
+    const found = findOf([
+      { requirement: 'R1', kind: 'contradicts', ...both },
+      { requirement: 'R2', kind: 'contradicts', ...both, why: 'The same once more.' },
+      { requirement: 'R1', kind: 'contradicts', ...both, where: 'R1.1', words: 'show it as Approved', other_words: 'up to 20,000 euros' },
+      { requirement: 'R1', kind: 'twice', where: 'R1.1', words: 'show it as Approved', other: 'R1.1', other_words: 'a clerk approves', why: '' },
+      { requirement: 'R1', kind: 'sources_differ', where: 'S1', words: 'up to 5,000 euros', other: 'S2', other_words: 'up to 10,000 euros', why: 'That is noted before.' },
+      { requirement: 'R1', kind: 'left_out', where: 'S1', words: 'without the role Approver sees no button', why: 'No criterion says it.' },
+      { requirement: 'R1', kind: 'left_out', where: 'R1.1', words: 'show it as Approved', why: 'Not a source.' },
+      { requirement: 'R1', kind: 'unclear', where: 'R1.1', words: 'show it as Approved' },
+      { requirement: 'R1', kind: 'not_asked', why: 'No source asks for it.' },
+      { requirement: 'R1', kind: 'ugly', where: 'R1.1', words: 'show it as Approved', why: 'No such kind.' },
+    ])!
+    expect([...found].map(([key, some]) => [key, some.map((f) => [f.kind, f.where, f.other?.where ?? null])])).toEqual([['R1', [['contradicts', 'R1.2', 'S2'], ['left_out', 'S1', null], ['not_asked', 'R1', null]]]])
+  })
+  test('without a requirement it belongs to the one of its criterion, else to the first', () => {
+    const found = findOf([{ kind: 'unclear', where: 'R2.1', words: 'ask for a reason', why: 'Which one?' }, { requirement: 'R9', kind: 'left_out', where: 'S1', words: 'sees no button', why: 'x' }])!
+    expect([...found.keys()]).toEqual(['R2', 'R1'])
+  })
+  test('a page that fits has none, and nonsense is no answer', () => {
+    expect(findOf([])!.size).toBe(0)
+    expect(parseDepthFind('It fits.', { page: PAGE })).toBeNull()
+  })
+  test('at most twenty of one page', () => {
+    const words = Array.from({ length: 30 }, (_, i) => `rule number ${i} about thing${i} word${i}`)
+    const found = findOf(words.map((w, i) => ({ requirement: 'R1', kind: 'left_out', where: 'S1', words: w, why: `Why ${i}` })), { ...PAGE, sources: [{ ...PAGE.sources[0]!, text: words.join('\n') }] })!
+    expect(found.get('R1')).toHaveLength(20)
   })
 })
 
@@ -137,7 +167,9 @@ describe('the writer', () => {
   const fill = (entries: unknown) => parseDepthFill(`\`\`\`depth-fill\n${JSON.stringify({ gaps: entries })}\n\`\`\``, input)
 
   test('gets each gap with what the reader found and what was tried before', () => {
-    const prompt = buildDepthFillPrompt({ ...input, cases: CASES, language: 'English' })
+    const doubt: DepthGap = { key: 'G6', requirement: 'R2', what: { caseId: 'limits', source: null, why: 'No number.', wrote: [], said: '', doubt: true } }
+    const prompt = buildDepthFillPrompt({ ...input, gaps: [...gaps, doubt], cases: CASES, language: 'English' })
+    expect(prompt).toContain('The reader finds it not needed: No number. But the words of the requirement bring it up. Decide.')
     expect(prompt).toContain('S1 says: "without the role Approver sees no button"')
     expect(prompt).toContain('You wrote for it, and the reader finds that it does not answer the case: An old try.')
     expect(prompt).toContain('You said that it is not needed, and the reader does not agree. Your reason: It only asks.')
@@ -182,111 +214,5 @@ describe('the writer', () => {
     expect(criterionText('AC-MAT-001.2: WHEN a THEN b')).toBe('WHEN a THEN b')
     expect(criterionText('10,000 euros are the limit')).toBe('10,000 euros are the limit')
     for (const bad of ['', '# A heading', '> quoted', 'WHEN <trigger> THEN THE <system> SHALL <response>', '```js', '...', 7, 'x'.repeat(1_001)]) expect(criterionText(bad)).toBe('')
-  })
-})
-
-describe('the course of a requirement', () => {
-  const answered: LookedCase = { is: 'answered', where: 'a1', words: 'it is so' }
-  const missing: LookedCase = { is: 'missing', source: null, why: 'Nobody says it.' }
-  const look = (cases: Record<string, LookedCase>, findings: LookedFinding[] = []): Look => ({ cases: new Map(Object.entries(cases)), findings })
-  const all = (is: LookedCase) => look(Object.fromEntries(IDS.map((id) => [id, is])))
-  const fillOf = (cases: Record<string, Filled>, findings: Record<number, Filled> = {}): RequirementFill => ({ cases: new Map(Object.entries(cases).map(([id, filled]) => [id, { filled, key: id }])), findings: new Map(Object.entries(findings).map(([i, filled]) => [Number(i), { filled, key: `f${i}` }])) })
-  const criteria: Filled = { do: 'criteria', criteria: [{ text: 'WHEN x THEN y', from: { where: 'S1', words: 'x is y' } }] }
-  const o = { askOf, mayChange: () => true }
-  const states = (c: RequirementCourse) => Object.fromEntries(Object.entries(c.cases).map(([id, one]) => [id, one.is]))
-  const contradiction: LookedFinding = { kind: 'contradicts', where: 'a1', words: 'five thousand', other: { where: 'S2', words: 'ten thousand' }, why: 'Two limits.' }
-
-  test('a complete one costs one look', () => {
-    const c = afterLook(newCourse(IDS), all(answered), askOf)
-    expect(c).toMatchObject({ step: 'done', rounds: 1 })
-    expect(casesToLookAt(c)).toEqual([])
-  })
-  test('two rounds: only what was filled is looked at again', () => {
-    const first = afterLook(newCourse(IDS), look({ normal_way: answered, wrong_input: missing, limits: { is: 'not_needed', why: 'No number.' }, no_right: missing, done_twice: { is: 'open', where: 'q', words: 'What twice?' } }), askOf)
-    expect(first).toMatchObject({ step: 'fill', rounds: 1 })
-    const filled = afterFill(first, fillOf({ wrong_input: criteria, no_right: { do: 'question', question: { question: 'Who?', why: '', answers: [], who: null } } }), o)
-    expect(filled.step).toBe('look')
-    expect(casesToLookAt(filled)).toEqual(['wrong_input'])
-    const last = afterLook(filled, look({ wrong_input: answered }), askOf)
-    expect(last).toMatchObject({ step: 'done', rounds: 2 })
-    expect(states(last)).toEqual({ normal_way: 'answered', wrong_input: 'answered', limits: 'not_needed', no_right: 'question', done_twice: 'question' })
-  })
-  test('no agreement: after three looks a question holds both reasons, and nobody is asked a fourth time', () => {
-    let c = newCourse(['limits'])
-    let looks = 0
-    for (; c.step !== 'done'; ) {
-      c = afterLook(c, look({ limits: { is: 'missing', source: null, why: `Look ${++looks}: nothing for exactly 5,000.` } }), askOf)
-      if (c.step === 'fill') c = afterFill(c, fillOf({ limits: { do: 'not_needed', why: 'There is no limit.' } }), o)
-    }
-    expect(looks).toBe(DEPTH_ROUNDS)
-    expect(c.cases.limits).toMatchObject({ is: 'question', question: { question: 'What about limits?', answers: [], reasons: { writer: 'There is no limit.', reader: 'Look 3: nothing for exactly 5,000.' } } })
-  })
-  test('nonsense: asked once more, then "not looked at", never "answered"', () => {
-    const once = afterLook(newCourse(['limits', 'no_right']), null, askOf)
-    expect(once).toMatchObject({ step: 'look', rounds: 0, tries: 1 })
-    const twice = afterLook(once, null, askOf)
-    expect(twice).toMatchObject({ step: 'done', rounds: 1, tries: 0 })
-    expect(states(twice)).toEqual({ limits: 'not_looked', no_right: 'not_looked' })
-  })
-  test('half an answer: only the rest is asked again', () => {
-    const half = afterLook(newCourse(['limits', 'no_right']), look({ limits: missing }), askOf)
-    expect(half.step).toBe('look')
-    expect(casesToLookAt(half)).toEqual(['no_right'])
-    expect(states(afterLook(half, null, askOf))).toEqual({ limits: 'gap', no_right: 'not_looked' })
-    expect(afterLook(half, null, askOf).step).toBe('fill')
-  })
-  test('a writer that says nothing twice: what is missing becomes a question, and what it wrote is read', () => {
-    const c = afterLook(newCourse(['limits', 'no_right']), look({ limits: missing, no_right: missing }), askOf)
-    const once = afterFill(c, fillOf({ limits: criteria }), o)
-    expect(once).toMatchObject({ step: 'fill', tries: 1 })
-    const twice = afterFill(once, null, o)
-    expect(twice.step).toBe('look')
-    expect(states(twice)).toEqual({ limits: 'look', no_right: 'question' })
-    expect(twice.cases.no_right!.question).toMatchObject({ question: 'What about no_right?', why: 'Nobody says it.', reasons: null })
-    expect(afterFill(afterFill(c, null, o), null, o)).toMatchObject({ step: 'done' })
-  })
-  test('a wrong criterion of the agent is changed and what rested on it is looked at again; one of a person is offered', () => {
-    const c = afterLook(newCourse(['limits', 'no_right']), look({ limits: answered, no_right: { ...answered, where: 'a2' } }, [contradiction]), askOf)
-    expect(c.step).toBe('fill')
-    const change: Filled = { do: 'change', where: 'a1', text: 'ten thousand', from: { where: 'S2', words: 'ten thousand' } }
-    const own = afterFill(c, fillOf({}, { 0: change }), o)
-    expect(own).toMatchObject({ step: 'look', findings: [{ is: 'changed', offer: { where: 'a1', text: 'ten thousand' } }] })
-    expect(casesToLookAt(own)).toEqual(['limits'])
-    const theirs = afterFill(c, fillOf({}, { 0: change }), { ...o, mayChange: () => false })
-    expect(theirs).toMatchObject({ step: 'done', findings: [{ is: 'told', offer: { where: 'a1' } }] })
-  })
-  test('the writer may say that a finding is no mistake; the same one is not found again', () => {
-    const c = afterLook(newCourse(['limits']), look({ limits: missing }, [contradiction]), askOf)
-    const next = afterFill(c, fillOf({ limits: criteria }, { 0: { do: 'nothing', why: 'It is the limit of a file.' } }), o)
-    expect(next.findings[0]).toMatchObject({ is: 'none', said: 'It is the limit of a file.' })
-    const last = afterLook(next, look({ limits: answered }, [contradiction]), askOf)
-    expect(last).toMatchObject({ step: 'done', findings: [{ is: 'none' }] })
-    expect(last.findings).toHaveLength(1)
-  })
-  test('a finding of the last look is told to a person', () => {
-    let c = afterLook(newCourse(['limits']), look({ limits: missing }), askOf)
-    c = afterFill(c, fillOf({ limits: criteria }), o)
-    c = afterLook(c, look({ limits: missing }), askOf)
-    c = afterFill(c, fillOf({ limits: criteria }), o)
-    expect(afterLook(c, look({ limits: answered }, [contradiction]), askOf)).toMatchObject({ step: 'done', rounds: 3, findings: [{ is: 'told' }] })
-  })
-  test('ended early: nobody says "answered" of what nobody looked at, and what is missing stays missing', () => {
-    const c = afterLook(newCourse(['limits', 'no_right']), look({ limits: missing }), askOf)
-    expect(states(endedEarly(c))).toEqual({ limits: 'gap', no_right: 'not_looked' })
-    expect(countsOfCourses([endedEarly(c), afterLook(newCourse(IDS), all(answered), askOf)])).toEqual({ requirements: 2, answered: 5, asked: 0, notNeeded: 0, missing: 1, notLooked: 1, changed: 0, told: 0 })
-  })
-  test('it always ends, whatever the agents say', () => {
-    let seed = 7
-    const pick = <T,>(some: readonly T[]): T => some[(seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) % some.length]!
-    for (let run = 0; run < 500; run++) {
-      let c = newCourse(IDS)
-      let steps = 0
-      while (c.step !== 'done') {
-        expect(++steps).toBeLessThanOrEqual(2 * 2 * DEPTH_ROUNDS)
-        if (c.step === 'look') c = afterLook(c, pick([null, look(Object.fromEntries(IDS.filter(() => pick([true, false])).map((id) => [id, pick([answered, missing])])), pick([[], [contradiction]]))]), askOf)
-        else c = afterFill(c, pick([null, fillOf(Object.fromEntries(IDS.filter(() => pick([true, false])).map((id) => [id, pick<Filled>([criteria, { do: 'not_needed', why: 'x' }])])), pick<Record<number, Filled>>([{}, { 0: { do: 'nothing', why: 'x' } }]))]), o)
-      }
-      expect(Object.values(states(c)).every((is) => ['answered', 'question', 'not_needed', 'not_looked'].includes(is))).toBe(true)
-    }
   })
 })
