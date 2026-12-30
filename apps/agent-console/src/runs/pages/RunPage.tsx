@@ -63,7 +63,7 @@ const PLAN = { path: 'runs/plan', load: async () => (await withLateTexts(import(
 const COMPUTER = { path: 'runs/computer', load: async () => (await withLateTexts(import('./ComputerView.tsx'), 'computers', 'plans', 'runs.fact', 'runs.problem', 'runs.story')).ComputerView }
 /** Only in a run with an agent that works at a shell. */
 const WORKBENCH = { path: 'runs/workbench', load: async () => (await withLateTexts(import('./WorkbenchView.tsx'), 'plans', 'runs.fact', 'workbenches')).WorkbenchView }
-const AGENTS = { path: 'runs/agents', load: async () => (await withLateTexts(import('./AgentsView.tsx'), 'runs.fact', 'runs.problem', 'times')).AgentsView }
+const AGENTS = { path: 'runs/agents', load: async () => (await withLateTexts(import('./AgentsView.tsx'), 'runs.agents', 'runs.fact', 'runs.problem', 'times')).AgentsView }
 const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).EventsView }
 /** Only for a run that has put something into a knowledge base. */
 const KEPT = { path: 'runs/kept', load: async () => (await withLateTexts(import('./KeptInBases.tsx'), 'runs.kept')).KeptInBases }
