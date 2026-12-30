@@ -176,7 +176,8 @@ export async function listProjectDocs(tx: OrgTx, projectId: string, kind?: Proje
 
 /**
  * A live product, steering or system design document; 404 when it does not exist, 409 for a spec's document. With
- * `lock`, the project's row is locked first (as every create of the project locks it), then the document's.
+ * `lock`, the project's row is locked first (as every create of the project locks it), then the document's. Its key is not
+ * locked: who stores the text of a sub-feature looks whether its parent is there, while a delete of the parent waits for that sub-feature.
  */
 export async function requireProjectDoc(tx: OrgTx, documentId: string, opts: { lock?: boolean } = {}): Promise<ProjectDocRow> {
   const read = () => tx.named('specs.project_docs.get')<ProjectDocRow>`
@@ -185,7 +186,7 @@ export async function requireProjectDoc(tx: OrgTx, documentId: string, opts: { l
   if (doc && opts.lock) {
     await lockProject(tx, doc.projectId)
     ;[doc] = await tx.named('specs.project_docs.lock')<ProjectDocRow>`
-      select ${PROJECT_DOC_COLUMNS(tx)} from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and deleted_at is null for update`
+      select ${PROJECT_DOC_COLUMNS(tx)} from spec_documents where id = ${documentId} and org_id = ${tx.orgId} and deleted_at is null for no key update`
   }
   if (!doc) throw new ApiError('not_found')
   if (doc.specId !== null || !isProjectLevelKind(doc.kind)) {
