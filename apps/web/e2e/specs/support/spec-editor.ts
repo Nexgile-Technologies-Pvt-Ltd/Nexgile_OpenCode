@@ -197,7 +197,8 @@ async function placeCaretAtEndOf(page: Page, text: string): Promise<void> {
       return texts
     }
     // EDT-4: a table's cells hold their text directly
-    const blocks = [...root.querySelectorAll('p, h1, h2, h3, h4, h5, h6, .spec-task-title, .spec-line-text, pre code, th, td')]
+    // not what stands under the name: no cursor goes there, and its date has numbers ("Dec 30, 2026")
+    const blocks = [...root.querySelectorAll('p, h1, h2, h3, h4, h5, h6, .spec-task-title, .spec-line-text, pre code, th, td')].filter(b => !b.closest('[data-under-title]'))
     const block = blocks.find(b => b.textContent?.includes(text) || ownTexts(b).map(n => n.textContent ?? '').join('').includes(text))
     if (!block) return false
     const last = ownTexts(block).at(-1) ?? null
