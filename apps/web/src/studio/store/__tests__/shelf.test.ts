@@ -86,7 +86,7 @@ describe('every project in one list', () => {
   test('one that begins with new parts is there where all of them are switched on', () => {
     const has = (id: string, ...on: NewPartsGroup[]) => readyOnShelf(null, new Set(on)).some(({ key }) => key === id)
     expect([has('help-desk'), has('help-desk', 'cht'), has('help-desk', 'kbs', 'lib'), has('help-desk', 'cht', 'kbs')]).toEqual([false, false, false, true])
-    expect([has('prepare-visit'), has('prepare-visit', 'cnx', 'fil'), has('prepare-visit', 'cnx', 'fil', 'flw')]).toEqual([false, false, true])
+    expect([has('prepare-visit'), has('prepare-visit', 'cnx', 'fil', 'flw'), has('prepare-visit', 'cnx', 'fil', 'flw', 'qua')]).toEqual([false, false, true])
   })
   test('each industry has its four, and none of another', async () => {
     const seen = new Set<string>()
