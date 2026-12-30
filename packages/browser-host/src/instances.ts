@@ -80,6 +80,8 @@ export interface LivePage {
   scripts: PageScripts
   /** Saves a `main` profile every 60 s while it lives. */
   saveTimer: ReturnType<typeof setInterval> | null
+  /** The host closes the page itself: its end is no loss. */
+  closing?: true
   /** Requests started and not finished, for `wait network-idle`. */
   inFlight: number
   lastNetworkActivityAt: number

@@ -2,7 +2,7 @@
  * A page whose script never ends, on real Chromium: the click that started it ends with what happened, the same page can be used again, and a
  * script that only waits is left alone. Skipped with the reason without a Chromium for this Playwright.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -80,7 +80,92 @@ describe.skipIf(!available)('a page whose script never ends', () => {
 
   test('a page that never ends beginning does not hold the browser, and another page opens in it', async () => {
     const id = await manager.createForSessionAsync('chat-3')
-    await expect(manager.navigate(id, `http://127.0.0.1:${server.port}/begins`)).rejects.toThrow('ran without an end')
+    // the first thing that this browser opens: whatever stops the script has to be there before it. Not with `rejects`, as above
+    const told = await manager.navigate(id, `http://127.0.0.1:${server.port}/begins`).then(() => 'nothing', String)
+    expect(told).toContain('ran without an end')
     expect((await manager.navigate(id, `http://127.0.0.1:${server.port}/`)).title).toBe('Till')
   }, 30_000)
+})
+
+// Nobody asks this page for anything when its script begins to run for ever, so nothing stops it: whoever closes it must not wait for its answer.
+describe.skipIf(!available)('a page that stops answering while nobody asks it for anything', () => {
+  let server: ReturnType<typeof Bun.serve>
+  const over: Array<() => Promise<unknown> | void> = []
+
+  beforeAll(() => {
+    server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: request => request.url.endsWith('/signs-in')
+        ? new Response('<!doctype html><title>Signed in</title><script>localStorage.setItem("who", "Mia")</script>', { headers: { 'content-type': 'text/html', 'set-cookie': 'till=7; Max-Age=3600; Path=/' } })
+        : new Response('<!doctype html><title>Till</title>', { headers: { 'content-type': 'text/html' } }),
+    })
+  })
+  afterEach(async () => { for (const end of over.splice(0)) await end() })
+  afterAll(() => { server?.stop(true) })
+
+  const address = (path: string) => `http://127.0.0.1:${server.port}${path}`
+  const host = (options: { limits?: { livePages: number }; parkAfterMs?: number } = {}) => {
+    const configDir = mkdtempSync(join(tmpdir(), 'browser-host-hung-'))
+    let browser: Browser | undefined
+    const manager = new HeadlessBrowserPaneManager({
+      configDir,
+      network: loopbackOnlyNetwork(),
+      sweep: false,
+      sitePolicy: { settings: () => ({ allowList: [], blockList: [] }), settingsStamp: () => '', projectRules: () => ({ allow: [], block: [] }), projectStamp: () => '' },
+      launch: async launchOptions => {
+        browser = await chromium.launch({ ...launchOptions, chromiumSandbox: sandbox && launchOptions.chromiumSandbox })
+        browsers.push(browser)
+        return browser
+      },
+      ...options,
+    })
+    over.push(async () => { await browser?.close().catch(() => {}); rmSync(configDir, { recursive: true, force: true }) })
+    return { manager, contexts: () => browser!.contexts().length }
+  }
+  const hangsIn = async (manager: HeadlessBrowserPaneManager, chat: string) => {
+    const id = await manager.createForSessionAsync(chat)
+    await manager.navigate(id, address('/signs-in'))
+    await manager.evaluate(id, 'void setTimeout(() => { for (;;); }, 300)')
+    await Bun.sleep(600)
+    return id
+  }
+  const keptBy = async (manager: HeadlessBrowserPaneManager, id: string) => {
+    await manager.navigate(id, address('/'))
+    return manager.evaluate(id, '`${localStorage.getItem("who")} ${document.cookie}`')
+  }
+
+  test('is closed all the same, and the sign-in that it kept is there in the next browser', async () => {
+    const { manager, contexts } = host()
+    manager.destroyInstance(await hangsIn(manager, 'chat-1'))
+    for (const end = Date.now() + 15_000; contexts() > 0 && Date.now() < end;) await Bun.sleep(50)
+    expect(contexts()).toBe(0)
+    expect(await keptBy(manager, await manager.createForSessionAsync('chat-2'))).toBe('Mia till=7')
+  }, 60_000)
+
+  test('makes room for the page of another chat, and opens again with its sign-in', async () => {
+    const { manager } = host({ limits: { livePages: 1 } })
+    const first = await hangsIn(manager, 'chat-1')
+    const other = await manager.createForSessionAsync('chat-2')
+    expect((await manager.navigate(other, address('/'))).title).toBe('Till')
+    expect(manager.inspect(first)).toMatchObject({ live: null })
+    expect(await keptBy(manager, first)).toBe('Mia till=7')
+  }, 60_000)
+
+  test('closes when nobody has used it for a while; a call that comes meanwhile waits and gets the page opened again', async () => {
+    const { manager } = host({ parkAfterMs: 1 })
+    const id = await hangsIn(manager, 'chat-1')
+    const swept = manager.sweep()
+    await Bun.sleep(100)
+    const kept = keptBy(manager, id)
+    await swept
+    expect(await kept).toBe('Mia till=7')
+  }, 60_000)
+
+  test('does not keep the program from ending', async () => {
+    const { manager } = host()
+    await hangsIn(manager, 'chat-1')
+    await manager.shutdown()
+    expect(manager.isChromiumRunning()).toBe(false)
+  }, 60_000)
 })

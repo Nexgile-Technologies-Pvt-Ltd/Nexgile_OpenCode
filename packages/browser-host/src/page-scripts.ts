@@ -116,6 +116,14 @@ export class PageScripts {
     return this.opening
   }
 
+  /**
+   * Opens the session. To be done before the page loads anything: a session that is opened while a script of the page runs waits for that script,
+   * and so it could never stop one that has no end (`hung-page.ts`).
+   */
+  async open(): Promise<void> {
+    await this.client()
+  }
+
   /** Raw CDP on the page (navigation history, isolated worlds). */
   async send(method: string, params?: Record<string, unknown>): Promise<any> {
     const session = await this.client()

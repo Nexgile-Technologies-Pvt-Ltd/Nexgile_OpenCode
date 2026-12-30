@@ -141,7 +141,7 @@ import {
   type BrowserTakeoverStatus,
 } from '@nexgile/shared/protocol'
 import { CHROMIUM_IDLE_CLOSE_MS, ChromiumHost, type ChromiumLauncher } from './chromium'
-import { unlessItHangs, type HungPageLimits } from './hung-page'
+import { settled, unlessItHangs, type HungPageLimits } from './hung-page'
 import { cdpEmulationOf, emulate } from './emulation'
 import {
   DEFAULT_WAIT_POLL_MS,
@@ -207,6 +207,7 @@ import {
   safeDownloadName,
   uniqueFilename,
   writeStorageState,
+  type StorageState,
 } from './profiles'
 import { pictureOfPage } from './page-picture'
 import { saveNamedScreenshot, screenshot as takeScreenshot, screenshotRegion as takeScreenshotRegion } from './screenshots'
@@ -216,6 +217,8 @@ import { playwrightCdpTarget, refreshTitle } from './playwright-target'
 
 /** A page nobody used for this long is parked: its profile kept, its context closed. */
 export const PAGE_PARK_AFTER_MS = 10 * 60_000
+/** How long a page has to give its part of the profile before it is closed without its answer. */
+const PAGE_STORAGE_MS = 3_000
 /** How often parked pages and an idle Chromium are looked for. */
 export const SWEEP_INTERVAL_MS = 60_000
 /** How often the kill switch is looked at while a page is open (within one heartbeat, 30 s). */
@@ -1010,6 +1013,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         blockedRedirects: new Map(),
       }
       this.watchPage(instance, live)
+      await live.scripts.open()
       if (this.films.isFilmed(instance.id)) await this.filmCovers.cover(instance.id, page)
       // A window the page opens: the cloud shows none, so it is closed and the next result says so
       context.on('page', (popup) => {
@@ -1018,7 +1022,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         void popup.close().catch(() => {})
       })
       if (instance.savedProfile) {
-        live.saveTimer = setInterval(() => { void this.saveProfile(instance, live) }, PROFILE_SAVE_INTERVAL_MS)
+        live.saveTimer = setInterval(() => { void this.saveProfile(instance, live, false) }, PROFILE_SAVE_INTERVAL_MS)
         live.saveTimer.unref?.()
       }
       instance.live = live
@@ -1209,7 +1213,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     })
     page.on('close', () => {
       // Closed by the host (park, close) after it let go of the page; otherwise the page went away
-      if (instance.live !== live) return
+      if (instance.live !== live || live.closing) return
       instance.live = null
       this.cards.drop(instance, 'destroyed')
       this.stopLive(live)
@@ -1596,9 +1600,25 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     this.noPageSince ??= this.now()
   }
 
-  private async saveProfile(instance: HeadlessInstance, live: LivePage): Promise<void> {
+  /**
+   * What the browser keeps: its cookies and the storage of its sites. A page whose script never ends does not give its part, and whoever waited for
+   * it would wait for as long as the page lives. When the page is to close anyway (`closes`), it goes first: Playwright then reads its part from
+   * an empty page of the same site.
+   */
+  private async storageOf(live: LivePage, closes: boolean): Promise<StorageState> {
+    const state = live.context.storageState()
+    if (closes && !(await settled(state, PAGE_STORAGE_MS))) {
+      live.closing = true
+      for (const page of live.context.pages()) void page.close().catch(() => {})
+    }
+    return withTimeout(state, 3 * PAGE_STORAGE_MS, 'the page does not answer')
+  }
+
+  private async saveProfile(instance: HeadlessInstance, live: LivePage, closes: boolean): Promise<void> {
     try {
-      const state = await live.context.storageState()
+      const state = await this.storageOf(live, closes)
+      // what is saved now and then may come late: what was saved when the page closed is newer
+      if (!closes && (live.closing || instance.live !== live)) return
       if (instance.savedProfile) writeStorageState(this.profileFile(instance), state)
       else instance.memoryState = state
     } catch (error) {
@@ -1608,10 +1628,18 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   /** Close the page, keeping its profile (main on disk, a browser without a saved profile in memory) and its address. */
   async park(instance: HeadlessInstance, reason: string): Promise<void> {
-    const live = instance.live
-    if (!live) return
+    if (!instance.live) return
+    // A call that comes meanwhile waits, and opens the page again
+    const parked: Promise<void> = this.closeToPark(instance, instance.live, reason).finally(() => {
+      if (instance.settling === parked) instance.settling = null
+    })
+    instance.settling = parked
+    await parked
+  }
+
+  private async closeToPark(instance: HeadlessInstance, live: LivePage, reason: string): Promise<void> {
     instance.url = live.failedAddress ?? (live.page.url() || instance.url)
-    await this.saveProfile(instance, live)
+    await this.saveProfile(instance, live, true)
     // A screencast still lingering for a watcher who left goes with the page (RUN-14)
     this.liveView.instanceGone(instance.id)
     instance.live = null
@@ -2774,7 +2802,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       this.stopLive(live)
       void (async () => {
         // Sign-ins of `main` are kept for the member's next chat
-        if (instance.savedProfile) await this.saveProfile(instance, live)
+        if (instance.savedProfile) await this.saveProfile(instance, live, true)
         await live.context.close().catch(() => {})
       })()
     }
