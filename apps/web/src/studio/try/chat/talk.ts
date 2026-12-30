@@ -1,7 +1,7 @@
 /** A conversation with an agent of a draft as the page shows it (CHT-6), without React: what was said, and what each model made of it. */
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { type Agent, EmailSchema } from '@nexgile/agent-spec/schema'
-import { TRY_TOLD, TryToldInput, type TryAsk, type TrySource, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
+import { isBesideSteps, TRY_TOLD, TryToldInput, type TryAsk, type TrySheetAbout, type TrySource, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
 import type { StudioTry, StudioTryMessageFile } from '@nexgile/platform-client'
 import { nameOf } from '../../project/name'
 import { endedWith } from '../steps'
@@ -47,9 +47,9 @@ export const isOpenTry = ({ state }: Pick<StudioTry, 'state'>): boolean => state
 /** An answer is still being written, or waits for a yes. */
 export const isBusy = ({ turns }: Pick<SeenChat, 'turns'>): boolean => turns.some(({ answers }) => answers.some((one) => isOpenTry(one.try)))
 
-/** The entry that says what the model was given is no step of the answer. */
+/** What the model was given, and what stands in a sheet, is no step of the answer. */
 const stepsOf = ({ steps, try: one }: Pick<SeenTry, 'steps' | 'try'>) =>
-  steps.filter(({ key }) => key !== TRY_TOLD).map((step) => (isOpenTry(one) ? step : endedWith(step, one.endedAt)))
+  steps.filter(({ key }) => !isBesideSteps(key)).map((step) => (isOpenTry(one) ? step : endedWith(step, one.endedAt)))
 
 export interface Answer {
   /** As the model wrote it, as far as it is written: with `[source 2]` for its sources. */
@@ -63,6 +63,8 @@ export interface Answer {
   /** What was looked up and done for it, by the agent and by its helpers. */
   tools: readonly TryTool[]
   asks: readonly TryAsk[]
+  /** The versions of sheets that it has put beside the conversation, and those that the person has made by hand just before. */
+  sheets: readonly TrySheetAbout[]
   /** The names of the files in all of it, by their number. */
   files: Readonly<Record<string, string>>
   /** What was left out of it, because it is too much for the page. */
@@ -74,7 +76,7 @@ export function answerIn(seen: SeenTry): Answer {
   const talk = steps.findLast((step) => step.talk !== undefined)?.talk
   return {
     text: talk?.text ?? '', by: talk?.by ?? 'agent', sources: talk?.sources ?? [], firstWordMs: talk?.firstWordMs ?? null, waitedMs: talk?.waitedMs ?? 0,
-    tools: steps.flatMap(({ tools }) => tools), asks: steps.flatMap(({ asks }) => asks), files: Object.assign({}, ...steps.map(({ files }) => files)) as Record<string, string>,
+    tools: steps.flatMap(({ tools }) => tools), asks: steps.flatMap(({ asks }) => asks), sheets: talk?.sheets ?? [], files: Object.assign({}, ...steps.map(({ files }) => files)) as Record<string, string>,
     leftOut: steps.reduce((sum, { leftOut }) => sum + leftOut, 0),
   }
 }

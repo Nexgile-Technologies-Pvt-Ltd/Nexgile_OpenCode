@@ -64,3 +64,16 @@ export const SheetViewSchema = z.strictObject({
   where: z.array(z.strictObject({ column: z.string().max(SHEET_LIMITS.title), has: word.optional(), from: word.optional(), to: word.optional(), is: z.array(z.string().max(SHEET_LIMITS.cell)).min(1).max(200).optional() })).max(SHEET_LIMITS.columns).optional(),
   sort: z.strictObject({ column: z.string().max(SHEET_LIMITS.title), down: z.boolean().optional() }).optional(),
 })
+
+/** What a person has changed by hand. Only what is another one than before is in it. */
+export const SheetChangeSchema = z.strictObject({
+  /** The version that they had before them, and the newest one that they knew. */
+  from: z.int().min(1).max(1_000),
+  newest: z.int().min(1).max(1_000),
+  /** An empty one takes the title away. */
+  title: z.string().max(SHEET_LIMITS.title * 2).optional(),
+  /** Of a page, a document, a diagram or code: the whole text. */
+  text: z.string().max(SHEET_LIMITS.bytes).optional(),
+  /** Of a table or a chart: the cells, by their places in the table as it is kept. `is`: as a person writes it in English or German, and empty for no value. */
+  cells: z.array(z.strictObject({ line: z.int().min(0).max(SHEET_LIMITS.rows), column: z.int().min(0).max(SHEET_LIMITS.columns), is: z.string().max(SHEET_LIMITS.cell * 2) })).max(SHEET_LIMITS.byHand).optional(),
+}).refine(({ text, cells }) => text === undefined || cells === undefined, { error: 'Take "text" or "cells", and not both', path: ['cells'] })

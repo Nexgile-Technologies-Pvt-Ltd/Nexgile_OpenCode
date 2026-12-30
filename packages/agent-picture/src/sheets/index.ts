@@ -1,4 +1,5 @@
-export { type ChangeAnswer, hasUnsaved, type ServerFile, type SheetChange, SheetPane, type SheetPaneProps, type SheetVersionAbout } from './SheetPane.tsx'
+export { type ChangeAnswer, type ServerFile, type SheetChange, SheetPane, type SheetPaneProps, type SheetVersionAbout } from './SheetPane.tsx'
+export { hasUnsaved, renumbered } from './drafts.ts'
 export { SheetCard, type SheetCardProps } from './SheetCard.tsx'
 export type { SheetHost } from './SheetContents.tsx'
-export { SHEET_SENTENCES, type SheetSentence, type SheetWords } from './words.ts'
+export { SHEET_SENTENCES, type SheetSentence, type SheetWords, titleOrKind } from './words.ts'

@@ -12,7 +12,7 @@
 /* A test names classes only to look for them. Read as a source, each would be a rule of every page: an example in
  * has-selectors.test.ts made the browser style the whole page again for each element that was added. */
 @source not "./**/__tests__/**";
-@source "../../../packages/agent-picture/src/page/*.{ts,tsx}";
+@source "../../../packages/agent-picture/src/{page,sheets}/*.{ts,tsx}";
 @source "../../../packages/app-ui/src/renderer/components/specs/SpecFlowPicker.tsx";
 @source "../../../packages/ui/src/components/ui/LoadingIndicator.tsx";
 @source "../../../packages/ui/src/components/ui/StyledDropdown.tsx";

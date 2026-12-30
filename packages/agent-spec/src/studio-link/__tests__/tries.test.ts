@@ -1,7 +1,8 @@
 /** STU-10: what a Runtime tells while somebody tries a draft, what the person says to it, and what an older or a newer program makes of it. */
 import { describe, expect, test } from 'bun:test'
-import { asksToPress, pressOf, readOrder, STUDIO_LINK_LIMITS as L, StudioLinkAnswer, StudioLinkAsk, StudioLinkNews, TRY_LIMITS, TryProgress, TryResult, TrySaid } from '@nexgile/agent-spec/studio-link'
+import { asksToPress, isBesideSteps, pressOf, readOrder, STUDIO_LINK_LIMITS as L, StudioLinkAnswer, StudioLinkAsk, StudioLinkNews, TRY_LIMITS, TryProgress, TryResult, TrySaid, TrySheet, trySheetKey, TRY_TOLD } from '@nexgile/agent-spec/studio-link'
 import first from './messages-1.json'
+import chats from './messages-7.json'
 
 const AT = '2027-01-04T08:00:00.000Z'
 const step = {
@@ -98,5 +99,44 @@ describe('programs of two ages', () => {
 
   test('an input that does not fit is an answer of its own', () => {
     expect(StudioLinkAnswer.parse({ failed: 'input_refused', message: 'The input does not fit.' })).toEqual({ failed: 'input_refused', message: 'The input does not fit.' })
+  })
+})
+
+describe('the sheets beside a chat (docs/agents/sheets.md#in-studio)', () => {
+  const chat = chats.order as unknown as { id: string; chat: object }
+  const read = (sheets: unknown) => readOrder({ ...chat, chat: { ...chat.chat, sheets } }).order as { chat: { sheets?: unknown } } | null
+  const change = { from: 1, newest: 2, cells: [{ line: 0, column: 1, is: '1.234,50' }] }
+  test('go to the Runtime with a message, and an order without them is one of before', () => {
+    const sheets = { open: { sheet: 1, version: 2, view: { search: 'lamp', where: [], sort: { column: 'Lamps', down: true } } }, changes: [{ sheet: 1, change }, { sheet: 2, change: { from: 1, newest: 1, title: '', text: '# New' } }] }
+    expect(read(sheets)?.chat.sheets).toEqual(sheets)
+    expect(read(undefined)?.chat.sheets).toBeUndefined()
+    expect(read({})?.chat.sheets).toEqual({})
+  })
+  test.each([
+    ['one that has no number', { open: { sheet: 0, version: 1 } }],
+    ['a version that is no whole number', { open: { sheet: 1, version: 1.5 } }],
+    ['a text and cells at once', { changes: [{ sheet: 1, change: { ...change, text: 'x' } }] }],
+    ['a cell before the first', { changes: [{ sheet: 1, change: { ...change, cells: [{ line: -1, column: 0, is: 'x' }] } }] }],
+    ['more changes than one message may have', { changes: Array.from({ length: TRY_LIMITS.sheetChanges + 1 }, () => ({ sheet: 1, change })) }],
+    ['something else in a change', { changes: [{ sheet: 1, change: { ...change, by: 'agent' } }] }],
+  ])('%s is not taken', (_, sheets) => expect(read(sheets)).toBeNull())
+
+  test('come back as what the answer has made, and what stands in each of them as an entry of its own', () => {
+    const about = { sheet: 1, version: 2, kind: 'chart', title: null, by: 'person', basedOn: 1, at: AT }
+    const talk = { text: 'x', by: 'agent', sources: [], firstWordMs: null, waitedMs: 0 }
+    const said = (sheets?: unknown) => TryProgress.safeParse({ ...progress, steps: [{ ...step, talk: { ...talk, ...(sheets !== undefined && { sheets }) } }] })
+    expect(said([about]).data?.steps[0]?.talk?.sheets).toEqual([about as never])
+    expect(said().data?.steps[0]?.talk).toEqual(talk as never)
+    // a kind that only a newer Runtime knows is no mistake, and one without a maker is
+    expect(said([{ ...about, kind: 'hologram' }]).success).toBe(true)
+    expect(said([{ ...about, by: 'nobody' }]).success).toBe(false)
+  })
+  test('their entries are no steps, and no step of a package can have such a name', () => {
+    expect([trySheetKey({ sheet: 12, version: 3 }), TRY_TOLD, 'answer', 'answer/rules', 'answer@sheets', 'answer/sheet/1/1'].map(isBesideSteps)).toEqual([true, true, false, false, false, false])
+  })
+  test('what stands in one is read by its kind, and nothing else is taken for one', () => {
+    expect(TrySheet.parse({ content: { kind: 'picture', file: 'f', name: 'a.png', media: 'image/png', shows: 'A lamp' }, picture: 'AAAA' })).toMatchObject({ picture: 'AAAA' })
+    expect(TrySheet.parse({ content: { kind: 'document', text: 'x' } }).picture).toBeUndefined()
+    for (const wrong of [{ content: { kind: 'document' } }, { content: { kind: 'hologram', text: 'x' } }, { content: null }, 'x']) expect(TrySheet.safeParse(wrong).success).toBe(false)
   })
 })

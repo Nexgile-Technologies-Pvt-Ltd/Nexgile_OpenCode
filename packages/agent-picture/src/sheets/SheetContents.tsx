@@ -15,7 +15,7 @@ export interface SheetHost {
   say(sentence: string): void
   /** The frame of a page. It is closed: no script, no network, no cookies. */
   page(version: number, title: string): ReactNode
-  /** The address of the picture that this version shows. */
+  /** The address of the picture that this version shows. Empty: nobody has it here. */
   picture(version: number): string
   sources?: { /** Its number in the answer. Null: that answer does not name it. */ number(receipt: string): number | null; open(source: SheetSource, button: HTMLElement): void } | undefined
 }
@@ -96,7 +96,7 @@ function Diagram({ content: { text, drawn, problem }, title, words, isDark }: { 
   if (address === null)
     return (
       <>
-        <p role="note" className="rounded-md bg-sunken px-3 py-2 text-label wrap-anywhere" data-sheet-not-drawn="">{words.say('notDrawn', { problem: words.text(problem ?? '') })}</p>
+        {problem !== null && <p role="note" className="rounded-md bg-sunken px-3 py-2 text-label wrap-anywhere" data-sheet-not-drawn="">{words.say('notDrawn', { problem: words.text(problem) })}</p>}
         <Source label={words.say('text')} text={text} words={words} />
       </>
     )
@@ -109,7 +109,7 @@ function Diagram({ content: { text, drawn, problem }, title, words, isDark }: { 
 }
 
 function Picture({ address, shows, words }: { address: string; shows: string; words: SheetWords }) {
-  const [isGone, setGone] = useState(false)
+  const [isGone, setGone] = useState(address === '')
   return (
     <figure className="flex min-w-0 flex-col gap-2">
       {isGone ? <p role="note" className="rounded-md bg-sunken px-3 py-2 text-label">{words.say('pictureGone')}</p> : <img src={address} alt={words.text(shows)} onError={() => setGone(true)} className="mx-auto h-auto max-w-full rounded-md" data-sheet-picture="" />}

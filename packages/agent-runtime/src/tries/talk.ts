@@ -5,15 +5,18 @@
  *
  * All messages of one chat stand in one conversation of the area, with one case. It belongs to a made-up person, so no employee finds it, and it is
  * deleted with the case. The draft can be another one with each message: whoever builds an agent changes a sentence and goes on talking.
+ *
+ * What the person has changed by hand in the sheets beside it comes with the next message, because Studio reaches the Runtime only with an order (TLK-1,
+ * docs/agents/sheets.md#in-studio). Each change is a version of its own before the message is answered, and goes through the same checks as in the Console.
  */
 import { type ChatAgent, chatAgentOf } from '@nexgile/agent-spec/chats'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { StudioLinkFile, TryChat } from '@nexgile/agent-spec/studio-link'
+import type { StudioLinkFile, TryChat, TrySheetChange } from '@nexgile/agent-spec/studio-link'
 import { type BudgetDesk, OverBudget } from '../budgets/index.ts'
 import { pause } from '../clock/index.ts'
-import type { HarmDesk } from '../content-checks/index.ts'
+import { harmDesk, type HarmDesk } from '../content-checks/index.ts'
 import type { Clock, ContentChecks, Json } from '../contracts/index.ts'
-import { checkMessage, type SaidFile, saidOf, TalkTexts, tooMany, wrongText } from '../conversations/index.ts'
+import { checkMessage, heldBy, type SaidFile, saidOf, Sheets, TalkTexts, tooMany, wrongText } from '../conversations/index.ts'
 import { checkedWorkflow, inputOfTurn } from '../interpreter/index.ts'
 import { playedPerson, whoOf } from '../people/index.ts'
 import { newCaseKey, wrapCaseKey } from '../record/case-keys.ts'
@@ -22,6 +25,7 @@ import {
   addConversation, addRun, addStart, addTryCase, addTurn, type ConversationRow, findConversationOfRun, forgetHiddenValues, getConversation, getRun, giveFilesToRun, goOnInTry, holdConversation, holdTurnOfRun,
   isAnswering, isTryCase, markStartsGiven, setCaseKey, sha256, stopTurns, type Store,
 } from '../store/index.ts'
+import type { OpenSheet } from '../sheets/types.ts'
 import { OrderFailed } from '../studio-link/orders.ts'
 import { type Draft, writeWithDraft } from './drafts.ts'
 import { bringFiles, type FetchKept, type TryFiles } from './given-files.ts'
@@ -69,9 +73,11 @@ function agentOf(pkg: AgentPackage, workflow: string): ChatAgent {
 
 export class TryTalks {
   private readonly texts: TalkTexts
+  private readonly sheets: Sheets
 
   constructor(private readonly options: TalkOptions) {
     this.texts = new TalkTexts(options.store.objects)
+    this.sheets = new Sheets({ ...options, texts: this.texts })
   }
 
   /** Writes the message down with the run that answers it. The run has to be given to the engine then. */
@@ -87,9 +93,11 @@ export class TryTalks {
     const person = playedPerson(chat.as.roles, chat.as)
     const before = chat.after === undefined ? null : await this.before(areaId, chat.after, { package: pkg.manifest.name, agent: agent.id, person: person.id })
     const caseId = before?.row.caseId ?? Bun.randomUUIDv7()
+    if ((before?.row.turns ?? 0) >= most) throw refuse(tooMany(most).message)
 
     const files = await this.filesOf(areaId, chat.files ?? [], fetch)
-    const checked = await checkMessage(this.options, { areaId, caseId, release: draft.digest, text: chat.text, files, agent: agent.id })
+    const { open, changes = [] } = chat.sheets ?? {}
+    const checked = await checkMessage(this.options, { areaId, caseId, release: draft.digest, text: chat.text, files, agent: agent.id, ...(before && open && { sheet: open }) })
     // of a case that did not come into being, nothing stays
     const forget = async (): Promise<void> => {
       if (!before && checked.hides) await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'tries.forget')
@@ -99,7 +107,9 @@ export class TryTalks {
       throw refuse(checked.refusal.message)
     }
     const caseKey = before?.caseKey ?? newCaseKey()
-    const said = await this.texts.closeSaid({ areaId, runId }, caseKey, saidOf(checked))
+    const sheet = before && (await this.takeSheets(areaId, before.row, { open: checked.sheet, changes }, { release: draft.digest, agent: agent.id }))
+    const { sheet: _, ...words } = checked
+    const said = await this.texts.closeSaid({ areaId, runId }, caseKey, saidOf({ ...words, ...(sheet && { sheet }) }))
     const deadlineAt = new Date(at.getTime() + checkedWorkflow(pkg, workflow).deadlineMs)
     const until = new Date(at.getTime() + leftMs)
     const conversation = before?.row.id ?? Bun.randomUUIDv7()
@@ -134,6 +144,19 @@ export class TryTalks {
       throw error
     })
     return { caseId }
+  }
+
+  /** Keeps what the person has changed by hand, and gives the sheet that they have open: with a change to it, that is the version which came of it. */
+  private async takeSheets(areaId: string, row: ConversationRow, { open, changes }: { open: OpenSheet | undefined; changes: ReadonlyArray<{ sheet: number; change: TrySheetChange }> }, { release, agent }: { release: string; agent: string }): Promise<OpenSheet | undefined> {
+    const { content, harm = harmDesk() } = this.options
+    const made = await this.sheets.changeBefore(areaId, row, changes.map(({ sheet, change: { title, text, cells, ...of } }) => ({ sheet, change: { ...of, ...(title !== undefined && { title }), ...(text !== undefined && { text }), ...(cells && { cells }) } })), async (value) => {
+      const { value: read, ...note } = await content.check({ areaId, caseId: row.caseId, release, place: 'input', value, about: { agent } })
+      return heldBy(harm, areaId, note, JSON.stringify(value)) ?? { value: read }
+    })
+    if ('kind' in made) throw refuse(`What you have changed by hand was not taken, and so the message was not sent. ${made.message}`)
+    if (!open) return undefined
+    const version = made.findLast((one) => one.sheet === open.sheet && one.asked === open.version)?.version ?? open.version
+    return this.sheets.looks(areaId, row, { ...open, version }, async (text) => text)
   }
 
   /** The person has stopped the answer. What is written of it stays, and the next message hears that it was stopped. Gives whether somebody ends the run, with what it has cost. */

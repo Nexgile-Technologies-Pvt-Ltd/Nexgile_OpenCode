@@ -9,6 +9,7 @@ import { SheetCard } from '../SheetCard.tsx'
 import { SheetContents, type SheetHost } from '../SheetContents.tsx'
 import { fileName, pdfOf, pictureOfSheet } from '../save.ts'
 import { SheetPane, type SheetPaneProps } from '../SheetPane.tsx'
+import { comparing, drafts, hasUnsaved, renumbered } from '../drafts.ts'
 import { headed, type SheetWords, titleOrKind, valueOf } from '../words.ts'
 
 /** The names of the sentences with their values, so that a test does not depend on a language. */
@@ -141,6 +142,27 @@ describe('the pane and its card', () => {
     expect(pane({ content: undefined })).toContain('data-sheet-waits')
     expect(pane({ content: null })).toContain('gone')
     expect(pane({ content: undefined, isLost: true, children: <p>why</p> })).toMatch(/^(?!.*data-sheet-waits).*why/s)
+  })
+  test('where nobody makes files, it offers those that the browser makes, and a picture whose bytes are not here is none', () => {
+    const files = (more: Partial<SheetPaneProps>): string[] => [...pane({ made: null, ...more }).matchAll(/data-sheet-as="(\w+)"/g)].map(([, one]) => one!)
+    expect(files({})).toEqual(['png', 'pdf', 'svg', 'csv', 'print'])
+    expect(files({ content: { kind: 'document', text: 'x' } })).toEqual(['html', 'md', 'print'])
+    expect(files({ content: { kind: 'page', html: '<p>x</p>', refused: [] }, file: () => null })).toEqual(['html'])
+    const picture: SheetContent = { kind: 'picture', file: 'f1', name: 'lamp.png', media: 'image/png', shows: 'A lamp' }
+    expect(files({ content: picture, file: () => null })).toEqual(['print'])
+    expect(files({ content: picture, file: () => 'data:image/png;base64,AAAA' })).toEqual(['file', 'print'])
+  })
+  test('when another version came before some, what somebody writes in them goes along', () => {
+    drafts.set('a/1 2', { title: 'mine', text: null, cells: [] })
+    drafts.set('a/1 1', { title: 'first', text: null, cells: [] })
+    drafts.set('a/11 2', { title: 'other', text: null, cells: [] })
+    comparing.set('a/1 3', 1)
+    renumbered('a/1', 2, 2)
+    expect([...drafts].map(([key, { title }]) => [key, title]).toSorted()).toEqual([['a/1 1', 'first'], ['a/1 4', 'mine'], ['a/11 2', 'other']])
+    expect([...comparing]).toEqual([['a/1 5', 1]])
+    expect([hasUnsaved('a/1'), hasUnsaved('a/2')]).toEqual([true, false])
+    drafts.clear()
+    comparing.clear()
   })
   test('a card has the name, the kind and the version, and one without a name says what it is', () => {
     const card = (title: string | null, kind: 'chart' | null): string => renderToStaticMarkup(<SheetCard title={title} kind={kind} version={2} all={3} isOpen onOpen={() => {}} words={words()} />)

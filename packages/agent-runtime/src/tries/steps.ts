@@ -8,10 +8,10 @@ import { CHAT_STEP } from '@nexgile/agent-spec/chats'
 import { linesOf } from '@nexgile/agent-spec/claims'
 import { stateOfJob, ToldPlan, type ToldVersion, workerIn } from '@nexgile/agent-spec/plans'
 import { shownBefore, type ShownBeforeView } from '@nexgile/agent-spec/shown-before'
-import { MOST_ROWS_SAID, placeOfKey, TRY_LIMITS as L, TRY_TOLD, type TryAnswer, type TryAsk, type TryCode, type TryComputer, type TryPlan, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
+import { MOST_ROWS_SAID, placeOfKey, TRY_LIMITS as L, TRY_TOLD, trySheetKey, type TryAnswer, type TryAsk, type TryCode, type TryComputer, type TryPlan, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
 import { errorIn } from '../code/index.ts'
 import { fileIdsIn } from '../files/index.ts'
-import type { Approval, ApprovalState, Decimal, Json, JsonObject, KeptEvent, Question, RunEvent } from '../contracts/index.ts'
+import type { Approval, ApprovalState, Clock, Decimal, Json, JsonObject, KeptEvent, Question, RunEvent } from '../contracts/index.ts'
 import { fieldOfComputer } from '../computers/index.ts'
 import { personIn, roleOfPlayed, whoOf } from '../people/index.ts'
 import { sum } from '../models/decimal.ts'
@@ -22,6 +22,7 @@ import { type AnswerLook, AnswerOfTry } from './answer.ts'
 
 export interface StepsOptions {
   store: Store
+  clock: Pick<Clock, 'now'>
   keys: RuntimeKeys
   record: Pick<StoredRunRecord, 'each'>
   approvals: { get(areaId: string, id: string): Promise<Approval | null> }
@@ -125,7 +126,7 @@ export class TrySteps {
     const steps: TryStep[] = []
     const costs = [run.costUsd, others]
     const look = last.has(CHAT_STEP) ? await this.answer?.look() : null
-    if (look) steps.push(...(await this.newlyTold(look, run.endedAt !== null)))
+    if (look) steps.push(...(await this.newlyTold(look, run.endedAt !== null)), ...(await this.newSheets(look)))
     for (const row of last.values()) {
       const sign = JSON.stringify([row.attempt, row.state, row.output, row.error, row.costUsd, row.endedAt, ...(look ? [look.talk, [...look.ms]] : [])])
       if (touched.has(row.key) || this.given.get(row.key) !== sign) {
@@ -167,7 +168,20 @@ export class TrySteps {
     const sign = JSON.stringify(input)
     if (this.given.get(TRY_TOLD) === sign) return []
     this.given.set(TRY_TOLD, sign)
-    return [{ key: TRY_TOLD, id: CHAT_STEP, kind: 'told', state: 'done', startedAt: null, endedAt: null, input, output: null, problem: null, costUsd: '0', waits: null, ...toldOf(undefined) }]
+    return [{ ...beside(TRY_TOLD, 'told'), input }]
+  }
+
+  /** What stands in each version of a sheet that this answer has brought. A version never changes, so it goes once. */
+  private async newSheets({ talk: { sheets = [] } }: AnswerLook): Promise<TryStep[]> {
+    const steps: TryStep[] = []
+    for (const about of sheets) {
+      const key = trySheetKey(about)
+      if (this.given.has(key)) continue
+      const sheet = await this.answer!.sheet(about)
+      this.given.set(key, '')
+      if (sheet) steps.push({ ...beside(key, 'sheet'), output: shown(sheet as unknown as Json, L.sheetBytes) })
+    }
+    return steps
   }
 
   /** The run and the step behind a key as `news` gives it. Null: it is none of this try. */
@@ -414,7 +428,7 @@ export class TrySteps {
       input, output, ...(files && { files }),
       problem: row.error && said(row.error), costUsd: row.costUsd, ...heard,
       ...(computer && told?.computer && { computer: { ...computer, acts: told.computer.acts, page: told.computer.page, act: told.computer.act, files: [...told.computer.files.values()].slice(-L.perStep).map((name) => ({ name })) } }),
-      ...(answer && { talk: answer.talk, tools: heard.tools.map((tool) => ({ ...tool, ...(answer.ms.has(tool.key) && { ms: answer.ms.get(tool.key)! }) })) }),
+      ...(answer && { talk: answer.talk, tools: heard.tools.map((tool) => ({ ...tool, ...(answer.ms.has(tool.key) && { ms: answer.ms.get(tool.key)! }), ...(answer.receipts.has(tool.key) && { receipt: answer.receipts.get(tool.key)! }) })) }),
       waits: row.state !== 'waiting' || step?.kind !== 'wait' ? null : step.event === undefined ? { for: 'time' } : { for: 'event', event: step.event, brings: (step.output ?? NOTHING) as unknown as Record<string, unknown> },
     }
   }
@@ -439,6 +453,8 @@ export class TrySteps {
 
 const NOTHING: ObjectData = { type: 'object', properties: {} }
 
+/** An entry that is no step of the answer. */
+const beside = (key: string, kind: 'told' | 'sheet'): TryStep => ({ key, id: CHAT_STEP, kind, state: 'done', startedAt: null, endedAt: null, input: null, output: null, problem: null, costUsd: '0', waits: null, ...toldOf(undefined) })
 const toldOf = ({ rules, memory, answers, plan, proposed, sentences, models, tools, asks, code, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'memory' | 'answers' | 'plan' | 'proposed' | 'sentences' | 'models' | 'tools' | 'asks' | 'code' | 'leftOut'> =>
   ({ rules: [...rules], memory: [...memory], ...(answers.length > 0 && { answers: [...answers] }), ...(plan?.versions[0] && { plan: planOf(plan, plan.versions[0]) }), ...(proposed && { proposed }), ...(sentences && { sentences }), models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], code: [...code.values()].map((one) => ({ ...one })), leftOut })
 

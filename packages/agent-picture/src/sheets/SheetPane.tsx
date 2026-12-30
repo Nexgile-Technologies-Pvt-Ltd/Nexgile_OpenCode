@@ -9,6 +9,7 @@ import type { Compared as ComparedPart } from './Compared.tsx'
 import { cellsOfSheet, csvOfSheet } from './copied.ts'
 import { BUTTON, Choice, CHOICE, FIELD, LINK, MAIN, QUIET, Sign } from './parts.tsx'
 import { loadDocument, SheetContents, type SheetHost, sentenceOf } from './SheetContents.tsx'
+import { comparing, type Draft, drafts } from './drafts.ts'
 import { titleOrKind } from './words.ts'
 
 export interface SheetVersionAbout {
@@ -49,10 +50,10 @@ export interface SheetPaneProps {
   onView(view: SheetView): void
   host: SheetHost
   separator: FileSeparator
-  /** The address where the page or the picture of this version is a file. */
-  file(version: number): string
-  /** A file that a server makes. */
-  made(version: number, as: ServerFile, view: SheetView): Promise<{ ok: true; blob: Blob } | { ok: false; sentence: string }>
+  /** The address where the page or the picture of this version is a file. Null: it has none, and then a page is made into one here. */
+  file(version: number): string | null
+  /** A file that a server makes. Null: there is none that does, so nobody is offered one. */
+  made: ((version: number, as: ServerFile, view: SheetView) => Promise<{ ok: true; blob: Blob } | { ok: false; sentence: string }>) | null
   copy(text: string): Promise<boolean>
   /** Puts the sheet on paper, without the page around it. */
   print(): void
@@ -72,16 +73,9 @@ export interface SheetPaneProps {
   children?: ReactNode
 }
 
-interface Draft { title: string; text: string | null; cells: CellChange[] }
-const drafts = new Map<string, Draft>()
-/** With which version somebody compares: a larger window shows the same. */
-const comparing = new Map<string, number>()
 /** Loaded when somebody compares, and when somebody saves: most people do neither. */
 const loadCompared = async (): Promise<typeof ComparedPart> => (await import('./Compared.tsx')).Compared
 const loadSave = () => import('./save.ts')
-
-/** Whether somebody has changed something in it and not saved it. */
-export const hasUnsaved = (id: string): boolean => [...drafts.keys()].some((key) => key.startsWith(`${id} `))
 
 export function SheetPane(props: SheetPaneProps) {
   const { id, versions, version, content, read, onVersion, view, onView, host, change, onHold, isLarge, onClose, isUnder, headingId, heading, children } = props
@@ -251,22 +245,24 @@ function Actions({ versions, version, onVersion, view, host, separator, file, ma
     return found
   }
   const byServer = async (as: ServerFile): Promise<string> => {
-    const answer = await made(version, as, view)
+    const answer = await made!(version, as, view)
     if (!answer.ok) throw new Refused(answer.sentence)
     return kept(as, () => answer.blob)
   }
   const canDraw = drawn?.kind === 'chart' || (drawn?.kind === 'diagram' && drawn.drawn !== null)
-  const files: Array<{ id: string; label: string; does?: () => Promise<string | null>; href?: string }> = !drawn ? [] : [
+  /** Of a page and a picture: null when no address has it. */
+  const address = drawn?.kind === 'page' || drawn?.kind === 'picture' ? file(version) : null
+  const files: Array<{ id: string; label: string; does?: () => Promise<string | null>; href?: string; name?: string }> = !drawn ? [] : [
     ...(canDraw ? [
       { id: 'png', label: words.say('save.png'), does: () => kept('png', (save) => save.asPng(drawnBy(save))) },
       { id: 'pdf', label: words.say('save.pdf'), does: () => kept('pdf', (save) => save.asPdf(drawnBy(save), title)) },
       { id: 'svg', label: words.say('save.svg'), does: () => kept('svg', (save) => drawnBy(save).svg, 'image/svg+xml;charset=utf-8') },
     ] : []),
-    ...(drawn.kind === 'document' ? [{ id: 'docx', label: words.say('save.docx'), does: () => byServer('docx') }, { id: 'pdf', label: words.say('save.pdf'), does: () => byServer('pdf') }] : []),
-    ...('data' in drawn ? [{ id: 'xlsx', label: words.say('save.xlsx'), does: () => byServer('xlsx') }, { id: 'csv', label: words.say('save.csv'), does: () => kept('csv', () => csvOfSheet(drawn.data, view, separator), 'text/csv;charset=utf-8') }] : []),
+    ...(drawn.kind === 'document' && made ? [{ id: 'docx', label: words.say('save.docx'), does: () => byServer('docx') }, { id: 'pdf', label: words.say('save.pdf'), does: () => byServer('pdf') }] : []),
+    ...('data' in drawn ? [...(made ? [{ id: 'xlsx', label: words.say('save.xlsx'), does: () => byServer('xlsx') }] : []), { id: 'csv', label: words.say('save.csv'), does: () => kept('csv', () => csvOfSheet(drawn.data, view, separator), 'text/csv;charset=utf-8') }] : []),
     ...(drawn.kind === 'document' ? [{ id: 'html', label: words.say('save.html'), does: () => kept('html', async () => (await loadDocument()).htmlOfDocument(title, drawn.text, words.language), 'text/html;charset=utf-8') }, { id: 'md', label: words.say('save.md'), does: () => kept('md', () => drawn.text, 'text/markdown;charset=utf-8') }] : []),
-    ...(drawn.kind === 'page' ? [{ id: 'html', label: words.say('save.html'), href: file(version) }] : []),
-    ...(drawn.kind === 'picture' ? [{ id: 'file', label: words.say('save.file'), href: file(version) }] : []),
+    ...(drawn.kind === 'page' ? [{ id: 'html', label: words.say('save.html'), ...(address === null ? { does: () => kept('html', () => drawn.html, 'text/html;charset=utf-8') } : { href: address }) }] : []),
+    ...(drawn.kind === 'picture' && address !== null ? [{ id: 'file', label: words.say('save.file'), href: address, name: drawn.name }] : []),
     ...(drawn.kind === 'code' || drawn.kind === 'diagram' ? [{ id: 'txt', label: words.say('save.text'), does: () => kept('txt', () => drawn.text) }] : []),
     ...(drawn.kind !== 'page' && !isUnder ? [{ id: 'print', label: words.say('save.print'), does: async () => { print(); return null } }] : []),
   ]
@@ -286,8 +282,8 @@ function Actions({ versions, version, onVersion, view, host, separator, file, ma
         {onLarge && <button type="button" aria-pressed={isLarge} onClick={() => onLarge(!isLarge)} className={BUTTON} data-sheet-large="">{words.say(isLarge ? 'small' : 'large')}</button>}
         {files.length > 0 && (
           <Choice label={words.say('save')} isUp={isUnder} isOff={isOff}>
-            {(close) => files.map(({ id, label, does, href }) => (href !== undefined
-              ? <a key={id} href={href} download onClick={close} className={CHOICE} data-sheet-as={id}>{label}</a>
+            {(close) => files.map(({ id, label, does, href, name }) => (href !== undefined
+              ? <a key={id} href={href} download={href.startsWith('data:') ? name : true} onClick={close} className={CHOICE} data-sheet-as={id}>{label}</a>
               : <button key={id} type="button" onClick={() => { close(); void run(does!) }} className={CHOICE} data-sheet-as={id}>{label}</button>))}
           </Choice>
         )}

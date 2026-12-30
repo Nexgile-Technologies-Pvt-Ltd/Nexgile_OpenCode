@@ -7,7 +7,8 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { StudioLinkAnswer, TryChat } from '@nexgile/agent-spec/studio-link'
-import { TRY_TOLD, writingModels } from '@nexgile/agent-spec/studio-link'
+import { CHAT_STEP } from '@nexgile/agent-spec/chats'
+import { TRY_TOLD, trySheetKey, TrySheetsOfPerson, writingModels } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_TRY_LIMITS as L, type StudioTryMessageFile, type StudioTryMessage, type StudioNewTry, type StudioTry, type StudioTryChat, type StudioTryChats } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
@@ -19,7 +20,7 @@ import { ANSWER_LABEL, makeOrder } from '../runtimes/orders.ts'
 import { LINK_OF_CHAT, usableRuntime } from '../runtimes/store.ts'
 import { filesForOrder, filesForPage } from './files.ts'
 import { endOfTry, readTry, refuse, saidForLook, type TryEnv } from './service.ts'
-import { CHAT_TITLE_LABEL, insertTry, isOver, listSaid, openStep, startOf, stateOfTry, triesOfChat, tryJson, type TryRow } from './store.ts'
+import { CHAT_TITLE_LABEL, hashOfKey, insertTry, isOver, listSaid, openStep, startOf, stateOfTry, triesOfChat, tryJson, type TryRow } from './store.ts'
 
 /** No file of a message has a place in a value. The list of the order has one for each, because the files of an input do. */
 const NO_PLACE = ['message']
@@ -57,6 +58,7 @@ export async function sendMessage(env: TryEnv, tx: OrgTx, actor: StudioActor, pr
   if (missing) refuse('model_unknown', `This area has no model "${missing}". Its administrator names the models in the settings of the Runtime.`)
 
   const files = await forOrder(tx, projectId, chat.files, { runtimeId, area })
+  const sheets = sheetsFor(chat.sheets, models, last !== undefined, wrong)
   const turn = (last?.chatTurn ?? 0) + 1
   const ids: string[] = []
   for (const model of models) {
@@ -64,7 +66,7 @@ export async function sendMessage(env: TryEnv, tx: OrgTx, actor: StudioActor, pr
     const after = before.findLast((row) => row.model === model && row.changes > 0)?.id
     const { orderId } = await makeOrder(env, tx, actor, {
       do: 'try', runtimeId, area, projectId, version, start: { agent: start.id }, input: {}, ...(model !== null && { model }),
-      chat: { text: chat.text, ...(files && { files }), ...(after !== undefined && { after }), as: played },
+      chat: { text: chat.text, ...(files && { files }), ...(after !== undefined && { after }), as: played, ...(after !== undefined && sheets.has(model) && { sheets: sheets.get(model)! }) },
     })
     ids.push(orderId)
     const isFirst = ids.length === 1
@@ -73,6 +75,17 @@ export async function sendMessage(env: TryEnv, tx: OrgTx, actor: StudioActor, pr
   }
   const rows = new Map((await triesOfChat(tx, projectId, last?.chatId ?? ids[0]!)).map((row) => [row.id, row]))
   return ids.map((id) => tryJson(rows.get(id)!))
+}
+
+/** By their model. Each one has its own conversation in the Runtime, and so its own sheets. */
+function sheetsFor(given: StudioTryMessage['sheets'], models: readonly (string | null)[], goesOn: boolean, wrong: (path: string, message: string) => ApiError): Map<string | null, TrySheetsOfPerson> {
+  if (given?.length && !goesOn) throw wrong('chat.sheets', 'has to be left out: a new conversation has no sheet yet')
+  return new Map((given ?? []).map(({ model, ...sheets }, index) => {
+    if (!models.includes(model)) throw wrong(`chat.sheets.${index}.model`, 'has to be one of "models"')
+    const read = TrySheetsOfPerson.safeParse(sheets)
+    if (!read.success) throw new ApiError('validation_failed', undefined, { details: read.error.issues.map(({ path, message }) => ({ path: ['chat', 'sheets', index, ...path].join('.'), message })) })
+    return [model, read.data]
+  }))
 }
 
 const titleOf = (text: string): string => [...text.replace(/\s+/g, ' ').trim()].slice(0, L.chatTitle).join('')
@@ -143,7 +156,16 @@ export async function listChats(env: TryEnv, tx: OrgTx, projectId: string, { q =
   }
 }
 
-const TOLD_HASH = new Bun.CryptoHasher('sha256').update(TRY_TOLD).digest('hex')
+const TOLD_HASH = hashOfKey(TRY_TOLD)
+
+/** The entries that a page asks for only when somebody wants to read them: what each model was told, and what stands in each sheet that the answers name. */
+async function besideSteps(env: Pick<TryEnv, 'decryptForOrg'>, tx: OrgTx, ids: readonly string[]): Promise<string[]> {
+  const answer = hashOfKey(CHAT_STEP)
+  const rows = await tx.named('studio.tries.chat_talks')<{ id: string; step: Uint8Array }>`
+    select try_id as id, step_encrypted as step from studio_try_steps where org_id = ${tx.orgId} and try_id = any(${textArray(ids)}::uuid[]) and key_hash = decode(${answer}, 'hex')`
+  const talks = await Promise.all(rows.map(async ({ id, step }) => (await openStep(env.decryptForOrg, tx, id, answer, step)).talk))
+  return [...new Set([TOLD_HASH, ...talks.flatMap((talk) => talk?.sheets ?? []).map((sheet) => hashOfKey(trySheetKey(sheet)))])]
+}
 
 /** All that was said, and how far each answer is. The newest messages have what their tools gave with them, as many as fit into one answer. */
 export async function readChat(env: TryEnv, tx: OrgTx, projectId: string, chatId: string): Promise<StudioTryChat> {
@@ -154,13 +176,14 @@ export async function readChat(env: TryEnv, tx: OrgTx, projectId: string, chatId
   if (!last) throw new ApiError('not_found', `There is no such conversation. A message is deleted after ${L.days} days.`)
 
   const ids = textArray(rows.map(({ id }) => id))
+  const beside = textArray(await besideSteps(env, tx, rows.map(({ id }) => id)))
   const sizes = new Map((await tx.named('studio.tries.chat_sizes')<{ id: string; bytes: number }>`
-    select try_id as id, sum(octet_length(step_encrypted))::float8 as bytes from studio_try_steps where org_id = ${tx.orgId} and try_id = any(${ids}::uuid[]) and key_hash <> decode(${TOLD_HASH}, 'hex') group by try_id`).map(({ id, bytes }) => [id, bytes]))
+    select try_id as id, sum(octet_length(step_encrypted))::float8 as bytes from studio_try_steps where org_id = ${tx.orgId} and try_id = any(${ids}::uuid[]) and key_hash <> all(select decode(hash, 'hex') from unnest(${beside}::text[]) as hash) group by try_id`).map(({ id, bytes }) => [id, bytes]))
   let left: number = L.lookBytes
   const whole = new Set(rows.toReversed().filter(({ id }) => (left -= sizes.get(id) ?? 0) >= 0).map(({ id }) => id))
   const steps = await tx.named('studio.tries.chat_steps')<{ id: string; keyHash: string; place: number; step: Uint8Array }>`
     select try_id as id, encode(key_hash, 'hex') as "keyHash", place, step_encrypted as step from studio_try_steps
-    where org_id = ${tx.orgId} and try_id = any(${textArray([...whole])}::uuid[]) and key_hash <> decode(${TOLD_HASH}, 'hex') order by try_id, place`
+    where org_id = ${tx.orgId} and try_id = any(${textArray([...whole])}::uuid[]) and key_hash <> all(select decode(hash, 'hex') from unnest(${beside}::text[]) as hash) order by try_id, place`
   const answers = new Map((await tx.named('studio.tries.chat_answers')<{ id: string; answer: Uint8Array }>`
     select id, answer_encrypted as answer from studio_runtime_orders where org_id = ${tx.orgId} and id = any(${ids}::uuid[]) and answer_encrypted is not null`).map(({ id, answer }) => [id, answer]))
   const said = Map.groupBy(await listSaid(tx, rows.map(({ id }) => id)), ({ tryId }) => tryId)

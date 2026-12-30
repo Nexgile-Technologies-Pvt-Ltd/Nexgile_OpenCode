@@ -11,6 +11,7 @@ import { dollars } from '../../runtimes/runtime-words'
 import { wordsOfTool } from '../steps'
 import { AnswerView } from './AnswerView'
 import { numbersOf } from './chat-words'
+import type { SheetsOfColumn } from './SheetCards'
 import { SourceDialog } from './SourceDialog'
 import { answerIn, isOpenTry, toolOf, unnamedIn, type TurnOfModel } from './talk'
 
@@ -28,6 +29,7 @@ export interface ColumnProps {
   /** Sends a message once more, to this model alone. Null: not now. */
   onAgain: ((turn: TurnOfModel) => void) | null
   onAsked(tryId: string): void
+  sheets: SheetsOfColumn
   /** On a narrow screen one column shows at a time. */
   isShown: boolean
 }
@@ -83,7 +85,7 @@ function useFollow(sent: string) {
 }
 const ownsScroll = (box: HTMLElement): boolean => getComputedStyle(box).overflowY === 'auto'
 
-export function Column({ client, params, model, title, role, turns, sending, error, mayEdit, onAgain, onAsked, isShown }: ColumnProps) {
+export function Column({ client, params, model, title, role, turns, sending, error, mayEdit, onAgain, onAsked, sheets, isShown }: ColumnProps) {
   const { t } = useTranslation()
   const id = useId()
   const [source, setSource] = useState<TrySource | null>(null)
@@ -136,7 +138,7 @@ export function Column({ client, params, model, title, role, turns, sending, err
                 {before !== undefined && before !== version && <p className="flex items-center gap-2 text-label-sm text-secondary before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border" data-version-from={version}>{t('studio.try.chat.fromVersion', { version })}</p>}
                 <Message text={turn.text} files={turn.files} />
                 <AnswerView
-                  client={client} params={params} model={model} one={turn.answer} error={error} isLast={isLast} mayEdit={mayEdit} onSource={open} onAsked={onAsked} question={turn.text} isFirst={turn.turn === 1}
+                  client={client} params={params} model={model} one={turn.answer} error={error} isLast={isLast} mayEdit={mayEdit} onSource={open} onAsked={onAsked} sheets={sheets} question={turn.text} isFirst={turn.turn === 1}
                   onAgain={isLast && onAgain && !isOpenTry(turn.answer.try) && state !== 'done' ? () => onAgain(turn) : null}
                 />
               </div>

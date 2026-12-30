@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { unpackPackage } from '@nexgile/agent-spec/release'
 import { MOST_OF_EMAIL, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
-import { TRY_LIMITS, TRY_TOLD } from '@nexgile/agent-spec/studio-link'
+import { TRY_LIMITS, TRY_TOLD, trySheetKey } from '@nexgile/agent-spec/studio-link'
 import { ORG_ROLES, STUDIO_TRIES_ROUTES, STUDIO_TRY_LIMITS as L, StudioRuntimeList, StudioRuntimeMade, StudioTryChat, StudioTryChats, StudioTryLook, type StudioTry, type StudioTryMessage } from '@nexgile/platform-client'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
@@ -97,7 +97,9 @@ afterAll(async () => {
 }, 60_000)
 
 test('its limits are not above those of the Runtime and of a test in a package', () => {
-  expect([L.chatText, L.chatFiles, L.chatTurns, L.chatRoles, L.personEmail]).toEqual([PACKAGE_LIMITS.chatMessage, PACKAGE_LIMITS.chatFiles, PACKAGE_LIMITS.talk, TRY_LIMITS.roles, MOST_OF_EMAIL])
+  expect([L.chatText, L.chatFiles, L.chatTurns, L.chatRoles, L.personEmail, L.sheetChanges]).toEqual([PACKAGE_LIMITS.chatMessage, PACKAGE_LIMITS.chatFiles, PACKAGE_LIMITS.talk, TRY_LIMITS.roles, MOST_OF_EMAIL, TRY_LIMITS.sheetChanges])
+  // one version of a sheet is one step, and a longer one would come without what stands in it
+  expect(TRY_LIMITS.sheetBytes + 10_000).toBeLessThan(L.lookBytes)
 })
 
 describe('who may do what', () => {
@@ -240,6 +242,30 @@ describe('a message', () => {
     }
   })
 
+  test('brings what the person did with the sheets of each model to the order of that model alone (TLK-1)', async () => {
+    const first = await talk('A chart', { models: [null, 'small'] })
+    const own = { open: { sheet: 1, version: 2, view: { search: 'lamp' } }, changes: [{ sheet: 1, change: { from: 1, newest: 1, title: 'Mine' } }] }
+    await said({ text: 'Go on', after: first[0]!.group, sheets: [{ model: 'small', ...own }] }, { models: [null, 'small'] })
+    const given = await orders()
+    expect(given.map(({ model, chat }) => [model ?? null, chat!.sheets])).toEqual([[null, undefined], ['small', own]])
+  })
+
+  test('with a sheet that cannot be so is refused, and no order was given', async () => {
+    const [first] = await talk('A chart')
+    const wrong = async (sheets: unknown, over: object = {}) => {
+      const { status, body: { error } } = await send({ text: 'Go on', after: first!.group, sheets } as Partial<StudioTryMessage>, over)
+      return [status, error.code, error.details?.[0]?.path]
+    }
+    expect(await wrong([{ model: 'large' }])).toEqual([400, 'validation_failed', 'chat.sheets.0.model'])
+    expect(await wrong([{ model: null }, { model: null }])).toEqual([400, 'validation_failed', 'body.chat.sheets'])
+    expect(await wrong([{ model: null, open: { sheet: 0, version: 1 } }])).toEqual([400, 'validation_failed', 'chat.sheets.0.open.sheet'])
+    expect(await wrong([{ model: null, changes: [{ sheet: 1, change: { from: 1, newest: 1, text: 'x', cells: [] } }] }])).toEqual([400, 'validation_failed', 'chat.sheets.0.changes.0.change.cells'])
+    expect(await wrong([{ model: null, changes: Array.from({ length: L.sheetChanges + 1 }, () => ({ sheet: 1, change: { from: 1, newest: 1 } })) }])).toEqual([400, 'validation_failed', 'body.chat.sheets.0.changes'])
+    const { status, body: { error } } = await send({ text: 'Hello', as: AS, sheets: [{ model: null, open: { sheet: 1, version: 1 } }] })
+    expect([status, error.details[0].path]).toEqual([400, 'chat.sheets'])
+    expect(await orders()).toEqual([])
+  })
+
   test('nobody writes over somebody else: the second of two at the same moment is told, and nothing of theirs is sent', async () => {
     const [first] = await talk('Hello')
     const both = await Promise.all([send({ text: 'One', after: first!.group }), send({ text: 'Two', after: first!.group }, {}, c.members.A.admin)])
@@ -322,6 +348,29 @@ describe('reading', () => {
     // the page goes on from there
     const later = StudioTryLook.parse((await w.call(c.members.A.viewer, 'GET', tries(`/${second!.id}?after=${now!.look!.at}`))).body)
     expect(later.steps).toEqual([])
+  })
+
+  test('what stands in a sheet does not come with the conversation, only its name, and a look has it (TLK-1)', async () => {
+    const [one] = await said({ text: 'A page', as: AS })
+    await program.news()
+    const about = { sheet: 1, version: 1, kind: 'page', title: 'Plan', by: 'agent' as const, basedOn: null, at: new Date(w.clock.now).toISOString() }
+    const talked = { text: 'Here it is.', by: 'agent' as const, sources: [], firstWordMs: 12, waitedMs: 0, sheets: [about, { ...about, version: 2, basedOn: 1 }] }
+    const page = (version: number) => ({ key: trySheetKey({ sheet: 1, version }), kind: 'sheet', output: { value: { content: { kind: 'page', html: `<h1>${version}</h1>${'x'.repeat(2_500_000)}`, refused: [] } } } })
+    // more than fits into one answer, and the words of the conversation are there all the same
+    for (const steps of [[{ key: 'answer', kind: 'agent', talk: talked }], [page(1)], [page(2)]]) expect((await program.progress(one!.id, { steps })).status).toBe(200)
+    await program.answer(one!.id, { result: madeUpResult({ output: null }) })
+    const res = await w.call(c.members.A.viewer, 'GET', tries(`/chats/${one!.id}`))
+    expect(Buffer.byteLength(res.text)).toBeLessThan(20_000)
+    const { turns: [turn] } = StudioTryChat.parse(res.body)
+    expect(turn!.tries[0]!.look).toMatchObject({ isCut: false, steps: [{ step: { key: 'answer', talk: { sheets: [{ version: 1 }, { version: 2 }] } } }] })
+    let after = 0
+    const keys: unknown[] = []
+    for (let more = true; more; ) {
+      const look = StudioTryLook.parse((await w.call(c.members.A.viewer, 'GET', tries(`/${one!.id}?after=${after}`))).body)
+      keys.push(...look.steps.map(({ step }) => step.key))
+      ;({ at: after, more } = look)
+    }
+    expect(keys).toEqual(['answer', 'answer@sheet/1/1', 'answer@sheet/1/2'])
   })
 
   test('what would be too much for one answer is left out of the oldest messages, and a look has it', async () => {
