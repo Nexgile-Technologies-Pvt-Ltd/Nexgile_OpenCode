@@ -15,7 +15,7 @@
  *   website           infra/dev/fake-website.ts on 4166, with --features=knowledge: a made-up help site that a knowledge base can read, with a part behind a sign-in
  *   documents         infra/dev/fake-document-company.ts on 4172, with --features=knowledge: a made-up SharePoint, Google Drive, Confluence and Notion that a knowledge base can read, each reached under its real name through it as a proxy
  *   memories          infra/dev/fake-memories.ts on 4173, with --features=memory: a made-up Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank and Mem0, where an area can keep what its agents remember, each reached under its real name through it as a proxy
- *   indexes           infra/dev/fake-indexes.ts on 4180 to 4188, with --features=knowledge,outside_index: a made-up Qdrant, Azure AI Search, OpenSearch, Vertex AI Search, RAG Engine, Neo4j, SingleStore and ArangoDB, with the index that a company has already
+ *   indexes           infra/dev/fake-indexes.ts on 4180 to 4188, with --features=knowledge and outside_index or knowledge_facts: a made-up Qdrant, Azure AI Search, OpenSearch, Vertex AI Search, RAG Engine, Neo4j, SingleStore and ArangoDB, with the index that a company has already
  *   the console       apps/agent-console on 5182
  *   sealed boxes      with --boxes only, on 4155: the service that runs programs in boxes. It alone needs Docker
  *
@@ -1169,7 +1169,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   if (isSearching && vectorModel === null) io.out('The model for the search by meaning is not on this machine: `bun run models:fetch` brings it (about 350 MB). Until then agents find words.')
   const childEnv = { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }) }
   const lines: string[] = []
-  for (const part of parts(repoRoot, dataDir, ports, database, { boxes: docker !== null, web: args.features?.includes('web') ?? false, warehouses: args.features?.includes('connections') ?? false, website: isSearching, documents: isSearching, memories: args.features?.includes('memory') ?? false, ownNames: haveOwnNames(args.features ?? []), indexes: isSearching && args.features!.includes('outside_index'), vectorModel })) {
+  for (const part of parts(repoRoot, dataDir, ports, database, { boxes: docker !== null, web: args.features?.includes('web') ?? false, warehouses: args.features?.includes('connections') ?? false, website: isSearching, documents: isSearching, memories: args.features?.includes('memory') ?? false, ownNames: haveOwnNames(args.features ?? []), indexes: isSearching && ['outside_index', 'knowledge_facts'].some((one) => args.features!.includes(one)), vectorModel })) {
     for (const port of [part.port, part.secondPort]) if (port) for (const one of portsOf(port, ports)) if (!(await portFree(one))) return giveUp(portTaken(port, ports, '', one))
     const more: Record<string, string> = {}
     if (part.name === 'runtime') {

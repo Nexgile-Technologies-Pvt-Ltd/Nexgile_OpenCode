@@ -52,7 +52,7 @@ function lineOf(t: Texts['t'], kind: string, { question, state, code, message, m
   // a no ends the test: what comes after it was not asked
   const isBehind = steps.slice(0, steps.findIndex((one) => one.question === question)).some((one) => one.state === 'no')
   if (!isBehind && question === 'certificate') return t(kind === 'worker' ? 'connect.check.certificate.none' : 'connect.check.certificate.plain')
-  if (!isBehind && question === 'no_write') return t(kind === 'index' ? 'connect.check.noWrite.index' : kind === 'document_system' ? 'connect.check.noWrite.documents' : 'connect.check.noWrite.release')
+  if (!isBehind && question === 'no_write') return t(kind === 'index' ? 'connect.check.noWrite.index' : kind === 'graph' ? 'connect.check.noWrite.graph' : kind === 'document_system' ? 'connect.check.noWrite.documents' : 'connect.check.noWrite.release')
   return `${t(OPEN[question])} ${t('connect.check.notYet')}`
 }
 

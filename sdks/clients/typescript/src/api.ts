@@ -128,6 +128,7 @@ knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/s
 knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
 knowledge_bases.questions GET /api/v1/areas/{area}/knowledge-bases/{base}/questions
 knowledge_bases.add_question POST /api/v1/areas/{area}/knowledge-bases/{base}/questions
 knowledge_bases.mark_part PUT /api/v1/areas/{area}/knowledge-bases/{base}/questions/mark

@@ -195,8 +195,8 @@ function More({ area, name, about, data, isUnsaved, hasTest, refresh }: { area: 
         <h2 className="text-title">{t('connections.tab.uses')}</h2>
         <OpenPage page={USED_BY} area={area} connection={{ name }} timeZone={data.timeZone} />
       </section>
-      {/* an index belongs to one knowledge base, which only this area has */}
-      {data.kind !== 'index' && <CopyTo area={area} name={name} kind={data.kind} />}
+      {/* an index or a graph belongs to one knowledge base, which only this area has */}
+      {data.kind !== 'index' && data.kind !== 'graph' && <CopyTo area={area} name={name} kind={data.kind} />}
     </div>
   )
 }

@@ -9,7 +9,7 @@ import { visible } from '../../ui/outside.ts'
 import { Waiting } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
-import { calledIn, type Around, type Fact, type FactsView, kindName, linkWords } from '../facts.ts'
+import { calledIn, type Around, type Fact, type FactsView, kindName, type Linked, linkWords } from '../facts.ts'
 import { makerName, type OneBase, quotedList } from '../words.ts'
 import { useAct } from './act.tsx'
 import { FactSourceLink, Sentence } from './fact-parts.tsx'
@@ -22,7 +22,7 @@ interface AroundProps {
   view: FactsView
   thing: string
   /** Of the answer that is shown beside it. */
-  way: readonly Fact[]
+  way: readonly Linked[]
   onPress(thing: string): void
 }
 

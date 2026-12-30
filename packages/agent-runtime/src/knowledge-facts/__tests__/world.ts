@@ -5,14 +5,21 @@ import { Drafts, type DraftsParts } from '../../knowledge-bases/drafts.ts'
 import { type Reply, ScriptedModel, type ScriptedModelOptions } from '../../testing/index.ts'
 import { FactKeeper, type FactKeeperParts, KnowledgeFacts } from '../index.ts'
 import { careful, DOCUMENTS, KINDS } from './company.ts'
+import type { FactGraphDesk } from '../graph/desk.ts'
+import { type FactsIn, type GraphWorld, graphWorld } from './graph-world.ts'
 
 export * from '../../knowledge-bases/__tests__/world.ts'
+export { FACT_PLACES, type FactsIn } from './graph-world.ts'
 
 export interface FactsWorld extends BasesWorld {
   /** What the model says from now on. */
   says: { now: Reply }
   model: ScriptedModel
   facts: KnowledgeFacts
+  /** Where the facts of each base lie. With one of them, whoever asks waits until everything is over there. */
+  graph: GraphWorld | null
+  /** What people do with what somebody has changed there. */
+  there: FactGraphDesk | null
   asked: Array<Record<string, string | number>>
   reader(more?: Partial<FactKeeperParts>): FactKeeper
   /** Reads until nothing is left that can be read. */
@@ -21,7 +28,7 @@ export interface FactsWorld extends BasesWorld {
   company(id: string, documents?: ReadonlyArray<{ key: string; text: string; readers?: string[] | 'all' }>, kinds?: Partial<typeof KINDS>): Promise<string>
 }
 
-export async function factsWorld({ prices, asThere, drafts: ofDrafts = {} }: ScriptedModelOptions & { asThere?: AsThere; drafts?: Partial<DraftsParts> } = {}): Promise<FactsWorld> {
+export async function factsWorld({ prices, asThere, drafts: ofDrafts = {}, facts: factsIn = 'here' }: ScriptedModelOptions & { asThere?: AsThere; drafts?: Partial<DraftsParts>; facts?: FactsIn } = {}): Promise<FactsWorld> {
   const w = await basesWorld(asThere ? { asThere } : {})
   const says = { now: careful }
   const model = new ScriptedModel((request, place, signal) => says.now(request, place, signal), prices === undefined ? {} : { prices })
@@ -30,10 +37,19 @@ export async function factsWorld({ prices, asThere, drafts: ofDrafts = {} }: Scr
   const asked: FactsWorld['asked'] = []
   const log = { info: (event: string, details: Record<string, string | number>) => void w.lines.push([event, details]), warn: (event: string, details: Record<string, string | number>) => void w.lines.push([event, details]) }
   const reader = (more: Partial<FactKeeperParts> = {}) => new FactKeeper({ store: w.t.store, clock: w.clock, drafts, areas: () => [AREA], isStopped, log, ...more })
-  const facts = new KnowledgeFacts({ store: w.t.store, clock: w.clock, drafts, hasModel: () => true, ring: () => {}, onAsked: (_area, _base, details) => void asked.push(details) })
+  const graph = factsIn === 'here' ? null : await graphWorld(w)
+  const facts = new KnowledgeFacts({ store: w.t.store, clock: w.clock, drafts, hasModel: () => true, ring: () => {}, onAsked: (_area, _base, details) => void asked.push(details), ...(graph && { graphs: graph.search }) })
+  if (graph) {
+    const { ask } = facts
+    facts.ask = async (...one) => { await graph.settle(); return ask.apply(facts, one) }
+  }
   const own = reader()
   return {
-    ...w, says, model, facts, reader, asked,
+    ...w, says, model, facts, reader, asked, graph, there: graph && facts.changedThere({ places: graph.places, ring: () => {} }),
+    async drop() {
+      await graph?.close()
+      await w.drop()
+    },
     async readFacts() {
       const { signal } = new AbortController()
       await own.compareAll(AREA, signal)
@@ -45,6 +61,7 @@ export async function factsWorld({ prices, asThere, drafts: ofDrafts = {} }: Scr
       await w.read()
       const { kinds: things, links, trusted } = { ...KINDS, ...kinds }
       await facts.setMap(AREA, OLGA, id, { kinds: things, links, trusted, version: 0 })
+      graph?.connect(id)
       return id
     },
   }

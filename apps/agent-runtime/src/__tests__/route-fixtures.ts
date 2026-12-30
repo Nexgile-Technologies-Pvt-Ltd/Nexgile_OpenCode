@@ -229,6 +229,7 @@ async function storedSecret({ runtime: { store, clock, keptSecrets } }: Program,
 /** At a door that nobody answers, too. `connectionHosts` names it: no test asks the internet whether a name is there. */
 const LEDGER = { kind: 'http', settings: { url: 'https://127.0.0.1:1', sign_in: 'none' }, secret: null, test: false, replaces: null, reason: 'A new system' } as const
 /** An index of a company at a door that nobody answers. */
+const NOBODYS_GRAPH = { store: 'neo4j', host: '127.0.0.1', port: 1, database: 'neo4j', user: 'runtime', tls: 'off', keeps: { prefix: 'Nx_' } } as const
 const NOBODYS_INDEX = { use: 'read', store: 'qdrant', url: 'http://127.0.0.1:1', tls: 'off', sign_in: 'key', index: 'help', fields: { text: 'content', rights: 'groups' }, rights: 'groups' } as const
 /** A connection that somebody has saved on a page. In an area without these pages there is none, and no route that asks for it. */
 async function savedConnection({ runtime }: Program): Promise<string> {
@@ -1102,6 +1103,15 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // nobody has asked whether these two are the same
   'knowledge_facts.decide_pair': { who: 'any_role', keys: false, status: 409, onlyFor: ['administrator'], saysNo: true, request: async (program) => { const { path, part, unit } = await sameFactBase(program); return { path: `${path}/facts/pairs/decisions`, body: { one: part, two: unit, was: 'open', is: 'same' } } } },
   'knowledge_facts.ask': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts/questions`, body: { question: 'Which units is P-20 built into?' } }) },
+  'knowledge_facts.graph': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph` }) },
+  // nobody answers there: a test says so, and nothing is kept of it (fact-graphs.integration.ts has one that answers)
+  'knowledge_facts.test_graph': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph/test`, body: { settings: NOBODYS_GRAPH, secret: { password: 'made-up' }, replaces: null } }) },
+  'knowledge_facts.look_at_graph': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph/there`, body: { settings: NOBODYS_GRAPH, secret: { password: 'made-up' }, replaces: null } }) },
+  'knowledge_facts.save_graph': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph`, body: { settings: NOBODYS_GRAPH, secret: { password: 'made-up' }, replaces: null, reason: 'The plant works with it' } }) },
+  // the facts lie only here already
+  'knowledge_facts.take_graph_away': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph/take-away`, body: { replaces: null, reason: 'They lie here again' } }) },
+  'knowledge_facts.differences': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph/differences` }) },
+  'knowledge_facts.settle_differences': { who: 'any_role', keys: false, status: 409, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/graph/differences/decisions`, body: { those: [{ what: 'thing', id: '1', kind: 'gone' }], does: 'put_back' } }) },
   'knowledge_bases.sources': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameSource(program)).path}/sources` }) },
   'knowledge_bases.add_source': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program, { isEmpty: true })).path}/sources`, body: { title: 'Help pages', repeats: '0 3 * * 1', website: { start: [NO_SITE], take: ['/guides/*'], leave: [], depth: 2, most: 50, files: true, connection: null } } }) },
   // nobody answers there, and the answer says so

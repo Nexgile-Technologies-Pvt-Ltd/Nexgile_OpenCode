@@ -18,7 +18,7 @@ const AFTER_A_RESTORE = {
   /** An answer since then is lost, so people are asked once more, also where they read already that it is over. */
   'is asked again': words('approvals questions question_files notices channel_cards outside_people access_questions'),
   /** Another store or service holds the same and was not brought back: it is asked for it, or gets it once more. */
-  'is compared with another place': words('memory_outside memory_services talks_outside conversation_heard outside_indexes outside_documents a2a_talks a2a_waits a2a_texts'),
+  'is compared with another place': words('memory_outside memory_services talks_outside conversation_heard outside_indexes outside_documents fact_graphs fact_graph_items fact_graph_changes fact_graph_differences a2a_talks a2a_waits a2a_texts'),
   /** The numbers would come again for something else, so there is a new series, and whoever has one of before hears it. */
   'begins anew': words('installation recoveries run_news_areas run_news_unnumbered run_news'),
   /** Work of the Runtime itself: it goes on from where the copy has it. It reads, asks models and writes here. What it sends or does goes through a line above. */

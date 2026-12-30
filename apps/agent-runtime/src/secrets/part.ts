@@ -14,6 +14,7 @@ import { createChecks } from '../checks-part.ts'
 import { CompanyIndexes } from '../company-indexes.ts'
 import { type ConnectorsBase, connectorsToTry, servicesOf } from '../connectors-part.ts'
 import { DocumentSystemsOfAreas } from '../document-systems.ts'
+import { FactGraphs } from '../fact-graphs.ts'
 import { hasFeature } from '../features.ts'
 import type { Environment, ModelsBase } from '../models-part.ts'
 import type { SearchInProgram } from '../search-part.ts'
@@ -48,9 +49,10 @@ export function createSecretDesk({ settings, areaSettings, store, stops, search,
     connectorsWith(trying) {
       const parts = { settings, now, store, network, secrets: trying, stops, clock, log }
       const indexes = new CompanyIndexes({ ...parts, env, search })
+      const graphs = new FactGraphs({ ...parts, env, search })
       const systems = new DocumentSystemsOfAreas(parts)
-      const connectors = connectorsToTry({ settings, store, network, clock, office, documentsFetch, web, testIndex: (asked) => indexes.test(asked), testDocuments: (asked) => systems.test(asked) }, trying)
-      return { connectors, close: async () => void (await Promise.all([connectors.close(), indexes.close()])) }
+      const connectors = connectorsToTry({ settings, store, network, clock, office, documentsFetch, web, testIndex: (asked) => indexes.test(asked), testGraph: (asked) => graphs.test(asked), testDocuments: (asked) => systems.test(asked) }, trying)
+      return { connectors, close: async () => void (await Promise.all([connectors.close(), indexes.close(), graphs.close()])) }
     },
     modelsWith(trying) {
       const sources = new ModelKeys({ store, clock: machineClock, keys: settings.encryptionKeys, secrets: trying }).beside(own)

@@ -11100,6 +11100,358 @@ export interface ApiRoutes {
       dropped: number
     }
   }
+  /** Where the facts of a knowledge base lie, for the page that connects a Neo4j of the customer: what is connected now, how far the facts are over there, and what the kinds and links are called there. No secret is in the answer. */
+  'knowledge_facts.graph': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      connection: string
+      now: {
+        kind: string
+        from: "file" | "page"
+        change: number | null
+        settings: Record<string, unknown>
+        test: boolean
+        parts: Array<{
+          name: string
+          isRequired: boolean
+          isLong: boolean
+        }>
+        secret: "kept" | "missing" | "none" | "elsewhere"
+        missing: Array<string>
+        named: Record<string, string>
+        certificate: {
+          name: string | null
+          issuer: string | null
+          from: string
+          until: string
+        } | null
+        certificateProblem: string | null
+        endsAt: string | null
+        oldUntil: string | null
+        mayGoOn: boolean
+        eventSecret: {
+          state: "kept" | "missing" | "elsewhere"
+          isMadeHere: boolean
+          endsAt: string | null
+          oldUntil: string | null
+        } | null
+        isInFile: boolean
+        takeOver: {
+          problem: string | null
+        } | null
+        lastTest: {
+          ok: boolean
+          version: string | null
+          steps: Array<{
+            question: "reached" | "certificate" | "sign_in" | "can_read" | "no_write"
+            state: "yes" | "no" | "not_tested"
+            code?: string
+            message: string
+            ms?: number
+            count?: number
+          }>
+          warnings: Array<string>
+          code?: string
+          message?: string
+          old?: {
+            works: boolean
+            until: string | null
+          }
+          at: string
+          by: {
+            id: string
+            name: string | null
+          } | null
+          goodAt: string | null
+          refusedSince: string | null
+        } | null
+        waiting: number
+        timeZone: string
+      } | null
+      state: {
+        state: "empty" | "begins" | "fills" | "ready" | "goes"
+        since: string | null
+        facts: number
+        things: number
+        wanted: number
+        waiting: number
+        differences: number
+        problem: string | null
+        comparedAt: string | null
+      } | null
+      whyNot: "only_in_file" | null
+      fields: Array<{
+        name: string
+        type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+        isRequired: boolean
+        choices?: Array<string>
+        least?: number
+        most?: number
+        longest?: number
+        usual?: string | number
+        fields?: Array<{
+          name: string
+          type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+          isRequired: boolean
+          choices?: Array<string>
+          least?: number
+          most?: number
+          longest?: number
+          usual?: string | number
+          fields?: Array<{
+            name: string
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+            isRequired: boolean
+            choices?: Array<string>
+            least?: number
+            most?: number
+            longest?: number
+            usual?: string | number
+            fields?: Array<{
+              name: string
+              type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+              isRequired: boolean
+              choices?: Array<string>
+              least?: number
+              most?: number
+              longest?: number
+              usual?: string | number
+            }>
+          }>
+        }>
+      }>
+      parts: Array<{
+        name: string
+        isRequired: boolean
+        isLong: boolean
+      }>
+      kinds: Array<{
+        id: string
+        title: string
+        usual: string
+      }>
+      links: Array<{
+        id: string
+        title: string
+        usual: string
+      }>
+      title: string
+    }
+  }
+  /** From now on the facts of the knowledge base also lie in this Neo4j (`keeps`), or agents ask what is opened of the graph that is there (`reads`), or both. It is tested first, and kept only when that went well. It is a change of the setting `connections.<name>` with its rules: where there is such a connection already, another database, letting facts lie there and opening more of a graph need a second administrator. The facts are written in the background, and questions are answered from the database of the Runtime until all of them are there. The way back is `knowledge_facts.take_graph_away`. */
+  'knowledge_facts.save_graph': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      settings: Record<string, unknown>
+      secret: Record<string, string> | null
+      named?: Record<string, string | null>
+      replaces: number | null
+      secretEndsAt?: string | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+      secret: "kept" | "missing" | "none"
+    }
+  }
+  /** Tries a Neo4j of the customer with settings and a secret that are not saved yet. With `keeps`, it writes two nodes and a relation with labels of their own, reads them, and takes them away again. With `reads`, it counts the nodes and relations that agents would see, and names up to three of each. Nothing else over there is changed, and nothing is kept. */
+  'knowledge_facts.test_graph': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      settings: Record<string, unknown>
+      secret: Record<string, string> | null
+      named?: Record<string, string | null>
+      replaces: number | null
+    }
+    answer: {
+      ok: boolean
+      code: string | null
+      message: string | null
+      wrote: {
+        ms: number
+      } | null
+      read: {
+        kinds: Array<{
+          id: string
+          nodes: number
+          named: number
+          names: Array<string>
+          hasIndex: boolean
+          same: {
+            known: number
+            asked: number
+          } | null
+        }>
+        links: Array<{
+          id: string
+          relations: number
+        }>
+      } | null
+    }
+  }
+  /** Which labels, relations and properties an account sees in a Neo4j of the customer, with settings and a secret that are not saved yet, so that a person can choose what agents may see. No value of any node is in the answer, and nothing is kept. */
+  'knowledge_facts.look_at_graph': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      settings: Record<string, unknown>
+      secret: Record<string, string> | null
+      named?: Record<string, string | null>
+      replaces: number | null
+    }
+    answer: {
+      ok: boolean
+      code: string | null
+      message: string | null
+      there: {
+        labels: Array<{
+          label: string
+          nodes: number
+          properties: Array<{
+            name: string
+            isName: boolean
+          }>
+        }>
+        types: Array<{
+          type: string
+          relations: number
+          between: Array<{
+            from: string
+            to: string
+          }>
+          properties: Array<string>
+        }>
+        isWhole: boolean
+      } | null
+    }
+  }
+  /** From now on the facts lie only in the database of the Runtime again, and questions are answered there at once. What the Runtime has written into the Neo4j is taken away first, in the background, and then the connection goes with its secret. Nodes and relations of the customer stay as they are. When that database does not answer any more, `leave` says that ours stay there. */
+  'knowledge_facts.take_graph_away': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      replaces: number | null
+      reason: string
+      leave?: boolean
+    }
+    answer: {
+      state: "changed" | "goes" | "waits"
+      proposal: string | null
+    }
+  }
+  /** What somebody has changed in the Neo4j where the facts of a knowledge base lie: nodes and relations of ours that are gone or that say something else, the oldest first. Only those whose documents this person may read. Nodes and relations of the customer are never in it. */
+  'knowledge_facts.differences': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      after?: string
+    }
+    body: undefined
+    answer: {
+      differences: Array<{
+        what: "thing" | "fact"
+        id: string
+        kind: "gone" | "changed" | "held"
+        seenAt: string
+        thing: {
+          id: string
+          kind: string
+          name: string
+        } | null
+        fact: {
+          id: string
+          from: {
+            id: string
+            kind: string
+            name: string
+            written: string
+          }
+          link: string
+          to: {
+            id: string
+            kind: string
+            name: string
+            written: string
+          }
+          words: string
+          place: string
+          part: number
+          state: "draft" | "approved" | "refused" | "gone"
+          decided: {
+            by: {
+              kind: "person" | "access_key" | "system"
+              id: string
+              name: string | null
+            }
+            at: string
+            byRule: boolean
+          } | null
+          document: {
+            name: string
+            title: string
+            version: number
+            address: string | null
+          }
+          contradicts: boolean
+        } | null
+        facts: number
+        changed: Array<{
+          name: string
+          there: string | null
+        }>
+        held: {
+          name: string | null
+          by: Array<string>
+          relations: number
+        } | null
+        mayTakeOver: boolean
+      }>
+      hidden: number
+      next: string | null
+    }
+  }
+  /** A person says what becomes of something that was changed over there. `put_back`: it is written there again as it stands here. `take_over`: a thing that is gone there loses its facts here, as if this person had refused them, and a new name is taken over. What stands in a document is never changed. For whoever decides about facts; a program cannot do it. */
+  'knowledge_facts.settle_differences': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      those: Array<{
+        what: "thing" | "fact"
+        id: string
+        kind: "gone" | "changed" | "held"
+      }>
+      does: "take_over" | "put_back"
+    }
+    answer: {
+      settled: number
+    }
+  }
   /** The questions of a knowledge base whose answer is known, or the drafts of a model that nobody has looked at, the newest first. For the owner, the editors and an administrator. */
   'knowledge_bases.questions': {
     params: {
@@ -12141,6 +12493,29 @@ export interface ApiRoutes {
         answers: number
         ms: number
       }
+      theirs: {
+        title: string
+        kinds: Array<{
+          id: string
+          title: string
+          about: string
+        }>
+        links: Array<{
+          id: string
+          title: string
+          back: string
+          from: string
+          to: string
+          one: "from" | "to" | "both" | null
+          about: string
+        }>
+        same: Array<string>
+      } | null
+      graph: {
+        title: string
+        state: "empty" | "begins" | "fills" | "ready" | "goes"
+        differences: number
+      } | null
     }
   }
   /** Says which kinds of things and links are read out of the documents and asked about, and from which sources nobody has to look at the facts. For the owner of the base and an administrator; only a person says which sources are trusted. */
@@ -12259,6 +12634,29 @@ export interface ApiRoutes {
         answers: number
         ms: number
       }
+      theirs: {
+        title: string
+        kinds: Array<{
+          id: string
+          title: string
+          about: string
+        }>
+        links: Array<{
+          id: string
+          title: string
+          back: string
+          from: string
+          to: string
+          one: "from" | "to" | "both" | null
+          about: string
+        }>
+        same: Array<string>
+      } | null
+      graph: {
+        title: string
+        state: "empty" | "begins" | "fills" | "ready" | "goes"
+        differences: number
+      } | null
     }
   }
   /** A model reads documents of the base for facts of the approved kinds, in the background, and never spends more than this amount. Each document is read once. For the owner, the editors and an administrator. */
@@ -12590,7 +12988,7 @@ export interface ApiRoutes {
     }
     answer: {
       version: number
-      cannot: "no_facts" | "no_name" | "cannot" | "bad_path" | "nothing" | "too_many" | "too_long" | "not_asked" | null
+      cannot: "no_facts" | "no_name" | "cannot" | "bad_path" | "nothing" | "too_many" | "too_long" | "not_asked" | "graph_away" | null
       why: "no_model" | "no_price" | "no_money" | "away" | "late" | "kept" | "for_decision" | null
       path: {
         start: {
@@ -12669,14 +13067,21 @@ export interface ApiRoutes {
           title: string
           version: number
           address: string | null
-        }
+        } | null
         contradicts: boolean
         step: number | null
+        graph: {
+          title: string
+          from: Record<string, string>
+          to: Record<string, string>
+          link: Record<string, string>
+        } | null
       }>
       gone: number
       isUndecided: boolean
       isComparing: boolean
       notAsked: Array<string>
+      missing: "away" | "kept" | null
     }
   }
   /** The websites and the places in document systems that a knowledge base reads again by itself: what is read, how often, when it was read the last time and what was new. For whoever changes its documents. */
@@ -26646,6 +27051,13 @@ knowledge_bases.save_index PUT ~/knowledge-bases/{base}/index administrator
 knowledge_bases.test_index POST ~/knowledge-bases/{base}/index/test administrator
 knowledge_bases.list_indexes POST ~/knowledge-bases/{base}/index/there administrator
 knowledge_bases.take_index_away POST ~/knowledge-bases/{base}/index/take-away administrator
+knowledge_facts.graph GET ~/knowledge-bases/{base}/graph administrator
+knowledge_facts.save_graph PUT ~/knowledge-bases/{base}/graph administrator
+knowledge_facts.test_graph POST ~/knowledge-bases/{base}/graph/test administrator
+knowledge_facts.look_at_graph POST ~/knowledge-bases/{base}/graph/there administrator
+knowledge_facts.take_graph_away POST ~/knowledge-bases/{base}/graph/take-away administrator
+knowledge_facts.differences GET ~/knowledge-bases/{base}/graph/differences *
+knowledge_facts.settle_differences POST ~/knowledge-bases/{base}/graph/differences/decisions *
 knowledge_bases.questions GET ~/knowledge-bases/{base}/questions *
 knowledge_bases.add_question POST ~/knowledge-bases/{base}/questions *
 knowledge_bases.mark_part PUT ~/knowledge-bases/{base}/questions/mark *

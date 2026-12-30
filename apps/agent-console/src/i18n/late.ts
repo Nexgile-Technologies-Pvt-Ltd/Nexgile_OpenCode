@@ -27,6 +27,7 @@ export const LATE = [
   'areaFiles',
   'bases',
   'bases.facts',
+  'bases.graph',
   'bases.index',
   'bases.known',
   'bases.measured',

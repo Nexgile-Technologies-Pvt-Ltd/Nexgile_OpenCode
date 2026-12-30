@@ -1,6 +1,6 @@
 /** The knowledge bases of an area, one of them in its parts, and one document in one of its versions (docs/agents/knowledge-bases.md). */
 import { withLateTexts } from '../i18n/index.ts'
-import { documentOf } from '../knowledge/address.ts'
+import { documentOf, FACT_PARTS } from '../knowledge/address.ts'
 import { BaseList } from '../knowledge/pages/BaseList.tsx'
 import { BasePage } from '../knowledge/pages/BasePage.tsx'
 import { NoSuchPage } from '../shell/NoSuchPage.tsx'
@@ -13,7 +13,7 @@ const DOCUMENT = { path: 'knowledge-bases/document', load: async () => (await wi
 const INDEX = { path: 'knowledge-bases/index', load: async () => (await withLateTexts(import('../knowledge/pages/ConnectIndex.tsx'), 'bases', 'bases.index', 'changes', 'setting')).ConnectIndex }
 
 /** What can stand behind the name of a tab: what belongs to the facts, the questions whose answer is known or one measurement, and one source or the form for another one. */
-const PARTS: Readonly<Record<string, RegExp>> = { facts: /^(?:waiting|names|kinds)$/, test: /^(?:questions|[1-9]\d{0,8})$/, sources: /^(?:new|[0-9a-f-]{36})$/ }
+const PARTS: Readonly<Record<string, RegExp>> = { facts: new RegExp(`^(?:${FACT_PARTS.join('|')})$`), test: /^(?:questions|[1-9]\d{0,8})$/, sources: /^(?:new|[0-9a-f-]{36})$/ }
 
 export function KnowledgeBases({ area, me: { id: me }, rest }: ConsolePageProps) {
   const { address } = useConsole()

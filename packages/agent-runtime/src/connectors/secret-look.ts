@@ -83,8 +83,8 @@ export async function lookAtSecret(connection: Connection, text: string, now: Da
     // the key of the search, which goes into a header
     else if (connection.kind === 'web') usableSecret(text, connection.name)
     else if (connection.kind === 'document_system') checkSecret(connection.settings as unknown as DocumentSystemSettings, text)
-    // what a function gets is a matter between it and its system
-    else if (connection.kind !== 'worker') await checkHttp(connection.name, settingsForLook(connection), text, now)
+    // what a function gets is a matter between it and its system, and so is the password of a graph
+    else if (connection.kind !== 'worker' && connection.kind !== 'graph') await checkHttp(connection.name, settingsForLook(connection), text, now)
     return { ok: true, certificate }
   } catch (error) {
     if (isOfSecret(error)) return { ok: false, message: error.message }

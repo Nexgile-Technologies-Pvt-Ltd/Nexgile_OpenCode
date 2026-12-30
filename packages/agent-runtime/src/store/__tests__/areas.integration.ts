@@ -123,6 +123,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   askForSentMemory: 'as holdInstallation',
   askForSentTalks: 'as holdInstallation',
   fillOwnIndexesAgain: 'as holdInstallation',
+  writeFactGraphsAgain: 'as holdInstallation',
   closeOutsidePages: 'as holdInstallation',
   areasToTellOfRecovery: 'as areasWithStarts',
   listUntoldDays: 'the numbers of all areas go to Studio in one request',
@@ -293,6 +294,9 @@ const WORK = { document: NEWS, model: 'm', startsAfter: 0, shelf: SHELF, title: 
 const OWN_INDEX: store.NewOwnIndex & Pick<store.OwnIndexRow, 'wholeTo'> = { id: '01950000-0000-7000-8000-00000000000a', base: 'rules', shelf: SHELF, connection: 'vectors', place: 'p', whose: 'A store', name: 'nexgile-sales', model: 'm', size: 384, texts: false, wholeTo: 0 }
 const [GONE_DOCUMENT, WRITES] = ['01950000-0000-7000-8000-00000000000b', 'their writer']
 const WRITTEN = { document: HANDBOOK, since: 1, until: 2, readersDigest: 'nobody', numbers: [1] }
+/** The facts of this base lie in a Neo4j of the customer, too, and somebody has changed one there. */
+const FACT_GRAPH: store.NewFactGraph = { id: '01950000-0000-7000-8000-00000000000d', base: 'rules', connection: 'facts-rules', place: 'digest of the place', whose: 'Neo4j at neo4j.sales.test', key: 'nxsales00000000000001' }
+const CALLED: store.GraphNames = { all: 'Nx_Thing', kinds: { part: 'Nx_Part' }, links: { near: 'Nx_IS_NEAR' } }
 /** A knowledge base: version 1 is there, one document is being read, one could not be read, and one change can end. */
 const BASE_SHELF = '01950000-0000-7000-8000-000000000004'
 const RULE = '01950000-0000-7000-8000-000000000005'
@@ -342,7 +346,7 @@ const SHEET: Omit<store.NewSheetVersion, 'runId'> = { conversationId: TALK.id, n
 const SUMMARY: Omit<store.NewSummary, 'runId'> = { conversationId: TALK.id, isForAll: false, basedOn: null, upTo: 1, waiting: [], messages: 1, by: 'agent', isCorrected: false, body: new Uint8Array([3]), rests: [], at, oldestAt: at }
 const heldOf = ({ runId }: Pick<Ids, 'runId'>): store.HeldTurn => ({ conversationId: TALK.id, number: 1, runId, last: 1, isNotWanted: false, isAnswered: false, isOver: false, writer: null, shown: null })
 /** new-parts.ts: whatever a part has */
-const ALL_WORK = ['conversations', 'talks', 'sources', 'bases', 'basesWithFacts', 'basesOutside', 'computers', 'askedOutside', 'tasksOfOthers', 'webhooks', 'workbenches'] as const satisfies readonly store.WorkOfParts[]
+const ALL_WORK = ['conversations', 'talks', 'sources', 'bases', 'basesWithFacts', 'basesOutside', 'graphsOutside', 'computers', 'askedOutside', 'tasksOfOthers', 'webhooks', 'workbenches'] as const satisfies readonly store.WorkOfParts[]
 const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) } as const
 
 /**
@@ -1529,7 +1533,49 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   countPairs: { call: (tx) => store.countPairs(tx, READER, 'open'), answer: 0 },
   undecidedOf: { call: (tx, ids) => store.undecidedOf(tx, READER, [ids.thing]), answer: new Set() },
   decidePair: { call: (tx, ids) => store.decidePair(tx, 'rules', [ids.thing, ids.otherThing], { was: 'open', is: 'same', by: PERSON }, at), answer: false },
+  renameThing: { call: (tx, ids) => store.renameThing(tx, 'rules', ids.thing, { name: 'Mine', key: 'mine', loose: 'mine' }, PERSON, at), answer: 'gone' },
   dropThings: { call: (tx) => store.dropThings(tx, 'rules', null), answer: 0 },
+  // fact-graphs.ts
+  listFactGraphs: { call: async (tx) => [await store.listFactGraphs(tx), await store.listFactGraphs(tx, 'rules')], answer: [[], []] },
+  getFactGraph: { call: (tx) => store.getFactGraph(tx, FACT_GRAPH.id), answer: null },
+  lockFactGraphsOf: { call: (tx) => store.lockFactGraphsOf(tx, 'rules'), answer: undefined },
+  addFactGraph: { call: (tx) => store.addFactGraph(tx, { ...FACT_GRAPH, id: '01950000-0000-7000-8000-00000000000f' }, at), answer: undefined },
+  deleteFactGraph: { call: (tx) => store.deleteFactGraph(tx, FACT_GRAPH.id), answer: undefined },
+  takeFactGraph: { call: (tx) => store.takeFactGraph(tx, FACT_GRAPH.id, { holder: 'mine', at: new Date('2031-01-01'), until: new Date('2032-01-01') }), answer: null },
+  holdFactGraph: { call: (tx) => store.holdFactGraph(tx, FACT_GRAPH.id, WRITES, new Date('2031-01-01')), answer: null },
+  letGoFactGraphs: { call: async (tx) => [await store.letGoFactGraphs(tx, WRITES), await store.letGoFactGraphs(tx, WRITES, FACT_GRAPH.id)], answer: [undefined, undefined] },
+  setFactGraphState: { call: (tx) => store.setFactGraphState(tx, FACT_GRAPH.id, 'goes', at, { by: PERSON, reason: 'Mine.', replaces: null }), answer: undefined },
+  factGraphIsGone: { call: (tx) => store.factGraphIsGone(tx, FACT_GRAPH.id, at), answer: undefined },
+  sayHowFactGraphIs: { call: (tx) => store.sayHowFactGraphIs(tx, FACT_GRAPH.id, { problem: 'Mine.', nextAt: at }), answer: undefined },
+  hurryFactGraphs: { call: (tx) => store.hurryFactGraphs(tx, 'rules'), answer: undefined },
+  factGraphIsCounted: { call: (tx) => store.factGraphIsCounted(tx, FACT_GRAPH.id, { nodes: 1, relations: 1 }, at), answer: undefined },
+  writeAllFacts: { call: (tx) => store.writeAllFacts(tx, FACT_GRAPH, ['near']), answer: undefined },
+  nameFactGraph: { call: (tx) => store.nameFactGraph(tx, FACT_GRAPH, { ...CALLED, all: 'Mine' }, at), answer: undefined },
+  findForgotten: { call: (tx) => store.findForgotten(tx, FACT_GRAPH, ['near']), answer: 0 },
+  nextGraphChanges: { call: (tx) => store.nextGraphChanges(tx, FACT_GRAPH.id, 10), answer: [] },
+  addGraphChanges: { call: (tx, ids) => store.addGraphChanges(tx, FACT_GRAPH.id, [{ what: 'thing', id: ids.thing, isForced: true }]), answer: 'refused' },
+  countGraphChanges: { call: (tx) => store.countGraphChanges(tx, FACT_GRAPH.id), answer: 0 },
+  factsToWrite: { call: (tx, ids) => store.factsToWrite(tx, 'rules', [ids.fact], ['near']), answer: new Map() },
+  thingsToWrite: { call: (tx, ids) => store.thingsToWrite(tx, 'rules', [ids.thing], ['near']), answer: { rootOf: new Map(), things: new Map() } },
+  readGraphItems: { call: (tx, ids) => store.readGraphItems(tx, FACT_GRAPH.id, 'thing', [ids.thing]), answer: new Map() },
+  graphItemsAfter: { call: (tx) => store.graphItemsAfter(tx, FACT_GRAPH.id, 'thing', '0', 10), answer: [] },
+  countGraphItems: { call: (tx) => store.countGraphItems(tx, FACT_GRAPH.id), answer: { things: 0, facts: 0 } },
+  countFactsToLie: { call: (tx) => store.countFactsToLie(tx, 'rules', ['near']), answer: 0 },
+  noteGraphPlans: { call: (tx, ids) => store.noteGraphPlans(tx, FACT_GRAPH.id, [{ what: 'thing', id: ids.thing, called: 'Mine', from: null, to: null }]), answer: 'refused' },
+  itemsBeside: { call: (tx, ids) => store.itemsBeside(tx, FACT_GRAPH.id, [ids.thing]), answer: [] },
+  typesOfGraph: { call: (tx) => store.typesOfGraph(tx, FACT_GRAPH.id), answer: [] },
+  noteGraphDone: { call: (tx, ids) => store.noteGraphDone(tx, FACT_GRAPH.id, { written: [], removed: [{ what: 'thing', id: ids.thing }, { what: 'fact', id: ids.fact }], changes: ['1', '2', '3', '4', '5'], differences: [], next: [] }, at), answer: undefined },
+  noteDifferences: { call: (tx, ids) => store.noteDifferences(tx, FACT_GRAPH.id, [{ what: 'thing', id: ids.thing, kind: 'gone', theirs: null }], at), answer: 'refused' },
+  dropDifferences: { call: (tx, ids) => store.dropDifferences(tx, FACT_GRAPH.id, 'fact', [ids.fact]), answer: undefined },
+  forgetGraphItem: { call: (tx, ids) => store.forgetGraphItem(tx, FACT_GRAPH.id, 'fact', [ids.fact]), answer: undefined },
+  differencesOf: { call: (tx, ids) => store.differencesOf(tx, FACT_GRAPH.id, 'fact', [ids.fact]), answer: new Map() },
+  listDifferences: { call: (tx) => store.listDifferences(tx, FACT_GRAPH.id, { after: null, limit: 10 }), answer: [] },
+  countDifferences: { call: (tx) => store.countDifferences(tx, FACT_GRAPH.id), answer: 0 },
+  readyFactGraph: { call: (tx) => store.readyFactGraph(tx, { base: 'rules', place: FACT_GRAPH.place, edition: 1, names: CALLED }), answer: null },
+  countGone: { call: (tx, ids) => store.countGone(tx, READER, { link: 'near', isBack: false }, [ids.thing]), answer: 0 },
+  namesTold: { call: (tx, ids) => store.namesTold(tx, READER, [ids.thing]), answer: [] },
+  namesToTry: { call: (tx) => store.namesToTry(tx, 'rules', 'part', 10), answer: [] },
+  thingsNamed: { call: (tx) => store.thingsNamed(tx, READER, 'part', ['p-20']), answer: new Map() },
   // knowledge-fact-paths.ts
   endAfter: { call: (tx) => store.endAfter(tx, 5_000), answer: undefined },
   stepForward: { call: (tx, ids) => store.stepForward(tx, READER, { link: 'near', isBack: false }, [ids.thing], 10), answer: { reached: [], gone: 0 } },
@@ -2420,6 +2466,7 @@ async function addBaseOfSales(tx: AreaTx, ids: Pick<Ids, 'runId' | 'caseId'>): P
   const [{ id: fact }] = (await store.listFactsOfDocument(tx, READER, RULE, { states: ['approved'], after: null, limit: 1 })) as [store.FactRow]
   await store.takeToCompare(tx, 'their program', at, until)
   await store.beginFactReading(tx, BASE, ALL_DOCUMENTS, { reader: ['all'], mostUsd: 5, madeBy: BY_PERSON }, at)
+  await addGraphOfSales(tx, { thing, otherThing, fact })
   return { groupThere, itemId: (await store.takeItem(tx, 'their program', at, until))!.id, questionId, draftingId, measurementId, thing, otherThing, fact }
 }
 
@@ -2790,6 +2837,16 @@ afterAll(async () => {
 })
 
 /** Every row of `sales`, in every table. */
+async function addGraphOfSales(tx: AreaTx, { thing, otherThing, fact }: Pick<Ids, 'thing' | 'otherThing' | 'fact'>): Promise<void> {
+  await store.addFactGraph(tx, FACT_GRAPH, at)
+  await store.takeFactGraph(tx, FACT_GRAPH.id, { holder: WRITES, at, until: new Date('2030-01-01') })
+  await store.nameFactGraph(tx, FACT_GRAPH, CALLED, at)
+  const node = { what: 'thing' as const, called: 'Nx_Part', digest: 'd', from: null, to: null }
+  const written = [{ ...node, id: thing }, { ...node, id: otherThing }, { what: 'fact' as const, id: fact, called: 'Nx_IS_NEAR', digest: 'd', from: thing, to: otherThing }]
+  await store.noteGraphDone(tx, FACT_GRAPH.id, { written, removed: [], changes: [], differences: [{ what: 'fact', id: fact, kind: 'gone', theirs: null }], next: [] }, at)
+  await store.setFactGraphState(tx, FACT_GRAPH.id, 'ready', at)
+}
+
 async function rowsOfSales(): Promise<Record<string, unknown>> {
   const tables = (await owner`select c.relname as name from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'area_id' where c.relkind = 'r' and c.relnamespace = 'public'::regnamespace order by 1`) as Array<{ name: string }>
   const all: Record<string, unknown> = {}
@@ -2890,6 +2947,28 @@ describe('no function reaches a row of another area', () => {
       expect([await store.sizeOfVectors(tx, OWN_INDEX), (await store.oneWritten(tx, OWN_INDEX))?.version, await store.countOwnIndex(tx, OWN_INDEX)]).toMatchObject([384, 1, { documents: 2, parts: 2 }])
       expect([(await store.documentsToWrite(tx, OWN_INDEX, 10)).map(({ document }) => document), await store.documentsToRemove(tx, OWN_INDEX, 10), (await store.documentsNotThere(tx, OWN_INDEX, 1, 10)).map(({ id }) => id)]).toEqual([[HANDBOOK], [{ document: GONE_DOCUMENT, numbers: [1], files: [] }], [HANDBOOK]])
       expect((await store.documentsThatFit(tx, { shelf: SHELF, edition: 1, among: [HANDBOOK] }, 10)).map(({ id }) => id)).toEqual([HANDBOOK])
+    })
+  })
+
+  test('so are the calls for a graph of the customer', async () => {
+    class Undo extends Error {}
+    await t.store.inArea('sales', async (tx) => {
+      const [row, { thing, otherThing, fact }] = [{ id: FACT_GRAPH.id, state: 'ready', names: CALLED, key: FACT_GRAPH.key }, ids]
+      expect([await store.listFactGraphs(tx, 'rules'), await store.getFactGraph(tx, FACT_GRAPH.id), await store.takeFactGraph(tx, FACT_GRAPH.id, { holder: 'another', at, until: at }), await store.holdFactGraph(tx, FACT_GRAPH.id, WRITES, new Date('2030-01-01'))]).toMatchObject([[row], row, null, 'ready'])
+      expect([await store.countGraphItems(tx, FACT_GRAPH.id), await store.typesOfGraph(tx, FACT_GRAPH.id), await store.itemsBeside(tx, FACT_GRAPH.id, [thing]), (await store.graphItemsAfter(tx, FACT_GRAPH.id, 'thing', '0', 10)).map(({ id }) => id)]).toEqual([{ things: 2, facts: 1 }, ['Nx_IS_NEAR'], [fact], [thing, otherThing].sort((a, b) => Number(a) - Number(b))])
+      expect([[...(await store.factsToWrite(tx, 'rules', [fact], ['near'])).keys()], [...(await store.thingsToWrite(tx, 'rules', [thing, otherThing], ['near'])).things.keys()].sort(), await store.countFactsToLie(tx, 'rules', ['near'])]).toEqual([[fact], [thing, otherThing].sort(), 1])
+      expect([(await store.nextGraphChanges(tx, FACT_GRAPH.id, 10)).map(({ what, id }) => `${what} ${id}`), await store.countGraphChanges(tx, FACT_GRAPH.id)]).toEqual([[`fact ${fact}`], 1])
+      expect([await store.countDifferences(tx, FACT_GRAPH.id), (await store.listDifferences(tx, FACT_GRAPH.id, { after: null, limit: 10 })).map(({ id, kind }) => [id, kind]), [...(await store.differencesOf(tx, FACT_GRAPH.id, 'fact', [fact])).keys()]]).toEqual([1, [[fact, 'gone']], [fact]])
+      expect([(await store.namesTold(tx, READER, [thing, otherThing])).length, await store.namesToTry(tx, 'rules', 'part', 1), (await store.thingsNamed(tx, READER, 'part', ['p-20'])).get('p-20')]).toEqual([2, ['P 20'], thing])
+      // nobody asks it while something waits or was changed there
+      const asked = { base: 'rules', place: FACT_GRAPH.place, edition: 1, names: CALLED }
+      expect(await store.readyFactGraph(tx, asked)).toBeNull()
+      await store.noteGraphDone(tx, FACT_GRAPH.id, { written: [], removed: [{ what: 'fact', id: fact }], changes: (await store.nextGraphChanges(tx, FACT_GRAPH.id, 10)).flatMap(({ numbers }) => numbers), differences: [], next: [] }, at)
+      expect(await store.readyFactGraph(tx, asked)).toMatchObject(row)
+      expect(await store.findForgotten(tx, FACT_GRAPH, ['near'])).toBe(1)
+      throw new Undo()
+    }).catch((err: unknown) => {
+      if (!(err instanceof Undo)) throw err
     })
   })
 

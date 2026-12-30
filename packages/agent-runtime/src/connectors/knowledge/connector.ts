@@ -49,7 +49,7 @@ export interface KnowledgeConnectorParts {
   /** Without it, no model writes drafts for the search here. */
   drafts?: Pick<Drafts, 'of'>
   /** Who answers questions over the facts of the bases of an area. Null: that is switched off there. */
-  factsOf?(areaId: string): Pick<FactQuestions, 'ask'> | null
+  factsOf?(areaId: string): Pick<FactQuestions, 'ask' | 'asksThere'> | null
   /** Where a person reads a document of a base in a version. */
   addressOf(place: { areaId: string; base: string; name: string; version: number }): string
 }
@@ -116,15 +116,16 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
     const here = await open(call)
     const { base, version, reader, day } = here
     const system = `the knowledge base "${base.id}"`
-    if (version === null) return { kind: 'done', at, version: null, more: false, output: fitted(schema, [], system), documents: [], notes: [`There are no facts in ${system}. Say that you do not know.`] }
-    const answer = await facts.ask({ areaId: call.areaId, base, version: version.number, reader, question, limit, day, signal, withinMs: Math.max(1, ends - performance.now()), ...(call.from?.release !== undefined && { forRelease: call.from.release }) })
+    // a graph of the company answers for a base that has no document yet
+    if (version === null && !facts.asksThere(call.areaId, base.id)) return { kind: 'done', at, version: null, more: false, output: fitted(schema, [], system), documents: [], notes: [`There are no facts in ${system}. Say that you do not know.`] }
+    const answer = await facts.ask({ areaId: call.areaId, base, version: version?.number ?? 0, reader, question, limit, day, signal, withinMs: Math.max(1, ends - performance.now()), ...(call.from?.release !== undefined && { forRelease: call.from.release }) })
     const aboutRow = aboutOf(call.areaId, here)
-    const known = new Map(answer.facts.map(({ document }) => [document.name, { ...aboutRow({ name: document.name, about: document.about as unknown as FoundDocumentRow['about'] }), title: document.title, parts: [] } satisfies ReadDocument]))
-    const places = new Map([...known].map(([name, document]) => [document, [...new Set(answer.facts.flatMap((fact) => (fact.document.name === name && fact.place !== '' ? [fact.place] : [])))]]))
+    const known = new Map(answer.facts.flatMap(({ document }) => (document === null ? [] : [[document.name, { ...aboutRow({ name: document.name, about: document.about as unknown as FoundDocumentRow['about'] }), title: document.title, parts: [] } satisfies ReadDocument] as const])))
+    const places = new Map([...known].map(([name, document]) => [document, [...new Set(answer.facts.flatMap((fact) => (fact.document?.name === name && fact.place !== '' ? [fact.place] : [])))]]))
     return {
-      kind: 'done', at, version: `${base.id} ${version.number}`, more: answer.more, output: fitted(schema, rowsOfFacts(answer, ({ document }) => known.get(document.name)!, schema), system),
+      kind: 'done', at, version: version && `${base.id} ${version.number}`, more: answer.more, output: fitted(schema, rowsOfFacts(answer, ({ document }) => known.get(document!.name)!, schema), system),
       documents: [...known.values()].map((document) => foundOf(document, null, [], { places })),
-      notes: [`Asked in version ${version.number} of ${system}.`, ...notesOnFacts(answer)],
+      notes: [...(version ? [`Asked in version ${version.number} of ${system}.`] : []), ...notesOnFacts(answer)],
     }
   }
 

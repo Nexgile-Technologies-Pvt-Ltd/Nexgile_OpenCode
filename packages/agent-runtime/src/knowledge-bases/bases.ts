@@ -104,6 +104,8 @@ export interface BasesParts {
   usersOf(areaId: string): Promise<ReadonlyMap<string, BaseUser[]>>
   /** Null: a base is searched in the database of the Runtime. */
   indexOf?(areaId: string, base: string): IndexOfBase | null
+  /** Its facts lie in a Neo4j of the customer, too, or are asked together with one. */
+  hasGraph?(areaId: string, base: string): boolean
   /** Reads parts there, for whoever opens one. */
   outside?: OutsideOfBases
   /** Who may read the documents that come from another system with their rights. Left out: there are none. */
@@ -244,6 +246,7 @@ export class KnowledgeBases {
     await store.inArea(areaId, (tx) => baseFor(tx, asker, id, 'set'), 'bases.may_remove')
     const index = this.indexOf(areaId, id)
     if (index) throw new BaseRefused('has_index', `This knowledge base ${index.use === 'read' ? 'is searched in an index' : 'keeps its vectors in an index'} of ${index.title}. An administrator takes that away first, and then it can be deleted.`)
+    if (this.parts.hasGraph?.(areaId, id)) throw new BaseRefused('has_graph', 'The facts of this knowledge base are connected with a Neo4j. An administrator brings them back first, and then it can be deleted.')
     const users = (await usersOf(areaId)).get(id) ?? []
     if (users.length > 0) throw new BaseRefused('in_use', `${namesOf(users)} ${new Set(users.map(({ package: of, kind, id }) => `${of} ${kind} ${id}`)).size === 1 ? 'uses' : 'use'} this knowledge base. Install releases that do not name it, and wait for the end of their open runs. Then it can be deleted.`)
     await store.inArea(areaId, async (tx) => {

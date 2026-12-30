@@ -1,6 +1,6 @@
 /** For the browser tests of KBS-7 (#2000): a made-up Qdrant of the company, and in it an index for each test, filled as its owner did it long before the Runtime came. */
 import { bringCompany, bringCorpora } from '../../../../infra/dev/fake-indexes/company-at-google.ts'
-import { bringToArango, bringToNeo4j, bringToSingleStore, DATABASE } from '../../../../infra/dev/fake-indexes/company-databases.ts'
+import { bringPlantToNeo4j, bringToArango, bringToNeo4j, bringToSingleStore, DATABASE } from '../../../../infra/dev/fake-indexes/company-databases.ts'
 import { PROJECT, startArango, startNeo4j, startQdrant, startRagEngine, startSingleStore, startVertexAiSearch } from '../../../../infra/dev/fake-indexes/index.ts'
 
 /** Each test about an index has an area of its own where it needs one. The buttons are pressed in the first. */
@@ -49,6 +49,7 @@ export class MadeUpIndexes {
   private atGoogle: ReturnType<typeof startVertexAiSearch> | null = null
   private corpora: ReturnType<typeof startRagEngine> | null = null
   private readonly databases = new Map<MadeUpDatabase, ReturnType<(typeof DATABASES)[MadeUpDatabase]>>()
+  private readonly graphs = new Map<string, Awaited<ReturnType<typeof startNeo4j>>>()
   private count = 0
 
   /** `embed`: the model that made the vectors. */
@@ -100,6 +101,22 @@ export class MadeUpIndexes {
     if ('answers' in fake) fake.answers(does)
     else if (does) fake.settle()
     else fake.order({ fault: 'unavailable', times: 100_000 })
+  }
+
+  /** A Neo4j for one test about the facts of a base (KNW-4), with a graph of the company in it, and what somebody types to connect it. */
+  async graph() {
+    const fake = await startNeo4j({ user: READER, password: PASSWORD })
+    this.graphs.set(String(fake.port), fake)
+    await bringPlantToNeo4j(fake.url)
+    return { host: '127.0.0.1', port: String(fake.port), database: DATABASE, user: READER, password: PASSWORD }
+  }
+  /** What somebody of the company types there. */
+  inGraph(port: string, says: string): Promise<Array<Record<string, unknown>>> {
+    return bringPlantToNeo4j(this.graphs.get(port)!.url, { says })
+  }
+  /** It is away, or there again. */
+  graphAnswers(port: string, does: boolean): void {
+    this.graphs.get(port)!.answers(does)
   }
 
   /** What the company has at Google, and what somebody types to connect it (KNW-1). `more`: so many data stores beside the four. */
@@ -157,6 +174,6 @@ export class MadeUpIndexes {
     await (await this.started)?.close()
     await (await this.atGoogle)?.close()
     await (await this.corpora)?.close()
-    for (const fake of this.databases.values()) await (await fake).close()
+    for (const fake of [...this.databases.values(), ...this.graphs.values()]) await (await fake).close()
   }
 }

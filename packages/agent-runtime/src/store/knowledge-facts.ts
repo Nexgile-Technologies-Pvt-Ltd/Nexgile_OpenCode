@@ -426,6 +426,47 @@ export async function decidePair(tx: AreaTx, base: string, [one_, two]: readonly
   return isChanged
 }
 
+/**
+ * A person says that a thing is called otherwise from now on. What documents write stays their word: the name before is another name of the same thing, and
+ * the facts that say it stay with it. `taken`: another thing of this kind has the name, so the two may be one, and that is another question.
+ */
+export async function renameThing(tx: AreaTx, base: string, id: string, { name, key, loose }: Omit<ThingName, 'kind'>, by: string, at: Date): Promise<'done' | 'taken' | 'gone'> {
+  const sql = sqlOf(tx)
+  await sql`select 1 from knowledge_fact_maps where area_id = ${tx.area} and base_id = ${base} for update`
+  await oneAfterTheOther(tx, base)
+  const now = one(await sql<{ kind: string; name: string; key: string; loose: string }>`select kind, name, key, loose from knowledge_things where area_id = ${tx.area} and base_id = ${base} and id = ${id}::bigint and root_id = id`)
+  if (!now) return 'gone'
+  if (now.name === name) return 'done'
+  const other = one(await sql<{ id: string; root: string }>`select id::text as id, root_id::text as root from knowledge_things where area_id = ${tx.area} and base_id = ${base} and kind = ${now.kind} and md5(key) = md5(${key})`)
+  if (other && other.root !== id) return 'taken'
+  const move = async (from: string, to: string): Promise<void> => {
+    await sql`update knowledge_facts set from_id = ${to}::bigint where area_id = ${tx.area} and from_id = ${from}::bigint`
+    await sql`update knowledge_facts set to_id = ${to}::bigint where area_id = ${tx.area} and to_id = ${from}::bigint`
+  }
+  /** A row without a name of its own yet: no name begins with this sign. */
+  const make = async (): Promise<string> =>
+    one(await sql<{ id: string }>`insert into knowledge_things (area_id, base_id, kind, name, key, loose, root_id, made_at) values (${tx.area}, ${base}, ${now.kind}, '-', ${`\u0001${Bun.randomUUIDv7()}`}, '-', ${id}::bigint, ${at}) returning id::text as id`)!.id
+  const call = (row: string, its: { name: string; key: string; loose: string }) => sql`update knowledge_things set name = ${its.name}, key = ${its.key}, loose = ${its.loose} where area_id = ${tx.area} and id = ${row}::bigint`
+  if (key === now.key) await call(id, { name, key, loose })
+  else {
+    // the two change places, and each document stays with the name that it writes
+    const [before, between] = [other?.id ?? (await make()), other ? await make() : null]
+    await move(id, between ?? before)
+    if (between !== null) {
+      await move(before, id)
+      await move(between, before)
+      await call(before, { ...now, key: `\u0001${Bun.randomUUIDv7()}` })
+      await sql`delete from knowledge_things where area_id = ${tx.area} and id = ${between}::bigint`
+    }
+    await call(id, { name, key, loose })
+    await call(before, now)
+    await sql`
+      insert into knowledge_thing_pairs (area_id, base_id, one_id, two_id, why, state, decided_by, decided_at) values (${tx.area}, ${base}, ${id}::bigint, ${before}::bigint, 'said', 'same', ${by}, ${at})
+      on conflict (area_id, one_id, two_id) do update set state = 'same', decided_by = excluded.decided_by, decided_at = excluded.decided_at`
+  }
+  return 'done'
+}
+
 /** Makes the groups of these names again, out of what people have said. */
 async function regroup(tx: AreaTx, names: readonly string[]): Promise<void> {
   const sql = sqlOf(tx)
@@ -483,7 +524,13 @@ export async function dropThings(tx: AreaTx, base: string, ids: readonly string[
   }
   await sql`delete from knowledge_things where area_id = ${tx.area} and id = any(${numbers(tx, empty)})`
   const still = [...left].filter((id) => !empty.includes(id))
-  if (still.length > 0) await regroup(tx, still)
+  if (still.length > 0) {
+    await regroup(tx, still)
+    // a name that only a person has given says nothing without the document whose thing it names
+    await sql`
+      delete from knowledge_things t where t.area_id = ${tx.area} and t.id = any(${numbers(tx, still)}) and not exists (select 1 from knowledge_things o where o.area_id = t.area_id and o.root_id = t.id and o.id <> t.id)
+        and not exists (select 1 from knowledge_facts f where f.area_id = t.area_id and f.from_id = t.id) and not exists (select 1 from knowledge_facts f where f.area_id = t.area_id and f.to_id = t.id)`
+  }
   return empty.length
 }
 /** The names in the facts of these texts, for whoever takes the texts out. */

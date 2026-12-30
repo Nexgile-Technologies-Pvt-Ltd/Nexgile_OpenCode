@@ -28,7 +28,7 @@ import type { Network } from '@nexgile/agent-runtime/http'
 import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
 import type { BaseSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
-import type { KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
+import type { FactGraphDesk, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import type { KnowledgeSources } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
@@ -72,6 +72,7 @@ import type { SavedAlerts } from './saved-alerts.ts'
 import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
 import type { SecretDesk } from './secrets/desk.ts'
+import type { GraphDesk } from './graph-desk.ts'
 import type { IndexDesk } from './index-desk.ts'
 import type { Part } from './parts.ts'
 import type { ModelsBefore } from './models-before.ts'
@@ -126,6 +127,8 @@ export interface Runtime {
   readonly secretDesk: SecretDesk
   /** Where each knowledge base is searched, for the page that says it (KBS-7). */
   readonly indexDesk: IndexDesk
+  /** Where the facts of each knowledge base lie, for the page that says it (KNW-4). */
+  readonly graphDesk: GraphDesk
   /** Where the owners of documents say which of them agents may decide with. */
   readonly pages: PageDesk
   /** What agents remember, for the people who look after it. */
@@ -278,6 +281,8 @@ export interface Runtime {
   readonly questionsOfBases: KnownQuestions
   readonly measurements: Measurements
   readonly facts: KnowledgeFacts
+  /** What somebody has changed in a Neo4j where facts lie, for whoever takes it over or puts it back. */
+  readonly factsChangedThere: FactGraphDesk
   /** The websites and the places in document systems that they read again by themselves. */
   readonly sourcesOfBases: KnowledgeSources
   /** SharePoint, Google Drive, Confluence and Notion, with the accounts of the connections. */

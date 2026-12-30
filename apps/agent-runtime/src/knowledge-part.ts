@@ -10,7 +10,7 @@ import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime
 import type { Files } from '@nexgile/agent-runtime/files'
 import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import { type BaseDesk, BaseKeeper, BaseSearching, Drafts, KnowledgeBases, KnownQuestions, Measurements, Measurer, StepsInBases, usersIn } from '@nexgile/agent-runtime/knowledge-bases'
-import { FactKeeper, FactQuestions, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
+import { type FactGraphDesk, FactGraphSearch, FactGraphWriter, type FactGraphWriterParts, FactKeeper, FactQuestions, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import { createSealer } from '@nexgile/agent-runtime/content-checks'
 import { type BrowsersForPages, createPageReader, FreshRights, FreshSearch, Gates, KnowledgeSources, SourceKeeper, SourceRights } from '@nexgile/agent-runtime/knowledge-sources'
 import { DRAFT_ROLE } from '@nexgile/agent-runtime/models'
@@ -22,6 +22,7 @@ import { hostsInside } from './alert-problems.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { CompanyIndexes } from './company-indexes.ts'
 import type { DocumentSystemsOfAreas } from './document-systems.ts'
+import type { FactGraphs } from './fact-graphs.ts'
 import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
 import type { LabelsOfAgents } from './model-labels.ts'
@@ -40,6 +41,10 @@ interface Base {
   search: Pick<SearchInProgram, 'search' | 'ring' | 'models' | 'forModel'>
   /** The indexes that the company has already (KBS-7). */
   indexes: CompanyIndexes
+  /** Neo4j databases of the customer in which facts lie, or that are asked with them (KNW-4). */
+  graphs: FactGraphs
+  /** Nothing of ours lies in such a database any more: its connection can go. */
+  onGraphTaken: FactGraphWriterParts['taken']
   /** SharePoint, Google Drive, Confluence and Notion, from which sources read (KBS-8). */
   systems: Pick<DocumentSystemsOfAreas, 'open'>
   /** Writes the drafts with which a base is searched. */
@@ -75,6 +80,9 @@ export interface KnowledgeInProgram {
   sources: KnowledgeSources
   /** Fills the indexes that bases keep in a store of the company (KBS-7). */
   ownIndexes: OwnIndexWriter
+  /** Writes the facts of bases into a Neo4j of the customer (KNW-4), and what people do with what was changed there. */
+  factGraphs: FactGraphWriter
+  changedThere: FactGraphDesk
   /** Null: the area has it switched off. */
   connectorOf(areaId: string): ToolConnector | null
   part: Part
@@ -85,7 +93,7 @@ export const documentPath = ({ areaId, base, name, version }: { areaId: string; 
   // what stands in an index of the company has no version here
   `/areas/${encodeURIComponent(areaId)}/knowledge-bases/${encodeURIComponent(base)}/document?name=${encodeURIComponent(name)}${version === 0 ? '' : `&version=${version}`}`
 
-export function createKnowledge({ settings, areaSettings, newParts, store, files, search, indexes, systems, models, labelsOf, releases, stops, engine, isInTests, network, boxes, signInOf, clock, log }: Base): KnowledgeInProgram {
+export function createKnowledge({ settings, areaSettings, newParts, store, files, search, indexes, graphs, onGraphTaken, systems, models, labelsOf, releases, stops, engine, isInTests, network, boxes, signInOf, clock, log }: Base): KnowledgeInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const areas = (): string[] => settings.areas.map(({ id }) => id).filter(isOn)
   const { origin, path } = settings.address
@@ -111,11 +119,13 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
   const asks = new FreshSearch(store, here, there)
   const hasFacts = (area: string): boolean => isOn(area) && hasFeature(settings, area, 'knowledge_facts')
   const onAsked = (area: string, base: string, details: Record<string, string | number>) => log.info('base_facts_asked', { area, base, ...details })
-  const factQuestions = new FactQuestions({ store, clock, drafts, there, onAsked })
+  const aroundGraphs = { store, clock, places: graphs, isHeld: graphs.isHeld, mayLeave: graphs.mayLeave, log }
+  const graphSearch = new FactGraphSearch({ ...aroundGraphs, onProblem: (area, base, what) => (what === 'disagrees' ? factGraphs.doubt(area, base) : factGraphs.ring()) })
+  const factQuestions = new FactQuestions({ store, clock, drafts, there, graphs: graphSearch, onAsked })
   const connector = createKnowledgeConnector({ store, clock, search: asks, outside: indexes, there, drafts, factsOf: (area) => (hasFacts(area) ? factQuestions : null), addressOf })
   const wakeSorting = (area: string) => search.models.sorting(area)?.warm?.()
   const keeper = new BaseKeeper({ store, clock, files, log, engine, ...(isInTests && { approves: true as const }), reader: createDocumentReader({ office: files.office }), areas, isStopped, onRead: () => (search.ring(), factKeeper.ring()), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files'), pictures: files.pages })
-  const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId)), indexOf: indexes.whereIs, outside: indexes, there, ring: () => keeper.ring() })
+  const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId)), indexOf: indexes.whereIs, hasGraph: (area, base) => graphs.of(area, base) !== null, outside: indexes, there, ring: () => keeper.ring() })
   const searching = new BaseSearching({ store, clock, search: asks, outside: indexes, there, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting })
   const measurer = new Measurer({ store, clock, log, search: asks, drafts, areas, isStopped, modelOf, wakeSorting })
   const ring = () => measurer.ring()
@@ -138,6 +148,10 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
   const ownIndexes = new OwnIndexWriter({ store, clock, log, places: indexes.places, areas: () => areas().filter(keepsIndexes), isStopped, isHeld: indexes.isHeld, mayLeave: indexes.mayLeave })
   indexes.onOwnProblem = (areaId, base) => ownIndexes.notAnswering(areaId, base)
   const factKeeper = new FactKeeper({ store, clock, drafts, areas: () => areas().filter(hasFacts), isStopped: async (areaId) => !hasFacts(areaId) || (await isStopped(areaId)), log })
+  /** Where the part or the page of its connection rests, the facts over there stay as they are. */
+  const keepsGraphs = (area: string): boolean => hasFacts(area) && !newParts.rests(area, 'knowledge_facts') && !newParts.rests(area, 'settings')
+  const factGraphs = new FactGraphWriter({ ...aroundGraphs, areas: () => areas().filter(keepsGraphs), isStopped: async (areaId) => !hasFacts(areaId) || (await isStopped(areaId)), taken: onGraphTaken })
+  const facts = new KnowledgeFacts({ store, clock, drafts, there, outside: indexes, graphs: graphSearch, hasModel: (area) => roleOf(area) !== null, ring: () => factKeeper.ring(), onAsked })
   const over = new AbortController()
   let working: Promise<unknown> = Promise.resolve()
   let forget = (): void => {}
@@ -145,10 +159,12 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
     bases,
     steps: new StepsInBases({ store, clock, files, isOn, outside: indexes, addressOf, ring: () => keeper.ring() }),
     ownIndexes,
+    factGraphs,
+    changedThere: facts.changedThere({ places: graphs, ring: () => factGraphs.ring() }),
     searching,
     questions: new KnownQuestions({ store, clock, outside: indexes, there, ring }),
     measurements: new Measurements({ store, clock, outside: indexes, there, modelOf, ring }),
-    facts: new KnowledgeFacts({ store, clock, drafts, there, outside: indexes, hasModel: (area) => roleOf(area) !== null, ring: () => factKeeper.ring(), onAsked }),
+    facts,
     sources: new KnowledgeSources({ store, clock, outside: indexes, insideOf, signInOf, documents: { systems, rights: there }, pages: { clock, fetch: network.fetch, gates, reader: pageReader, browsers, isStopped }, ring: () => reader.ring(), onChange }),
     connectorOf: (areaId) => (isOn(areaId) ? connector : null),
     part: {
@@ -156,7 +172,7 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
       async start() {
         let isAtWork = false
         // a test has bases of its own, and nothing of the others is in them
-        const work = isInTests ? [keeper] : [keeper, measurer, reader, ownIndexes, factKeeper]
+        const work = isInTests ? [keeper] : [keeper, measurer, reader, ownIndexes, factKeeper, factGraphs]
         // until an area has knowledge bases, nothing works in the background
         const begin = (): void => {
           if (areas().length === 0) return

@@ -966,6 +966,22 @@ export async function fillOwnIndexesAgain(tx: AdminTx, at: Date): Promise<number
 }
 
 /**
+ * The same of the facts that lie in a Neo4j of the customer: nobody here knows what was written there since the copy, so all of it is written once more. No new
+ * thing and no new fact gets a number that one had since then: what the customer has hung on a node of ours would hang on another thing.
+ */
+export async function writeFactGraphsAgain(tx: AdminTx, at: Date): Promise<number> {
+  const sql = sqlOf(tx)
+  if ((await sql`select 1 as ok from fact_graphs limit 1`).length === 0) return 0
+  for (const sequence of ['knowledge_things_id_seq', 'knowledge_facts_id_seq']) await sql`select setval(${sequence}::text::regclass, nextval(${sequence}::text::regclass) + 100000000)`
+  const again = partOf(tx)`select 1 from fact_graphs g where g.area_id = x.area_id and g.id = x.graph_id and g.state in ('begins', 'fills', 'ready')`
+  await sql`delete from fact_graph_items x where exists (${again})`
+  await sql`delete from fact_graph_changes x where exists (${again})`
+  await sql`delete from fact_graph_differences x where exists (${again})`
+  await sql`update fact_graphs set held_by = null, held_until = null, next_at = null`
+  return (await sql`update fact_graphs set state = 'begins', changed_at = ${at}, nodes = null, relations = null, compared_at = null where state in ('begins', 'fills', 'ready') returning 1 as ok`).length
+}
+
+/**
  * What people outside have open in a browser is closed, and no code of that time counts: a link that somebody took back since the backup would
  * be good again. Whoever has a link asks for a new code.
  */

@@ -115,8 +115,8 @@ export const AREA_PARTS = {
     does: { en: 'A knowledge base keeps what its documents say about the things of the company, and answers questions that go from one to the next.', de: 'Eine Wissensbasis behält, was ihre Dokumente über die Dinge der Firma sagen, und beantwortet Fragen, die von einem zum nächsten führen.' },
     under: ['knowledge'],
     needs: [{ kind: 'model', roles: ['search-draft', 'main'], must: true, why: { en: 'to read the facts out of the documents', de: 'um die Tatsachen aus den Dokumenten zu lesen' } }],
-    leaves: TO_THE_MODELS({ en: 'The documents that somebody chooses, and the questions, go to the model that reads them.', de: 'Die Dokumente, die jemand auswählt, und die Fragen gehen an das Modell, das sie liest.' }),
-    tried: { with: 'account', on: '2026-12-29', how: { en: 'Two models of a vendor read 20 documents with 40 facts and answered 40 questions about them, over a real account.', de: 'Zwei Modelle eines Anbieters lasen 20 Dokumente mit 40 Tatsachen und beantworteten 40 Fragen dazu, über ein echtes Konto.' } },
+    leaves: TO_THE_MODELS({ en: 'The documents that somebody chooses, and the questions, go to the model that reads them. The facts also go to a Neo4j of yours, when an administrator connects one for them.', de: 'Die Dokumente, die jemand auswählt, und die Fragen gehen an das Modell, das sie liest. Die Tatsachen gehen auch in ein Neo4j von Ihnen, wenn jemand mit der Rolle „Verwaltung“ eines dafür verbindet.' }),
+    tried: { with: 'account', on: '2026-12-30', how: { en: 'Two models of a vendor read 20 documents with 40 facts and answered 40 questions about them, over a real account. The facts in a real Neo4j on our own machine, not in a hosted one yet.', de: 'Zwei Modelle eines Anbieters lasen 20 Dokumente mit 40 Tatsachen und beantworteten 40 Fragen dazu, über ein echtes Konto. Die Tatsachen in einem echten Neo4j auf unserem eigenen Rechner, noch nicht in einem gemieteten.' } },
     guide: 'knowledge-facts',
   },
   mcp: {

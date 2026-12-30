@@ -61,9 +61,11 @@ export interface ServerRules {
   /** Also where its name leads now. `servers`: it stands for the machines that are listed in the DNS under this other name. */
   look(areaId: string, address: string, kind?: string, servers?: string): Promise<string | null>
 }
-/** An index of the company that is a database. In the words of the rules it is one. */
+/** A knowledge base has one of each of these. */
+const BY_BASE: readonly string[] = ['index', 'graph']
+/** An index of the company that is a database, or a graph. In the words of the rules it is one. */
 const DATABASE = 'database'
-const inWords = (kind: string, { encryptedBy }: Pick<NamedAddress, 'encryptedBy'>): string => (kind === 'index' && encryptedBy ? DATABASE : kind)
+const inWords = (kind: string, { encryptedBy }: Pick<NamedAddress, 'encryptedBy'>): string => ((kind === 'index' || kind === 'graph') && encryptedBy ? DATABASE : kind)
 
 /** Every address of the machines that are listed under this name. One that leads nowhere makes all of it unknown. */
 export type AskServers = (name: string) => Promise<string[]>
@@ -212,8 +214,10 @@ export function connectionsKind({ areas, development, folder }: Pick<Settings, '
       // each secret of the area has one name, and those of a worker have one of their own
       const isTaken = own !== undefined && others.some(({ moreSecrets = [] }) => moreSecrets.some(({ name }) => name === key))
       const taken = new Set(others.flatMap((one) => [one.name, ...secretNames(one)]))
+      const base = own && BY_BASE.includes(own.kind) ? others.find(({ kind, settings }) => kind === own.kind && settings.base === own.settings.base) : undefined
       const twice = (own?.moreSecrets ?? []).filter(({ name }) => taken.has(name))
       return [
+        ...(base ? [{ path: ['settings', 'base'], message: `is the knowledge base "${String(base.settings.base)}", which has its ${base.kind} at the connection "${base.name}" already` }] : []),
         ...(isTaken ? [{ path: [], message: `cannot be called "${key}": a secret of a worker has this name already` }] : []),
         ...twice.map(({ name, field }) => ({ path: ['secrets', field], message: `makes the name "${name}", which another connection or secret of this area has already` })),
         ...(Object.keys(would).length > MOST_CONNECTIONS ? [{ path: [], message: `would be connection ${MOST_CONNECTIONS + 1} of this area, and it can have ${MOST_CONNECTIONS}` }] : []),

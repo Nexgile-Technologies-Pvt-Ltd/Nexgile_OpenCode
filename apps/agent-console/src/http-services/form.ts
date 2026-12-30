@@ -10,8 +10,8 @@ import type { Answer } from '../api/client.ts'
 type Forms = Answer<'connections.forms'>
 export type Kind = Forms['forms'][number]['kind']
 export type Form = Omit<Forms['forms'][number], 'kind'> & Pick<Forms, 'entra'> & {
-  /** `index`: the index of a knowledge base, whose stores have forms of their own (`../knowledge/index-form.ts`). */
-  kind: Kind | 'index'
+  /** `index`: the index of a knowledge base, whose stores have forms of their own (`../knowledge/index-form.ts`). `graph`: the Neo4j for its facts (`../knowledge/graph-form.ts`). */
+  kind: Kind | 'index' | 'graph'
   /** What has to be given as the secret, where the settings alone do not say it: of a ready system, its description does. */
   secretsOf?(way: string): SecretPart[]
   /** The places of the fields that only this way to sign in cannot do without, such as the ID of the company for a program. */

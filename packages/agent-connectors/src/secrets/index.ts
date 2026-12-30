@@ -141,7 +141,7 @@ export function mayOverlap(kind: string, settings: Readonly<Record<string, unkno
   if (kind === 'web') return settings.search !== undefined
   const { sign_in: signIn } = settings
   // a line to a database stays open, and is opened with one secret
-  if (kind === 'index' && (signIn === 'password' || signIn === 'certificate')) return false
+  if (kind === 'graph' || (kind === 'index' && (signIn === 'password' || signIn === 'certificate'))) return false
   if (kind === 'sftp') return signIn === 'key'
   if (kind === 'sql') return (signIn ?? usualWay(settings.system)) !== 'password' || TWO_PASSWORDS.includes(settings.system)
   return !(typeof signIn === 'object' && signIn !== null && ('basic' in signIn || 'soap_header' in signIn))
@@ -166,6 +166,8 @@ export function partsOfKind(kind: string, settings: Readonly<Record<string, unkn
   // the same two forms as those of a database
   if (kind === 'sftp') return ofDatabase(settings.sign_in === 'key' ? 'key_pair' : 'password')
   if (kind === 'index') return ofIndex(settings)
+  // the account of a Neo4j in which facts of a knowledge base lie
+  if (kind === 'graph') return [need('password')]
   if (kind === 'document_system') return ofDocuments(settings)
   if (kind === 'worker') return secretsOfFunctions(settings.functions).map((name) => ({ name, isRequired: true, isLong: true }))
   // the key of the search, and the passwords of the sites where an agent signs in. A site has a dot in its name, so none is called like the key

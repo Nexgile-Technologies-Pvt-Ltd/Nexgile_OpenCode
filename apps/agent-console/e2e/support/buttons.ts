@@ -10,6 +10,7 @@ import type { Bench } from './bench.ts'
 import { endCheck, type LastCheck } from './checks.ts'
 import { DOCUMENT_AREA, documentBase, madeLibrary } from './documents.ts'
 import { FACT_AREA, KINDS, PLANT, PLANT_FACTS } from './facts.ts'
+import { connectGraph, newGraph, READS, typed, typeGraph, worksWell } from './graphs.ts'
 import { type GivenIndex, INDEX_AREA, testedWell, typeIndex, typeProject, type AtGoogle } from './indexes.ts'
 import { settled } from './settled.ts'
 import { madeSite, readSite, SITE_AREA, type SiteOfBase } from './sites.ts'
@@ -332,6 +333,26 @@ async function ofFacts(bench: Bench, context: BrowserContext, path: string, { fa
     await first?.(send, id)
   })
   return { ...opened, facts: (more = ''): Promise<any> => opened.its(`/facts${more}`) }
+}
+/** The same with a Neo4j of the company (KNW-4), in which the facts lie too. `isTyped`: somebody has typed only how to get there. `isChanged`: somebody has deleted the pump P-18 there. */
+async function ofGraph(bench: Bench, context: BrowserContext, path: string, { about, isTyped = false, isChanged = false }: { about?: Parameters<typeof connectGraph>[4]; isTyped?: boolean; isChanged?: boolean } = {}) {
+  const graph = await newGraph(bench)
+  const opened = await ofFacts(bench, context, isTyped ? path : '', { facts: PLANT_FACTS })
+  const { page, id, its } = opened
+  if (isTyped) await typeGraph(page, graph)
+  else await connectGraph(bench, context.request, id, graph, about)
+  const changed = async (): Promise<any[]> => (await its('/graph/differences')).differences
+  if (isChanged) {
+    await typed(bench, graph, "MATCH (n:Nx_Thing { name: 'P-18' }) DETACH DELETE n")
+    // whoever asks finds out at once that something is gone
+    await context.request.post(`${bench.address}/api/v1/areas/${FACT_AREA}/knowledge-bases/${id}/facts/questions`, { headers: { origin: new URL(bench.address).origin }, data: { question: 'Which orders wait because of pump P-18?' } })
+    await expect.poll(async () => (await changed()).length, { timeout: 20_000 }).toBe(1)
+  }
+  if (!isTyped) await page.goto(`${bench.address}/areas/${FACT_AREA}/knowledge-bases/${id}/facts${path}`)
+  await expect(main(page).getByRole(isTyped ? 'button' : 'radio').first()).toBeVisible()
+  await settled(page)
+  const now = async (): Promise<any> => (await its('/graph')).now
+  return { ...opened, graph, now, changed, asked: (): Promise<{ tests: number; looks: number }> => bench.tell('graph', { base: id }) }
 }
 /** The order 4711, about which there is one fact. */
 async function ofThing(bench: Bench, context: BrowserContext) {
@@ -4510,6 +4531,85 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, facts } = await ofFacts(bench, context, '/names', { facts: PLANT_FACTS })
       const one = (): Locator => main(page).getByRole('listitem').getByRole('button', { name: 'Two things' })
       return { page, button: one, shows: isGone(one), count: async () => 1 - (await facts()).counts.pairs }
+    },
+  },
+  'what is there in the Neo4j of the company': {
+    route: 'knowledge_facts.look_at_graph',
+    hears: /^3 labels are there\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, button, asked } = await ofGraph(bench, context, '/graph', { isTyped: true })
+      return { page, button: button('Look what is there'), shows: () => expect(main(page).getByRole('checkbox', { name: 'Hall' })).toBeVisible(), count: async () => ((await asked()).looks > 0 ? 1 : 0) }
+    },
+  },
+  'the test of a Neo4j of the company': {
+    route: 'knowledge_facts.test_graph',
+    hears: /^It works: two nodes and a relation were written, read, and taken away again in [\d,]+ ms\.$/,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, button, asked } = await ofGraph(bench, context, '/graph?facts=there', { isTyped: true })
+      return { page, button: button('Test'), shows: () => worksWell(page), count: async () => ((await asked()).tests > 0 ? 1 : 0) }
+    },
+  },
+  'a Neo4j of the company in which the facts lie from now on': {
+    route: 'knowledge_facts.save_graph',
+    hears: /^It is saved, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, button, now } = await ofGraph(bench, context, '/graph?facts=there', { isTyped: true })
+      await button('Test')().click()
+      await worksWell(page)
+      const form = await inDialog(page, button('Keep this')(), 'Reason, for the record', 'Save now')
+      return { page, ...form, shows: () => expect(button('Disconnect this database')()).toBeVisible(), count: async () => ((await now()) === null ? 0 : 1) }
+    },
+  },
+  'our labels in the Neo4j of the company, which begin with other words': {
+    route: 'knowledge_facts.save_graph',
+    hears: /^They are being renamed\.$/,
+    async open(bench, context) {
+      const { page, button, now } = await ofGraph(bench, context, '')
+      await main(page).getByRole('textbox', { name: 'before our labels' }).fill('Spares_')
+      const form = await inDialog(page, button('Rename them')(), 'Reason, for the record', 'Rename them')
+      return { page, ...form, shows: isGone(button('Rename them')), count: async () => ((await now()).settings.keeps.prefix === 'Spares_' ? 1 : 0) }
+    },
+  },
+  'the facts that lie only here again, while agents go on reading in the Neo4j of the company': {
+    route: 'knowledge_facts.save_graph',
+    hears: /^The facts are moving here\.$/,
+    async open(bench, context) {
+      const { page, button, now } = await ofGraph(bench, context, '')
+      const form = await inDialog(page, button('Move them here')(), 'Reason, for the record', 'Move them here')
+      return { page, ...form, shows: isGone(button('Move them here')), count: async () => ('keeps' in (await now()).settings ? 0 : 1) }
+    },
+  },
+  'a Neo4j of the company that is disconnected': {
+    route: 'knowledge_facts.take_graph_away',
+    hears: /^The database is disconnected\.$/,
+    async open(bench, context) {
+      const { page, button, now } = await ofGraph(bench, context, '', { about: { reads: READS } })
+      await main(page).getByRole('link', { name: 'Choose what agents may read of your graph' }).click()
+      await expect(button('Disconnect this database')()).toBeVisible()
+      await settled(page)
+      const form = await inDialog(page, button('Disconnect this database')(), 'Reason, for the record', 'Disconnect this database')
+      return { page, ...form, shows: isGone(button('Disconnect this database')), count: async () => ((await now()) === null ? 1 : 0) }
+    },
+  },
+  'something of ours that was deleted in the Neo4j of the company, and is put back': {
+    route: 'knowledge_facts.settle_differences',
+    hears: /^It is being put back\.$/,
+    async open(bench, context) {
+      const { page, button, changed } = await ofGraph(bench, context, '', { isChanged: true })
+      return { page, button: button('Put back'), shows: isGone(button('Put back')), count: async () => 1 - (await changed()).length }
+    },
+  },
+  'something of ours that was deleted in the Neo4j of the company, and is gone here too, in the list of all': {
+    route: 'knowledge_facts.settle_differences',
+    hears: /^Taken over$/,
+    async open(bench, context) {
+      const { page, changed } = await ofGraph(bench, context, '', { isChanged: true })
+      await page.goto(`${page.url()}/changes`)
+      const one = (): Locator => main(page).locator('li[data-difference]').getByRole('button', { name: 'Take over' })
+      await read(one())
+      return { page, button: one, shows: isGone(one), count: async () => 1 - (await changed()).length }
     },
   },
   'files that are deleted for ever': {
