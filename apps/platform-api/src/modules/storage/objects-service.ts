@@ -16,7 +16,7 @@
  *
  * The service never returns a bucket name, an endpoint other than the signed URL's, or a credential.
  */
-import type { Db, FileReader, JobQueue, OrgTx, Tx } from '@nexgile/db'
+import { type Db, type FileReader, type JobQueue, type OrgTx, sqlState, type Tx } from '@nexgile/db'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -276,6 +276,32 @@ function limitBytes(body: ReadableStream<Uint8Array> | Uint8Array, maxBytes: num
   )
 }
 
+const GIVE_WAY_MS = 300
+const GIVE_WAY_TIMES = 5
+
+/**
+ * What became of an upload is noted on the object first, and then by its class on what the file belongs to. Whoever deletes that at this moment
+ * holds it already and takes the object next, so each would wait for the other until PostgreSQL ends one of them after a second: the person's
+ * request as easily as this job. So the job waits less than that, lets go of the object, and begins again.
+ */
+async function givingWay<T>(db: Db, orgId: string, run: (tx: OrgTx) => Promise<T>, options: { name: string }): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await db.withOrg(
+        orgId,
+        async (tx) => {
+          await tx.sql`select set_config('lock_timeout', ${String(GIVE_WAY_MS)}, true)`
+          return run(tx)
+        },
+        options,
+      )
+    } catch (error) {
+      if (sqlState(error) !== '55P03' || attempt === GIVE_WAY_TIMES) throw error
+      await new Promise((resolve) => setTimeout(resolve, 100 * attempt))
+    }
+  }
+}
+
 export function createObjectsService(options: ObjectsServiceOptions): ObjectsService {
   const { db, store, queue } = options
   const now = options.now ?? Date.now
@@ -510,7 +536,8 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
 
       const spec = specOf(object.class)
       if (reason === null) {
-        const ready = await db.withOrg(
+        const ready = await givingWay(
+          db,
           orgId,
           async (tx) => {
             const readyAt = new Date(now())
@@ -537,7 +564,8 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
         return { state: ready ? 'ready' : ((await db.withOrg(orgId, (tx) => selectObject(tx, { id: objectId, orgId })))?.state ?? null) }
       }
 
-      const rejected = await db.withOrg(
+      const rejected = await givingWay(
+        db,
         orgId,
         async (tx) => {
           const rows = await tx.sql`
