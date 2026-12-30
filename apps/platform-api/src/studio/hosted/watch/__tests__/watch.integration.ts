@@ -135,6 +135,19 @@ describe('a break', () => {
     expect(await world.told()).toHaveLength(2)
   })
 
+  test('that a late report makes shorter is shorter on the page, and nobody hears of its end twice', async () => {
+    const id = await ready()
+    await world.minutes(id, 'uuu')
+    const began = world.minute()
+    await world.minutes(id, '    ', 'pppu')
+    await world.minutes(id, '    ', 'uuuu')
+    expect(await world.told()).toHaveLength(2)
+    expect((await world.report('fra', { runtimes: [{ id, from: iso(began), looks: 'xxuu', ms: [0, 0, 30, 30] }] })).status).toBe(200)
+    expect((await world.state()).lastBreak).toMatchObject({ from: iso(began), until: iso(began + 2 * MINUTE), minutes: 2 })
+    expect(await sameNumber()).toMatchObject({ down: 2, partly: 1, breaks: 1 })
+    expect(await world.told()).toHaveLength(2)
+  })
+
   test('that two copies of the platform hear of at the same moment is one', async () => {
     const id = await ready()
     await world.minutes(id, 'uuu')
