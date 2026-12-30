@@ -52,7 +52,7 @@ import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
 import { areaName } from './plan.ts'
 import { moveSources } from './source-store.ts'
 import { areaWords, wordsTogether } from './source-words.ts'
-import { hasOpenFeatures } from './tree-store.ts'
+import { countNewPages, hasOpenFeatures } from './tree-store.ts'
 import { answersInLine, countCreated, enqueueWork, featureNames, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readJobs, readMerges, sumDocuments, withoutMachine, type DocumentRow } from './work-store.ts'
 import { countAreas, deleteArea, insertAreas, insertRun, readActiveRun, readArea, readAreas, readCosts, readOrder, readRepositories, readRun, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunRow } from './store.ts'
 
@@ -152,6 +152,8 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
   const { uncreated, ...proposed } = await sumDocuments(tx, run.id, RECOVERY_ENDED.includes(run.state), run.state === 'running')
   const { questions, mark } = await sumAreas(tx, run.id)
   const waitsForTree = await waitsForApproval(tx, run)
+  // before the tree is approved there is no area yet: a person hears how much of it fits while they can still leave something out
+  const inTree = going && run.treeVersion > 0 ? await countNewPages(tx, run.id) : 0
   return {
     ...summary!,
     filesPerArea: run.filesPerArea,
@@ -167,7 +169,7 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
     ...proposed,
     questions,
     areasMark: `${mark}.${proposed.created}`,
-    room: checks.only ? null : await runRoom(tx, run.projectId, { areas: going ? left : 0, uncreated }, at.getTime()),
+    room: checks.only ? null : await runRoom(tx, run.projectId, { areas: (going ? left : 0) + inTree, uncreated }, at.getTime()),
     allowed: !viewer.enabled ? [] : (Object.keys(ACTIONS) as RecoveryAction[]).filter((a) => ACTIONS[a].includes(run.state) && !(a === 'continue' && waitsForTree) && (a === 'budget' ? viewer.maySetBudget : viewer.mayPlan)),
     enabled: viewer.enabled,
   }

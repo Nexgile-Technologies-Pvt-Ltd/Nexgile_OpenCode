@@ -87,6 +87,13 @@ export async function approveFeatures(tx: OrgTx, runId: string, ids: readonly st
     update recovery_features set approved_at = ${at}, updated_at = ${at} where org_id = ${tx.orgId} and run_id = ${runId} and id = any(${uuidArray(ids)}::uuid[]) and approved_at is null and state = 'in'`
 }
 
+/** BIG-1: how many pages the features that wait for an approval will add to the project; those that have one add none. */
+export async function countNewPages(tx: OrgTx, runId: string): Promise<number> {
+  const [row] = await tx.named('specs.recovery.features_new')<{ n: number }>`
+    select count(*)::int as n from recovery_features where org_id = ${tx.orgId} and run_id = ${runId} and state = 'in' and approved_at is null and document_id is null`
+  return row!.n
+}
+
 /** Whether features of the tree wait for a person who approves them. */
 export async function hasOpenFeatures(tx: OrgTx, runId: string): Promise<boolean> {
   const [row] = await tx.named('specs.recovery.features_open')<{ open: boolean }>`

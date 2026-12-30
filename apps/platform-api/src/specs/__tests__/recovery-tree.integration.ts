@@ -201,6 +201,18 @@ describe('reading a tree (WHL-2)', () => {
     expect(named(await get(ids), 'Returns').places).toEqual([{ repositoryId: null, repository: ALPHA, path: 'src/returns/', files: 8 }])
   })
 
+  test('BIG-1: before it is approved the run says how many of its features fit into the project, and stops saying it when enough are left out', async () => {
+    const ids = await aTree()
+    expect((await runOf(ids)).room).toBeNull()
+    await w.t.admin`
+      insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes, revision, lock, position, created_at, updated_at)
+      select gen_random_uuid(), ${A}, ${ids.projectId}, 'feature', 'f-' || n, 'Feature ' || n, 'x', encode(sha256(convert_to('x', 'UTF8')), 'hex'), 1, 1, 'none', 'i' || lpad(n::text, 4, '0') || 'v', now(), now() from generate_series(1, 994) n`
+    // nine features wait, and six fit
+    expect((await runOf(ids)).room).toEqual({ features: 6, designs: 1_000, waitingFeatures: 0, waitingDesigns: 0, areas: 9 })
+    const tree = await get(ids)
+    ok(await change(ids, [{ do: 'leave_out', ...of(tree, 'Catalogue and search') }]))
+    expect((await runOf(ids)).room).toBeNull()
+  })
   test('the agent makes a new tree in the place of the one before', async () => {
     const ids = await aTree()
     const tree = await get(ids)
