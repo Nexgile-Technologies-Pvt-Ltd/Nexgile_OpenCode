@@ -27,6 +27,7 @@ import type { AgentChatMessage } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
@@ -200,6 +201,34 @@ test.describe('the agent drawer', () => {
     await openShown(page, team, specsPaths.home(team.orgSlug), page.locator('[data-specs-area]'))
     await altJ(page)
     await expect(drawer(page)).toHaveCount(0)
+  })
+
+  test('a work item that arrives after the agent was opened and closed leaves the keyboard on its button', async ({ browser, specsTeam, scriptedModel }) => {
+    const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+    const f = await setUp(team, model, 'DS')
+    const page = team.people[ANA]!.page
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const itself = page.locator('h1', { hasText: f.item.title })
+    let arrive = () => {}
+    const asked = new Promise<void>((done) => (arrive = done))
+    await page.route(new RegExp(`/work-items/(?:${f.item.id}|${f.item.key})(?:\\?|$)`), async (route) => {
+      await asked
+      await route.continue()
+    })
+    await openShown(page, team, `${specsPaths.project(team.orgSlug, f.target.project.key)}/items/${f.item.key}`, toggle(page))
+    await toggle(page).click()
+    await expect(question(page)).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(toggle(page)).toBeFocused()
+    await expect(itself, 'the item is still on its way').toHaveCount(0)
+    arrive()
+    await expect(itself).toBeVisible()
+    await holds(() => toggle(page).evaluate((button) => button === document.activeElement), true, 500, 'the focus on the button')
+
+    // without a press meanwhile the name of the item has the focus, as on every page
+    await reloadShown(page, team, itself)
+    await expect(itself).toBeFocused()
   })
 
   test('questions carry the chip: a work item, nothing after its ×, the selected passage with its heading; closing during an answer stops nothing', async ({ browser, specsTeam, scriptedModel }) => {
