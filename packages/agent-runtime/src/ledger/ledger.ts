@@ -13,7 +13,7 @@
  * wait. So each transaction changes them last, after the attempt and the record of the run. With the same order everywhere, no two wait for
  * each other.
  */
-import { type Actor, type Claim, type ClaimResult, type Json, type JsonObject, type Ledger, LedgerRefused, type LimitUse, type Problem, type Settlement } from '../contracts/index.ts'
+import { type Actor, type Claim, type ClaimResult, type Json, type JsonObject, type Ledger, LedgerRefused, type LimitUse, type Problem, type Settlement, type Turn } from '../contracts/index.ts'
 import {
   addAttempt,
   contradictAttempt,
@@ -21,6 +21,7 @@ import {
   endAttempt,
   endLooksAtFailures,
   wentOutBefore,
+  takeMemoryOver,
   findAttempt,
   findAttemptOfRequest,
   findContradictedFailure,
@@ -55,6 +56,7 @@ import { type SameInput, sameInput } from './same-input.ts'
 import { lookAgainIn, nextLookIn, SETTLED_LOOKS_MS, UNSEEN_MS } from './schedule.ts'
 import { LATE_ANSWER_MS, MOST_SENDS, nextLookAt } from './states.ts'
 import type { ClaimOptions, Contradiction, ContradictionKind, CouldNotTell, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'
+import { turnOf, type Waiting } from './turns.ts'
 import { windowOf, type Window } from './window.ts'
 
 export interface LedgerOptions {
@@ -155,14 +157,15 @@ export class PostgresLedger implements Ledger {
     }
 
     await endLooksAtFailures(tx, claim.actionId, digests.key)
-    await this.onChange(tx, { what: 'claimed', attempt: mine })
+    const attempt = (await takeMemoryOver(tx, mine.id, later(at, -SETTLED_LOOKS_MS[0]))) ?? mine
+    await this.onChange(tx, { what: 'claimed', attempt })
     // the counters last (see the head of this file). Without its amounts nothing of this attempt stays
     for (const { use, counterId, window } of inOrder(claim.limits, at, caseId)) {
       const taken = await reserveAmount(tx, { attemptId: mine.id, counterId, limit: use.counter, window: window.key, windowEndsAt: window.end, currency: use.currency ?? '', amount: use.amount, max: use.max, at })
       if (taken.kind === 'over_limit') throw new Without({ kind: 'over_limit', counter: use.counter, left: taken.left })
       if (taken.kind === 'other_currency') throw new Without({ kind: 'refused', code: 'other_currency', message: `This limit counts ${taken.currency || 'pieces'}. An amount in ${use.currency ?? 'no currency'} is not converted.` })
     }
-    return mine
+    return attempt
   }
 
   /** Who has this key now, without taking it: what `claim` would answer when it is not free. Null: it is free. */
@@ -297,6 +300,11 @@ export class PostgresLedger implements Ledger {
   /** What a connector writes down about a call that is out, for the next call of the same attempt. Rejects when the attempt has its end. */
   async writeDown(areaId: string, attemptId: string, memory: JsonObject): Promise<void> {
     if (!(await this.store.inArea(areaId, (tx) => keepAttemptMemory(tx, attemptId, memory), 'ledger.write_down'))) throw new LedgerRefused(attemptId, 'unknown', 'sent', 'it is over')
+  }
+
+  /** The turn of an attempt with a thing that takes no condition with a change. `of`: what says which one it is. Null: others had it all the time. */
+  turn(areaId: string, attemptId: string, of: Json, waiting: Waiting): Promise<Turn | null> {
+    return turnOf(this.store, areaId, { name: inputDigest(of), holder: inputDigest(attemptId) }, waiting)
   }
 
   async get(areaId: string, attemptId: string): Promise<LedgerAttempt | null> {

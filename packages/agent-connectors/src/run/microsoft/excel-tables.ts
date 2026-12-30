@@ -92,10 +92,13 @@ export const rowShown = ({ name, sheet, columns }: Pick<Found, 'name' | 'sheet' 
   cells: row.flatMap((one, at) => (contentOf(one).kind === 'empty' ? [] : [{ column: columns[at] ?? '', cell: nameOfCell(one.row, one.column), ...fieldsOf(one.held, zone), ...(one.formula !== null && { formula: one.formula }) }])),
 })
 
+const numberIn = ({ row }: JsonObject): number | null => (row === undefined || row === null ? null : Number(row) - 1)
+const isWithValue = ({ column, value }: JsonObject): boolean => isText(column) && typeof value === 'string'
+/** Named by what stands in it alone. It stays the same row when others above it come and go. */
+const isByValue = (input: JsonObject): boolean => numberIn(input) === null && isWithValue(input)
 /** The one row that the input means, from 0. With a number and a value, the value says whether it is still the same row. */
 async function rowIn(book: Asking, { name, body, columns, columnOf }: Found, input: JsonObject): Promise<number> {
-  const row = input.row === undefined || input.row === null ? null : Number(input.row) - 1
-  const isKeyed = isText(input.column) && typeof input.value === 'string'
+  const [row, isKeyed] = [numberIn(input), isWithValue(input)]
   if (row === null && !isKeyed) throw new BadInput('Say which row is meant: its number in "row", or what stands in one of its columns, with "column" and "value".')
   if (row !== null && (row < body.top || row > body.bottom)) throw new BadInput(`Row ${row + 1} is not in the table "${name}". Its rows are ${body.top + 1} to ${body.bottom + 1}.`)
   if (!isKeyed) return row!
@@ -113,13 +116,25 @@ async function rowIn(book: Asking, { name, body, columns, columnOf }: Found, inp
 
 // ── Rows ──────────────────────────────────────────────────────────────────────────────
 
+/** What the try before has written down, with the row at the place where it is now: others may have deleted rows above it since. */
+async function movedWith(book: Book, { body, columnOf }: Found, input: JsonObject): Promise<JsonObject> {
+  const known = book.known!
+  if (!isByValue(input) || !Array.isArray(known.cells)) return known
+  const { rows } = await rowsWith(book, body, columnOf(String(input.column)), String(input.value), 'same', 2)
+  const [by, isSure] = [(rows[0] ?? 0) - Number(known.row), rows.length === 1]
+  if (!isSure || by === 0) return known
+  const moved = (cell: string) => cell.replace(/\d+$/, (row) => String(Number(row) + by))
+  return { ...known, row: rows[0]!, cells: known.cells.map((one) => { const [cell, ...rest] = one as Json[]; return [moved(String(cell)), ...rest] }) }
+}
+
 const changeRow: AppFunction = async (parts) => {
   const { input } = parts
   const zone = zoneIn(input.zone) ?? 'UTC'
-  return inSession(parts, async (book) => {
-    const found = await tableIn(book, input.table)
+  return inSession(parts, async (now) => {
+    const found = await tableIn(now, input.table)
     const { name, sheet, body, columnOf } = found
-    const isAgain = typeof book.known?.row === 'number'
+    const isAgain = typeof now.known?.row === 'number'
+    const book = isAgain ? { ...now, known: await movedWith(now, found, input) } : now
     const row = isAgain ? Number(book.known!.row) : await rowIn(book, found, input)
     const taken = new Set<number>()
     const wanted = objects(input.cells).map((given): Given => {
@@ -138,33 +153,52 @@ const changeRow: AppFunction = async (parts) => {
 }
 
 export const lineOf = (row: readonly Seen[]): Json => row.map((one) => { const { kind, text } = contentOf(one); return kind === 'empty' ? '' : kind === 'formula' ? '=' : `${kind} ${text}` })
-/** So many rows after a row say whether it is gone. */
-const ROWS_AFTER = 50
-interface Going extends Found { row: number; seen: Seen[]; state: string; next: string; count: number }
+/** So many rows before and after a row say whether it is gone. Without those before it, one that goes above it would look the same. */
+const nearOf = (body: Area): number => Math.max(1, Math.min(50, Math.floor(MOST_CELLS / widthOf(body) / 2)))
+interface Going extends Found { row: number; seen: Seen[]; state: string; above: string; next: string; count: number }
 async function goingRow(book: Asking, input: JsonObject): Promise<Going> {
   const found = await tableIn(book, input.table)
   const row = await rowIn(book, found, input)
-  const [seen, ...after] = await seenAt(book, { ...found.body, top: row, bottom: Math.min(found.body.bottom, row + ROWS_AFTER) })
-  if (heightOf(found.body) === 1 && isEmpty(seen!)) throw new BadInput(`The table "${found.name}" has no rows.`)
-  return { ...found, row, seen: seen!, state: await versionOf(lineOf(seen!)), next: await versionOf(after.map(lineOf)), count: heightOf(found.body) }
+  const [near, { body }] = [nearOf(found.body), found]
+  const top = Math.max(body.top, row - near)
+  const all = await seenAt(book, { ...body, top, bottom: Math.min(body.bottom, row + near) })
+  const [above, seen, after] = [all.slice(0, row - top), all[row - top]!, all.slice(row - top + 1)]
+  if (heightOf(found.body) === 1 && isEmpty(seen)) throw new BadInput(`The table "${found.name}" has no rows.`)
+  return { ...found, row, seen, state: await versionOf(lineOf(seen)), above: await versionOf(above.map(lineOf)), next: await versionOf(after.map(lineOf)), count: heightOf(found.body) }
 }
 /** Whether the try before this one has deleted the row. Null: nobody can say it. */
 async function isRowGone(book: Asking, input: JsonObject, known: JsonObject): Promise<boolean | null> {
-  const { body } = await tableIn(book, isText(known.table) ? known.table : input.table)
+  const { body, columnOf } = await tableIn(book, isText(known.table) ? known.table : input.table)
   const [row, count] = [Number(known.row), Number(known.count)]
   // Excel keeps an empty row in a table that has lost its last one
   if (count === 1) return heightOf(body) !== 1 ? null : isEmpty((await seenAt(book, body))[0]!) ? true : (await versionOf(lineOf((await seenAt(book, body))[0]!))) === known.state ? false : null
-  const rows = row > body.bottom ? [] : await seenAt(book, { ...body, top: row, bottom: Math.min(body.bottom, row + ROWS_AFTER) })
-  if (heightOf(body) === count - 1 && (await versionOf(rows.slice(0, Math.min(ROWS_AFTER, body.bottom - row + 1)).map(lineOf))) === known.next) return true
-  return heightOf(body) === count && rows.length > 0 && (await versionOf(lineOf(rows[0]!))) === known.state && (await versionOf(rows.slice(1).map(lineOf))) === known.next ? false : null
+  const near = nearOf(body)
+  const top = Math.max(body.top, row - near)
+  const rows = top > body.bottom ? [] : await seenAt(book, { ...body, top, bottom: Math.min(body.bottom, row + near) })
+  const [above, there] = [rows.slice(0, row - top), rows.slice(row - top)]
+  const isAsBefore = async (from: number) => (await versionOf(there.slice(from, from + near).map(lineOf))) === known.next
+  if ((await versionOf(above.map(lineOf))) === known.above) {
+    if (heightOf(body) === count - 1 && (await isAsBefore(0))) return true
+    if (heightOf(body) === count && there.length > 0 && (await versionOf(lineOf(there[0]!))) === known.state && (await isAsBefore(1))) return false
+  }
+  if (!isByValue(input)) return null
+  // others work in the table too, so its places say nothing. The value does
+  const { rows: now } = await rowsWith(book, body, columnOf(String(input.column)), String(input.value), 'same', 2)
+  // as many rows as before: somebody may have written another value into it
+  if (now.length === 0) return heightOf(body) < count ? true : null
+  // a row that somebody has added since would be the last one
+  const isNew = now[0] === body.bottom && known.isLast !== true
+  return now.length === 1 && !isNew && (await versionOf(lineOf((await seenAt(book, inRow(body, now[0]!)))[0]!))) === known.state ? false : null
 }
 const shownRow: Show = async (parts): Promise<ShownBefore> => {
   const { input, known } = parts
   const book = await bookShown(parts)
   if (known !== null && (await isRowGone(book, input, known)) !== false) return { parts: [] }
   const { name, row, seen, state, columns } = await goingRow(book, input)
+  // the number of a row that is named by its value is no part of what somebody agrees to: it changes when a row above goes
+  const isNamed = isByValue(input)
   return {
-    parts: [{ title: `${name}, ${row + 1}`, text: seen.map((one, at) => `${columns[at] ?? ''}: ${one.held.text.slice(0, 200)}`).join('\n'), raw: { state, row } }],
+    parts: [{ title: isNamed ? name : `${name}, ${row + 1}`, text: seen.map((one, at) => `${columns[at] ?? ''}: ${one.held.text.slice(0, 200)}`).join('\n'), raw: { state, ...(!isNamed && { row }) } }],
     records: 1,
     facts: [{ kind: 'stands_in', value: String(input.file) }],
   }
@@ -176,10 +210,10 @@ const deleteRow: AppFunction = async (parts) => {
     const isGone = book.known === null ? false : await isRowGone(book, input, book.known)
     if (isGone === null) throw new NotYet(`${GONE}, so nobody can say whether the row is deleted already.`)
     if (isGone) return { table: book.known!.table!, sheet: book.known!.sheet!, row: Number(book.known!.row) + 1 }
-    const { name, sheet, body, row, state, next, count } = await goingRow(book, input)
+    const { name, sheet, body, row, state, above, next, count } = await goingRow(book, input)
     const seen = agreed?.parts[0]?.raw
-    if (seen !== undefined && (seen.state !== state || seen.row !== row)) throw new ChangedThere(`${GONE}, so the row stays.`)
-    if (book.known === null) await book.writeDown({ table: name, sheet, row, state, next, count })
+    if (seen !== undefined && (seen.state !== state || (seen.row !== undefined && seen.row !== row))) throw new ChangedThere(`${GONE}, so the row stays.`)
+    if (book.known === null || book.known.row !== row || book.known.count !== count) await book.writeDown({ table: name, sheet, row, state, above, next, count, isLast: row === body.bottom })
     await change(book, 'DELETE', '/tables/{table}/rows/{row}', { sheet, values: { table: name, row: String(row - body.top) } })
     return { table: name, sheet, row: row + 1 }
   })

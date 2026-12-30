@@ -92,6 +92,8 @@ function parsed(text: string, locale: Locale): Node {
 export function calculator(grids: readonly Grid[], locale: Locale, now: () => number, { circle = new CellError('#REF!') }: { circle?: Result } = {}): (grid: Grid, row: number, column: number) => { value: Result; format: Format | null } {
   const known = new Map<string, { value: Result; format: Format | null }>()
   const running = new Set<string>()
+  /** The cells that lie in a circle themselves, not those that only need one of them. */
+  const round = new Set<string>()
   const guard = <T>(run: () => T): T | CellError => {
     try {
       return run()
@@ -111,10 +113,14 @@ export function calculator(grids: readonly Grid[], locale: Locale, now: () => nu
     const before = known.get(key)
     if (before) return before
     // A cell that needs itself
-    if (running.has(key)) return { value: circle, format: null }
+    if (running.has(key)) {
+      const all = [...running]
+      for (const one of all.slice(all.indexOf(key))) round.add(one)
+      return { value: circle, format: null }
+    }
     running.add(key)
     let format = cell.format
-    const value = guard(() => {
+    const calculated = guard(() => {
       const node = parsed(cell.formula!, locale)
       if (format === null && node.kind === 'call' && ['TODAY', 'DATE'].includes(node.name)) format = { type: 'DATE', pattern: locale.date }
       if (format === null && node.kind === 'call' && node.name === 'NOW') format = { type: 'DATE_TIME', pattern: `${locale.date} ${locale.time}` }
@@ -125,7 +131,7 @@ export function calculator(grids: readonly Grid[], locale: Locale, now: () => nu
       return single(run(node, grid)) ?? 0
     })
     running.delete(key)
-    const out = { value, format }
+    const out = { value: round.has(key) ? circle : calculated, format }
     known.set(key, out)
     return out
   }

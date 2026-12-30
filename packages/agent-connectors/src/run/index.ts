@@ -143,6 +143,12 @@ export interface FunctionParts {
    * change, because nobody could say it afterwards. Then it may be longer.
    */
   writeDown(value: JsonObject, holds?: 'before'): Promise<void>
+  /**
+   * For a change in a system that takes no condition with it, such as a workbook: comes back when nobody else of this Runtime works on the thing with
+   * this name, and holds them off until the function is over. Read after it what the change rests on. `isOfAccount`: the name means another thing in
+   * another account, such as a path in "my files". People who work over there are not held by it.
+   */
+  turn(name: string, isOfAccount?: boolean): Promise<void>
   /** For a system that takes an order and does it later: some moments until it is asked how far it is. Never more than a few seconds in all. */
   wait(ms: number): Promise<void>
 }

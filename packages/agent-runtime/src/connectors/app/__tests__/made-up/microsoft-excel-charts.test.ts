@@ -114,6 +114,39 @@ describe('make-chart', () => {
     expect([again.kind, again.message]).toEqual(['not_known', expect.stringContaining('nobody can say which one is from here: "Chart 1", "Chart 2"')])
     expect(Object.keys(await w.charts())).toHaveLength(2)
   })
+  test.each([
+    ['make-chart', { range: 'April!A1:C4', kind: 'line', title: 'Costs' }, 'April, Chart 1'],
+    ['change-chart', { chart: 'Costs', kind: 'line', range: 'April!A1:C4', title: 'Costs' }, 'April, Costs'],
+  ] as const)('%s is cut off after the new chart is there: the next call goes on with exactly this one, also when a colleague makes another', async (action, input, wanted) => {
+    await w.book(action === 'make-chart' ? APRIL : WITH)
+    const before = Object.keys(await w.charts()).length
+    const { call, written } = w.callOf(action, { file, ...input })
+    let isMade = false
+    w.onTheWay(async ([, url], send) => {
+      if (isMade) throw new TypeError('The line broke.')
+      const answer = await send()
+      isMade = url.pathname.endsWith('/charts/add')
+      return answer
+    })
+    expect((await w.connector.write(call)).kind).toBe('not_known')
+    w.onTheWay((_, send) => send())
+    await w.theirs('POST', 'worksheets/April/charts/add', { type: 'Pie', sourceData: 'April!A1:B4', seriesBy: 'Auto' })
+    const again = (await w.connector.write({ ...call, memory: { ...call.memory!, known: written() } })) as any
+    expect(again.kind).toBe('done')
+    const charts = await w.charts()
+    // one of ours, and the one of the colleague as they made it
+    expect(Object.keys(charts)).toHaveLength(before + (action === 'make-chart' ? 2 : 1))
+    expect(Object.entries(charts).filter(([, { title }]: any) => title?.text === 'Costs').map(([name]) => name)).toEqual([wanted])
+  })
+  test('one with a name that somebody gave it is never taken for ours', async () => {
+    await w.book(APRIL)
+    const { call } = w.callOf('make-chart', { file, range: 'April!A1:C4', kind: 'line', name: 'Costs' })
+    const { value } = (await w.theirs('POST', 'worksheets/April/charts/add', { type: 'Pie', sourceData: 'April!A1:B4', seriesBy: 'Auto' })) as any ?? {}
+    await w.theirs('PATCH', `worksheets/April/charts/${encodeURIComponent(value?.name ?? 'Chart 1')}`, { name: 'Plan of Mia' })
+    // the call before was cut off before it made anything
+    expect(((await w.connector.write({ ...call, memory: { ...call.memory!, known: { charts: [] } } })) as any).kind).toBe('done')
+    expect(Object.keys(await w.charts()).sort()).toEqual(['April, Costs', 'April, Plan of Mia'])
+  })
 })
 
 describe('change-chart', () => {

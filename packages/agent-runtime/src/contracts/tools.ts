@@ -178,6 +178,35 @@ export interface CallMemory {
    * - Cancel: does not concern it.
    */
   write(value: JsonObject): Promise<void>
+  /**
+   * For a system that takes no condition with a change: only this attempt works on the thing with this name until its turn ends. Others wait, whichever
+   * run or program they belong to. `isOfAccount`: another account means another thing by the same name. Null: it was not our turn in the time of the call.
+   *
+   * - Repeat: the same attempt has the turn still.
+   * - Restart: the same attempt goes on with it, and others wait until the time of the turn is over.
+   * - Cancel: rejects while it waits.
+   */
+  turn?(of: { name: string; isOfAccount: boolean }, signal: AbortSignal): Promise<Turn | null>
+}
+
+/** The time in which nobody else of the Runtime changes the same thing. */
+export interface Turn {
+  /**
+   * False: it took so long that somebody else may have begun. Then nothing more is changed.
+   *
+   * - Repeat: once false, it stays false.
+   * - Restart: whoever goes on asks for the turn again.
+   * - Cancel: does not apply, it answers at once.
+   */
+  isOurs(): boolean
+  /**
+   * `isSettled`: nothing is on its way any more. Otherwise the others wait until the turn is over by itself.
+   *
+   * - Repeat: nothing more happens.
+   * - Restart: a turn that nobody ended is over by itself.
+   * - Cancel: is not cancelled, it is short.
+   */
+  end(isSettled: boolean): Promise<void>
 }
 
 /** A file of the case that goes to a system with a call. */

@@ -265,6 +265,29 @@ export async function endLooksAtFailures(tx: AreaTx, action: string, key: string
   await sqlOf(tx)`update action_attempts set look_at = null where area_id = ${tx.area} and action = ${action} and key = ${key} and state = 'failed' and look_at is not null`
 }
 
+/**
+ * What the last attempt with the same key and input has written down goes on with this one, when only a look or a person said that nothing came of
+ * it. A look sees a whole result and not the half of one, such as a chart that has no name yet, and without this the half stays there beside a
+ * second one. Only from the same request, or from a failure after `since`: the older it is, the more others have changed there. Null: there is nothing.
+ */
+export async function takeMemoryOver(tx: AreaTx, id: string, since: Date): Promise<AttemptRow | null> {
+  return attemptOf(
+    await sqlOf(tx)<Raw>`
+      update action_attempts set note = jsonb_set(note, '{memory}', before.memory)
+      from (
+        select last.note -> 'memory' as memory from action_attempts mine cross join lateral (
+          select * from action_attempts f where f.area_id = mine.area_id and f.action = mine.action and f.key = mine.key and f.state = 'failed'
+          order by f.claimed_at desc, f.id desc limit 1
+        ) last
+        where mine.area_id = ${tx.area} and mine.id = ${id} and last.sends > 0 and last.settled_by <> 'answer' and last.note ? 'memory'
+          and last.input_canonical = mine.input_canonical and last.case_id = mine.case_id
+          and ((last.run_id = mine.run_id and last.request_key = mine.request_key) or last.ended_at > ${since})
+      ) before
+      where area_id = ${tx.area} and id = ${id} and state = 'claimed'
+      returning ${columns(tx)}`,
+  )
+}
+
 export async function getAttempt(tx: AreaTx, id: string): Promise<AttemptRow | null> {
   return attemptOf(
     await sqlOf(tx)<Raw>`

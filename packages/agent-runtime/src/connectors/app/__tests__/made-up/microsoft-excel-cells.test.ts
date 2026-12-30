@@ -195,6 +195,15 @@ describe('values of all kinds', () => {
 })
 
 describe('places that are not like others', () => {
+  test('formulas that go round in a circle: they are written and read as they stand, Excel shows 0 for them, and undo takes them out again', async () => {
+    await w.book({ April: { rows: [['Rent', 1200], ['Tax', 0], ['All', 0]], cells: { B3: '=SUM(B1:B2)' } } })
+    const cells = [{ cell: 'B2', formula: '=B3*0.19' }, { cell: 'C1', formula: '=C1+1' }]
+    const { output } = await w.done('change-cells', { file, sheet: 'April', formulas: true, cells }) as any
+    expect(output.cells.map(({ cell, now, result }: any) => [cell, now, result])).toEqual([['B2', '=B3*0.19', '0'], ['C1', '=C1+1', '0']])
+    expect(await w.cells('April!B1:C3', { show: 'formulas' })).toEqual(['B1: number 1200', 'C1: number 0, formula =C1+1', 'B2: number 0, formula =B3*0.19', expect.stringMatching(/^B3: number \d+, formula =SUM\(B1:B2\)$/)])
+    await w.done('put-cells-back', { file, ...output })
+    expect(await w.cells('April!B1:C3')).toEqual(['B1: number 1200', 'B2: number 0', 'B3: number 1200'])
+  })
   test('a merged cell inside the range, a hidden sheet, a name with an apostrophe', async () => {
     await w.book({ "Bob's plan": { rows: [['Title', '', ''], ['a', 'b', 'c']], merged: ['A1:C1'], hidden: false }, Archive: { rows: [['old']], hidden: true } })
     const { output, notes } = await w.done('change-cells', { file, cells: [{ cell: 'A1', text: 'New' }, { cell: 'B1', text: 'lost' }, { cell: 'B2', text: 'B' }] })

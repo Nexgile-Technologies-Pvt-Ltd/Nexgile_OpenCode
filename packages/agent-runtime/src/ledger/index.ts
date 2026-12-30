@@ -5,7 +5,7 @@
 export { compareAmounts, isAmount, isCurrency, leftOf, timesAmount } from './amount.ts'
 export { forgottenKeys } from './forgotten.ts'
 export { type KeyedDigest, keyedDigests } from './keyed-digest.ts'
-export { canonicalJson, inputDigest, isUsableKey, keyDigest, sentKey } from './key.ts'
+export { canonicalJson, inputDigest, isUsableKey, keyDigest, keyPart, sentKey } from './key.ts'
 export { limitsLeft, type LimitLeft } from './left.ts'
 export { ANSWER_WITHIN_MS, PostgresLedger, type LedgerChange, type LedgerOptions, type SendOptions } from './ledger.ts'
 export { carryOut, isWithOther, lookForPerson, openAttemptOf, resolveAttempt, sweepArea, untilItAnswers, type AttemptTools, type ResolveOptions, type SweepOptions, type SweepResult } from './resolve.ts'

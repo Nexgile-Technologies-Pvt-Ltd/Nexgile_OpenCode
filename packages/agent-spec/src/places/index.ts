@@ -86,6 +86,8 @@ const saidByRuntime = (field: string, of: RunPersonField): string => `The Runtim
 const CONDITION = ['boolean'] as const
 /** What can be written as one text: a key, a part of a sentence. */
 const ONE_VALUE = ['text', 'whole', 'decimal', 'money', 'date', 'time'] as const
+/** The key of an action can be a whole list too, such as the cells that it changes: the same ones are the same work. */
+const KEY_OF_ACTION = [...ONE_VALUE, 'list', 'object'] as const
 /** Behind "?" a list is the same name several times. */
 const IN_ADDRESS = [...ONE_VALUE, 'boolean', 'list'] as const
 const AMOUNT = ['decimal', 'money', 'whole', 'text'] as const
@@ -642,7 +644,7 @@ export function placesOfAction(action: Action, known: Known): Place[] {
   const read = own(known.reads, check.read)
   // without the person that it names, an action is refused before its key and its limit are looked at (`personNeededBy`)
   const needed: ExprTypes = { input, hasRunPerson: true }
-  const places: Place[] = action.key.map((text, index) => ({ form: 'template', path: ['key', index], text, types: needed, result: ONE_VALUE }))
+  const places: Place[] = action.key.map((text, index) => ({ form: 'template', path: ['key', index], text, types: needed, result: KEY_OF_ACTION }))
   limitsOf(action).forEach((limit, index) => {
     if ('sum_of' in limit) places.push({ form: 'expression', path: Array.isArray(action.limit) ? ['limit', index, 'sum_of'] : ['limit', 'sum_of'], text: limit.sum_of, types: needed, result: AMOUNT, currency: limit.currency })
   })

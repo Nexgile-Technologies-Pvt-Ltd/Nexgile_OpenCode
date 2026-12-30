@@ -319,6 +319,14 @@ async function linesFrom(book: Book, area: Area, isDown: boolean, used: Area, co
   const lines = linesOf(await seenAll(book, there), isDown)
   return [...lines, ...Array.from({ length: Math.max(0, count - lines.length) }, () => '')]
 }
+const LINES_BEFORE = 50
+/** What stands right before the place. When somebody makes room or deletes there, everything behind it looks as if this change had been done. */
+async function stateBefore(book: Book, area: Area, isDown: boolean, used: Area): Promise<string> {
+  const first = isDown ? area.top : area.left
+  const from = Math.max(0, first - LINES_BEFORE)
+  const place = isDown ? { ...area, top: from, bottom: first - 1 } : { ...area, left: from, right: first - 1 }
+  return versionOf(first === from ? [] : await linesFrom(book, place, isDown, used, first - from))
+}
 /** How many rows or columns behind the place are compared: all that hold something and as many empty ones, unless that would be too much to read. */
 function reachOf(area: Area, isDown: boolean, used: Area): number {
   const size = isDown ? heightOf(area) : widthOf(area)
@@ -342,16 +350,17 @@ const insertCells: AppFunction = async (parts) => {
     const size = isDown ? heightOf(area) : widthOf(area)
     const answer = { range: addressOf(area), close: isDown ? 'up' : 'left' }
     const used = await areaOfSheet(book, area.sheet)
+    const before = await stateBefore(book, area, isDown, used)
     if (book.known === null) {
       const lines = await linesFrom(book, area, isDown, used, reachOf(area, isDown, used))
-      await book.writeDown({ lines: lines.length, is: await versionOf(lines), blank: isBlank(lines) })
+      await book.writeDown({ lines: lines.length, before, is: await versionOf(lines), blank: isBlank(lines) })
     } else {
       const count = Number(book.known.lines)
       const lines = await linesFrom(book, area, isDown, used, count + size)
       // empty cells among empty ones: nobody sees whether they are there, and more of them change nothing
       if (book.known.blank === true && isBlank(lines)) return answer
       const [isMoved, isAsBefore] = [isBlank(lines.slice(0, size)) && (await versionOf(lines.slice(size))) === book.known.is, (await versionOf(lines.slice(0, count))) === book.known.is]
-      if (isMoved) return answer
+      if (isMoved && before === book.known.before) return answer
       if (!isAsBefore) throw new NotYet(`${CHANGED}, so nobody can say whether there is room already.`)
     }
     await change(book, 'POST', `${RANGE}/insert`, { sheet: area.sheet, values: at(area), body: { shift: isDown ? 'Down' : 'Right' } })
@@ -367,15 +376,16 @@ const deleteCells: AppFunction = async (parts) => {
     const size = isDown ? heightOf(area) : widthOf(area)
     const answer = { range: addressOf(area), close: isDown ? 'up' : 'left' }
     const used = await areaOfSheet(book, area.sheet)
+    const before = await stateBefore(book, area, isDown, used)
     const count = book.known === null ? reachOf(area, isDown, used) : Number(book.known.lines)
     const lines = await linesFrom(book, area, isDown, used, count + size)
     const [gone, rest] = [lines.slice(0, size), lines.slice(size)]
     if (book.known === null) {
       if (!isBlank(gone) && input.mayHaveValues !== true) throw new BadInput(`There is something in ${addressOf(area)}, and nothing brings it back when it is deleted. Say "mayHaveValues": true when it can go.`)
-      await book.writeDown({ lines: count, is: await versionOf(rest), gone: await versionOf(gone), blank: isBlank(lines) })
+      await book.writeDown({ lines: count, before, is: await versionOf(rest), gone: await versionOf(gone), blank: isBlank(lines) })
     } else {
       if (book.known.blank === true && isBlank(lines)) return answer
-      if ((await versionOf(lines.slice(0, count))) === book.known.is) return answer
+      if (before === book.known.before && (await versionOf(lines.slice(0, count))) === book.known.is) return answer
       if ((await versionOf(gone)) !== book.known.gone || (await versionOf(rest)) !== book.known.is) throw new NotYet(`${CHANGED}, so nobody can say whether the cells are deleted already.`)
     }
     await change(book, 'POST', `${RANGE}/delete`, { sheet: area.sheet, values: at(area), body: { shift: isDown ? 'Up' : 'Left' } })

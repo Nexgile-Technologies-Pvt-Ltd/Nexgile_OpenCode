@@ -329,6 +329,24 @@ describe('the end of an attempt', () => {
     expect(await used(l)).toBe('0 reserved, 0 spent')
   })
 
+  test('what a call has written down goes on with the next attempt after a look that showed nothing, and not after the system said no', async () => {
+    const claim = refund()
+    const known = async () => {
+      const a = await sent(claim)
+      const { memory = null } = a.note as { memory?: unknown }
+      return { a, memory }
+    }
+    const first = await known()
+    expect(first.memory).toBeNull()
+    await w.ledger.writeDown('finance', first.a.attemptId, { charts: [], made: '{1}' })
+    w.clock.forward(30_000 + LATE_ANSWER_MS)
+    await w.ledger.saw('finance', first.a.attemptId, NOT_THERE, 'check')
+    const second = await known()
+    expect(second.memory).toEqual({ charts: [], made: '{1}' })
+    await w.ledger.saw('finance', second.a.attemptId, { saw: 'not_happened', code: 'bad_input', message: 'The sheet is closed.' }, 'answer')
+    expect((await known()).memory).toBeNull()
+  })
+
   test('the system said that it did it and no look shows it: it stays unknown for a person, whatever the later looks show', async () => {
     const l = limit('100.00')
     const a = await sent(refund({ limits: [l] }))

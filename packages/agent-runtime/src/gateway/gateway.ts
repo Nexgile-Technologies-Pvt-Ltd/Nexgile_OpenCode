@@ -39,7 +39,7 @@ import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY, SIGN_IN_NEEDED, VERSION_C
 import { awayWords, CheckAway } from '../content-checks/check-away.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import { approvalsIn, isStillApproved, notesFor, operationFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
-import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isAmount, isUsableKey, type LedgerAttempt, isWithOther, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
+import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isAmount, isUsableKey, keyPart, type LedgerAttempt, isWithOther, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
 import { Eyes, Later, questionOf } from '../observations/index.ts'
 import { askableGiven, withGiven } from '../own-tables/index.ts'
 import { approvalDigest, askedWords, type AskedWords, digestOf, OPERATOR_ROLE } from '../people/index.ts'
@@ -1446,7 +1446,13 @@ export class Gateway implements ActionGateway {
     const timeZone = release.workflow(run.workflowId)?.timeZone ?? run.timeZone
     const callOf = (a: LedgerAttempt) => ({
       input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.takesKey ? a.sentKey : null, expectVersion: version,
-      memory: { known: noteOf(a).memory ?? null, write: (value: JsonObject) => this.parts.ledger.writeDown(scope.areaId, a.attemptId, value) },
+      memory: {
+        known: noteOf(a).memory ?? null,
+        write: (value: JsonObject) => this.parts.ledger.writeDown(scope.areaId, a.attemptId, value),
+        // half of the time is left for the work itself
+        turn: ({ name, isOfAccount }: { name: string; isOfAccount: boolean }, signal: AbortSignal) =>
+          this.parts.ledger.turn(scope.areaId, a.attemptId, [name, ...(isOfAccount ? [accounts[tool.connection.name] ?? tool.connection.name, personOf(tool, forPerson)] : [])], { signal, withinMs: writeWithinMs(tool) / 2 }),
+      },
     })
     const backFor = async (signal: AbortSignal): Promise<Back> => {
       // nobody would know that nothing has left when this went wrong for good
@@ -1834,7 +1840,7 @@ function keyOf(tool: PreparedAction, values: ExprValues): string[] | string {
   for (const template of tool.key) {
     const result = evaluateTemplate(template, values)
     if (!result.ok) return `The key of this action cannot be made: ${result.problem.message}`
-    key.push(String(result.value))
+    key.push(keyPart(result.value))
   }
   return isUsableKey(key) ? key : 'A field that belongs to the key of this action is empty.'
 }

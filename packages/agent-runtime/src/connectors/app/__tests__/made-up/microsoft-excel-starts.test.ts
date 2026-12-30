@@ -216,7 +216,14 @@ describe('a row was added to a table', () => {
     // a list that is filled anew has new numbers in the old places
     await costs([['B-1', 1], ['B-2', 2], ['A-5', 5], ['B-3', 3]])
     quiet()
-    expect(await rows({ column: 'A' })).toEqual(['2: B-1, 1', '3: B-2, 2', '5: B-3, 3'])
+    const { entries } = await look({ column: 'A' })
+    expect(entries.map(({ output }: any) => [output.row, output.value])).toEqual([[2, 'B-1'], [3, 'B-2'], [5, 'B-3']])
+    // a number is given as it is counted, and a place decides nothing about a value
+    await costs([['A-1', 1.5]])
+    await begin({ column: 'Amount' })
+    await adds('A-2', 1234.5)
+    quiet()
+    expect((await look({ column: 'Amount' })).entries.map(({ output }: any) => output.value)).toEqual(['1234.5'])
     await no(asked('row-added', { file: FILE, column: 'Nowhere' }, { remembered: null }), 'Nowhere')
   })
 

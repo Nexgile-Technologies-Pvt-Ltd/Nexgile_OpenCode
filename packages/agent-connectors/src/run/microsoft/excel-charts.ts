@@ -138,16 +138,23 @@ async function give(book: Book, there: There, name: string): Promise<There> {
   await change(book, 'PATCH', CHART, { sheet: there.sheet, values: at(there), body: { name }, how: { mayRepeat: true } })
   return { ...there, chart: { ...there.chart, name } }
 }
-/** Where another run or a colleague has made one at the same moment, nobody can say which one is ours. */
-function ours(charts: readonly Chart[], known: Json | undefined): Chart | null {
-  const fresh = Array.isArray(known) ? charts.filter(({ id }) => !known.includes(id)) : []
+/**
+ * The chart that the call before this one has made. Where it could not write down which one that was, it is the new one that still has the name
+ * that Excel gives, such as "Chart 3", or has got its own. When a colleague has made one at the same moment, nobody can say which one is ours.
+ */
+function ours(charts: readonly Chart[], { charts: before, made: id }: JsonObject, name: Json | undefined): Chart | null {
+  const written = charts.find((one) => one.id === id)
+  if (written !== undefined) return written
+  const fresh = Array.isArray(before) ? charts.filter((one) => !before.includes(one.id) && (/\d$/.test(one.name) || (isText(name) && sameName(one.name, name)))) : []
   if (fresh.length > 1) throw new NotYet(`Somebody else has made a chart there in the meantime, so nobody can say which one is from here: ${named(fresh.map(({ name }) => name))}.`)
   return fresh[0] ?? null
 }
-async function made(book: Book, sheet: string, kind: Json | undefined, range: string, by: Json | undefined): Promise<There> {
+/** `known`: what was written down before, to which the number of the new chart is added at once. */
+async function made(book: Book, sheet: string, kind: Json | undefined, range: string, by: Json | undefined, known: JsonObject): Promise<There> {
   const { value } = await change(book, 'POST', '/worksheets/{sheet}/charts/add', { sheet, values: { sheet }, body: { type: KINDS[String(kind)]!, sourceData: range, seriesBy: by === 'columns' ? 'Columns' : by === 'rows' ? 'Rows' : 'Auto' } })
   const chart = value as unknown as Chart | undefined
   if (!isText(chart?.id) || !isText(chart.name)) throw new TypeError('Excel gave the new chart no name.')
+  await book.writeDown({ ...known, made: chart.id })
   return { sheet, chart }
 }
 
@@ -184,10 +191,11 @@ const makeChart: AppFunction = async (parts) => {
     const area = await areaIn(book, input.range, { isWritten: true })
     const sheet = isText(input.sheet) ? sheetNamed(await sheetsOf(book), input.sheet).name : area.sheet
     const charts = await chartsOf(book, sheet)
-    const mine = book.known === null ? null : ours(charts, book.known.charts)
+    const mine = book.known === null ? null : ours(charts, book.known, input.name)
     if (mine === null && isText(input.name) && charts.some((one) => sameName(one.name, String(input.name)))) throw new BadInput(`The sheet "${sheet}" has a chart "${input.name}" already. Take another name.`)
-    if (book.known === null) await book.writeDown({ charts: charts.map(({ id }) => id) })
-    const there = mine !== null ? { sheet, chart: mine } : await made(book, sheet, input.kind, addressOf(area), input.by)
+    const now = book.known ?? { charts: charts.map(({ id }) => id) }
+    if (book.known === null) await book.writeDown(now)
+    const there = mine !== null ? { sheet, chart: mine } : await made(book, sheet, input.kind, addressOf(area), input.by, now)
     await writeLooks(book, there, wish)
     const { chart } = isText(input.name) ? await give(book, there, input.name.trim()) : there
     return { sheet, chart: chart.name }
@@ -213,13 +221,14 @@ async function changed(book: Book, input: JsonObject, wish: JsonObject): Promise
     for (const axis of ['valueAxis', 'categoryAxis'] as const) if (wish[axis] !== undefined && !isOther && looks[axis] === undefined) throw new BadInput(`The chart "${name}" has no axes. Leave out "${axis}".`)
   }
   const range = isText(wish.range) ? addressOf(await areaIn(book, wish.range, { isWritten: true })) : null
-  if (known === null) await book.writeDown({ sheet, id: old!.chart.id, name, looks, charts: charts.map(({ id }) => id) })
+  const now = known ?? { sheet, id: old!.chart.id, name, looks, charts: charts.map(({ id }) => id) }
+  if (known === null) await book.writeDown(now)
   const its = charts.find(({ id }) => id === (old?.chart.id ?? known!.id))
   let there: There
   if (isOther) {
-    const mine = known === null ? null : ours(charts, known.charts)
+    const mine = known === null ? null : ours(charts, known, wantedName)
     if (mine === null && its === undefined) throw new NotYet(`Somebody has deleted the chart "${name}" in the meantime.`)
-    there = mine === null ? await made(book, sheet, wish.kind, range!, wish.by) : { sheet, chart: mine }
+    there = mine === null ? await made(book, sheet, wish.kind, range!, wish.by, now) : { sheet, chart: mine }
     const { valueAxis, categoryAxis, series: _, ...others } = looks
     const axes = hasAxes(wish.kind) ? { ...(valueAxis !== undefined && { valueAxis }), ...(categoryAxis !== undefined && { categoryAxis }) } : {}
     await writeLooks(book, there, { ...others, ...axes, ...wish })
