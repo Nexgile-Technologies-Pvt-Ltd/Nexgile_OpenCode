@@ -50,6 +50,10 @@ SPARE = 50
 MOST_HITS = 200
 SEARCH_SECONDS = 10.0
 MOST_READ = 20 * (1 << 20)
+# what Git says for the Runtime itself is remembered when it is no longer than this
+MOST_KEPT = 64 * 1024
+# nothing that stands in the repository is started, and nothing goes on behind the back of whoever asks
+GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false"]
 
 
 def say(head, body=b""):
@@ -115,6 +119,18 @@ class Output:
         return bytes(self.head) + tail, (len(self.head) if gap > 0 else len(self.head) + len(tail)), gap
 
 
+class Whole(Output):
+    """All of it, as long as it is no more than somebody wants. Then `total` is more than what is kept."""
+
+    def __init__(self, most):
+        super().__init__()
+        self.most = most
+
+    def add(self, piece):
+        self.total += len(piece)
+        self.head += piece[:max(0, self.most - len(self.head))]
+
+
 def stats():
     """Every process of the box: its parent and its memory."""
     found = {}
@@ -135,10 +151,13 @@ def stats():
 class Job:
     """One command with everything that it starts."""
 
+    # one of the Runtime itself is not shown among those of the agent
+    is_own = False
+
     def __init__(self, bench, ask, command):
         self.id = ask["id"]
         self.command = command
-        self.background = bool(ask.get("background"))
+        self.background = self.is_own or bool(ask.get("background"))
         self.seconds = float(ask["seconds"])
         self.folder = bench.folder_of(ask.get("folder"))
         self.output = Output()
@@ -149,12 +168,9 @@ class Job:
         self.wish = None
         bench.begun += 1
         self.after = f"{RUN}/after-{bench.begun}"
-        # what stands in the folder of the last command is where the next one begins, also when the command ends the shell itself
-        program = f"trap 'pwd -P > {self.after}' EXIT; eval \"$1\""
         inside, outside = os.pipe()
         try:
-            self.child = subprocess.Popen(["/bin/bash", "-c", program, "bash", command], cwd=self.folder, env=environment(bench.task), stdin=subprocess.DEVNULL, stdout=outside, stderr=outside,
-                                          close_fds=True, start_new_session=True, preexec_fn=limits_of(bench.task["limits"]))
+            self.child = self.start(environment(bench.task), outside, limits_of(bench.task["limits"]))
         except OSError as error:
             os.close(inside)
             raise No(f"The command cannot begin: {os.strerror(error.errno or 0)}.") from None
@@ -163,6 +179,12 @@ class Job:
         self.pipe = inside
         os.set_blocking(inside, False)
         self.pids.add(self.child.pid)
+
+    def start(self, env, outside, before):
+        # what stands in the folder of the last command is where the next one begins, also when the command ends the shell itself
+        program = f"trap 'pwd -P > {self.after}' EXIT; eval \"$1\""
+        return subprocess.Popen(["/bin/bash", "-c", program, "bash", self.command], cwd=self.folder, env=env, stdin=subprocess.DEVNULL, stdout=outside, stderr=outside,
+                                close_fds=True, start_new_session=True, preexec_fn=before)
 
     def read(self):
         """False: there is no more to come."""
@@ -197,6 +219,43 @@ class Job:
                 os.kill(pid, what)
             except OSError:
                 pass
+
+
+class Git(Job):
+    """Git for the Runtime itself: what it writes goes back as it is, and what it says beside that stands on its own."""
+
+    is_own = True
+    words_said = None
+
+    def __init__(self, bench, ask, body):
+        self.args = [str(one) for one in ask["args"]]
+        self.body = body
+        super().__init__(bench, ask, " ".join(["git", *self.args])[:500])
+        self.output = Whole(ask["most"])
+
+    def start(self, env, outside, before):
+        aside = os.open(f"{self.after}-in", os.O_RDWR | os.O_CREAT | os.O_TRUNC, 0o600)
+        self.errors = os.open(f"{self.after}-errors", os.O_RDWR | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            view = memoryview(self.body)
+            while view:
+                view = view[os.write(aside, view):]
+            os.lseek(aside, 0, os.SEEK_SET)
+            # a look changes nothing in the repository, also not what Git remembers about the files
+            return subprocess.Popen([*GIT, *self.args], cwd=self.folder, env={**env, "GIT_OPTIONAL_LOCKS": "0"}, stdin=aside, stdout=outside, stderr=self.errors,
+                                    close_fds=True, start_new_session=True, preexec_fn=before)
+        finally:
+            os.close(aside)
+            os.unlink(f"{self.after}-in")
+            os.unlink(f"{self.after}-errors")
+            self.body = b""
+
+    def words(self):
+        """What it said beside its answer: the end of it."""
+        size = os.fstat(self.errors).st_size
+        words = os.pread(self.errors, 8_000, max(0, size - 8_000))
+        os.close(self.errors)
+        return words.decode("utf-8", "replace")
 
 
 def limits_of(limits):
@@ -255,6 +314,17 @@ def environment(task):
                 known[name] = os.environ[name]
         if known.get("SSL_CERT_FILE"):
             known["GIT_SSL_CAINFO"] = known["SSL_CERT_FILE"]
+    git = task.get("git")
+    if git:
+        known["GIT_AUTHOR_NAME"], known["GIT_COMMITTER_NAME"] = git["name"], git["committer"]
+        known["GIT_AUTHOR_EMAIL"] = known["GIT_COMMITTER_EMAIL"] = git["email"]
+        # large files are fetched when somebody asks for them
+        known["GIT_LFS_SKIP_SMUDGE"] = "1"
+        # a repository has the address of its server, and only the door gives it
+        rules = [(f"url.{door}.insteadOf", address) for address, door in git["at"]] + [("commit.gpgSign", "false"), ("advice.detachedHead", "false"), ("core.quotePath", "false"), ("init.defaultBranch", "main")]
+        known["GIT_CONFIG_COUNT"] = str(len(rules))
+        for number, (name, value) in enumerate(rules):
+            known[f"GIT_CONFIG_KEY_{number}"], known[f"GIT_CONFIG_VALUE_{number}"] = name, value
     if "npm" in task.get("packages", ()):
         known["npm_config_registry"] = f"{PACKAGES}/npm/"
         # a list with versions keeps the addresses of the mirror, and npm asks the door in their place
@@ -427,8 +497,28 @@ class Bench:
         own = {pid for job in self.jobs.values() for pid in job.left(there)}
         return {
             "memory": sum(there[pid][1] for pid in own), "processes": len(own), "disk": used(),
-            "jobs": [{"id": job.id, "command": job.command[:500], "running": job.ended is None, "code": job.code, "signal": job.signal, "why": job.why, "ms": round(((job.ended or time.monotonic()) - job.began) * 1000), "total": job.output.total} for job in self.jobs.values() if job.background][-50:],
+            "jobs": [{"id": job.id, "command": job.command[:500], "running": job.ended is None, "code": job.code, "signal": job.signal, "why": job.why, "ms": round(((job.ended or time.monotonic()) - job.began) * 1000), "total": job.output.total} for job in self.jobs.values() if job.background and not job.is_own][-50:],
         }, b""
+
+    def begin_git(self, ask, body):
+        """Whoever asks hears of it when it is over."""
+        if ask["id"] not in self.jobs:
+            job = Git(self, ask, body)
+            self.jobs[job.id] = job
+            self.selector.register(job.pipe, selectors.EVENT_READ, job)
+        self.waiting.append((ask, None))
+
+    def end_git(self, ask, job):
+        if job is None:
+            return say({"key": ask["key"], "is": "no", "why": "This was asked for again after it was over."})
+        if job.words_said is None:
+            job.words_said = job.words()
+        bytes_ = bytes(job.output.head)
+        self.more(ask, bytes_)
+        say({"key": ask["key"], "is": "done", "code": job.code, "signal": job.signal, "why": job.why, "ms": round((job.ended - job.began) * 1000), "total": job.output.total, "errors": job.words_said})
+        # a look that was long is made again when somebody asks for it once more
+        if len(bytes_) > MOST_KEPT:
+            self.jobs.pop(job.id, None)
 
     def do_put(self, ask, body):
         path = inside(ask["path"])
@@ -723,6 +813,16 @@ class Bench:
         if ask["do"] == "look" and ask.get("wait"):
             self.waiting.append((ask, time.monotonic() + ask["wait"] / 1000))
             return
+        if ask["do"] == "git":
+            try:
+                self.begin_git(ask, body)
+            except No as no:
+                say({"key": key, "is": "no", "why": str(no)})
+            except OSError as error:
+                say({"key": key, "is": "no", "why": why(error)})
+            except (KeyError, TypeError, ValueError):
+                say({"key": key, "is": "no", "why": "This ask cannot be read."})
+            return
         # what changes something is done once, also when it is asked for again because the answer was lost
         name = ask.get("once")
         once = ask["do"] in ("write", "change") and name is not None
@@ -747,13 +847,18 @@ class Bench:
     def look_after(self):
         """Counts what the commands use, takes away what they leave behind, and answers whoever waits for one."""
         now = time.monotonic()
-        if any(job.ended is None for job in self.jobs.values()) and now - self.counted >= COUNT_SECONDS or self.front is not None and self.front.child.poll() is not None:
+        if any(job.ended is None for job in self.jobs.values()) and now - self.counted >= COUNT_SECONDS or any(job.ended is None and (job.is_own or job is self.front) and job.child.poll() is not None for job in self.jobs.values()):
             self.counted = now
             self.count(now)
         still = []
         for ask, until in self.waiting:
             job = self.jobs.get(ask["id"])
-            if job is None or job.ended is not None or now >= until or job.output.total > ask.get("after", job.output.total):
+            if ask["do"] == "git":
+                if job is None or job.ended is not None:
+                    self.end_git(ask, job)
+                else:
+                    still.append((ask, until))
+            elif job is None or job.ended is not None or now >= until or job.output.total > ask.get("after", job.output.total):
                 self.told({**ask, "wait": 0}, b"")
             else:
                 still.append((ask, until))
