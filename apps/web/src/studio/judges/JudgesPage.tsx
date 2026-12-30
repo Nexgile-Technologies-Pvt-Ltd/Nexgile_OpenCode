@@ -126,7 +126,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
           <div className={`min-w-0 flex-col gap-4 ${open === null ? 'flex' : 'hidden lg:flex'}`}>
             <JudgeList
               heading={open === null ? heading : undefined}
-              orgName={orgName} library={judges} ofProject={has} isProject={place.isProject} open={open} mayEdit={mayEdit} busy={busy} onMove={onMove} hrefOf={hrefOfJudge}
+              orgName={orgName} library={judges} ofProject={has} files={model.judges} isProject={place.isProject} open={open} mayEdit={mayEdit} busy={busy} onMove={onMove} hrefOf={hrefOfJudge}
               onTab={(isProject) => navigateShell(hrefOf({ page: 'judges', isProject }), { replace: true })} onSwitch={(name, on) => void use({ name, on })}
             />
             <Judging judging={ofProject.value!.judging} />

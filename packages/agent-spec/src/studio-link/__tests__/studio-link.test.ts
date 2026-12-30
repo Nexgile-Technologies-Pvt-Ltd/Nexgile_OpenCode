@@ -12,6 +12,7 @@ import seventh from './messages-7.json'
 import ninth from './messages-9.json'
 import tenth from './messages-10.json'
 import eleventh from './messages-11.json'
+import twelfth from './messages-12.json'
 
 describe('the messages of the first programs', () => {
   test('are read as they were sent', () => {
@@ -62,6 +63,15 @@ describe('a judge and answers (QUA-1), the messages of the number 2', () => {
     expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(2)
     expect(readOrder(second.order)).toEqual({ id: second.order.id, order: second.order as never })
     expect(StudioLinkJudged.parse(second.judged)).toEqual(second.judged)
+  })
+
+  test('what a judge sees of the work stands beside the answer, in the messages of the number 12 (EVA-1)', () => {
+    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(12)
+    expect(readOrder(twelfth.order)).toEqual({ id: twelfth.order.id, order: twelfth.order as never })
+    // of a newer program a place that nobody knows here is left out, and the rest is read
+    const [answer] = twelfth.order.answers
+    expect(readOrder({ ...twelfth.order, answers: [{ ...answer, seen: { ...answer!.seen, pictures: 'one' } }] }).order).toEqual({ ...twelfth.order, answers: [answer] } as never)
+    // a Runtime of before leaves all of it out, so Studio never sends it there: `LINK_OF_SEEN`
   })
 
   test('has no place for the marks of people: the judge is not to know them', () => {

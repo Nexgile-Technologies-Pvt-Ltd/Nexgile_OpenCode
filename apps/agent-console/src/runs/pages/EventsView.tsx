@@ -1,5 +1,5 @@
 /** The third depth: every event as it stands in the record, with what went in and came out, the models and their tokens. */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { GivenFiles } from '../../inbox/pages/GivenFiles.tsx'
 import { useTexts } from '../../state/console.tsx'
 import type { RunIndex } from '../run-index.ts'
@@ -9,14 +9,15 @@ import type { Words } from '../words.ts'
 import { ButtonLink } from '../../ui/Button.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { LongList } from './LongList.tsx'
+import { useWanted } from './StoryView.tsx'
 
-/** `fileOf`: the address of one event with all of its values, by its number. */
-export function EventsView({ events, index, words, fileOf }: { events: readonly RunEventView[]; index: RunIndex; words: Words; fileOf: (number: number) => string }) {
+/** `fileOf`: the address of one event with all of its values, by its number. `wanted`: the number of the one that somebody was sent to. */
+export function EventsView({ events, index, words, fileOf, wanted }: { events: readonly RunEventView[]; index: RunIndex; words: Words; fileOf: (number: number) => string; wanted?: number }) {
   return (
-    <LongList items={events} keyOf={({ number }) => number} className="max-w-5xl divide-y divide-subtle rounded-lg border bg-paper">
+    <LongList items={events} keyOf={({ number }) => number} upTo={wanted === undefined ? 0 : events.findIndex(({ number }) => number === wanted) + 1} className="max-w-5xl divide-y divide-subtle rounded-lg border bg-paper">
       {(view) => (
         <li className="list-none">
-          <Event view={view} file={fileOf(view.number)} text={sentenceOf(view, index, words).text} at={words.times.moment(view.at)} accessKey={view.actor.kind === 'agent' && view.actor.key !== undefined ? words.accessKey(view.actor.key) : null} />
+          <Event view={view} isWanted={view.number === wanted} file={fileOf(view.number)} text={sentenceOf(view, index, words).text} at={words.times.moment(view.at)} accessKey={view.actor.kind === 'agent' && view.actor.key !== undefined ? words.accessKey(view.actor.key) : null} />
         </li>
       )}
     </LongList>
@@ -24,14 +25,18 @@ export function EventsView({ events, index, words, fileOf }: { events: readonly 
 }
 
 /** `accessKey`: the name of the key of the call, for an event of an agent of another kit. */
-function Event({ view, file, text, at, accessKey }: { view: RunEventView; file: string; text: string; at: string; accessKey: string | null }) {
+function Event({ view, isWanted, file, text, at, accessKey }: { view: RunEventView; isWanted: boolean; file: string; text: string; at: string; accessKey: string | null }) {
   const { t, language } = useTexts()
-  const [isOpen, setOpen] = useState(false)
+  const [isOpen, setOpen] = useState(isWanted)
+  const box = useWanted<HTMLElement>(isWanted)
+  useEffect(() => {
+    if (isWanted) setOpen(true)
+  }, [isWanted])
   const { number, actor, event, values, bytes = 0 } = view
   const whole = isOpen ? JSON.stringify(event, null, 2) : ''
   return (
-    <details onToggle={(browserEvent) => setOpen(browserEvent.currentTarget.open)}>
-      <summary className="flex cursor-pointer flex-wrap gap-x-3 px-4 py-2 text-label hover:bg-fill-hover">
+    <details open={isOpen} onToggle={(browserEvent) => setOpen(browserEvent.currentTarget.open)}>
+      <summary ref={box} {...(isWanted && { 'data-wanted': number })} className={`flex cursor-pointer flex-wrap gap-x-3 px-4 py-2 text-label ${isWanted ? 'bg-fill-selected' : 'hover:bg-fill-hover'}`}>
         <span className="text-secondary tabular-nums">{number}</span>
         <time dateTime={view.at} className="text-secondary tabular-nums">
           {at}

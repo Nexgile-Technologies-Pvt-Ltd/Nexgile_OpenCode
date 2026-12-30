@@ -12,6 +12,7 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { shortDayIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { type AgentScore, type CaseTestsAre, hiddenText, isLowResult, type JudgedRun, problemText, resultText } from '../words.ts'
+import { ToPlace } from './ToPlace.tsx'
 
 const RUNS_ON_A_PAGE = 20
 export const RUNS_HEADING = 'quality-runs'
@@ -151,7 +152,7 @@ function OneRun({ area, run, isAll, tests }: { area: string; run: JudgedRun; isA
               )}
             </td>
             <td role="cell" className={`${CELL} wrap-anywhere`}>
-              {judge ? <Reason judge={judge} words={run.words} /> : run.problem !== null && problemText(texts, run.problem)}
+              {judge ? <><Reason judge={judge} words={run.words} /> <ToPlace area={area} run={run.run} at={judge.pointsAt} /></> : run.problem !== null && problemText(texts, run.problem)}
             </td>
             {index === 0 && tests && (
               <td role="cell" rowSpan={count} className={CELL}>

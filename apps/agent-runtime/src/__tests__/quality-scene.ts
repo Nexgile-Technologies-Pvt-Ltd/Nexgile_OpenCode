@@ -118,7 +118,7 @@ export interface RunOfScene {
   ago?: number
   why?: 'sample' | 'mark' | 'repair'
   /** Without one it only ended on that day, and the real judges find it there. */
-  judges?: Array<{ judge: string; title: string; result: number | null; least?: number; most?: number; goodFrom?: number; reason?: string | null; model?: string | null; problem?: string }>
+  judges?: Array<{ judge: string; title: string; result: number | null; least?: number; most?: number; goodFrom?: number; reason?: string | null; model?: string | null; problem?: string; /** What its reason is about: `of` is the type of the last event with it. */ pointsAt?: { call?: number; sentence?: number; of: 'step.finished' | 'step.started' } }>
 }
 
 /** Real runs, with an answer of the agent, which ended `ago` days ago at noon. */
@@ -140,9 +140,12 @@ export async function runsOf(program: Program, sql: SQL, area: string, runs: rea
     const { store, settings } = program.runtime
     const [{ caseId }] = await sql`select case_id as "caseId" from runs where id = ${id}`
     const key = await store.inArea(area, (tx) => readCaseKey(settings.encryptionKeys, tx, { areaId: area, caseId }))
-    for (const { judge, title, result, least, most, goodFrom, reason, model, problem = result === null ? 'judge_unclear' : null } of scores) {
+    const { body: record } = await call(program, caller, 'GET', `/api/v1/areas/${area}/runs/${id}/events?limit=500`)
+    for (const { judge, title, result, least, most, goodFrom, reason, model, pointsAt, problem = result === null ? 'judge_unclear' : null } of scores) {
+      const { of, ...place } = pointsAt ?? {}
+      const at = of && { ...place, run: id, event: record.events.findLast(({ event }: { event: { type: string } }) => event.type === of).number }
       const closed = await closeWords(store.objects, { areaId: area, runId: id }, { agent, judge }, key, reason)
-      await sql`insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, problem, model, reason, at) values (${area}, ${id}, ${agent}, ${judge}, ${title}, ${result}, ${least}, ${most}, ${goodFrom}, ${problem}, ${model}, ${closed}, now())`
+      await sql`insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, problem, model, reason, points_at, at) values (${area}, ${id}, ${agent}, ${judge}, ${title}, ${result}, ${least}, ${most}, ${goodFrom}, ${problem}, ${model}, ${closed}, ${at ? JSON.stringify(at) : null}::text::jsonb, now())`
     }
     return id
   }))

@@ -27,7 +27,7 @@ import { useKeptFresh } from '../tests/use-kept'
 import { isGroup, keepUnsent, unsentOf } from '../unsent'
 import { AsPeople } from './AsPeople'
 import { cleaned, draftOf, isSame, NEW_DRAFTS, problemsOf, type Draft } from './fields'
-import { JudgeFacts, readFile } from './JudgeFacts'
+import { JudgeFacts, ReadyFacts, readFile } from './JudgeFacts'
 import { JudgeForm } from './JudgeForm'
 import { Card, Refused, Segments } from './parts'
 import { agreementWords, judgesProblem, testsWords, wrongFields } from './words'
@@ -156,10 +156,20 @@ export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, i
         {value && judge && (
           <>
             {judge.about && !isMine && <p dir="auto" className="text-secondary wrap-anywhere">{written(judge.about)}</p>}
-            {judge.isReady && <p className="text-label-sm text-secondary">{t('studio.judges.ready.about')}</p>}
-            {isMine
+            {judge.isReady && <ReadyFacts judge={judge} />}
+            {judge.isReady && read && (
+              <details className="min-w-0" data-judge-asks="">
+                <summary className={SUMMARY}>{t(read.kind === 'program' ? 'studio.judges.page.checks' : 'studio.judges.page.asks')}</summary>
+                <div className="mt-2 flex min-w-0 flex-col gap-3">
+                  <p className="text-label-sm text-secondary">{t('studio.judges.ready.about')}</p>
+                  <JudgeFacts judge={read} />
+                </div>
+              </details>
+            )}
+            {judge.isReady && !read && <p>{t('studio.judges.unreadable')}</p>}
+            {!judge.isReady && (isMine
               ? <Edit client={client} orgId={orgId} shown={value} roles={roles} onSaved={(version) => { onSay(t('studio.judges.did.saved', { title, version })); changed() }} onStale={changed} />
-              : read ? <JudgeFacts judge={read} /> : <p>{t('studio.judges.unreadable')}</p>}
+              : read ? <JudgeFacts judge={read} /> : <p>{t('studio.judges.unreadable')}</p>)}
             <InProject has={has} newest={judge} orgSlug={orgSlug} projectId={params.projectId} mayEdit={mayEdit} isTaking={isTaking} onTake={onTake} />
             {judge.isReady && mayEdit && read?.kind === 'model' && (
               <SecondaryButton

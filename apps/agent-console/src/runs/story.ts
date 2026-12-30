@@ -51,6 +51,27 @@ export type StoryItem = StoryLine | StoryGroup
 /** No other item of the list has it, and it stays the same when more comes. */
 export const keyOf = (item: StoryItem): string => (item.kind === 'group' ? `group ${item.key}` : `line ${item.number} ${item.beside ?? ''}`)
 
+/**
+ * The line of the story that tells what the event with this number is about, with the groups around it, the outer one first: a judge names the event with which a
+ * call was asked, and the story tells the one with which it came back. Null: the story has no line for it, and every event has one on the third depth.
+ */
+export function lineAbout(items: readonly StoryItem[], events: readonly RunEventView[], number: number): { line: StoryLine; inside: StoryGroup[] } | null {
+  const event = events.find((one) => one.number === number)?.event
+  if (event === undefined) return null
+  const key = event.type !== 'newer' && 'requestKey' in event ? event.requestKey : null
+  const same = new Set(key === null ? [number] : events.flatMap(({ number: other, event: one }) => (one.type !== 'newer' && 'requestKey' in one && one.requestKey === key ? [other] : [])))
+  let found: { line: StoryLine; inside: StoryGroup[] } | null = null
+  const look = (some: readonly StoryItem[], inside: StoryGroup[]): void => {
+    for (const item of some) {
+      if (item.kind === 'group') look(item.items, [...inside, item])
+      // the last word about a call is what came of it
+      else if (item.beside === undefined && same.has(item.number) && (found === null || item.number === number || (found.line.number !== number && item.number > found.line.number))) found = { line: item, inside }
+    }
+  }
+  look(items, [])
+  return found
+}
+
 const isLoop = (step: StepState): boolean => step.kind === 'each' || step.kind === 'repeat'
 /** Whether a step holds others in the story. A `choose` does not: what was chosen is told as if it stood there. */
 const isHolder = (step: StepState): boolean => isLoop(step) || step.kind === 'parallel'

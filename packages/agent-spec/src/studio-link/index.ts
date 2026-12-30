@@ -61,8 +61,8 @@ export * from './tables.ts'
 export * from './texts.ts'
 export * from './tries.ts'
 
-/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. */
-export const STUDIO_LINK_VERSION = 11
+/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. 12: what a judge sees of the work, beside an answer. */
+export const STUDIO_LINK_VERSION = 12
 
 export const STUDIO_LINK_LIMITS = {
   /** How long a request stays open when there is nothing new. */
@@ -455,6 +455,8 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
       told: z.string().optional(),
       read: z.string().optional(),
       known: z.string().optional(),
+      /** What a judge of the work sees beside the answer, as texts: what is known of the case, the conversation, the calls of tools, and what the searches found. From the number 12 on. */
+      seen: z.object({ facts: z.string().optional(), talk: z.string().optional(), calls: z.string().optional(), searches: z.string().optional() }).optional(),
     })).min(1).max(L.judgeAnswers),
   }),
   /** What is in a test database, for the entries of the business map about its tables (DAT-4). Nobody runs a package for it. */

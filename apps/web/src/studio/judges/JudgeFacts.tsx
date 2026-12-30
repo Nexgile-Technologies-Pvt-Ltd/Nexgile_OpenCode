@@ -1,10 +1,13 @@
 /** A judge to read: one that comes with the program, an older version, and any judge for whoever may not change it (QUA-1). */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { judgeOf, judgeText, JUDGE_ROLE, type AnyJudge } from '@nexgile/agent-spec/judges'
+import { judgeOf, judgeText, JUDGE_ROLE, PAGES, READY, type AnyJudge } from '@nexgile/agent-spec/judges'
 import { JudgeSchema, rangeOfScale, type JudgeScale, type Json } from '@nexgile/agent-spec/schema'
+import type { StudioJudgeInfo } from '@nexgile/platform-client'
+import { Check, X } from 'lucide-react'
 import { formatList, formatNumber } from '../../format'
 import { judgeCheck } from '../changes/values'
+import { dollars } from '../runtimes/runtime-words'
 import { goodFromWords, kindOfScale, resultWords } from './words'
 
 /** What a file of the service says. It was read by the format there, so null is a file of a newer version. */
@@ -62,5 +65,43 @@ export function JudgeFacts({ judge }: { judge: AnyJudge }) {
         </Fact>
       )}
     </dl>
+  )
+}
+
+/** The page of a judge that comes with the program (EVA-1): one good and one bad example, for which agents it is made, what it cannot see, and what it costs. */
+export function ReadyFacts({ judge }: { judge: StudioJudgeInfo }) {
+  const { t } = useTranslation()
+  const page = Object.hasOwn(PAGES, judge.id) ? PAGES[judge.id as keyof typeof PAGES] : null
+  const news = READY.find((one) => one.id === judge.id && one.version === judge.version)?.news
+  const each = judge.agreement?.eachUsd ?? null
+  const facts = [
+    ...(page ? [['fits', page.fits], ['cannotSee', page.cannotSee]] as const : []),
+    ['costs', judge.counts.kind === 'program' ? t('studio.judges.page.costsNothing') : each === null ? t('studio.judges.page.costsUnknown') : t('studio.judges.page.costsEach', { cost: dollars(each) })],
+    ['version', news ? t('studio.judges.page.versionNews', { version: judge.version, news }) : String(judge.version)],
+  ] as const
+  return (
+    <div className="flex min-w-0 flex-col gap-3" data-judge-page={judge.id}>
+      {page && (
+        <dl className="grid min-w-0 gap-3 sm:grid-cols-2">
+          {(['good', 'bad'] as const).map((one) => (
+            <div key={one} className="min-w-0 rounded-lg border border-border bg-sunken px-3 py-2" data-judge-example={one}>
+              <dt className="flex items-center gap-2 font-semibold">
+                <span aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-full ${one === 'good' ? 'bg-accent-tint text-accent' : 'bg-destructive/10 text-destructive'}`}>{one === 'good' ? <Check className="size-3.5" /> : <X className="size-3.5" />}</span>
+                {t(`studio.judges.page.${one}`)}
+              </dt>
+              <dd dir="auto" className="mt-1 text-label-sm wrap-anywhere">{page[one]}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <dl className="flex min-w-0 flex-col divide-y divide-border border-y border-border">
+        {facts.map(([name, words]) => (
+          <div key={name} className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3 py-2" data-judge-fact={name}>
+            <dt className="text-secondary">{t(`studio.judges.page.${name}`)}</dt>
+            <dd dir="auto" className="min-w-0 wrap-anywhere">{words}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }

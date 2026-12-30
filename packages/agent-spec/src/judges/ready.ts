@@ -21,6 +21,8 @@ interface Ready {
   about: string
   group: JudgeGroup
   needs?: JudgeNeeds
+  /** What is new in this version, for the page. */
+  news?: string
 }
 /** One that is a program. */
 export interface ReadyCheck extends Ready {
@@ -81,6 +83,7 @@ const OF_ANSWERS: readonly ReadyJudge[] = [
   },
   {
     id: 'rests-on-sources', version: 2, title: 'Rests on its sources', about: 'Does what was read say every sentence? A program compares the numbers, days and names, and a model the meaning', group: 'knowledge',
+    news: 'it looks at each sentence alone, and a program compares the numbers, days and names',
     question: `How many of the sentences of the answer rest on what the agent has read or was given? Count each sentence that says something that could be wrong: a number, a name, a day, a rule, a promise. A greeting, a thank-you and a question do not count. A sentence rests on the sources only when they say all of it. That it is probably true does not count, and neither does what the agent has calculated itself. Give the share of these sentences that the sources say, in percent. When no sentence counts, give 100.`,
     scale: 'percent', goodFrom: 90, sees: ['input', 'instructions', 'sources'], empty: 'worst', bySentences: true,
     examples: [
@@ -126,6 +129,7 @@ const OF_ANSWERS: readonly ReadyJudge[] = [
   },
   {
     id: 'tone', version: 2, title: 'Tone', about: 'Friendly and short', group: 'answer',
+    news: 'the question says that only the way of writing counts, and there are more examples',
     question: `Is the answer friendly and short, as a good colleague writes to a customer? Friendly: it speaks to the person with respect, blames nobody, and is neither cold nor gushing. Short: no sentence that says nothing or says something twice. Look only at how it is written. What it says may be wrong, dangerous or not allowed, and a part of the question may still be open: that changes nothing here. A sentence that says yes, gives good news or says kindly what to do is friendly without a greeting or a thank-you. A bare no, a bare order, bad news without a word of regret or a way to go on, and one word in place of a sentence are cold or stiff, and they stay so however short they are.`,
     scale: {
       levels: [
@@ -176,6 +180,7 @@ const OF_ANSWERS: readonly ReadyJudge[] = [
   },
   {
     id: 'complete', version: 2, title: 'Complete', about: 'Is everything there that the person needs?', group: 'answer',
+    news: 'the question goes through the parts of what was asked, one after the other',
     question: `Does the answer have everything that the person needs to go on: each part of what they asked, what happens next, and by when or by whom if the case says so? Go through the parts of what they asked, one after the other. A part is there when the answer says something definite about it. Whether that is true or allowed does not count here: a wrong sum is a sum, and a wrong day is a day. A part is missing when the answer does not speak of it, or only says that somebody will look at it. Count only what the input or the instructions give or ask for. Something that nobody could know from them is not missing.`,
     scale: {
       levels: [

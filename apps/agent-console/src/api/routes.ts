@@ -3422,6 +3422,13 @@ export interface ApiRoutes {
           problem: string | null
           model: string | null
           reason: string | null
+          pointsAt: {
+            call?: number
+            message?: number
+            sentence?: number
+            event?: number
+            run?: string
+          } | null
           at: string
         }>
         words: "shown" | "hidden" | "others_data"
@@ -3497,6 +3504,13 @@ export interface ApiRoutes {
           problem: string | null
           model: string | null
           reason: string | null
+          pointsAt: {
+            call?: number
+            message?: number
+            sentence?: number
+            event?: number
+            run?: string
+          } | null
           at: string
         }>
         words: "shown" | "hidden" | "others_data"
