@@ -336,11 +336,13 @@ The page **Cost** (`areas/<area>/cost`), for the same people, says what the call
 - Agents that have used at least 80 % of a limit stand above everything, each with the way to its page. These are the limits of actions. A step of an agent has a budget of its own. What an area, a package, an agent, a person or a key may use in an hour, a day, a week or a month is said by a [budget](budgets.md).
 - **Limits** stand beside the page when the area has the part [`budgets`](budgets.md#the-page): the five that are reached or nearest to it, with a link to all of them. The page **Limits** (`src/pages/Limits.tsx`, `src/budgets`) has the whole list, the box for a new one, the way to give more until a time, and what a program hears. `cost/budgets` leads there.
 
-In an area with the part [`usage`](usage.md) the page shows **a month** instead, beside the month before, by agent, workflow, model, person or cost centre: `?month=2026-12&by=person`. Months that are over stay there for years, also when their runs are deleted.
+In an area with the part [`usage`](usage.md#the-page) the page is called **Use** and shows a report of any days instead (`src/usage`): `?time=last_quarter&beside=before&by=cost_centre&then=agent&columns=runs,cost`. Without an address it is this month by agent, beside the month before. An address from before, such as `?month=2026-12&by=person`, still leads to the same report. Days that are over stay there for years, also when their runs are deleted.
 
-- **Save as CSV** gives finance what the page shows, with every line and every digit, in the language of the reader. It waits until the runs from before the part was switched on are counted.
+- **Save as Excel** and **Save as CSV** give what the page shows, with every line and every digit, in the language of the reader. They wait until the runs from before the part was switched on are counted.
+- A report that takes the database longer than eight seconds is made while the page waits: it says so and asks again. Its file is made first too, and then saved.
+- Where there is no room for the columns, the table can be moved sideways and its first column stays. With less than 640 points the lines stand below each other.
 - **For programs** has the address of the same report for the program of finance, and the way to an [access key](runtime.md#access-keys) that can only read costs.
-- A person sees by whom only as an administrator or an auditor of the area. The others have no choice **Person**, and an address with it says why.
+- A person sees by whom only as an administrator or an auditor of the area. The others have no choice **Person** in `by` and `then`, and an address with it says why.
 - A list with more than 20 lines shows the 20 dearest, with a field to find another one and a button for all.
 - **The cost day by day** leads to the page with the days, `?days=30`. An address with days that somebody has kept opens it as before.
 

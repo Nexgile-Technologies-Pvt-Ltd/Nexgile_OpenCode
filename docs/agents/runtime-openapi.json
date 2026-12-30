@@ -35006,6 +35006,8 @@
                           "tokens_out",
                           "tokens_thinking",
                           "cost",
+                          "cost_per_run",
+                          "cost_share",
                           "middle_time",
                           "average_time",
                           "p95_time",

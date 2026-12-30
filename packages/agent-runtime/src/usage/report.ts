@@ -7,7 +7,7 @@ import { type Cell, CSV_WORDS, type CsvLanguage, csvRow, type CsvSeparator, sepa
 
 /** What a report can say of a line, in the order in which a page offers it. */
 export const USE_COLUMNS = [
-  'runs', 'all_runs', 'talks', 'people', 'tokens', 'tokens_in', 'tokens_cached', 'tokens_out', 'tokens_thinking', 'cost', 'middle_time', 'average_time', 'p95_time', 'first_word', 'failed', 'waited', 'score', 'time_saved',
+  'runs', 'all_runs', 'talks', 'people', 'tokens', 'tokens_in', 'tokens_cached', 'tokens_out', 'tokens_thinking', 'cost', 'cost_per_run', 'cost_share', 'middle_time', 'average_time', 'p95_time', 'first_word', 'failed', 'waited', 'score', 'time_saved',
 ] as const
 export type UseColumn = (typeof USE_COLUMNS)[number]
 /** What somebody sees who has chosen nothing. */
@@ -22,7 +22,8 @@ type Text = Record<CsvLanguage, string>
 interface Field {
   id: string
   title: Text
-  cell(line: UseLine['sums']): Cell | null
+  /** `total`: of the whole report, for what is a part of it. */
+  cell(line: UseLine['sums'], total: UseLine['sums']): Cell | null
 }
 
 const share = (part: number | undefined, all: number | undefined): Cell | null => (part === undefined || !all ? null : { decimal: String(Math.round((part / all) * 100_000) / 1_000) })
@@ -41,6 +42,11 @@ const FOR_PEOPLE: Readonly<Record<UseColumn, Field>> = {
   tokens_out: { id: 'tokens_out', title: { en: 'Tokens out', de: 'Tokens heraus' }, cell: ({ tokensOut }) => tokensOut },
   tokens_thinking: { id: 'tokens_thinking', title: { en: 'Of these, for thinking', de: 'Davon zum Nachdenken' }, cell: ({ tokensThinking }) => tokensThinking },
   cost: { id: 'cost', title: { en: 'Cost in USD', de: 'Kosten in USD' }, cell: ({ costUsd }) => ({ decimal: costUsd }) },
+  cost_per_run: {
+    id: 'cost_per_run', title: { en: 'Cost of a run in USD', de: 'Kosten eines Laufs in USD' },
+    cell: ({ costUsd, runs }) => (runs ? { decimal: (Number(costUsd) / runs).toFixed(6).replace(/\.?0+$/, '') } : null),
+  },
+  cost_share: { id: 'cost_share', title: { en: 'Of the cost in %', de: 'Anteil an den Kosten in %' }, cell: ({ costUsd }, total) => share(Number(costUsd), Number(total.costUsd)) },
   middle_time: { id: 'middle_time', title: { en: 'Middle time in seconds', de: 'Mittlere Dauer in Sekunden' }, cell: ({ ofRuns }) => seconds(ofRuns?.worked?.middle) },
   average_time: { id: 'average_time', title: { en: 'Average time in seconds', de: 'Durchschnittliche Dauer in Sekunden' }, cell: ({ ofRuns }) => seconds(ofRuns?.worked?.mean) },
   p95_time: { id: 'p95_time', title: { en: '95 of 100 within seconds', de: '95 von 100 innerhalb von Sekunden' }, cell: ({ ofRuns }) => seconds(ofRuns?.worked?.p95) },
@@ -117,6 +123,8 @@ export interface UseTableOptions {
   by: UseBy
   then: UseBy | null
   days: { from: string; to: string }
+  /** What stands beside it is a column too, behind the one that it belongs to. For people only: the columns for a program never change. */
+  beside?: { from: string; to: string } | null
   columns: readonly UseColumn[]
   titles: UsageTitles
   language: CsvLanguage | null
@@ -126,28 +134,42 @@ export interface UseTable {
   rows: Iterable<ReadonlyArray<Cell | null>>
 }
 
+/** What a line knows of the days beside. */
+const BEFORE: Partial<Record<UseColumn, Field['cell']>> = { runs: ({ before }) => before?.runs ?? null, cost: ({ before }) => (before ? { decimal: before.costUsd } : null) }
+const besideOf = (column: UseColumn, { from, to }: { from: string; to: string }): Field[] => {
+  const cell = BEFORE[column]
+  const { id, title } = FOR_PEOPLE[column]
+  return cell ? [{ id: `${id}_before`, title: { en: `${title.en}, ${from} to ${to}`, de: `${title.de}, ${from} bis ${to}` }, cell }] : []
+}
+
 const keysOf = <By extends UseBy>(by: By): ReadonlyArray<KeyField<UseKey>> => KEYS[by] as never
+
+type Asked = Pick<UseTableOptions, 'by' | 'then' | 'language' | 'columns' | 'beside'>
+/** What the columns are: those that say what a row is about, and those with its numbers. */
+function columnsOf({ by, then, language, columns, beside = null }: Asked) {
+  const keys = [by, ...(then ? [then] : [])].map((one) => keysOf(one))
+  const values: ReadonlyArray<Pick<Field, 'id' | 'cell'> & { title?: Text }> = language === null ? FOR_PROGRAMS : columns.flatMap((column) => [FOR_PEOPLE[column], ...(beside ? besideOf(column, beside) : [])])
+  const words = { from: { en: 'From', de: 'Von' }, to: { en: 'Until', de: 'Bis' } }
+  const head = (id: string, title: Text | undefined, kind: UseTable['heads'][number]['kind']) => ({ id, title: language === null || !title ? id : title[language], kind })
+  const heads = [head('from', words.from, 'day'), head('to', words.to, 'day'), ...keys.flat().map(({ id, title, kind }) => head(id, title, kind)), ...values.map(({ id, title }) => head(id, title, 'number'))]
+  return { keys, values, heads }
+}
 
 /**
  * One row for each of the finest lines, so that whoever adds up a column has the whole, and none for a sum. What does not add up, such as people and
  * times, is true for its own row.
  */
-export function useTable({ lines }: Pick<UseReport, 'lines'>, { by, then, days, columns, titles, language }: UseTableOptions): UseTable {
-  const values: ReadonlyArray<Pick<Field, 'id' | 'cell'> & { title?: Text }> = language === null ? FOR_PROGRAMS : columns.map((column) => FOR_PEOPLE[column])
-  const keys = [by, ...(then ? [then] : [])].map((one) => keysOf(one))
-  const words = { from: { en: 'From', de: 'Von' }, to: { en: 'Until', de: 'Bis' } }
-  const head = (id: string, title: Text | undefined, kind: UseTable['heads'][number]['kind']) => ({ id, title: language === null || !title ? id : title[language], kind })
+export function useTable({ total, lines }: Pick<UseReport, 'total' | 'lines'>, options: UseTableOptions): UseTable {
+  const { then, days, titles, language } = options
+  const { keys, values, heads } = columnsOf(options)
   function* rows(): Generator<ReadonlyArray<Cell | null>> {
-    const row = (about: readonly UseKey[], sums: UseSums) => [days.from, days.to, ...about.flatMap((one, index) => keys[index]!.map(({ cell }) => cell(one, titles, language))), ...values.map(({ cell }) => cell(sums))]
+    const row = (about: readonly UseKey[], sums: UseSums) => [days.from, days.to, ...about.flatMap((one, index) => keys[index]!.map(({ cell }) => cell(one, titles, language))), ...values.map(({ cell }) => cell(sums, total))]
     for (const line of lines) {
       if (then === null) yield row([line.key], line.sums)
       else for (const one of line.lines) yield row([line.key, one.key], one.sums)
     }
   }
-  return {
-    heads: [head('from', words.from, 'day'), head('to', words.to, 'day'), ...keys.flat().map(({ id, title, kind }) => head(id, title, kind)), ...values.map(({ id, title }) => head(id, title, 'number'))],
-    rows: rows(),
-  }
+  return { heads, rows: rows() }
 }
 
 /** The table as a file with commas, a line at a time. For a person it begins with the mark by which Excel knows its letters. */
@@ -157,5 +179,4 @@ export function* useCsv({ heads, rows }: UseTable, language: CsvLanguage | null,
 }
 
 /** The names of the columns for a program. */
-export const useColumnsForPrograms = (by: UseBy, then: UseBy | null = null): string[] =>
-  useTable({ lines: [] }, { by, then, days: { from: '', to: '' }, columns: [], titles: { package: () => null, agent: () => null, workflow: () => null, centre: () => null }, language: null }).heads.map(({ id }) => id)
+export const useColumnsForPrograms = (by: UseBy, then: UseBy | null = null): string[] => columnsOf({ by, then, language: null, columns: [] }).heads.map(({ id }) => id)

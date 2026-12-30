@@ -124,7 +124,7 @@ test('the cost page adds up by package: a call stands at the one that was called
   const page = await open(bench, context, area, '', ['operator', 'administrator'])
   await offer(bench, page, area, { enquiry: 'E-1' })
   await page.goto(`${bench.address}/areas/${area}/cost`)
-  await main(page).getByRole('radio', { name: 'Package', exact: true }).check()
+  await main(page).getByRole('combobox', { name: 'by', exact: true }).selectOption({ label: 'Package' })
   const row = (name: string) => main(page).getByRole('row').filter({ has: page.getByRole('rowheader').getByText(name, { exact: true }) })
   await expect(row('Credit check')).toContainText('Of this, for An offer for an enquiry (USD 0.03)')
   await expect(row('An offer for an enquiry')).toContainText('Beside this, in Credit check (USD 0.03)')

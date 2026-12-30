@@ -194,7 +194,7 @@ export const useReportRoutes = [
       /** Or two days of the time zone of the area, both of which are in the report. */
       from: Day.optional(),
       to: Day.optional(),
-      /** What stands beside it: the days right before, or the same days a year ago. */
+      /** What stands beside it: the days right before, or the same days a year ago. A file for people has it as columns of its own, and one for programs has it never. */
       beside: z.enum(['none', ...USE_BESIDE]).default('none'),
       by: By.default('agent'),
       /** Within each line of `by`. */
@@ -227,7 +227,7 @@ export const useReportRoutes = [
       await areaSettings.look()
       const known = await useReports.about(area, { about, beside }, { mayCut: format === 'json' })
       if (format !== 'json' && !known.isComplete) throw new HttpError('conflict', 'The record from before the area had these reports is still being counted, and a file with half of these days would look like all of it. Ask again in some minutes.', { reason: 'still_counting' })
-      const asked = await useReports.ask(area, { about, beside: format === 'json' ? beside : null, by, then, columns }, known)
+      const asked = await useReports.ask(area, { about, beside: isForPrograms ? null : beside, by, then, columns }, known)
       if (!asked.isReady) {
         const message = 'This report has so much in it that it takes a moment. It is being made: ask for the same again.'
         return Response.json(Making.parse({ isBeingMade: true, since: asked.since.toISOString(), message } satisfies z.input<typeof Making>), { status: 202, headers: { 'retry-after': '3' } })
@@ -236,7 +236,7 @@ export const useReportRoutes = [
       const titles = await titlesOfUse(runtime, area)
       const { days } = report
       if (format !== 'json') {
-        const table = useTable(report, { by, then, days, columns, titles, language: isForPrograms ? null : (language ?? 'en') })
+        const table = useTable(report, { by, then, days, beside: report.beside?.isKnown ? report.beside.days : null, columns, titles, language: isForPrograms ? null : (language ?? 'en') })
         const name = `use-${area}-${days.from}-${days.to}-by-${[by, then].filter((one) => one !== null).join('-').replaceAll('_', '-')}.${format}`
         const headers = { 'content-type': format === 'xlsx' ? XLSX : 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="${name}"` }
         return new Response(format === 'xlsx' ? reportSheet(table, { language: language ?? 'en', timeZone: known.timeZone }) : inPieces(useCsv(table, isForPrograms ? null : language!, query.separator)), { headers })

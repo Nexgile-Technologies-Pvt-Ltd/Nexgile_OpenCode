@@ -1986,6 +1986,34 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       }
     })
   },
+  /**
+   * What agents did on a day, as if it had happened (SEE-4): `{ area, day, lines: [{ payers, package, workflow, agent, model, centre, runs, talks, failed, waited, middle, usd, tokensIn, tokensOut }] }`.
+   * `payers`: the people for whom, one after the other. Runs, cost and tokens are those of the line together, and half of the runs took less than `middle` milliseconds.
+   */
+  async worked({ area, day, lines }: { area: string; day: string; lines: Array<Record<string, any>> }) {
+    await installation.owner.begin(async (sql) => {
+      await sql`set local session_replication_role = replica`
+      for (const [index, line] of lines.entries()) {
+        const { payers, package: pkg = 'bookings', workflow = 'mail', agent = 'refund-booker', model = 'made-up', centre = '', runs = 1, talks = 0, failed = 0, waited = 0, middle = 3_000, usd = '0.1', tokensIn = 1_000, tokensOut = 100 } = line
+        const release = `made up ${pkg}`
+        await sql`create temporary table worked on commit drop as
+          select i, 'worked-' || md5(random()::text) as id, (${sql.array(payers, 'text')})[1 + (i - 1) % ${payers.length}::int] as payer from generate_series(1, ${runs}::int) i`
+        await sql`insert into run_facts (area_id, run_id, case_id, at, package, workflow, release_id, state, started_by_kind, started_by, cost_usd, worked_ms, uses, first_word_ms, person_ms, cost_centre, payer_kind, payer, begins_talk)
+          select ${area}, id, id, (${day}::text::date + time '10:00') at time zone (select time_zone from usage_areas where area_id = ${area}), ${pkg}, ${workflow}, ${release}, case when i <= ${failed}::int then 'failed' else 'done' end, 'person', payer,
+            ${usd}::text::numeric / ${runs}::int, (${middle}::int * (0.4 + 1.2 * (i - 0.5) / ${runs}::int))::bigint, array['agent:' || ${agent}::text, 'model:own/' || ${model}::text], case when i <= ${talks}::int then 640 end,
+            case when i > ${runs}::int - ${waited}::int then 60000 else 0 end, nullif(${centre}::text, ''), 'person', payer, i <= ${talks}::int from worked`
+        await sql`insert into usage_lines (area_id, payer_kind, payer, package, workflow, release_id, agent, connection, model, cost_centre)
+          select distinct ${area}, 'person', payer, ${pkg}, ${workflow}, ${release}, ${agent}, 'own', ${model}, ${centre} from worked on conflict (area_id, payer_kind, payer, package, workflow, release_id, agent, connection, model, cost_centre, callers) do nothing`
+        // what cannot be shared out evenly stands at the first one
+        await sql`with whole as (select payer, count(*)::int as runs, row_number() over (order by payer) as place from worked group by payer)
+          insert into usage_days (area_id, day, line, part, calls, tokens_in, tokens_out, usd, runs, day_runs, agent_runs, model_runs, both_runs)
+          select ${area}, ${day}::text::date, l.id, ${index}::int, w.runs, div(${tokensIn}::bigint * w.runs, ${runs}::int) + case when place = 1 then ${tokensIn}::bigint - (select sum(div(${tokensIn}::bigint * runs, ${runs}::int)) from whole) else 0 end,
+            div(${tokensOut}::bigint * w.runs, ${runs}::int), ${usd}::text::numeric / ${runs}::int * w.runs, w.runs, w.runs, w.runs, w.runs, w.runs
+          from whole w join usage_lines l on l.area_id = ${area} and l.payer_kind = 'person' and l.payer = w.payer and l.package = ${pkg} and l.workflow = ${workflow} and l.release_id = ${release} and l.agent = ${agent} and l.connection = 'own' and l.model = ${model} and l.cost_centre = ${centre}`
+        await sql`drop table worked`
+      }
+    })
+  },
   /** From now on the model and the finance system answer the runs about this invoice with this status; without one they work again. `isModel`: the model alone. */
   async refuses({ invoiceId, status, isModel }) {
     const refuses = isModel ? bookings.modelRefuses : bookings.refuses

@@ -273,7 +273,7 @@ describe('any days, by one thing or by two', () => {
       if (by === then) continue
       const report = await ask({ days, beside, by, then, saves })
       const about = JSON.stringify({ n, time, days, beside, by, then })
-      const byMonth = countsByMonth({ days, beside, by, then, saves, asks: ALL })
+      const byMonth = countsByMonth({ days, beside, by, then })
       if (byMonth) months++
       const both = [by, then].includes('agent') && [by, then].includes('model')
 
