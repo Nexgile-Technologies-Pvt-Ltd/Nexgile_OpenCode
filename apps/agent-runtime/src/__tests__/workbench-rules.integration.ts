@@ -227,6 +227,50 @@ describe.skipIf(!hasOwnBenches)('the rules of a workbench', () => {
     })
   })
 
+  describe('something is away', () => {
+    test('the model is too busy, is away, stops in the middle, says nothing or something else: no command is done twice, and the agent goes on', async () => {
+      const troubles: Says[] = [{ status: 429 }, { status: 503 }, { pieces: ['I am going to'], breaks: true }, '', uses('format_disk', {}), uses('run', { order: 'ls' })]
+      const [first, ...then] = [shell('echo one >> log.txt'), shell('echo two >> log.txt'), shell('cat log.txt')]
+      let isBegun = false
+      few = await runs.give('few.zip', zipOf(filesOfDelivery(3, {})))
+      await deliveryIn(program)
+      desk.clerk(() => {
+        if (isBegun) return troubles.shift() ?? then.shift() ?? JSON.stringify({ files: 3, repaired: 0, table: few, script: few })
+        isBegun = true
+        return first!
+      })
+      const run = await runs.start({ number: 'A-1', archive: few })
+      expect([(await runs.ended(run)).state, troubles]).toEqual(['done', []])
+      const did = (await runs.events(run)).filter(({ type, step }) => type === 'workbench.did' && step === 'repair')
+      expect(did.map(({ on, end, output }) => [on, end, output.trim()])).toEqual([['echo one >> log.txt', 'done', ''], ['echo two >> log.txt', 'done', ''], ['cat log.txt', 'done', 'one\ntwo']])
+    }, 120_000)
+
+    test('the model stays away: the run waits as each other one does, what was spent stays right, and whoever cancels it leaves no box', async () => {
+      const asked = { times: 0 }
+      const run = await begin([], shell('echo one'), () => (asked.times++, { status: 503 }))
+      await until('the model was asked again', () => asked.times > 1)
+      // one answer of the model came: 1,000 tokens in at 3 dollars, 50 out at 15 dollars for each million
+      const { costUsd, commands, state: isNow } = await runs.bench(run)
+      expect([Number(costUsd), commands, isNow]).toEqual([0.00375, 1, 'works'])
+      expect((await call(program, who.olga, 'POST', '/api/v1/areas/finance/stops', { covers: 'run', id: run, form: 'end', reason: 'Nobody needs it any more' })).status).toBeLessThan(300)
+      expect((await runs.ended(run)).state).toBe('canceled')
+      await until('no box is left', () => desk.benches.count() === 0)
+      expect(await runs.bench(run)).toMatchObject({ state: 'over', commands: 1 })
+    }, 60_000)
+
+    test('the place of the packages is away: the command says so, the agent goes on without it, and the record names no way around', async () => {
+      desk.isMirrorAway = true
+      try {
+        const { state, ends } = await through([], shell('curl -sS -w " %{http_code}" http://packages.box/pypi/simple/charset-normalizer/'), shell('echo without'))
+        expect([state, ends]).toEqual(['done', ['run done', 'run done']])
+        expect(told()[0]).toMatch(/ 50[234]\n/)
+        expect(told()[1]).toContain('without')
+      } finally {
+        desk.isMirrorAway = false
+      }
+    }, 60_000)
+  })
+
   test('a workbench that somebody took and left alone goes back by itself after half an hour, and not before', async () => {
     const left = async (minutes: number) => {
       let isHeld = true
