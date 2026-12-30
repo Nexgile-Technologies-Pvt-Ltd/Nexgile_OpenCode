@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { parseContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { pdfFile } from '@nexgile/agent-runtime/testing'
 import { main } from '../main.ts'
 import type { Program } from '../program.ts'
@@ -27,10 +28,10 @@ beforeAll(async () => {
 })
 afterAll(() => t.drop())
 
-async function startWith(features: string[]): Promise<Program> {
+async function startWith(features: string[], more: object = {}): Promise<Program> {
   await program?.stop()
   const settings = t.settings()
-  program = await t.start({}, { ...settings, areas: settings.areas.map((area) => ({ ...area, features: features as never })) })
+  program = await t.start({}, { ...settings, areas: settings.areas.map((area) => ({ ...area, features: features as never, ...more })) })
   people ??= {
     olga: await addPerson(program, 'Olga', { finance: ['operator', 'finance-head'] }), eddie: await addPerson(program, 'Eddie', { finance: ['editors'] }), sven: await addPerson(program, 'Sven', { finance: ['clerk'] }),
     ada: await addPerson(program, 'Ada', { finance: ['administrator'], sales: ['administrator'] }), nora: await addPerson(program, 'Nora', { sales: ['administrator', 'operator'] }), aude: await addPerson(program, 'Aude', { finance: ['auditor'] }),
@@ -271,6 +272,27 @@ describe('with the switch on', () => {
   test('a text that an area may not keep in the clear is nowhere in the log', () => {
     const log = JSON.stringify(t.lines)
     for (const words of ['jo.vale', 'ann.vale', 'grey stripe', 'made-up-password']) expect([words, log.includes(words)]).toEqual([words, false])
+  })
+})
+
+describe('with rules of the area for what goes into a system', () => {
+  test('a name that is hidden is hidden in the base too, in its title and its text. What is refused is not kept, and in a file nothing can be hidden', async () => {
+    const rule = (name: string, words: string, then: string) => ({ name, words: [words], then: 'note', places: { to_system: then } })
+    await startWith(['knowledge', 'files'], { content: parseContentPolicy({ own: [rule('Projects', 'Falkenhorst', 'hide'), rule('Secrets', 'Nachtigall', 'refuse')] }) })
+    const { base } = await desk()
+    await ended(await keep({ number: 'r-1', name: 'About Falkenhorst', text: 'The lamp of Falkenhorst is dark.' }))
+    const kept = await documentOf(base, 'r-1')
+    expect([kept.title, kept.texts.map(({ text }: any) => text).join(' ')]).toEqual([expect.not.stringContaining('Falkenhorst'), expect.not.stringContaining('Falkenhorst')])
+    expect(kept.texts.map(({ text }: any) => text).join(' ')).toContain('is dark')
+    const file = async (words: string) => (await handIn(program!, 'plan.md', new TextEncoder().encode(`# Plan\n\nThe word is ${words}.`), people.olga)).id
+    const refused = { text: await keep({ number: 'r-2', text: 'Nachtigall sings.' }), paper: await keep({ number: 'r-3', paper: await file('Falkenhorst') }) }
+    for (const [step, run] of Object.entries(refused)) {
+      await until('the step has failed', async () => (await runOf(run)).state === 'failed')
+      expect([step, (await problemOf(run, step)).code]).toEqual([step, 'content_refused'])
+    }
+    expect((await documents(base)).map(({ name }) => name)).toEqual(['r-1'])
+    // and nobody reads the word on the page of the run that was refused
+    expect(JSON.stringify(t.lines)).not.toContain('Nachtigall')
   })
 })
 

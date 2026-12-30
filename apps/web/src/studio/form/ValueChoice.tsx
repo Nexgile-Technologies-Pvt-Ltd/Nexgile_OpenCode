@@ -52,12 +52,16 @@ function withElement(text: string, chosen: string): string {
   return before.endsWith('\n') ? `${before}${space}  ${element}\n${end}` : `${before}${space}${element}${end.trimStart()}`
 }
 
+/** Whoever ends with one of these goes on with the same word: "ticket-" becomes "ticket-2091", and a path has no space. */
+const GOES_ON = /[-_/("“„@=]$/
 /** What stands in the field after a choice. Words that a person wrote stay: in a sentence or a condition the value comes behind them. */
 export function withValue({ value, takes }: Pick<FormField, 'value' | 'takes'>, chosen: string): string {
   const text = typeof value === 'string' ? value.trimEnd() : ''
   if (takes?.form === 'xml') return withElement(text, chosen)
   const isReplaced = text === '' || takes?.form === 'value' || (takes?.form === 'expression' && IS_ONE.test(text))
-  return isReplaced ? chosen : `${text} ${chosen}`
+  if (isReplaced) return chosen
+  // so does a new line that a person has begun
+  return takes?.form === 'template' && (GOES_ON.test(String(value)) || String(value).endsWith('\n')) ? `${value}${chosen}` : `${text} ${chosen}`
 }
 
 export function ValueChoice({ files, systems, file, field, label, titles, groupsOn, onChoose }: ValueChoiceProps) {

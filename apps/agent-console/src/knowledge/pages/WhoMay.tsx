@@ -32,9 +32,11 @@ export function WhoMay(of: OfBase) {
   const { t, language } = texts
   const id = useId()
   const { base } = of
-  const { may, needsApproval, forTests, keepDays, madeBy, madeAt, timeZone, users } = base
+  const { may, needsApproval, forTests, keepDays, madeBy, madeAt, timeZone, users, writers } = base
   const hasVersions = !standsOutside(base) || base.latest > 0
-  const [bring, search] = [users.filter(({ brings }) => brings), users.filter(({ brings }) => !brings)]
+  const [brings, search] = [users.filter((one) => one.brings), users.filter((one) => !one.brings)]
+  // a release that is active asks for it, and nobody has said yes: the two do not stand under one name
+  const [bring, wait] = [brings.filter((one) => writers.includes(one.package)), brings.filter((one) => !writers.includes(one.package))]
   return (
     <section aria-labelledby={id}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -65,6 +67,7 @@ export function WhoMay(of: OfBase) {
         {hasVersions && <Fact name={t('bases.fact.keeps')}>{t('bases.fact.keeps.days', { count: keepDays })}</Fact>}
         {search.length > 0 && <Fact name={t('bases.fact.users')}>{namesOf(texts, search)}</Fact>}
         {bring.length > 0 && <Fact name={t('bases.fact.bring')}>{namesOf(texts, bring)}</Fact>}
+        {wait.length > 0 && <Fact name={t('bases.fact.wouldBring')}>{namesOf(texts, wait)}</Fact>}
         <Fact name={t('bases.fact.made')}>{t('bases.byAt', { who: makerName(texts, madeBy), at: momentIn(language, Date.parse(madeAt), timeZone) })}</Fact>
       </dl>
     </section>

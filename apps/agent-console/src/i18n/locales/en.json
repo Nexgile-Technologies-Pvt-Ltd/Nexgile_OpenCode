@@ -2397,6 +2397,7 @@
   "bases.fact.tests.no": "do not search in it",
   "bases.fact.tests.yes": "may search in it",
   "bases.fact.users": "Agents that search in it",
+  "bases.fact.wouldBring": "Workflows that want to bring documents, and may not yet",
   "bases.facts.about": "What the documents say about {{thing}}",
   "bases.facts.about.none": "No approved fact says anything about it.",
   "bases.facts.add.kind": "Add a kind",

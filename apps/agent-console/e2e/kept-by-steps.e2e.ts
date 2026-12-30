@@ -34,6 +34,9 @@ test('nobody may write at the beginning: the release says where it is allowed, t
   await notice.getByRole('link', { name: 'Who may' }).click()
   await expect(main(page)).toContainText('Agents of the package closed-tickets')
   await expect(main(page).locator('[data-who="writers"]')).toHaveCount(0)
+  // a release that asks for it has not got it, and the page does not say that it brings something
+  await expect(main(page)).toContainText('Workflows that want to bring documents, and may not yet')
+  await expect(main(page)).not.toContainText('Workflows that bring documents')
   await main(page).getByRole('button', { name: 'Change' }).click()
   const list = dialog(page).getByRole('group', { name: WRITERS })
   await expect(list).toContainText('takes out only those of its own package')
@@ -45,6 +48,7 @@ test('nobody may write at the beginning: the release says where it is allowed, t
   await expect(main(page).locator('[data-who="writers"]')).toContainText('Workflows of the package closed-tickets')
   await expect(main(page).locator('[data-who="writers"]')).toContainText('Add documents, and replace or take out those that they brought themselves')
   await expect(main(page)).toContainText('Workflows that bring documents')
+  await expect(main(page)).not.toContainText('may not yet')
   await expect(main(page)).toContainText('Close a ticket (close-ticket)')
 
   // the release has nothing to say about it any more

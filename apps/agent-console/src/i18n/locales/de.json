@@ -2397,6 +2397,7 @@
   "bases.fact.tests.no": "suchen nicht darin",
   "bases.fact.tests.yes": "dürfen darin suchen",
   "bases.fact.users": "Agenten, die darin suchen",
+  "bases.fact.wouldBring": "Abläufe, die Dokumente bringen wollen und es noch nicht dürfen",
   "bases.facts.about": "Was die Dokumente über {{thing}} sagen",
   "bases.facts.about.none": "Kein freigegebener Fakt sagt etwas darüber.",
   "bases.facts.add.kind": "Art hinzufügen",

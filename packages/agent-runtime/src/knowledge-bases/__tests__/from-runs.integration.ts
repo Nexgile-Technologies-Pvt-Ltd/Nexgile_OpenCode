@@ -1,9 +1,14 @@
 /** What a step of a workflow does with a knowledge base (KNW-10): the rights, the way into a version, the owner's word, two runs at once, and what a run hears. */
 import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
+import { pageOf } from '../../recognition/__tests__/support.ts'
+import { ReadPages } from '../../recognition/index.ts'
 import { CaseHasDocuments, deletePersonalData } from '../../record/index.ts'
+import { StoredObservations } from '../../observations/index.ts'
 import { eraseDocument, getBase, listDocumentsOfCase, listStepsInBases, moveRun, ownVersionOf } from '../../store/index.ts'
 import { addTestRun } from '../../store/testing/index.ts'
+import { pdfFile } from '../../testing/made-up-documents.ts'
 import { type BaseOfStep, baseSignal, type DeedInBase, type KeptDocument, NotKept, type PlaceOfStep, StepsInBases, type StepsInBasesParts } from '../index.ts'
 import { ADA, AREA, type BasesWorld, basesWorld, EDDIE, KEYS, OLGA, RULES, SVEN } from './world.ts'
 
@@ -53,7 +58,9 @@ const refused = async (work: Promise<unknown>) => {
 }
 const textOf = async (name: string, version?: number) => (await w.bases.document(AREA, EDDIE, base, name, version)).texts?.map(({ text }) => text).join('\n')
 const names = async () => (await w.bases.documents(AREA, EDDIE, base)).documents.map(({ name }) => name)
-const pdf = (words: string) => new TextEncoder().encode(words)
+/** What a step keeps when it is given a file of the case. */
+const fileOf = (key: string, name: string, bytes: Uint8Array, more: Partial<KeptDocument> = {}): KeptDocument =>
+  document(key, '', { content: { name, type: name.endsWith('.pdf') ? 'application/pdf' : 'text/plain', size: bytes.length, digest: createHash('sha256').update(bytes).digest('hex'), bytes: async function* () { yield bytes } }, ...more })
 
 describe('The right to write into a base', () => {
   test('nobody has it at the beginning, "*" is no package, and the sentence names the page on which it is given', async () => {
@@ -120,8 +127,7 @@ describe('The right to write into a base', () => {
 describe('Putting documents', () => {
   test('a text and a file come into the next version, the run hears it, and the document says from which run it came', async () => {
     const place = await placeOf()
-    const bytes = pdf('The printer needs a new drum.')
-    const file: KeptDocument = document('manual', '', { title: 'Manual', content: { name: 'manual.txt', type: 'text/plain', size: bytes.length, digest: createHash('sha256').update(bytes).digest('hex'), bytes: async function* () { yield bytes } } })
+    const file = fileOf('manual', 'manual.txt', new TextEncoder().encode('The printer needs a new drum.'), { title: 'Manual' })
     const done = await desk().change(place, of(), put(document('ticket-1', '# Stripes\n\nClean the glass.', { fields: { product: ['Scanner'] }, marks: ['order'] }), file))
     expect(done).toEqual({ documents: [{ name: 'ticket-1', title: 'Solution ticket-1', what: 'put', wasThere: false }, { name: 'manual', title: 'Manual', what: 'put', wasThere: false }], result: null, change: 1, version: null })
     expect(signals).toEqual([])
@@ -201,10 +207,8 @@ describe('Putting documents', () => {
   }, 60_000)
 
   test('one that nobody can read is named, and the others come in', async () => {
-    const bytes = pdf('%PDF-1.7 broken')
-    const broken = document('broken', '', { content: { name: 'broken.pdf', type: 'application/pdf', size: bytes.length, digest: createHash('sha256').update(bytes).digest('hex'), bytes: async function* () { yield bytes } } })
     const place = await placeOf()
-    await desk().change(place, of(), put(document('good'), broken))
+    await desk().change(place, of(), put(document('good'), fileOf('broken', 'broken.pdf', new TextEncoder().encode('%PDF-1.7 broken'))))
     await read()
     const became = await desk().whatBecame(place)
     expect(became).toMatchObject({ result: 'unreadable', documents: [{ name: 'good' }, { name: 'broken', why: expect.any(String) }] })
@@ -228,6 +232,104 @@ describe('Putting documents', () => {
     const seen = await w.bases.document(AREA, EDDIE, base, key)
     expect(seen).toMatchObject({ name: key, title: `Solution ${key}` })
     expect(seen.texts!.map(({ text }) => text).join('\n')).toContain('title: No head')
+  })
+})
+
+describe('Files and bases that make trouble', () => {
+  const scan = () => fileOf('scan', 'letter.pdf', pdfFile([{ isScan: true }, { lines: ['A written page'] }]))
+  test('an empty file, one that is too large, and an area without room are refused in a sentence, and nothing of them stays', async () => {
+    const MB = 1024 * 1024
+    const large = { ...fileOf('large', 'large.txt', new Uint8Array(1)), content: { name: 'large.txt', type: 'text/plain', size: 50 * MB + 1, digest: '0'.repeat(64), bytes: async function* () { yield new Uint8Array(1) } } }
+    const full = new Files({ store: w.t.store, keys: KEYS, clock: w.clock, rulesOf: () => w.rules.now, onError: (error) => console.error(error), hasRoom: async () => false })
+    const place = await placeOf()
+    const before = await w.sql`select count(*)::int as files from files`
+    expect(await refused(desk().change(place, of(), put(document('good'), fileOf('nothing', 'nothing.txt', new Uint8Array(0)))))).toEqual(['file_empty', expect.stringMatching(/^The document "nothing" was not kept\. .*empty/)])
+    expect(await refused(desk().change(place, of(), put(large)))).toEqual(['file_too_large', 'The document "large" was not kept. This file is larger than 50 MB, and nothing takes such a file here.'])
+    expect(await refused(desk({ files: full }).change(place, of(), put(document('good'))))).toEqual(['area_full', expect.stringContaining('Whoever looks after the area can delete old files')])
+    expect(await w.sql`select count(*)::int as files from files`).toEqual(before)
+    expect((await w.bases.get(AREA, ADA, base)).openChanges).toBe(0)
+  })
+
+  test('a program looks for viruses in what a step brings, and nothing with one comes in', async () => {
+    const asked: string[] = []
+    const look = async ({ bytes }: { bytes: AsyncIterable<Uint8Array> }) => {
+      let text = ''
+      for await (const piece of bytes) text += new TextDecoder().decode(piece)
+      asked.push(text)
+      return text.includes('MADE-UP-VIRUS') ? { kind: 'found' as const, virus: 'Made-Up' } : { kind: 'clean' as const }
+    }
+    w.rules.now = { ...USUAL_FILE_RULES, scanner: { name: 'A made-up one', look, check: async () => {} } }
+    try {
+      const place = await placeOf()
+      await desk().change(place, of(), put(document('fine', 'Words.')))
+      await read()
+      expect(await desk().whatBecame(place)).toMatchObject({ result: 'answers' })
+      const another = await placeOf()
+      await desk().change(another, of(), put(document('bad', 'MADE-UP-VIRUS')))
+      await read()
+      expect(await desk().whatBecame(another)).toMatchObject({ result: 'unreadable', documents: [{ name: 'bad', why: 'virus' }] })
+      expect(asked).toEqual(['Words.', 'MADE-UP-VIRUS'])
+      expect(await names()).toEqual(['fine'])
+    } finally {
+      w.rules.now = USUAL_FILE_RULES
+    }
+  })
+
+  test('what was read with the own access of a person never comes in, and what the case knows beside it does', async () => {
+    const place = await placeOf()
+    const observations = new StoredObservations({ store: w.t.store, keys: KEYS })
+    const seen = async (id: string) => (await observations.keep({ scope: place.scope, tool: { kind: 'read', id }, input: {}, forPerson: 'ada', at: w.clock.now().toISOString(), version: null, output: { salary: 1 } })).observationId
+    const [own, shared] = [await seen('my-mail'), await seen('get-invoice')]
+    const deed = { ...put(document('pay', 'Earns 1.')), personalReads: ['my-mail'] }
+    expect((await refused(desk().change(place, of(), { ...deed, observationIds: [shared, own] })))[0]).toBe('kept_of_a_person')
+    expect((await w.bases.get(AREA, ADA, base)).openChanges).toBe(0)
+    await desk().change(place, of(), { ...deed, observationIds: [shared] })
+    expect((await w.bases.get(AREA, ADA, base)).openChanges).toBe(1)
+  })
+
+  test('a scan is read like one that a person brings, and without a program for pictures the run hears which pages are missing', async () => {
+    const pictures = new ReadPages({ store: w.t.store, keys: KEYS, clock: w.clock, languagesOf: () => ({ codes: ['eng'], folder: null }), reader: { read: async () => ({ ok: true, read: { ...pageOf('The zeppelin lands on Monday'), isBlank: false } }) } as ConstructorParameters<typeof ReadPages>[0]['reader'] })
+    const place = await placeOf()
+    await desk().change(place, of(), put(scan()))
+    await w.program({ engine, readsEveryKind: () => true, pictures }).round(AREA, new AbortController().signal)
+    expect(await desk().whatBecame(place)).toMatchObject({ result: 'answers', version: 1 })
+    expect(await textOf('scan')).toContain('The zeppelin lands on Monday')
+    const [another, third] = [await placeOf(), await placeOf()]
+    await desk().change(another, of(), put(fileOf('only-pictures', 'photo.pdf', pdfFile([{ isScan: true }]))))
+    await read()
+    expect(await desk().whatBecame(another)).toMatchObject({ result: 'unreadable', documents: [{ name: 'only-pictures', why: expect.any(String) }] })
+    await desk().change(third, of(), put({ ...scan(), key: 'in-part' }))
+    await read()
+    expect(await desk().whatBecame(third)).toMatchObject({ result: 'answers' })
+    expect((await w.bases.document(AREA, EDDIE, base, 'in-part')).about.isInPart).toBe(true)
+  })
+
+  test('while all documents are read again, a step brings its own: it is found, cut like the others, and the reading goes on', async () => {
+    const long = (word: string) => `# ${word}\n\n${Array.from({ length: 60 }, (_, at) => `Sentence ${at} speaks of the ${word}.`).join(' ')}`
+    await desk().change(await placeOf(), of(), put(...['pump', 'valve', 'hose'].map((key) => document(key, long(key)))))
+    await read()
+    expect((await w.searching.set(AREA, EDDIE, base, { length: 400 })).rebuild).toMatchObject({ what: 'settings', documents: 3, read: 0 })
+    const place = await placeOf()
+    await desk().change(place, of(), put(document('pump', long('new pump'))))
+    await read()
+    // the vectors of the new parts
+    await w.indexer.round(AREA, new AbortController().signal)
+    await read()
+    expect(await desk().whatBecame(place)).toMatchObject({ result: 'answers' })
+    expect(await w.searching.get(AREA, EDDIE, base)).toMatchObject({ settings: { length: 400 }, rebuild: null })
+    expect((await names()).sort()).toEqual(['hose', 'pump', 'valve'])
+    for (const [key, word] of [['pump', 'new pump'], ['valve', 'valve'], ['hose', 'hose']] as const) {
+      const { texts } = await w.bases.document(AREA, EDDIE, base, key)
+      expect([key, texts!.length > 3, Math.max(...texts!.map(({ text }) => text.length)) <= 500, texts!.every(({ text }) => text.includes(word))]).toEqual([key, true, true, true])
+    }
+  })
+
+  test('a field that no other document has comes with it, and a search asks for it at once', async () => {
+    await desk().change(await placeOf(), of(), put(document('old', 'The lamp is dark.')))
+    await desk().change(await placeOf(), of(), put(document('new', 'The lamp is dark again.', { fields: { country: ['AT'], 'valid from': ['2026-12-30'] } })))
+    await read()
+    await w.searching.set(AREA, EDDIE, base, { where: [{ field: 'country', is: 'equals', values: ['AT'], today: false, orEmpty: false }] })
+    expect((await w.searching.search(AREA, SVEN, base, { question: 'dark lamp', by: 'words' })).parts.map(({ document: { name } }) => name)).toEqual(['new'])
   })
 })
 

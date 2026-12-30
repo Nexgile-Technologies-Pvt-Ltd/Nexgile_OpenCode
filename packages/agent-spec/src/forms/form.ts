@@ -75,6 +75,8 @@ export interface FormField {
   isRequired: boolean
   /** Undefined: it is not in the file. */
   value: unknown
+  /** What counts when it is not in the file, for a choice that a person should see before they make another one. */
+  usual?: Json
   input: Input
   /** The forms that it can have, and the one that it has now. */
   ways: { id: string; blank: Json }[]
@@ -95,7 +97,7 @@ const PATTERNS = new Map<string, TextForm>([
 ])
 const BY_NAME: Readonly<Record<string, TextForm>> = { time_zone: 'time_zone', cron: 'schedule' }
 /** These have room for long names, and are one line all the same. */
-const ONE_LINE = new Set(['ref', 'source', 'place', 'table', 'column', 'function', 'version', 'tool', 'prompt', 'skill'])
+const ONE_LINE = new Set(['ref', 'source', 'place', 'table', 'column', 'function', 'version', 'tool', 'prompt', 'skill', 'key', 'name'])
 /** So is each value of these groups. */
 const LINES_OF = new Set(['headers', 'namespaces', 'examples'])
 /** From here on, a text is more than a title. */
@@ -140,7 +142,7 @@ const isStepList = (part: PartName, path: StepPath) => part === 'workflows' && p
 /** `-9007199254740991` says only that it is a whole number. */
 const bound = (value: number | undefined) => (value === undefined || !Number.isSafeInteger(value) || Math.abs(value) === Number.MAX_SAFE_INTEGER ? undefined : value)
 
-type More = Pick<FormField, 'isRequired'> & Partial<Pick<FormField, 'isFree' | 'title' | 'about' | 'isMark' | 'isIdle'>> & { shape?: unknown }
+type More = Pick<FormField, 'isRequired'> & Partial<Pick<FormField, 'isFree' | 'title' | 'about' | 'isMark' | 'isIdle' | 'usual'>> & { shape?: unknown }
 
 const has = (value: Readonly<Record<string, unknown>>, name: string) => value[name] !== undefined && value[name] !== ''
 /** The fields that the format refuses beside others that are there. */
@@ -177,6 +179,9 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
   }
   return []
 }
+
+/** What a step does when it does not say it, where the answer decides how long the person's own flow stands still. */
+const usualIn = (value: Readonly<Record<string, unknown>>, name: string): Pick<FormField, 'usual'> => (value.kind === 'keep-in-knowledge' && name === 'then' ? { usual: 'wait' } : {})
 
 class Form {
   private readonly here: Here
@@ -291,6 +296,7 @@ class Form {
     const call = this.callOf(path, value)
     const there = isFields(value) ? value : {}
     const fields = Object.keys(properties).map((name) => this.field([...path, name], {
+      ...usualIn(there, name),
       isRequired: required.includes(name) || this.isAskedFor([...path, name]) || (name === 'limit' && call?.isList === true),
       ...(name === mark && { isMark: true }),
       ...(there[name] === undefined && (idleIn(this.here.part, path, there).includes(name) || (name === 'limit' && call?.isList === false)) && { isIdle: true }),
