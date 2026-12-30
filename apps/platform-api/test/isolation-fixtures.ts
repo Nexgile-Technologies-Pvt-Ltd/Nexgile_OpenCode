@@ -4720,7 +4720,7 @@ function studioHostedFixture(request: { state?: 'ready' | 'leaving' | 'none'; bo
       await db`
         insert into studio_hosted (id, org_id, label, region, state, size, image, created_at, key_at, state_at, next_at, secrets_encrypted, settings, secret_names, sign_in, runtime_id, ready_at, leave_asked_at, export_id, export_at, export_bytes, export_files, export_sha256, delete_at)
         values (${id}, ${A(ctx)}, ${String(n).padStart(20, 'h')}, 'eu', ${request.state ?? 'ready'}, 'small', 'an-image', now(), now(), now(), now() + interval '1 day', ${secrets}, ${`# ${note}\nareas: {}\n`}, '["ERP_KEY"]'::jsonb,
-          ${{ issuer: `https://${host}`, clientId: client, groupsClaim: 'groups', hosts: [host] }}::jsonb, ${runtimeId}, now(),
+          ${{ issuer: `https://${host}`, clientId: client, groupsClaim: 'groups', hasSecret: true, hosts: [host], scopes: null, askedAt: null }}::jsonb, ${runtimeId}, now(),
           ${request.state === 'leaving' ? new Date() : null}, ${request.state === 'leaving' ? Bun.randomUUIDv7() : null}, ${request.state === 'leaving' ? new Date() : null}, ${request.state === 'leaving' ? 5 : null}, ${request.state === 'leaving' ? 1 : null}, ${request.state === 'leaving' ? 'a'.repeat(64) : null}, ${request.state === 'leaving' ? new Date(Date.now() + 86_400_000) : null})`
       await db`insert into studio_hosted_addresses (org_id, hosted_id, address, note, added_at) values (${A(ctx)}, ${id}, ${`erp.${host}`}, ${note}, now())`
       await db`insert into studio_hosted_domains (org_id, hosted_id, name, created_at, next_at) values (${A(ctx)}, ${id}, ${`agents.${host}`}, now(), now() + interval '1 day')`

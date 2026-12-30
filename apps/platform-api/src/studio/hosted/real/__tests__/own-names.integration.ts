@@ -223,7 +223,7 @@ describe('the certificate', () => {
     let answer = ''
     authority.look = async () => answer
     // a number that is too old is no mistake
-    authority.fail.push({ what: 'order', as: 'badNonce' }, { what: 'finalize', as: 'badNonce' })
+    authority.fail.push(...Array.from({ length: 5 }, () => ({ what: 'order' as const, as: 'badNonce' })), { what: 'finalize', as: 'badNonce' })
     const chain = await certificateFor(at, NAME, keys, async (_token, one) => void (answer = one))
     expect(new X509Certificate(chain).checkPrivateKey((await import('node:crypto')).createPrivateKey(keys.certificate))).toBe(true)
     for (const what of ['directory', 'account', 'order', 'authorization', 'challenge', 'finalize', 'certificate']) {

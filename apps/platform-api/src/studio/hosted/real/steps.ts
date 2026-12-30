@@ -78,9 +78,9 @@ const LOOK_MS = MINUTE
 const SLOW_MS = 3 * MINUTE
 /** A machine that has not answered by then never does. */
 const DEAD_MS = 5 * MINUTE
-/** After a failure, by how many there were before. */
 /** The place has no room for its machine: how often it is asked whether there is some now. */
 const FULL_MS = 15_000
+/** After a failure, by how many there were before. */
 const AGAIN_MS = [1_000, 5_000, 15_000, 30_000, MINUTE, 5 * MINUTE]
 /** So often it does not answer before a new machine takes its place. */
 const SILENT_TRIES = 3

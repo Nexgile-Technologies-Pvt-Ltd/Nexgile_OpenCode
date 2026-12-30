@@ -282,7 +282,7 @@ describe('when something fails', () => {
   const OPS: MockHostOp[] = ['getVolume', 'createVolume', 'putSecretFiles', 'createSandbox', 'getSandbox', 'startSandbox', 'stopSandbox', 'deleteSandbox', 'deleteSecretFiles', 'listSandboxes', 'listSnapshots', 'deleteVolume']
   const BUCKET = ['PUT bucket', 'CreateUser', 'PutUserPolicy', 'CreateAccessKey', 'ListAccessKeys', 'DeleteAccessKey', 'DeleteUser', 'DELETE bucket', 'GET bucket']
   const CODES: RunnerHostErrorCode[] = ['unavailable', 'quota', 'timeout', 'conflict', 'invalid']
-  const WAYS = ['place fails', 'place fails often', 'bucket fails', 'place hangs', 'is stopped before', 'is stopped after', 'is stopped after', 'machine falls over', 'is ended'] as const
+  const WAYS = ['place fails', 'place fails often', 'bucket fails', 'place hangs', 'is stopped before', 'is stopped after', 'is stopped after', 'machine falls over', 'is ended', 'database is away', 'database is away'] as const
   const WISHES = ['works', 'is resized', 'leaves', 'leaves and stays'] as const
 
   test('it is ready only when it was told what people changed last, at whatever moment they do', async () => {
@@ -352,17 +352,20 @@ describe('when something fails', () => {
       // a program that is stopped in the middle: from then on it reaches nothing any more
       let calls = 0
       let isStopped = false
+      let isBackAt = 0
       const alive = <T extends object>(what: T, counts: boolean, except: readonly (keyof T)[] = []): T =>
         through(
           what,
           async (call) => {
             if (isStopped) throw new Error('this program was stopped')
+            if (!counts && w.clock.now < isBackAt) throw new Error('the database does not answer')
             const isMoment = counts && calls++ === moment
             if (isMoment && way === 'is stopped before') isStopped = true
             if (isStopped) throw new Error('this program was stopped')
             const answer = await call()
             if (isMoment && way === 'is stopped after') isStopped = true
             if (isMoment && way === 'machine falls over') for (const one of host.sandboxes.keys()) host.crash(one)
+            if (isMoment && way === 'database is away') isBackAt = w.clock.now + 30_000
             if (isMoment && way === 'is ended') await all.ok('POST', '/end', { hostedId: id })
             if (isStopped) throw new Error('this program was stopped')
             return answer
@@ -379,7 +382,7 @@ describe('when something fails', () => {
       for (let turn = 0; turn < 60 && !isStopped && !(await isThere()); turn++) {
         if ((await workOnHosted(first, id, 0).catch(() => null)) !== null) worked++
         if (way === 'place hangs') host.hang(op, false)
-        await all.later(Math.max(0, ((await rowOf(id)).next_at?.getTime() ?? 0) - w.clock.now))
+        await all.later(Math.max(w.clock.now < isBackAt ? 5_000 : 0, ((await rowOf(id)).next_at?.getTime() ?? 0) - w.clock.now))
         await Bun.sleep(1)
       }
       // the program that comes after it finishes what was asked, whatever was left

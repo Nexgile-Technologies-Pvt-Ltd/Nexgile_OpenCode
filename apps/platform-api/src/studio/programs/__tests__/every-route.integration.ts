@@ -162,8 +162,6 @@ const REFUSED_TO_HIM: Record<string, number> = {
   // the request names a project and a Runtime that are not there
   'studio.contentRules.tryInRuntime': 404,
   'studio.classes.measure': 404,
-  // no place for Runtimes for real work is set up here
-  'studio.hosted.get': 403,
   // no repository is connected
   'studio.skills.look': 404,
   'studio.skills.take': 404,
