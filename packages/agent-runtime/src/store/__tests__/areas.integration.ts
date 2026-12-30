@@ -3062,6 +3062,7 @@ const READS_MANY: Record<string, string> = {
   sumRunUses: 'as numbersOfRuns, when somebody opens the numbers by tool and by model',
   listRunChoices: 'as numbersOfRuns: what there is to choose from in the filter',
   takeSample: 'draws a lot for every run of a day, once a day for each agent that is judged. 100,000 runs take about a second',
+  takeCalls: 'as takeSample, for the calls of tools in the runs of the day',
   countQueuedRuns: 'asks the open runs which of them wait, for an alert that asks for it',
   listSlowRuns: 'as countQueuedRuns: how long the open runs work',
   countRunsOfAgents: 'the form that says which work is judged: counts the runs of a week, for what it is going to cost',
@@ -3093,7 +3094,7 @@ test('no function reads a whole table after 20,000 runs, but for those that are 
     if (read.length > 0) many[name] = read
   }
   expect(Object.fromEntries(Object.entries(many).filter(([name]) => !(name in READS_MANY)))).toEqual({})
-  // and none is named that does not need it any more, except the two for which PostgreSQL 18 alone has a shorter way
+  // and none is named that does not need it any more, except the three for which PostgreSQL 18 alone has a shorter way
   const [{ version }] = (await owner`select current_setting('server_version_num')::int / 10000 as version`) as [{ version: number }]
-  expect(Object.keys(READS_MANY).filter((name) => !(name in many))).toEqual(version === 18 ? ['takeSample', 'countRunsOfAgents'] : [])
+  expect(Object.keys(READS_MANY).filter((name) => !(name in many))).toEqual(version === 18 ? ['takeSample', 'takeCalls', 'countRunsOfAgents'] : [])
 }, 120_000)

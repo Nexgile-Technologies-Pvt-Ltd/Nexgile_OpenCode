@@ -48,6 +48,8 @@ const alone = (pkg: AgentPackage, agent: string, file: PackageJudge): AgentPacka
   // in a conversation there is one answer, and it is a text
   return { ...pkg, judges: { [file.id]: { ...(pkg.agents[agent]?.chat ? whole : file), for: 'every_test' } } }
 }
+/** The tools of its own that it can call, each once. */
+export const toolsOfAgent = (file: AgentPackage['agents'][string] | undefined): string[] => [...new Set([...(file?.tools ?? []), ...(file?.team?.tools ?? [])])].filter((tool) => tool.startsWith('read:') || tool.startsWith('action:'))
 /** What kinds of work this agent does: it answers people, works in a workflow, and calls tools. */
 export function kindsOfAgent(pkg: AgentPackage, agent: string, workflows: readonly string[]): WorkKind[] {
   const file = pkg.agents[agent]
@@ -55,7 +57,7 @@ export function kindsOfAgent(pkg: AgentPackage, agent: string, workflows: readon
   const does: Record<WorkKind, boolean> = {
     // one that nobody can write to works for somebody, also when no workflow of its own package names it
     run: !talks || workflows.some((id) => chatAgentOf(id) === null), answer: talks, talk: talks,
-    call: [...(file?.tools ?? []), ...(file?.team?.tools ?? [])].some((tool) => tool.startsWith('read:') || tool.startsWith('action:')),
+    call: toolsOfAgent(file).length > 0,
   }
   return WORK_KINDS.filter((kind) => does[kind])
 }

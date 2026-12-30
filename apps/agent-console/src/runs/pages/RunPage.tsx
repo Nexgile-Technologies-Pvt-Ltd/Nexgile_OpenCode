@@ -5,7 +5,7 @@ import { maySetStops, StopsThatHold, useStops } from '../../agents/pages/StopsTh
 import { coveredBy, type StopTarget } from '../../agents/words.ts'
 import { addressOf, type Answer } from '../../api/client.ts'
 import { LANGUAGE_NAMES, LANGUAGES, type TextKey, type Texts, withLateTexts } from '../../i18n/index.ts'
-import { isHere, maySee, type AreaOfMe, type ConsolePageProps } from '../../pages/index.ts'
+import { isHere, maySee, seesAllRuns, type AreaOfMe, type ConsolePageProps } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
@@ -375,6 +375,9 @@ function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, ag
   /** The event that somebody was sent to, such as the call that a judge names. */
   const asked = Number(address.query().get(LINE)) || undefined
   const story = useMemo(() => (depth === '' ? storyOf(events, words) : []), [depth, events, words])
+  const judged = useAnswer('quality.run', { params: { area: area.id, run: run.id } }, { waits: depth !== '' || run.endedAt === null || run.recordDeleted || !isHere({ feature: 'quality' }, area) || !seesAllRuns(area.roles) })
+  const calls = depth === '' ? judged.data?.calls : undefined
+  const scores = useMemo(() => new Map((calls ?? []).flatMap((one) => (lineAbout(story, events, one.call!.event) ? [[lineAbout(story, events, one.call!.event)!.line, one] as const] : []))), [calls, story, events])
   const wanted = useMemo(() => (asked === undefined || depth !== '' ? null : lineAbout(story, events, asked)), [asked, depth, story, events])
   // the story tells what matters, and what it leaves out stands among all events
   const isAmongEvents = depth === '' && wanted === null && followed.isComplete && events.some(({ number }) => number === asked)
@@ -387,9 +390,9 @@ function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, ag
     if (depth === 'agents') return <OpenPage page={AGENTS} area={area} run={run} events={events} words={words} />
     if (depth === 'files' && hasFiles(area)) return <OpenPage page={FILES} area={area} run={run.id} rest={rest} events={events} words={words} times={times} />
     if (depth === 'events') return <OpenPage page={EVENTS} events={events} index={indexRun(events, words.names)} words={words} wanted={asked} fileOf={(number) => address.base + addressOf('runs.events', { area: area.id, run: run.id }, { after: number - 1, limit: 1 })} />
-    return <StoryView items={depth === '' ? story : storyOf(events, words)} times={times} isWhole={depth === 'print'} {...(wanted && { wanted })} eventsPath={areaPath(area.id, 'runs', run.id, 'events')} {...(hasFiles(area) && { filePath: (file: string) => areaPath(area.id, 'runs', run.id, 'files', file) })} {...(isHere({ feature: 'sealed_box' }, area) && { runsAgain: { area: area.id, run: run.id } })} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
+    return <StoryView items={depth === '' ? story : storyOf(events, words)} times={times} isWhole={depth === 'print'} {...(wanted && { wanted })} {...(scores.size > 0 && { scores: { area: area.id, of: scores } })} eventsPath={areaPath(area.id, 'runs', run.id, 'events')} {...(hasFiles(area) && { filePath: (file: string) => areaPath(area.id, 'runs', run.id, 'files', file) })} {...(isHere({ feature: 'sealed_box' }, area) && { runsAgain: { area: area.id, run: run.id } })} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
     // the time goes on for steps that are open only
-  }, [area, rest.join('/'), depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0, asked, wanted, story])
+  }, [area, rest.join('/'), depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0, asked, wanted, story, scores])
   if (run.recordDeleted) return null
   if (depth === 'plan') return <div className="mt-4"><OpenPage<PlanViewProps> page={PLAN} area={area} me={me} run={run.id} isGoing={run.endedAt === null} events={events} words={words} times={times} ask={ask} at={at} /></div>
   if (atWork && depth === 'workbench') return <div className="mt-4"><OpenPage<WorkbenchViewProps> page={WORKBENCH} area={area} me={me} run={run.id} isGoing={run.endedAt === null} times={times} ask={ask} {...atWork} /></div>

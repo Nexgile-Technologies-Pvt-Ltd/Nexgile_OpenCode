@@ -1,6 +1,6 @@
 /** Scores for real work (QUA-2): a sample of the runs is judged after they ended. docs/agents/quality.md is the page. */
 export { CODES, QualityDesk, type QualityDeskOptions, type Sampled, type Warned } from './desk.ts'
-export { costOfJudging, type JudgeChoice, judgesFor, kindsOfAgent, type NotForAgent, notFor, type ScaleOfJudge, scaleOfJudge } from './choices.ts'
+export { costOfJudging, type JudgeChoice, judgesFor, kindsOfAgent, toolsOfAgent, type NotForAgent, notFor, type ScaleOfJudge, scaleOfJudge } from './choices.ts'
 export { fileOfJudge, howOfJudge } from './judge-work.ts'
 export { acrossTools, averageOf, DAYS_LOOKED_AT, FALLS_BY, HIGHEST, isTogether, isUnder, LEAST_JUDGED, LOWEST, type QualityWarning, round1, scoreOn, type WarningOfLot, warningsOf, warningsOfLot, weekOf, type WeekOfAgent } from './numbers.ts'
 export { sawNotRight, type SeenAnswer, tellNotRightAgain } from './not-right.ts'

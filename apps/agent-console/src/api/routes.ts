@@ -3493,13 +3493,14 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** How good the work of each agent is: the average of its judged runs of the last seven days from 1 to 5, by how much that changed, and what somebody has to know. What is judged is a setting with the name `quality.<id>`. `kind`: of runs, of single answers, of whole conversations or of single calls of tools; left out: of runs and answers together. `kind=first`: the first of them that has something. */
+  /** How good the work of each agent is: the average of its judged runs of the last seven days from 1 to 5, by how much that changed, and what somebody has to know. What is judged is a setting with the name `quality.<id>`. `kind`: of runs, of single answers, of whole conversations or of single calls of tools; left out: of runs and answers together. `kind=first`: the first of them that is judged. `judges=true`: with the judges of each kind. */
   'quality.list': {
     params: {
       area: string
     }
     query: {
       kind?: "run" | "answer" | "talk" | "call" | "first"
+      judges?: "true" | "false"
     }
     body: undefined
     answer: {
@@ -3554,6 +3555,28 @@ export interface ApiRoutes {
           spentToday: string
           quietMinutes: number | null
           only: "all" | "changes" | "failed" | null
+          warnUnder: number | null
+          judges?: Array<{
+            id: string
+            title: string
+            severity: {
+              critical?: number
+              high?: number
+              medium?: number
+              low?: number
+            } | null
+            ofPackage: {
+              critical?: number
+              high?: number
+              medium?: number
+              low?: number
+            } | null
+            scale: {
+              least: number
+              most: number
+              goodFrom: number
+            } | null
+          }>
         }>
         money: string | null
         locked: boolean
@@ -3802,6 +3825,7 @@ export interface ApiRoutes {
           call: number
         }
         does: Array<"run" | "answer" | "talk" | "call">
+        tools: number
         judges: Array<{
           judge: {
             judge?: string

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { withLateTexts } from '../../i18n/index.ts'
+import { isHere, seesAllRuns } from '../../pages/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import type { Times } from '../../runs/times.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
@@ -32,6 +33,8 @@ const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(imp
 /** Loaded with the first chart, table or document that opens beside a conversation. */
 const SHEET = { path: 'chat/sheet', load: async () => (await withLateTexts(import('./SheetPanel.tsx'), 'figures', 'sheet')).SheetPanel }
 const SUMMARY = { path: 'chat/summary', load: async () => (await withLateTexts(import('./SummaryWindow.tsx'), 'chat', 'inbox.problem')).SummaryWindow }
+/** Only where work is judged, and for whoever sees all runs of the area. */
+const WHOLE = { path: 'chat/whole', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'severity')).WholeTalk }
 /** From here on a source stands beside the conversation, and does not cover it. */
 const BESIDE = 1280
 
@@ -64,6 +67,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
   const entries = useMemo(() => entriesOf(messages), [messages])
   const params = { area: place.area.id, conversation: about.id }
   const { data: agents } = useAnswer('conversations.agents', { params: { area: place.area.id } }, { every: 10 * EVERY_MS })
+  const { data: judged } = useAnswer('quality.talk', { params }, { every: 10 * EVERY_MS, waits: !isHere({ feature: 'quality' }, place.area) || !seesAllRuns(place.area.roles) })
   // whoever stops what is being written does not mean a question that waits for days: that one has a button of its own
   const isAtWork = messages.some((one) => one.role === 'agent' && !isOver(one) && one.state !== 'waits')
   const newest = messages.findLast((one): one is PersonMessage => one.role === 'person')
@@ -105,10 +109,11 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
         <ol ref={list} aria-label={t('chat.messages')} className="max-w-4xl grow space-y-6">
           {entries.map((entry) => (
             <li key={entry.key} className="min-w-0">
-              <TalkEntry entry={entry} place={place} conversation={about.id} agent={agent} asked={entry.by === 'agent' && !entry.isFirst ? textOf(messages.find((one) => one.role === 'person' && one.turn === entry.message.turn) ?? { parts: [] }) : ''} talk={talk} times={times} onSource={openSource} sheets={sheets.cards} />
+              <TalkEntry entry={entry} place={place} conversation={about.id} agent={agent} asked={entry.by === 'agent' && !entry.isFirst ? textOf(messages.find((one) => one.role === 'person' && one.turn === entry.message.turn) ?? { parts: [] }) : ''} talk={talk} times={times} onSource={openSource} sheets={sheets.cards} judged={entry.by === 'agent' ? judged?.answers.find((one) => one.message === entry.message.turn) : undefined} />
             </li>
           ))}
         </ol>
+        {judged && judged.talk.length > 0 && <OpenPage page={WHOLE} area={place.area.id} talk={judged.talk} />}
         {heard.length > 0 && <HeardElsewhere heard={heard} service={about.outside?.service ?? null} isOpen={about.state !== 'ended'} times={times} />}
         <Said className="max-w-4xl empty:hidden">{cutAfter !== null && cutAfter === messages.at(-1)?.number && <Notice>{t('chat.cut')}</Notice>}</Said>
         <div ref={bar} data-kept-bar className="sticky bottom-0 z-10 max-w-4xl space-y-2 border-t border-subtle bg-paper pt-3 pb-3 print:hidden">

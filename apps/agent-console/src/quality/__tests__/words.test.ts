@@ -8,8 +8,8 @@ const en = textsOf('en')
 const de = textsOf('de')
 /** 2026-12-28 is a Monday. */
 const TODAY = '2026-12-28'
-const under: Warning = { why: 'under', day: '2026-12-27', version: '1.8.0', days: 2, limit: 4, average: 3.6, judged: 40 } as Warning
-const fell: Warning = { why: 'fell', day: '2026-12-27', version: '1.8.0', since: '2026-12-22', average: 3.9, judged: 40, before: 4.4 } as Warning
+const under: Warning = { why: 'under', day: '2026-12-27', days: 2, limit: 4, average: 3.6, judged: 40, tool: null, toolTitle: null }
+const fell: Warning = { why: 'fell', day: '2026-12-27', version: '1.8.0', since: '2026-12-22', average: 3.9, judged: 40, before: 4.4, tool: null, toolTitle: null }
 const agent = (more: Partial<AgentScore>): AgentScore => ({ package: 'service', packageTitle: 'Customer service', agent: 'help-desk', agentTitle: 'Help desk', warnings: [], critical: 0, isUnsure: false, change: null, setting: { warnUnder: 4 }, ...more }) as unknown as AgentScore
 const day = (name: string, more: Partial<ScoreDay> = {}): ScoreDay => ({ day: name, chosen: 5, judged: 5, waits: 0, problem: null, warned: null, ...more }) as ScoreDay
 

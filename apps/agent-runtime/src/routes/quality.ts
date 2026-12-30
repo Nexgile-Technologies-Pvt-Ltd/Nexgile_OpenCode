@@ -8,7 +8,7 @@
 import { dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
 import { pricesFor, sum } from '@nexgile/agent-runtime/models'
 import {
-  acrossTools, averageOf, costOfJudging, DAYS_LOOKED_AT, fileOfJudge, HIGHEST, howOfJudge, isTogether, judgesFor, keyOfJudge, kindsOfAgent, LONGEST_WHY, lotFor, lotsOf, LOWEST, markRun, marksWithWords, notFor, type QualityWarning, type ReadMark, reasonsOf, round1, scaleOfJudge, warningsOfLot, weekOf,
+  acrossTools, averageOf, costOfJudging, DAYS_LOOKED_AT, fileOfJudge, HIGHEST, howOfJudge, isTogether, judgesFor, keyOfJudge, kindsOfAgent, LONGEST_WHY, lotFor, type LotOfSetting, lotsOf, LOWEST, markRun, marksWithWords, notFor, type QualityWarning, type ReadMark, reasonsOf, round1, scaleOfJudge, toolsOfAgent, warningsOfLot, weekOf,
 } from '@nexgile/agent-runtime/quality'
 import {
   type AgentOfPackage, compareMarks, countRunsOfAgents, getArea, findConversationOfRun, getConversation, type JudgedRunRow, type KindDayRow, listActivations, listEventsOfFamily, type JudgedPieceRow, listJudgedPieces, listJudgedRuns, listJudgesOfDays, listJudgesOfTools, listJudgingCosts, listJudgingCostsOfKinds, listKindDays, listQualityDays, listReasons, listRuns, listRunsOfTalks, listVersionsOfDays, namesOfIds, pageOf, type QualityDayRow, type RunSummary, WRONG_ANSWERS,
@@ -77,13 +77,14 @@ const Severity = z.enum(SEVERITIES).nullable()
 /** What a result can be, on the scale of the judge. Good from `goodFrom` on. */
 const Scale = z.object({ least: z.int(), most: z.int(), goodFrom: z.int() })
 const upTo = (severity: JudgeSeverity | null | undefined): z.input<typeof UpTo> | null => (severity ? Object.fromEntries(Object.entries(severity).filter(([, result]) => result !== undefined)) : null)
+const JudgeOfSample = JudgeNamed.extend({
+  /** What the setting says about how bad a result is, and what the file of the package says. The worse one counts. Null: nothing. */
+  severity: UpTo.nullable(), ofPackage: UpTo.nullable(),
+  /** Null: the release in use has no such judge any more. */
+  scale: Scale.nullable(),
+})
 const Setting = z.object({
-  judges: z.array(JudgeNamed.extend({
-    /** What the setting says about how bad a result is, and what the file of the package says. The worse one counts. Null: nothing. */
-    severity: UpTo.nullable(), ofPackage: UpTo.nullable(),
-    /** Null: the release in use has no such judge any more. */
-    scale: Scale.nullable(),
-  })),
+  judges: z.array(JudgeOfSample),
   percent: z.number(), atLeast: z.int(), atMost: z.int(),
   /** For the judges on one day and all kinds of work together, in US dollars. */
   money: Usd,
@@ -102,7 +103,12 @@ const Agent = z.object({
   /** What is judged of the kind that was asked for. Null: nothing. */
   setting: Setting.nullable(),
   /** What is chosen of each kind that is judged. */
-  samples: z.array(Sample),
+  samples: z.array(Sample.extend({
+    /** Null: nobody is warned for a low score of this kind. */
+    warnUnder: Score.nullable(),
+    /** Who looks at it, when the question says `judges=true`. */
+    judges: z.array(JudgeOfSample).optional(),
+  })),
   /** For the judges of all kinds together on a day, in US dollars. Null: nothing is judged. */
   money: Usd.nullable(),
   /** The settings file locks this one. */
@@ -292,8 +298,8 @@ export const qualityRoutes = [
     path: '/api/v1/areas/:area/quality',
     feature: 'quality',
     who: READS,
-    summary: 'How good the work of each agent is: the average of its judged runs of the last seven days from 1 to 5, by how much that changed, and what somebody has to know. What is judged is a setting with the name `quality.<id>`. `kind`: of runs, of single answers, of whole conversations or of single calls of tools; left out: of runs and answers together. `kind=first`: the first of them that has something.',
-    query: z.object({ kind: z.enum([...WORK_KINDS, 'first']).optional() }),
+    summary: 'How good the work of each agent is: the average of its judged runs of the last seven days from 1 to 5, by how much that changed, and what somebody has to know. What is judged is a setting with the name `quality.<id>`. `kind`: of runs, of single answers, of whole conversations or of single calls of tools; left out: of runs and answers together. `kind=first`: the first of them that is judged. `judges=true`: with the judges of each kind.',
+    query: z.object({ kind: z.enum([...WORK_KINDS, 'first']).optional(), judges: z.enum(['true', 'false']).default('false') }),
     answer: z.object({
       timeZone: z.string(),
       today: Day,
@@ -306,7 +312,7 @@ export const qualityRoutes = [
       caseTests: z.enum(['on', 'off', 'no_studio']),
       agents: z.array(Agent),
     }),
-    async handle({ runtime, area, query: { kind: asked } }) {
+    async handle({ runtime, area, query: { kind: asked, judges: withJudges } }) {
       // another copy of the Runtime may have changed something a moment ago
       await runtime.areaSettings.look()
       const settings = Object.entries(runtime.areaSettings.of(area, 'quality'))
@@ -321,7 +327,10 @@ export const qualityRoutes = [
           return { timeZone, today, together: await listQualityDays(tx, span), apart: asked === undefined ? [] : await listKindDays(tx, span), costs: await listJudgingCosts(tx, day), costsOfKinds: await listJudgingCostsOfKinds(tx, day) }
         }, 'quality.list'),
       ])
-      const kind = asked !== 'first' ? asked : WORK_KINDS.find((one) => settings.some(([, setting]) => lotFor(setting, one)) || apart.some((row) => row.kind === one && row.judged > 0)) ?? 'run'
+      const agentOf = (of: AgentOfPackage) => titles.all.find(({ release, agent }) => release.package === of.package && agent.id === of.agent)
+      const doesOf = (one: ReturnType<typeof agentOf>): WorkKind[] => (one ? kindsOfAgent(one.pkg, one.agent.id, one.workflows.map(({ id }) => id)) : [])
+      // runs and answers can be chosen in one lot, and an agent that only talks with people has no runs
+      const kind = asked !== 'first' ? asked : WORK_KINDS.find((one) => settings.some(([, setting]) => lotFor(setting, one) && doesOf(agentOf(setting)).includes(one)) || apart.some((row) => row.kind === one && row.judged > 0)) ?? 'run'
       const rows = kind === undefined ? together : kind === 'call' ? acrossTools(apart.filter((row) => row.kind === kind)) : apart.filter((row) => row.kind === kind)
       const named = new Set(settings.map(([, one]) => nameOf(one)))
       const past = [...new Map(rows.filter((row) => row.judged > 0 && row.day >= dayAfter(today, -DAYS_OF_THE_PAST) && !named.has(nameOf(row))).map((row) => [nameOf(row), row])).values()]
@@ -338,19 +347,20 @@ export const qualityRoutes = [
           const week = weekOf(its, (row) => (row as QualityDayRow).runs, today, warnings.filter(({ about }) => about.tool === undefined).map(({ warning }) => warning))
           const last = its.findLast(({ day, runs }) => day < today && runs > 0)?.day
           const newest = its.filter(({ day }) => day === last)
-          const one = titles.all.find(({ release, agent }) => release.package === of.package && agent.id === of.agent)
+          const one = agentOf(of)
           const pkg = one?.pkg ?? titles.all.find(({ release }) => release.package === of.package)?.pkg
+          const judgesOf = ({ judges }: LotOfSetting): Array<z.input<typeof JudgeOfSample>> => judges.map((judge) => {
+            const [file, how] = [fileOfJudge(pkg ?? { judges: {} }, judge), howOfJudge(pkg ?? { judges: {} }, judge)]
+            return { id: keyOfJudge(judge), title: file?.title ?? judge.judge ?? judge.ready!, severity: upTo(judge.severity), ofPackage: upTo(judge.judge === undefined ? null : file?.severity), scale: how && scaleOfJudge(how) }
+          })
           const spentOf = (kinds: readonly WorkKind[]) => sum(costsOfKinds.filter((row) => isIts(row) && kinds.includes(row.kind)).map(({ usd }) => usd))
           return {
             id, ...of, packageTitle: titles.package(of), agentTitle: titles.agent(of), ...(id === null ? { locked: false, twoPeople: false } : rulesOf(runtime, area, id)), ...week,
-            does: one ? kindsOfAgent(one.pkg, of.agent, one.workflows.map(({ id }) => id)) : [],
+            does: doesOf(one),
             setting: lot && {
-              judges: lot.judges.map((judge) => {
-                const [file, how] = [fileOfJudge(pkg ?? { judges: {} }, judge), howOfJudge(pkg ?? { judges: {} }, judge)]
-                return { id: keyOfJudge(judge), title: file?.title ?? judge.judge ?? judge.ready!, severity: upTo(judge.severity), ofPackage: upTo(judge.judge === undefined ? null : file?.severity), scale: how && scaleOfJudge(how) }
-              }), percent: lot.percent, atLeast: lot.atLeast, atMost: lot.atMost, money: setting!.money, warnUnder: warnUnder ?? null,
+              judges: judgesOf(lot), percent: lot.percent, atLeast: lot.atLeast, atMost: lot.atMost, money: setting!.money, warnUnder: warnUnder ?? null,
             },
-            samples: setting ? samplesOf(setting, spentOf) : [], money: setting?.money ?? null,
+            samples: setting ? samplesOf(setting, spentOf).map(({ lot, ...sample }) => ({ ...sample, warnUnder: lot.warnUnder ?? null, ...(withJudges === 'true' && { judges: judgesOf(lot) }) })) : [], money: setting?.money ?? null,
             critical: sumOf(its.filter(({ day }) => day < today && day >= dayAfter(today, -7)), ({ critical }) => critical),
             warnings: warnings.map(({ about: { tool = null }, warning }) => shownWarning(warning, { tool, toolTitle: tool === null ? null : titleOfTool(pkg, tool) })),
             isUnsure: warnings.length === 0 && warnUnder !== undefined && week.average !== null && week.average < warnUnder,
@@ -472,6 +482,8 @@ export const qualityRoutes = [
         aDay: z.object({ run: z.number(), answer: z.number(), talk: z.number(), call: z.number() }),
         /** The kinds of work that it does. */
         does: z.array(Kind),
+        /** So many tools it can call. Each has a sample of its own. */
+        tools: z.int(),
         judges: z.array(z.object({
           /** As the setting has it. */
           judge: z.object({ judge: z.string().optional(), ready: z.string().optional(), version: z.int().optional() }),
@@ -514,7 +526,7 @@ export const qualityRoutes = [
           const [of, ids] = [{ package: release.package, agent: agent.id }, workflows.map(({ id }) => id)]
           const week = counts.find((one) => nameOf(one) === nameOf(of)) ?? { runs: 0, answers: 0, talks: 0, calls: 0 }
           return {
-            package: of.package, packageTitle: pkg.manifest.title, agent: agent.id, agentTitle: agent.title, runsADay: round1(week.runs / 7), does: kindsOfAgent(pkg, agent.id, ids),
+            package: of.package, packageTitle: pkg.manifest.title, agent: agent.id, agentTitle: agent.title, runsADay: round1(week.runs / 7), does: kindsOfAgent(pkg, agent.id, ids), tools: toolsOfAgent(pkg.agents[agent.id]).length,
             aDay: { run: round1((week.runs - week.answers) / 7), answer: round1(week.answers / 7), talk: round1(week.talks / 7), call: round1(week.calls / 7) },
             judges: await Promise.all(judgesFor(pkg, agent.id, ids).map(async ({ judge, kinds, title, about, role, scale, severity, proposed, fits }) => {
               const costOf = async (kind: WorkKind) => (!kinds.includes(kind) ? null : role === null ? 0 : await costOfJudging(pkg, agent.id, ids, judge, prices, kind))

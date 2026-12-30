@@ -38,11 +38,11 @@ export const Sample = z.object({
   only: z.enum(['all', 'changes', 'failed']).nullable(),
 })
 /** `run`, `answer`, `talk`, `call`, as the tabs of the page stand. */
-export const samplesOf = (setting: Quality, spentOf: (kinds: readonly WorkKind[]) => string): Array<z.input<typeof Sample>> =>
+export const samplesOf = (setting: Quality, spentOf: (kinds: readonly WorkKind[]) => string): Array<z.input<typeof Sample> & { lot: LotOfSetting }> =>
   lotsOf(setting)
     .toSorted((a, b) => WORK_KINDS.indexOf(a.kind) - WORK_KINDS.indexOf(b.kind))
-    .map(({ kind, covers, percent, atLeast, atMost, money, quietMinutes, only }) => ({
-      kind, covers: [...covers], percent, atLeast, atMost, money, spentToday: spentOf(covers), quietMinutes: kind === 'talk' ? quietMinutes : null, only: kind === 'call' ? only : null,
+    .map(({ kind, covers, percent, atLeast, atMost, money, quietMinutes, only }, index, lots) => ({
+      lot: lots[index]!, kind, covers: [...covers], percent, atLeast, atMost, money, spentToday: spentOf(covers), quietMinutes: kind === 'talk' ? quietMinutes : null, only: kind === 'call' ? only : null,
     }))
 
 /** Why what was judged is not good, the most first. */
