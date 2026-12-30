@@ -165,6 +165,8 @@ test('the page of the models has half, 95 and 99 of 100 for each model, and for 
   await expect(week.getByRole('row').filter({ hasText: 'reserve' })).toHaveText(/680\sms680\sms680\sms/)
   await week.getByRole('link', { name: 'All models' }).click()
 
+  // room for all ten numbers of a model beside each other
+  await page.setViewportSize({ width: 1600, height: 900 })
   const card = main(page).getByRole('region', { name: 'How long the models take' })
   const rows = card.getByRole('table').locator('tbody tr')
   await expect(rows).toHaveCount(2)
@@ -180,6 +182,20 @@ test('the page of the models has half, 95 and 99 of 100 for each model, and for 
   // the newest day first
   await expect(rows.nth(1)).toHaveText(/1 call.*4\.4\ss/)
   await expect(rows.nth(2)).toHaveText(/1 call.*9\ss/)
+  // no room: the same numbers in lines, so that nobody has to push the table to the side
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    const groups = card.getByRole('table').locator('tbody')
+    await expect(groups).toHaveCount(4)
+    await expect(groups.first()).toHaveText(/^made-up2 calls.*Until the first word780\sms780\sms780\smsThe whole call4\.4\ss9\ss9\ssTokens for thinking412412412/)
+    await expect(groups.nth(2)).toHaveText(/1 call.*The whole call9\ss9\ss9\ss/)
+    await expect(groups.last()).toHaveText(/^made-up-reserve1 call.*Tokens for thinkingnot told by the vendor/)
+    await expect(each).toHaveAttribute('aria-expanded', 'true')
+    expect(await card.getByRole('table').evaluate((table) => Math.floor(table.getBoundingClientRect().width) - table.parentElement!.clientWidth), `at ${width} pixels`).toBeLessThanOrEqual(0)
+    await fits(page)
+    await expectAccessible(page)
+  }
+  await page.setViewportSize({ width: 1600, height: 900 })
   await card.getByRole('radio', { name: '30 days' }).check()
   await expect(rows.first()).toContainText('4 calls')
   await card.getByRole('radio', { name: 'Today' }).check()
