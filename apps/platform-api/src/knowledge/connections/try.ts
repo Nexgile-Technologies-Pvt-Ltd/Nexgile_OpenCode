@@ -4,7 +4,8 @@
  */
 import { CONNECTION_TRY_WRONGS, type KnowledgeConnectionKind, type TryPlace, type TryWrong } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
-import { failed, type Look, numbersOf, passed, type TryAt, type TryPlan, type TryStep, waiting } from '../../specs/connection-tries/plan.ts'
+import { failed, lasted, type Look, numbersOf, passed, type TryAt, type TryPlan, type TryStep, waiting } from '../../specs/connection-tries/plan.ts'
+import { overLimits, RUN_COUNTED, type Room } from '../sync-preview.ts'
 import { ConnectionProblem } from './kinds.ts'
 import { checkNow } from './service.ts'
 
@@ -57,9 +58,13 @@ interface Runs {
   copying: boolean
   copied: number
   leftOut: number
-  minutes: number
+  seconds: number
   /** Why the newest run that ended did not work. */
   problem: string | null
+  /** What the connection of the newest source says about itself. */
+  connectionProblem: string | null
+  /** What the newest count would copy, while nobody started it. */
+  room: Room | null
   /** Of the runs after the first one that copied something. */
   changed: number
   gone: number
@@ -76,15 +81,17 @@ const runsOf = (at: TryAt, place: FolderPlace): Promise<Runs> =>
         coalesce((select listed from runs order by started_at desc limit 1), 0)::int as found,
         exists (select 1 from runs where finished_at is null and is_copy) as copying,
         coalesce((select sum(added)::int from firsts), 0) as copied, coalesce((select sum(left_out)::int from firsts), 0) as "leftOut",
-        coalesce((select max(extract(epoch from finished_at - started_at) / 60)::float8 from firsts), 0) as minutes,
+        coalesce((select max(extract(epoch from finished_at - started_at))::float8 from firsts), 0) as seconds,
         (select error_code from runs where finished_at is not null order by finished_at desc limit 1) as problem,
+        (select c.last_error_code from knowledge_connections c join knowledge_sources s on s.org_id = c.org_id and s.connection_id = c.id
+          where s.org_id = ${at.orgId} and s.id = (select source_id from runs order by started_at desc limit 1)) as "connectionProblem",
+        (select found -> 'room' from runs where state = ${RUN_COUNTED} order by started_at desc limit 1) as room,
         coalesce((select sum(changed + added)::int from later), 0) as changed, coalesce((select sum(withdrawn)::int from later), 0) as gone`
     return row!
   })
 
 /** The words of a run that ended (`SyncErrorCode`) that a connection has no word for. */
 const RUN_PROBLEMS: Readonly<Record<string, TryWrong>> = {
-  unauthorized: 'credential_refused',
   throttled: 'too_many_requests',
   unavailable: 'unreachable',
   place_gone: 'places_closed',
@@ -94,21 +101,24 @@ const RUN_PROBLEMS: Readonly<Record<string, TryWrong>> = {
   too_many_files: 'too_many_files',
   storage_full: 'project_full',
 }
-const wrongOfRun = (code: string): TryWrong => RUN_PROBLEMS[code] ?? wrongOf(code)
+/** A run that was refused: the connection says why, and when it is well, the place alone was closed to it. */
+const wrongOfRun = (code: string, connection: string | null): TryWrong => (code === 'unauthorized' ? (connection ? wrongOf(connection) : 'places_closed') : (RUN_PROBLEMS[code] ?? wrongOf(code)))
 
 const chosen = async (at: TryAt, place: FolderPlace): Promise<Look> => {
   const runs = await runsOf(at, place)
   if (runs.sources === 0) return waiting('no_folder_chosen')
   if (runs.found > 0) return passed({ files: runs.found })
-  return runs.problem ? failed(wrongOfRun(runs.problem)) : waiting('being_counted')
+  return runs.problem ? failed(wrongOfRun(runs.problem, runs.connectionProblem)) : waiting('being_counted')
 }
 
 const copied = async (at: TryAt, place: FolderPlace): Promise<Look> => {
   const runs = await runsOf(at, place)
-  if (runs.copied > 0) return passed({ files: runs.copied, left_out: runs.leftOut, took_minutes: runs.minutes })
+  if (runs.copied > 0) return passed({ files: runs.copied, left_out: runs.leftOut, ...lasted('took', runs.seconds) })
   if (runs.copying) return waiting('being_copied')
   if (runs.sources === 0) return waiting('no_folder_chosen')
-  return runs.problem ? failed(wrongOfRun(runs.problem)) : waiting('not_copied_yet')
+  // Start is not offered for it
+  if (runs.room && overLimits(runs.room, at.deps.config.knowledge, 'copied').length > 0) return failed('too_many_files', { files: runs.room.files })
+  return runs.problem ? failed(wrongOfRun(runs.problem, runs.connectionProblem)) : waiting('not_copied_yet')
 }
 
 /** Who may open each file there was read. Nobody can say here whether it is right: that is the question after it. */
