@@ -2,12 +2,15 @@
  * The request of one call, from the description of the system and the values of the call. It is only made here: who sends it, with which
  * sign-in and within which limits, is the business of the Runtime.
  */
+import { asXml, elementOf, XmlValueError } from '@nexgile/agent-spec/xml'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type ActionDescription, type AppDescription, type AppRequest, type BodyForm, isFilePart } from '../schema/index.ts'
 import { BadInput, filled, filledLine, type CallValues } from './fill.ts'
 
 /** What is sent when files are in it. They stand here with their numbers: only the Runtime has their bytes, and says their types. */
 export type BodyWithFiles = { file: string } | { form: FormPart[] }
+/** What stands inside of the body of a SOAP message. The Runtime writes the envelope, because the token stands in it. */
+export interface SoapCall { soap: string; space: string; session: readonly [string, string] }
 export type FormPart = { name: string; text: string } | { name: string; file: string }
 
 export interface MadeRequest {
@@ -19,7 +22,7 @@ export interface MadeRequest {
   query: Array<[string, string]>
   headers: Record<string, string>
   /** As it goes over the line. Null: nothing is sent. */
-  body: string | BodyWithFiles | null
+  body: string | BodyWithFiles | SoapCall | null
 }
 
 /** The words of ours become the signs of the system. */
@@ -32,20 +35,20 @@ export function withCodes(codes: ActionDescription['codes'], input: JsonObject):
 }
 
 /** Throws `BadInput` when the input does not make a request. `app`: what the system wants in every request. `more`: names behind "?" or in the body that ask for a page. */
-export function requestOf({ headers: always }: Pick<AppDescription, 'headers'>, request: AppRequest, values: CallValues, more: PageAsk = {}): MadeRequest {
+export function requestOf({ headers: always, soap }: Pick<AppDescription, 'headers' | 'soap'>, request: AppRequest, values: CallValues, more: PageAsk = {}): MadeRequest {
   const { method, at = 'api', path, query = {}, headers_else = {}, body, as = 'json' } = request
   const headers = { ...always, ...request.headers }
   const asked = { ...(filled(query, values) as JsonObject | undefined), ...more.query }
   const made = body === undefined && more.body === undefined ? undefined : withPage(filled(body ?? {}, values), more.body)
-  const written = made === undefined ? null : bodyOf(made, as)
+  const written = made === undefined ? null : as === 'soap' ? soapCall(made as JsonObject, soap) : bodyOf(made, as)
   return {
     method,
     at,
     path: pathOf(path, values.input),
     query: Object.entries(asked).flatMap(([name, value]) => pairsOf(name, value)),
     headers: {
-      accept: 'application/json',
-      ...(typeof written === 'string' && as !== 'file' && as !== 'multipart' && { 'content-type': TYPES[as] }),
+      accept: as === 'soap' ? 'text/xml' : 'application/json',
+      ...(typeof written === 'string' && as !== 'file' && as !== 'multipart' && as !== 'soap' && { 'content-type': TYPES[as] }),
       ...Object.fromEntries(Object.entries(headers).flatMap(([name, value]) => {
         const said = filled(value, values) ?? (Object.hasOwn(headers_else, name) ? headers_else[name] : undefined)
         return said === undefined ? [] : [[name.toLowerCase(), String(said)]]
@@ -73,7 +76,18 @@ export function withPage(body: Json | undefined, page: Record<string, Json> = {}
 
 const TYPES = { json: 'application/json', form: 'application/x-www-form-urlencoded', form_with_json: 'application/x-www-form-urlencoded', text: 'text/plain; charset=utf-8' } as const
 
-function bodyOf(value: Json, as: BodyForm): string | BodyWithFiles {
+function soapCall(made: JsonObject, soap: AppDescription['soap']): SoapCall {
+  if (!soap) throw new TypeError('The app does not say in "soap" how its messages look.')
+  const [[call, value]] = Object.entries(made) as [[string, Json]]
+  try {
+    return { soap: elementOf(call, value, ` xmlns="${asXml(soap.space)}"`), space: soap.space, session: soap.session }
+  } catch (error) {
+    if (error instanceof XmlValueError) throw new BadInput(error.message)
+    throw error
+  }
+}
+
+function bodyOf(value: Json, as: Exclude<BodyForm, 'soap'>): string | BodyWithFiles {
   if (as === 'json') return JSON.stringify(value)
   if (as === 'text') return String(value)
   if (as === 'file') return { file: String(value) }

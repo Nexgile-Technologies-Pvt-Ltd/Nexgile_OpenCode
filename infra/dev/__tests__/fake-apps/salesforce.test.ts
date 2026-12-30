@@ -227,3 +227,34 @@ describe('what a test can do', () => {
     await expect(apps.do('salesforce', 'change', { record: fire().Id, fields: { Contract_Level__c: 'x' } })).rejects.toThrow('bad value')
   })
 })
+
+describe('reports', () => {
+  const path = '/services/data/v69.0/analytics/reports'
+  const report = async (input: Record<string, unknown> = {}): Promise<string> => (await apps.do('salesforce', 'report', { name: 'One', rows: 50, ...input } as never)).id
+  it('a deleted one, a filter on a column that it does not offer, and a range that is none', async () => {
+    const id = await report()
+    const run = (reportMetadata: object) => code(api(`${path}/${id}`, 'POST', { reportMetadata }))
+    expect(await run({ reportFilters: [{ column: 'NOPE', operator: 'equals', value: '1' }] })).toEqual([400, 'BAD_REQUEST'])
+    expect(await run({ standardDateFilter: { column: 'CLOSE_DATE', durationValue: 'THIS_CENTURY' } })).toEqual([400, 'BAD_REQUEST'])
+    await apps.do('salesforce', 'delete_report', { report: id })
+    for (const part of ['', '/describe', '/instances']) expect(await code(api(`${path}/${id}${part}`))).toEqual([404, 'NOT_FOUND'])
+  })
+  it('gives at most 2,000 rows, and says that there are more', async () => {
+    const { body } = await api(`${path}/${await report({ rows: 2_100 })}?includeDetails=true`)
+    expect(body.allData).toBe(false)
+    expect(Object.values<any>(body.factMap).reduce((sum, { rows = [] }) => sum + rows.length, 0)).toBe(2_000)
+  })
+  it('500 an hour while somebody waits, 1,200 that are fetched later, and the numbers of one stay for a day', async () => {
+    const id = await report({ rows: 1 })
+    await apps.do('salesforce', 'reports_left', { runs: 1 })
+    const { status, body } = await api(`${path}/${id}/instances`, 'POST', { reportMetadata: {} })
+    expect([status, body.status]).toEqual([200, 'New'])
+    const refused = await api(`${path}/${id}/instances`, 'POST', { reportMetadata: {} })
+    expect([refused.status, refused.body[0]]).toEqual([403, { errorCode: 'FORBIDDEN', message: expect.stringContaining('every 60 minutes') }])
+    later(3_600_001)
+    expect((await api(`${path}/${id}/instances`, 'POST', { reportMetadata: {} })).status).toBe(200)
+    expect((await api(`${path}/${id}/instances/${body.id}`)).body.attributes.status).toBe('Success')
+    later(86_400_000)
+    expect(await code(api(`${path}/${id}/instances/${body.id}`))).toEqual([404, 'NOT_FOUND'])
+  })
+})

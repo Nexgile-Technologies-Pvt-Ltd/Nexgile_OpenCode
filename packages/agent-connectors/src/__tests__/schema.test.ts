@@ -137,6 +137,9 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a heading over nothing', (a) => { inParts(a); a.actions['find-projects'].part = 'tasks' }, 'parts.projects: No action stands under it.'],
   ['one heading over everything', (a) => { inParts(a); a.actions['find-projects'].part = 'tasks'; delete a.parts.projects }, 'One heading over everything says nothing.'],
   ['a day that is none', (a) => { a.actions['read-task'].added = 'yesterday' }, 'actions.read-task.added'],
+  ['a SOAP message of a system that says nothing about them', (a) => { a.actions['make-task'].request = { method: 'POST', path: '/x', as: 'soap', body: { make: {} } } }, 'A request is a SOAP message. Say in "soap" of the system how its messages look.'],
+  ['a SOAP message with two calls', (a) => { withSoap(a).body = { make: {}, take: {} } }, 'actions.make-task.request.body: A SOAP message is a "POST" and names one call'],
+  ['a SOAP message with GET', (a) => { withSoap(a).method = 'GET' }, 'actions.make-task.request.body: A SOAP message is a "POST"'],
   ['a change with GET', (a) => { a.actions['make-task'].request = { method: 'GET', path: '/x' }; a.actions['make-task'].repeat = 'never' }, 'A "GET" changes nothing.'],
   ['a change that nobody can see, and that is found again', (a) => { Object.assign(a.actions['make-task'], { repeat: 'look', unseen: true }) }, 'What is found again leaves something to see.'],
   ['a read that nobody can see', (a) => { a.actions['read-task'].unseen = true }, 'there is nothing to see'],
@@ -289,12 +292,18 @@ test.each(REFUSED)('refuses %s', (_, change, words) => {
   expect(said(change)).toContain(words)
 })
 
+const withSoap = (a: Record<string, any>): Record<string, any> => {
+  a.soap = { docs: 'https://developer.example.com/soap', space: 'urn:partner.example.com', session: ['SessionHeader', 'sessionId'] }
+  a.actions['make-task'].repeat = 'never'
+  return (a.actions['make-task'].request = { method: 'POST', path: '/x', as: 'soap', body: { make: { title: '${input.title}' } } })
+}
 const inParts = (a: Record<string, any>): void => {
   a.parts = { tasks: { en: 'Tasks', de: 'Aufgaben' }, projects: { en: 'Projects', de: 'Projekte' } }
   for (const [id, action] of Object.entries<Record<string, any>>(a.actions)) action.part = id === 'find-projects' ? 'projects' : 'tasks'
 }
 
 const TAKEN: Array<[string, Change]> = [
+  ['a SOAP message for the one call that a system has only there', (a) => { withSoap(a) }],
   ['a service account', (a) => { withServiceAccount(a) }],
   ['mailboxes beside the own one, and rights with other names for a program', (a) => { withMailboxes(a) }],
   ['a right that depends on a field', (a) => { a.actions['read-task'].right_with = { task: ['data:read', 'data:delete'] } }],

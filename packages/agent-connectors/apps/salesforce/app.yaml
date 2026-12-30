@@ -13,7 +13,11 @@ settings:
     title: { en: "Name in the address of your Salesforce (acme in acme.my.salesforce.com, acme--test.sandbox for a sandbox)", de: "Name in der Adresse Ihres Salesforce (acme in acme.my.salesforce.com, acme--test.sandbox für eine Sandbox)" }
     pattern: "^[a-z0-9]+(-+[a-z0-9]+)*(\\.[a-z]+)?$"
     example: acme
-addresses: { api: "https://${settings.site}.my.salesforce.com/services/data/v69.0", site: "https://${settings.site}.my.salesforce.com" }
+addresses:
+  api: https://${settings.site}.my.salesforce.com/services/data/v69.0
+  site: https://${settings.site}.my.salesforce.com
+# a lead becomes a customer, and a template gets its values, only in the older interface. The token is the session there
+soap: { docs: "https://developer.salesforce.com/docs/platform/api/guide/sforce-api-oauth-and-connected-apps.html", space: "urn:partner.soap.sforce.com", session: [SessionHeader, sessionId] }
 # 25 requests at once that take longer than 20 seconds, and a number for each day that goes by the licences
 # (https://developer.salesforce.com/docs/atlas.en-us.salesforce_app_limits_cheatsheet.meta/salesforce_app_limits_cheatsheet/salesforce_app_limits_platform_api.htm)
 pace: { at_once: 5 }
@@ -59,9 +63,13 @@ refusals:
     UNABLE_TO_LOCK_ROW: too_many_calls
     SERVER_UNAVAILABLE: too_many_calls
   # one code for two limits: that of a day, and that of long requests at the same time
-  unless: [{ code: REQUEST_LIMIT_EXCEEDED, says: concurrent, means: too_many_calls }]
+  unless:
+    - { code: REQUEST_LIMIT_EXCEEDED, says: concurrent, means: too_many_calls }
+    # reports have limits of their own, and say them only in words
+    - { status: 403, says: "every 60 minutes", means: too_many_calls }
+    - { status: 403, says: "requests at a time", means: too_many_calls }
   # the first request with the same key is not done yet
-  statuses: { "409": still_running }
+  statuses: { "409": still_running, "410": not_found }
   details:
     - { at: [0, output, fieldErrors, "*", "*"], says: "{fieldLabel}: {message}" }
     - { at: [0, output, errors, "*"], says: "{message}" }
@@ -71,9 +79,20 @@ fields_of:
   docs: https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-describe.html
   right: api
 
+# the headings under which the pages list the actions
+parts:
+  reports: { en: Reports, de: Berichte }
+  offers: { en: "Offers and leads", de: "Angebote und Leads" }
+  cases: { en: Cases, de: Vorgänge }
+  people: { en: "Contacts and companies", de: "Kontakte und Firmen" }
+  work: { en: "Notes, tasks and events", de: "Notizen, Aufgaben und Termine" }
+  records: { en: "Records of any kind", de: "Datensätze jeder Art" }
+  files: { en: Files, de: Dateien }
+
 actions:
   find-cases:
     version: "1"
+    part: cases
     title: { en: "Find cases", de: "Vorgänge finden" }
     about:
       en: "Only what the account of the connection may see is found. A field that it may not see is missing in the answer, which does not mean that it is empty."
@@ -180,6 +199,7 @@ actions:
 
   read-case:
     version: "1"
+    part: cases
     title: { en: "Read a case", de: "Einen Vorgang lesen" }
     words:
       en: [look up a case, details of a case, state of a case, own fields of a case]
@@ -196,6 +216,7 @@ actions:
 
   make-case:
     version: "1"
+    part: cases
     title: { en: "Make a case", de: "Einen Vorgang anlegen" }
     about:
       en: "Salesforce does here what your company has set up, such as rules for who gets it. When it finds another one that looks the same, it refuses the new one unless \"allowDouble\" is true."
@@ -240,6 +261,7 @@ actions:
 
   change-case:
     version: "1"
+    part: cases
     title: { en: "Change a case", de: "Einen Vorgang ändern" }
     words:
       en: [close a case, set the status, hand over a case, change priority, update a case, hand a ticket to a colleague]
@@ -277,6 +299,7 @@ actions:
 
   find-contacts:
     version: "1"
+    part: people
     title: { en: "Find contacts", de: "Kontakte finden" }
     about:
       en: "Only what the account of the connection may see is found. A field that it may not see is missing in the answer, which does not mean that it is empty."
@@ -363,6 +386,7 @@ actions:
 
   read-contact:
     version: "1"
+    part: people
     title: { en: "Read a contact", de: "Einen Kontakt lesen" }
     words:
       en: [look up a contact, details of a customer, phone number of a customer]
@@ -379,6 +403,7 @@ actions:
 
   make-contact:
     version: "1"
+    part: people
     title: { en: "Make a contact", de: "Einen Kontakt anlegen" }
     about:
       en: "Salesforce does here what your company has set up, such as rules for who gets it. When it finds another one that looks the same, it refuses the new one unless \"allowDouble\" is true."
@@ -422,6 +447,7 @@ actions:
 
   change-contact:
     version: "1"
+    part: people
     title: { en: "Change a contact", de: "Einen Kontakt ändern" }
     words:
       en: [new address of a customer, change the phone number, update a contact]
@@ -459,6 +485,7 @@ actions:
 
   find-companies:
     version: "1"
+    part: people
     title: { en: "Find companies", de: "Firmen finden" }
     about:
       en: "Only what the account of the connection may see is found. A field that it may not see is missing in the answer, which does not mean that it is empty."
@@ -540,6 +567,7 @@ actions:
 
   read-company:
     version: "1"
+    part: people
     title: { en: "Read a company", de: "Eine Firma lesen" }
     words:
       en: [look up an account, details of a company, contract of a company]
@@ -556,6 +584,7 @@ actions:
 
   make-company:
     version: "1"
+    part: people
     title: { en: "Make a company", de: "Eine Firma anlegen" }
     about:
       en: "Salesforce does here what your company has set up, such as rules for who gets it. When it finds another one that looks the same, it refuses the new one unless \"allowDouble\" is true."
@@ -599,6 +628,7 @@ actions:
 
   change-company:
     version: "1"
+    part: people
     title: { en: "Change a company", de: "Eine Firma ändern" }
     words:
       en: [change the address of a company, update an account]
@@ -636,6 +666,7 @@ actions:
 
   find-leads:
     version: "1"
+    part: offers
     title: { en: "Find leads", de: "Leads finden" }
     about:
       en: "Only what the account of the connection may see is found. A field that it may not see is missing in the answer, which does not mean that it is empty."
@@ -715,6 +746,7 @@ actions:
 
   read-lead:
     version: "1"
+    part: offers
     title: { en: "Read a lead", de: "Einen Lead lesen" }
     words:
       en: [look up a lead, details of a prospect]
@@ -731,6 +763,7 @@ actions:
 
   make-lead:
     version: "1"
+    part: offers
     title: { en: "Make a lead", de: "Einen Lead anlegen" }
     about:
       en: "Salesforce does here what your company has set up, such as rules for who gets it. When it finds another one that looks the same, it refuses the new one unless \"allowDouble\" is true."
@@ -772,6 +805,7 @@ actions:
 
   change-lead:
     version: "1"
+    part: offers
     title: { en: "Change a lead", de: "Einen Lead ändern" }
     words:
       en: [change the state of a lead, hand over a lead, qualify a lead]
@@ -806,6 +840,7 @@ actions:
 
   find-opportunities:
     version: "1"
+    part: offers
     title: { en: "Find deals", de: "Verkaufschancen finden" }
     about:
       en: "Only what the account of the connection may see is found. A field that it may not see is missing in the answer, which does not mean that it is empty."
@@ -881,6 +916,7 @@ actions:
 
   read-opportunity:
     version: "1"
+    part: offers
     title: { en: "Read a deal", de: "Eine Verkaufschance lesen" }
     words:
       en: [look up an opportunity, amount of a deal, stage of a deal]
@@ -897,6 +933,7 @@ actions:
 
   make-opportunity:
     version: "1"
+    part: offers
     title: { en: "Make a deal", de: "Eine Verkaufschance anlegen" }
     about:
       en: "Salesforce does here what your company has set up, such as rules for who gets it. When it finds another one that looks the same, it refuses the new one unless \"allowDouble\" is true."
@@ -935,6 +972,7 @@ actions:
 
   change-opportunity:
     version: "1"
+    part: offers
     title: { en: "Change a deal", de: "Eine Verkaufschance ändern" }
     words:
       en: [move a deal to the next stage, change the amount, win a deal, lose a deal, close a deal]
@@ -967,6 +1005,7 @@ actions:
 
   find-records:
     version: "1"
+    part: records
     title: { en: "Find records of any kind", de: "Datensätze jeder Art finden" }
     about:
       en: "Only what the account of the connection may see is found. A field that it may not see is missing in the answer, which does not mean that it is empty."
@@ -1009,6 +1048,7 @@ actions:
 
   read-record:
     version: "1"
+    part: records
     title: { en: "Read a record of any kind", de: "Einen Datensatz jeder Art lesen" }
     words:
       en: [look up any object, own object, custom object, details of a contract]
@@ -1025,6 +1065,7 @@ actions:
 
   make-record:
     version: "1"
+    part: records
     title: { en: "Make a record of any kind", de: "Einen Datensatz jeder Art anlegen" }
     about:
       en: "Not every kind of record can be made like this. Salesforce says so then, and nothing is made. The settings of the connection can hold it to some kinds."
@@ -1057,6 +1098,7 @@ actions:
 
   change-record:
     version: "1"
+    part: records
     title: { en: "Change a record of any kind", de: "Einen Datensatz jeder Art ändern" }
     words:
       en: [change an own object, update a custom object, change a contract]
@@ -1083,6 +1125,7 @@ actions:
 
   delete-record:
     version: "1"
+    part: records
     title: { en: "Delete a record of any kind", de: "Einen Datensatz jeder Art löschen" }
     about:
       en: "It lies in the recycle bin of Salesforce for 15 days. What belongs to it goes with it, such as the comments of a case."
@@ -1104,6 +1147,7 @@ actions:
 
   delete-case:
     version: "1"
+    part: cases
     title: { en: "Delete a case", de: "Einen Vorgang löschen" }
     about:
       en: "It lies in the recycle bin of Salesforce for 15 days, with its comments and mails."
@@ -1124,6 +1168,7 @@ actions:
 
   delete-contact:
     version: "1"
+    part: people
     title: { en: "Delete a contact", de: "Einen Kontakt löschen" }
     about:
       en: "It lies in the recycle bin of Salesforce for 15 days."
@@ -1144,6 +1189,7 @@ actions:
 
   delete-company:
     version: "1"
+    part: people
     title: { en: "Delete a company", de: "Eine Firma löschen" }
     about:
       en: "Its contacts, deals and cases can go with it. It lies in the recycle bin of Salesforce for 15 days."
@@ -1164,6 +1210,7 @@ actions:
 
   delete-lead:
     version: "1"
+    part: offers
     title: { en: "Delete a lead", de: "Einen Lead löschen" }
     about:
       en: "It lies in the recycle bin of Salesforce for 15 days."
@@ -1184,6 +1231,7 @@ actions:
 
   delete-opportunity:
     version: "1"
+    part: offers
     title: { en: "Delete a deal", de: "Eine Verkaufschance löschen" }
     about:
       en: "It lies in the recycle bin of Salesforce for 15 days."
@@ -1204,6 +1252,7 @@ actions:
 
   read-case-messages:
     version: "1"
+    part: cases
     title: { en: "Read the mails and comments of a case", de: "Die Mails und Kommentare eines Vorgangs lesen" }
     words:
       en: [what did the customer write, history of a case, mails of a case, comments of a case, conversation]
@@ -1241,6 +1290,7 @@ actions:
 
   answer-case:
     version: "1"
+    part: cases
     title: { en: "Answer the customer by mail", de: "Dem Kunden per Mail antworten" }
     about:
       en: "It goes to the customer of the case, and else to the address from which the case came. Nobody can name another one. Salesforce keeps the mail at the case, and an answer to it comes back there."
@@ -1267,6 +1317,7 @@ actions:
 
   write-note-on-case:
     version: "1"
+    part: cases
     title: { en: "Write an internal comment on a case", de: "Einen internen Kommentar zu einem Vorgang schreiben" }
     about:
       en: "Only colleagues see it. The customer gets nothing."
@@ -1288,6 +1339,7 @@ actions:
 
   comment-for-customer:
     version: "1"
+    part: cases
     title: { en: "Write a comment that the customer sees", de: "Einen Kommentar schreiben, den der Kunde sieht" }
     about:
       en: "The customer sees it on the pages for customers, if your company has them. A mail goes out only when your company has set this up."
@@ -1309,6 +1361,7 @@ actions:
 
   list-files:
     version: "1"
+    part: files
     title: { en: "List the files of a record", de: "Die Dateien eines Datensatzes auflisten" }
     words:
       en: [attachments of a case, files of a customer, documents of a record]
@@ -1337,6 +1390,7 @@ actions:
 
   read-file:
     version: "1"
+    part: files
     title: { en: "Read a file", de: "Eine Datei lesen" }
     about:
       en: "Its newest version, of at most 20 MB."
@@ -1353,6 +1407,7 @@ actions:
 
   add-file:
     version: "1"
+    part: files
     title: { en: "Add a file to a record", de: "Eine Datei an einen Datensatz hängen" }
     about:
       en: "At most 20 MB. Whoever may see the record sees the file too."
@@ -1378,6 +1433,7 @@ actions:
 
   make-task:
     version: "1"
+    part: work
     title: { en: "Make a task", de: "Eine Aufgabe anlegen" }
     words:
       en: [remind a colleague, follow up, call a customer back, to do]
@@ -1405,6 +1461,7 @@ actions:
 
   delete-task:
     version: "1"
+    part: work
     title: { en: "Delete a task", de: "Eine Aufgabe löschen" }
     about:
       en: "It lies in the recycle bin of Salesforce for 15 days."
@@ -1425,6 +1482,7 @@ actions:
 
   find-colleagues:
     version: "1"
+    part: records
     title: { en: "Find people who work in Salesforce", de: "Personen finden, die in Salesforce arbeiten" }
     words:
       en: [who can take the case, colleagues, users]
@@ -1453,6 +1511,7 @@ actions:
 
   list-queues:
     version: "1"
+    part: cases
     title: { en: "List the queues", de: "Die Warteschlangen auflisten" }
     words:
       en: [which team can take a case, groups, teams]
@@ -1467,6 +1526,7 @@ actions:
 
   list-forms:
     version: "1"
+    part: records
     title: { en: "List the forms of a kind of record", de: "Die Formen einer Art von Datensatz auflisten" }
     words:
       en: [record types, kinds of cases]
@@ -1483,6 +1543,7 @@ actions:
 
   list-kinds-of-record:
     version: "1"
+    part: records
     title: { en: "List the kinds of records", de: "Die Arten von Datensätzen auflisten" }
     words:
       en: [objects, custom objects, what is there in Salesforce]
@@ -1499,6 +1560,240 @@ actions:
 
 # Salesforce has events of its own ("change data capture"), which an administrator buys and turns on for each kind, and which come over a line that stays
 # open. A question every five minutes needs nothing over there.
+  list-reports:
+    version: "1"
+    part: reports
+    added: 2026-12-30
+    title: { en: "List reports", de: "Berichte auflisten" }
+    about:
+      en: "Reports in the private folder of another person are not in the list."
+      de: "Berichte im privaten Ordner einer anderen Person stehen nicht in der Liste."
+    words:
+      en: [which reports are there, find a report, reports in a folder, report of the week, sales reports]
+      de: [welche Berichte gibt es, Bericht finden, Berichte in einem Ordner, Bericht der Woche, Vertriebsberichte]
+    docs: https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_report.htm
+    changes: false
+    right: api
+    input:
+      type: object
+      properties:
+        words: { type: string, title: Words in the name, maxLength: 200 }
+        folder: { type: string, title: Name of the folder, maxLength: 255 }
+        shape: { type: string, title: "How it is laid out", enum: [rows, groups, matrix, joined] }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          report: { type: string, title: Number of the report }
+          name: { type: string, title: Name }
+          key: { type: string, title: "Name for programs", nullable: true }
+          folder: { type: string, title: Name of the folder, nullable: true }
+          shape: { type: string, title: "How it is laid out", enum: [rows, groups, matrix, joined], nullable: true }
+          about: { type: string, title: What it is about, nullable: true }
+          lastRunAt: { type: string, title: Last run at, format: date-time, nullable: true }
+          changedAt: { type: string, title: Changed at, format: date-time, nullable: true }
+          link: { type: string, title: Its page }
+        required: [report, name, link]
+    codes: { shape: { rows: Tabular, groups: Summary, matrix: Matrix, joined: MultiBlock } }
+    prepare: list-reports
+    request: *ask
+    answer:
+      list: records
+      next: { link: nextRecordsUrl }
+      fields: { report: Id, name: Name, key: DeveloperName, folder: FolderName, shape: Format, about: Description, lastRunAt: { time: LastRunDate }, changedAt: { time: LastModifiedDate }, link: { text: "https://${settings.site}.lightning.force.com/lightning/r/Report/{Id}/view" } }
+
+  read-report-setup:
+    version: "1"
+    part: reports
+    added: 2026-12-30
+    title: { en: "Read how a report is made", de: "Lesen, wie ein Bericht gemacht ist" }
+    about:
+      en: "Shows the columns, groups, sums and filters of a report, and what it can be filtered by. Read it before you run a report with filters of your own."
+      de: "Zeigt Spalten, Gruppen, Summen und Filter eines Berichts und wonach er gefiltert werden kann. Lesen Sie das, bevor Sie einen Bericht mit eigenen Filtern ausführen."
+    words:
+      en: [columns of a report, filters of a report, what is in a report, what a report can be filtered by]
+      de: [Spalten eines Berichts, Filter eines Berichts, was steht in einem Bericht, wonach ein Bericht gefiltert werden kann]
+    docs: https://developer.salesforce.com/docs/atlas.en-us.api_analytics.meta/api_analytics/sforce_analytics_rest_api_get_reportmetadata.htm
+    changes: false
+    right: api
+    input: { type: object, properties: { report: { type: string, title: Number of the report, maxLength: 18 } }, required: [report] }
+    output:
+      type: object
+      properties:
+        report: { type: string, title: Number of the report }
+        name: { type: string, title: Name }
+        shape: { type: string, title: "How it is laid out", enum: [rows, groups, matrix, joined] }
+        about: { type: string, title: "What its rows are, such as Opportunities", nullable: true }
+        currency: { type: string, title: "Currency of its amounts", nullable: true }
+        columns: { type: array, title: Its columns, items: &report_column { type: object, properties: { column: { type: string, title: Name of the column in the report }, title: { type: string, title: As people see it }, type: { type: string, title: "Kind of value, such as currency or date" } }, required: [column, title, type] } }
+        groupedBy: { type: array, title: "What it is grouped by, from the outside in", items: { type: object, properties: { column: { type: string, title: Name of the column in the report }, title: { type: string, title: As people see it }, step: { type: string, title: "Days put together, such as Month", nullable: true }, isAcross: { type: boolean, title: "It stands at the top and not at the side" } }, required: [column, title, isAcross] } }
+        sums: { type: array, title: What is counted and added, items: { type: object, properties: { sum: { type: string, title: "Name of the sum in the report, such as s!AMOUNT" }, title: { type: string, title: As people see it } }, required: [sum, title] } }
+        filters: { type: array, title: Its own filters, items: { type: object, properties: { column: { type: string, title: Name of the column in the report }, title: { type: string, title: As people see it }, is: { type: string, title: How }, value: { type: string, title: "Value. A comma means \"or\"" } }, required: [column, title, is, value] } }
+        filterRule: { type: string, title: "How its filters hang together, such as (1 OR 2) AND 3. Nothing: all of them", nullable: true }
+        dates: { type: object, title: The days that it is about, nullable: true, properties: { column: { type: string, title: Name of the column in the report }, title: { type: string, title: As people see it }, range: { type: string, title: "Range, such as THIS_WEEK or CUSTOM", nullable: true }, from: { type: string, title: First day, format: date, nullable: true }, to: { type: string, title: Last day, format: date, nullable: true } }, required: [column, title] }
+        canFilterBy: { type: array, title: What it can be filtered by, items: { type: object, properties: { column: { type: string, title: Name of the column in the report }, title: { type: string, title: As people see it }, type: { type: string, title: "Kind of value, such as currency or date" }, choices: { type: array, title: "What there is to choose, when it is a choice", items: { type: string } } }, required: [column, title, type, choices] } }
+      required: [report, name, shape, columns, groupedBy, sums, filters, canFilterBy]
+    code: read-report-setup
+
+  run-report:
+    version: "1"
+    part: reports
+    added: 2026-12-30
+    title: { en: "Run a report", de: "Einen Bericht ausführen" }
+    about:
+      en: "The sums are those of all rows, also when \"isCut\" says that rows are missing: at most 2,000 come. A large report takes longer: then \"isReady\" is false, and you ask again with \"run\"."
+      de: "Die Summen gelten für alle Zeilen, auch wenn „isCut“ sagt, dass welche fehlen: Es kommen höchstens 2.000. Dauert es länger, ist „isReady“ falsch, und Sie fragen mit „run“ noch einmal."
+    words:
+      en: [report with filters, numbers of the week, sums of a report, sales figures, pipeline by stage, rows of a report, how much did we sell]
+      de: [Bericht mit Filtern, Zahlen der Woche, Summen eines Berichts, Umsatzzahlen, Pipeline nach Phase, Zeilen eines Berichts, wie viel haben wir verkauft]
+    docs: https://developer.salesforce.com/docs/atlas.en-us.api_analytics.meta/api_analytics/sforce_analytics_rest_api_instances_summaryasync.htm
+    changes: false
+    right: api
+    input:
+      type: object
+      properties:
+        report: { type: string, title: Number of the report, maxLength: 18 }
+        filters:
+          type: array
+          title: "Filters of your own, beside those of the report"
+          maxItems: 20
+          items:
+            type: object
+            properties:
+              column: { type: string, title: "Name of the column, from \"canFilterBy\" of its setup", maxLength: 255 }
+              is: { type: string, title: How, enum: [same, other, contains, contains_not, begins_with, more, less, at_least, at_most, empty, not_empty] }
+              values: { type: array, title: "Values: a text, a number such as 12.50, a day. With several, one of them is enough", maxItems: 50, items: { type: string, maxLength: 1000 } }
+            required: [column, is]
+        withoutItsFilters: { type: boolean, title: "Leave the filters of the report out" }
+        range: { type: string, title: "The days that it is about, as a range of Salesforce such as THIS_WEEK, LAST_MONTH or THIS_FISCAL_QUARTER", maxLength: 60 }
+        from: { type: string, title: "First day, in place of a range", format: date }
+        to: { type: string, title: "Last day, in place of a range", format: date }
+        dateColumn: { type: string, title: "The day that the range is about, when it is another one than in the report", maxLength: 255 }
+        rows: { type: integer, title: "The most rows. Without it, 200", minimum: 1, maximum: 2000 }
+        withoutRows: { type: boolean, title: "Only the groups and sums" }
+        run: { type: string, title: "The run of before that was not ready. Then its result is given, and nothing else here counts", maxLength: 18 }
+      required: [report]
+    output:
+      type: object
+      properties: &report_result
+        report: { type: string, title: Number of the report }
+        run: { type: string, title: "Number of this run. Salesforce keeps it for 24 hours" }
+        isReady: { type: boolean, title: "It is ready. If not, nothing below is its result" }
+        name: { type: string, title: Name, nullable: true }
+        shape: { type: string, title: "How it is laid out", enum: [rows, groups, matrix, joined], nullable: true }
+        currency: { type: string, title: "Currency of its sums", nullable: true }
+        columns: { type: array, title: "Its columns, in the order of the cells", items: *report_column }
+        groupedBy: { type: array, title: "What it is grouped by, from the outside in", items: { type: object, properties: { column: { type: string, title: Name of the column in the report }, title: { type: string, title: As people see it }, isAcross: { type: boolean, title: "It stands at the top and not at the side" } }, required: [column, title, isAcross] } }
+        total: { type: array, title: Sums of the whole report, items: &report_sum { type: object, properties: { sum: { type: string, title: "Name of the sum in the report, such as s!AMOUNT" }, title: { type: string, title: As people see it }, value: { type: string, title: Value, format: decimal, nullable: true }, currency: { type: string, title: Its currency, nullable: true }, text: { type: string, title: "As Salesforce writes it", nullable: true } }, required: [sum, title] } }
+        groups:
+          type: array
+          title: "Its groups, each with its sums. A group inside of another one has the name of both"
+          items:
+            type: object
+            properties:
+              names: { type: array, title: "Names at the side, from the outside in", items: { type: string } }
+              values: { type: array, title: "The same as Salesforce has them, such as the number of a person", items: { type: string, nullable: true } }
+              across: { type: array, title: Names at the top, items: { type: string } }
+              rows: { type: integer, title: How many rows, nullable: true }
+              sums: { type: array, title: Its sums, items: *report_sum }
+            required: [names, values, across, sums]
+        rows:
+          type: array
+          title: Its rows
+          items:
+            type: object
+            properties:
+              in: { type: array, title: The group that it is in, items: { type: string } }
+              cells: { type: array, title: "Its values in the order of the columns. An amount has its currency: 49.90 EUR", items: { type: string, nullable: true } }
+              records: { type: array, title: The records that its cells name, items: { type: object, properties: { column: { type: string, title: Name of the column in the report }, record: { type: string, title: Number of the record } }, required: [column, record] } }
+            required: [in, cells, records]
+        allRows: { type: integer, title: How many rows the whole report has, nullable: true }
+        isCut: { type: boolean, title: "Rows are missing here. The sums are right all the same" }
+      required: [report, run, isReady, columns, groupedBy, total, groups, rows, isCut]
+    code: run-report
+
+  list-dashboards:
+    version: "1"
+    part: reports
+    added: 2026-12-30
+    title: { en: "List dashboards", de: "Dashboards auflisten" }
+    words:
+      en: [which dashboards are there, find a dashboard, overview of sales, dashboards in a folder]
+      de: [welche Dashboards gibt es, Dashboard finden, Übersicht des Vertriebs, Dashboards in einem Ordner]
+    docs: https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_dashboard.htm
+    changes: false
+    right: api
+    input:
+      type: object
+      properties:
+        words: { type: string, title: Words in the name, maxLength: 200 }
+        folder: { type: string, title: Name of the folder, maxLength: 255 }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          dashboard: { type: string, title: Number of the dashboard }
+          name: { type: string, title: Name }
+          key: { type: string, title: "Name for programs", nullable: true }
+          folder: { type: string, title: Name of the folder, nullable: true }
+          about: { type: string, title: What it is about, nullable: true }
+          changedAt: { type: string, title: Changed at, format: date-time, nullable: true }
+          link: { type: string, title: Its page }
+        required: [dashboard, name, link]
+    prepare: list-dashboards
+    request: *ask
+    answer:
+      list: records
+      next: { link: nextRecordsUrl }
+      fields: { dashboard: Id, name: Title, key: DeveloperName, folder: FolderName, about: Description, changedAt: { time: LastModifiedDate }, link: { text: "https://${settings.site}.lightning.force.com/lightning/r/Dashboard/{Id}/view" } }
+
+  read-dashboard:
+    version: "1"
+    part: reports
+    added: 2026-12-30
+    title: { en: "Read a dashboard", de: "Ein Dashboard lesen" }
+    about:
+      en: "Gives every part with its numbers, as they were when somebody refreshed the dashboard last: \"refreshedAt\" says when. For numbers of now, run the report behind a part."
+      de: "Gibt jeden Teil mit seinen Zahlen, so wie sie waren, als das Dashboard zuletzt aktualisiert wurde: „refreshedAt“ sagt, wann. Für Zahlen von jetzt führen Sie den Bericht hinter einem Teil aus."
+    words:
+      en: [numbers of a dashboard, every part of a dashboard, key figures, how is the quarter going]
+      de: [Zahlen eines Dashboards, jeder Teil eines Dashboards, Kennzahlen, wie läuft das Quartal]
+    docs: https://developer.salesforce.com/docs/atlas.en-us.api_analytics.meta/api_analytics/analytics_api_dashboard_get_results.htm
+    changes: false
+    right: api
+    input: { type: object, properties: { dashboard: { type: string, title: Number of the dashboard, maxLength: 18 } }, required: [dashboard] }
+    output:
+      type: object
+      properties:
+        dashboard: { type: string, title: Number of the dashboard }
+        name: { type: string, title: Name }
+        about: { type: string, title: What it is about, nullable: true }
+        seenAs: { type: string, title: "The person whose rights decide what is in it", nullable: true }
+        tiles:
+          type: array
+          title: Its parts
+          items:
+            type: object
+            properties:
+              tile: { type: string, title: Number of the part }
+              title: { type: string, title: Its heading, nullable: true }
+              footer: { type: string, title: What stands below it, nullable: true }
+              looks: { type: string, title: "How it is drawn, such as Bar or Metric", nullable: true }
+              report: { type: string, title: Number of the report behind it, nullable: true }
+              refreshedAt: { type: string, title: "The time of its numbers", format: date-time, nullable: true }
+              problem: { type: string, title: Why it has no numbers, nullable: true }
+              columns: { type: array, title: "Its columns, in the order of the cells", items: *report_column }
+              groupedBy: { type: array, title: What it is grouped by, items: { type: object, properties: { column: { type: string, title: Name of the column in the report }, title: { type: string, title: As people see it }, isAcross: { type: boolean, title: "It stands at the top and not at the side" } }, required: [column, title, isAcross] } }
+              total: { type: array, title: Sums of the whole part, items: *report_sum }
+              groups: { type: array, title: "Its first 100 groups, each with its sums", items: { type: object, properties: { names: { type: array, title: Names at the side, items: { type: string } }, values: { type: array, title: "The same as Salesforce has them", items: { type: string, nullable: true } }, across: { type: array, title: Names at the top, items: { type: string } }, rows: { type: integer, title: How many rows, nullable: true }, sums: { type: array, title: Its sums, items: *report_sum } }, required: [names, values, across, sums] } }
+              rows: { type: array, title: Its first 50 rows, items: { type: object, properties: { in: { type: array, title: The group that it is in, items: { type: string } }, cells: { type: array, title: Its values in the order of the columns, items: { type: string, nullable: true } }, records: { type: array, title: The records that its cells name, items: { type: object, properties: { column: { type: string, title: Name of the column in the report }, record: { type: string, title: Number of the record } }, required: [column, record] } } }, required: [in, cells, records] } }
+              isCut: { type: boolean, title: "Rows or groups are missing here" }
+            required: [tile, columns, groupedBy, total, groups, rows, isCut]
+      required: [dashboard, name, tiles]
+    code: read-dashboard
+
 starts:
   case-made:
     version: "1"

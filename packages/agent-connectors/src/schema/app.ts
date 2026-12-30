@@ -478,6 +478,14 @@ export const AppDescriptionSchema = z
       })
       .describe('The system takes a change only with a token that it has given a moment before, and with the cookies of that answer (a guard against forged requests): { header: X-CSRF-Token, ask: Fetch, again: Required }.')
       .optional(),
+    soap: z
+      .strictObject({
+        docs: link,
+        space: line(300).describe('The namespace of the calls: "urn:partner.soap.sforce.com".'),
+        session: z.tuple([line(60), line(60)]).describe('The header of the message and the field in it that take the token of the sign-in, in place of the header "Authorization": [SessionHeader, sessionId].'),
+      })
+      .describe('For the few calls that a system has only in SOAP 1.1, with "as: soap". The rest of it speaks JSON.')
+      .optional(),
     pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
     sign_in: z.strictObject({ key: KeySignInSchema.optional(), channel: z.literal(true).describe('The bot with which people talk in a channel of the area signs in with such a key too, so one account can serve both. The channel has the id of this system.').optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), certificate: CertificateSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program", "certificate" or "service_account".' }),
     rights: z.record(line(500), RightSchema),
@@ -650,7 +658,9 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   const rightsWith = (path: Array<string | number>, { right_with: all = {} }: Pick<ActionDescription, 'right_with'>) => {
     for (const [field, right] of Object.entries(all)) rights([...path, 'right_with', field], right)
   }
+  const isSoap = (one: unknown): boolean => typeof one === 'object' && one !== null && (('as' in one && one.as === 'soap' && 'method' in one) || Object.values(one).some(isSoap))
   const requests = (path: Array<string | number>, one: unknown, mayBeMissing = false) => {
+    if (!app.soap && isSoap(one)) say(path, 'A request is a SOAP message. Say in "soap" of the system how its messages look.')
     for (const [root = '', name = ''] of referencesIn(one)) {
       if (root !== 'settings') continue
       if (!Object.hasOwn(app.settings ?? {}, name)) say(path, `"settings" has no field "${name}".`)

@@ -11,6 +11,8 @@ import { BadCommand, bearerOf, filesIn, formOf, isRecord, jsonOf, onlyFields, pa
 import { COMPANIES, customerOf, CUSTOMERS, DeskSignIn, maybeText, type SignedIn } from './desk.ts'
 import { html, readJwt, signedBy } from './oauth.ts'
 import { described, type Field, type Kind, kindOf, KINDS, wholeId } from './salesforce/objects.ts'
+import { DOCS, json, No, type Row } from './salesforce/no.ts'
+import { Reports } from './salesforce/reports.ts'
 import { ask, type AskedObject, shortId, SoqlError, type Value } from './salesforce/soql.ts'
 
 export const DEV_SALESFORCE = {
@@ -23,7 +25,6 @@ export const DEV_SALESFORCE = {
 } as const
 const HOST = `${DEV_SALESFORCE.site}.my.salesforce.com`
 const LOGIN = 'login.salesforce.com'
-const DOCS = 'https://developer.salesforce.com/docs'
 const VERSION = 'v69.0'
 const DATA = `/services/data/${VERSION}`
 const DAY_CALLS = 100_000
@@ -37,15 +38,8 @@ const USERS = PEOPLE.filter(({ outside, email }) => !outside && email.endsWith('
 const READS_ONLY = 'victor'
 const QUEUES = [['Support', 'Support'], ['Reklamationen', 'Returns']] as const
 
-type Row = Map<string, Value>
 interface Problem { code: string; message: string; field?: Field }
-class No extends Error {
-  constructor(readonly status: number, readonly code: string, message: string, readonly more: { fields?: string[]; output?: unknown; headers?: Record<string, string> } = {}) {
-    super(message)
-  }
-}
 const sum = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex')
-const json = (status: number, body: unknown, headers: Record<string, string> = {}): Answer => ({ status, headers, body })
 
 export function createSalesforce(around: Around): AppService {
   const { now } = around
@@ -63,6 +57,9 @@ export function createSalesforce(around: Around): AppService {
   let day: { began: number; used: number }
   /** A key whose first request still runs, for so many more calls. */
   let running: number
+  let reports: Reports
+  /** The money of the company, the usual one first, and how much of it is one of the first. */
+  let currencies: Record<string, number>
 
   const at = () => now().toISOString()
   const shownTime = (value: string): string => new Date(value).toISOString().replace('Z', '+0000')
@@ -72,13 +69,15 @@ export function createSalesforce(around: Around): AppService {
     return kind
   }
   const rowsOf = (kind: Kind): Map<string, Row> => rows.get(kind.name)!
-  const fieldsOf = (kind: Kind, person: Person | null): Field[] => [...kind.fields, ...(added.get(kind.name) ?? [])].filter(({ name }) => person === null || !hidden.has(`${person.key}/${kind.name}.${name}`))
+  /** "Available only for organizations with the multicurrency feature enabled." */
+  const moneyOf = ({ fields }: Kind): Field[] => (Object.keys(currencies).length > 1 && fields.some(({ type }) => type === 'currency') ? [{ name: 'CurrencyIsoCode', label: 'Currency', type: 'picklist', length: 3, choices: Object.keys(currencies).map((one) => [one, one] as const), isStrict: true, usual: Object.keys(currencies)[0]! }] : [])
+  const fieldsOf = (kind: Kind, person: Person | null): Field[] => [...kind.fields, ...moneyOf(kind), ...(added.get(kind.name) ?? [])].filter(({ name }) => person === null || !hidden.has(`${person.key}/${kind.name}.${name}`))
   const userId = ({ key }: Person): string => wholeId('005', USERS.findIndex((one) => one.key === key) + 1)
   const queueId = (name: string): string => wholeId('00G', QUEUES.findIndex(([label]) => label === name) + 1)
   const addressOf = (kind: string, id: string): string => `${DATA}/sobjects/${kind}/${id}`
 
   function put(kind: Kind, values: Readonly<Record<string, Value>>, by: Person | null, id = wholeId(kind.prefix, 1000 + around.next())): Row {
-    const row: Row = new Map(kind.fields.map(({ name, usual }) => [name, usual ?? null]))
+    const row: Row = new Map([...kind.fields, ...moneyOf(kind)].map(({ name, usual }) => [name, usual ?? null]))
     row.set('Id', id)
     if (kind.fields.some(({ name }) => name === 'OwnerId')) row.set('OwnerId', userId(by ?? USERS[0]!))
     const time = at()
@@ -125,6 +124,11 @@ export function createSalesforce(around: Around): AppService {
     locators = new Map()
     day = { began: now().getTime(), used: 0 }
     running = 0
+    currencies = { EUR: 1 }
+    reports = new Reports({
+      now, rows: (kind) => [...rowsOf(kindOf(kind)!).values()], row: (id) => find(id)?.row ?? null, sees: (key, kind, field) => !hidden.has(`${key}/${kind}.${field}`), rates: () => currencies,
+      put: (kind, values) => String(put(kindOf(kind)!, values, null).get('Id')), drop: (id) => { const there = find(id); if (there) rowsOf(there.kind).delete(shortId(id)) },
+    })
     for (const person of USERS) put(kindOf('User')!, { Name: person.name, Username: person.email, Email: person.email, IsActive: true, UserType: 'Standard' }, null, userId(person))
     for (const [name, developer] of QUEUES) put(kindOf('Group')!, { Name: name, DeveloperName: developer, Type: 'Queue' }, null, queueId(name))
     for (const { name, forms = [] } of KINDS) for (const form of forms) put(kindOf('RecordType')!, { Name: form.label, DeveloperName: form.name, SobjectType: name, IsActive: true }, null, form.id)
@@ -139,6 +143,8 @@ export function createSalesforce(around: Around): AppService {
     beginCase({ customer: 'otto', subject: '100% broken_again', text: 'I would like my money back.', status: 'Closed' })
     put(kindOf('Opportunity')!, { Name: 'Zehn Drucker', AccountId: wholeId('001', 1), Amount: 12_000.5, StageName: 'Negotiation', CloseDate: '2027-06-30', Probability: 60 }, USERS[2]!)
     put(kindOf('Lead')!, { FirstName: 'Vera', LastName: 'Vogel', Company: 'Vogel & Co', Email: 'vera@vogel.test', LeadSource: 'Web' }, USERS[2]!)
+    const stages = reports.add({ name: 'Pipeline by stage', about: 'Opportunity', sums: ['s!AMOUNT', 'RowCount'] })
+    reports.board({ name: 'Sales at a glance', reports: [stages] })
   }
   const contactIn = (input: Input): Row => {
     const { email } = customerOf(input.customer ?? 'kim')
@@ -393,6 +399,15 @@ export function createSalesforce(around: Around): AppService {
     if (method === 'GET' && more) return part(more.locator!.split('-')[0]!, Number(more.locator!.split('-')[1] ?? Number.NaN) || 0, most)
     if (method === 'GET' && path === `${DATA}/limits`) return json(200, { DailyApiRequests: { Max: DAY_CALLS, Remaining: DAY_CALLS - day.used } })
     if (method === 'GET' && path === `${DATA}/sobjects`) return json(200, { encoding: 'UTF-8', maxBatchSize: 200, sobjects: KINDS.map((kind) => ({ ...described(kind, [], mayWrite(person)), fields: undefined, recordTypeInfos: undefined, urls: { sobject: `${DATA}/sobjects/${kind.name}` } })) })
+    if (path.startsWith(`${DATA}/analytics/`)) {
+      const answer = reports.answer(person.key, method, path.slice(DATA.length), call.query, () => bodyOf(call))
+      if (answer) return answer
+    }
+    // https://developer.salesforce.com/docs/atlas.en-us.chatterapi.meta/chatterapi/connect_responses_features.htm
+    if (method === 'GET' && path === `${DATA}/connect/organization`) {
+      const isOne = Object.keys(currencies).length === 1
+      return json(200, { orgId: DEV_SALESFORCE.organization, name: 'Fabrikam', accessTimeout: 120, features: { chatter: true, multiCurrency: !isOne, defaultCurrencyIsoCode: isOne ? Object.keys(currencies)[0] : null }, userSettings: { userId: userId(person) } })
+    }
     const about = parts('/sobjects/{kind}/describe')
     if (method === 'GET' && about) {
       const kind = kindIn(about.kind!)
@@ -520,14 +535,14 @@ export function createSalesforce(around: Around): AppService {
       return refusal(new No(403, 'REQUEST_LIMIT_EXCEEDED', 'ConcurrentRequests (Concurrent API Requests) Limit exceeded.', { headers: { 'retry-after': String(retryAfter) } }))
     },
     state: () => ({
-      ...Object.fromEntries(([['cases', 'Case'], ['contacts', 'Contact'], ['accounts', 'Account'], ['leads', 'Lead'], ['opportunities', 'Opportunity'], ['tasks', 'Task'], ['machines', 'Machine__c'], ['comments', 'CaseComment'], ['emails', 'EmailMessage'], ['files', 'ContentVersion'], ['links', 'ContentDocumentLink']] as const).map(([name, kind]) => [name, [...rows.get(kind)!.values()].map((row) => Object.fromEntries([...row].filter(([, value]) => value !== null)))])),
-      mails, users: Object.fromEntries(USERS.map((person) => [person.key, userId(person)])), queues: Object.fromEntries(QUEUES.map(([name]) => [name, queueId(name)])), calls_today: day.used, hidden: [...hidden].filter((one) => !one.endsWith('/Case.Margin__c')), sign_ins: signIn.state(),
+      ...Object.fromEntries(([['cases', 'Case'], ['contacts', 'Contact'], ['accounts', 'Account'], ['leads', 'Lead'], ['opportunities', 'Opportunity'], ['tasks', 'Task'], ['machines', 'Machine__c'], ['comments', 'CaseComment'], ['emails', 'EmailMessage'], ['files', 'ContentVersion'], ['links', 'ContentDocumentLink'], ['reports', 'Report'], ['dashboards', 'Dashboard']] as const).map(([name, kind]) => [name, [...rows.get(kind)!.values()].map((row) => Object.fromEntries([...row].filter(([, value]) => value !== null)))])),
+      mails, users: Object.fromEntries(USERS.map((person) => [person.key, userId(person)])), queues: Object.fromEntries(QUEUES.map(([name]) => [name, queueId(name)])), calls_today: day.used, report_runs: reports.used(), hidden: [...hidden].filter((one) => !one.endsWith('/Case.Margin__c')), sign_ins: signIn.state(),
     }),
     signIns: () => ({ site: DEV_SALESFORCE.site, ...signIn.signIns(), 'with a certificate': `POST /_dev/salesforce/certificate gives its key; audience https://${LOGIN} or https://${HOST}, user: the mail address of a person` }),
     guide: {
-      follows: [`${DOCS}/platform/api-rest/guide/errorcodes.html`, `${DOCS}/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select.htm`, `${DOCS}/platform/api-rest/guide/resources-sobject-describe.html`, `${DOCS}/platform/api-rest/guide/resources-sobject-retrieve-patch.html`, `${DOCS}/platform/user-interface/references/user-interface`, `${DOCS}/atlas.en-us.api_action.meta/api_action/actions_obj_email_simple.htm`, `${DOCS}/platform/object-reference/references/standard-objects/object-case.html`, 'https://help.salesforce.com/s/articleView?id=sf.remoteaccess_oauth_jwt_flow.htm'],
-      read: '2026-12-28',
-      notPlayed: ['login.salesforce.com as the place of the data: every company has its own address', 'SOSL, functions, groups and questions inside of a question', 'who may see which record: everybody sees all of them, and a field can be hidden', 'converting a lead, approvals, knowledge, orders, campaigns', 'messages that Salesforce sends by itself: whoever wants news asks for them', 'a sandbox'],
+      follows: [`${DOCS}/platform/api-rest/guide/errorcodes.html`, `${DOCS}/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select.htm`, `${DOCS}/platform/api-rest/guide/resources-sobject-describe.html`, `${DOCS}/platform/api-rest/guide/resources-sobject-retrieve-patch.html`, `${DOCS}/platform/user-interface/references/user-interface`, `${DOCS}/atlas.en-us.api_action.meta/api_action/actions_obj_email_simple.htm`, `${DOCS}/platform/object-reference/references/standard-objects/object-case.html`, `${DOCS}/atlas.en-us.api_analytics.meta/api_analytics/sforce_analytics_rest_api_get_reportmetadata.htm`, `${DOCS}/atlas.en-us.api_analytics.meta/api_analytics/sforce_analytics_rest_api_limits_limitations.htm`, `${DOCS}/atlas.en-us.api_analytics.meta/api_analytics/analytics_api_dashboard_get_results.htm`, `${DOCS}/atlas.en-us.chatterapi.meta/chatterapi/connect_responses_features.htm`, 'https://help.salesforce.com/s/articleView?id=sf.remoteaccess_oauth_jwt_flow.htm'],
+      read: '2026-12-30',
+      notPlayed: ['login.salesforce.com as the place of the data: every company has its own address', 'SOSL, functions, groups and questions inside of a question', 'who may see which record: everybody sees all of them, and a field can be hidden', 'converting a lead, approvals, knowledge, orders, campaigns', 'reports that join several blocks (their run is refused), reports of kinds that somebody made, buckets and formulas in a report', 'messages that Salesforce sends by itself: whoever wants news asks for them', 'a sandbox'],
       refusals: [
         { what: 'A session that ended, or a token without the right "api"', answer: '401 or 403 INVALID_SESSION_ID', document: `${DOCS}/platform/api-rest/guide/errorcodes.html` },
         { what: 'A field that nobody has made, or that this account may not see', answer: '400 INVALID_FIELD, with its name', document: `${DOCS}/platform/api/guide/sforce-api-calls-concepts-core-data-objects.html` },
@@ -537,6 +552,9 @@ export function createSalesforce(around: Around): AppService {
         { what: 'A second contact with the same mail address', answer: '400 with DUPLICATES_DETECTED inside, unless allowSaveOnDuplicate', document: `${DOCS}/platform/user-interface/references/user-interface` },
         { what: 'A key against repeats that is used for another request', answer: '422; 409 while the first one runs', document: `${DOCS}/platform/user-interface/guide/ui-api-features-records-idempotent.html` },
         { what: 'A change of a record that somebody has changed since', answer: '412, with If-Unmodified-Since', document: `${DOCS}/platform/api-rest/guide/intro-rest-conditional-requests.html` },
+        { what: 'A report that somebody deleted, a filter on a column that the report does not offer, a range of days that is none', answer: '404 NOT_FOUND, 400 BAD_REQUEST', document: `${DOCS}/atlas.en-us.api_analytics.meta/api_analytics/sforce_analytics_rest_api_error_responses.htm` },
+        { what: 'More than 500 reports in an hour that are waited for, or 1,200 that are fetched later', answer: '403 FORBIDDEN, with "every 60 minutes"', document: `${DOCS}/atlas.en-us.api_analytics.meta/api_analytics/sforce_analytics_rest_api_limits_limitations.htm` },
+        { what: 'The numbers of a run after 24 hours', answer: '404 NOT_FOUND', document: `${DOCS}/atlas.en-us.api_analytics.meta/api_analytics/sforce_analytics_rest_api_instances_summaryasync.htm` },
         { what: 'A call when those of the day are used up', answer: '403 REQUEST_LIMIT_EXCEEDED', document: `${DOCS}/platform/salesforce-app-limits-cheatsheet/guide/salesforce-app-limits-platform-api.html` },
         { what: 'A signed statement for another audience, that ended, or for somebody who has not agreed', answer: '400 invalid_grant', document: 'https://help.salesforce.com/s/articleView?id=sf.remoteaccess_oauth_jwt_flow.htm' },
       ],
@@ -598,6 +616,24 @@ export function createSalesforce(around: Around): AppService {
           const name = textIn(input, 'name')
           if (!kind || !/^[A-Za-z][A-Za-z0-9_]*__c$/.test(name) || fieldsOf(kind, null).some((one) => one.name === name)) throw new BadCommand('kind is a kind of record, and name a new name that ends in __c')
           added.set(kind.name, [...(added.get(kind.name) ?? []), { name, label: maybeText(input, 'label') ?? name, type: 'string', length: 255 }])
+        },
+      },
+      report: {
+        takes: '{ "name": "Won this year", "about"?: "Opportunity", "shape"?: "SUMMARY", "columns"?: ["OPPORTUNITY_NAME", "AMOUNT"], "down"?: ["STAGE_NAME", "CLOSE_DATE:Month"], "across"?: [], "sums"?: ["s!AMOUNT", "RowCount"], "filters"?: [{ "column", "operator", "value" }], "rule"?: "1 OR 2", "day"?: "CREATED_DATE", "folder"?: "Sales", "rows"?: 20000, "asks"?: 3, "fails"?: true }: somebody makes a report. "rows": over so many of its own, "asks": it takes so many questions until it is ready',
+        run: (input) => ({ id: reports.add(input) }),
+      },
+      dashboard: { takes: '{ "name": "Sales", "reports": ["<number>"], "problem"?: "why one part has no numbers" }: somebody makes a dashboard', run: (input) => ({ id: reports.board(input) }) },
+      report_rows: { takes: '{ "report": "<number>" }: all the rows that it counts, before its filters', run(input) { onlyFields(input, 'report'); return { rows: reports.counted(textIn(input, 'report')) } } },
+      delete_report: { takes: '{ "report": "<number>" }: somebody deletes a report', run(input) { onlyFields(input, 'report'); reports.drop(textIn(input, 'report')) } },
+      reports_left: { takes: '{ "runs": 0 }: so many reports can be run in this hour', run(input) { onlyFields(input, 'runs'); reports.use(1_200 - Number(input.runs)) } },
+      currency: {
+        takes: '{ "code": "USD", "rate": 1.25 }: the company gets another currency beside the euro, and one euro is so much of it',
+        run(input) {
+          onlyFields(input, 'code', 'rate')
+          const code = textIn(input, 'code')
+          if (!/^[A-Z]{3}$/.test(code) || typeof input.rate !== 'number' || !(input.rate > 0)) throw new BadCommand('code is three capitals such as USD, and rate a number above 0')
+          currencies[code] = input.rate
+          for (const kind of KINDS) for (const { name, usual = null } of moneyOf(kind)) for (const row of rowsOf(kind).values()) if (!row.has(name)) row.set(name, usual)
         },
       },
       certificate: {

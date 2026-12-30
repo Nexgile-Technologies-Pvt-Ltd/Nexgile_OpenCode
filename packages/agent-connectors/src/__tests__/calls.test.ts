@@ -52,6 +52,17 @@ describe('a request', () => {
     expect(requestOf({}, post(body, 'form_with_json'), { input: { a: 'x&y' } }).body).toBe(new URLSearchParams({ a: 'x&y', to: '{"city":"Köln"}', items: '[{"price":"p1"}]' }).toString())
     expect(requestOf({}, post('Hello ${input.a}', 'text'), { input: { a: 'you' } })).toMatchObject({ body: 'Hello you', headers: { 'content-type': 'text/plain; charset=utf-8' } })
   })
+  test('writes the call of a SOAP message: a list is the same element several times, and nothing in a value becomes a part of the message', () => {
+    const soap = { docs: 'https://docs.example.com', space: 'urn:partner.example.com', session: ['Session', 'id'] as [string, string] }
+    const made = requestOf({ soap }, post({ convert: { leads: [{ id: '${input.a}', open: true }, { id: '${input.none}', open: false }] } }, 'soap'), { input: { a: '</id><id>x & "y"' } })
+    const body = made.body as { soap: string }
+    expect(made.body).toMatchObject({ space: 'urn:partner.example.com', session: ['Session', 'id'] })
+    expect(body.soap).toContain('<leads><id>&lt;/id&gt;&lt;id&gt;x &amp;')
+    expect(body.soap).toMatch(/^<convert xmlns="urn:partner\.example\.com"><leads>.*<\/leads><leads><open>false<\/open><\/leads><\/convert>$/)
+    expect(made.headers).toMatchObject({ accept: 'text/xml' })
+    expect(() => requestOf({}, post({ convert: {} }, 'soap'), { input: {} })).toThrow('does not say in "soap"')
+    expect(() => requestOf({ soap }, post({ convert: { id: '${input.a}' } }, 'soap'), { input: { a: 'a\u0000b' } })).toThrow(BadInput)
+  })
   test('sends nothing when it has nothing to send', () => {
     expect(requestOf({}, { method: 'POST', path: '/close' }, { input: {} })).toMatchObject({ body: null, headers: { accept: 'application/json' } })
     expect(requestOf({}, post({ a: '${input.a}' }), { input: {} }).body).toBeNull()

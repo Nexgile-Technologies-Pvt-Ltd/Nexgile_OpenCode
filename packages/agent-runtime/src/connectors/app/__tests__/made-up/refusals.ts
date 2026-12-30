@@ -297,7 +297,10 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
   salesforce: [
     ...SALESFORCE.map(([code, means, status, message = '']): Refusal => ({ entry: `codes.${code}`, ...salesforce(status, code, message), means })),
     { entry: 'concurrent', ...salesforce(403, 'REQUEST_LIMIT_EXCEEDED', 'ConcurrentRequests (Concurrent API Requests) Limit exceeded.'), means: 'too_many_calls' },
+    { entry: 'every 60 minutes', ...salesforce(403, 'FORBIDDEN', "You can't run more than 500 reports synchronously every 60 minutes. Try again later."), means: 'too_many_calls' },
+    { entry: 'requests at a time', ...salesforce(403, 'FORBIDDEN', "Reports and Dashboards REST API can't process the request because it can accept only as many as 20 requests at a time to run reports synchronously."), means: 'too_many_calls' },
     { entry: 'statuses.409', ...salesforce(409, 'IDEMPOTENCY_IN_PROGRESS', 'A request with this key is in progress.'), means: 'still_running' },
+    { entry: 'statuses.410', ...salesforce(410, 'GONE', 'The requested resource has been retired or removed. Delete or update any references to the resource.'), means: 'not_found' },
   ],
   // https://learn.microsoft.com/en-us/power-apps/developer/data-platform/reference/web-service-error-codes and .../api-limits
   dynamics: [

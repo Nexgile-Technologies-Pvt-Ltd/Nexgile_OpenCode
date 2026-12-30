@@ -1,6 +1,6 @@
 /** What a request to a system of the catalogue sends when files are in it: their bytes take the places of their numbers. */
 import { createHash } from 'node:crypto'
-import type { MadeRequest } from '@nexgile/agent-connectors/calls'
+import type { MadeRequest, SoapCall } from '@nexgile/agent-connectors/calls'
 import type { SentFile } from '../../contracts/index.ts'
 import { FileLost } from '../../files/parts.ts'
 import { CallFailure } from '../failure.ts'
@@ -18,7 +18,7 @@ export interface ReadyBody {
 }
 
 /** `bad`: what to throw when the input is the reason. */
-export async function bodyOf(body: MadeRequest['body'], files: FilesOfCall, bad: (message: string) => CallFailure, signal: AbortSignal): Promise<ReadyBody> {
+export async function bodyOf(body: Exclude<MadeRequest['body'], SoapCall>, files: FilesOfCall, bad: (message: string) => CallFailure, signal: AbortSignal): Promise<ReadyBody> {
   if (body === null || typeof body === 'string') return { body, type: null }
   const parts = 'file' in body ? [{ name: '', file: body.file }] : body.form
   const found = new Map(parts.flatMap((part) => ('file' in part ? [[part.file, fileOf(files, part.file, bad)] as const] : [])))

@@ -64,6 +64,12 @@ export function meantBy(answer: Json | undefined, status: number, refusals: AppD
   const wait = untilReset(refusals, headers, now)
   return { as: meaning === null || meaning === 'day_used_up' ? meaning : STATUS[meaning], words: own.length === 0 ? null : own.join(' '), ...(wait !== null && { waitMs: wait }), ...(all.length > 0 && { codes: all }) }
 }
+/** An error of SOAP has a code too, and it means the same as in the other answers of the system: it is put where they have it. */
+export function asRefusal(answer: Json | undefined, refusals: AppDescription['refusals']): Json | undefined {
+  const codes = typeof answer === 'object' && answer !== null && !Array.isArray(answer) && Array.isArray(answer.fault) ? answer.fault : []
+  if (!refusals || codes.length === 0) return answer
+  return stepsOf(refusals.code).reduceRight<Json>((inside, step) => (typeof step === 'number' ? [...Array.from({ length: step }, () => null), inside] : { [step]: inside }), codes.at(-1)!)
+}
 /** Every value at a place. Here "*" is each field of an object too: some systems write what is wrong below the name of its field. */
 function valuesAt(value: Json, [step, ...rest]: ReadonlyArray<string | number>): Json[] {
   if (step === undefined) return [value]

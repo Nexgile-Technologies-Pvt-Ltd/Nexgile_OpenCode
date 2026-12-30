@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-31 systems with 621 actions, of which 285 only read and 336 change something, and 84 starts.
+31 systems with 626 actions, of which 290 only read and 336 change something, and 84 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -33,7 +33,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Linear](work-systems.md#linear) | 8 | 11 | 4 | A made-up service |
 | [Microsoft 365](microsoft-365.md) | 24 | 30 | 1 | A made-up service |
 | [Notion](work-systems.md#notion) | 8 | 12 | 3 | A made-up service |
-| [Salesforce](customer-systems.md#salesforce) | 19 | 24 | 9 | A made-up service |
+| [Salesforce](customer-systems.md#salesforce) | 24 | 24 | 9 | A made-up service |
 | [SAP S/4HANA](finance-systems.md#sap-s4hana) | 13 | 11 | 2 | A made-up service |
 | [SAP SuccessFactors](people-systems.md#sap-successfactors) | 9 | 2 | 2 | A made-up service |
 | [Shopify](finance-systems.md#shopify) | 8 | 4 | 3 | A made-up service |
@@ -429,6 +429,13 @@ The function stands in `SHOW` of the system's file in `src/run`, gets the same a
 The page of the approval, the card in a conversation, the cards in Teams and Slack and a try in Studio show it before the input, and the decision keeps it with a sum of all of it. An action that was there without `shows` can get it at any time, because it does the same with the same input.
 
 **The body** goes as JSON. `as: form` writes a form with `name[inner]=…`, `as: form_with_json` a form with JSON in its fields, `as: text` a text.
+
+`as: soap` writes the call of a SOAP 1.1 message, for the few things that a system has only there. The body names the one call, and a list in it is the same element several times. `soap` of the system says how its messages look: the namespace of the calls, and the header with the field in it that take the token of the sign-in in place of the header `Authorization`. The answer comes as an object, as every other one. A fault with 500 is a refusal when `refusals` knows its code. Any other one leaves open whether the change was made.
+
+```yaml
+soap: { docs: "https://…", space: "urn:partner.soap.sforce.com", session: [SessionHeader, sessionId] }
+request: { method: POST, path: /services/Soap/u/69.0, as: soap, body: { convertLead: { leadConverts: { leadId: "${input.lead}" } } } }
+```
 
 **A file** is a field with `format: file`. The system knows nothing of our numbers of files, so its bytes take its place:
 

@@ -22,14 +22,15 @@ import { filePlaces } from '../../files/in-input.ts'
 import { lengthOf } from '../../interpreter/index.ts'
 import { SecretUnreadable } from '../../secrets/index.ts'
 import { CallFailure } from '../failure.ts'
-import { failureIn, type Meant, type Means, valueIn } from '../http/answer.ts'
+import { failureIn, type Meant, type Means, valueIn, xmlValueIn } from '../http/answer.ts'
 import { nameIn } from '../http/file.ts'
 import { checked, type HttpRequest } from '../http/request.ts'
+import { envelopeOf, soapHeaders, type SoapMessage } from '../http/soap.ts'
 import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
 import { bytesOf } from '../json.ts'
 import { TokenRefused } from '../token-service.ts'
 import { outputSchemaOf } from '../output.ts'
-import { entriesIn, entryIn, meantBy, outputFrom, personalIn, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
+import { asRefusal, entriesIn, entryIn, meantBy, outputFrom, personalIn, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
 import { bodyOf, type FilesOfCall } from './body.ts'
 import { boundProblem } from './bounds.ts'
 import { answerFor, type Answered, appFileOf, beforeChange, byFunction, refusedBefore, WrongFunction } from './by-function.ts'
@@ -190,11 +191,13 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     if (isStore && (how.link === undefined || !(method === 'GET' || ((method === 'PUT' || method === 'POST') && how.bytes !== undefined)))) throw new WrongFunction(`A function of ${system.name} asks the store "${at}" for something else than the file behind a link, or the place for one.`)
     const search = new URLSearchParams(query).toString()
     const url = how.link === undefined ? checked(`${base}${path}${search === '' ? '' : `?${search}`}`, base) : linkIn(system, request, how.link, 'what comes next')
-    const ready = how.bytes ? { body: how.bytes.data, type: how.bytes.type } : await bodyOf(body, files, badOf(kind), system.signal)
+    const isSoap = typeof body === 'object' && body !== null && 'soap' in body
+    const soap: SoapMessage | null = isSoap ? { version: '1.1', header: '', body: body.soap, session: { space: body.space, at: body.session } } : null
+    const ready = how.bytes ? { body: how.bytes.data, type: how.bytes.type } : isSoap ? { body: envelopeOf(soap!), type: null } : await bodyOf(body, files, badOf(kind), system.signal)
     // some systems give the bytes of a file only to a request that names their word for it
     const namesType = Object.keys(request.headers ?? {}).some((name) => name.toLowerCase() === 'accept')
-    const all = headersOf({ ...headers, ...(ready.type !== null && { 'content-type': ready.type }), ...(how.asFile !== undefined && !namesType && { accept: '*/*' }), ...(how.ifVersion !== undefined && { 'if-match': how.ifVersion }) })
-    const send = (more: Record<string, string> = {}, means?: Means) => sent(system, { method, url, headers: headersOf({ ...Object.fromEntries(all), ...more }), body: ready.body }, given.run, answer, { ...sending, part: at, isStore, ...(means && { means }) })
+    const all = headersOf({ ...headers, ...(ready.type !== null && { 'content-type': ready.type }), ...(soap && soapHeaders({ version: '1.1' })), ...(how.asFile !== undefined && !namesType && { accept: '*/*' }), ...(how.ifVersion !== undefined && { 'if-match': how.ifVersion }) })
+    const send = (more: Record<string, string> = {}, means?: Means) => sent(system, { method, url, headers: headersOf({ ...Object.fromEntries(all), ...more }), body: ready.body, ...(soap && { soap }) }, given.run, answer, { ...sending, part: at, isStore, ...(means && { means }) })
     const { change_token: token } = system.settings.app
     return token === undefined || isStore || method === 'GET' || method === 'HEAD' ? send() : withToken(system, base, token, send)
   }
@@ -258,7 +261,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         if (failure && (!isWanted || (meant !== status && LATER.includes(meant)))) throw failure
       }
       if (how.asFile !== undefined && isAnswer) return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name) }
-      const { value, notes } = await valueIn(response, system.name)
+      const { value, notes } = request.soap ? await xmlValueIn(response, { schema: null, system: system.name, secrets, namespaces: undefined, isSoap: true }) : await valueIn(response, system.name)
       const refused = isAnswer ? refusedBehind(value, answer?.says_no ?? refusals?.says_no, run, { system: system.name, headers, at, secrets, refusals, isChange }) : null
       if (refused) throw refused
       return { ...said, value, notes: status === 202 && isChange ? ['The system has taken the order and does the work later.', ...notes] : notes, file: null }
@@ -266,7 +269,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     return system.ask(request, take, {
       ...(part !== undefined && { part }), hasKey, ...(isRead && { isRead }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
       ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
-      means: means ?? ((body, status, headers, now) => meantBy(body, status, refusals, { isChange, headers, now })),
+      means: means ?? ((body, status, headers, now) => meantBy(request.soap ? asRefusal(body, refusals) : body, status, refusals, { isChange, headers, now })),
     })
   }
 
