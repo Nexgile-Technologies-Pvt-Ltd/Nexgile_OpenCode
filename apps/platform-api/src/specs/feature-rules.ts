@@ -579,8 +579,9 @@ export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts
   const all = rows.map(view)
   const inText = all.filter((r) => r.inText)
   const left = all.filter((r) => !r.inText && r.state === 'changing').slice(0, FEATURE_RULE_LIMITS.retiredListed)
-  // the title of a requirement that has criteria says nothing that is live by itself
-  const said = [...inText, ...left].filter((r) => !r.hasCriteria)
+  // the title of a requirement that has criteria says nothing that holds by itself
+  const holding = (list: FeatureRuleView[]) => list.filter((r) => !r.hasCriteria)
+  const said = holding([...inText, ...left])
   const retired = all.filter((r) => r.state === 'retired').sort((a, b) => b.retired!.at.localeCompare(a.retired!.at) || a.id.localeCompare(b.id))
   return {
     projectId: doc.projectId,
@@ -590,7 +591,7 @@ export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts
       counts: {
         live: said.filter((r) => r.state === 'live').length,
         changing: said.filter((r) => r.state === 'changing').length,
-        retired: retired.length,
+        retired: holding(retired).length,
         ...(inText.some((r) => r.kind) ? { requirements: inText.filter((r) => r.kind === 'requirement').length, criteria: inText.filter((r) => r.kind === 'criterion').length } : {}),
       },
       certainty: relied ? countsOf(relied) : null,

@@ -11,6 +11,8 @@
  * - An older page with twelve rules of one line: **Bring this page to the new form** suggests the requirement of each. Six are
  *   accepted and six rejected: every rule keeps its number, and what was rejected stays letter for letter (with runner containers).
  *   Its card says that the agent works, and who asked stops it there; a Viewer, and a page without such a rule, has no such entry.
+ * - **Rules** lists each requirement with its criteria below it, and counts the criteria; the number of a criterion typed into the search opens
+ *   it; the Markdown that leaves the page and comes in again gives the same rules.
  * - With the switch off the page is what it was: nothing is numbered, and Insert requirement and the new form are not there. The
  *   numbers that are written are shown all the same.
  * - A Viewer sees the numbers and their connections, and cannot write.
@@ -301,6 +303,41 @@ test('who may bring a page to the new form, and how it is stopped', async ({ bro
   await page.keyboard.press('Enter')
   await page.keyboard.type('## Behaviour and rules\n- Two is two.')
   await expect.poll(() => isInDocumentMenu(page, '[data-new-form]'), { timeout: 15_000 }).toBe(true)
+})
+
+test('the Rules section shows both levels, the search finds a criterion by its number, and the exported page comes in again the same', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const at = await feature(team)
+  const markdown = `# Cancel an order\n\n## Requirements\n\n- REQ-CO-001 An order has a number.\n\n${deep('REQ-CO-002', 'A paid order cannot be cancelled', 'WHEN the clerk cancels a paid order THEN THE shop SHALL refuse it.', 'WHEN it refuses THEN THE shop SHALL say why.')}\n${deep('REQ-CO-003', 'A cancelled order is kept', 'THE shop SHALL keep it for 90 days.')}`
+  await seedDocument(team, at.id, markdown)
+  const page = team.people[VIEWER]!.page
+  await open(page, at)
+  await openPanel(page, 'feature-rules')
+  const rules = page.locator('[data-rules]')
+  await expect(rules).toHaveAttribute('data-rules', '4')
+  const names = () => rules.locator('[data-rule]').evaluateAll((all) => all.map((one) => `${one.closest('[data-rule-criteria]') ? '> ' : ''}${one.getAttribute('data-rule-ref')}`))
+  expect(await names()).toEqual(['REQ-CO-001', 'REQ-CO-002', '> AC-CO-002.1', '> AC-CO-002.2', 'REQ-CO-003', '> AC-CO-003.1'])
+  await expect(rules.locator('[data-rules-filter-field] option')).toHaveText(['All rules (4)', 'What is live today (4)', 'Changing (0)', 'Retired (0)'])
+  await expect(rules.getByRole('list', { name: 'REQ-CO-002 A paid order cannot be cancelled' }).getByRole('listitem')).toHaveCount(2)
+  await expectNoSeriousViolations(page)
+
+  // no text says this number: it is counted. The search has the text once somebody wrote in it
+  const writer = team.people[EDITOR]!.page
+  await open(writer, at)
+  await caretAtEndOf(writer, 'keep it for 90 days.')
+  await writer.keyboard.type(' Then it goes.')
+  expect(await untilStored(team, at.id, (stored) => stored.includes('Then it goes.'), 'the text is stored')).not.toContain('AC-CO-002.2')
+  const search = async () => (await clientOf(team).call('specs.search.query', { params: { orgId: team.orgId }, query: { q: 'ac-co-002.2' } })).items.map((r) => r.url)
+  await expect.poll(async () => (await search())[0] ?? '', { timeout: 30_000 }).toContain('?place=AC-CO-002.2')
+  await openShown(page, team, (await search())[0]!, page.locator('[data-editor-ready="true"]'))
+  await expect(editorContent(page).getByText('say why', { exact: false })).toBeInViewport()
+
+  // what an export holds is the page itself: a page that starts with it has the same rules under the same numbers
+  const before = (await rulesOf(at)).map((r) => [r.ref, r.kind ?? 'rule', r.text])
+  const copy = await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: at.projectId }, body: { kind: 'feature', title: 'Cancel an order again', name: 'again' } })
+  await seedDocument(team, copy.id, await storedMarkdown(team, at.id))
+  expect((await rulesOf({ ...at, id: copy.id })).map((r) => [r.ref, r.kind ?? 'rule', r.text])).toEqual(before)
 })
 
 test('with the switch off nothing is numbered or offered, and the numbers that are written are shown', async ({ browser, specsTeam }) => {

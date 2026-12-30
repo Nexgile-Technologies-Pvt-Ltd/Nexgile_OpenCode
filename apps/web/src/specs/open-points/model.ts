@@ -355,6 +355,7 @@ const LIMIT_KEYS: Readonly<Record<string, string>> = { open_points: 'specs.openP
 const CONFLICT_KEYS: Readonly<Record<string, string>> = {
   reworded: 'specs.openPoints.errors.reworded',
   not_in_text: 'specs.openPoints.errors.notInText',
+  has_criteria: 'specs.openPoints.errors.hasCriteria',
   bug_open: 'specs.openPoints.errors.bugOpen',
   code_unchanged: 'specs.openPoints.errors.codeUnchanged',
   overlap: 'specs.openPoints.errors.overlap',

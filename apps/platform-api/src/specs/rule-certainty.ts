@@ -47,6 +47,8 @@ export interface RuleOfNow {
   /** Its line is not in the text. */
   gone: boolean
   anchor: string | null
+  /** DPH-1: the title of a requirement whose criteria say what holds. */
+  hasCriteria: boolean
 }
 
 /** Rules by their ids (their documents read up to the text by the caller). */
@@ -55,7 +57,7 @@ export async function rulesOfNow(tx: OrgTx, ruleIds: readonly string[]): Promise
   const ids = tx.fragment`any(array(select value::uuid from jsonb_array_elements_text((${{ v: [...new Set(ruleIds)] }}::jsonb) -> 'v')))`
   const rows = await tx.named('specs.rule_certainty.now')<RuleOfNow>`
     with placed as materialized (${RULES(tx, tx.fragment`f.document_id = any(array(select document_id from feature_rules where org_id = ${tx.orgId} and id = ${ids}))`)})
-    select g.id, g.document_id as "documentId", g.ref, g.text, coalesce(g.text_key, '') as "textKey", g.gone_at is not null as gone, r.anchor
+    select g.id, g.document_id as "documentId", g.ref, g.text, coalesce(g.text_key, '') as "textKey", g.gone_at is not null as gone, r.anchor, g.has_criteria as "hasCriteria"
     from feature_rules g left join placed r on r.id = g.id
     where g.org_id = ${tx.orgId} and g.id = ${ids}`
   return new Map(rows.map((r) => [r.id, { ...r, textKey: r.textKey || wordingKey(r.text) }]))

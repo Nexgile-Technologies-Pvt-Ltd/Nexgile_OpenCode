@@ -25874,6 +25874,7 @@
   "specs.openPoints.errors.existsAssumption": "The project already has an assumption about the same question: {{key}}.",
   "specs.openPoints.errors.existsNamed": "The project already has a point about the same passages: {{key}}.",
   "specs.openPoints.errors.existsRule": "There is already a point about this rule: {{key}}. Its code has not changed since.",
+  "specs.openPoints.errors.hasCriteria": "The criteria of this requirement say what holds. Ask about the one that looks wrong, not about the title.",
   "specs.openPoints.errors.invalid": "Something in the form is not right. Check what you wrote.",
   "specs.openPoints.errors.limitHistory": "The history of this point is full: at most {{max}} lines. Add a new point.",
   "specs.openPoints.errors.limitLinks": "A point concerns at most {{max}} specs, documents and places.",

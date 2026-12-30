@@ -425,6 +425,9 @@ Linking is optional. A project that links nothing sees no marks, and its feature
   gave it its words. A rule that will change shows today's words, then each open spec with the wording of its criterion.
   **Retired rules** are those that left the text with a finished spec, each with its date, its reason, that spec and
   the rule in its place.
+- A [requirement in full depth](#a-requirement-in-full-depth) stands there as a title with its criteria below it. The numbers of the section, of
+  its filters, of the tests and of the check of the code count the criteria. Where a filter leaves out the title, it is still
+  named above the criteria that are listed.
 - **Show** at the top filters the list: **All rules**, **What is live today** (the rules as they hold now, without
   anything that is only planned), **Changing** and **Retired**.
 
