@@ -102,7 +102,7 @@ test('the address says what somebody looks for, and nothing that they did not', 
 test('times, roles and people in words', () => {
   const texts = textsOf('en')
   expect([31, 30, 7, 1, 0, -1, -3, null].map((days) => untilWords(texts, days))).toEqual([
-    null, { words: 'in 30 days', tone: 'info' }, { words: 'in 7 days', tone: 'bad' }, { words: 'tomorrow', tone: 'bad' }, { words: 'today', tone: 'bad' }, { words: '1 day late', tone: 'bad' }, { words: '3 days late', tone: 'bad' }, null,
+    null, { words: 'in 30 days', tone: 'info' }, { words: 'in 7 days', tone: 'info' }, { words: 'tomorrow', tone: 'bad' }, { words: 'today', tone: 'bad' }, { words: '1 day late', tone: 'bad' }, { words: '3 days late', tone: 'bad' }, null,
   ])
   expect([0, 1, 24, 48, 168].map((hours) => keepWords(t, hours))).toEqual(['not at all', '1 hour', '24 hours', '2 days', '7 days'])
   const now = Date.parse('2027-01-05T12:00:00Z')

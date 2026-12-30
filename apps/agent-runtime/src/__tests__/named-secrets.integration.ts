@@ -375,6 +375,27 @@ describe('Outside', () => {
     expect(await order(program, 'finance', 'vaulted')).toBe('A-7')
     expect(shop.calls.at(from)?.key).toBe('in-vault-2')
   })
+  test('and its page says how its key service does, to whoever sees where it lies', async () => {
+    vault.secrets['finance/labels'] = { key: 'in-vault-3' }
+    expect(await make('labels', undefined, { place: { vault: 'kv/finance/labels#key' } })).toMatchObject({ status: 201 })
+    const nothing = { readAt: null, until: null, message: null }
+    expect(await get('labels')).toMatchObject({ outside: { ...nothing, state: 'answers' } })
+    // what was read is not asked for again within a minute, except when somebody has changed the row
+    const isNotKept = () => t.owner.unsafe(`update secrets set version = version + 1 where name = 'named:labels'`)
+    delete vault.secrets['finance/labels']
+    await isNotKept()
+    expect(await get('labels')).toMatchObject({ outside: { ...nothing, state: 'wrong', message: expect.stringContaining('kv/finance/labels') } })
+    vault.service.fault = { status: 503 }
+    await isNotKept()
+    expect(await get('labels')).toMatchObject({ outside: { ...nothing, state: 'away' } })
+    expect(await get('labels', rita)).toMatchObject({ outside: { state: 'away' } })
+    for (const who of [ben, olga]) expect(await get('labels', who)).toMatchObject({ status: 200, place: null, outside: null })
+    vault.service.fault = 'none'
+    expect((await api('DELETE', '/secrets/labels', why)).status).toBe(200)
+    await make('typed', 'v')
+    expect(await get('typed')).toMatchObject({ outside: null })
+    await api('DELETE', '/secrets/typed', why)
+  })
   test('and nowhere else', async () => {
     for (const place of [{ vault: 'kv/hr/payroll#key' }, { env: 'CLIENT_SECRET' }, { file: '/etc/hostname' }, { aws: 'finance/ledger' }]) expect(await make('stolen', undefined, { place })).toMatchObject({ status: 400, error: { fields: [{ field: expect.stringMatching(/^place/) }] } })
     expect(await api('GET', '/secret-choices')).toMatchObject({ places: [{ kind: 'vault', names: ['kv/finance/*'] }], roles: expect.arrayContaining(['administrator', 'finance-lead']) })

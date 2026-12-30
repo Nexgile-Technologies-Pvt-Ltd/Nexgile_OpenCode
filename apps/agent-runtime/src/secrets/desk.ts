@@ -11,7 +11,7 @@ import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { type ConnectionSettings as ModelConnection, problemOfKey } from '@nexgile/agent-runtime/models'
 import { addAreaEvent, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import {
-  type AreaSecrets, EVENT_SECRET, forgetNamedSecret, isWritable, lookAtEventSecret, type Looks, type ModelKeys, nameOfSecretActor, type NamedRefused, type NamedSecrets, type NamedValue, namedOfRow, nextOfRow, openSecret, type PlaceOfNamed, SECRET_NAME, secretNameOf, secretOfMemoryService, secretRows, type SecretSetting, SecretUnreadable, usableAsNamed, writeSecret,
+  type AreaSecrets, EVENT_SECRET, forgetNamedSecret, isWritable, lookAtEventSecret, type Looks, type ModelKeys, nameOfSecretActor, type NamedRefused, type NamedSecrets, type NamedValue, namedOfRow, nextOfRow, openSecret, type OutsideLook, type PlaceOfNamed, SECRET_NAME, secretNameOf, secretOfMemoryService, secretRows, type SecretSetting, SecretUnreadable, usableAsNamed, writeSecret,
 } from '@nexgile/agent-runtime/secrets'
 import { type AreaActor, type AreaTx, type ConnectionEventRow, getChannelSecret, getConnection, getSecret, listChannelSecrets, listNewestSettings, listSecretEvents, listSecrets, type Store } from '@nexgile/agent-runtime/store'
 import type { SecretPart } from '@nexgile/agent-connectors/secrets'
@@ -70,7 +70,7 @@ export interface SecretDeskOptions {
   /** Of the settings file. */
   isInFile(areaId: string, name: string): boolean
   named: NamedSecrets
-  secrets: Pick<AreaSecrets, 'lookAtNamedOne'>
+  secrets: Pick<AreaSecrets, 'lookAtNamedOne' | 'lookOutside'>
   uses: SecretUses
   tests: Pick<SecretTests, 'lookAt'>
   /** The same with one setting as somebody wants it, which does not hold yet. */
@@ -117,6 +117,9 @@ export class SecretDesk {
     if (!this.settingNow(areaId, name)) return null
     return this.shown(areaId, name, (await named.list(areaId, name)).get(name), this.usesOf(areaId, name))
   }
+
+  /** Whether the Runtime can read it where it lies outside. Null: it keeps it itself. */
+  readonly lookOutside = (areaId: string, name: string): Promise<OutsideLook | null> => this.options.secrets.lookOutside(areaId, name)
 
   /** Values that somebody left behind when the settings file stopped naming their secret. */
   async leftBehind(areaId: string): Promise<LeftBehind[]> {

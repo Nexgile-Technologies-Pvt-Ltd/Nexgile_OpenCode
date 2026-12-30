@@ -331,6 +331,11 @@ export const secretRoutes = [
     answer: Secret.extend({
       /** What stands in its value, when a place signs in with several parts: whoever renews it gives each. Null: it is one text. */
       fields: z.array(z.object({ name: z.string(), isRequired: z.boolean(), isLong: z.boolean() })).nullable(),
+      /**
+       * Whether the Runtime can read it outside at this moment. `held`: its key service does not answer, and the value that was read last goes on until `until`.
+       * `away`: it does not answer, and calls that need the secret do not leave. `wrong`: it cannot be read, and `message` says why. Null: the Runtime keeps it itself, or you may not see where it lies.
+       */
+      outside: z.object({ state: z.enum(['answers', 'held', 'away', 'wrong']), readAt: Time.nullable(), until: Time.nullable(), message: z.string().nullable() }).nullable(),
       mayChange: z.boolean(),
       /** You see what was done with it. */
       seesHistory: z.boolean(),
@@ -339,8 +344,10 @@ export const secretRoutes = [
     async handle({ runtime, area, caller, params: { secret } }) {
       const found = await runtime.secretDesk.get(area, secret)
       if (!found) throw notThere()
+      const outside = seesAll(caller, area) ? await runtime.secretDesk.lookOutside(area, secret) : null
       return {
         ...(await showing(runtime, area, caller, [found]))(found),
+        outside: outside && { state: outside.state, readAt: 'readAt' in outside ? outside.readAt : null, until: 'until' in outside ? outside.until : null, message: 'message' in outside ? outside.message : null },
         fields: runtime.secretDesk.fieldsOf(area, found.uses)?.map(({ name, isRequired, isLong }) => ({ name, isRequired, isLong: isLong === true })) ?? null,
         mayChange: mayChange(runtime, area, caller), seesHistory: seesAll(caller, area), timeZone: zoneOf(runtime, area),
       }

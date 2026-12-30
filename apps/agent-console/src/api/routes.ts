@@ -1394,6 +1394,12 @@ export interface ApiRoutes {
         isRequired: boolean
         isLong: boolean
       }> | null
+      outside: {
+        state: "answers" | "held" | "away" | "wrong"
+        readAt: string | null
+        until: string | null
+        message: string | null
+      } | null
       mayChange: boolean
       seesHistory: boolean
       timeZone: string

@@ -86,7 +86,7 @@ export function whoWords(t: Texts['t'], { kind, name }: Who): string {
 export const keepWords = (t: Texts['t'], hours: number): string => (hours === 0 ? t('secrets.keep.not') : hours < 48 ? t('secrets.keep.hours', { count: hours }) : t('secrets.keep.days', { count: Math.round(hours / 24) }))
 
 /** Within so many days somebody has to do something, and from the second number on at once. */
-const [SOON, AT_ONCE] = [30, 7]
+const [SOON, AT_ONCE] = [30, 1]
 /** `in 6 days`, or null when there is time. */
 export function untilWords({ language, t }: Texts, days: number | null): { words: string; tone: PillTone } | null {
   if (days === null || days > SOON) return null
