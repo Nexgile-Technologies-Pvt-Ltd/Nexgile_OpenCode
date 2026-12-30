@@ -157,6 +157,18 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
 - **Command and back on**: `kill cloud.start_outside` (or `set cloud.start_outside --deny-org <slug>` for one organisation), then
   `set cloud.start_outside --enabled true --allow-org <slug>`.
 
+### cloud.task_starts
+
+- **For one organisation**: `set cloud.task_starts --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.
+- **When to take it away**: messages from outside start tasks that nobody wants, or the queue of messages harms the service. For one
+  task it is enough that the owner of the workspace switches it off, or makes its address new.
+- **Command**: `bun run admin flags set cloud.task_starts --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.task_starts …` for all.
+- **What people see**: the page of a task is as it was before, without an address and without the list of what came in. Whoever sends a
+  message to an address is answered 403 `feature_disabled`.
+- **What keeps working**: schedules, "Run now", and runs that a message started. Messages that wait for their workspace wait on, a day
+  at most.
+- **Back on**: `bun run admin flags set cloud.task_starts --enabled true --allow-org <slug> …`; the same addresses work again.
+
 ### cloud.browser_tool
 
 - **When**: the agent's browser is used for abuse, or Chromium in the runner is crashing or leaking.

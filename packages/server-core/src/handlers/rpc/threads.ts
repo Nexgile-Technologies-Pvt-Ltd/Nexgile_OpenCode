@@ -250,6 +250,10 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     get workItemTried() {
       return sessionRuntimeHooks.workItemThreadTried
     },
+    // AUT-1: how the runs stand that something from outside started
+    get taskRunChanged() {
+      return sessionRuntimeHooks.taskRunChanged
+    },
     // ART-47: each project's status board.
     statusBoards: true,
     // THR-20: a GitHub event a project's scheduled task's trigger matched runs the task.
@@ -280,9 +284,20 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
         trigger: input.trigger ?? 'schedule',
         ...(input.scriptText ? { scriptText: input.scriptText } : {}),
         ...(input.event ? { event: input.event } : {}),
+        ...(input.start ? { start: input.start } : {}),
         ...(input.runMode ? { runMode: input.runMode } : {}),
       })
     },
+    // AUT-1: the thread that a start from outside has already, and whether that thread has it for good.
+    threadOfStart: async ({ workspaceId, projectId, taskId, start }) => {
+      if (!getThreadsSettings().enabled) return null
+      const service = getThreadsService()
+      // Whether a chat has it is only to be seen in its messages, which are not in memory after a restart
+      for (const chat of service.startChats(workspaceId, projectId, taskId)) await deps.sessionManager.getSession(chat)
+      return service.startedFor(workspaceId, projectId, taskId, start)
+    },
+    tellThreadRun: ({ workspaceId, ...asked }) => getThreadsService().taskRunEvents?.tell(workspaceId, asked),
+    startKeptIn: ({ workspaceId, projectId, threadId, start }) => getThreadsService().startKeptIn(workspaceId, projectId, threadId, start),
   })
   wakeLinkRunner = {
     run: (input) => {

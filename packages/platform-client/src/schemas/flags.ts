@@ -25,6 +25,8 @@ export const FLAG_KEYS = [
   'cloud.findings',
   'cloud.runner.wake',
   'cloud.tasks.start',
+  // AUT-1: something from outside starts a task of a Cowork workspace
+  'cloud.task_starts',
   'cloud.browser_tool',
   'cloud.terminal',
   'cloud.signin',

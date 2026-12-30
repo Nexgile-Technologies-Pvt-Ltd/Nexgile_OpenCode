@@ -72,6 +72,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as automations from './session-manager/automations'
+import * as taskStarts from './session-manager/task-starts'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
 import * as permissions from './session-manager/permissions'
@@ -911,7 +912,7 @@ export class SessionManager implements ISessionManager {
     // pass `{ emitCreatedEvent: false }`: the `sessions:create` RPC tells every client but the
     // caller, which adds the session from the return value. `startedBy` is the RPC caller's
     // token `sub` on a cloud runner (RUN-06), never taken from the client's options.
-    internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string },
+    internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: ManagedSession['triggeredBy'] },
   ): Promise<Session> {
     return createSessionModule.createSession.call(this, workspaceId, options, internal)
   }
@@ -1699,8 +1700,23 @@ export class SessionManager implements ISessionManager {
   }
 
   /** THR-20: one run of a scheduled task now (Run now, a wake link); a project's starts a thread while Threads is on. */
-  runScheduledTask(input: { workspaceId: string; taskId: string; trigger: 'run_now' | 'wake_link' | 'github'; text?: string; event?: import('@nexgile/shared/threads/github-events').GitHubEvent }): Promise<{ threadId?: string; sessionId?: string; skipped?: string }> {
+  runScheduledTask(input: import('@nexgile/server-core/handlers').RunScheduledTaskInput): Promise<import('@nexgile/server-core/handlers').RunScheduledTaskResult> {
     return automations.runScheduledTask.call(this, input)
+  }
+
+  /** AUT-1: what the platform received for tasks of the workspace starts their runs, each start once. */
+  startTasks(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartResult[]> {
+    return taskStarts.startTasks.call(this, workspaceId, starts)
+  }
+
+  /** AUT-1: the platform asks how the runs of these starts stand; each is told through `taskRunChanged`. */
+  tellTaskRuns(workspaceId: string, asked: readonly import('./session-manager/task-starts').AskedTaskRun[]): Promise<void> {
+    return taskStarts.tellTaskRuns.call(this, workspaceId, asked)
+  }
+
+  /** AUT-1: tells how the run stands that is this chat, when something from outside started it. */
+  tellChatRun(sessionId: string): void {
+    taskStarts.tellChatRun.call(this, sessionId)
   }
 
   resolveAutomationMentions(workspaceRootPath: string, mentions: string[]): { sourceSlugs: string[]; skillSlugs: string[] } | undefined {

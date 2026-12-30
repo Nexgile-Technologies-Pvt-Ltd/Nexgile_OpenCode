@@ -5,7 +5,7 @@
  * Nothing secret reaches a line:
  * - headers pass `redactSensitiveHeaders` (the shared list in packages/shared/src/utils/redaction.ts; no local list);
  * - free text (the message, error messages and stacks, every string field) passes `redactSecretsInText` plus the token
- *   prefixes of this epic (`nrb_`, `nrs_`, `ngp_`, `ngs_`, HND-06's `ngat_`, `ngrt_`, `ngac_`, BTN-1's `nfs_`, BTN-4's `nfa_`) and the signature of a
+ *   prefixes of this epic (`nrb_`, `nrs_`, `ngp_`, `ngs_`, HND-06's `ngat_`, `ngrt_`, `ngac_`, BTN-1's `nfs_`, BTN-4's `nfa_`, AUT-1's `nxs_`) and the signature of a
  *   signed object storage URL;
  * - objects pass `redactSensitiveValues` (keys that look like credentials are replaced);
  * - request and response bodies and query strings are never logged (the access line has the route id).
@@ -101,12 +101,12 @@ export interface LoggerOptions {
  * Token prefixes of this epic (runner, runner session, personal and service tokens), HND-06's OAuth access and refresh
  * tokens and authorization codes (`ngat_`, `ngrt_`, `ngac_`), GitLab's (PLT-06: project, group and personal access
  * tokens `glpat-`, deploy tokens `gldt-`) and Atlassian's (RPO-4: Bitbucket's access tokens `ATCTT`, a person's API
- * tokens `ATATT`); and the signature of a signed object storage URL (S3's `X-Amz-Signature`,
+ * tokens `ATATT`), the secrets of webhooks (`whsec_`, Standard Webhooks); and the signature of a signed object storage URL (S3's `X-Amz-Signature`,
  * Cloud Storage's `X-Goog-Signature`, an Azure SAS's `sig`: PLT-17, PLT-19), so a link that reaches a line anyway
  * no longer opens anything.
  */
 const LOCAL_TEXT_PATTERNS: Array<[RegExp, string]> = [
-  [/\b(nrb_|nrs_|ngp_|ngs_|ngat_|ngrt_|ngac_|nfs_|nfa_|glpat-|gldt-)[A-Za-z0-9_.~+/=-]{4,}/g, `$1${REDACTED_VALUE}`],
+  [/\b(nrb_|nrs_|ngp_|ngs_|ngat_|ngrt_|ngac_|nfs_|nfa_|nxs_|whsec_|glpat-|gldt-)[A-Za-z0-9_.~+/=-]{4,}/g, `$1${REDACTED_VALUE}`],
   [/\b(AT[AC]TT)[A-Za-z0-9_=-]{8,}/g, `$1${REDACTED_VALUE}`],
   [/([?&](?:X-Amz-Signature|X-Goog-Signature|sig)=)[^&#\s"'<>]+/gi, `$1${REDACTED_VALUE}`],
 ]

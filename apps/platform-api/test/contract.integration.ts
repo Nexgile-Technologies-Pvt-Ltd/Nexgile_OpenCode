@@ -127,6 +127,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'specs.events.stream': 'Server-Sent Events, which the typed client does not read: src/specs/collab/__tests__/collab.integration.ts (events, resume, limit)',
   'specs.agentChats.events': 'Server-Sent Events, which the typed client does not read: src/specs/agent-chat/__tests__/turns.integration.ts (deltas, done, resume, owner only, limit)',
   'mcp.post': 'MCP over streamable HTTP, which the typed client does not speak: src/mcp/__tests__/route.test.ts (the SDK Client)',
+  // AUT-1: the switch cloud.task_starts is off here, and a task comes from a runner
+  ...Object.fromEntries(['tasks.list', 'tasks.read', 'tasks.address.make', 'tasks.address.update', 'tasks.address.remove', 'tasks.messages.list', 'tasks.messages.read', 'tasks.messages.again', 'starts.receive', 'runner.tasks'].map((id) => [id, 'src/cowork/task-starts/__tests__ (every answer parsed with its schema)'])),
   // TIM-4: specs.full_depth is off by default
   'workspaces.line': 'the switch specs.full_depth is off here: src/modules/runners/line/__tests__/who.integration.ts (every answer parsed with its schema)',
   'workspaces.line.ask': 'src/modules/runners/line/__tests__/who.integration.ts (every answer parsed with its schema)',

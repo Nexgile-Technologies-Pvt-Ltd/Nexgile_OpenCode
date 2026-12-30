@@ -1393,6 +1393,11 @@ export class ThreadRunner {
     return aside ? (own ?? 0) + aside : own
   }
 
+  /** AUT-1: what a thread has spent so far, in USD (0 before its first turn). */
+  spentUsdOf(thread: ThreadRecord): number {
+    return this.spentOf(thread) ?? thread.budget?.spentUsd ?? 0
+  }
+
   /** CWK-7: which model of the thread's chats used what, as the agents of its run: who reads, who tries it out, and who builds. */
   private modelsUsed(thread: ThreadRecord): RunModelUse[] {
     return (thread.sessionId ? this.host.sessions.modelsUsedBy?.(thread.sessionId) ?? [] : []).map(({ id, mode, ...used }) => ({ key: id, role: (mode && RUN_ROLE_OF_MODE[mode]) || 'builder', ...used }))

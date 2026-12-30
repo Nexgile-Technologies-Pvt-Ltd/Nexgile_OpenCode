@@ -2301,6 +2301,10 @@ The base tables:
 - `0628_review_fixes.sql` (PRQ-1) adds three columns to `pull_request_review_findings`: `fix_thread_id`, the newest thread from outside (`cowork_threads`) that
   repairs the finding, and `fix_asked_in` and `fix_reply_id`, the comment on the code host that asked for it and our answer there. Its index is built concurrently in
   `0629_review_fixes_index.sql`.
+- `0630_cowork_task_starts.sql` (AUT-1, [start a task from outside](start-a-task.md)) adds four tables on the tenant convention: `cowork_tasks`, the scheduled tasks
+  of a workspace as its runner told them last, so that a message can be checked while it sleeps; `cowork_task_starts`, what can start a task, such as an address,
+  of which only a SHA-256 is kept; `cowork_task_messages`, what came in for a task in the last 30 days and what became of it; and `cowork_task_queues`, the
+  workspaces with messages that wait, and which server looks after each now. They go with the workspace. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

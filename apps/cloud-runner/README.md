@@ -1244,6 +1244,12 @@ then up to a minute later, for an hour at the most, and after a restart of the r
 A film that the platform refuses is not sent again. The run never waits for any of it. The log has a `runner.run_film` line for each attempt (outcome,
 run id, round, bytes, reason), never a word of the film, a file name or a path.
 
+**Starts of tasks from outside** (`src/task-starts.ts`, AUT-1, [start-a-task.md](../../docs/cloud/start-a-task.md)). The runner tells the platform which
+scheduled tasks the workspace has (`POST /internal/v1/runner/tasks`): when it starts, a second after they changed, and every five minutes. Each time all of
+them: name, project, on or off, what a run is, and the names of the fields that the instructions ask for, never the instructions. What came in is handed over with
+`automations:startTasks` (the platform service `task-starts` only), which answers for each id with its run; the same id starts one run. The answer to the tasks names
+runs that the platform has heard nothing of for a while, and each is told again. Nothing of it happens while `cloud.task_starts` is off.
+
 **The trash** (`src/platform.ts`). The runner's `PlatformServices` add `trashItem`: a deleted custom mode's file
 (`modes:delete`) moves to `${NEXGILE_CONFIG_DIR}/.trash/<yyyy-mm-dd>/` (UTC day), never overwriting (`name (2).ext`),
 across volumes by copy then delete, and logs `runner.trash` with the name and day only. `openPath`, `openExternal`,
@@ -1263,6 +1269,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `workItemThreadChanged` | installed | Runner-only: a work item thread's changes as the runner event `work_item_thread.changed` (HND-02), which moves the item on the platform. The desktop installs none. |
 | `workItemThreadStepsChanged` | installed | Runner-only: the steps of a work item thread's run as the runner event `work_item_thread.steps` (CWK-2). The desktop installs none. |
 | `workItemThreadTried` | installed | Runner-only: how a work item thread's change was tried out in the running application, as the runner event `work_item_thread.tried` (CWK-4), and the film of it in parts (CWK-5, `run-films.ts`). The desktop installs none. |
+| `taskRunChanged` | installed | Runner-only: how the run stands that a message to a task's address started, as the runner event `task_start.changed` (AUT-1, `task-starts.ts`). The desktop installs none. |
 | `setBrowserPaneManager`, `setProjectFolderResolver` | installed | The agent's browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session's workspace. |
 | `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setComputerUseHost`, `setArtifactWebHost` | not installed | The person's Chrome, computer use and the desktop's artifact web host are not offered. |
 | `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | installed | Sealed pages on a Chromium of their own (RUN-15): `artifacts.ts` `installRunnerArtifactHosts`, set up by index.ts with the session manager; posters push the same events as on desktop. |

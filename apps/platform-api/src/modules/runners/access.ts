@@ -37,8 +37,10 @@ export function effectiveRole(role: WorkspaceRole | null, orgRole: OrgRole | nul
   return role
 }
 
-const OWNER_GRANTS: ReadonlySet<Action> = new Set<Action>(['workspace.connect', 'workspace.secret.manage'])
-const MEMBER_GRANTS: ReadonlySet<Action> = new Set<Action>(['workspace.connect'])
+/** AUT-1: who may do what with the scheduled tasks is as in the workspace itself: everybody there sees them, only the owner makes and changes them. */
+const VIEWER_GRANTS: ReadonlySet<Action> = new Set<Action>(['workspace.connect', 'workspace.tasks.read'])
+const EDITOR_GRANTS: ReadonlySet<Action> = new Set<Action>([...VIEWER_GRANTS, 'workspace.tasks.run'])
+const OWNER_GRANTS: ReadonlySet<Action> = new Set<Action>([...EDITOR_GRANTS, 'workspace.tasks.manage', 'workspace.secret.manage'])
 const NO_GRANTS: ReadonlySet<Action> = new Set<Action>()
 
 interface RoleRow {
@@ -89,8 +91,7 @@ export const workspaceGrantResolver: ResourceGrantResolver = {
     if (!r || r.state === 'deleted') return null
     if (!userId || r.kind !== 'interactive' || r.state === 'deleting' || r.desired_state === 'deleted') return NO_GRANTS
     const role = effectiveRole(r.role, r.org_role)
-    if (role === 'owner') return OWNER_GRANTS
-    return role ? MEMBER_GRANTS : NO_GRANTS
+    return role === 'owner' ? OWNER_GRANTS : role === 'editor' ? EDITOR_GRANTS : role ? VIEWER_GRANTS : NO_GRANTS
   },
 }
 

@@ -96,6 +96,10 @@ export const SPENDING: SpendingTable = {
     'environmentBuild:status': null,
     'environmentBuild:stop': null,
   },
+  'task-starts': {
+    'workspaces:get': null,
+    'automations:startTasks': 'automation',
+  },
 }
 
 /** The kind of work that a call starts, or null when it costs nothing. */

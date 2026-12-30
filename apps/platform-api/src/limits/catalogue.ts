@@ -34,6 +34,7 @@ import { SSO_VERIFIES_PER_DOMAIN_HOUR, SSO_WRITES_PER_ORG_HOUR } from '../module
 import { REGISTRATIONS_PER_DAY } from '../modules/oauth/handlers.ts'
 import { TOKEN_REQUESTS_PER_CLIENT_MINUTE } from '../modules/oauth/token.ts'
 import { MCP_REQUESTS_PER_IP_PER_MINUTE } from '../mcp/gate.ts'
+import { START_MESSAGES, WRONG_ADDRESSES } from '../cowork/task-starts/limits.ts'
 import { ALARM_CALLS, FORM_POSTS_PER_IP, FORM_POSTS_PER_ORG, MEMBER_POSTS, SENDER_FLOOD, SENDER_MESSAGES, TOKEN_POSTS } from '../feedback/limits.ts'
 import { FIGMA_WEBHOOKS_PER_SECOND } from '../specs/frames/webhook.ts'
 import { SEARCHES_PER_PERSON, SEARCHES_PER_TOKEN } from '../specs/search/routes.ts'
@@ -57,7 +58,7 @@ export interface RouteLimits {
 }
 
 /** What a hand-counted limit counts per: the rate limit keys, or a workspace, spec project, installation (or connection, or webhook) of a git host or tracker, verified domain, OAuth client id or email address of the path or body. */
-export type CountedKey = RateLimitKey | 'workspace' | 'project' | 'installation' | 'domain' | 'client' | 'repository' | 'email'
+export type CountedKey = RateLimitKey | 'workspace' | 'project' | 'installation' | 'domain' | 'client' | 'repository' | 'email' | 'task_address'
 
 /**
  * What a hand-counted limit counts, so the policy test knows which bound it can keep: `sign_in_failures` and `accounts`
@@ -96,6 +97,8 @@ export type CountedAction =
   | 'feedback_application_requests'
   | 'feedback_application_messages'
   | 'specs_searches'
+  | 'task_messages'
+  | 'wrong_task_addresses'
 
 export interface CountedLimit {
   route: string
@@ -408,6 +411,25 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     limit: ALARM_CALLS.limit,
     windowSeconds: ALARM_CALLS.windowSeconds,
     over: `${RATE_LIMITED}; counted in \`feedback_alarm_rejected_total{reason="rate_limited"}\``,
+  },
+  // AUT-1: any tool, with the secret in the address of a task
+  {
+    route: 'starts.receive',
+    action: 'task_messages',
+    what: 'messages to the address of a scheduled task, from wherever they come',
+    key: 'task_address',
+    limit: START_MESSAGES.limit,
+    windowSeconds: START_MESSAGES.windowSeconds,
+    over: `${RATE_LIMITED}; counted in \`cowork_task_messages_total{outcome="rate_limited"}\``,
+  },
+  {
+    route: 'starts.receive',
+    action: 'wrong_task_addresses',
+    what: 'messages to an address that starts nothing, then 429 instead of 404 for the next ones; an address that is right works all the same',
+    key: 'ip',
+    limit: WRONG_ADDRESSES.limit,
+    windowSeconds: WRONG_ADDRESSES.windowSeconds,
+    over: RATE_LIMITED,
   },
   { route: 'specs.feedback.submit', action: 'feedback_posts', what: 'feedback items sent with one API token', key: 'token', limit: TOKEN_POSTS.limit, windowSeconds: TOKEN_POSTS.windowSeconds, over: RATE_LIMITED },
   { route: 'specs.feedback.submit', action: 'feedback_posts', what: 'feedback items a member sends in the app', key: 'user', limit: MEMBER_POSTS.limit, windowSeconds: MEMBER_POSTS.windowSeconds, over: RATE_LIMITED },

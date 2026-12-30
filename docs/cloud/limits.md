@@ -311,6 +311,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.sourceSignIns.create` (POST /internal/v1/runner/source-sign-ins) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
 | `runner.specsAccess` (POST /internal/v1/runner/specs-access) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | CWK-1 |
 | `runner.spend` (POST /internal/v1/runner/spend) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-1 |
+| `runner.tasks` (POST /internal/v1/runner/tasks) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `runner.workspace` (GET /internal/v1/runner/workspace) | runner instance | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `scim.config` (GET /api/v1/orgs/:orgId/scim/v2/ServiceProviderConfig) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `scim.groups.create` (POST /api/v1/orgs/:orgId/scim/v2/Groups) | organisation | 3,000 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
@@ -1803,6 +1804,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `sso.providers.test` (POST /api/v1/orgs/:orgId/sso/providers/:providerId/test) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.providers.update` (PATCH /api/v1/orgs/:orgId/sso/providers/:providerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.settings.update` (PATCH /api/v1/orgs/:orgId/sso/settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `starts.receive` (POST /api/v1/starts/:secret) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `storage.usage` (GET /api/v1/orgs/:orgId/storage/usage) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `studio.access.add` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/access/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.access.change` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/access/people/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
@@ -2231,6 +2233,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studioLink.release` (GET /api/v1/studio-link/releases/:digest) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.tests` (POST /api/v1/studio-link/tests) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.use` (POST /api/v1/studio-link/use) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `tasks.address.make` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/address) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.address.remove` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/address) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.address.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/address) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.messages.again` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/messages/:messageId/again) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.messages.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/messages) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.messages.read` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/messages/:messageId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `tasks.read` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `usage.daily` (GET /api/v1/orgs/:orgId/usage/daily) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `usage.export` (GET /api/v1/orgs/:orgId/usage/export) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `usage.summary` (GET /api/v1/orgs/:orgId/usage/summary) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
@@ -2343,6 +2353,8 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `specs.feedback.send`: requests with a feedback sender's key from one address (messages, files and CORS preflights), before the key is looked up | IP address | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
 | `specs.feedback.send`: messages of a customer's own application from one address for one sender (signed messages: of one person, where the application names them) | IP address | 10 | 1 hour | 429 `rate_limited` with `Retry-After`; counted in `feedback_application_rejected_total{reason="rate_limited"}` | BTN-1 |
 | `specs.feedback.alarm`: calls with alarms to a project's address for alarms, from wherever they come | spec project | 600 | 1 min | 429 `rate_limited` with `Retry-After`; counted in `feedback_alarm_rejected_total{reason="rate_limited"}` | BTN-4 |
+| `starts.receive`: messages to the address of a scheduled task, from wherever they come | address of a task | 3,600 | 1 min | 429 `rate_limited` with `Retry-After`; counted in `cowork_task_messages_total{outcome="rate_limited"}` | AUT-1 |
+| `starts.receive`: messages to an address that starts nothing, then 429 instead of 404 for the next ones; an address that is right works all the same | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `specs.feedback.submit`: feedback items sent with one API token | API token | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedback.submit`: feedback items a member sends in the app | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `mcp.post`: feedback items one MCP sign-in sends with submit_feedback (a personal API token shares the API route's count) | API token | 120 | 1 hour | the tool error `rate_limited` | HND-01 |
@@ -2405,6 +2417,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.sourceSignIns.create` | request | 1 MiB | — | 413 `payload_too_large` | WEB-16 |
 | A request body of `runner.specsAccess` | request | 1 MiB | — | 413 `payload_too_large` | CWK-1 |
 | A request body of `runner.spend` | request | 1 MiB | — | 413 `payload_too_large` | CTL-1 |
+| A request body of `runner.tasks` | request | 1 MiB | — | 413 `payload_too_large` | AUT-1 |
 | A request body of `scim.groups.create` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `scim.groups.replace` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `scim.groups.update` | request | 8 MiB | — | 413 `payload_too_large` | PLT-18 |
@@ -2488,6 +2501,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlAcs` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlContinue` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
+| A request body of `starts.receive` | request | 256 KiB | — | 413 `payload_too_large` | AUT-1 |
 | A request body of `studio.assistant.accept` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.assistant.addDocument` | request | 20 MiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.assistant.refuse` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
@@ -2607,6 +2621,12 @@ What one environment runs at once and how long a runner or a turn runs; [capacit
 | One `small` runner (Proposed; one peaked at 1.01 vCPU and 468 MiB in OPS-08's local runs) | runner | 1 vCPU, 2 GiB memory, 10 GiB disk, 1,024 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
 | One `medium` runner (Proposed) | runner | 2 vCPU, 4 GiB memory, 20 GiB disk, 2,048 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
 | One `large` runner (Proposed) | runner | 4 vCPU, 8 GiB memory, 40 GiB disk, 4,096 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
+| One message to the address of a task ([start a task from outside](start-a-task.md)) | message | 256 KiB; JSON at most 64 levels deep | — | 413 `payload_too_large`; 422 `message_refused` for the levels | AUT-1 |
+| Messages of a task that wait for its workspace | task | 1,000, together 32 MiB | at once | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| How long a message waits for its workspace | message | 1 day | — | it starts nothing any more; the list of the task says so, and Start again works | AUT-1 |
+| What the list of a task keeps | task | messages of 30 days, the contents of the last 10, and the last 20 that were refused | — | the older ones are deleted | AUT-1 |
+| Fields of a message that somebody chooses for a task | task | 100, a name at most 200 characters | — | 400 `validation_failed` | AUT-1 |
+| Tasks of a workspace that the platform knows of | workspace | 2,000 | at once | the others get no address | AUT-1 |
 
 ## Gateway
 

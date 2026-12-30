@@ -368,6 +368,10 @@ export interface HttpMetrics {
   feedbackFormRejected: Counter
   /** BTN-1: messages of customers' own applications refused, by reason. */
   feedbackApplicationRejected: Counter
+  /** AUT-1: messages to addresses of tasks by what became of them, how long an answer took, and from a message to its run. */
+  taskMessages: Counter
+  taskMessageSeconds: Histogram
+  taskStartSeconds: Histogram
   /** BTN-4: what became of each alarm, and the calls that were refused. */
   feedbackAlarms: Counter
   feedbackAlarmsRejected: Counter
@@ -559,6 +563,8 @@ export const AGENT_JOB_COST_BUCKETS = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.2
 export const AUTOMATION_SCHEDULER_LAG_BUCKETS = [1, 5, 10, 30, 60, 120, 300, 600, 1800, 3600] as const
 /** HND-02: from Run in cloud to the thread running, in seconds (a running runner answers in a few; waking one takes up to its start timeout). */
 export const HANDOFF_START_BUCKETS = [0.5, 1, 2, 5, 10, 20, 30, 60, 90, 120, 180, 300] as const
+/** AUT-1: from a message to its run: at once in a workspace that is up, a minute or two to wake one, up to a day where it cannot run. */
+export const TASK_START_BUCKETS = [0.5, 1, 2, 5, 10, 30, 60, 120, 300, 900, 3600, 21_600, 86_400] as const
 export const COLLAB_LATENCY_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
 /** `specs_collab_propagation_seconds` (SPC-02, OPS-04's "Specs edit propagation" SLO): the buckets the issue names, 10 ms to 5 s. */
 export const COLLAB_PROPAGATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
@@ -671,6 +677,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     feedbackItems: registry.counter('feedback_items_total', 'Feedback items stored, by source (web_form, api, mcp, member, application, alarm; SAG-05).', ['source']),
     feedbackFormRejected: registry.counter('feedback_form_rejected_total', 'Public feedback form posts refused or dropped, by reason (honeypot, rate_limited, disabled, origin, validation, csrf, sign_in; SAG-05).', ['reason']),
     feedbackApplicationRejected: registry.counter('feedback_application_rejected_total', "Messages of customers' own applications refused or dropped, by reason (key, origin, signature, off, rate_limited, honeypot, validation; BTN-1).", ['reason']),
+    taskMessages: registry.counter('cowork_task_messages_total', "Messages to the addresses of tasks, by outcome (taken, repeated, started, skipped, refused, expired; and what was not taken: address, off, task_off, rate_limited, signature, unreadable, too_many; AUT-1).", ['outcome']),
+    taskMessageSeconds: registry.histogram('cowork_task_message_seconds', 'Seconds the address of a task took to answer (AUT-1).', [], FEEDBACK_FORM_BUCKETS),
+    taskStartSeconds: registry.histogram('cowork_task_start_seconds', 'Seconds from a message to an address until its workspace took it (AUT-1).', [], TASK_START_BUCKETS),
     feedbackAlarms: registry.counter('feedback_alarms_total', 'Alarms of monitoring tools, by tool (alertmanager, grafana, sentry, datadog, pagerduty, own) and outcome (new, again, back, resolved, many, repeated, unknown; BTN-4).', ['tool', 'outcome']),
     feedbackAlarmsRejected: registry.counter('feedback_alarm_rejected_total', "Calls to a project's address for alarms refused, by reason (secret, off, rate_limited, json, form; BTN-4).", ['reason']),
     feedbackFormSeconds: registry.histogram('feedback_form_request_seconds', 'Seconds the public feedback routes took to answer, by route (read, post: the form; send, file: a customer\'s own application; alarm: a monitoring tool; SAG-05, BTN-1, BTN-4).', ['route'], FEEDBACK_FORM_BUCKETS),

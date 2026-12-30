@@ -591,7 +591,35 @@ export interface ISessionManager {
   ): string[]
   executePromptAutomation(input: ExecutePromptAutomationInput): Promise<{ sessionId: string }>
   /** THR-20: one run of a scheduled task now (Run now, a wake link); a project's starts a thread while Threads is on. */
-  runScheduledTask?(input: { workspaceId: string; taskId: string; trigger: 'run_now' | 'wake_link' | 'github'; text?: string; event?: import('@nexgile/shared/threads/github-events').GitHubEvent }): Promise<{ threadId?: string; sessionId?: string; skipped?: string }>
+  runScheduledTask?(input: RunScheduledTaskInput): Promise<RunScheduledTaskResult>
+  /**
+   * AUT-1: starts the runs that things from outside asked for (`TaskStart[]`, as the platform hands them over), in their order and each
+   * start once. A start that has no result in the answer is not settled yet: the platform hands it over again.
+   */
+  startTasks?(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartResult[]>
+}
+
+export interface RunScheduledTaskInput {
+  workspaceId: string
+  taskId: string
+  trigger: 'run_now' | 'wake_link' | 'github' | 'start'
+  /** A wake link's text from the script. */
+  text?: string
+  event?: import('@nexgile/shared/threads/github-events').GitHubEvent
+  /** AUT-1: what came in from outside, for a `start` run */
+  start?: import('@nexgile/shared/threads/task-starts').TaskStart
+}
+
+export interface RunScheduledTaskResult {
+  threadId?: string
+  /** The project of `threadId` */
+  projectId?: string
+  sessionId?: string
+  skipped?: string
+  /** The run went to a thread that was there before */
+  continued?: true
+  /** The same start had its run already */
+  repeated?: true
 }
 
 /**
@@ -620,6 +648,8 @@ export interface ExecutePromptAutomationInput {
   triggerEvent?: string
   /** Chain depth of the new session (see `automationLoopGuard`); 1 when omitted. */
   chainDepth?: number
+  /** AUT-1: the platform's id of what came in and started it. With `waitForCompletion: false` the call then returns once the prompt is on the disk. */
+  startId?: string
   /**
    * Working directory of the new session (hooks run their agent action in the
    * hook's project root). Workspace default when omitted.

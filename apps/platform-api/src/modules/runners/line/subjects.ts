@@ -18,3 +18,5 @@ export const outsideSubject = (threadId: string): string => `outside:${threadId}
 export const reviewSubject = (reviewId: string): string => `review:${reviewId}`
 /** A workspace that a person or a wake asked for in Cowork. */
 export const workspaceSubject = (workspaceId: string): string => `workspace:${workspaceId}`
+/** What came in for tasks of a Cowork workspace, all of it together (cowork/task-starts, AUT-1). */
+export const tasksSubject = (workspaceId: string): string => `tasks:${workspaceId}`

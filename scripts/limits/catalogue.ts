@@ -21,6 +21,7 @@ import {
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
   TAKE_OVER_LIMITS,
+  TASK_START_LIMITS,
   AGENT_JOB_LIMITS,
   type AgentLimitName,
   AI_CONNECTIONS_PER_ORG,
@@ -469,6 +470,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['workspaces.rpc', 'PLT-08'],
   ['workspaces.codeIndex.*', 'SAG-07'],
   ['workspaces.line', 'TIM-4'],
+  ['starts.*', 'AUT-1'],
+  ['tasks.*', 'AUT-1'],
+  ['runner.tasks', 'AUT-1'],
   ['workspaces.line.ask', 'TIM-4'],
   ['specs.projects.workspaceLine', 'TIM-4'],
   ['specs.*', 'SPC-01'],
@@ -931,6 +935,7 @@ const KEY_NAMES: Record<CountedKey, string> = {
   client: 'OAuth client',
   repository: 'repository',
   email: 'email address',
+  task_address: 'address of a task',
 }
 
 const code = (s: string) => `\`${s}\``
@@ -1158,6 +1163,16 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
   }
 }
 
+/** AUT-1: what comes in for the scheduled tasks of a workspace from outside. */
+const taskStartLimits = (): Limit[] => [
+  { what: 'One message to the address of a task ([start a task from outside](start-a-task.md))', key: 'message', limit: `${bytes(TASK_START_LIMITS.messageBytes)}; JSON at most ${num(TASK_START_LIMITS.levels)} levels deep`, window: '—', over: '413 `payload_too_large`; 422 `message_refused` for the levels', owner: 'AUT-1' },
+  { what: 'Messages of a task that wait for its workspace', key: 'task', limit: `${num(TASK_START_LIMITS.waiting)}, together ${bytes(TASK_START_LIMITS.waitingBytes)}`, window: 'at once', over: RATE_LIMITED, owner: 'AUT-1' },
+  { what: 'How long a message waits for its workspace', key: 'message', limit: duration(TASK_START_LIMITS.waitingHours * 3600), window: '—', over: 'it starts nothing any more; the list of the task says so, and Start again works', owner: 'AUT-1' },
+  { what: 'What the list of a task keeps', key: 'task', limit: `messages of ${num(TASK_START_LIMITS.days)} days, the contents of the last ${num(TASK_START_LIMITS.contents)}, and the last ${num(TASK_START_LIMITS.refused)} that were refused`, window: '—', over: 'the older ones are deleted', owner: 'AUT-1' },
+  { what: 'Fields of a message that somebody chooses for a task', key: 'task', limit: `${num(TASK_START_LIMITS.fields)}, a name at most ${num(TASK_START_LIMITS.fieldName)} characters`, window: '—', over: '400 `validation_failed`', owner: 'AUT-1' },
+  { what: 'Tasks of a workspace that the platform knows of', key: 'workspace', limit: num(TASK_START_LIMITS.tasks), window: 'at once', over: 'the others get no address', owner: 'AUT-1' },
+]
+
 function runnerArea(c: PlatformConfig): LimitArea {
   const classes = Object.entries(RESOURCE_CLASSES).map(([name, r]) => ({
     what: `One ${code(name)} runner (Proposed${name === 'small' ? '; one peaked at 1.01 vCPU and 468 MiB in OPS-08\'s local runs' : ''})`,
@@ -1231,6 +1246,7 @@ function runnerArea(c: PlatformConfig): LimitArea {
         owner: 'WEB-16',
       },
       ...classes,
+      ...taskStartLimits(),
     ],
   }
 }

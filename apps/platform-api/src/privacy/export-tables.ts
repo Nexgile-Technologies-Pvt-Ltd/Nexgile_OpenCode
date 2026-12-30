@@ -18,6 +18,7 @@ import { objectIsReadable, withoutPrivateObjects } from '../knowledge/readers/ob
 import { redactExportValue } from './export-archive.ts'
 import type { ExportPartContext } from './export-job.ts'
 import { CODE_TABLE_FILES } from './export-code-tables.ts'
+import { COWORK_TABLE_FILES } from './export-cowork-tables.ts'
 import { KNOWLEDGE_TABLE_FILES } from './export-knowledge-tables.ts'
 import { PLAN_TABLE_FILES } from './export-plan-tables.ts'
 import { REPLACEMENT_TABLE_FILES } from './export-replacement-tables.ts'
@@ -490,6 +491,7 @@ export const TABLE_FILES: Record<string, TableFile> = {
   // QAL-4 (#2107): code that was brought in, old systems, rules that experts answered for, and what a change touches
   ...CODE_TABLE_FILES,
   ...REVIEW_TABLE_FILES,
+  ...COWORK_TABLE_FILES,
   // QAL-4: old and new system compared, the switch and the closing, recovery runs, the rules of features, where they are live, forks
   ...REPLACEMENT_TABLE_FILES,
   // STU-2, ONT-6: Studio's projects with every version of their files, and their business maps
@@ -780,6 +782,10 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     workspace_line: ['org_id', 'project_id', 'kind', 'state', 'user_id', 'asked_at', 'started_at', 'ended_at'],
     // threads-from-outside.json (DOR-1's part, cowork/threads/privacy.ts): the threads that work for the person
     cowork_threads: ['id', 'org_id', 'workspace_id', 'door', 'from_name', 'from_url', 'title', 'state', 'report', 'branch', 'pr_url', 'created_at', 'ended_at'],
+    // task-addresses.json (AUT-1's part, cowork/task-starts/privacy.ts): the addresses that the person made for tasks, and what they started again
+    cowork_tasks: ['task_id'],
+    cowork_task_starts: ['org_id', 'workspace_id', 'task_id', 'kind', 'made_by', 'made_at'],
+    cowork_task_messages: ['org_id', 'workspace_id', 'task_id', 'again_of', 'received_at', 'in_name_of'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // test-comments.json, test-results.json, test-bugs.json and work-reasons.json (QAL-4's part, testing/privacy.ts): what the person wrote while they tested, and their reasons

@@ -621,6 +621,8 @@ const GitExternalId = z.string().max(64).regex(/^[0-9A-Za-z_@-]{1,64}$/)
 /** A Git host as connections store it: `hostname` or `hostname:port` (`unknown` before the URL could be read). */
 /** A Git host as `url-normalise.ts` writes it: a name or a bracketed IPv6 address, and a port other than 443. */
 const GitHost = z.string().max(253).regex(/^([a-z0-9.-]+|\[[0-9a-f:.]+\])(:\d{1,5})?$/)
+/** The id of a scheduled task in its workspace (AUT-1). */
+const CoworkTaskId = z.string().min(1).max(100)
 const GitDeliveryId = z.string().max(100).regex(/^[0-9A-Za-z_.:-]{1,100}$/)
 /** WEB-17: an organisation AI connection by its slug (never its key, name or address). */
 const AiSlug = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
@@ -1460,6 +1462,46 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ connection_id: z.string().max(64).regex(/^[A-Za-z0-9-]{1,64}$/), runner_instance_id: Uuid, role: z.enum(['owner', 'editor', 'viewer']) }),
     description: "A person's browser connected to the workspace's runner through the gateway, with their workspace role.",
     sample: { connection_id: '01a2273d-97a2-7000-9e62-918f72541c85', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', role: 'editor' },
+  },
+  // AUT-1: what starts the scheduled tasks of a workspace from outside (src/cowork/task-starts). Never the address, a
+  // secret for signatures or anything of a message.
+  'workspace.task_address_made': {
+    targetType: 'workspace',
+    details: z.strictObject({ task_id: CoworkTaskId, replaced: z.boolean() }),
+    description: 'An address was made for a scheduled task: whoever has it can start the task. `replaced`: the one before ended at that moment. What it starts has the rights of the person who made it.',
+    sample: { task_id: 'k3xw9a', replaced: true },
+  },
+  'workspace.task_address_changed': {
+    targetType: 'workspace',
+    details: z.strictObject({ task_id: CoworkTaskId, changed: z.array(z.enum(['fields', 'id_from', 'signature'])).max(3), signed: z.boolean() }),
+    description: 'Something about the address of a scheduled task was changed: the fields a run gets, where the id of a message stands, or its signature. `signed`: it takes signed messages only now.',
+    sample: { task_id: 'k3xw9a', changed: ['signature'], signed: true },
+  },
+  'workspace.task_address_removed': {
+    targetType: 'workspace',
+    details: z.strictObject({ task_id: CoworkTaskId }),
+    description: 'The address of a scheduled task was removed: it starts nothing any more.',
+    sample: { task_id: 'k3xw9a' },
+  },
+  'workspace.task_started': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      task_id: CoworkTaskId,
+      message_id: Uuid,
+      number: z.int().min(1),
+      for_user_id: Uuid.optional(),
+      again_of: z.int().min(1).optional(),
+      thread_id: z.string().max(200).optional(),
+      session_id: z.string().max(200).optional(),
+    }),
+    description: 'A message to the address of a scheduled task started it. `for_user_id`: the person whose rights the run has; `number`: the message at this task.',
+    sample: { task_id: 'k3xw9a', message_id: '01a2273d-97a2-7000-9e62-918f72541c85', number: 41, for_user_id: '01a2273d-97a2-7000-9e62-918f72541c84', thread_id: 'th_4mz2' },
+  },
+  'workspace.task_started_again': {
+    targetType: 'workspace',
+    details: z.strictObject({ task_id: CoworkTaskId, message_id: Uuid, number: z.int().min(1), again_of: z.int().min(1) }),
+    description: 'A person had a scheduled task start again from a message that came before (`again_of`). The run has their rights.',
+    sample: { task_id: 'k3xw9a', message_id: '01a2273d-97a2-7000-9e62-918f72541c85', number: 42, again_of: 41 },
   },
   // HND-05: the desktop app opened a cloud workspace through the gateway with an OAuth token (a token connection),
   // written once the gateway accepted the token and reserved the connection. Its close is logged

@@ -496,6 +496,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
     write: (tx, r, next) => tx.named('keys.sealed_finding_event_write')`
       update studio_finding_events set body_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and body_encrypted = ${r.value}`,
   },
+  {
+    name: 'cowork_task_starts.signing_secret_encrypted',
+    label: 'cowork-task-start',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_task_start_read')<SealedRow>`
+      select id::text as id, signing_secret_encrypted as value from cowork_task_starts
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(signing_secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_task_start_write')`
+      update cowork_task_starts set signing_secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and signing_secret_encrypted = ${r.value}`,
+  },
 ]
 
 const versionBytes = (version: number): Uint8Array => {

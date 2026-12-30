@@ -337,6 +337,14 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'and 60 per address (PLT-08).',
   },
   {
+    route: 'starts.receive',
+    bound: 'webhook',
+    reason:
+      'AUT-1: any tool sends to the address of one task, whose secret names the organisation: 3,600 a minute per address (`task_messages`) and 60 ' +
+      'wrong ones per network address. Beyond, it answers 429 with Retry-After and not 202: each message is a run that somebody waits for, so a ' +
+      'message that is dropped in silence is lost, and the senders try again.',
+  },
+  {
     route: 'billing.webhook',
     bound: 'webhook',
     reason:

@@ -2097,5 +2097,17 @@
   },
   "security_takes": {
     "optional": true
+  },
+  "cowork_task_messages": {
+    "optional": true
+  },
+  "cowork_task_queues": {
+    "optional": true
+  },
+  "cowork_task_starts": {
+    "optional": true
+  },
+  "cowork_tasks": {
+    "optional": true
   }
 }

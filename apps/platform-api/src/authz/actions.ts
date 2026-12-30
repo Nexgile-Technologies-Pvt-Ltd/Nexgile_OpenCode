@@ -149,6 +149,10 @@ export const RELEASES_RESOURCE_ACTION_NAMES = ['releases.read', 'releases.write'
 export const RESOURCE_ONLY_ACTION_NAMES = [
   'workspace.connect',
   'workspace.secret.manage',
+  // AUT-1: the scheduled tasks of a workspace: see them and what came in for them, start one again, and make or change the address of one.
+  'workspace.tasks.read',
+  'workspace.tasks.run',
+  'workspace.tasks.manage',
   ...SPECS_RESOURCE_ACTION_NAMES,
   ...KNOWLEDGE_RESOURCE_ACTION_NAMES,
   ...FEEDBACK_RESOURCE_ACTION_NAMES,

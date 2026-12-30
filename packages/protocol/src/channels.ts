@@ -1250,6 +1250,8 @@ export const RPC_CHANNELS = {
     UPDATE_SCHEDULE: 'automations:updateSchedule',
     /** THR-20: Run now: one run of a scheduled task at once (a project's starts a thread while Threads is on). */
     RUN_SCHEDULE_NOW: 'automations:runScheduleNow',
+    /** AUT-1: what came in from outside starts runs of tasks (workspaceId, TaskStart[]) → { results: TaskStartResult[] }; the platform alone calls it. */
+    START_TASKS: 'automations:startTasks',
     CHANGED: 'automations:changed',
   },
   hooks: {

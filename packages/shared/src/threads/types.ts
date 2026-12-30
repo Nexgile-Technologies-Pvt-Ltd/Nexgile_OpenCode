@@ -37,6 +37,9 @@ export const THREADS_TITLE_MAX = 80
 const nonEmpty = z.string().min(1)
 const isoTime = z.string().min(1)
 
+/** AUT-1: the start from outside that a run came from (`TaskStartMark`). A kind that this release does not know is kept as it is. */
+const taskStartMarkSchema = z.object({ id: nonEmpty, kind: nonEmpty, number: z.number().int().min(1), title: z.string().max(200).optional() })
+
 // ─── Threads ────────────────────────────────────────────────────────────────
 
 /** How a thread's work ended, in its report (the reference's `threadOutcomeSchema`). */
@@ -689,6 +692,11 @@ export const threadRecordSchema = z.object({
     trigger: z.enum(['schedule', 'run_now', 'wake_link', 'github']),
     /** Each run continues this thread (the task's `inside_thread`): when its latest run started. */
     lastRunAt: z.string().optional(),
+    /**
+     * AUT-1: what came in from outside and started its latest run (`trigger` then says `wake_link`, for a release from before
+     * this one). `id` is the platform's: the same start again finds this thread and starts nothing.
+     */
+    start: taskStartMarkSchema.optional().catch(undefined),
   }).optional().catch(undefined),
   /**
    * THR-10: its budget in USD (`usd`, raised by each **Approve** by `base`, the budget it was given)

@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-977 channels.
+978 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 767 | 0 |
+| Served by runner | 768 | 0 |
 | Served by web host | 56 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 147 | |
@@ -1682,7 +1682,7 @@ Works in the cloud:
 
 ### automations
 
-12 channels: 12 work.
+13 channels: 13 work.
 
 Works in the cloud:
 
@@ -1699,6 +1699,7 @@ Works in the cloud:
 | `automations:createSchedule` | Served by runner | owner and up | As on the desktop. |
 | `automations:updateSchedule` | Served by runner | owner and up | As on the desktop. |
 | `automations:runScheduleNow` | Served by runner | editor and up | Runs a scheduled task now; its schedule stays put. |
+| `automations:startTasks` | Served by runner | platform services only | AUT-1: runs of tasks that something from outside started (a message to a task's address), each once, from platform-api's task-starts service acting for the owner of the workspace who allowed it. |
 | `automations:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### hooks

@@ -133,6 +133,8 @@ const HOLDS_NONE: Record<string, string> = {
   'how often the work of an agent is looked at by itself, and what that cost: no text': `studio_agent_watches`,
   'what is weak in the code of a repository: words of whoever read the code, lines of it, and why a person closed it, and no knowledge file':
     `security_findings security_finding_places security_finding_events security_takes security_settings`,
+  'what another program sent to the address of a scheduled task, without its keys, which task it is for, and what became of it, and no knowledge file':
+    `cowork_tasks cowork_task_starts cowork_task_messages cowork_task_queues`,
   'numbers of tests, with their titles': `studio_test_numbers`,
   'the releases of agent packages, with the reports of their tests, what people wrote when they approved them, and the keys that sign them': `studio_releases studio_release_files studio_signing_keys studio_test_reports`,
   'what the merged work of a project was: the titles of its pull requests, commits and finished tickets, as its code and its tracker hold them, and what an agent makes of them': `past_work past_work_repositories past_work_sources past_work_items past_work_phases past_work_jobs`,

@@ -26,6 +26,7 @@
  * POST /internal/v1/runner/person-git/push  runner.personGitPush         the session token (PRQ-6)
  * POST /internal/v1/runner/person-git/pull  runner.personGitPull         the session token (PRQ-6)
  * POST /internal/v1/runner/spend            runner.spend                 the session token (CTL-1)
+ * POST /internal/v1/runner/tasks            runner.tasks                 the session token (AUT-1)
  * POST /internal/v1/runner/run-films                           runner.runFilms.begin     the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/pictures/:place   runner.runFilms.picture   the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/parts/:partNumber runner.runFilms.part      the session token (CWK-5)
@@ -77,6 +78,7 @@ import { CODE_INDEX_REPORT_ROUTE, CodeIndexContentReport, CodeIndexContentReport
 import { LIBRARY_SKILLS_ROUTE, RUNNER_LIBRARY_BUNDLE_CONTENT_TYPE, RunnerLibraryBundleParams, RunnerLibrarySkillList } from './skills-library.ts'
 import { RunnerSpendRequest, RunnerSpendResponse, SPEND_ROUTE } from './spend.ts'
 import { RunnerSpecsAccess, RunnerSpecsAccessRequest, SPECS_ACCESS_ROUTE } from './specs-access.ts'
+import { RUNNER_TASKS_ROUTE, RunnerTasksRequest, RunnerTasksResponse } from './task-starts.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
 export const RUNNER_AUTH_REFUSALS = ['token_invalid', 'token_used', 'token_expired', 'token_revoked', 'instance_stopped'] as const
@@ -318,6 +320,17 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${PERSON_GIT_ROUTE}/pull`,
     body: RunnerPersonPullRequest,
     response: RunnerPersonPull,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // AUT-1: the tasks of a workspace, so that something from outside can start one while the workspace sleeps.
+  'runner.tasks': defineRoute({
+    id: 'runner.tasks',
+    method: 'POST',
+    path: `/internal/v1/runner/${RUNNER_TASKS_ROUTE}`,
+    body: RunnerTasksRequest,
+    response: RunnerTasksResponse,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

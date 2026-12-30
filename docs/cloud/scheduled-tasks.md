@@ -6,6 +6,8 @@ says which clock they follow, what happens while the runner is stopped, and what
 is in [apps/cloud-runner/README.md](../../apps/cloud-runner/README.md), "Idle, wake and durable work" (RUN-08); the
 platform's in [workspaces-and-runners.md](workspaces-and-runners.md), "Idle stop and scheduled wakes" (PLT-07).
 
+A task can be started by a message from another program too, with what that message says: [start a task from outside](start-a-task.md).
+
 ## Who can do what
 
 In a workspace that several people use, only its **owner** makes, changes, switches and deletes a scheduled task, and

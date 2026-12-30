@@ -73,6 +73,10 @@ import { skillsLibraryHandlers } from './skills-library/routes.ts'
 import { skillsLibraryRunnerHandlers } from './skills-library/runner-routes.ts'
 import { coworkRunnerHandlers } from './cowork/routes.ts'
 import { personGitRunnerHandlers } from './modules/git/person/runner-routes.ts'
+import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
+import { receiveHandler } from './cowork/task-starts/receive.ts'
+import { taskStartHandlers } from './cowork/task-starts/routes.ts'
+import { taskStartRunnerHandlers } from './cowork/task-starts/runner.ts'
 import { filmRunnerHandlers } from './handoff/films/routes.ts'
 import { automationNoteHandlers } from './automations/notes-routes.ts'
 import { automationOfferHandlers, compareElsewhere } from './automations/offers/routes.ts'
@@ -204,6 +208,9 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...skillsLibraryRunnerHandlers(deps),
     ...coworkRunnerHandlers(deps),
     ...personGitRunnerHandlers(deps),
+    ...taskStartHandlers(deps),
+    ...receiveHandler(deps, taskStartsEnvOf(deps)),
+    ...taskStartRunnerHandlers(deps),
     ...filmRunnerHandlers(deps),
     ...automationHandlers(deps, compareElsewhere(deps)),
     ...automationNoteHandlers(deps),

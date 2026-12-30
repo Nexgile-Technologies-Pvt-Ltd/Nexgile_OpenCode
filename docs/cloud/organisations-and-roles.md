@@ -50,6 +50,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
 | `machine.read`, `machine.manage` (see, pair, pause and remove the [machines of the organisation](own-machines.md); MCH-9) | ✓ | ✓ | | |
 | `workspace.connect`, `workspace.secret.manage` | resource grant only (PLT-07) | | | |
+| `workspace.tasks.read`, `workspace.tasks.run`, `workspace.tasks.manage` (what starts the scheduled tasks of a workspace from outside: who sees the workspace reads it; its owner and editors start a task again from a message; its owner makes and changes the address; AUT-1, [start a task from outside](start-a-task.md)) | resource grant only | | | |
 | `automations.read`, `automations.manage` (a project's automations: every project role reads them, Editor and above manage them; SAG-04) | resource grant only | | | |
 
 "approver": only when an administrator made the member a [Studio approver](#studio-approvers). "auditor": only when an
@@ -516,7 +517,8 @@ The route names the resource: `authz: { action: 'workspace.connect', orgFrom: 'p
 no grant; a reference to another organisation is 404 before the resolver runs. While no resolver is registered for
 a type, nobody has a grant on it: members are refused with 403 (`resource`) and non-members with 404. Registered:
 `workspace` (PLT-07, `src/modules/runners/access.ts`: `workspace.connect` for the owner, editors and viewers of an
-interactive workspace, `workspace.secret.manage` for its owner, nothing on a `specs_agent` workspace). Types registered
+interactive workspace, `workspace.tasks.read` for all three, `workspace.tasks.run` for the owner and editors,
+`workspace.tasks.manage` and `workspace.secret.manage` for the owner, nothing on a `specs_agent` workspace). Types registered
 by later issues: `spec_project`, `spec`, `spec_document` (SPC-01); `spec_suggestion` (SPC-04);
 `spec_comment_thread`, `spec_comment` (SPC-05); `spec_document_version` (SPC-06); `work_item` (SPC-10);
 `spec_attachment` (SPC-17).

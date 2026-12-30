@@ -116,6 +116,7 @@ installation tokens).
 | `POST /internal/v1/runner/person-git/push` | session | 600 per hour | none: an access of ten minutes for pushing to one repository through `/api/v1/git-person/<repository>.git`. 404 `not_here`, 409 `account_needed` (`needs`: `not_linked`, `ended`, `sso`) |
 | `POST /internal/v1/runner/person-git/pull` | session | 120 per hour | `git.person_pull_request`: opens one pull request in the person's name. Also 409 `host_refused` with the Git server's reason, and 503 `host_away` |
 | `POST /internal/v1/runner/code-index` | session | 60 per minute | none: which of a repository's files are generated, binary or too large, for the code coverage (CIX-5, [code-index.md](code-index.md#which-files-are-the-repositorys-own-code)) |
+| `POST /internal/v1/runner/tasks` | session | 1,200 per hour | none: the scheduled tasks that the workspace has, all of them each time, with the names of the fields that they ask for and never their instructions (AUT-1, [start-a-task.md](start-a-task.md#for-who-runs-it)). The answer names runs that the platform has heard nothing of for a while |
 | `GET /internal/v1/jwks.json` | none | | PLT-09's keys, [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens) |
 
 The limit runs after the credential check and before the body is validated: refused credentials are not counted,
@@ -361,6 +362,7 @@ and such a field is `invalid_data`). Each event is judged on its own:
 | `thread.needs_you`, `thread.turn_finished`, `thread.coordinator_posted`, `thread.reminder`, `thread.resume_limit` | a reason, counts or a time | stored; PLT-12 will notify |
 | `session.turn_finished` | model, counts; with the person who started the turn, the event's `title` is the chat's | stored; PLT-11 counts turns; the first page lists a person's last chats from it ([home.md](home.md)) |
 | `task.finished` | task id, outcome, duration | activity rows |
+| `task_start.changed` | how the run stands that a message to a task's address started (AUT-1): the message's id, the task, its thread or chat, a state, the cost | `cowork/task-starts/heard.ts`: the list of what came in for the task |
 | `usage.ai_tokens` | model, `connectionKind`, the four token counts, `costUsd` | stored; PLT-11 bills from it |
 | `runner.warning` | a `code`; for `org_ai_connection_error` also `connectionSlug`, `errorCode` and `settingsVersion` | stored, for on-call; `org_ai_connection_error` sets the shared connection's last error (WEB-17's `aiConnectionErrorSink`, [organisation-ai.md](organisation-ai.md)) |
 

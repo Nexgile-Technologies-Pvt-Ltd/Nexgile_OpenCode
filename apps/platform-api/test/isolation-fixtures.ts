@@ -111,6 +111,9 @@ import { insertTracker } from '../src/trackers/store.ts'
 import { createSource as createKnowledgeSource, pushFiles as pushKnowledgeFiles } from '../src/knowledge/sources.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
+import { makeAddress } from '../src/cowork/task-starts/address.ts'
+import { taskStartsEnvOf } from '../src/cowork/task-starts/env.ts'
+import { addMessages, putTasks } from '../src/cowork/task-starts/store.ts'
 import { makeAlarmAddress } from '../src/feedback/alarms/address.ts'
 import { countAlarms } from '../src/feedback/alarms/count.ts'
 import { readAlarms } from '../src/feedback/alarms/read.ts'
@@ -523,6 +526,39 @@ async function aAccess(ctx: TwoOrgContext, workspaceId: string, userId: string, 
     insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at)
     values (${workspaceId}, ${ctx.orgA.id}, ${userId}, ${role}, ${ctx.members.A.owner.userId}, ${new Date(ctx.world.clock.now)})`
 }
+
+/** AUT-1: a scheduled task of one of A's workspaces, its address with a secret for signatures, and a message that waits. */
+let taskOfA: Promise<{ ids: string[]; workspaceId: string; taskId: string; messageId: string; madeAt: string }> | undefined
+const aStartableTask = (ctx: TwoOrgContext) =>
+  (taskOfA ??= (async () => {
+    const ws = await aWorkspace(ctx)
+    await aAccess(ctx, ws.id, ctx.members.A.viewer.userId, 'viewer')
+    const taskId = `a-secret-task-${++n}`
+    const project = { id: 'a-secret-cowork-project', slug: 'a-secret-cowork-slug', name: 'A secret Cowork project' }
+    const env = taskStartsEnvOf(ctx.world.deps)
+    const now = new Date(ctx.world.clock.now)
+    const key = { workspaceId: ws.id, taskId }
+    const actor = { userId: ctx.members.A.owner.userId, tokenId: null, requestId: `iso-${n}`, ip: null, userAgent: null }
+    const { secret, messageId, madeAt } = await ctx.world.t.db.withOrg(
+      ctx.orgA.id,
+      async (tx) => {
+        await putTasks(tx, ws.id, [{ id: taskId, name: 'A secret task', project, enabled: true, runs: 'thread', uses: ['a_secret_field'] }], now)
+        const { secret, address } = await makeAddress(tx, env, actor, key, null)
+        const { taken } = await addMessages(tx, key, [{ kind: 'address', title: 'A secret title', content: { kind: 'json', value: { a_secret_field: 'a secret value of a message' } }, bytes: 60, keyHash: null, inNameOf: actor.userId }], now)
+        return { secret, messageId: (taken[0] as { id: string }).id, madeAt: address.madeAt.toISOString() }
+      },
+      { userId: actor.userId },
+    )
+    return { ids: [secret, messageId, taskId, ws.id, 'A secret task', project.id, project.slug, project.name, 'a_secret_field', 'A secret title', 'a secret value of a message'], workspaceId: ws.id, taskId, messageId, madeAt }
+  })())
+type StartableTaskOfA = Awaited<ReturnType<typeof aStartableTask>>
+const taskFixture = (of: (t: StartableTaskOfA) => { params?: Record<string, string>; body?: unknown }): IsolationFixture => ({
+  setup: async (ctx) => {
+    const t = await aStartableTask(ctx)
+    const { params, ...rest } = of(t)
+    return { input: { params: { orgId: A(ctx), workspaceId: t.workspaceId, ...params }, ...rest }, ids: t.ids, mixed: { params: { orgId: B(ctx), workspaceId: t.workspaceId, ...params }, ...rest } }
+  },
+})
 
 /** Project keys of this run: `I`, two random letters, then a counter (unique across the suite's fixtures). */
 const KEY_PREFIX = `I${Math.random().toString(36).slice(2, 4).toUpperCase().replace(/[^A-Z]/g, 'Q')}`
@@ -5614,6 +5650,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       }
     },
   },
+  // AUT-1: the scheduled tasks of A's workspace, what starts them and what came in
+  'tasks.list': taskFixture(() => ({})),
+  'tasks.read': taskFixture((t) => ({ params: { taskId: t.taskId } })),
+  'tasks.address.make': taskFixture((t) => ({ params: { taskId: t.taskId }, body: { madeAt: t.madeAt } })),
+  'tasks.address.update': taskFixture((t) => ({ params: { taskId: t.taskId }, body: { version: 1, signature: 'off' } })),
+  'tasks.address.remove': taskFixture((t) => ({ params: { taskId: t.taskId } })),
+  'tasks.messages.list': taskFixture((t) => ({ params: { taskId: t.taskId } })),
+  'tasks.messages.read': taskFixture((t) => ({ params: { taskId: t.taskId, messageId: t.messageId } })),
+  'tasks.messages.again': taskFixture((t) => ({ params: { taskId: t.taskId, messageId: t.messageId }, body: {} })),
+  'starts.receive': { exempt: "AUT-1: opened by the secret in a task's address, which holds its organisation's id and can only start that task; a wrong one and another organisation's are in src/cowork/task-starts/__tests__/addresses.integration.ts", signedOut: { request: { params: { secret: `nxs_${'A'.repeat(54)}` } }, status: 404, code: 'not_found' } },
+  'runner.tasks': { exempt: "a runner's session token names its workspace and organisation; takes no id of either (src/cowork/task-starts/__tests__/starts.integration.ts)" },
   // PLT-15: runner routes take no organisation or workspace id; the runner's credential names both. A token of one
   // workspace reaching another workspace's data is tested in runner-control.integration.ts.
   'runner.register': { exempt: "a runner's bootstrap token names its workspace and organisation; takes no id (runner-control.integration.ts)" },

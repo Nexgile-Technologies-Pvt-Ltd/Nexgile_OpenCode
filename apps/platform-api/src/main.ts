@@ -159,6 +159,9 @@ import { agentJobsEnvOf } from './specs/agent-jobs/env.ts'
 import { handoffEnvOf } from './handoff/env.ts'
 import { registerHandoffJobs } from './handoff/dispatcher.ts'
 import { registerFilmJobs } from './handoff/films/keep.ts'
+import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
+import { registerTaskStartSink } from './cowork/task-starts/heard.ts'
+import { registerTaskStartJobs } from './cowork/task-starts/jobs.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
 import { watchWaitingRuns } from './handoff/stories.ts'
@@ -225,6 +228,7 @@ import { registerCoworkThreadJobs } from './cowork/threads/dispatcher.ts'
 import { coworkThreadsEnvOf, registerCoworkThreadHooks } from './cowork/threads/env.ts'
 import { registerCoworkThreadsExportPart } from './cowork/threads/privacy.ts'
 import { configureCoworkThreads } from './cowork/threads/service.ts'
+import { registerTaskAddressesExportPart } from './cowork/task-starts/privacy.ts'
 import { registerWorkspaceLineExportPart } from './modules/runners/line/privacy.ts'
 import { registerTestsExportPart } from './testing/privacy.ts'
 import { registerQuestionAnswersExportPart } from './specs/question-sets/export.ts'
@@ -567,6 +571,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerHandoffClaimCheck()
   const removeHandoffSink = registerHandoffEventSink()
   deps.lifecycle.onShutdown('handoff.event_sink', async () => removeHandoffSink())
+  // AUT-1: how the runs stand that a message started (`task_start.changed`)
+  const removeTaskStartSink = registerTaskStartSink(() => taskStartsEnvOf(deps))
+  deps.lifecycle.onShutdown('cowork.task_start_sink', async () => removeTaskStartSink())
   // the run of a story starts when the work it waits for is done
   watchWaitingRuns()
   // DOR-1: the runner's `outside_thread.changed` events move the threads from outside (the sink needs `configureCoworkThreads`,
@@ -1041,6 +1048,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerHandoffJobs(registry)
     // DOR-1: cowork_threads.work, .stop, .watchdog, .resync and .room
     registerCoworkThreadJobs(registry)
+    // AUT-1: cowork.start_tasks (what came in for the tasks of a workspace goes to its runner), its sweep and the daily cleanup
+    registerTaskStartJobs(registry, () => taskStartsEnvOf(deps))
     // CWK-5: the videos of the runs whose days are over, once a day
     registerFilmJobs(registry, () => deps)
     // SAG-04: automations.schedule, .event, .push and .debounce (the runs triggers start)
@@ -1338,6 +1347,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCoworkThreadsExportPart()
     // TIM-4: what a person asked for that needed a workspace
     registerWorkspaceLineExportPart()
+    // AUT-1: the addresses that a person made for tasks
+    registerTaskAddressesExportPart()
     registerTestsExportPart()
     // SCN-1: the list of findings, and what a person said about them
     registerSecurityExportParts(deps.git)
