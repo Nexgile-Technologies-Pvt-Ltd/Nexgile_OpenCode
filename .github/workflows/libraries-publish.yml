@@ -1,0 +1,245 @@
+name: Agents, libraries
+
+# RDY-5 (#2131): the four libraries for programs and the two kits, for npm, PyPI, Maven Central and NuGet (docs/agents/publish-libraries.md).
+#
+# - build, try and scenarios are a dry run, on every push that touches a library: each package is built and checked, sent to registries on the machine of the
+#   job, installed from there into an empty project on Linux, macOS and Windows, and its first example runs against `agents:dev`. Nothing goes out.
+# - proof says where the files were built: an attestation that anybody can check with `gh attestation verify`. On main too, so that it is known to work
+#   before the day of a release.
+# - publish sends them, and only this job can. It runs for a tag agents-v<version>, in our own repository, after a person has approved the environment
+#   "libraries", and only when the owner has made the accounts and set the variable LIBRARIES_PUBLISH to "on". The command asks GitHub for all of that once
+#   more before anything is sent (scripts/libraries/gate.ts). npm, PyPI and NuGet trust the run itself, so no key of theirs lies anywhere.
+
+on:
+  push:
+    branches: [main]
+    # a push of a tag is not looked at by its paths
+    tags: ["agents-v*"]
+    paths: &paths
+      - .github/workflows/libraries-publish.yml
+      - packages/adk/**
+      - packages/agent-spec/src/**
+      - packages/agent-ontology/src/**
+      - packages/agent-connectors/src/**
+      - sdks/**
+      - scripts/agent-clients/**
+      - scripts/libraries/**
+      - scripts/libraries-publish.ts
+      - LICENSE
+      - NOTICE
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # a release is never cut off in the middle
+  group: libraries-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  build:
+    name: Libraries, build and check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      # the version is that of the tag, and without one a preview of the release that comes next
+      - name: Build each library and check it like its registry
+        run: bun run libraries:publish --build --out "$RUNNER_TEMP/libraries"
+
+      - name: Keep the files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libraries
+          path: ${{ runner.temp }}/libraries
+          if-no-files-found: error
+          retention-days: 14
+
+  try:
+    name: Libraries, dry run (${{ matrix.os }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      # agents:dev has a database of its own. The machines with Linux and Windows have PostgreSQL already
+      - name: Install PostgreSQL
+        if: runner.os == 'macOS'
+        run: brew install --quiet postgresql@17
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Fetch the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libraries
+          path: ${{ runner.temp }}/the files
+
+      - name: Install each one into an empty project and run its first example
+        run: bun run libraries:publish --dry-run --from "$RUNNER_TEMP/the files"
+
+  scenarios:
+    name: Libraries, a release that breaks off, a mirror, old and new languages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install the oldest and the newest Python
+        run: uv python install 3.10 3.11 3.13
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      # NEXGILE_LIBRARIES_REQUIRED: a language that is missing here fails the job. On a machine of a developer it is left out
+      - name: Every scenario against registries on this machine
+        env:
+          NEXGILE_LIBRARIES_REQUIRED: "1"
+        run: bun run test:libraries
+
+  proof:
+    name: Libraries, proof of origin
+    needs: build
+    if: github.event_name == 'push' && github.repository == 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Fetch the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libraries
+          path: libraries
+
+      - name: Say where they were built
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: libraries/*/*
+
+      # as whoever has downloaded one does it
+      - name: The proof can be checked
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for file in libraries/*/*; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/libraries-publish.yml"
+          done
+
+  publish:
+    name: Libraries, publish
+    needs: [build, try, scenarios, proof]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/agents-v') && github.repository == 'Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode' && vars.LIBRARIES_PUBLISH == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: libraries
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      # the very files that were tried and that the proof is about
+      - name: Fetch the files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libraries
+          path: ${{ runner.temp }}/libraries
+
+      # what is there already is not sent again, so a job that broke off is simply run again
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUGET_USER: ${{ vars.LIBRARIES_NUGET_USER }}
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: bun run libraries:publish --version "${GITHUB_REF_NAME#agents-v}" --from "$RUNNER_TEMP/libraries"

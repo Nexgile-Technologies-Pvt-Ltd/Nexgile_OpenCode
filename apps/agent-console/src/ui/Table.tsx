@@ -12,10 +12,15 @@ export interface Column {
 
 /**
  * Where the place of the table is too narrow for its columns, the rows stand below each other. The place counts and not the window: beside the
- * navigation, or beside another part, it is much narrower. `few`: up to five columns. `many`: of six or more, each would be too narrow for a time
- * long before that.
+ * navigation, or beside another part, it is much narrower. `short`: up to three columns with a word or a line each. `few`: up to five columns.
+ * `many`: of six or more, each would be too narrow for a time long before that.
  */
 const LOOKS = {
+  short: {
+    table: '@max-md:block', head: '@max-md:sr-only', body: '@max-md:block', name: '@md:hidden',
+    row: '@max-md:relative @max-md:block @max-md:px-4 @max-md:py-3 @max-md:first:border-t-0',
+    cell: '@md:first:ps-4 @md:last:pe-4 @max-md:block @max-md:p-0 empty:@max-md:hidden',
+  },
   few: {
     table: '@max-xl:block', head: '@max-xl:sr-only', body: '@max-xl:block', name: '@xl:hidden',
     row: '@max-xl:relative @max-xl:block @max-xl:px-4 @max-xl:py-3 @max-xl:first:border-t-0',
@@ -31,10 +36,11 @@ export type TableLook = keyof typeof LOOKS
 
 const Around = createContext<{ columns: readonly Column[]; look: TableLook }>({ columns: [], look: 'few' })
 
-export function Table({ label, columns, look = 'few', children }: { label: string; columns: readonly Column[]; look?: TableLook; children: ReactNode }) {
+/** `isInCard`: it stands in a box that has a line around it already. */
+export function Table({ label, columns, look = 'few', isInCard = false, children }: { label: string; columns: readonly Column[]; look?: TableLook; isInCard?: boolean; children: ReactNode }) {
   return (
     <Around.Provider value={useMemo(() => ({ columns, look }), [columns, look])}>
-      <div className="@container overflow-hidden rounded-lg border bg-paper">
+      <div className={`@container ${isInCard ? '' : 'overflow-hidden rounded-lg border bg-paper'}`}>
         <table role="table" aria-label={label} className={`w-full border-collapse text-start text-label ${LOOKS[look].table}`}>
           <thead role="rowgroup" className={LOOKS[look].head}>
             <tr role="row" className="text-secondary">

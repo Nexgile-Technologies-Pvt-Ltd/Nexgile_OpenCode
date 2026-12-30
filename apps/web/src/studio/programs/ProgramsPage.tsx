@@ -24,7 +24,7 @@ import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { studioPath } from '../paths'
 import { saveAs } from '../save-as'
 import { keepUnsent, unsentOf } from '../unsent'
-import { Libraries } from './Libraries'
+import { Libraries, LibraryVersions } from './Libraries'
 import { CODE, CopiedLine, CopyButton, ExampleTabs, LINK, type Copied } from './parts'
 import { ANSWER, EXAMPLES, FILES, isExample, OPENAPI_PATH, requestWith, SCRIPT_PATH, studioAddress, VALUES, type Example } from './examples'
 import { chosenRights, OPENS, PEOPLE_ONLY, RIGHTS, rightsInAddress } from './rights'
@@ -230,13 +230,16 @@ export default function ProgramsPage() {
             }}
           />
         </div>
-        <Libraries
-          open={library}
-          onOpen={(next) => {
-            setLibrary(next)
-            putInAddress('library', next)
-          }}
-        />
+        <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
+          <Libraries
+            open={library}
+            onOpen={(next) => {
+              setLibrary(next)
+              putInAddress('library', next)
+            }}
+          />
+          <LibraryVersions />
+        </div>
       </div>
       {isMaking && (
         <CreateTokenDialog

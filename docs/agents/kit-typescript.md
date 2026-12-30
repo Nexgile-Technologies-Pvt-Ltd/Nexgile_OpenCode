@@ -6,7 +6,7 @@ This page builds a first agent in five steps, runs and tests it, and then adds a
 
 ## Before you begin
 
-- [Bun](https://bun.sh) 1.4.4 or later, and a checkout of this repository with `bun install` done. The kit is not on npm yet, so a project lives in the repository for now, next to the examples in `packages/adk/examples`.
+- [Bun](https://bun.sh) 1.4.4 or later, and a checkout of this repository with `bun install` done. The kit is not on npm yet, so a project lives in the repository for now, next to the examples in `packages/adk/examples`, or takes the kit [as a file](#without-internet). From the first release on, `npm install @nexgile/adk` is enough, with Node.js 22 or later or with Bun ([which version](program-libraries.md#which-library-for-which-runtime)).
 - An editor that knows TypeScript. Every function of the kit shows an example when you point at it, and a mistake is red while you type. Without an editor, `cd packages/adk && bun run typecheck` names the same mistakes, for every project under `packages/adk/examples`.
 
 A project is a folder with a `package.json` and a file that exports the package as its default. The `package.json` names that file: `"nexgile": { "entry": "src/index.ts" }`. The example of this page is `packages/adk/examples/first-agent`. A longer one, with a rule, an action, an approval and a person who is asked, is `packages/adk/examples/refund`.
@@ -383,6 +383,22 @@ w.end('no-prices', { when: prices.output.files.length().is(0) })
 ```
 
 `prices.output.result` is what the agent answers, and `prices.output.files` are the files of its folder. Without `ask` it only reads: whatever would send, buy, delete or accept something is refused.
+
+## Without internet
+
+The kit has six small packages of others beside it, so its file alone is not enough. On a machine with internet, [get the file](program-libraries.md#without-internet) and begin a project with it. npm keeps everything that it fetches in one folder:
+
+```sh
+npm install ./nexgile-adk-1.8.0.tgz --cache ./npm-cache
+```
+
+Carry the project over without its `node_modules`: the `package.json`, the `package-lock.json`, the file of the kit and the folder `npm-cache`, about 12 MB. There:
+
+```sh
+npm ci --offline --cache ./npm-cache
+```
+
+If your company has a mirror of npm inside, put the file of the kit there, and `npm install @nexgile/adk` works as outside.
 
 ## What the kit does not do
 

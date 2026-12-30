@@ -222,6 +222,7 @@ internal static class Api
         outside_rules.get GET /api/v1/areas/{area}/outside
         webhooks.list GET /api/v1/areas/{area}/webhooks
         webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+        libraries.get GET /api/v1/areas/{area}/libraries
         telemetry.content GET /api/v1/areas/{area}/telemetry/content
         worker.next POST /api/v1/worker/next
         worker.alive POST /api/v1/worker/calls/{ticket}/alive

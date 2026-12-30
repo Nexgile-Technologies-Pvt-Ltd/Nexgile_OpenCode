@@ -30,29 +30,8 @@ It needs what `agents:dev` needs, and Python, Node, a JDK 17 or later and the .N
 
 ## Publish them
 
-Nothing here is published, and nothing does it by itself: `Private :: Do Not Upload` in `pyproject.toml` and `"private": true` in `package.json` hold it back. Whoever owns the names of the company at the four registries decides when. These are the steps.
+`bun run libraries:publish --dry-run` builds the four, and the two kits beside them, checks each like its registry does, installs it from there into an empty project and runs its first example. A workflow sends them out, when a person has approved it. [The guide](../../docs/agents/publish-libraries.md) has all of it: how to make a release, how a wrong version is marked, and what whoever owns the names does once.
 
-1. **One version for all four**, in `python/pyproject.toml`, `typescript/package.json`, `java/pom.xml` and `csharp/src/Nexgile.Runtime.csproj`. It has nothing to do with the version of the Runtime. The first number changes when a program has to be changed.
-2. `bun run test:clients` with no failure, on the commit that gets the tag.
-3. **Get the names once.** They are not taken by anybody through this text: look first.
+In the repository every library is `0.0.0`, and `Private :: Do Not Upload` in `pyproject.toml` and `"private": true` in `package.json` hold it back. The command takes both away in a copy, and writes the number of the release there, which is that of the Runtime. The first number changes when a program has to be changed.
 
-   | Registry | Name | What to do there once |
-   | --- | --- | --- |
-   | PyPI | `nexgile-runtime` | A [trusted publisher](https://docs.pypi.org/trusted-publishers/), so that no token lies anywhere |
-   | npm | `@nexgile/runtime` | The organization `nexgile`, and a [trusted publisher](https://docs.npmjs.com/trusted-publishers) (npm 11.5.1 and Node 22.14 or later). From a public repository it writes by itself where the package was built |
-   | Maven Central | `com.nexgile:nexgile-runtime` | The namespace `com.nexgile`, proved with an entry in the DNS of the domain, and a [GPG key](https://central.sonatype.org/publish/requirements/) for the signatures |
-   | NuGet | `Nexgile.Runtime` | [Trusted publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing), and the [prefix](https://learn.microsoft.com/nuget/nuget-org/id-prefix-reservation) `Nexgile.` |
-
-4. **Build and send.** Take the line with the lock away first (`Private ::`, `"private"`).
-
-   | | Build | What comes out |
-   | --- | --- | --- |
-   | Python | `uv build sdks/clients/python` | `dist/*.whl` and `*.tar.gz` |
-   | TypeScript | `npm pack` in `typescript`, which builds first | `nexgile-runtime-<version>.tgz` |
-   | Java | `mvn -P central verify` in `java` | The library, its sources and its documentation in `target`. Signatures and the upload come with the [plugin of the registry](https://central.sonatype.org/publish/publish-portal-maven) |
-   | C# | `dotnet pack -c Release sdks/clients/csharp/src` | `bin/Release/Nexgile.Runtime.<version>.nupkg` |
-
-   What stands in a package besides the code is its `README.md`, `LICENSE` and `NOTICE`.
-5. **Afterwards**, install each from its registry in an empty folder, run its first example, and take the sentence "on no public registry yet" out of the guide.
-
-A company that wants them today sends the same four files to its own store of packages. It needs no step of number 3.
+What only somebody with a checkout needs to read stands in a README between `<!-- in the repository -->` and `<!-- end -->`. It does not go to the registry.

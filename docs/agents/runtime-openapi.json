@@ -158590,6 +158590,252 @@
         "x-feature": "programs"
       }
     },
+    "/api/v1/areas/{area}/libraries": {
+      "get": {
+        "operationId": "libraries.get",
+        "summary": "The libraries for programs that start runs: which version goes with this Runtime, and the one line that installs it in each language.",
+        "description": "Needs a role in the area, also one that only a package names.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "runtime": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "version": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "isAtRegistries": {
+                      "type": "boolean"
+                    },
+                    "libraries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "language": {
+                            "type": "string",
+                            "enum": [
+                              "python",
+                              "typescript",
+                              "java",
+                              "csharp"
+                            ]
+                          },
+                          "registry": {
+                            "type": "string"
+                          },
+                          "line": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "language",
+                          "registry",
+                          "line"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "library": {
+                            "type": "string"
+                          },
+                          "runtimes": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "from": {
+                                    "type": "string"
+                                  },
+                                  "to": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "to"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "newest",
+                              "supported",
+                              "wrong"
+                            ]
+                          },
+                          "why": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "library",
+                          "runtimes",
+                          "state",
+                          "why"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "runtime",
+                    "version",
+                    "isAtRegistries",
+                    "libraries",
+                    "versions"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "runtime": "1.8",
+                  "version": "1.8.0",
+                  "isAtRegistries": true,
+                  "libraries": [
+                    {
+                      "language": "python",
+                      "registry": "PyPI",
+                      "line": "pip install nexgile-runtime==1.8.0"
+                    },
+                    {
+                      "language": "typescript",
+                      "registry": "npm",
+                      "line": "npm install @nexgile/runtime@1.8.0"
+                    },
+                    {
+                      "language": "java",
+                      "registry": "Maven Central",
+                      "line": "com.nexgile:nexgile-runtime:1.8.0"
+                    },
+                    {
+                      "language": "csharp",
+                      "registry": "NuGet",
+                      "line": "dotnet add package Nexgile.Runtime --version 1.8.0"
+                    }
+                  ],
+                  "versions": [
+                    {
+                      "library": "1.8",
+                      "runtimes": {
+                        "from": "1.7",
+                        "to": "1.9"
+                      },
+                      "state": "newest",
+                      "why": null
+                    },
+                    {
+                      "library": "1.6.1",
+                      "runtimes": null,
+                      "state": "wrong",
+                      "why": "It loses the key when it tries again."
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ]
+      }
+    },
     "/api/v1/areas/{area}/telemetry/content": {
       "get": {
         "operationId": "telemetry.content",

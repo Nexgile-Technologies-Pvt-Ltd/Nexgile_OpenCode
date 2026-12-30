@@ -1,6 +1,6 @@
 /** The page "For programs" (OPN-2): how other programs follow runs, which addresses are called, and what was sent there. */
 import type { Locator, Page } from '@playwright/test'
-import { PROGRAM_LIBRARIES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
+import { INSTALL_LINES, LIBRARY_REGISTRIES, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { allowClipboard, pasted } from './support/clipboard.ts'
@@ -257,7 +257,7 @@ test('while answers take long each page says that it loads, after an error it ca
   const address = `${host('slow')}/hook`
   const { id } = await bench.tell('hook', { area: 'beacon', address: `https://${address}` })
   await bench.tell('hookCalls', { area: 'beacon', webhook: id })
-  const [asked, isAsked] = ['**/api/v1/areas/beacon/webhook*', { times: 1 }] as const
+  const [asked, everything, isAsked] = ['**/api/v1/areas/beacon/webhook*', /\/api\/v1\/areas\/beacon\/(webhook|libraries)/, { times: 1 }] as const
   for (const [rest, shows] of [['', row(page, address)], [`/${id}`, page.getByRole('heading', { level: 1, name: address })], ['/calls', row(page, address).first()]] as const) {
     await page.route(asked, async (route) => {
       await new Promise((done) => setTimeout(done, 1500))
@@ -275,10 +275,10 @@ test('while answers take long each page says that it loads, after an error it ca
     await expect(shows).toBeVisible()
     await expect(main(page).getByRole('alert')).toHaveCount(0)
     // without a line the Console says so above every page, and goes on by itself
-    await page.route(asked, (route) => route.abort())
+    await page.route(everything, (route) => route.abort())
     await page.reload()
     await expect(page.getByRole('status').filter({ hasText: 'The Runtime has not answered since' })).toBeVisible()
-    await page.unroute(asked)
+    await page.unroute(everything)
     await expect(shows).toBeVisible({ timeout: 40_000 })
   }
 })
@@ -356,7 +356,12 @@ test('the libraries for programs: a run in each language with the names of this 
   await allowClipboard(context)
   await bench.signInAs(context, 'Adam Admin', { buoy: ['administrator'] })
   await open(page, bench, 'buoy')
-  const libraries = main(page).getByRole('region', { name: 'Libraries for your programs', exact: true })
+  const libraries = main(page).getByRole('region', { name: 'Get the library', exact: true })
+  // no registry has one yet, so the page names none: whoever took the name before us would get those who trust the page
+  await expect(libraries).toContainText('It is on no public registry yet. Take it as a file.')
+  await expect(libraries.getByRole('link', { name: 'Take it as a file' })).toHaveAttribute('href', PROGRAM_LIBRARIES_FILES)
+  await expect(libraries).not.toContainText(/pip install|npm install|dotnet add|com\.nexgile:/)
+  await expect(main(page).getByRole('region', { name: 'Which library for which Runtime' })).toHaveCount(0)
   await expect(libraries).toContainText('Tries again by itself with the same key, so nothing starts twice.')
   await expect(libraries.getByRole('radio', { name: 'Python', exact: true })).toBeChecked()
   // the address that the program needs is the one of this Runtime
@@ -395,6 +400,92 @@ test('the libraries for programs: a run in each language with the names of this 
   await open(page, bench, 'buoy', '?library=nothing')
   await expect(libraries.getByRole('radio', { name: 'Python', exact: true })).toBeChecked()
   await expect(libraries).toContainText('An access key of this area, which an administrator makes under People and keys')
+})
+
+test.describe('with libraries at the public registries', () => {
+  const RELEASES = [{ version: '1.7.2' }, { version: '1.7.0' }, { version: '1.6.1', wrong: 'It loses the key when it tries again.' }]
+  const libraries = (page: Page): Locator => main(page).getByRole('region', { name: 'Get the library', exact: true })
+  const versions = (page: Page): Locator => main(page).getByRole('region', { name: 'Which library for which Runtime', exact: true })
+  test.afterEach(({ bench }) => bench.tell('release'))
+
+  test('the one line for each language, which version goes with this Runtime, and the way with a file', async ({ page, context, bench }) => {
+    await allowClipboard(context)
+    // the libraries of its own release came out with it, and the list with which it was built could not know
+    await bench.tell('release', { version: '1.8.0', releases: RELEASES })
+    await bench.signInAs(context, 'Adam Admin', { buoy: ['administrator'] })
+    await open(page, bench, 'buoy')
+    await expect(libraries(page)).toContainText('1.8.0 fits this Runtime 1.8')
+    for (const library of PROGRAM_LIBRARIES) {
+      const name = PROGRAM_LIBRARY_NAMES[library]
+      await libraries(page).getByRole('radio', { name, exact: true }).press('Space')
+      const line = INSTALL_LINES[library]('1.8.0')
+      await expect(libraries(page).getByRole('group', { name: `The line for ${name}`, exact: true })).toHaveText(line)
+      await expect(libraries(page)).toContainText(`From ${LIBRARY_REGISTRIES[library]}, built from our sources with a proof`)
+      await libraries(page).getByRole('button', { name: 'Copy', exact: true }).press('Enter')
+      await expect(saidIn(libraries(page)).first()).toHaveText('The line is in the clipboard.')
+      expect(await pasted(page)).toBe(line)
+      // the other three stand below
+      const others = libraries(page).getByRole('table', { name: 'The other languages' })
+      await expect(others.getByRole('rowheader')).toHaveText(PROGRAM_LIBRARIES.filter((one) => one !== library).map((one) => PROGRAM_LIBRARY_NAMES[one]))
+      for (const one of PROGRAM_LIBRARIES.filter((other) => other !== library)) await expect(others.getByRole('row').filter({ hasText: INSTALL_LINES[one]('1.8.0') })).toContainText(LIBRARY_REGISTRIES[one])
+    }
+    await expect(libraries(page)).toContainText('No internet here? Take it as a file, as before.')
+    await expect(libraries(page).getByRole('link', { name: 'Take it as a file' })).toHaveAttribute('href', PROGRAM_LIBRARIES_FILES)
+
+    const rows = versions(page).getByRole('row')
+    await expect(rows).toHaveCount(4)
+    await expect(rows.nth(1).locator('th, td')).toHaveText([/^1\.8$/, /1\.7 to 1\.9$/, /^newest$/])
+    await expect(rows.nth(2).locator('th, td')).toHaveText([/^1\.7$/, /1\.6 to 1\.8$/, /^supported$/])
+    await expect(rows.nth(3).locator('th, td')).toHaveText([/^1\.6\.1$/, '', /^marked as wrongIt loses the key when it tries again\.$/])
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme })
+      await expectAccessible(page)
+    }
+    for (const width of [1440, 1024, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      await fits(page)
+    }
+  })
+
+  test('a build of a developer gets the newest, and a Runtime that is too old for all of them the way with a file', async ({ page, context, bench }) => {
+    await bench.signInAs(context, 'Adam Admin', { buoy: ['administrator'] })
+    await bench.tell('release', { version: '0.0.0', releases: RELEASES })
+    await open(page, bench, 'buoy')
+    await expect(libraries(page)).toContainText('1.7.2 is the newest')
+    await expect(libraries(page)).toContainText('pip install nexgile-runtime==1.7.2')
+
+    await bench.tell('release', { version: '1.4.0', releases: RELEASES })
+    await page.reload()
+    await expect(libraries(page)).toContainText('None on the public registries goes with this Runtime 1.4. Take it as a file.')
+    await expect(libraries(page)).not.toContainText('pip install')
+    await expect(versions(page).getByRole('row')).toHaveCount(3)
+  })
+
+  test('in German', async ({ page, context, bench }) => {
+    await bench.tell('release', { version: '1.8.0', releases: RELEASES })
+    await bench.signInAs(context, 'Adam Admin', { buoy: ['administrator'] })
+    await open(page, bench, 'buoy')
+    await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+    const card = main(page).getByRole('region', { name: 'Die Bibliothek holen', exact: true })
+    await expect(card).toContainText('1.8.0 passt zu dieser Runtime 1.8')
+    await expect(card).toContainText('Kein Internet hier? Nehmen Sie sie als Datei, wie bisher.')
+    await expect(main(page).getByRole('region', { name: 'Welche Bibliothek für welche Runtime', exact: true }).getByRole('row').nth(3)).toContainText('als falsch markiert')
+  })
+})
+
+test('the page waits for the libraries too, and is there without them when the Runtime cannot say it', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Olga Operator', { buoy: ['operator'] })
+  await page.route('**/api/v1/areas/buoy/libraries', async (route) => {
+    await new Promise((done) => setTimeout(done, 1500))
+    await route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'x', requestId: 'r-8' } } })
+  })
+  await open(page, bench, 'buoy')
+  await expect(main(page).getByText('Loading').first()).toBeVisible()
+  await expect(card(page)).toHaveCount(0)
+  await expect(card(page)).toBeVisible()
+  const libraries = main(page).getByRole('region', { name: 'Get the library', exact: true })
+  await expect(libraries.getByRole('group', { name: 'The example for Python', exact: true })).toBeVisible()
+  await expect(libraries).not.toContainText('public registry')
 })
 
 test('a browser that does not copy: the example is marked, for the keys of the person', async ({ page, context, bench }) => {

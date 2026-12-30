@@ -4,6 +4,27 @@
   "private": true,
   "description": "The Nexgile ADK for TypeScript: describe an agent package in code, and run own functions in a worker beside the Runtime.",
   "license": "Apache-2.0",
+  "author": "Nexgile Technologies Pvt Ltd",
+  "keywords": [
+    "nexgile",
+    "agents",
+    "ai-agents",
+    "workflow",
+    "adk",
+    "sdk"
+  ],
+  "homepage": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/kit-typescript.md",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode.git",
+    "directory": "packages/adk"
+  },
+  "bugs": {
+    "url": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "type": "module",
   "main": "src/index.ts",
   "exports": {

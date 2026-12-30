@@ -1,0 +1,26 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`the packages of npm, built the library for programs is small: no other package, no tests, 200 KB at most 1`] = `
+[
+  "package/LICENSE",
+  "package/NOTICE",
+  "package/README.md",
+  "package/dist/agents.d.ts",
+  "package/dist/agents.js",
+  "package/dist/api.d.ts",
+  "package/dist/api.js",
+  "package/dist/errors.d.ts",
+  "package/dist/errors.js",
+  "package/dist/index.d.ts",
+  "package/dist/index.js",
+  "package/dist/line.d.ts",
+  "package/dist/line.js",
+  "package/dist/node.d.ts",
+  "package/dist/node.js",
+  "package/dist/runtime.d.ts",
+  "package/dist/runtime.js",
+  "package/dist/webhooks.d.ts",
+  "package/dist/webhooks.js",
+  "package/package.json",
+]
+`;

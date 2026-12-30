@@ -4,12 +4,16 @@ Describe an agent package in Python 3.11 or later: the agents, what they may rea
 
 A program that only wants to start a run and use what comes out takes [the small library](../../docs/agents/program-libraries.md) instead.
 
-The kit needs nothing outside the standard library. It is not on PyPI yet, so install it from a checkout of this repository, in the folder of your project:
+The kit needs nothing outside the standard library. In the folder of your project:
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate      # on Windows: py -m venv .venv, then .venv\Scripts\activate
-pip install ~/nexgile/sdks/python                  # where your checkout is
+pip install nexgile-adk
 ```
+
+<!-- in the repository -->
+It is not on PyPI yet. Until then, take it from a checkout of this repository: `pip install ~/nexgile/sdks/python`.
+<!-- end -->
 
 ## A small package
 
@@ -18,15 +22,15 @@ pip install ~/nexgile/sdks/python                  # where your checkout is
 from nexgile_adk import Steps, agent, agent_package, data, model, money, role, start, testing, workflow
 
 reader = agent(
-    "letter-reader",
-    role="You sort the letters of a shop.",
-    instructions="Read the letter and say in one word what it is about.",
+    "reader",
+    role="You work in the customer service of a shop.",
+    instructions='Read the letter and choose the topic that fits best. Choose "other" when none of them fits.',
     model=model("main"),
     mode="read",
     input={"letter": data.text(max=20_000)},
     output={"topic": data.choice("refund", "delivery", "other")},
     budget=money("0.05", "EUR"),
-    max_model_calls=2,
+    max_model_calls=3,
 )
 
 
@@ -36,22 +40,18 @@ reader = agent(
     case_key=lambda c: c.input.letterId,
     triggers=[start.manual("by-hand")],
     input={"letterId": data.text(max=40), "letter": data.text(max=20_000)},
-    deadline="1d",
+    deadline="1h",
 )
 def sort_letter(w: Steps):
-    letter = w.agent("read", reader, {"letter": w.input.letter})
-    refund = w.choose("is-refund")
-    with refund.when("yes", letter.output.topic == "refund"):
-        w.end("refund")
-    with refund.otherwise():
-        w.end("other", message=f"The letter is about {letter.output.topic}.")
+    said = w.agent("read", reader, {"letter": w.input.letter})
+    return {"topic": said.output.topic}
 
 
 broken_lamp = testing.package_test(
     "broken-lamp",
     sort_letter,
     input={"letterId": "L-1", "letter": "The lamp arrived broken. I want my money back."},
-    expect=testing.expect(result="refund"),
+    expect=testing.expect(state="done", output=[lambda c: c.output.topic == "refund"]),
 )
 
 package = agent_package(
@@ -72,7 +72,7 @@ nexgile-agents test dist/hello                     # 1 test: 1 passed, 0 failed,
 nexgile-agents build dist/hello                    # one archive. `sign` and `install` take the folder and the release in the same way
 ```
 
-[`nexgile-agents`](../../docs/agents/command-line.md) is the command line of the kit, one file that you build from the checkout as its page says. `check` asks it too, because there is no second check in Python. When the command is not in the `PATH`, and an alias is not, the variable `NEXGILE_AGENTS` says where the file `nexgile-agents.mjs` is. [`dev`](../../docs/agents/dev.md) and [`test`](../../docs/agents/tests.md) need a model and a database: the two pages say which.
+[`nexgile-agents`](../../docs/agents/command-line.md) is the command line of the kits. It comes with the kit for TypeScript (`npm install --global @nexgile/adk`), as one file that needs Node.js 22 or later. `check` asks it too, because there is no second check in Python. When the command is not in the `PATH`, and an alias is not, the variable `NEXGILE_AGENTS` says where the file `nexgile-agents.mjs` is. [`dev`](../../docs/agents/dev.md) and [`test`](../../docs/agents/tests.md) need a model and a database: the two pages say which.
 
 [examples/refund](examples/refund/refund.py) is a whole package: an agent, a rule as a table, an action with its limit and its approval, a workflow with a question to a person, and two tests.
 

@@ -20164,6 +20164,33 @@ export interface ApiRoutes {
       id: string
     }
   }
+  /** The libraries for programs that start runs: which version goes with this Runtime, and the one line that installs it in each language. */
+  'libraries.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      runtime: string | null
+      version: string | null
+      isAtRegistries: boolean
+      libraries: Array<{
+        language: "python" | "typescript" | "java" | "csharp"
+        registry: string
+        line: string | null
+      }>
+      versions: Array<{
+        library: string
+        runtimes: {
+          from: string
+          to: string
+        } | null
+        state: "newest" | "supported" | "wrong"
+        why: string | null
+      }>
+    }
+  }
   /** Whether the traces of the area hold what goes in and out of its steps now, and until when. */
   'telemetry.content': {
     params: {
@@ -20759,6 +20786,7 @@ webhooks.remove POST ~/webhooks/{webhook}/remove administrator
 webhooks.test POST ~/webhooks/{webhook}/test administrator,operator
 webhook_calls.list GET ~/webhook-calls administrator,operator,auditor
 webhook_calls.send_again POST ~/webhook-calls/{call}/again administrator,operator
+libraries.get GET ~/libraries *
 telemetry.content GET ~/telemetry/content operator,auditor,administrator
 telemetry.show_content PUT ~/telemetry/content administrator
 telemetry.hide_content DELETE ~/telemetry/content administrator

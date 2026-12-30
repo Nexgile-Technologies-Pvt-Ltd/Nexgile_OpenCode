@@ -38,6 +38,7 @@ import { knowledgeFactRoutes } from './knowledge-facts.ts'
 import { knowledgeQuestionRoutes } from './knowledge-questions.ts'
 import { knowledgeSourceRoutes } from './knowledge-sources.ts'
 import { keptValueRoutes } from './kept-values.ts'
+import { libraryRoutes } from './libraries.ts'
 import { memoryRoutes } from './memory.ts'
 import { memoryProposalRoutes } from './memory-proposals.ts'
 import { memoryServiceRoutes } from './memory-services.ts'
@@ -149,6 +150,7 @@ export const ROUTES: readonly Route[] = [
   ...inboxRoutes,
   ...outsideRoutes,
   ...programRoutes,
+  ...libraryRoutes,
   ...telemetryRoutes,
   ...workerRoutes,
   ...doorRoutes,

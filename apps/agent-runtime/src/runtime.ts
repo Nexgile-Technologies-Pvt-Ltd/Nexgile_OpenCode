@@ -48,6 +48,7 @@ import type { StudioTrust } from '@nexgile/agent-runtime/studio-trust'
 import type { UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules, WantedTests } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange, WorkerFiles } from '@nexgile/agent-runtime/workers'
+import type { LibraryRelease } from '@nexgile/agent-spec/program-libraries'
 import type { DocumentSystemsOfAreas } from './document-systems.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
@@ -254,6 +255,8 @@ export interface Runtime {
   readonly clock: Clock
   readonly log: Log
   readonly version: string
+  /** Which release this is, and which libraries for programs its page may name (RDY-5). */
+  readonly release: () => { version: string; releases: readonly LibraryRelease[] }
   /** The parts that work by themselves, in the order in which they start. */
   readonly parts: readonly Part[]
   /** True from the moment the program was told to stop. */

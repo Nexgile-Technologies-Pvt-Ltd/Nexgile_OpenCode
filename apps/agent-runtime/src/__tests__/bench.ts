@@ -26,6 +26,7 @@ import { madeUpPart, testKey, testRelease } from '@nexgile/agent-runtime/release
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { readTool } from '@nexgile/agent-spec/mcp'
+import type { LibraryRelease } from '@nexgile/agent-spec/program-libraries'
 import { readPublicKey, verifyRelease } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
@@ -149,6 +150,9 @@ const WITH_PROGRAMS = ['beacon', 'buoy', 'lantern', 'foghorn']
 BOOKING_AREAS.push(...WITH_PROGRAMS)
 /** What the programs at `<name>.acme.test` answer, by their host. 200 without a word here. */
 const programsSay = new Map<string, number>()
+/** Which release the Runtime says that it is, and which libraries for programs are at the registries. */
+const USUAL_RELEASE = { version: '0.0.0', releases: [] }
+let release: { version: string; releases: readonly LibraryRelease[] } = USUAL_RELEASE
 /** What came there. */
 const programsGot: Array<{ host: string; type: string; id: string }> = []
 /** The same, whole, for the alerts: a chat gets no type. */
@@ -749,7 +753,7 @@ Object.assign(installation.env, boxes.env, { CHECK_SECRET: COMPANY_SECRET })
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...suppliers.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), callsWith: programAt, computers: suppliers.computers, channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...suppliers.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
@@ -1177,6 +1181,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** From now on the program at this host answers so. */
   async programSays({ host, status }) {
     programsSay.set(host, status)
+  },
+  /** From now on it is this release. Without one: that of a developer again, with none at the registries. */
+  async release({ version, releases }) {
+    release = version === undefined ? USUAL_RELEASE : { version, releases }
   },
   async programGot({ host }) {
     return { got: programsGot.filter((one) => one.host === host) }
