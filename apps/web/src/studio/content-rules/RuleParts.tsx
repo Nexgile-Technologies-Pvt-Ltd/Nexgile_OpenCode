@@ -245,31 +245,45 @@ function Areas({ fact, areas }: { fact: AreaFactId; areas: readonly AreaNow[] })
 /** What the page has open for one rule: only one dialog at a time. */
 export type Opened = 'repair' | 'answer' | 'holds' | 'turn'
 
-/** The button that belongs to the state of a rule, and its dialogs. `TurnDialog` is given, because the page of the sets has it. */
-export function RuleSteps({ id, line, rules, seen, edit, slug, turn }: { id: LawSetId; line: RuleNow; rules: Rules; seen: StudioRuleSetsSeen | null; edit: Edit | null; slug: string; turn(onClose: () => void): ReactNode }) {
+interface StepsProps {
+  id: LawSetId
+  line: RuleNow
+  rules: Rules
+  edit: Edit | null
+  onOpen(what: Opened): void
+}
+/** The button that belongs to the state of a rule. */
+export function RuleButtons({ id, line: { rule, state }, rules, edit, onOpen }: StepsProps) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState<Opened | null>(null)
-  const { rule, state } = line
   const isOn = rules.sets?.[id] !== undefined
   const was = rules.sets?.[id]?.answers?.[rule.id]
   const name = t(wordsOfRule(id, rule, 'title'))
-  const close = () => setOpen(null)
-  const press = (what: Opened, words: string, label: string) => <button type="button" onClick={() => setOpen(what)} aria-label={label} className={`${LINK} font-semibold max-md:min-h-11`} data-rule-step={what}>{words}</button>
+  const press = (what: Opened, words: string, label: string) => <button type="button" onClick={() => onOpen(what)} aria-label={label} className={`${LINK} font-semibold max-md:min-h-11`} data-rule-step={what}>{words}</button>
   const asks = asksPerson(rule) && isOn && edit !== null && (rule.held.by === 'person' || state === 'needs_answer' || was !== undefined)
   const isWrong = state === 'not_kept' || state === 'not_known'
   return (
-    <>
-      <span className="inline-flex flex-wrap gap-x-3">
-        {asks && press('answer', t(was ? 'studio.contentRules.sets.changeAnswer' : 'studio.contentRules.sets.giveAnswer'), t(was ? 'studio.contentRules.sets.changeAnswerOf' : 'studio.contentRules.sets.giveAnswerOf', { question: t(wordsOfRule(id, rule, 'ask')) }))}
-        {isWrong && rule.held.by !== 'person' && press('repair', t('studio.contentRules.sets.repair.press'), t('studio.contentRules.sets.repair.of', { name }))}
-        {!isWrong && isOn && edit !== null && !asksPerson(rule) && mayNotApply(rule) && press('holds', t('studio.contentRules.change'), t('studio.contentRules.sets.holds.openOf', { name }))}
-      </span>
-      {open === 'repair' && <RepairDialog id={id} line={line} rules={rules} seen={seen} slug={slug} onClose={close} steps={{ onHolds: edit && isOn ? () => setOpen('holds') : null, onSwitchOn: edit && !isOn ? () => setOpen('turn') : null }} />}
-      {open === 'answer' && edit && <AnswerDialog id={id} rule={rule.id} question={t(wordsOfRule(id, rule, 'ask'))} was={was} again={rule.held.by === 'person' ? rule.held.again : undefined} needsReason={findLawSet(id).points !== undefined} edit={edit} onClose={close} />}
-      {open === 'holds' && edit && <HoldsDialog id={id} rule={rule} was={was} edit={edit} onClose={close} />}
-      {open === 'turn' && turn(close)}
-    </>
+    <span className="inline-flex flex-wrap gap-x-3">
+      {asks && press('answer', t(was ? 'studio.contentRules.sets.changeAnswer' : 'studio.contentRules.sets.giveAnswer'), t(was ? 'studio.contentRules.sets.changeAnswerOf' : 'studio.contentRules.sets.giveAnswerOf', { question: t(wordsOfRule(id, rule, 'ask')) }))}
+      {isWrong && rule.held.by !== 'person' && press('repair', t('studio.contentRules.sets.repair.press'), t('studio.contentRules.sets.repair.of', { name }))}
+      {!isWrong && isOn && edit !== null && !asksPerson(rule) && mayNotApply(rule) && press('holds', t('studio.contentRules.change'), t('studio.contentRules.sets.holds.openOf', { name }))}
+    </span>
   )
+}
+/**
+ * What such a button opens. It stands beside the list and not in the line of the rule: an answer shows at once, so the line can leave a list of what is
+ * missing while the answer is still on its way, and what somebody typed has to be there when the answer was not taken. `turn`: the dialog of the page of sets.
+ */
+export function RuleDialog({ id, line, rules, seen, edit, slug, turn, open, onOpen, onClose }: StepsProps & { seen: StudioRuleSetsSeen | null; slug: string; open: Opened; turn(onClose: () => void): ReactNode; onClose(): void }) {
+  const { t } = useTranslation()
+  const { rule } = line
+  const isOn = rules.sets?.[id] !== undefined
+  // what was answered when the dialog opened: the answer that somebody gives here is in the rules before it is taken
+  const [was] = useState(rules.sets?.[id]?.answers?.[rule.id])
+  if (open === 'repair') return <RepairDialog id={id} line={line} rules={rules} seen={seen} slug={slug} onClose={onClose} steps={{ onHolds: edit && isOn ? () => onOpen('holds') : null, onSwitchOn: edit && !isOn ? () => onOpen('turn') : null }} />
+  if (open === 'turn') return turn(onClose)
+  if (edit === null) return null
+  if (open === 'holds') return <HoldsDialog id={id} rule={rule} was={was} edit={edit} onClose={onClose} />
+  return <AnswerDialog id={id} rule={rule.id} question={t(wordsOfRule(id, rule, 'ask'))} was={was} again={rule.held.by === 'person' ? rule.held.again : undefined} needsReason={findLawSet(id).points !== undefined} edit={edit} onClose={onClose} />
 }
 /** "Yes. … Done on …": what somebody answered, with who and when. */
 export function Answered({ answer, by }: { answer: SetAnswer; by: string }) {

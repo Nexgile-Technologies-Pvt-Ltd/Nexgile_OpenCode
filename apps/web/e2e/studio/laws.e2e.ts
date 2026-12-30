@@ -608,6 +608,53 @@ test('a server that is slow or away: the page waits, says one sentence, and what
   await expect(page.getByLabel(en('studio.contentRules.sets.time.from'))).toHaveValue(day(20))
 })
 
+test('an answer that somebody types: the server is away, the sign-in ends, and another person answers at the same moment', async ({ page, org, addMember, consoleGuard }) => {
+  consoleGuard.allow(/status of (401|409|502)/)
+  await addMember(org, ADMIN, 'admin')
+  await makeKey(page.request, org, 'Key of 2027')
+  await signedRules(page, org, on('soc2'))
+  const question = line(page, 'providers')
+  const words = dialog(page).locator('textarea')
+  const begin = async (says: string) => {
+    await open(page, org, '?view=sets&set=soc2')
+    await question.locator('[data-rule-step="answer"]').click()
+    await dialog(page).locator('[data-set-says="yes"]').check()
+    await words.fill(says)
+  }
+  const save = dialog(page).locator('[data-rules-save]')
+  const refused = dialog(page).getByRole('alert')
+  await begin('Contract 12, signed.')
+  const away = await serverAway(page, /content-rules\/draft$/)
+  await save.click()
+  await expect(refused).toBeVisible({ timeout: 20_000 })
+  await expect(words).toHaveValue('Contract 12, signed.')
+  await expectAccessible(page)
+  await away.back()
+
+  // the sign-in ends: the page of the sign-in comes, and after it the same page with the words that were typed
+  await page.route(/content-rules\/draft$/, (route) => route.fulfill({
+    status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'reauth_required', message: 'Sign in again.', requestId: 'req_e2e_laws', details: { signInUrl: '/api/v1/auth/sign-in?prompt=login&returnTo=%2F' } } }),
+  }), { times: 1 })
+  await save.click()
+  await page.getByText('owner@acme.test').click()
+  await ready(page)
+  await question.locator('[data-rule-step="answer"]').click()
+  await expect(words).toHaveValue('Contract 12, signed.')
+
+  // Adam answers the same question first: Olivia hears of it, and does not write over him
+  await withRequest(ADMIN, async (adam) => {
+    const rules = structuredClone(on('soc2')) as WrittenRules
+    rules.sets!.soc2!.answers = { providers: { says: 'no', words: 'Nobody has a contract yet.' } } as never
+    await writeRules(adam, org, rules as never)
+  })
+  await dialog(page).locator('[data-set-says="yes"]').check()
+  await save.click()
+  await expect(refused).toBeVisible({ timeout: 20_000 })
+  await expect(words).toHaveValue('Contract 12, signed.')
+  const { draft } = await rulesNow(page.request, org)
+  expect((draft!.rules as WrittenRules).sets!.soc2!.answers).toMatchObject({ providers: { says: 'no', words: 'Nobody has a contract yet.' } })
+})
+
 test('@speed a thousand areas: what is missing stands there within a second', async ({ page, org, addMember }, testInfo) => {
   test.slow()
   await addMember(org, ADMIN, 'admin')

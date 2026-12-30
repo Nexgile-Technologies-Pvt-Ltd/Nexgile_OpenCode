@@ -24,7 +24,7 @@ import { useUnsentFields } from '../unsent'
 import { readWords } from './LawsPage'
 import { answerOf, factOf, proofLines, whyWords } from './laws'
 import { Card, type CardProps, ChangeDialog, placeOf, Refused, SMALL_BUTTON } from './parts'
-import { Answered, RuleSteps, State } from './RuleParts'
+import { Answered, type Opened, RuleButtons, RuleDialog, State } from './RuleParts'
 import { type Rules, withLawyer } from './rules'
 import { numberOfDraft, TurnDialog } from './Sets'
 import { personIn, type RuleNow, rulesNow, type SetsSeen } from './use-sets'
@@ -115,7 +115,13 @@ function OneRule({ id, line, number, rules, edit, slug, page, sets }: RuleProps)
   const wanted = wantedOf(rule, rules.sets?.[id]?.answers)
   const asks = asksPerson(rule) && (rule.held.by === 'person' || state === 'needs_answer' || answer !== undefined)
   const asked = wordsAsked(id, rule)
-  const steps = <RuleSteps id={id} line={line} rules={rules} seen={sets.seen} edit={edit} slug={slug} turn={(onClose) => edit && <TurnDialog id={id} rules={rules} edit={edit} number={numberOfDraft(page)} onClose={onClose} />} />
+  const [open, setOpen] = useState<Opened | null>(null)
+  const steps = (
+    <>
+      <RuleButtons id={id} line={line} rules={rules} edit={edit} onOpen={setOpen} />
+      {open && <RuleDialog id={id} line={line} rules={rules} seen={sets.seen} edit={edit} slug={slug} open={open} onOpen={setOpen} onClose={() => setOpen(null)} turn={(onClose) => edit && <TurnDialog id={id} rules={rules} edit={edit} number={numberOfDraft(page)} onClose={onClose} />} />}
+    </>
+  )
   // a link in a line of its own is a target for a thumb, one in a sentence is as high as its words
   const place = <a href={rule.url} target="_blank" rel="noreferrer noopener" className={`${LINK} underline underline-offset-2 ${rule.points ? 'inline-flex min-h-6 items-center max-md:min-h-11' : ''}`} data-set-law="">{rule.place}</a>
   return (
