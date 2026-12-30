@@ -28,8 +28,16 @@ function scrollerOf(element: Element): Element {
   return document.scrollingElement ?? document.documentElement
 }
 
+interface Way {
+  change: Element
+  /** The suggestion, which stays the same when the editor draws the change again. */
+  id: string | null
+  scroller: Element
+  by: number
+}
+
 /** The change over `card`, what scrolls around them, and how far; null when there is no such change (any more). */
-function wayTo(card: HTMLElement, bar: HTMLElement | null): { change: Element; scroller: Element; by: number } | null {
+function wayTo(card: HTMLElement, bar: HTMLElement | null): Way | null {
   const content = card.closest('[data-spec-editor-content]') ?? card.parentElement
   const change = content?.querySelector('.spec-change-framed') ?? content?.querySelector('[data-review-current]')
   if (!change || !card.isConnected) return null
@@ -38,12 +46,51 @@ function wayTo(card: HTMLElement, bar: HTMLElement | null): { change: Element; s
   const box = isPage ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect()
   const barTop = bar && !bar.contains(scroller) ? bar.getBoundingClientRect().top : box.bottom
   const isBarOver = barTop > box.top && barTop < box.bottom
-  return { change, scroller, by: scrollFor({ from: change.getBoundingClientRect().top, to: card.getBoundingClientRect().bottom }, { top: box.top, bottom: isBarOver ? barTop : box.bottom }) }
+  const id = content?.querySelector('[data-review-current]')?.getAttribute('data-review-current') ?? null
+  return { change, id, scroller, by: scrollFor({ from: change.getBoundingClientRect().top, to: card.getBoundingClientRect().bottom }, { top: box.top, bottom: isBarOver ? barTop : box.bottom }) }
+}
+
+/** So long the text stands still before it has arrived, and so long it is watched at most. */
+const STILL_MS = 150
+const WATCHED_MS = 2_000
+/** What somebody does who goes on by themselves: the text is theirs then. */
+const GOES_ON = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+
+/** Ends the watch over the slide before. */
+let endWatch: (() => void) | null = null
+
+/**
+ * Looks once more when the text stands still, and goes to the change at once if it is not in view. A slide can end on its way: in Safari
+ * the editor puts the text back where it was when something above it changes its height, such as the card of the change before
+ * (`resetScrollPos` of prosemirror-view, for browsers without `overflow-anchor`), and that stops it.
+ */
+function watchArrival(card: HTMLElement, bar: HTMLElement | null, id: string | null): void {
+  endWatch?.()
+  const scroller = scrollerOf(card)
+  const began = performance.now()
+  let [top, since, frame] = [scroller.scrollTop, began, 0]
+  const end = () => {
+    endWatch = null
+    cancelAnimationFrame(frame)
+    for (const act of GOES_ON) document.removeEventListener(act, end, true)
+  }
+  const look = (now: number) => {
+    frame = requestAnimationFrame(look)
+    if (scroller.scrollTop !== top) [top, since] = [scroller.scrollTop, now]
+    if (now - since < STILL_MS && now - began < WATCHED_MS) return
+    end()
+    const way = wayTo(card, bar)
+    if (way && way.by !== 0 && (id === null || way.id === id)) scroller.scrollTo({ top: scroller.scrollTop + way.by, behavior: 'instant' })
+  }
+  endWatch = end
+  frame = requestAnimationFrame(look)
+  for (const act of GOES_ON) document.addEventListener(act, end, { capture: true, passive: true })
 }
 
 /** `card`: the element under the change; `bar`: the review bar, which lies over the text on a page without a frame. */
 export function bringIntoView(card: HTMLElement, bar: HTMLElement | null): void {
   const way = wayTo(card, bar)
+  watchArrival(card, bar, way?.id ?? null)
   if (!way) return
   const { change, scroller, by } = way
   if (by !== 0) return scroller.scrollTo({ top: scroller.scrollTop + by, behavior: slideThere() })
