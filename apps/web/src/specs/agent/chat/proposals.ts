@@ -6,7 +6,7 @@
  * and merges of the planning skills) are applied together with Apply changes. FB-3's `feedback` proposals triage an
  * item, change a theme or merge themes (`feedbackLine`).
  */
-import { AGENT_CHAT_CONFIRMED_KINDS, testBugKey, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
+import { AGENT_CHAT_CONFIRMED_KINDS, testBugKey, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType, type RaisedFlags } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { contentsPath, designDocPath, featurePath, knowledgeFilePath, projectDocPath, specContractPath, specPath, testCasePath, testsPath, themePath, workItemPath } from '../../paths'
 import { cardSentence, isChange } from '../../new-change/change-card'
@@ -218,6 +218,10 @@ export function applyLabel(p: AgentChatProposal, t: T): string {
   }
 }
 
+/** SOU-2: what became of the flags of a page that was made: at their sentences, and still to come. */
+export const raisedLine = (flags: RaisedFlags | undefined, t: T): string =>
+  flags ? [flags.made > 0 ? t('specs.agent.chat.proposal.flags.made', { count: flags.made }) : '', flags.waiting > 0 ? t('specs.agent.chat.proposal.flags.waiting', { count: flags.waiting }) : ''].filter(Boolean).join(' ') : ''
+
 /** What happened once the proposal was applied. */
 export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: T): string {
   const done = doneLine(p, applied, t)
@@ -246,7 +250,7 @@ function doneLine(p: AgentChatProposal, applied: AgentChatApplied, t: T): string
     }
     case 'document':
       if (isChange(p) && p.change.existing) return t('specs.newChange.made.there', { name: p.title })
-      return [t(applied.textChanged ? 'specs.agent.chat.proposal.pageCreatedOwn' : applied.withText ? 'specs.agent.chat.proposal.pageCreated' : 'specs.agent.chat.proposal.documentCreated', { title: p.title }), suggested(), applied.sourcesLeft ? t('specs.agent.chat.proposal.sourcesLeft', { count: applied.sourcesLeft }) : ''].filter(Boolean).join(' ')
+      return [t(applied.textChanged ? 'specs.agent.chat.proposal.pageCreatedOwn' : applied.withText ? 'specs.agent.chat.proposal.pageCreated' : 'specs.agent.chat.proposal.documentCreated', { title: p.title }), suggested(), applied.sourcesLeft ? t('specs.agent.chat.proposal.sourcesLeft', { count: applied.sourcesLeft }) : '', raisedLine(applied.flags, t)].filter(Boolean).join(' ')
     case 'rename':
       return t('specs.agent.chat.proposal.renamed', { title: p.title })
     case 'move':

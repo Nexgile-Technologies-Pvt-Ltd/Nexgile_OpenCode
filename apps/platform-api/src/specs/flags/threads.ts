@@ -84,7 +84,7 @@ export interface FlaggedThread {
 
 type AlsoOn = ThreadFlag['alsoOn'][number]
 
-/** The flags of these threads (of one project) as the person may read them, with the other pages on which the same difference is open. */
+/** The flags of these threads (of one project) as the person may read them, with the other places where the same difference is open. */
 export async function flagsOf(tx: OrgTx, userId: string, rows: readonly FlaggedThread[], places: ReadonlyMap<string, CommentPlace>): Promise<Map<string, ThreadFlag>> {
   const flagged = rows.filter((t) => t.flag !== null && (t.other === null || places.get(t.id)?.readable === true))
   if (flagged.length === 0) return new Map()
@@ -108,8 +108,8 @@ async function alsoOn(tx: OrgTx, userId: string, flagged: readonly FlaggedThread
   const project = await findLiveDocumentProject(tx, flagged[0]!.projectId)
   if (!project || !(await effectiveRole(tx, { userId }, project))) return new Map()
   const rows = await tx.named('specs.flags.also_on')<AlsoOn & { mark: string }>`
-    select mark, "threadId", "documentId", name, "projectKey", "specSlug", kind, "docName" from (
-      select t.flag_place as mark, t.id as "threadId", t.document_id as "documentId", left(coalesce(s.title, d.title), 400) as name, p.key as "projectKey", s.slug as "specSlug", d.kind, d.name as "docName",
+    select mark, "threadId", "documentId", name, quote, "projectKey", "specSlug", kind, "docName" from (
+      select t.flag_place as mark, t.id as "threadId", t.document_id as "documentId", left(coalesce(s.title, d.title), 400) as name, left(coalesce(t.anchor->'quote'->>'exact', ''), ${FLAG_LIMITS.alsoQuoteChars}) as quote, p.key as "projectKey", s.slug as "specSlug", d.kind, d.name as "docName",
         row_number() over (partition by t.flag_place order by t.created_at, t.id) as n
       from spec_comment_threads t join spec_documents d on d.org_id = t.org_id and d.id = t.document_id and d.deleted_at is null
       join spec_projects p on p.org_id = d.org_id and p.id = d.project_id left join specs s on s.org_id = d.org_id and s.id = d.spec_id

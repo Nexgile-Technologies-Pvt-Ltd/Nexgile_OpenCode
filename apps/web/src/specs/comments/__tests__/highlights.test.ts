@@ -317,6 +317,25 @@ describe('RVW-4: a change whose words are others by now', () => {
     expect(old()).toEqual([lock.id])
   })
 
+  test('SOU-2: the answers of a flag are old as soon as its words are others, also those of a flag that offers nothing itself', () => {
+    const { ydoc, state } = shared()
+    const flag = (question: unknown) => ({ says: 'x', wrote: '', question, kept: false, alsoOn: [] }) as never
+    const asks = anchored(ydoc, state, 'lock the account', { kind: 'contradicts', flag: flag({ madeAt: '2026-12-30T10:00:00.000Z', text: 'Which?', answers: [], recommended: null }) })
+    const says = anchored(ydoc, state, 'failed attempts', { kind: 'missing', flag: flag(null) })
+    const store = storeWith([asks, says])
+    for (const one of [asks, says]) store.upsert(one)
+    const old = () => {
+      const now = EditorState.create({ schema: specSchema(KIND), doc: yjsAdapter.read(ydoc, KIND), plugins: [ySyncPlugin(ydoc.getXmlFragment(SPEC_COLLAB_FIELD))] })
+      const { editor, view } = fakeEditor(now)
+      installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
+      return [...commentHighlightsKey.getState(view.state)!.outdated]
+    }
+    expect(old()).toEqual([])
+    write(ydoc, 'the account', 'x')
+    write(ydoc, 'attempts', 'x')
+    expect(old()).toEqual([asks.id])
+  })
+
   test('while the page still reads the text nothing is old: a passage that has not come yet, or half of it', () => {
     const { ydoc, state } = shared()
     const lock = anchored(ydoc, state, 'lock the account', { kind: 'unclear', offer })

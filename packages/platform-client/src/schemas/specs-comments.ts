@@ -167,6 +167,8 @@ export const FLAG_LIMITS = {
   wroteChars: 300,
   /** Other pages on which the same difference stands. */
   alsoOn: 50,
+  /** Characters of the words that one of them is about. */
+  alsoQuoteChars: 120,
   /** Characters of the line that a flag of a proposed page stands at. */
   lineChars: 400,
   /** Flags of a page that an agent writes in several pieces. */
@@ -310,10 +312,10 @@ export const FlagAnswerView = z.strictObject({
 export type FlagAnswerView = z.infer<typeof FlagAnswerView>
 
 /**
- * SOU-2: what an agent said of the difference that it raised with the page it wrote. `question` is null once its answers are for other
- * words than those that stand there; its `madeAt` says which one it is, so that an answer that was written again since is not taken. `kept`:
- * a person decided that the text stays. `alsoOn`: the other pages on which an open flag rests on the same words of the same place, of those
- * that the reader may open.
+ * SOU-2: what an agent said of the difference that it raised with the page it wrote. `question` is null where it came without
+ * answers to choose from; its `madeAt` says which one it is, so that an answer that was written again since is not taken. `kept`:
+ * a person decided that the text stays. `alsoOn`: the other places, on this page or another one, where an open flag rests on the same words of
+ * the same place, of those that the reader may open, with the words it is about (`quote`).
  */
 export const ThreadFlag = z.strictObject({
   /** What the other place says; of an open question what nobody says. */
@@ -331,7 +333,7 @@ export const ThreadFlag = z.strictObject({
     .nullable(),
   kept: z.boolean(),
   alsoOn: z
-    .array(z.strictObject({ threadId: Id, documentId: Id, name: z.string().max(400), projectKey: z.string().max(20), specSlug: z.string().max(200).nullable(), kind: z.string().max(40), docName: z.string().max(400).nullable() }))
+    .array(z.strictObject({ threadId: Id, documentId: Id, name: z.string().max(400), quote: z.string().max(FLAG_LIMITS.alsoQuoteChars), projectKey: z.string().max(20), specSlug: z.string().max(200).nullable(), kind: z.string().max(40), docName: z.string().max(400).nullable() }))
     .max(FLAG_LIMITS.alsoOn),
 })
 export type ThreadFlag = z.infer<typeof ThreadFlag>

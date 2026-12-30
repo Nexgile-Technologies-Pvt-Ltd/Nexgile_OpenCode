@@ -321,6 +321,7 @@ describe('deciding', () => {
     ] as const) pages.push(await s.page(projectId, title, pageOf(rule), [flagOf(fileId, { ...over, quote: '1 minute' })]))
     const flags = await Promise.all(pages.map(async (d) => flagged(await s.threads(d))[0]!))
     const alsoOn = flags[0]!.flag!.alsoOn
+    expect(alsoOn.every((o) => o.quote.length > 0 && o.quote.length <= 120)).toBe(true)
     expect(alsoOn.map((o) => [o.documentId, o.name]).toSorted()).toEqual([[pages[1], 'Refunds'], [pages[2], 'Emails'], [pages[3], 'Help']].toSorted() as string[][])
     const items = await s.decide('editor', pages[0]!, flags[0]!, 1, { accept: true, also: alsoOn.map((o) => o.threadId), reason: 'As the handbook says.' })
     expect(items[0]).toMatchObject({ threadId: flags[0]!.id, state: 'accepted' })
@@ -454,6 +455,57 @@ describe('who may', () => {
     const list = await s.tool(await s.turn(projectId), 'list_document_comments', { document: documentId })
     expect(JSON.stringify(list)).not.toContain(SECRET)
     expect(JSON.stringify(await s.tool(await s.turn(projectId, { who: 'owner' }), 'list_document_comments', { document: documentId }))).toContain(SECRET)
+  })
+})
+
+describe('around it', () => {
+  test('the comments, the tree, the page and the numbers of the features count a flag once, and the same', async () => {
+    const { projectId, fileId } = await shop()
+    const one = await s.page(projectId, 'Cancel an order', pageOf(cancelRule, 'An email is sent.'), [flagOf(fileId), { at: 'REQ-ORD-002', kind: 'missing', says: 'Nobody says to whom.', question: 'To whom?' }, { at: 'REQ-ORD-002', kind: 'missing', says: 'Nobody says when.', question: 'How soon?' }])
+    const two = await s.page(projectId, 'Refunds', pageOf(cancelRule), [flagOf(fileId)])
+    const get = async (path: string) => {
+      const res = await s.deep.call(s.people.editor, 'GET', `${s.org()}${path}`)
+      expect([path, res.status]).toEqual([path, 200])
+      return res.body
+    }
+    const numbers = async () => {
+      const counts = (await get(`/spec-projects/${projectId}/comment-counts`)) as { total: Record<string, number>; documents: Array<{ documentId: string; counts: Record<string, number> }> }
+      const features = (await get(`/spec-projects/${projectId}/features/numbers`)) as { items: Array<{ id: string; flags: number }> }
+      const all = (kinds: Record<string, number> = {}) => Object.values(kinds).reduce((sum, n) => sum + n, 0)
+      return Promise.all(
+        [one, two].map(async (id) => {
+          const alert = ((await get(`/documents/${id}/alerts`)) as { items: Array<{ kind: string; kinds?: Array<{ count: number }> }> }).items.find((i) => i.kind === 'flags')
+          return [flagged(await s.threads(id, 'editor')).filter((t) => t.status === 'open').length, all(counts.documents.find((d) => d.documentId === id)?.counts), features.items.find((f) => f.id === id)!.flags, (alert?.kinds ?? []).reduce((sum, k) => sum + k.count, 0)]
+        }),
+      )
+    }
+    expect(await numbers()).toEqual([[3, 3, 3, 3], [1, 1, 1, 1]])
+    const [first] = flagged(await s.threads(two))
+    await s.decide('editor', two, first!, 1, { accept: true })
+    expect(await numbers()).toEqual([[3, 3, 3, 3], [0, 0, 0, 0]])
+  })
+
+  test('the file has a new version, or is removed: the flag stays to be decided; what it said of a removed file is gone', async () => {
+    const { projectId, fileId } = await shop()
+    const documentId = await s.page(projectId, 'Cancel an order', pageOf(cancelRule), [flagOf(fileId)])
+    const admin = s.w.t.admin
+    const objectId = crypto.randomUUID()
+    await admin`insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, sha256, state, created_by, ready_at)
+      select ${objectId}, org_id, class, bucket, key || '-2', owner_ref, file_name, content_type, size_bytes, sha256, state, created_by, now() from objects where owner_ref = ${`knowledge_file:${fileId}`}`
+    await admin`insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by, uploaded_at)
+      select org_id, file_id, 2, ${objectId}::uuid, content_type, size_bytes, sha256, uploaded_by, now() from knowledge_versions where file_id = ${fileId}`
+    await admin`update knowledge_files set current_version = 2 where id = ${fileId}`
+    await admin`update knowledge_chunks set version = 2, text = 'A customer may cancel an order within 20 minutes.' where file_id = ${fileId}`
+    const [t] = flagged(await s.threads(documentId))
+    expect(t).toMatchObject({ status: 'open', other: { readable: true, quote: 'A customer may cancel an order within 15 minutes after paying.' }, flag: { says: 'The handbook allows it for 15 minutes (page 11).', question: { recommended: 1 } } })
+    expect((await s.deep.call(s.people.owner, 'DELETE', `${s.org()}/knowledge/${fileId}`)).status).toBeLessThan(300)
+    const [after] = flagged(await s.threads(documentId))
+    expect(after).toMatchObject({ id: t!.id, status: 'open', kind: 'contradicts', other: { readable: false } })
+    expect(after!.flag).toBeUndefined()
+    // the words of the removed file are nowhere with the flag, and it can still be settled as a comment
+    expect(JSON.stringify(after)).not.toContain('15 minutes')
+    expect((await s.deep.call(s.people.editor, 'POST', `${s.org()}/comment-threads/${t!.id}/resolve`, { notAProblem: 'We asked the shop team.' })).status).toBe(200)
+    expect(flagged(await s.threads(documentId))[0]).toMatchObject({ status: 'resolved' })
   })
 })
 

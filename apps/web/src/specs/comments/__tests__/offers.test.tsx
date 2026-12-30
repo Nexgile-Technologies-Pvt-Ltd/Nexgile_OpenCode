@@ -161,7 +161,7 @@ describe('a press', () => {
     expect(await desk.take([pick(one)], true)).toEqual([one.id])
     expect(calls).toEqual([{ route: 'specs.offers.take', input: { params: { orgId: ORG, documentId: DOCUMENT }, body: { threadIds: [one.id], texts: [HERE.text], side: 'here', accept: true } } }])
     expect(store.get(one.id)).toMatchObject({ status: 'resolved', resolvedBy: BEN, resolvedByName: 'Ben', suggestion: { id: `s-${one.id}`, status: 'accepted', side: 'here', authorUserId: BEN, canUndo: true } })
-    expect(desk.step()).toEqual({ accepted: 1, waits: 0, back: 0, notes: [], isOfSeveral: false, undo: [`s-${one.id}`], failed: null })
+    expect(desk.step()).toEqual({ accepted: 1, waits: 0, back: 0, kept: 0, elsewhere: 0, notElsewhere: 0, notes: [], isOfSeveral: false, undo: [`s-${one.id}`], failed: null })
   })
 
   test('it waits: the finding stays open with the suggestion, and why it waits is said', async () => {
@@ -210,7 +210,7 @@ describe('a press', () => {
       ['here', [here.id, refused.id]],
       ['there', [there.id]],
     ])
-    expect(desk.step()).toEqual({ accepted: 1, waits: 1, back: 0, notes: [{ name: 'C', key: OFFER_REASON_WORDS.settled }], isOfSeveral: true, undo: [`s-${here.id}`, `s-${there.id}`], failed: null })
+    expect(desk.step()).toEqual({ accepted: 1, waits: 1, back: 0, kept: 0, elsewhere: 0, notElsewhere: 0, notes: [{ name: 'C', key: OFFER_REASON_WORDS.settled }], isOfSeveral: true, undo: [`s-${here.id}`, `s-${there.id}`], failed: null })
   })
 
   test('the server fails: said, the finding is as before, it can be pressed again, and the comments are read again', async () => {
@@ -393,6 +393,7 @@ function offersFor(extra: Partial<Offers> = {}): Offers {
     isOld: () => false,
     onTake: async () => [],
     onAccept: async () => [],
+    onDecide: async () => [],
     onTakeBack: () => {},
     onUndo: () => {},
     onPutAway: () => {},
@@ -495,7 +496,7 @@ describe('the buttons of a finding', () => {
 
 describe('what the last press did', () => {
   const said = (step: Partial<OfferStep> | null, isUndoing = false) =>
-    render(createElement(OffersSaid, { offers: { step: step && { accepted: 0, waits: 0, back: 0, notes: [], isOfSeveral: false, undo: [], failed: null, ...step }, isUndoing, onUndo: () => {}, onPutAway: () => {} } }))
+    render(createElement(OffersSaid, { offers: { step: step && { accepted: 0, waits: 0, back: 0, kept: 0, elsewhere: 0, notElsewhere: 0, notes: [], isOfSeveral: false, undo: [], failed: null, ...step }, isUndoing, onUndo: () => {}, onPutAway: () => {} } }))
 
   test('the place for it is always there for who hears the page, and empty without a press', () => {
     expect(said(null)).toMatch(/sr-only[^>]*data-offers-said/)

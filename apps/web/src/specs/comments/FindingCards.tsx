@@ -22,6 +22,7 @@ import { KIND_LOOK, KindChip } from '../components/KindChip'
 import { ShellLink } from '../components/parts'
 import { SheetLink } from '../components/SideSheet'
 import { placeName } from '../sources/model'
+import { langOf } from '../text-lang'
 import { AskAgentButton, AskedMark } from './AskAgent'
 import { COMMENT_BUTTON } from './buttons'
 import { FindingChips } from './FindingsBar'
@@ -32,8 +33,10 @@ import { NotAProblemButton, NotAProblemForm } from './NotAProblem'
 import { buttonWords, hasOfferActions, OfferActions, WaitingLine } from './OfferActions'
 import { mainChange } from './offers'
 import { DifferenceLine, OpenDifference } from './OpenDifference'
-import { anchorWords, otherHref } from './other-place'
+import { anchorWords, otherHref, placeWords } from './other-place'
 import { passageSheet } from './PassageSheet'
+import { FlagDecision, FlagWords } from './FlagDecision'
+import { isFlagged, questionOf } from './flags'
 import type { AskAgent } from './useAskAgent'
 import type { Offers } from './useOffers'
 import type { SpecCommentThread } from '@nexgile/platform-client'
@@ -229,7 +232,9 @@ function FindingCard({ finding, name, isGone, hintId, choice, active, placeAt, p
   const replies = finding.comments.length - 1
   const isOpen = finding.id === active
   const { difference } = finding
-  const mayDismiss = !difference && mayDecide(finding)
+  // SOU-2: its card says what the other place has, and each answer is one press; "Both are right" stands in the place of "Not a problem"
+  const flag = isFlagged(finding) && !isGone ? finding : null
+  const mayDismiss = !difference && mayDecide(finding) && !(flag && offers?.maySuggest)
   return (
     <li
       aria-current={isOpen ? 'true' : undefined}
@@ -254,7 +259,14 @@ function FindingCard({ finding, name, isGone, hintId, choice, active, placeAt, p
         </span>
         {finding.unread && <span className="absolute end-1.5 top-1.5 size-2 rounded-full bg-accent" role="img" aria-label={t('specs.comments.panel.unread')} />}
       </div>
-      {first && !first.deletedAt ? (
+      {flag ? (
+        <>
+          <FlagWords finding={flag} isShort />
+          <p className="text-label-sm font-medium wrap-anywhere" lang={langOf(questionOf(flag))} dir="auto" data-flag-question="">
+            {questionOf(flag)}
+          </p>
+        </>
+      ) : first && !first.deletedAt ? (
         <div className="line-clamp-6 min-w-0 text-label-sm" data-finding-text="">
           <CommentMarkdown body={first.body} mentionLabel={(who) => t('specs.comments.thread.mention', { name: who })} {...(mayFollow ? { mayFollow } : {})} />
         </div>
@@ -283,6 +295,7 @@ function FindingCard({ finding, name, isGone, hintId, choice, active, placeAt, p
           {buttonWords(mainChange(finding)!, t)}
         </label>
       )}
+      {flag && offers && !isOpen && !choice && <FlagDecision finding={flag} name={name} offers={offers} isWhole={false} onStays={mayDecide(finding) ? (reason) => onNotAProblem(finding.id, reason) : undefined} />}
       {!isOpen && !choice && (mayReply || ask || mayDismiss || difference || (offers && hasOfferActions({ finding, offers, isGone }))) && (
         <div className="flex flex-wrap gap-1.5" data-finding-actions="">
           {offers && <OfferActions finding={finding} name={name} offers={offers} isGone={isGone} hintId={hintId} />}
@@ -313,7 +326,7 @@ export function OtherPlace({ finding, hasSheet }: { finding: Finding; hasSheet: 
   if (!other.readable) return <span data-finding-other="unreadable">{t('specs.comments.kinds.andHidden')}</span>
   const href = typeof window === 'undefined' ? null : otherHref(other, window.location.pathname)
   const link = 'text-foreground underline underline-offset-2'
-  const name = other.code ? other.code.path : other.name
+  const name = placeWords(other, t)
   return (
     <span data-finding-other={other.type}>
       {t('specs.comments.kinds.and')}{' '}

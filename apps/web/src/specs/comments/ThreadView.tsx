@@ -46,6 +46,8 @@ import { commentAuthor, commentBadge, draftKey, firstAfterGap, type DraftStore, 
 import { NotAProblemButton, NotAProblemForm } from './NotAProblem'
 import { changeWords, OfferActions, SettledLine, WaitingLine } from './OfferActions'
 import { mainChange } from './offers'
+import { FlagDecision, FlagWords } from './FlagDecision'
+import { isFlagged } from './flags'
 import { DifferenceLine, OpenDifference } from './OpenDifference'
 import type { AskAgent } from './useAskAgent'
 import type { Offers } from './useOffers'
@@ -119,6 +121,8 @@ export interface ThreadFinding {
   onNotAProblem(reason: string): Promise<string | null>
   /** RVW-4: what the person may do with the change that it offers. */
   offers: Offers | null
+  /** SOU-2: asks somebody about a flag; answers why it was not sent. Absent for who may not write comments. */
+  onAskSomebody?: ((person: MentionCandidate, note: string) => Promise<string | null>) | undefined
 }
 
 function When({ at, now }: { at: string; now: number }) {
@@ -487,6 +491,10 @@ export function ThreadView(props: ThreadViewProps) {
   }
   // text that came back (an undo) shows at once: no event says so, the server only clears its mark
   const removed = thread.orphanedAt !== null && !props.placed
+  // SOU-2: a flag has its answers here, and "Both are right" in the place of "Not a problem"
+  const flag = props.finding && isFlagged(thread) ? thread : null
+  const decidesFlag = flag !== null && props.finding?.offers?.maySuggest === true
+  const { onAskSomebody } = props.finding ?? {}
   return (
     <section className="flex flex-col gap-2 rounded-md border border-border p-2" aria-labelledby={headingId} data-comment-thread-view={thread.id} data-comment-status={thread.status} data-comment-orphaned={removed ? '' : undefined}>
       <div className="flex items-start justify-between gap-2">
@@ -557,6 +565,7 @@ export function ThreadView(props: ThreadViewProps) {
           </Notice>
         </div>
       )}
+      {flag && <FlagWords finding={flag} />}
       <ol className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.comments.thread.comments')} data-comment-list="">
         {thread.comments.map((c, i) => i >= 1 && i <= hidden ? i === 1 && (
           <li key="gap" className="px-2 py-1.5">
@@ -577,6 +586,17 @@ export function ThreadView(props: ThreadViewProps) {
         ))}
       </ol>
       <AskedHere thread={thread} ask={props.ask} userId={props.userId} />
+      {flag && props.finding?.offers && (
+        <FlagDecision
+          key={`flag:${flag.id}`}
+          finding={flag}
+          name={props.finding.name ?? t('specs.comments.thread.heading')}
+          offers={props.finding.offers}
+          isWhole
+          onStays={canStatus ? props.finding.onNotAProblem : undefined}
+          asking={props.canComment && onAskSomebody ? { people: props.people, onAsk: onAskSomebody } : undefined}
+        />
+      )}
       {props.finding?.offers && <OfferedHere thread={thread} name={props.finding.name} offers={props.finding.offers} isGone={removed} />}
       {props.guestsRead && (
         <p className="text-label-sm text-foreground/70" data-comment-readers={thread.membersOnly ? 'members' : 'all'}>
@@ -613,7 +633,7 @@ export function ThreadView(props: ThreadViewProps) {
         </div>
       )}
       {props.finding && canStatus && !resolved && !thread.difference && <KindField kind={thread.kind} disabled={props.busy} onKind={props.finding.onKind} />}
-      {props.finding?.name && canStatus && !resolved && !thread.difference && (
+      {props.finding?.name && canStatus && !resolved && !thread.difference && !decidesFlag && (
         <div className="flex flex-col gap-1.5" data-finding-actions="">
           <div>
             <NotAProblemButton name={props.finding.name} isOpen={isDismissing} onOpen={setIsDismissing} />
