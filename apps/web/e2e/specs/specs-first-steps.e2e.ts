@@ -762,7 +762,8 @@ test('"Draft with agent" on the card of an empty page sends the request once, an
     await expect(asked).toHaveCount(1, { timeout: 20_000 })
     await expect(asked).toContainText(en(words, { title }))
     await expect(question(page)).toHaveValue('')
-    await expect(page.locator('[data-chat-message="agent"][data-answer-status="done"]').filter({ visible: true })).toHaveCount(1, { timeout: 60_000 })
+    // the agent answers in a container; without one the question itself is looked at
+    if (runnerContainers()) await expect(page.locator('[data-chat-message="agent"][data-answer-status="done"]').filter({ visible: true })).toHaveCount(1, { timeout: 60_000 })
     await expect(form).toHaveCount(0)
   }
 

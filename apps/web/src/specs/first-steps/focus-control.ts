@@ -16,8 +16,8 @@ const STAYS_MS = 500
 /** The line around it stays until the person goes on, or for so long. */
 const MARKED_MS = 6_000
 
-/** What had the focus is gone, and at most a heading that waits for that took it. */
-const isLeftBehind = () => isFocusLost() || document.activeElement?.matches('h1, h2') === true
+/** What had the focus is gone, and at most a heading that waits for that took it, or the menu of the page's bar, which takes in a button without room. */
+const isLeftBehind = () => isFocusLost() || document.activeElement?.matches('h1, h2, [data-page-bar-menu]') === true
 
 const canTakeFocus = (element: HTMLElement) => element.getClientRects().length > 0 && !element.matches(':disabled')
 

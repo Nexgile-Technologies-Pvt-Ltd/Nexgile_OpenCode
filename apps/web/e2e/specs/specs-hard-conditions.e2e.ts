@@ -477,7 +477,7 @@ test('every answer takes three seconds: each place says at once where one is and
   for (const id of PLACES) {
     await place(page, id).click()
     await expect(place(page, id)).toHaveAttribute('aria-current', 'page', { timeout: 1_000 })
-    await expect(page.locator('[data-specs-page] :is([data-specs-skeleton], [aria-busy="true"])').first(), `${id} waits`).toBeVisible({ timeout: 1_500 })
+    await expect(page.locator('[data-specs-page] :is([data-specs-skeleton], [aria-busy="true"])').filter({ visible: true }).first(), `${id} waits`).toBeVisible({ timeout: 1_500 })
     await expect(page.locator('[data-place-empty]').filter({ visible: true }), `${id} is not called empty`).toHaveCount(0)
     await isThere(page, id)
   }
