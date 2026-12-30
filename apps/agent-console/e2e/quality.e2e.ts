@@ -261,6 +261,11 @@ test('the reason of a judge leads to the line of the run that it is about (EVA-1
   await page.emulateMedia({ colorScheme: 'dark' })
   await expectAccessible(page)
   await page.emulateMedia({ colorScheme: 'light' })
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await fits(page)
+  }
+  await page.setViewportSize({ width: 1280, height: 720 })
   // from the judges below, as often as somebody likes
   for (let time = 0; time < 2; time++) {
     const link = ofRun(page).getByRole('link', { name: 'Go to the answer' })

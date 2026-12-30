@@ -338,6 +338,26 @@ test('a check by a program: which words, a wrong pattern says why, and it needs 
   await expect(part(page, 'as-people')).toHaveCount(0)
 })
 
+test('a check of how the work went (EVA-1): each kind has its words, its field and its limit', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', FILES)
+  await page.goto(judgesPath(org, project, { judge: 'program' }))
+  await isShown(page)
+  const form = page.locator('[data-judge-program]')
+  const kind = form.locator('select').first()
+  // the line above says "good when this is true", so each of them says what is good
+  await expect(kind.locator('option')).toContainText(['No call fails, or only a few', 'No call twice, or only a few', 'Not too many calls', 'No personal data in it', 'The time until the answer', 'What the models cost', 'Can be read as JSON'])
+  await part(page, 'new').getByLabel('Title').fill('Answers within a minute')
+  await kind.selectOption({ label: 'The time until the answer' })
+  await form.getByRole('textbox').fill('soon')
+  await page.locator('[data-make-judge]').click()
+  await expect(form.locator('[aria-invalid="true"]')).toBeFocused()
+  await form.getByRole('textbox').fill('1m')
+  await inBothThemes(page)
+  await page.locator('[data-make-judge]').click()
+  await expect(said(page)).toHaveText('"Answers within a minute" judges the tests of this project now.')
+  await expect(line(page, new URL(page.url()).searchParams.get('judge')!).locator('[data-judge-looks]')).toHaveText('the clock')
+})
+
 test('what each role may: a viewer reads everything and changes nothing, and another organisation finds nothing', async ({ page, org, addMember }) => {
   await addMember(org, 'viewer@acme.test', 'viewer')
   await addMember(org, 'editor@acme.test', 'editor')
@@ -499,7 +519,7 @@ test('strange names, and phones of 390 and 320 px: as they were typed, nothing i
   await expect(line(page, judge.id).getByRole('link', { name: LONG })).toBeVisible()
   await expect(part(page, 'judge').getByLabel('Title')).toHaveValue(LONG)
   // Each page is loaded once and made narrower: a load for each width took GitHub's machines more than six minutes
-  for (const [name, query] of [['a judge', { judge: judge.id }], ['the list', {}], ['a new one', { judge: 'new' }], ['a new check', { judge: 'program' }], ['of the project', { of: 'project' }]] as const) {
+  for (const [name, query] of [['a judge', { judge: judge.id }], ['a ready one', { judge: 'handed-over-in-time' }], ['the list', {}], ['a new one', { judge: 'new' }], ['a new check', { judge: 'program' }], ['of the project', { of: 'project' }]] as const) {
     await page.goto(judgesPath(org, project, query))
     await isShown(page)
     for (const width of [1280, 1024, 640, 390, 320]) {

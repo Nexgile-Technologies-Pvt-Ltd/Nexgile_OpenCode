@@ -9,7 +9,7 @@ export function ToPlace({ area, run, at }: { area: string; run: string; at: Judg
   if (at?.event === undefined) return null
   const { call, message } = at
   return (
-    <Link to={runLinePath(area, at.run ?? run, at.event)} className="text-label underline underline-offset-2" data-to-place={at.event}>
+    <Link to={runLinePath(area, at.run ?? run, at.event)} className="text-label whitespace-nowrap underline underline-offset-2" data-to-place={at.event}>
       {call !== undefined ? t('quality.at.call', { number: call }) : message !== undefined ? t('quality.at.message', { number: message }) : t('quality.at.answer')}
     </Link>
   )

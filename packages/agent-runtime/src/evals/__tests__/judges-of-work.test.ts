@@ -152,6 +152,16 @@ test('200 calls: every one is there for the model, in a text that still fits, an
   expect(took.sort((a, b) => a - b)[10]!).toBeLessThan(20)
 })
 
+test('80 messages in three languages, each of them long: all are there with their numbers, as they were written, in a text that still fits', async () => {
+  const words = ['Wo ist mein Paket?', 'Où est mon colis ?', 'أين طردي؟']
+  const talk = Array.from({ length: 80 }, (_, index) => ({ by: index % 2 === 0 ? 'person' as const : 'agent' as const, text: `${words[index % 3]} ${'x'.repeat(10_000)}` }))
+  const judge = rates(5)
+  await judged(ready('reached-the-goal'), { agent: 'talker', judge, seen: { talk } })
+  const { text } = judge.got[0]!.seen!.find(({ what }) => what === 'talk')!
+  expect([text.match(/^Message \d+, the (?:person|program): (?:Wo ist|Où est|أين)/gmu)!.length, text.length < 200_000]).toEqual([80, true])
+  expect(text).toContain('Message 80, the program:')
+})
+
 test('in a whole test run: the calls of the example "refund" come from its record, with their lines', async () => {
   const example = packageWith()
   const reader: Reply = (_, place) => (place === 0 ? { calls: [{ name: 'get-invoice', input: { invoiceId: 'INV-1' } }] } : place === 1 ? { calls: [{ name: 'get-invoice', input: { invoiceId: 'INV-1' } }] } : JSON.stringify({ amount: '120.00', reason: 'broken' }))
