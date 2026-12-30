@@ -18537,6 +18537,16 @@ export interface ApiRoutes {
           isMe: boolean
         }
         filter: Record<string, string>
+        look: {
+          rows: "run" | "conversation" | "case"
+          sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "runs" | "errors"
+          order: "desc" | "asc"
+          columns: Array<{
+            id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+            width: number | null
+          }> | null
+          hidden: number
+        } | null
         version: number
         changedAt: string
         mayChange: boolean
@@ -18553,6 +18563,15 @@ export interface ApiRoutes {
       name: string
       isShared?: boolean
       filter: Record<string, string>
+      look?: {
+        rows: "run" | "conversation" | "case"
+        sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "runs" | "errors"
+        order: "desc" | "asc"
+        columns: Array<{
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          width?: number | null
+        }> | null
+      } | null
     }
     answer: {
       id: string
@@ -18564,6 +18583,16 @@ export interface ApiRoutes {
         isMe: boolean
       }
       filter: Record<string, string>
+      look: {
+        rows: "run" | "conversation" | "case"
+        sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "runs" | "errors"
+        order: "desc" | "asc"
+        columns: Array<{
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          width: number | null
+        }> | null
+        hidden: number
+      } | null
       version: number
       changedAt: string
       mayChange: boolean
@@ -18581,6 +18610,15 @@ export interface ApiRoutes {
       name: string
       isShared: boolean
       filter: Record<string, string>
+      look?: {
+        rows: "run" | "conversation" | "case"
+        sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "runs" | "errors"
+        order: "desc" | "asc"
+        columns: Array<{
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          width?: number | null
+        }> | null
+      } | null
     }
     answer: {
       id: string
@@ -18592,6 +18630,16 @@ export interface ApiRoutes {
         isMe: boolean
       }
       filter: Record<string, string>
+      look: {
+        rows: "run" | "conversation" | "case"
+        sort: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "runs" | "errors"
+        order: "desc" | "asc"
+        columns: Array<{
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          width: number | null
+        }> | null
+        hidden: number
+      } | null
       version: number
       changedAt: string
       mayChange: boolean
@@ -18609,7 +18657,7 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
-  /** What the caller wants to see above the runs of this area: the numbers that stand there on cards, in their order. */
+  /** What the caller wants to see of the runs of this area: the numbers that stand above them on cards, and the columns of their table, each in its order. */
   'run_look.get': {
     params: {
       area: string
@@ -18618,19 +18666,73 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       cards: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
+      columns: {
+        run: Array<{
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          width: number | null
+        }>
+        conversation: Array<{
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          width: number | null
+        }>
+        case: Array<{
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          width: number | null
+        }>
+      }
+      chosen: Array<"run" | "conversation" | "case">
+      offered: {
+        run: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+        conversation: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+        case: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+      }
     }
   }
-  /** Chooses the numbers that stand above the runs for the caller, 6 at most. It is kept with the person, so every browser shows the same, and it changes nothing for others. */
+  /** Chooses the numbers that stand above the runs for the caller, 6 at most, or the columns of the table. What is left out stays as it is. It is kept with the person, so every browser shows the same, and it changes nothing for others. */
   'run_look.choose': {
     params: {
       area: string
     }
     query: undefined
     body: {
-      cards: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
+      cards?: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
+      columns?: {
+        run?: Array<{
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          width?: number | null
+        }> | null
+        conversation?: Array<{
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          width?: number | null
+        }> | null
+        case?: Array<{
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          width?: number | null
+        }> | null
+      }
     }
     answer: {
       cards: Array<"runs" | "failed" | "time" | "first_word" | "tokens" | "cost" | "talks" | "people" | "scores" | "waited" | "tool_calls" | "saved">
+      columns: {
+        run: Array<{
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          width: number | null
+        }>
+        conversation: Array<{
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          width: number | null
+        }>
+        case: Array<{
+          id: "name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation"
+          width: number | null
+        }>
+      }
+      chosen: Array<"run" | "conversation" | "case">
+      offered: {
+        run: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+        conversation: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+        case: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+      }
     }
   }
   /** The runs that a filter finds, as rows of a table: each for itself, or those of a conversation or of a case together with their sums, by time or by one of their numbers. The filter is that of `runs.list`. The pages show what there was when the first one was read, so none of them skips a row or shows it twice when new runs begin. */
@@ -18682,6 +18784,7 @@ export interface ApiRoutes {
     answer: {
       rows: Array<{
         id: string
+        caseId: string
         run: {
           id: string
           caseKey: string
@@ -18796,6 +18899,104 @@ export interface ApiRoutes {
       isComplete: boolean
       completeFrom: string | null
     }
+  }
+  /** The lists of runs that the caller has saved as files, the newest first: those on their way, and those that can still be opened. */
+  'run_files.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      files: Array<{
+        id: string
+        name: string
+        format: "csv" | "jsonl"
+        rowsBy: "run" | "conversation" | "case"
+        state: "waiting" | "working" | "done" | "failed"
+        askedAt: string
+        rows: number | null
+        isCut: boolean
+        written: number
+        bytes: number
+        endsAt: string | null
+        columns: Array<string>
+      }>
+    }
+  }
+  /** Saves what a filter finds as a file, with the columns that are named, up to 100,000 rows. It is made in the background: ask `run_files.get` until its state is `done`, and then open it with `run_files.content`. It can be opened for a day, only by whoever asked for it. That somebody has taken a list out stands in the record of the area. */
+  'run_files.make': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      filter?: Record<string, string>
+      rows?: "run" | "conversation" | "case"
+      sort?: "at" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "tool_calls" | "score" | "runs" | "errors"
+      order?: "desc" | "asc"
+      columns: Array<"name" | "state" | "begun" | "last" | "ended" | "runs" | "errors" | "agent" | "package" | "version" | "agents" | "models" | "tools" | "tool_calls" | "worked" | "waited" | "first_word" | "cost" | "saved" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "score" | "mark" | "error" | "started_by" | "person" | "tags" | "cost_centre" | "channel" | "language" | "files" | "case" | "conversation">
+      format?: "csv" | "jsonl"
+      language?: "en" | "de" | null
+      separator?: "comma" | "semicolon" | "semicolon_point" | null
+    }
+    answer: {
+      id: string
+      name: string
+      format: "csv" | "jsonl"
+      rowsBy: "run" | "conversation" | "case"
+      state: "waiting" | "working" | "done" | "failed"
+      askedAt: string
+      rows: number | null
+      isCut: boolean
+      written: number
+      bytes: number
+      endsAt: string | null
+      columns: Array<string>
+    }
+  }
+  /** How far a file with runs is. */
+  'run_files.get': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      name: string
+      format: "csv" | "jsonl"
+      rowsBy: "run" | "conversation" | "case"
+      state: "waiting" | "working" | "done" | "failed"
+      askedAt: string
+      rows: number | null
+      isCut: boolean
+      written: number
+      bytes: number
+      endsAt: string | null
+      columns: Array<string>
+    }
+  }
+  /** Deletes a file with runs, or stops the work on it. The runs stay as they are. */
+  'run_files.delete': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** The file itself, when it is ready: for whoever asked for it, and only as long as they still see what is in it. */
+  'run_files.content': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: unknown
   }
   /** Your conversation of today about the runs of the area: what you have asked, the first question first, and the answers. Nobody else reads it, and at midnight in the area it is deleted. */
   'run_questions.list': {
@@ -22974,6 +23175,11 @@ run_views.delete DELETE ~/run-views/{view} *
 run_look.get GET ~/run-look *
 run_look.choose PUT ~/run-look *
 runs.rows GET ~/runs/rows *
+run_files.list GET ~/run-files *
+run_files.make POST ~/run-files *
+run_files.get GET ~/run-files/{file} *
+run_files.delete DELETE ~/run-files/{file} *
+run_files.content GET ~/run-files/{file}/content *
 run_questions.list GET ~/run-questions *
 run_questions.ask POST ~/run-questions *
 run_questions.forget DELETE ~/run-questions *

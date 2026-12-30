@@ -35,6 +35,7 @@ import type { FileLinks, PostgresApprovals, PostgresQuestions } from '@nexgile/a
 import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { PlanDesk } from '@nexgile/agent-runtime/plans'
 import type { QualityDesk } from '@nexgile/agent-runtime/quality'
+import type { RunFileDesk } from '@nexgile/agent-runtime/run-files'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
@@ -239,6 +240,8 @@ export interface Runtime {
   readonly savedAlerts: SavedAlerts
   /** Questions about runs in plain language (OBS-6). */
   readonly runQuestions: RunQuestionDesk
+  /** The lists of runs that people save as files (SEE-2). */
+  readonly runFiles: RunFileDesk
   /** The search by meaning in the documents that agents read. */
   readonly search: SearchInProgram
   /** The knowledge bases of the areas, for people and for programs with a key. Agents search in them through the gateway. */

@@ -6,7 +6,7 @@ import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
 import { MOST_KEEP_DAYS } from '@nexgile/agent-runtime/event-addresses'
-import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldKept, deleteOldMemory, deleteOldMemoryDeletions, deleteOldProofDays, deleteOldRefusals, deleteOldScheduleStarts, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldKept, deleteOldMemory, deleteOldMemoryDeletions, deleteOldProofDays, deleteOldRefusals, deleteOldRunFiles, deleteOldScheduleStarts, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import type { StoredWorkbenches } from '@nexgile/agent-runtime/workbenches'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -67,12 +67,15 @@ export function cleaning({ settings, store, workbenches, clock, log }: { setting
     }
     let observations = 0
     let folders = 0
+    let runFiles = 0
     // also of the closed areas: what they have read has an end too
     for (const { id } of await store.asAdministrator((tx) => listAreas(tx), 'cleaning')) {
       observations += await deleteOldObservations({ store, clock }, id)
       folders += await workbenches.cleanUp(id)
+      // in an area with the part `runs` this is done every few minutes (run-files-part.ts). Here for those that have switched it off
+      runFiles += await store.inArea(id, (tx) => deleteOldRunFiles(tx, clock.now()), 'cleaning')
     }
-    return { ...done, troubles, eventNames, memories, kept, refusals, observations, folders }
+    return { ...done, troubles, eventNames, memories, kept, refusals, observations, folders, runFiles }
   }
 
   const run = async (): Promise<void> => {

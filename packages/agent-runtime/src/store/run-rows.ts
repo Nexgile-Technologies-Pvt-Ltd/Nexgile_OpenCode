@@ -6,7 +6,7 @@
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Decimal } from '../contracts/json.ts'
 import { type AreaTx, one, partOf, sqlOf } from './internal.ts'
-import { BAD_RUN_STATES, mayBeSeen, newestRuns, type RunFinder, thatFit, withOwnPlan } from './run-facts.ts'
+import { BAD_RUN_STATES, type KeptColumn, mayBeSeen, newestRuns, type RunFinder, thatFit, withOwnPlan } from './run-facts.ts'
 import type { StarterKind } from './runs.ts'
 
 export const ROWS_BY = ['run', 'conversation', 'case'] as const
@@ -100,17 +100,29 @@ export async function findRunRows(tx: AreaTx, asked: RowsAsked): Promise<FoundRo
   const [sql, part] = [sqlOf(tx), partOf(tx)]
   const limit = Math.min(asked.limit, MOST_ROWS)
   const finder = seenUntil(asked.finder, until)
-  const fits = part`${mayBeSeen(tx, finder)} and ${thatFit(tx, finder)} ${by === 'conversation' ? part`and ${inTalk(tx)}` : part``}`
-  const way = isRising ? part`asc` : part`desc`
   if (sort === 'at' && by === 'run' && !isRising) return (await newestRuns(tx, { ...finder, limit, ...(after && { before: { createdAt: after.at, id: after.id } }) })).map(({ id, at }) => ({ id, key: id, at, value: null }))
   if (sort === 'at' && by !== 'run' && !isRising) return newestCases(tx, finder, by, limit, after)
-  if (sort === 'at') {
-    const rows = by === 'run' ? part`select f.run_id as id, f.run_id as key, f.at from run_facts f where ${fits}` : part`select (array_agg(f.run_id order by f.at desc, f.run_id desc))[1] as id, f.case_id as key, max(f.at) as at from run_facts f where ${fits} group by f.case_id`
-    return withOwnPlan(tx, finder, () => sql<FoundRow>`select id, key, at, null as value from (${rows} offset '0'::bigint) o where ${after === undefined ? part`true` : part`(at, id) > (${after.at}::timestamptz, ${after.id})`} order by at, id limit ${limit}`)
-  }
+  const rows = everyRow(tx, asked)
+  if (sort === 'at') return withOwnPlan(tx, finder, () => sql<FoundRow>`select id, key, at, null as value from (${rows} offset '0'::bigint) o where ${after === undefined ? part`true` : part`(at, id) > (${after.at}::timestamptz, ${after.id})`} order by at, id limit ${limit}`)
+  return withOwnPlan(tx, finder, () => sql<FoundRow>`select id, key, at, value::text as value from (${rows}) o where ${behind(tx, asked)} order by o.value ${isRising ? part`asc` : part`desc`} nulls last, o.at desc, o.id desc limit ${limit}`)
+}
+
+/** All rows with `id`, `key`, `at` and, when they go by a number, `value`. */
+function everyRow(tx: AreaTx, { by, sort, finder: asked, until }: Pick<RowsAsked, 'by' | 'sort' | 'finder' | 'until'>): SqlFragment {
+  const part = partOf(tx)
+  const finder = seenUntil(asked, until)
+  const fits = part`${mayBeSeen(tx, finder)} and ${thatFit(tx, finder)} ${by === 'conversation' ? part`and ${inTalk(tx)}` : part``}`
+  if (sort === 'at') return by === 'run' ? part`select f.run_id as id, f.run_id as key, f.at from run_facts f where ${fits}` : part`select (array_agg(f.run_id order by f.at desc, f.run_id desc))[1] as id, f.case_id as key, max(f.at) as at from run_facts f where ${fits} group by f.case_id`
   const from = part`run_facts f ${sort === 'score' ? scoresOf(tx) : part``} where ${fits}`
-  const rows = by === 'run' ? part`select f.run_id as id, f.at, ${rankOf(tx, sort, until, false)} as value from ${from}` : part`select f.case_id as id, max(f.at) as at, ${rankOf(tx, sort, until, true)} as value from ${from} group by f.case_id`
-  return withOwnPlan(tx, finder, () => sql<FoundRow>`select id, id as key, at, value::text as value from (${rows}) o where ${behind(tx, asked)} order by o.value ${way} nulls last, o.at desc, o.id desc limit ${limit}`)
+  return by === 'run' ? part`select f.run_id as id, f.run_id as key, f.at, ${rankOf(tx, sort, until, false)} as value from ${from}` : part`select f.case_id as id, f.case_id as key, max(f.at) as at, ${rankOf(tx, sort, until, true)} as value from ${from} group by f.case_id`
+}
+
+/** The same rows, each with `place`, its number in the order that is asked for, from 1 on: `most` of them. For a file, which has all of them as they were at one moment. */
+export function rowsInOrder(tx: AreaTx, asked: Pick<RowsAsked, 'by' | 'sort' | 'isRising' | 'finder' | 'until'>, most: number): SqlFragment {
+  const part = partOf(tx)
+  const way = asked.isRising ? part`asc` : part`desc`
+  const order = asked.sort === 'at' ? part`o.at ${way}, o.id ${way}` : part`o.value ${way} nulls last, o.at desc, o.id desc`
+  return part`select key, row_number() over (order by ${order}) as place from (${everyRow(tx, asked)}) o order by place limit ${most}`
 }
 
 /** So many runs are read for each row that is still missing. */
@@ -249,4 +261,20 @@ export async function readRunRows(tx: AreaTx, { by, finder: asked, until, keys }
 export async function countRunsOutsideTalks(tx: AreaTx, asked: RunFinder, until: Date): Promise<number> {
   const finder = seenUntil(asked, until)
   return withOwnPlan(tx, finder, async () => one(await sqlOf(tx)<{ n: number }>`select count(*)::int as n from run_facts f where ${mayBeSeen(tx, finder)} and ${thatFit(tx, finder)} and not ${inTalk(tx)}`)!.n)
+}
+
+// --- The columns that somebody sees -------------------------------------------------------------------------------------------------------------
+
+/** Those that a person has chosen for each kind of row. What is not here shows the usual ones. */
+export async function runColumnsOf(tx: AreaTx, personId: string): Promise<Partial<Record<RowsBy, KeptColumn[]>>> {
+  const row = one(await sqlOf(tx)<{ columns: string }>`select columns::text as columns from run_looks where area_id = ${tx.area} and person_id = ${personId}`)
+  const kept = row ? (JSON.parse(row.columns) as Partial<Record<RowsBy, Array<{ id: string; width?: number }>>>) : {}
+  return Object.fromEntries(ROWS_BY.flatMap((by) => (kept[by] ? [[by, kept[by].map(({ id, width }) => ({ id, width: width ?? null }))]] : [])))
+}
+
+/** Null: the usual ones again. A kind of row that is not named stays as it is. */
+export async function chooseRunColumns(tx: AreaTx, { personId, columns, at }: { personId: string; columns: Partial<Record<RowsBy, readonly KeptColumn[] | null>>; at: Date }): Promise<void> {
+  const chosen = JSON.stringify(columns)
+  await sqlOf(tx)`insert into run_looks (area_id, person_id, columns, changed_at) values (${tx.area}, ${personId}, jsonb_strip_nulls(${chosen}::text::jsonb), ${at})
+    on conflict (area_id, person_id) do update set columns = jsonb_strip_nulls(run_looks.columns || ${chosen}::text::jsonb), changed_at = excluded.changed_at`
 }

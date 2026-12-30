@@ -227,6 +227,11 @@ internal static class Api
         runs.uses GET /api/v1/areas/{area}/runs/uses
         runs.choices GET /api/v1/areas/{area}/runs/choices
         runs.rows GET /api/v1/areas/{area}/runs/rows
+        run_files.list GET /api/v1/areas/{area}/run-files
+        run_files.make POST /api/v1/areas/{area}/run-files
+        run_files.get GET /api/v1/areas/{area}/run-files/{file}
+        run_files.delete DELETE /api/v1/areas/{area}/run-files/{file}
+        run_files.content GET /api/v1/areas/{area}/run-files/{file}/content
         runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
         runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
         runs.times GET /api/v1/areas/{area}/runs/{run}/times

@@ -276,7 +276,7 @@ describe('views', () => {
 
   test('are kept by a person, and shown to others when they are shared', async () => {
     const mine = await views(who.operator, 'POST', '', { name: '  Slow refunds ', filter })
-    expect([mine.status, mine.body]).toEqual([201, { id: expect.any(String), name: 'Slow refunds', isShared: false, owner: { id: who.operator.id, name: 'operator', isMe: true }, filter, version: 1, changedAt: expect.any(String), mayChange: true }])
+    expect([mine.status, mine.body]).toEqual([201, { id: expect.any(String), name: 'Slow refunds', isShared: false, owner: { id: who.operator.id, name: 'operator', isMe: true }, filter, version: 1, changedAt: expect.any(String), look: null, mayChange: true }])
     expect([await names(who.operator), await names(who.employee)]).toEqual([['Slow refunds'], []])
     const again = await views(who.operator, 'POST', '', { name: 'slow REFUNDS', filter: {} })
     expect([again.status, again.body.error.reason]).toEqual([409, 'name_taken'])

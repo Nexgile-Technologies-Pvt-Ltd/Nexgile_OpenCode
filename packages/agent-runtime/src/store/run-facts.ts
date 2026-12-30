@@ -503,6 +503,19 @@ export async function changeRunTags(tx: AreaTx, runId: string, { add, remove, by
 
 // --- Views -----------------------------------------------------------------------------------------------------------------------------------
 
+/** A column of the table of the runs, as somebody has chosen it. `width`: in points of the screen. Null: as wide as it needs to be. */
+export interface KeptColumn {
+  id: string
+  width: number | null
+}
+/** The rows, the order and the columns of a view, by their names in an address. A later version may know others. `columns` null: those that each person sees anyway. */
+export interface ViewLook {
+  rows: string
+  sort: string
+  order: string
+  columns: KeptColumn[] | null
+}
+
 /** A filter that a person keeps under a name. */
 export interface RunView {
   id: string
@@ -513,21 +526,24 @@ export interface RunView {
   isShared: boolean
   /** The fields of the filter as they stand in the address. */
   query: Record<string, string>
+  /** How the table is arranged. Null: a view from before, which says nothing of it. */
+  look: ViewLook | null
   version: number
   changedAt: Date
 }
 
-interface RawView extends Omit<RunView, 'query'> {
+interface RawView extends Omit<RunView, 'query' | 'look'> {
   query: string
+  look: string | null
 }
-const toView = ({ query, ...view }: RawView): RunView => ({ ...view, query: JSON.parse(query) as Record<string, string> })
+const toView = ({ query, look, ...view }: RawView): RunView => ({ ...view, query: JSON.parse(query) as Record<string, string>, look: look === null ? null : (JSON.parse(look) as ViewLook) })
 /** For each person. */
 export const MOST_VIEWS = 100
 
 /** The views of a person and those that others share, by name. */
 export async function listRunViews(tx: AreaTx, personId: string): Promise<RunView[]> {
   const rows = await sqlOf(tx)<RawView>`
-    select v.id, v.person_id as "personId", p.name as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.version, v.changed_at as "changedAt"
+    select v.id, v.person_id as "personId", p.name as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
     from run_views v join people p on p.id = v.person_id where v.area_id = ${tx.area} and (v.person_id = ${personId} or v.is_shared) order by lower(v.name) collate "C", v.id`
   return rows.map(toView)
 }
@@ -535,28 +551,29 @@ export async function listRunViews(tx: AreaTx, personId: string): Promise<RunVie
 /** Null: there is none, or it is somebody else's who does not share it. */
 export async function getRunView(tx: AreaTx, id: string, personId: string): Promise<RunView | null> {
   const row = one(await sqlOf(tx)<RawView>`
-    select v.id, v.person_id as "personId", p.name as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.version, v.changed_at as "changedAt"
+    select v.id, v.person_id as "personId", p.name as "personName", v.name, v.is_shared as "isShared", v.query::text as query, v.look::text as look, v.version, v.changed_at as "changedAt"
     from run_views v join people p on p.id = v.person_id where v.area_id = ${tx.area} and v.id = ${id} and (v.person_id = ${personId} or v.is_shared)`)
   return row && toView(row)
 }
 
 /** Keeps a new view. `name_taken`: this person has one of this name. `too_many`: they have `MOST_VIEWS`. */
-export async function addRunView(tx: AreaTx, view: Pick<RunView, 'id' | 'personId' | 'name' | 'isShared' | 'query'> & { at: Date }): Promise<'added' | 'name_taken' | 'too_many'> {
+export async function addRunView(tx: AreaTx, view: Pick<RunView, 'id' | 'personId' | 'name' | 'isShared' | 'query'> & { look?: ViewLook | null; at: Date }): Promise<'added' | 'name_taken' | 'too_many'> {
   const [{ n }] = (await sqlOf(tx)<{ n: number }>`select count(*)::int as n from run_views where area_id = ${tx.area} and person_id = ${view.personId}`) as [{ n: number }]
   if (n >= MOST_VIEWS) return 'too_many'
   const rows = await sqlOf(tx)`
-    insert into run_views (area_id, id, person_id, name, is_shared, query, created_at, changed_at)
-    values (${tx.area}, ${view.id}, ${view.personId}, ${view.name}, ${view.isShared}, ${JSON.stringify(view.query)}::text::jsonb, ${view.at}, ${view.at}) on conflict do nothing returning id`
+    insert into run_views (area_id, id, person_id, name, is_shared, query, look, created_at, changed_at)
+    values (${tx.area}, ${view.id}, ${view.personId}, ${view.name}, ${view.isShared}, ${JSON.stringify(view.query)}::text::jsonb, ${view.look ? JSON.stringify(view.look) : null}::text::jsonb, ${view.at}, ${view.at}) on conflict do nothing returning id`
   return rows.length > 0 ? 'added' : 'name_taken'
 }
 
-/** Changes a view that still is as whoever changes it has seen it. `changed`: somebody was faster, or it is gone. */
-export async function changeRunView(tx: AreaTx, id: string, { version, name, isShared, query, at }: Pick<RunView, 'version' | 'name' | 'isShared' | 'query'> & { at: Date }): Promise<'done' | 'changed' | 'name_taken'> {
+/** Changes a view that still is as whoever changes it has seen it. `look`: when it is not said, that stays as it is. `changed`: somebody was faster, or it is gone. */
+export async function changeRunView(tx: AreaTx, id: string, { version, name, isShared, query, look, at }: Pick<RunView, 'version' | 'name' | 'isShared' | 'query'> & { look?: ViewLook | null; at: Date }): Promise<'done' | 'changed' | 'name_taken'> {
   const rows = await sqlOf(tx)<{ id: string | null; is_taken: boolean }>`
     with taken as (
       select exists (select 1 from run_views o join run_views v on v.area_id = o.area_id and v.id = ${id} where o.area_id = ${tx.area} and o.person_id = v.person_id and lower(o.name) = lower(${name}) and o.id <> v.id) as is_taken
     ), moved as (
-      update run_views set name = ${name}, is_shared = ${isShared}, query = ${JSON.stringify(query)}::text::jsonb, version = version + 1, changed_at = ${at}
+      update run_views set name = ${name}, is_shared = ${isShared}, query = ${JSON.stringify(query)}::text::jsonb,
+        look = case when ${look === undefined} then look else ${look ? JSON.stringify(look) : null}::text::jsonb end, version = version + 1, changed_at = ${at}
       where area_id = ${tx.area} and id = ${id} and version = ${version} and not (select is_taken from taken) returning id
     ) select (select id from moved) as id, is_taken from taken`
   return rows[0]!.is_taken ? 'name_taken' : rows[0]!.id === null ? 'changed' : 'done'

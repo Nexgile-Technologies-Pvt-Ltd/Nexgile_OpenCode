@@ -2,8 +2,9 @@
  * The runs that a filter finds, as the rows of a table (SEE-2, #2195): each run for itself, or those of a conversation or of a case together, in the order
  * of a number. The filter is that of `runs.list`, so the rows, the list and the numbers above them are of the same runs.
  */
-import { countRunsOutsideTalks, findRunRows, listRuns, namesOfIds, pageOf, readRunRows, ROW_NUMBERS, type RowPlace, type RunRowFacts } from '@nexgile/agent-runtime/store'
+import { countRunsOutsideTalks, findRunRows, listRuns, namesOfIds, pageOf, readRunRows, ROW_NUMBERS, type RowPlace, type RowsAsked, type RunRowFacts } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
+import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -22,6 +23,8 @@ const NamedOfPackage = Named.extend({ package: z.string() })
 export const RunRow = z.object({
   /** The id of the run, or that of the case. */
   id: Id,
+  /** The case of these runs. Of one that is deleted, too. */
+  caseId: Id,
   /** The newest run of the row. */
   run: Run.omit({ costUsd: true }),
   /** Null: it belongs to none, or that was deleted. `title`: only for the person whose conversation it is, because it can quote what was said. */
@@ -81,9 +84,9 @@ const Next = z.string().max(400).transform((text, ctx): { until: Date; after: Ro
 })
 const nextOf = (until: Date, { value, at, id }: RowPlace): string => [until.toISOString(), value ?? '', at.toISOString(), id].join('~')
 
-type Words = Awaited<ReturnType<typeof wordsFor>>
+export type Words = Awaited<ReturnType<typeof wordsFor>>
 /** What the packages and the settings call things. */
-export async function wordsFor(runtime: Runtime, area: string) {
+export async function wordsFor(runtime: Pick<Runtime, 'areaSettings' | 'releases' | 'log'>, area: string) {
   // another copy of the Runtime may have changed the names of the cost centres a moment ago
   await runtime.areaSettings.look()
   return { titleOf: titlesIn(await packagesForTitles(runtime, area)), centres: new Map(runtime.areaSettings.of(area, 'usage').costCentres.map(({ id, title }) => [id, title ?? null])) }
@@ -91,11 +94,11 @@ export async function wordsFor(runtime: Runtime, area: string) {
 
 /** The facts of the rows as somebody may see them, with the names of what is in them. */
 export function shownRow(facts: RunRowFacts, { titleOf, centres }: Words, names: Awaited<ReturnType<typeof namesOfIds>>, seesAll: boolean): Omit<ShownRow, 'run' | 'conversation'> {
-  const { key, runs, of, errors, firstAt, lastAt, numbers, untold, models, errorCodes, channels, languages, files } = facts
+  const { key, caseId, runs, of, errors, firstAt, lastAt, numbers, untold, models, errorCodes, channels, languages, files } = facts
   const each = (title: (packageName: string, id: string) => string | null, all: ReadonlyArray<{ package: string; id: string }>) => all.map((one) => ({ ...one, title: title(one.package, one.id) }))
   const isShown = (name: string): boolean => seesAll || (name !== 'saved' && name !== 'cost')
   return {
-    id: key, runs, of, errors, firstAt, lastAt, numbers, untold: untold.filter(isShown), models, errorCodes, channels, languages, files,
+    id: key, caseId, runs, of, errors, firstAt, lastAt, numbers, untold: untold.filter(isShown), models, errorCodes, channels, languages, files,
     costUsd: seesAll ? facts.costUsd : null, savedUsd: seesAll ? facts.savedUsd : null, score: seesAll ? facts.score : null, marks: seesAll ? facts.marks : null,
     packages: facts.packages.map((id) => ({ id, title: titleOf.package(id) })), workflows: each(titleOf.workflow, facts.workflows), versions: facts.versions, agents: each(titleOf.agent, facts.agents), tools: each(titleOf.tool, facts.tools),
     startedBy: seesAll ? facts.starters.map(({ kind, id }) => ({ kind, id, name: (kind === 'person' ? names.people[id] : kind === 'api' ? names.keys[id] : undefined) ?? null })) : [],
@@ -106,6 +109,40 @@ export function shownRow(facts: RunRowFacts, { titleOf, centres }: Words, names:
 export const namedIn = (rows: readonly RunRowFacts[]): { people: string[]; keys: string[] } => {
   const starters = (kind: string): string[] => rows.flatMap((row) => row.starters.flatMap((one) => (one.kind === kind ? [one.id] : [])))
   return { people: [...new Set([...starters('person'), ...rows.flatMap(({ people }) => people)])], keys: [...new Set(starters('api'))] }
+}
+
+/** What somebody may see of the rows. */
+export interface RowReader {
+  /** Null: a program. */
+  person: string | null
+  seesAll: boolean
+  /** Of the cases. */
+  seesValues: boolean
+}
+export const rowReaderOf = (caller: Caller, area: string): RowReader => ({ person: readerOf(caller, area).person, seesAll: seesAllRuns(caller, area), seesValues: maySeeValues(caller, area) })
+
+/** So many runs or conversations the store gives at once. */
+const AT_ONCE = 200
+const chunksOf = <T>(all: readonly T[]): T[][] => Array.from({ length: Math.ceil(all.length / AT_ONCE) }, (_, index) => all.slice(index * AT_ONCE, (index + 1) * AT_ONCE))
+
+/** These rows with everything that they can show to this reader. One whose runs do not fit any more is not among them. */
+export async function rowsOf(runtime: Pick<Runtime, 'store' | 'conversations'>, area: string, { by, finder, until, keys, reader: { person, seesAll, seesValues }, words }: Pick<RowsAsked, 'by' | 'finder' | 'until'> & { keys: readonly string[]; reader: RowReader; words: Words }): Promise<ShownRow[]> {
+  const { found, shown, names } = await runtime.store.inArea(area, async (tx) => {
+    const facts = await readRunRows(tx, { by, finder, until, keys })
+    const runs = new Map<string, ShownRow['run']>()
+    for (const ids of chunksOf(facts.map(({ runId }) => runId))) {
+      for (const { costUsd: _, ...run } of await described(tx, await listRuns(tx, { ids, limit: ids.length }), seesValues)) runs.set(run.id, seesAll ? run : { ...run, startedBy: { ...run.startedBy, id: '', name: null } })
+    }
+    return { found: facts, shown: runs, names: seesAll ? await namesOfIds(tx, namedIn(facts)) : { people: {}, keys: {} } }
+  }, 'runs.rows.read')
+  const talks = new Map((await Promise.all(chunksOf([...new Set(found.flatMap(({ conversationId }) => conversationId ?? []))]).map((ids) => runtime.conversations.named(area, person, ids)))).flat().map((talk) => [talk.id, talk]))
+  const owners = seesAll && talks.size > 0 ? await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set([...talks.values()].map(({ personId }) => personId))], keys: [] }), 'runs.rows.owners') : { people: {} as Record<string, string> }
+  return found.flatMap((facts) => {
+    const run = shown.get(facts.runId)
+    const talk = facts.conversationId === null ? undefined : talks.get(facts.conversationId)
+    const conversation = talk ? { id: talk.id, package: talk.package, agent: talk.agent, agentTitle: talk.agentTitle, title: talk.title, person: owners.people[talk.personId] ?? null, isMine: talk.personId === person } : null
+    return run ? [{ ...shownRow(facts, words, names, seesAll), run, conversation }] : []
+  })
 }
 
 export const runRowRoutes = [
@@ -136,33 +173,18 @@ export const runRowRoutes = [
     async handle({ runtime, area, caller, query: { rows: by = 'run', sort = 'at', order = 'desc', after, limit, ...query } }) {
       checkSort(caller, area, sort)
       const words = await wordsFor(runtime, area)
-      const seesAll = seesAllRuns(caller, area)
       const until = after?.until ?? runtime.clock.now()
       if (until > runtime.clock.now()) throw new HttpError('bad_request', 'These rows cannot go on from here.', { fields: [{ field: 'after', message: 'is not one that a page of rows has given' }] })
-      const [found, outside] = await Promise.all([
+      const [{ last, timeZone, finder, keys, ...whole }, outside] = await Promise.all([
         runtime.store.inArea(area, async (tx) => {
           // the last seven days are those of the first page, also when midnight has passed since then
           const { finder, timeZone } = await asking(tx, { runtime, caller, area, query, now: until })
           const { page, last } = pageOf(await findRunRows(tx, { by, sort, isRising: order === 'asc', finder, until, after: after?.after, limit: limit + 1 }), limit)
-          const facts = await readRunRows(tx, { by, finder, until, keys: page.map(({ key }) => key) })
-          const runs = await listRuns(tx, { ids: facts.map(({ runId }) => runId), limit })
-          const shown = new Map((await described(tx, runs, maySeeValues(caller, area))).map(({ costUsd: _, ...run }) => [run.id, seesAll ? run : { ...run, startedBy: { ...run.startedBy, id: '', name: null } }]))
-          return { facts, shown, last, timeZone, names: seesAll ? await namesOfIds(tx, namedIn(facts)) : { people: {}, keys: {} }, ...(await counted(tx, finder.from ?? new Date(0), true)) }
+          return { finder, last, timeZone, keys: page.map(({ key }) => key), ...(await counted(tx, finder.from ?? new Date(0), true)) }
         }, 'runs.rows'),
         by !== 'conversation' || after ? null : runtime.store.inArea(area, async (tx) => countRunsOutsideTalks(tx, (await asking(tx, { runtime, caller, area, query, now: until })).finder, until), 'runs.rows.outside'),
       ])
-      const { person } = readerOf(caller, area)
-      const talks = new Map((await runtime.conversations.named(area, person, found.facts.flatMap(({ conversationId }) => conversationId ?? []))).map((talk) => [talk.id, talk]))
-      const owners = seesAll && talks.size > 0 ? await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set([...talks.values()].map(({ personId }) => personId))], keys: [] }), 'runs.rows.owners') : { people: {} as Record<string, string> }
-      return {
-        rows: found.facts.flatMap((facts) => {
-          const run = found.shown.get(facts.runId)
-          const talk = facts.conversationId === null ? undefined : talks.get(facts.conversationId)
-          const conversation = talk ? { id: talk.id, package: talk.package, agent: talk.agent, agentTitle: talk.agentTitle, title: talk.title, person: owners.people[talk.personId] ?? null, isMine: talk.personId === person } : null
-          return run ? [{ ...shownRow(facts, words, found.names, seesAll), run, conversation }] : []
-        }),
-        next: found.last ? nextOf(until, found.last) : null, until, outside, timeZone: found.timeZone, isComplete: found.isComplete, completeFrom: found.completeFrom,
-      }
+      return { rows: await rowsOf(runtime, area, { by, finder, until, keys, reader: rowReaderOf(caller, area), words }), next: last ? nextOf(until, last) : null, until, outside, timeZone, ...whole }
     },
   }),
 ]
