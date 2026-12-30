@@ -7,6 +7,7 @@ import { agentOfStep, walkSteps } from '@nexgile/agent-spec/schema'
 import { CHAT_STEP } from '@nexgile/agent-spec/chats'
 import { linesOf } from '@nexgile/agent-spec/claims'
 import { stateOfJob, ToldPlan, type ToldVersion, workerIn } from '@nexgile/agent-spec/plans'
+import { shownBefore, type ShownBeforeView } from '@nexgile/agent-spec/shown-before'
 import { MOST_ROWS_SAID, placeOfKey, TRY_LIMITS as L, TRY_TOLD, type TryAnswer, type TryAsk, type TryCode, type TryComputer, type TryPlan, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
 import { errorIn } from '../code/index.ts'
 import { fileIdsIn } from '../files/index.ts'
@@ -502,11 +503,14 @@ function askedOf(role: string, ofRole?: string): Pick<TryAsk, 'role' | 'own'> {
   return person === null ? { role } : { role: ofRole !== undefined ? whoOf(ofRole) : (roleOfPlayed(person) ?? role), own: true }
 }
 
-function approvalAsk({ approvalId, request, state, decisions }: Approval, role: string): TryAsk {
+/** A letter that is longer than the input of an action may be comes as its beginning too. */
+const beginningOf = (view: ShownBeforeView): ShownBeforeView => ({ ...view, parts: view.parts.map((part) => (part.text !== null && part.text.length > L.toolValueBytes ? { ...part, text: `${part.text.slice(0, L.toolValueBytes)}…` } : part)) })
+
+export function approvalAsk({ approvalId, request, state, decisions }: Approval, role: string): TryAsk {
   return {
     id: approvalId, ...askedOf(role, request.people.ofRole), title: request.title.slice(0, L.text), until: request.people.end, state: APPROVAL_STATES[state],
     about: {
-      kind: 'approval', action: request.actionId, input: shown(request.input, L.toolValueBytes), amount: request.amount, effect: request.effect, askedBy: request.askedBy, because: request.because?.slice(0, L.text) ?? null,
+      kind: 'approval', action: request.actionId, input: shown(request.input, L.toolValueBytes), ...(request.shows && { shows: beginningOf(shownBefore(request.shows, { mostParts: 5, mostSigns: L.toolValueBytes })) }), amount: request.amount, effect: request.effect, askedBy: request.askedBy, because: request.because?.slice(0, L.text) ?? null,
       given: decisions.filter(({ answer }) => answer === 'yes').length, needed: request.twoPeople ? 2 : 1,
     },
   }

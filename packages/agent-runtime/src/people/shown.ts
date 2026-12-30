@@ -2,10 +2,12 @@
  * What an approver reads, as plain text. The page of the inbox shows the same content with a better look; this text is what is kept word for
  * word with the decision, so that an auditor sees in two years what the person saw.
  */
+import { shownBefore } from '@nexgile/agent-spec/shown-before'
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
-import type { ApprovalRequest, AskReason, Json, JsonObject } from '../contracts/index.ts'
+import type { ApprovalRequest, AskReason, Json, JsonObject, ShownBefore } from '../contracts/index.ts'
 import { fileIdsIn } from '../files/in-input.ts'
 import type { LimitLeft } from '../ledger/index.ts'
+import { digestOf } from './digest.ts'
 
 /** A question that an approver asked back, with its answer. */
 export interface AskedBack {
@@ -49,6 +51,14 @@ export const FIRST_WORDS: Record<AskReason, string> = {
   costs: 'This costs money.',
 }
 
+/** Beside the text of what would go out (`ShownBefore`). */
+const FACT_WORDS: Record<NonNullable<ShownBefore['facts']>[number]['kind'], string> = {
+  belongs_to: 'Belongs to', written_down_at: 'Is written down at', from_template: 'From the template', takes: 'Takes what is there', makes: 'Makes', goes_to: 'Belongs afterwards to', stands_in: 'Stands in', seen_by: 'Seen by', at: 'Goes out at', costs: 'Costs', left: 'Left before this',
+}
+const LEFT_OUT_WORDS: Record<NonNullable<ShownBefore['leftOut']>[number]['why'], string> = {
+  wants_none: 'wants no mail', no_address: 'has no address', not_there: 'is not there', twice: 'stands there twice', not_allowed: 'the account may not', closed: 'is closed', is_so_already: 'is so already',
+}
+
 /**
  * One line for a value. Text of somebody else cannot begin a line of its own, so it cannot look like one of ours. What nobody sees, turns
  * the text around or begins a new line in some viewers is written out.
@@ -67,6 +77,23 @@ const valueLine = (value: Json): string => {
 const limitLine = ({ use: { counter, max, currency, per }, left }: LimitLeft): string =>
   `Limit: ${max}${currency === null ? '' : ` ${currency}`} for ${per === 'case' ? 'this case' : `each ${per}`}, ${line(counter.slice(counter.lastIndexOf('/') + 1))}. Left before this: ${left}`
 
+/** `digest`: of all of it, so that somebody can say later which text the last of 200 people got. */
+function comesOfIt(shows: ShownBefore, digest: string): string[] {
+  const { as, parts, others, people, records, leftOut, facts } = shownBefore(shows)
+  const lines = ['What comes of a yes:']
+  if (as) lines.push(`  In the name of: ${line(as.handle === null ? as.name : `${as.name}, ${as.handle}`)}`)
+  for (const { to, title, text, files } of parts) {
+    lines.push(`  ${[...(to === null ? [] : [`To ${valueLine(to)}`]), ...(title === null ? [] : [valueLine(title)])].join(': ') || 'One'}`)
+    if (text !== null) lines.push(`    ${line(text)}`)
+    if (files.length > 0) lines.push(`    With the files: ${files.map((id) => line(id)).join(', ')}`)
+  }
+  if (others.length > 0) lines.push(`  And ${others.length} more: ${others.map((name) => line(name)).join('; ')}`)
+  if (people !== null) lines.push(`  Goes to ${people} ${people === 1 ? 'person' : 'people'}`)
+  if (records !== null) lines.push(`  Changes ${records} ${records === 1 ? 'record' : 'records'}`)
+  lines.push(...leftOut.map(({ name, why }) => `  Left out: ${line(name)}, ${LEFT_OUT_WORDS[why]}`), ...facts.map(({ kind, value }) => `  ${FACT_WORDS[kind]}: ${line(value)}`), `  SHA-256 of all of it: ${digest}`)
+  return lines
+}
+
 export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = []): string {
   const lines = [line(request.title)]
   if (request.amount !== null) lines.push(`Amount: ${request.amount.value} ${request.amount.currency}`)
@@ -82,6 +109,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
     const alike = lookAlikes(line(value))
     if (alike.length > 0) lines.push(`    Letters of another alphabet that look like Latin ones: ${alike.map(nameOfSign).join(', ')}`)
   }
+  lines.push(...(request.shows ? comesOfIt(request.shows, digestOf(request.shows as unknown as Json)) : []))
   if (request.observationIds.length > 0) lines.push(`Rests on: ${request.observationIds.join(', ')}`)
   lines.push(...files.map(({ name, digest, version = null, newer = null }) => `${version === null ? `Began with the file: ${valueLine(name)}` : `Written file: ${valueLine(name)}, version ${version}${newer === null ? '' : ', and there is a newer one'}`}, SHA-256 ${digest}`))
   for (const { file, found, isUnread } of request.inFiles ?? []) lines.push(isUnread ? `Goes out although nobody could read it: ${line(file)}` : `Goes out as it is, with something in it that a rule hides or asks about${found.length === 0 ? '' : ` (${found.map(({ kind, by, count }) => `${count} × ${by === undefined ? kind : valueLine(by)}`).join(', ')})`}: ${line(file)}`)

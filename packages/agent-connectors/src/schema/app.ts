@@ -272,6 +272,7 @@ export const ActionDescriptionSchema = z
     repeat: z.enum(REPEATS).describe('What happens when it is sent twice. "key": the system knows our key and does it once. "look": our mark shows whether it was done. "never": nobody can tell. Only for one that changes something.').optional(),
     unseen: z.literal(true).describe('Nobody can see over there afterwards that it was done, also not with a read of this system. So its yes is the whole proof, the check of a package is not asked, and when each answer is lost a person says it. Not beside "repeat: look".').optional(),
     asks_first: AsksFirstSchema.optional(),
+    shows: IdSchema.describe('The function in src/run/<app>.ts that says what a person sees before they say yes: the finished text, who gets it, who is left out. It only reads. What goes out afterwards is exactly that.').optional(),
     right: NeededSchema.describe('The right that the account needs, or all of them. An empty list: none.'),
     right_with: RightWithSchema.optional(),
     person_only: z.literal(true).describe('Over there only the account of a person can do it, although a program can have the right for something else. An action whose right only a person can have needs no such line.').optional(),
@@ -546,6 +547,7 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   if (action.unseen && (!changes || repeat === 'look')) say(['unseen'], changes ? 'What is found again leaves something to see. Leave out "unseen", or write another "repeat".' : 'It changes nothing, so there is nothing to see.')
   if (!changes && (undo !== undefined || repeat !== undefined || look !== undefined)) say(['changes'], 'It changes nothing, so "undo", "repeat" and "look" say nothing.')
   if (!changes && action.asks_first) say(['asks_first'], 'It changes nothing, so nobody has to say yes.')
+  if (!changes && action.shows !== undefined) say(['shows'], 'It changes nothing, so nobody has to see before what it would do.')
   asksAreRight(action.asks_first ?? [], input, say)
   if ((request === undefined) === (code === undefined)) say(['request'], 'It has either a request or a function in "code".')
   if (request !== undefined) {

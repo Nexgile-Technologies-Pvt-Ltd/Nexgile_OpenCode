@@ -1,0 +1,43 @@
+/** What would come of a yes, as the system itself says it: the finished letter or post, who gets it, who is left out. A real run shows the same. */
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
+import type { TryAsk } from '@nexgile/agent-spec/studio-link'
+import { formatDateTime } from '../../format'
+
+type Comes = NonNullable<Extract<TryAsk['about'], { kind: 'approval' }>['shows']>
+
+/** So many names are read in a line. */
+const MOST_NAMES = 20
+const namesOf = (t: TFunction, names: readonly string[]): string => (names.length <= MOST_NAMES ? names : [...names.slice(0, MOST_NAMES), t('studio.try.comes.more', { count: names.length - MOST_NAMES })]).join(', ')
+const momentOf = (value: string): string => (Number.isNaN(Date.parse(value)) ? value : formatDateTime(value))
+
+export function WhatComes({ shows: { as, parts, others, people, records, leftOut, facts } }: { shows: Comes }) {
+  const { t } = useTranslation()
+  const hasTexts = parts.some(({ title, text }) => title !== null || text !== null)
+  const reasons = [...new Set(leftOut.map(({ why }) => why))]
+  const whom = [...(hasTexts ? [] : parts.map(({ to }) => to ?? '')), ...others]
+  return (
+    <div className="flex min-w-0 flex-col gap-1" data-try-comes={parts.length}>
+      <p className="text-label-sm font-medium text-secondary">{t(hasTexts ? 'studio.try.comes.goesOut' : 'studio.try.comes.changes')}</p>
+      {as && <p dir="auto" className="wrap-anywhere">{t('studio.try.comes.as', { name: as.handle ?? as.name })}</p>}
+      {hasTexts && parts.map(({ to, title, text, files }, nth) => (
+        <div key={nth} className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-sunken p-2" data-comes-part={nth}>
+          {to !== null && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t('studio.try.comes.to', { name: to })}</p>}
+          {title !== null && <p dir="auto" className="font-semibold wrap-anywhere">{title}</p>}
+          {text !== null && <p dir="auto" tabIndex={0} role="group" aria-label={title ?? to ?? t('studio.try.comes.goesOut')} className="max-h-80 overflow-auto whitespace-pre-wrap wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-accent">{text}</p>}
+          {files.length > 0 && <p className="text-label-sm text-secondary">{t('studio.try.comes.files', { count: files.length })}</p>}
+        </div>
+      ))}
+      {whom.length > 0 && <p dir="auto" className="wrap-anywhere">{hasTexts ? t('studio.try.comes.others', { names: namesOf(t, whom) }) : namesOf(t, whom)}</p>}
+      <ul className="flex list-disc flex-col gap-1 ps-5">
+        {people !== null && <li>{t('studio.try.comes.people', { count: people })}</li>}
+        {records !== null && <li>{t('studio.try.comes.records', { count: records })}</li>}
+        {reasons.map((why) => {
+          const names = leftOut.filter((one) => one.why === why).map(({ name }) => name)
+          return <li key={why} dir="auto" className="wrap-anywhere" data-left-out={why}>{t(`studio.try.comes.leftOut.${why}`, { count: names.length, names: namesOf(t, names) })}</li>
+        })}
+        {facts.map(({ kind, value }, nth) => <li key={nth} dir="auto" className="wrap-anywhere">{t(`studio.try.comes.fact.${kind}`, { value: kind === 'at' ? momentOf(value) : value })}</li>)}
+      </ul>
+    </div>
+  )
+}

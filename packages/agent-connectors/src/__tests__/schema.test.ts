@@ -102,6 +102,8 @@ function withAsks(a: Record<string, any>): Record<string, any>[] {
 
 const REFUSED: Array<[string, Change, string]> = [
   ['a read that asks a person first', (a) => { a.actions['read-task'].asks_first = [{ because: 'public' }] }, 'actions.read-task.asks_first: It changes nothing, so nobody has to say yes.'],
+  ['a read that shows what would come of it', (a) => { a.actions['read-task'].shows = 'what-comes' }, 'actions.read-task.shows: It changes nothing, so nobody has to see before what it would do.'],
+  ['a function that shows it with a name that is none', (a) => { a.actions['make-task'].shows = 'What comes' }, 'actions.make-task.shows'],
   ['a person who is asked for a reason that nobody knows', (a) => { a.actions['make-task'].asks_first = [{ because: 'odd' }] }, 'actions.make-task.asks_first.0.because'],
   ['a person who is asked for no reason', (a) => { a.actions['make-task'].asks_first = [] }, 'actions.make-task.asks_first'],
   ['a condition on a field that is not there', (a) => { withAsks(a)[0]!.when.field = 'seen_by' }, 'asks_first.0.when: The input has no field "seen_by".'],

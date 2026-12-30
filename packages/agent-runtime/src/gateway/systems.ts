@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
 import { NoRoom } from '../engine/large.ts'
@@ -90,7 +90,13 @@ export interface Back {
 }
 
 /** What the call of an action needs beside what the package says. */
-type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory'>
+type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory' | 'agreed'>
+/** `ToolConnector.shows` */
+interface ShownNow {
+  kind: 'done'
+  output: ShownBefore
+  shown: ShownBefore | null
+}
 type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
 type Refusal = Extract<ToolOutcome, { kind: 'refused' }>
 /** What the read of a check can show. */
@@ -470,6 +476,27 @@ export class Systems {
     const sent = sentData(tool.input, input)
     const person = await whoIn(asking, tool)
     return sent.ok ? found.connector.asksFirst({ operation: tool.operation, input: sent.value as JsonObject, ...(person && { person }) }) : []
+  }
+
+  /**
+   * What would come of an action, for the person who says yes to it. `output`: with the true values, for the call that does exactly this. `shown`: with signs in
+   * place of what the area hides; null when a check refuses to show it. Null: its system has nothing to show beside the input.
+   */
+  async shows(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null): Promise<ShownNow | NotSent | Refusal | Extract<ToolOutcome, { kind: 'not_known' }> | null> {
+    // as in `asksFirst`
+    if (tool.connection.kind !== 'app') return null
+    const to = await this.wayTo(asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_WITHIN_MS })
+    if ('code' in to) return to
+    const told = await this.told(asking, to.connector, to.call)
+    if ('code' in told) return told
+    const asked = to.connector.shows?.(told, asking.signal) ?? null
+    if (asked === null) return null
+    const { aroundCalls } = this.parts
+    const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls('read', to.call, () => asked) : asked)))
+    this.noteUse(asking, to.call, outcome)
+    await this.tellIfRefused(asking, to.call, outcome)
+    if (outcome.kind !== 'done') return { ...outcome, message: await this.wordsOf(asking, outcome) }
+    return { kind: 'done', output: outcome.output as unknown as ShownBefore, shown: ((await this.shown(asking, outcome.output))?.value as unknown as ShownBefore | undefined) ?? null }
   }
 
   /** The connector as it is now. Whatever was said or changed before does not count. */

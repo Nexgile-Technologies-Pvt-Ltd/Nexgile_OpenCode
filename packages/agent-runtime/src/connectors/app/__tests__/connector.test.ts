@@ -2,7 +2,8 @@
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { AppFunction, FunctionParts } from '@nexgile/agent-connectors/run'
 import { type AppDescription, ASKS_FIRST } from '@nexgile/agent-connectors/schema'
-import { ASK_REASONS, type Json, type JsonObject, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
+import { LEFT_OUT, SHOWN_FACTS } from '@nexgile/agent-spec/shown-before'
+import { ASK_REASONS, type Json, type JsonObject, LEFT_OUT_BECAUSE, SHOWN_KINDS, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
 import { connectorTests, type ConnectorRig } from '../../../testing/index.ts'
 import { closedPort } from '../../http/__tests__/world.ts'
 import { failureIn } from '../../http/answer.ts'
@@ -233,8 +234,10 @@ test('why a person says yes first is known without asking the system, by the nam
   expect(asksFirst!({ operation: { app: 'other', action: 'send-mail', version: '1' }, input: {} })).toEqual([])
 })
 
-test('the catalogue and the approvals know the same reasons', () => {
+test('the catalogue, the approvals and the pages know the same reasons and facts', () => {
   expect([...ASK_REASONS]).toEqual([...ASKS_FIRST])
+  expect([...LEFT_OUT_BECAUSE]).toEqual([...LEFT_OUT])
+  expect([...SHOWN_KINDS]).toEqual([...SHOWN_FACTS])
 })
 
 test('only the settings of the area let it go without a yes', () => {

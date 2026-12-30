@@ -17189,6 +17189,29 @@ export interface ApiRoutes {
         }>
         people?: Record<string, string>
       }
+      shows: {
+        as: {
+          name: string
+          handle: string | null
+        } | null
+        parts: Array<{
+          to: string | null
+          title: string | null
+          text: string | null
+          files: Array<string>
+        }>
+        others: Array<string>
+        people: number | null
+        records: number | null
+        leftOut: Array<{
+          name: string
+          why: "wants_none" | "no_address" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already"
+        }>
+        facts: Array<{
+          kind: "belongs_to" | "written_down_at" | "from_template" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left"
+          value: string
+        }>
+      } | null
       seen: Array<{
         receipt: string
         source: {
@@ -17381,7 +17404,7 @@ export interface ApiRoutes {
         }>
       }>
       changes: Array<{
-        in: "input" | "amount" | "data"
+        in: "input" | "amount" | "data" | "shows"
         source: string | null
         path: Array<string>
         before?: unknown
@@ -17575,6 +17598,29 @@ export interface ApiRoutes {
           }>
           people?: Record<string, string>
         }
+        shows: {
+          as: {
+            name: string
+            handle: string | null
+          } | null
+          parts: Array<{
+            to: string | null
+            title: string | null
+            text: string | null
+            files: Array<string>
+          }>
+          others: Array<string>
+          people: number | null
+          records: number | null
+          leftOut: Array<{
+            name: string
+            why: "wants_none" | "no_address" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already"
+          }>
+          facts: Array<{
+            kind: "belongs_to" | "written_down_at" | "from_template" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left"
+            value: string
+          }>
+        } | null
         seen: Array<{
           receipt: string
           source: {
@@ -17767,7 +17813,7 @@ export interface ApiRoutes {
           }>
         }>
         changes: Array<{
-          in: "input" | "amount" | "data"
+          in: "input" | "amount" | "data" | "shows"
           source: string | null
           path: Array<string>
           before?: unknown
@@ -17936,6 +17982,29 @@ export interface ApiRoutes {
           }>
           people?: Record<string, string>
         }
+        shows: {
+          as: {
+            name: string
+            handle: string | null
+          } | null
+          parts: Array<{
+            to: string | null
+            title: string | null
+            text: string | null
+            files: Array<string>
+          }>
+          others: Array<string>
+          people: number | null
+          records: number | null
+          leftOut: Array<{
+            name: string
+            why: "wants_none" | "no_address" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already"
+          }>
+          facts: Array<{
+            kind: "belongs_to" | "written_down_at" | "from_template" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left"
+            value: string
+          }>
+        } | null
         seen: Array<{
           receipt: string
           source: {
@@ -18128,7 +18197,7 @@ export interface ApiRoutes {
           }>
         }>
         changes: Array<{
-          in: "input" | "amount" | "data"
+          in: "input" | "amount" | "data" | "shows"
           source: string | null
           path: Array<string>
           before?: unknown
@@ -18295,6 +18364,29 @@ export interface ApiRoutes {
           }>
           people?: Record<string, string>
         }
+        shows: {
+          as: {
+            name: string
+            handle: string | null
+          } | null
+          parts: Array<{
+            to: string | null
+            title: string | null
+            text: string | null
+            files: Array<string>
+          }>
+          others: Array<string>
+          people: number | null
+          records: number | null
+          leftOut: Array<{
+            name: string
+            why: "wants_none" | "no_address" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already"
+          }>
+          facts: Array<{
+            kind: "belongs_to" | "written_down_at" | "from_template" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "costs" | "left"
+            value: string
+          }>
+        } | null
         seen: Array<{
           receipt: string
           source: {
@@ -18487,7 +18579,7 @@ export interface ApiRoutes {
           }>
         }>
         changes: Array<{
-          in: "input" | "amount" | "data"
+          in: "input" | "amount" | "data" | "shows"
           source: string | null
           path: Array<string>
           before?: unknown

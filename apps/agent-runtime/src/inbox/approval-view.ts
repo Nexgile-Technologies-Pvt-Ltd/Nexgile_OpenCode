@@ -10,6 +10,7 @@ import {
   type ApprovalRow, type DecisionRow, type Kept, type PersonInArea, type QuestionRow,
 } from '@nexgile/agent-runtime/store'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { shownBefore, ShownBeforeView } from '@nexgile/agent-spec/shown-before'
 import { z } from 'zod'
 import { Id, Time } from '../http/fields.ts'
 import { ComputerPictureView } from '../runs/computer-picture.ts'
@@ -67,6 +68,11 @@ export const ApprovalView = z.object({
   /** What the action is done with, in the order of the package. */
   input: Values,
   inputFields: Fields,
+  /**
+   * What would come of a yes, as the system itself says: the finished text, who gets it and who is left out. Exactly this is done, and when it is another one by then,
+   * the people are asked again. Its files stand in `files`. Null: its input says all of it, or the values are not `shown`.
+   */
+  shows: ShownBeforeView.nullable(),
   /** The data on which it rests. */
   seen: z.array(Seen.extend({ questionFields: Fields, fields: Fields })),
   /** The answers of agents that the action takes: whether each of their sentences has a source. Only where the package wants that. */
@@ -117,8 +123,8 @@ export const ApprovalView = z.object({
   replacedBy: Id.nullable(),
   /** What the same step of the run asked for before, the newest first. */
   earlier: z.array(z.object({ id: Id, state: State, amount: Money.nullable(), askedAt: Time, endedReason: z.string().nullable(), decisions: z.array(Decision) })),
-  /** What is different from the newest of them. `data`: of a system, whose name is `source`. */
-  changes: z.array(z.object({ in: z.enum(['input', 'amount', 'data']), source: z.string().nullable(), path: z.array(z.string()), before: z.unknown().optional(), now: z.unknown().optional() })),
+  /** What is different from the newest of them. `data`: of a system, whose name is `source`. `shows`: what would come of a yes. */
+  changes: z.array(z.object({ in: z.enum(['input', 'amount', 'data', 'shows']), source: z.string().nullable(), path: z.array(z.string()), before: z.unknown().optional(), now: z.unknown().optional() })),
   /** There are more differences than those in `changes`. */
   hasMoreChanges: z.boolean(),
   questions: z.array(z.object({ id: Id, text: z.string(), askedBy: z.string(), askedAt: Time, state: z.enum(['open', 'answered', 'over', 'withdrawn']), to: z.array(z.string()), role: z.string().nullable(), answer: z.string().nullable(), answeredBy: z.string().nullable(), answeredAt: Time.nullable() })),
@@ -215,7 +221,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
 
   const view: Omit<ApprovalView, 'trueValues'> = {
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
-    limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOfRequest(action?.input, request ?? {}), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
+    limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOfRequest(action?.input, request ?? {}), shows: request?.shows ? shownBefore(request.shows) : null, seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
     sentences: request ? await sentencesOfApproval(runtime, { area, runId: row.runId, person }, row.id, request.input) : [],
     files: request ? await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(found.files, request.input), request.input) : [],
     askedBy: row.rule, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
@@ -282,13 +288,16 @@ function changesOf(before: ApprovalRequest, dataBefore: readonly z.input<typeof 
     hasMore ||= all.length > MOST_CHANGES
     return all.slice(0, MOST_CHANGES)
   }
-  const as = (part: 'input' | 'amount' | 'data', source: string | null, list: Difference[]) => list.map(({ path, ...values }) => ({ in: part, source, path, ...values }))
+  const as = (part: ApprovalView['changes'][number]['in'], source: string | null, list: Difference[]) => list.map(({ path, ...values }) => ({ in: part, source, path, ...values }))
   const amounts = before.amount?.value === now.amount?.value && before.amount?.currency === now.amount?.currency ? [] : [{ path: [], before: before.amount, now: now.amount }]
   const data = dataNow.flatMap((one) => {
     if (one.values !== 'shown' || one.newest !== null) return []
     const same = dataBefore.find((other) => other.values === 'shown' && other.newest === null && other.source.id === one.source.id && differences(other.question as Json, one.question as Json, 1).length === 0)
     return same ? as('data', one.source.id, between(same.data as Json, one.data as Json)) : []
   })
-  const all = [...as('amount', null, amounts), ...as('input', null, between(before.input, now.input)), ...data]
+  // what only the system reads of it, such as the layout of a letter, is not told apart
+  const [one, other] = [before.shows, now.shows].map((shows) => (shows ? (shownBefore(shows) as unknown as Json) : null))
+  const shows = one && other ? between(one, other) : []
+  const all = [...as('amount', null, amounts), ...as('input', null, between(before.input, now.input)), ...as('shows', null, shows), ...data]
   return { changes: all.slice(0, MOST_CHANGES_OF_ALL), hasMore: hasMore || all.length > MOST_CHANGES_OF_ALL }
 }

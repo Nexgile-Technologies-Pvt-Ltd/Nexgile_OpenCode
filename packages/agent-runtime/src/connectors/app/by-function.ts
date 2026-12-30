@@ -33,6 +33,8 @@ export interface FunctionCall extends Omit<PrepareParts, 'ask'> {
   kind: 'read' | 'write'
   /** Where the system has to send its events, for the function that tells it. */
   told?: FunctionParts['told']
+  /** What a person has said yes to before. */
+  agreed?: FunctionParts['agreed']
   /** `make-file of Todoist` */
   what: string
   named: AppFunction
@@ -41,6 +43,13 @@ export interface FunctionCall extends Omit<PrepareParts, 'ask'> {
   call: Pick<ToolCall, 'files' | 'memory'>
   ask: AskSystem
   signal: AbortSignal
+}
+
+/** The file of the case behind a number in the input. */
+export function appFileOf(files: ToolCall['files'], id: Json | undefined, signal: AbortSignal, bad: (message: string) => CallFailure): AppFile {
+  const file = fileOf(files, String(id), bad)
+  const { name, mediaType: type, size, digest } = file
+  return { name, type, size, digest, read: () => readFile(file, signal) }
 }
 
 /** What it writes down are numbers of what it has made, and no more. */
@@ -76,11 +85,7 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
         isChanged ||= changes && last.status < 400
         return answerFor(last)
       },
-      file: (id): AppFile => {
-        const file = fileOf(files, String(id), notSent('bad_input'))
-        const { name, mediaType: type, size, digest } = file
-        return { name, type, size, digest, read: () => readFile(file, signal) }
-      },
+      file: (id) => appFileOf(files, id, signal, notSent('bad_input')),
       // "Invoice 11/2026" is a name over there and no way into a folder, and nothing of it may be lost
       keep: ({ name, type, bytes }) => placeOfFile(came.push({ name: name?.replaceAll(/[/\\]/g, '-') ?? null, mediaType: type ?? (name === null ? null : mediaTypeOf(name)), bytes }) - 1),
       async writeDown(noted) {

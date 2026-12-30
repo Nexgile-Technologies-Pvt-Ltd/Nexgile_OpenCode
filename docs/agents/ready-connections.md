@@ -400,6 +400,34 @@ The [gateway](gateway.md#approvals) asks then, and the person reads the reason. 
 
 An action that was there without `asks_first` gets it only with a [new version](#change-an-action-or-a-start), so that a release behaves as it was tested.
 
+#### What the person sees before the yes
+
+A template with its values, twenty receivers of whom two want no mail, a lead for which a customer is there already: the input of such an action does not say what comes of it. `shows` names a [function](#a-function-in-code) that does:
+
+```yaml
+send-email-from-template:
+  changes: true
+  shows: what-the-email-says      # reads only
+  code: send-the-email            # gets what it gave, as `agreed`
+```
+
+The function stands in `SHOW` of the system's file in `src/run`, gets the same as the one in `prepare`, and gives a `ShownBefore`:
+
+| Field | Says |
+| --- | --- |
+| `as` | In whose name everybody sees it: `{ name, handle }` |
+| `parts` | What goes out, one by one: `to`, `title`, the finished `text`, `files` of the case. `raw` is for the sender alone, such as the number of the receiver or the text with its layout |
+| `people`, `records` | To how many people it goes, how many records it changes |
+| `leftOut` | Who or what gets nothing of it, each with a reason: `wants_none`, `no_address`, `not_there`, `twice`, `not_allowed`, `closed`, `is_so_already` |
+| `facts` | What stands beside it: `belongs_to`, `written_down_at`, `from_template`, `takes` (what is there already), `makes`, `goes_to`, `stands_in`, `seen_by`, `at`, `costs`, `left` |
+
+- **It is asked when a person is**, before they are. A `BadInput` of it refuses the action, and nobody is asked about something that cannot be done. When the system does not answer, the action waits for it.
+- **The yes is for exactly this.** After the yes, the gateway asks the function again. When something is different, a person is asked again, and the page says what changed. So the same question gives the same answer: no time of now, and no number that is new each time. When it is the same, the function in `code` gets it as `agreed` and sends `agreed.parts` as they are. A repeated call after a lost answer gets what the yes was given for.
+- **Without a person** the function in `code` gets it all the same, made in that moment. So there is one place that says who is left out.
+- It is a read: it counts against the limits of the system, and what it gives goes through the check of the content.
+
+The page of the approval, the card in a conversation, the cards in Teams and Slack and a try in Studio show it before the input, and the decision keeps it with a sum of all of it. An action that was there without `shows` can get it at any time, because it does the same with the same input.
+
 **The body** goes as JSON. `as: form` writes a form with `name[inner]=…`, `as: form_with_json` a form with JSON in its fields, `as: text` a text.
 
 **A file** is a field with `format: file`. The system knows nothing of our numbers of files, so its bytes take its place:

@@ -188,19 +188,21 @@ function Signs({ text, isEnd = true, nameFile }: { text: string; isEnd?: boolean
 }
 
 /** Half of a sign of two would be shown as a sign that nobody wrote. */
-const beginning = (text: string, most = FIRST_SIGNS): string => text.slice(0, most).replace(/[\ud800-\udbff]$/, '')
+const beginning = (text: string, most: number): string => text.slice(0, most).replace(/[\ud800-\udbff]$/, '')
 
 interface LongTextProps {
   text: string
   label?: string
   /** Of a text for people: what stands in the place of the number of a file. Without it, the number, which is what a system gets. */
   nameFile?: (id: string) => ReactNode
+  /** So many characters at first. */
+  first?: number
 }
 
-export function LongText({ text, label = '', nameFile }: LongTextProps) {
+export function LongText({ text, label = '', nameFile, first = FIRST_SIGNS }: LongTextProps) {
   const { t } = useTexts()
   const [isWhole, setWhole] = useState(false)
-  const isLong = text.length > FIRST_SIGNS * 1.5
+  const isLong = text.length > first * 1.5
   // where nothing but the number of a file stands, people look for the file
   const files = filesIn(text)
   const isFile = files[0] === text
@@ -215,7 +217,7 @@ export function LongText({ text, label = '', nameFile }: LongTextProps) {
         </div>
       ) : (
         <p dir="auto" className="wrap-anywhere whitespace-pre-wrap">
-          <Signs text={isLong ? beginning(text) : text} isEnd={!isLong} nameFile={named} />
+          <Signs text={isLong ? beginning(text, first) : text} isEnd={!isLong} nameFile={named} />
           {isLong && '…'}
         </p>
       )}

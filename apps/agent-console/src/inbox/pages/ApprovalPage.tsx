@@ -15,6 +15,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
+import { COMES_OF_IT } from '../comes-of-it.ts'
 import { oftenFor } from '../often.ts'
 import { deedOf } from '../own-question.ts'
 import { limitWords, roleName, titleOfFiles, toolName, type Approval } from '../words.ts'
@@ -23,6 +24,7 @@ import { Before as DidBefore } from './Before.tsx'
 import { Changes } from './Changes.tsx'
 import { Decide } from './Decide.tsx'
 import { FilesBehind } from './FilesBehind.tsx'
+import type { ComesOfItProps } from './ComesOfIt.tsx'
 import type { OnComputerProps } from './OnComputer.tsx'
 import { NowOfAll, useNowOf } from './Now.tsx'
 import { AllSeen, Undo, WhyAsked } from './Reasons.tsx'
@@ -135,6 +137,7 @@ function Basis({ place, view, times }: { place: InboxPlace; view: Approval; time
   const { t } = texts
   return (
     <>
+      {view.shows && <OpenPage<ComesOfItProps> page={COMES_OF_IT} area={place.area.id} view={view} times={times} />}
       {view.computer ? (
         <OpenPage<OnComputerProps> page={ON_COMPUTER} area={place.area.id} view={view} />
       ) : (

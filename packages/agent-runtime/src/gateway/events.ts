@@ -17,6 +17,8 @@ export type AttemptNote = {
   /** The person of the run, when the action speaks of them and `forPerson` is somebody else: in a channel, and of what an operator takes back. */
   worksFor?: string
   allowedBy: string[]
+  /** The approval that holds what its system had shown before (`ApprovalRequest.shows`). Whoever sends the call once more sends exactly that. */
+  agreedIn?: string
   /** The version that the record must still have. */
   version: string | null
   /** The observations with which this version was seen. Absent in the notes of older programs. */

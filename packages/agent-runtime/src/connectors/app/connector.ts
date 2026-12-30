@@ -10,14 +10,14 @@ import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { ask, asksFirstOf, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
 import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded } from '@nexgile/agent-connectors/rights'
-import { type AppFunctions, type AppPrepares, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FunctionParts, FUNCTIONS, type KindName, NotAllowed, type PrepareParts, PREPARES, type RecordKind } from '@nexgile/agent-connectors/run'
+import { type AppFunctions, type AppPrepares, type AppShows, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FunctionParts, FUNCTIONS, type KindName, MOST_SHOWN, NotAllowed, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { isProgram } from '@nexgile/agent-connectors/settings'
 import { ownIn, withOwn } from '@nexgile/agent-spec/apps'
 import { AppActionCallSchema, AppReadCallSchema, type DataSchema, IdSchema, KeySentAsSchema, type ObjectData, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
-import { type AppEntry, type AskedForStart, type AskForStart, type CameAlong, type ConnectionTest, DAY_USED_UP, type FoundWrite, isBusy, type Json, type JsonObject, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { type AppEntry, type AskedForStart, type AskForStart, type CameAlong, type ConnectionTest, DAY_USED_UP, type FoundWrite, isBusy, type Json, type JsonObject, type ShownBefore, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { filePlaces } from '../../files/in-input.ts'
 import { lengthOf } from '../../interpreter/index.ts'
 import { SecretUnreadable } from '../../secrets/index.ts'
@@ -32,7 +32,7 @@ import { outputSchemaOf } from '../output.ts'
 import { entriesIn, entryIn, meantBy, outputFrom, personalIn, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
 import { bodyOf, type FilesOfCall } from './body.ts'
 import { boundProblem } from './bounds.ts'
-import { answerFor, type Answered, beforeChange, byFunction, refusedBefore, WrongFunction } from './by-function.ts'
+import { answerFor, type Answered, appFileOf, beforeChange, byFunction, refusedBefore, WrongFunction } from './by-function.ts'
 import { LEAST_OWN_BYTES, MARK_OF_SECRET } from './events.ts'
 import { CompanyFields } from './fields.ts'
 import { choiceProblem, entryFor, isWanted, startOf } from './happened.ts'
@@ -82,6 +82,7 @@ export interface AppConnectorOptions extends HttpWayOptions {
   apps?: Apps
   functions?: AppFunctions
   prepares?: AppPrepares
+  shows?: AppShows
   fieldReaders?: FieldReaders
   choiceReaders?: ChoiceReaders
   /** Hears when a system takes no more calls today, and when it does again. */
@@ -157,7 +158,7 @@ interface Sending {
   means?: Means
 }
 
-export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, fieldReaders = FIELD_READERS, choiceReaders = CHOICE_READERS, dayLimits, eventsOf, ...options }: AppConnectorOptions): AppConnector {
+export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, shows = SHOWS, fieldReaders = FIELD_READERS, choiceReaders = CHOICE_READERS, dayLimits, eventsOf, ...options }: AppConnectorOptions): AppConnector {
   const way = new HttpWay(openAppSchema(apps), options)
   const now = options.now ?? (() => new Date())
   const company = new CompanyFields(fieldReaders, now)
@@ -338,6 +339,22 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     }
   }
 
+  /** What would come of a change, in the words of the function in `shows`. It asks and changes nothing. */
+  async function shownBy(system: System, call: Asker & Pick<ToolCall, 'files'>, name: string, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', notes: Set<string>): Promise<ShownBefore> {
+    const { app } = system.settings
+    const show = Object.hasOwn(shows, app.id) && Object.hasOwn(shows[app.id]!, name) ? shows[app.id]![name]! : null
+    if (!show) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${name}" for ${app.name}.`)
+    try {
+      const shown = await show({ ...partsFor(system, call, given, own, notes), ask: readsOnly(system, given), file: (id) => appFileOf(call.files, id, system.signal, badOf(kind)) })
+      if (JSON.stringify(shown).length > MOST_SHOWN) throw new BadInput('That is more than a person can look at before they say yes. Do it in parts.')
+      return shown
+    } catch (error) {
+      if (error instanceof BadInput) throw badOf(kind)(error.message)
+      if (error instanceof ChangedThere || error instanceof NotAllowed) throw refusedBefore(error)
+      throw error instanceof TypeError ? new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${name}" of the catalogue expects.`) : error
+    }
+  }
+
   /**
    * The entries with the company's fields that the package wants. One that no entry has may be empty, and some systems leave out what is empty. Or
    * nobody has it here, or the account may not see it. Then it stays missing and a note says so: whoever decides must not take it for empty.
@@ -367,12 +384,12 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** What the description has a function for. */
-  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number, told?: FunctionParts['told']): ReturnType<typeof byFunction> {
+  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number, more: Pick<FunctionParts, 'told' | 'agreed'> = {}): ReturnType<typeof byFunction> {
     const named = Object.hasOwn(functions, app.id) && Object.hasOwn(functions[app.id]!, action.code!) ? functions[app.id]![action.code!]! : null
     if (!named) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${action.code}" for ${app.name}.`)
     const notes = new Set<string>()
     const done = await byFunction({
-      ...partsFor(system, call, given, own, notes), ...(told && { told }), kind, what: app.name, named, action, limit, call, signal: system.signal,
+      ...partsFor(system, call, given, own, notes), ...more, kind, what: app.name, named, action, limit, call, signal: system.signal,
       ask: (request, values, how, isRead) => asked(system, request, { ...given, input: values }, action.answer, { isRead, hasKey, files: call.files, how }),
     })
     return { ...done, notes: [...notes, ...done.notes] }
@@ -424,7 +441,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
           const { output, notes: ofNumbers } = outputFrom(shape, whole.entries, system.name)
           return { kind: 'done', output, at: at.toISOString(), version: null, more, notes: [...early, ...notes, ...whole.notes, ...ofNumbers], ...personalIn(action), ...(files.length > 0 && { files }) }
         }
-        const { value, headers, at, notes, files } = action.code === undefined ? { ...(await asked(system, action.request!, given, action.answer, { isRead: kind === 'read', hasKey, files: call.files })), files: [] } : await doneByFunction(work, call, given, own, kind, hasKey, 1)
+        // nobody was asked, so nobody has said what it is: it is made here in the same way
+        const agreed = kind === 'write' && action.shows !== undefined && action.code !== undefined ? (call.agreed ?? (await shownBy(system, call, action.shows, given, own, 'write', early).catch((error: unknown) => { throw beforeChange(error) }))) : undefined
+        const { value, headers, at, notes, files } = action.code === undefined ? { ...(await asked(system, action.request!, given, action.answer, { isRead: kind === 'read', hasKey, files: call.files })), files: [] } : await doneByFunction(work, call, given, own, kind, hasKey, 1, agreed && { agreed })
         const said = { kind: 'done', at: at.toISOString(), version: versionIn(value, action.answer ?? {}, headers, values), more: false, ...personalIn(action), ...(files.length > 0 && { files }) } as const
         // the system has said yes, and nothing about what it made
         if (kind === 'write' && value === undefined && needsAnswer(action.output)) return { ...said, output: null, notes: [...early, ...notes] }
@@ -457,7 +476,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     let why: string | null = null
     try {
       if (renew.request) await asked(system, renew.request, { input: given.input, run: {} }, undefined, { isRead: true })
-      else await doneByFunction({ system, app, action: { code: renew.code } }, asker, { input: given.input, run: {} }, {}, 'write', false, MOST_FOUND, told)
+      else await doneByFunction({ system, app, action: { code: renew.code } }, asker, { input: given.input, run: {} }, {}, 'write', false, MOST_FOUND, told && { told })
     } catch (error) {
       if (!(error instanceof CallFailure)) throw error
       // whatever a system repeats of what it got, the secret of the events is for nobody to read
@@ -691,6 +710,21 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         if (error instanceof CallFailure) return []
         throw error
       }
+    },
+
+    shows(call, signal) {
+      const operation = operationOf('write', call.operation) as z.infer<typeof WriteOperationSchema>
+      const name = Object.hasOwn(apps, operation.app) ? actionIn(apps[operation.app]!, operation)?.shows : undefined
+      if (name === undefined) return null
+      return withNewFields(call, () => through('read', call, async (opened) => {
+        const { system, action, input, needs } = await prepared('write', operation, call, opened)
+        return telling(system, { needs }, async () => {
+          const notes = new Set<string>()
+          const { own } = openedFor(action, outputSchemaOf(call.outputSchema))
+          const shown = await shownBy(system, call, name, { input, run: runOf(call) }, own, 'read', notes)
+          return { kind: 'done', output: shown as unknown as JsonObject, at: now().toISOString(), version: null, more: false, notes: [...notes] }
+        })
+      }, signal))
     },
 
     /** Only when the change carries the version, and both name the same record in the same words. */

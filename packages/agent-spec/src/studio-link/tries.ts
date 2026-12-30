@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { JOB_STATES } from '../plans/index.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import { EmailSchema, ID_PATTERN } from '../schema/text.ts'
+import { ShownBeforeView } from '../shown-before/index.ts'
 
 /** So many rows of a table are named that decided together. */
 export const MOST_ROWS_SAID = 20
@@ -152,6 +153,8 @@ const asked = z.object({
       action: Deed,
       /** What would happen, exactly as the action would get it. */
       input: TryValue,
+      /** What would come of a yes, as its system says: the finished text, who gets it, who is left out. A Runtime from before #2140 does not say it. */
+      shows: ShownBeforeView.optional(),
       amount: z.object({ value: z.string().max(100), currency: z.string().max(10) }).nullable(),
       effect: z.enum(['reversible', 'compensated', 'final']),
       /** The rule or the policy that asks for it, and its condition. */

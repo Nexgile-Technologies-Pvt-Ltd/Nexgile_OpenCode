@@ -31,6 +31,7 @@ import * as notion from './notion.ts'
 import * as salesforce from './salesforce.ts'
 import * as sap from './sap.ts'
 import * as shopify from './shopify.ts'
+import type { AppShows, ShownBefore } from './shown.ts'
 import * as slack from './slack.ts'
 import * as stripe from './stripe.ts'
 import * as successfactors from './successfactors.ts'
@@ -44,6 +45,7 @@ export * from './fields.ts'
 
 export { BadInput, ChangedThere, NotAllowed, NotDone, NotYet } from '../calls/fill.ts'
 export { inParts, wholeOf } from './files.ts'
+export { type AppShows, MOST_SHOWN, type Show, type ShownBefore, type ShownPart, type ShowParts } from './shown.ts'
 
 /** A file of the case that the input names. */
 export interface AppFile {
@@ -128,6 +130,8 @@ export interface FunctionParts {
   note(words: string): void
   /** For a function in `event.renew`, and for no other: where the system has to send its events, and the secret that each of them has to bring. */
   told?: { address: string; secret: string }
+  /** For an action with `shows`: what the person has said yes to, or would have seen when nobody was asked. Exactly this is done. */
+  agreed?: ShownBefore
   /** What this action has written down with the same key before. Null: nothing. */
   known: JsonObject | null
   /** For a change: stays until the action has its end. A later one takes the place of the one before. */
@@ -178,6 +182,8 @@ export type FieldReaders = Readonly<Record<string, FieldReader>>
 
 export const FUNCTIONS: AppFunctions = { asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, docusign: docusign.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, 'microsoft-365': microsoft.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, successfactors: successfactors.RUN, trello: trello.RUN, workday: workday.RUN }
 export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, zendesk: zendesk.PREPARE }
+/** By the id of the system and the name in `shows`. */
+export const SHOWS: AppShows = {}
 /** By the id of the system and the name in `choices`. */
 export type ChoiceReaders = Readonly<Record<string, Readonly<Record<string, ChoiceReader>>>>
 

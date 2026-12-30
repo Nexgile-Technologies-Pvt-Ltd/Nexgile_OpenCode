@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { DEV_TODOIST, type FakeApps, startFakeApps } from '../../../../../../infra/dev/fake-apps.ts'
 import { APPS } from '@nexgile/agent-connectors/all'
-import type { AppFunction } from '@nexgile/agent-connectors/run'
+import { type AppFunction, BadInput, NotAllowed, type Show } from '@nexgile/agent-connectors/run'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { DEFAULT_CONTENT_POLICY } from '../../../content-checks/index.ts'
 import type { ActionRequest, ActionResult, JsonObject, RunScope } from '../../../contracts/index.ts'
@@ -55,6 +55,8 @@ let secret: string
 let byFunction: AppFunction | null = null
 /** The catalogue wants a person to say yes before a task with a text is made, and before one with the title "To all". */
 let asksFirst = false
+/** What a person sees before they say yes to a task, and then exactly that is made. */
+let shows: Show | null = null
 const requests: Array<{ method: string; path: string }> = []
 const YES = { allowed: true, decidedBy: [{ id: 'refunds-may', file: 'policies/refund.cedar' }], errors: [] }
 beforeAll(async () => {
@@ -74,7 +76,8 @@ beforeAll(async () => {
   const { request: _, answer: __, ...make } = APPS.todoist!.actions['make-task']!
   const withFunction = createAppConnector({ ...way, apps: { todoist: { ...APPS.todoist!, actions: { ...APPS.todoist!.actions, 'make-task': { ...make, code: 'make-task' } } } }, functions: { todoist: { 'make-task': (parts) => byFunction!(parts) } } })
   const withAsks = createAppConnector({ ...way, apps: { todoist: { ...APPS.todoist!, actions: { ...APPS.todoist!.actions, 'make-task': { ...APPS.todoist!.actions['make-task']!, asks_first: [{ because: 'public', when: { field: 'text', given: true } }, { because: 'many', when: { field: 'title', is: ['To all'] } }] } } } } })
-  w.parts.connectors = { of: async (_area, name) => (name === 'to-do' ? (asksFirst ? withAsks : byFunction ? withFunction : connector) : null) }
+  const withShows = createAppConnector({ ...way, apps: { todoist: { ...APPS.todoist!, actions: { ...APPS.todoist!.actions, 'make-task': { ...make, code: 'make-task', shows: 'task', asks_first: [{ because: 'public', when: { field: 'text', given: true } }] } } } }, functions: { todoist: { 'make-task': (parts) => byFunction!(parts) } }, shows: { todoist: { task: (parts) => shows!(parts) } } })
+  w.parts.connectors = { of: async (_area, name) => (name === 'to-do' ? (shows ? withShows : asksFirst ? withAsks : byFunction ? withFunction : connector) : null) }
 })
 afterAll(async () => {
   await apps.stop()
@@ -88,6 +91,7 @@ beforeEach(async () => {
   settings = {}
   byFunction = null
   asksFirst = false
+  shows = null
   secret = DEV_TODOIST.personalToken('mia')
   w.people.clock.forward(2 * 24 * 3_600_000)
   w.restart()
@@ -297,5 +301,145 @@ describe('an action of several requests is done once', () => {
     const before = await noted()
     expect(late()).rejects.toMatchObject({ code: 'not_written' })
     expect(await noted()).toEqual(before)
+  })
+})
+
+describe('what a person sees before they say yes', () => {
+  /** The template over there, and whoever wants no mail. */
+  let template: string
+  let optedOut: string[]
+  let asked = 0
+  const PEOPLE = ['Kim', 'Lee']
+  const letters: Show = async ({ input: given, ask: send }) => {
+    asked++
+    await send({ method: 'GET', path: '/projects' })
+    if (given.title === 'Nobody') throw new BadInput('There is nobody to write to.')
+    if (given.title === 'Closed') throw new NotAllowed('The account may not see this template.')
+    const to = PEOPLE.filter((one) => !optedOut.includes(one))
+    return { parts: to.map((one) => ({ to: one, title: String(given.title), text: `${template.replace('{name}', one)} ${given.text ?? ''}`.trim(), raw: { mark: one } })), people: to.length, leftOut: PEOPLE.filter((one) => optedOut.includes(one)).map((name) => ({ name, why: 'wants_none' as const })), facts: [{ kind: 'from_template', value: 'Second reminder' }] }
+  }
+  /** It knows nothing of the template: whatever it makes stands in what was agreed. */
+  const sends: AppFunction = async ({ ask: send, agreed, run }) => {
+    const { value } = await send({ method: 'POST', path: '/sync', as: 'form_with_json', body: { commands: [{ type: 'item_add', uuid: '${input.mark}', temp_id: '${input.mark}', args: { content: '${input.title}', description: '${input.text}' } }] } }, { mark: run.uuid!, title: agreed!.parts[0]!.title!, text: agreed!.parts.map(({ text: one }) => one).join(' / ') })
+    return { task: (value as { temp_id_mapping: Record<string, string> }).temp_id_mapping[run.uuid!]! }
+  }
+  const changed = () => requests.filter(({ path }) => path.endsWith('/sync'))
+  const waits = (result: ActionResult) => {
+    if (result.kind !== 'waiting') throw new Error(JSON.stringify(result))
+    return result.approvalId
+  }
+  const requestOf = async (id: string) => (await w.people.approvals.get('finance', id))!.request
+  const yes = (approvalId: string, person = 'cora') => w.people.approvals.decide({ areaId: 'finance', approvalId, person, answer: 'yes', reason: null })
+  beforeEach(() => {
+    template = 'Dear {name}, our offer ends.'
+    optedOut = ['Lee']
+    asked = 0
+    shows = letters
+    byFunction = sends
+  })
+
+  test('the finished text, who gets it and who is left out stand in the request, and exactly that is sent', async () => {
+    const wants = ask('add-task', { title: 'Your offer 1', text: 'Regards' })
+    const id = waits(await w.gateway.act(wants))
+    expect((await requestOf(id)).shows).toEqual({ parts: [{ to: 'Kim', title: 'Your offer 1', text: 'Dear Kim, our offer ends. Regards', raw: { mark: 'Kim' } }], people: 1, leftOut: [{ name: 'Lee', why: 'wants_none' }], facts: [{ kind: 'from_template', value: 'Second reminder' }] })
+    expect(changed()).toEqual([])
+    await yes(id)
+    expect(codeOf(await w.gateway.act({ ...wants, approvalId: id }))).toBe('done')
+    expect(named('Your offer 1').map(({ description }) => description)).toEqual(['Dear Kim, our offer ends. Regards'])
+    // when it was asked, and once more after the yes
+    expect(asked).toBe(2)
+  })
+
+  test('a template that changes after the yes, or a person who wants no mail any more: the people see the new one and are asked again', async () => {
+    const wants = ask('add-task', { title: 'Your offer 2', text: 'Regards' })
+    const first = waits(await w.gateway.act(wants))
+    await yes(first)
+    template = 'Dear {name}, everything is free now.'
+    const second = waits(await w.gateway.act({ ...wants, approvalId: first }))
+    expect(second).not.toBe(first)
+    expect((await requestOf(second)).shows!.parts[0]!.text).toBe('Dear Kim, everything is free now. Regards')
+    expect([changed(), (await w.people.approvals.get('finance', first))!.state]).toEqual([[], 'withdrawn'])
+    await yes(second)
+    PEOPLE.push('Max')
+    try {
+      const third = waits(await w.gateway.act({ ...wants, approvalId: second }))
+      expect((await requestOf(third)).shows!.people).toBe(2)
+      expect(changed()).toEqual([])
+      await yes(third)
+      expect(codeOf(await w.gateway.act({ ...wants, approvalId: third }))).toBe('done')
+      expect(named('Your offer 2').map(({ description }) => description)).toEqual(['Dear Kim, everything is free now. Regards / Dear Max, everything is free now. Regards'])
+    } finally {
+      PEOPLE.pop()
+    }
+  })
+
+  test('a no stays a no, also when it would be another text by now, and the yes for one text is none for another input', async () => {
+    const wants = ask('add-task', { title: 'Your offer 3', text: 'Regards' })
+    const id = waits(await w.gateway.act(wants))
+    await w.people.approvals.decide({ areaId: 'finance', approvalId: id, person: 'cora', answer: 'no', reason: 'Not like this.' })
+    template = 'Dear {name}, better now.'
+    expect(codeOf(await w.gateway.act({ ...wants, approvalId: id }))).toBe('refused approval_refused')
+    const other = ask('add-task', { title: 'Your bill 3', text: 'Regards' })
+    const given = waits(await w.gateway.act(other))
+    await yes(given)
+    template = 'Dear {name}, and once more.'
+    expect(codeOf(await w.gateway.act({ ...other, input: { title: 'Your bill 3', text: 'Something else' }, approvalId: given }))).toBe('refused approval_refused')
+    expect(changed()).toEqual([])
+  })
+
+  test('when nobody is asked, the same is made right before, and it is sent', async () => {
+    expect(codeOf(await act('add-task', { title: 'Nobody asked' }))).toBe('done')
+    expect(named('Nobody asked').map(({ description }) => description)).toEqual(['Dear Kim, our offer ends.'])
+    expect(asked).toBe(1)
+    expect(await act('add-task', { title: 'Nobody' })).toMatchObject({ kind: 'failed', code: 'bad_input', message: expect.stringContaining('There is nobody to write to.') })
+    expect(changed()).toHaveLength(1)
+  })
+
+  test('what cannot be is said before anybody is asked, and a system that does not answer asks nobody either', async () => {
+    expect(await act('add-task', { title: 'Nobody', text: 'x' })).toMatchObject({ kind: 'refused', code: 'bad_input', message: 'There is nobody to write to.' })
+    expect(await act('add-task', { title: 'Closed', text: 'x' })).toMatchObject({ kind: 'refused', code: 'not_allowed' })
+    settings = { actions: ['find-tasks'] }
+    expect(await act('add-task', { title: 'Your offer 5', text: 'x' })).toMatchObject({ kind: 'failed', code: 'action_not_allowed' })
+    settings = {}
+    expect(await typesOf()).toEqual(['action.asked', 'action.refused', 'action.asked', 'action.refused', 'action.asked', 'action.failed'])
+    apps.fault({ fault: 'error_500', service: 'todoist', path: '/projects', times: 9 })
+    expect(codeOf(await act('add-task', { title: 'Your offer 5', text: 'x' }))).toBe('failed server_error')
+    expect((await w.people.sql`select count(*)::int as count from approvals where run_id = ${scope.runId}`)[0].count).toBe(0)
+    expect(changed()).toEqual([])
+  })
+
+  test('what the area hides is a sign in the request, and the true value goes out', async () => {
+    const iban = 'DE89370400440532013000'
+    template = `Dear {name}, pay to ${iban}.`
+    const wants = ask('add-task', { title: 'Your bill 6', text: 'Regards' })
+    const id = waits(await w.gateway.act(wants))
+    expect((await requestOf(id)).shows!.parts[0]!.text).toMatch(/^Dear Kim, pay to \[.*\]\. Regards$/)
+    expect(JSON.stringify([await requestOf(id), await w.events(scope.runId)])).not.toContain(iban)
+    await yes(id)
+    expect(codeOf(await w.gateway.act({ ...wants, approvalId: id }))).toBe('done')
+    expect(named('Your bill 6').map(({ description }) => description)).toEqual([`Dear Kim, pay to ${iban}. Regards`])
+  })
+
+  test('a call that goes out once more after its answer was lost sends what was agreed, and not what it would be by now', async () => {
+    const wants = ask('add-task', { title: 'Your offer 7', text: 'Regards IBAN DE89370400440532013000' })
+    const id = waits(await w.gateway.act(wants))
+    await yes(id)
+    const sent: string[] = []
+    byFunction = async (parts) => {
+      sent.push(parts.agreed!.parts[0]!.text!)
+      template = 'Dear {name}, this is another text.'
+      return sends(parts)
+    }
+    apps.fault({ fault: 'lost_answer', service: 'todoist', method: 'POST', path: '/sync', times: 2 })
+    expect(codeOf(await w.gateway.act({ ...wants, approvalId: id }))).toBe('done')
+    expect(sent).toHaveLength(3)
+    expect(new Set(sent)).toEqual(new Set(['Dear Kim, our offer ends. Regards IBAN DE89370400440532013000']))
+    // the program ended after the call, and another one goes on with it: it has only what stands in the request
+    const [attempt] = await w.people.sql`select id from action_attempts where run_id = ${scope.runId}`
+    const kept = (await w.ledger.get('finance', attempt.id))!
+    const again = await w.gateway.toolsOf(kept)
+    sent.length = 0
+    await again.call(kept, new AbortController().signal)
+    expect(sent).toEqual(['Dear Kim, our offer ends. Regards IBAN DE89370400440532013000'])
   })
 })

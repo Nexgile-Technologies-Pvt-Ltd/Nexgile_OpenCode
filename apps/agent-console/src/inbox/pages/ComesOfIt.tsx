@@ -1,0 +1,185 @@
+/**
+ * What would come of a yes, as the system itself says it: the finished letter or post in the name of an account, who gets it, who is left out, what it
+ * costs. Exactly this is done afterwards, so it stands before the input, on the page of the approval and in a conversation.
+ */
+import { useState } from 'react'
+import { addressOf } from '../../api/client.ts'
+import type { Times } from '../../runs/times.ts'
+import { useConsole, useTexts } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
+import { Icon } from '../../ui/Icon.tsx'
+import { visible } from '../../ui/outside.ts'
+import { Pill } from '../../ui/Pill.tsx'
+import type { Approval } from '../words.ts'
+import { FileLink } from './GivenFiles.tsx'
+import { Section } from './parts.tsx'
+import { LongText, OutsideBox, RuledRow } from './Values.tsx'
+
+type Comes = NonNullable<Approval['shows']>
+type Part = Comes['parts'][number]
+export interface ComesOfItProps {
+  area: string
+  view: Pick<Approval, 'shows' | 'files' | 'asksFirst'>
+  times: Times
+}
+
+/** So many names at first, and so much of a letter: a usual one stands there as a whole. */
+const FIRST_NAMES = 10
+const FIRST_SIGNS = 3_000
+
+export function ComesOfIt({ area, view: { shows, files, asksFirst }, times }: ComesOfItProps) {
+  const { t } = useTexts()
+  if (shows === null) return null
+  const { as, parts, others, people, records } = shows
+  const isPublic = asksFirst.includes('public')
+  const hasTexts = parts.some(({ title, text, files: with_ }) => title !== null || text !== null || with_.length > 0)
+  return (
+    <Section title={t(hasTexts ? 'inbox.comes.text' : 'inbox.comes.records')}>
+      <div className="space-y-3">
+        {(as || isPublic) && (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {as && (
+              <span className="min-w-0 break-words">
+                <span className="text-label text-secondary">{t('inbox.comes.as')}</span> <bdi className="text-label-lg font-semibold">{visible(as.handle ?? as.name)}</bdi>
+              </span>
+            )}
+            {isPublic && <Pill tone="bad">{t('inbox.comes.public')}</Pill>}
+          </p>
+        )}
+        {parts.length > 0 && (
+          <OutsideBox source={t('inbox.comes.source')} note={t('inbox.comes.note')}>
+            {hasTexts ? <Letters area={area} shows={shows} files={files} /> : <Names names={parts.map(({ to }) => to ?? '')} />}
+          </OutsideBox>
+        )}
+        <ul className="space-y-1 text-label">
+          {people !== null && <Sum>{t('inbox.comes.people', { count: people })}</Sum>}
+          {records !== null && <Sum>{t('inbox.comes.changes', { count: records })}</Sum>}
+        </ul>
+        <LeftOut all={shows.leftOut} />
+        <Facts shows={shows} times={times} />
+        {others.length > 0 && !hasTexts && <Names names={others} />}
+      </div>
+    </Section>
+  )
+}
+
+const Sum = ({ children }: { children: string }) => (
+  <li className="flex items-start gap-2">
+    <Icon name="check" className="mt-0.5 size-4 shrink-0" />
+    <span className="min-w-0 break-words">{children}</span>
+  </li>
+)
+
+/** One after the other, each as whoever gets it will read it. */
+function Letters({ area, shows: { as, parts, others }, files }: { area: string; shows: Comes; files: Approval['files'] }) {
+  const { t } = useTexts()
+  const [at, setAt] = useState(0)
+  const count = parts.length + others.length
+  // it can be another one when the page asks again
+  const nth = Math.min(at, count - 1)
+  const part = parts[nth]
+  return (
+    <>
+      {part ? <Letter key={nth} area={area} as={as} part={part} files={files} /> : (
+        <>
+          <p className="font-semibold break-words"><bdi>{visible(others[nth - parts.length]!)}</bdi></p>
+          <p className="text-secondary">{t('inbox.comes.notWhole')}</p>
+        </>
+      )}
+      {count > 1 && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-dashed border-control pt-2">
+          <p role="status" className="text-secondary">{t('inbox.comes.nth', { nth: nth + 1, count })}</p>
+          <span className="flex gap-2">
+            <Button disabled={nth === 0} onClick={() => setAt(nth - 1)}>{t('inbox.comes.before')}</Button>
+            <Button disabled={nth === count - 1} onClick={() => setAt(nth + 1)}>{t('inbox.comes.next')}</Button>
+          </span>
+        </div>
+      )}
+    </>
+  )
+}
+
+function Letter({ area, as, part: { to, title, text, files: named }, files }: { area: string; as: Comes['as']; part: Part; files: Approval['files'] }) {
+  const { t } = useTexts()
+  const its = named.flatMap((id) => files.find((file) => file.id === id) ?? [])
+  return (
+    <div className="space-y-1">
+      {as && (
+        <p className="flex min-w-0 items-center gap-2 break-words">
+          <span aria-hidden className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-accent-tint font-semibold text-accent">{[...visible(as.name)][0]?.toUpperCase()}</span>
+          <span className="min-w-0"><bdi className="font-semibold">{visible(as.name)}</bdi>{as.handle !== null && <bdi className="ms-2 text-secondary">{visible(as.handle)}</bdi>}</span>
+        </p>
+      )}
+      {to !== null && <p className="break-words text-secondary">{t('inbox.comes.to')} <bdi className="font-medium text-primary">{visible(to)}</bdi></p>}
+      {title !== null && <p dir="auto" className="text-label-lg font-semibold wrap-anywhere">{visible(title)}</p>}
+      {text !== null && <LongText text={text} label={title ?? to ?? ''} first={FIRST_SIGNS} />}
+      {its.map((file) => <With key={file.id} area={area} file={file} />)}
+    </div>
+  )
+}
+
+/** A picture stands there as everybody will see it. */
+function With({ area, file }: { area: string; file: Approval['files'][number] }) {
+  const { t } = useTexts()
+  const { address } = useConsole()
+  const [isLost, setLost] = useState(false)
+  if (file.values !== 'shown') return <p><bdi className="break-words">{visible(file.name)}</bdi></p>
+  return (
+    <div>
+      {file.type.startsWith('image/') && !isLost && <img src={address.base + addressOf('files.page_picture', { area, file: file.id, page: 1 })} alt={t('inbox.comes.picture', { name: visible(file.name) })} onError={() => setLost(true)} className="my-2 max-h-96 max-w-full rounded-md object-contain" />}
+      <FileLink area={area} file={file} />
+    </div>
+  )
+}
+
+function Names({ names }: { names: readonly string[] }) {
+  const { t } = useTexts()
+  const [isAll, setAll] = useState(false)
+  // two more need no button
+  const shown = isAll || names.length <= FIRST_NAMES + 2 ? names : names.slice(0, FIRST_NAMES)
+  return (
+    <>
+      <ul className={`space-y-1 ${isAll ? 'max-h-96 overflow-auto' : ''}`} {...(isAll && { tabIndex: 0 })}>
+        {shown.map((name, index) => <li key={index} className="break-words"><bdi>{visible(name)}</bdi></li>)}
+      </ul>
+      {shown.length < names.length && <Button className="mt-2" onClick={() => setAll(true)}>{t('inbox.comes.all', { count: names.length })}</Button>}
+    </>
+  )
+}
+
+/** Who gets nothing of it, and why: one line for each reason. */
+function LeftOut({ all }: { all: Comes['leftOut'] }) {
+  const { t } = useTexts()
+  if (all.length === 0) return null
+  const reasons = [...new Set(all.map(({ why }) => why))]
+  return (
+    <div className="space-y-1 text-label">
+      {reasons.map((why) => {
+        const names = all.filter((one) => one.why === why).map(({ name }) => visible(name))
+        const words = t(`inbox.comes.leftOut.${why}`, { count: names.length })
+        return names.length <= FIRST_NAMES ? (
+          <p key={why} className="break-words">{words} <bdi className="text-secondary">{names.join(', ')}</bdi></p>
+        ) : (
+          <details key={why}>
+            <summary className="min-h-6 cursor-pointer pointer-coarse:min-h-11">{words}</summary>
+            <p className="max-h-60 overflow-auto break-words text-secondary" tabIndex={0}><bdi>{names.join(', ')}</bdi></p>
+          </details>
+        )
+      })}
+    </div>
+  )
+}
+
+function Facts({ shows: { facts }, times }: { shows: Comes; times: Times }) {
+  const { t } = useTexts()
+  if (facts.length === 0) return null
+  return (
+    <dl className="divide-y divide-subtle text-label">
+      {facts.map(({ kind, value }, index) => (
+        <RuledRow key={index} name={t(`inbox.comes.fact.${kind}`)}>
+          {kind === 'at' && !Number.isNaN(Date.parse(value)) ? <time dateTime={value}>{times.moment(value)}</time> : <bdi className="wrap-anywhere">{visible(value)}</bdi>}
+        </RuledRow>
+      ))}
+    </dl>
+  )
+}

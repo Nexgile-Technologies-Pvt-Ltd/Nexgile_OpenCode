@@ -5,7 +5,9 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
+import { COMES_OF_IT } from '../../inbox/comes-of-it.ts'
 import { Changes } from '../../inbox/pages/Changes.tsx'
+import type { ComesOfItProps } from '../../inbox/pages/ComesOfIt.tsx'
 import { FilesBehind } from '../../inbox/pages/FilesBehind.tsx'
 import { NowOfAll, NowOfOne, useNowOf } from '../../inbox/pages/Now.tsx'
 import { Section, SendingNotice, TrueValues, Until } from '../../inbox/pages/parts.tsx'
@@ -17,6 +19,7 @@ import { isBlocked, type Send, useSend } from '../../inbox/use-send.ts'
 import { deedOf } from '../../inbox/own-question.ts'
 import { limitWords, refusedText, titleOfFiles, type Approval } from '../../inbox/words.ts'
 import type { Times } from '../../runs/times.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, useTexts, type Shown } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -122,6 +125,7 @@ function Known({ place, asked, tool, deed, times }: CardProps<'approval'> & { de
       <div className="text-label">
         <Values value={view.input} fields={view.inputFields} times={times} behind={<RuledRow name={t('chat.card.undo')}><Undo effect={view.effect} /></RuledRow>} />
       </div>
+      {view.shows && <div className="text-label"><OpenPage<ComesOfItProps> page={COMES_OF_IT} area={place.area.id} view={view} times={times} /></div>}
       <TrueValues kinds={view.trueValues} />
       {view.takesBack && <p className="text-label">{t('inbox.what.takesBack')}</p>}
       {view.takenBack && <Notice title={t('inbox.takenBack', { who: view.takenBack.person ?? t('inbox.somebody'), at: times.moment(view.takenBack.at) })}>{t('inbox.takenBack.yes')}</Notice>}

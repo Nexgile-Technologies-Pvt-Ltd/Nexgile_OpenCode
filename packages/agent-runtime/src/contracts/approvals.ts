@@ -4,7 +4,7 @@ import type { SeenBy } from './gateway.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { LimitUse } from './ledger.ts'
 import type { Problem, RunScope } from './scope.ts'
-import type { AskReason } from './tools.ts'
+import type { AskReason, ShownBefore } from './tools.ts'
 
 /** Who is asked, and until when. */
 export interface AskedPeople {
@@ -98,6 +98,8 @@ export interface ApprovalRequest {
    * `system-check` then, unless there is another reason too.
    */
   asksFirst?: AskReason[]
+  /** What would come of it, as its system says: the finished text, who gets it, who is left out. The digest holds for it, and exactly this is done. */
+  shows?: ShownBefore
   /** An agent wants to press this on a page (SBX-4). `picture`: the page with a mark at what will be pressed; null when nobody may see it. */
   computer?: { step: string; picture: ComputerPicture | null }
   /** Files that leave with it, and hold something that a rule of the area hides or asks about, or that nobody could read (FIL-5). `askedBy` is `content-check` then, unless there is another reason too. */
