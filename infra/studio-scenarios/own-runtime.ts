@@ -158,6 +158,11 @@ areas:
     return performance.now() - started
   }
   readonly ready = (which = 0): Promise<boolean> => fetch(`http://${HOST}:${this.#programs[which]!.port}/health/ready`, { signal: AbortSignal.timeout(5_000) }).then(({ ok }) => ok, () => false)
+  /** What the program says of each of its parts: `ok`, `full` or `down`. */
+  readonly parts = async (which = 0): Promise<Record<string, string>> => {
+    const answer = await fetch(`http://${HOST}:${this.#programs[which]!.port}/health/ready`, { signal: AbortSignal.timeout(5_000) })
+    return ((await answer.json()) as { parts: Record<string, string> }).parts
+  }
   readonly works = (which = 0): boolean => this.#programs[which]!.running?.exitCode === null
   readonly pid = (which = 0): number => this.#programs[which]!.running!.pid
   /** Why a program ended stands between the lines of its log, and the other program writes there too. */

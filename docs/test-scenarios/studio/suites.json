@@ -113,23 +113,23 @@
   "suite": "Runtime, with PostgreSQL",
   "what": "Engine, ledger, approvals, connections, documents, memory",
   "command": "bun run test:platform packages/agent-runtime",
-  "pass": 3131,
+  "pass": 7717,
   "fail": 0,
-  "skip": 0,
-  "minutes": 28.9,
-  "at": "2026-12-27T08:39:38Z",
-  "notes": "The first time, one test failed because PostgreSQL on this machine encrypted its connections, which the suite does not expect. It passed after that was turned off."
+  "skip": 11,
+  "minutes": null,
+  "at": "2026-12-29T22:00:00Z",
+  "notes": "The last round for epic #1979, file by file, on commit d5a998bc71. Seven need a real model for search by meaning on the machine and four an account at a warehouse; the seven ran on another machine. Shared out: the time is not one run on one machine."
  },
  {
   "suite": "Runtime as a program, with PostgreSQL",
   "what": "The whole program: starts, commands, releases, REST, load of the workers",
   "command": "bun run test:platform apps/agent-runtime",
-  "pass": 1373,
+  "pass": 4923,
   "fail": 0,
-  "skip": 1,
-  "minutes": 30.6,
-  "at": "2026-12-27T08:55:09Z",
-  "notes": "One test failed because of the first fix of #1838. The fix was changed, and it passes. The example agents of two other kits ran in a second go with their kits installed; one test in it needs a key of another model vendor."
+  "skip": 0,
+  "minutes": null,
+  "at": "2026-12-29T22:00:00Z",
+  "notes": "The last round for epic #1979, on commit d5a998bc71, on four machines. One test of four improvements in a row needs three minutes on a slow machine and has them now. Shared out: the time is not one run on one machine."
  },
  {
   "suite": "Load and faults of the Runtime",
@@ -146,33 +146,33 @@
   "suite": "Guard tests of the repository",
   "what": "Rules that the whole repository keeps",
   "command": "bun run test:guards",
-  "pass": 2001,
+  "pass": 2168,
   "fail": 0,
   "skip": 2,
   "minutes": 2.4,
-  "at": "2026-12-29T21:50:59Z",
+  "at": "2026-12-29T23:40:00Z",
   "notes": "Two need what this machine does not have."
  },
  {
   "suite": "Studio in a browser (Chromium)",
   "what": "The pages of Studio against a running stack",
   "command": "bunx playwright test --config apps/web/e2e/playwright.config.ts --project=chromium studio/",
-  "pass": 228,
+  "pass": 704,
   "fail": 0,
   "skip": 0,
-  "minutes": 78.0,
-  "at": "2026-12-27T11:15:00Z",
-  "notes": "Ran in two parts, one hour and 20 minutes. One test found the wrong number of tests of a ready project, because one had been added. One measures how smoothly 200 steps move and failed while other suites ran. Alone both pass."
+  "minutes": null,
+  "at": "2026-12-29T22:00:00Z",
+  "notes": "The last round for epic #1979, on commit d5a998bc71, on two machines (366 and 338), the built app. What was red ran again alone; three tests were repaired. Shared out: the time is not one run on one machine."
  },
  {
   "suite": "Console in a browser (Chromium)",
   "what": "The pages of the Console against a running Runtime",
   "command": "cd apps/agent-console && bun run build && bun run test:e2e --project=chromium",
-  "pass": 388,
+  "pass": 2147,
   "fail": 0,
   "skip": 0,
-  "minutes": 19.5,
-  "at": "2026-12-27T09:08:36Z",
-  "notes": "The first time 374 passed and 2 failed: one found #1840, the other shared an area with another test. Both pass after the fixes, with 12 new tests."
+  "minutes": null,
+  "at": "2026-12-29T22:00:00Z",
+  "notes": "The last round for epic #1979, on commit d5a998bc71, on two machines (1,689 and 458). What was red ran again alone. Shared out: the time is not one run on one machine."
  }
 ]

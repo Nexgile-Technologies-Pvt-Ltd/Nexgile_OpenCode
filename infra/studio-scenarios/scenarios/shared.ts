@@ -1,6 +1,7 @@
 /** What holds for the whole organisation: rules for contents, skills and decision tables of the library (docs/agents/content-rules.md, skills.md, decision-table-library.md). */
 import { ref } from '../bench.ts'
 import { admin, editor, owner, type Person, stranger } from '../people.ts'
+import { second } from '../releasing.ts'
 import { must, same, short, type Area, type Kind, type Priority, type Scenario } from '../scenario.ts'
 import { atTheEnd, project, save, studio } from '../studio.ts'
 
@@ -44,7 +45,7 @@ const alone = (play: () => Promise<string>) => (): Promise<string> => {
 
 const scenarios: Scenario[] = [
   row('CNT-001', 'content', 'Security', 'P0', 'Nobody changes the rules for contents alone', 'As an administrator, write a new version of the rules and ask for its approval. Approve it as the one who wrote it, as an editor, and look at it as somebody of another organisation. Then take it back.', 'The version that works goes on working. The one who wrote it hears why they cannot approve it, the editor may not, and for the other organisation there is nothing.', alone(async () => {
-    const by = await admin(), base = `${await studio()}/content-rules`, before = await by.take<RulesPage>(base)
+    const by = await second(), base = `${await studio()}/content-rules`, before = await by.take<RulesPage>(base)
     must(before.draft === null, 'somebody writes a version of the rules already; approve it or throw it away first')
     const rules = structuredClone(before.newest?.rules ?? { content: {} })
     rules.content.own = [...(rules.content.own ?? []), { name: `Scenario ${ref()}`, words: ['Zimtstern'], then: 'hide' }]

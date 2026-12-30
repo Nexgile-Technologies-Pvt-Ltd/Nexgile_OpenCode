@@ -34,9 +34,9 @@ function remember(text: StudioText): StudioText {
   }
   return text
 }
-/** A second person says yes to a version: before that no project can take it. */
-async function approve<T extends { text: { id: string } }>(text: T, version: number): Promise<T> {
-  const say = async (more: object) => (await admin()).ask(`${await studio()}/skills/${text.text.id}/versions/${version}/decide`, { method: 'POST', body: { decision: 'approve', ...more } })
+/** A second person says yes to a version: before that no project can take it. Whoever wrote it may not, so an owner does when the administrator wrote it. */
+async function approve<T extends { text: { id: string } }>(text: T, version: number, by = admin()): Promise<T> {
+  const say = async (more: object) => (await by).ask(`${await studio()}/skills/${text.text.id}/versions/${version}/decide`, { method: 'POST', body: { decision: 'approve', ...more } })
   let answer = await say({})
   // words that look like an order to an agent: the person has to say that they saw them
   if (answer.status === 409 && reasonOf(answer) === 'not_seen') answer = await say({ seen: answer.body.error.details.codes })
@@ -114,7 +114,7 @@ const plain: Scenario[] = [
     const won = answers.flatMap(({ status }, n) => (status === 200 ? [n] : []))
     same([won.length, answers.filter((answer) => answer.status === 409 && reasonOf(answer) === 'newer_version').length], [1, 19], 'saved and refused')
     same((await look(id)).text.version, 1, 'before anybody said yes')
-    await approve({ text: { id } }, 2)
+    await approve({ text: { id } }, 2, people[won[0]! % people.length] === people[1] ? owner() : admin())
     const now = await look(id)
     same([now.text.version, now.versions.length, now.body.trim()], [2, 2, `Words of number ${won[0]}.`], 'the text')
     return `number ${won[0]} was saved, 19 heard of the newer version`

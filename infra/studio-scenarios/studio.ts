@@ -1,7 +1,7 @@
 /** Studio's API for the scenarios: projects that are made for one scenario and deleted after it. */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
-import { owner, type Ask, type Person } from './people.ts'
+import { owner, Person, type Ask } from './people.ts'
 
 export const ROOT = resolve(import.meta.dir, '../..')
 export const ORG = process.env.NEXGILE_SCENARIO_ORG ?? 'acme-dev'
@@ -51,10 +51,11 @@ export async function deleteProjects(): Promise<void> {
   }))
 }
 
-/** A token for programs, in the name of this person. It goes away when the last scenario is over. */
+/** A token for programs, in the name of this person. It goes away when the last scenario is over. Making one needs a sign-in that is at most 15 minutes old. */
 export async function personalToken(who: Person, scopes: string[]): Promise<{ id: string; token: string }> {
   const tokens = `/api/v1/orgs/${who.org(ORG).orgId}/me/api-tokens`
-  const { token, apiToken: { id } } = await who.take<{ token: string; apiToken: { id: string } }>(tokens, { method: 'POST', body: { name: `Scenario ${Date.now().toString(36)}`, scopes, expiresInDays: 1 } })
+  const justNow = await new Person(who.email).signIn()
+  const { token, apiToken: { id } } = await justNow.take<{ token: string; apiToken: { id: string } }>(tokens, { method: 'POST', body: { name: `Scenario ${Date.now().toString(36)}`, scopes, expiresInDays: 1 } })
   atTheEnd(() => who.ask(`${tokens}/${id}`, { method: 'DELETE' }))
   return { id, token }
 }
