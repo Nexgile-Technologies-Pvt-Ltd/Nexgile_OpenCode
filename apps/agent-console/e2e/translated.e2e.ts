@@ -79,9 +79,8 @@ test('every page of an area changes its words when somebody chooses the other la
 test('two lines for a field of one line stay two words, and what does not fit is said', async ({ bench, context }) => {
   await bench.signInAs(context, 'Adam Admin', { treasury: ['administrator'] })
   const page = await context.newPage()
-  await page.goto(`${bench.address}/areas/treasury/cost`)
-  await main(page).getByRole('region', { name: 'Budgets', exact: true }).getByRole('button', { name: 'New budget' }).click()
-  const dialog = page.getByRole('dialog')
+  await page.goto(`${bench.address}/areas/treasury/limits?new=yes`)
+  const box = main(page).getByRole('region', { name: 'New limit', exact: true })
   const paste = async (field: Locator, text: string): Promise<void> => {
     await field.focus()
     await field.evaluate((element, text) => {
@@ -90,9 +89,11 @@ test('two lines for a field of one line stay two words, and what does not fit is
       if (element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))) document.execCommand('insertText', false, text)
     }, text)
   }
-  const amount = dialog.getByLabel('At most')
+  const amount = box.getByLabel('At most')
   await paste(amount, '12.50\n')
   await expect(amount).toHaveValue('12.50')
+  await box.getByRole('button', { name: 'Keep', exact: true }).click()
+  const dialog = page.getByRole('dialog')
   const reason = dialog.getByLabel('Reason, for the record')
   const most = Number(await reason.getAttribute('maxlength'))
   expect(most).toBeGreaterThan(100)

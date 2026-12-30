@@ -5,7 +5,7 @@
 import { SQL } from 'bun'
 import { withAsked } from '@nexgile/agent-spec/others'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { agentRequests } from '../../agent-step/index.ts'
+import { agentRequests, tellOfRoom } from '../../agent-step/index.ts'
 import { type ActionGateway, type Clock, type ContentChecks, type ContentKind, type Json, type JsonObject, type KeptEvent, type ModelClient, type Question, type RunEvent, type RunEventType } from '../../contracts/index.ts'
 import { type HarmDesk, harmDesk } from '../../content-checks/index.ts'
 import { type ContentNote, saysSomething } from '../../content-checks/note.ts'
@@ -110,7 +110,7 @@ export class RunsWorld {
   files!: Files
   private readonly printer = createPrinter(null)
   inner!: StoredInnerRuns
-  /** The budgets of the area. Null: it has none. Only calls of other packages ask them: `start` lets every run begin. */
+  /** The budgets of the area. Null: it has none. The calls of models and of other packages ask them: `start` lets every run begin. */
   budgets: Budgets | null = null
   desk!: BudgetDesk
   /** Of the runs that began with `isStart`. */
@@ -180,7 +180,7 @@ export class RunsWorld {
     const load = this.packageSource.load
     const others = new StoredOthers({ store, releases: { open: releases.open, load } })
     this.desk = new BudgetDesk({
-      store, clock, releases: { load }, others, budgetsOf: () => this.budgets, dearestOf: () => ({ input: '10', output: '50' }), onMore: () => {},
+      store, clock, releases: { load }, others, budgetsOf: () => this.budgets, dearestOf: () => ({ input: '10', output: '50' }), onMore: () => {}, wake: (_area, waiting) => tellOfRoom(engine, waiting),
       limitsOf: () => ({ budgetOf: ({ money, tokens }) => ({ costUsd: money.amount, tokens: tokens ?? null }), mostTokens: () => 1_000_000 }),
     })
     this.inner = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals: this.approvals, budgets: this.desk, others })
@@ -194,7 +194,7 @@ export class RunsWorld {
     this.services = {
       code, writtenFiles: new StoredWrittenFiles({ store, keys: KEYS, clock, files, isOn: () => this.outside.hasNoFiles !== true, office: null, printer: { print: (...args) => (this.outside.printer ?? this.printer).print(...args) } }), calculations: new StoredCalculations({ desk: code, store, keys: KEYS, clock, files, observations: new StoredObservations({ store, keys: KEYS }) }),
       releases, record, journal, repeats: new StoredRepeatSupport({ store, record, releases: { load } }), engine, clock, questions: this.questions, approvals: this.approvals, runs: this.inner, others, events: this.waits, plans: new StoredPlanTalk({ store, record, keys: KEYS, clock }), agents: agentRequests({ dollarsFor: () => '1.10' }), stops: this.stops,
-      rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
+      rules: new StoredRulesInUse({ facts: new StoredFacts(store), releases, clock }), rights: new StoredRights({ store, clock }), budgets: new StoredBudgets({ store, clock }), room: this.desk, sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },

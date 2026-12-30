@@ -13,6 +13,8 @@ export const NEEDS = {
   case_tests: { needs: 'case_tests.list' },
   knowledge: { needs: 'knowledge_bases.list', feature: 'knowledge', sees: 'bases' },
   quality: { needs: 'quality.list', feature: 'quality' },
+  settings: { needs: 'settings.set', feature: 'settings' },
+  stops: { needs: 'stops.set' },
 } as const satisfies Record<string, Pick<ConsolePage, 'needs' | 'feature' | 'sees'>>
 export type TourNeed = keyof typeof NEEDS
 type ConsoleTour = Tour<TextKey, TourNeed> & { id: TourName }
@@ -103,18 +105,23 @@ export const TOURS: readonly ConsoleTour[] = [
     title: 'tour.budgets.name',
     about: 'tour.budgets.about',
     needs: 'budgets',
-    pages: { cost: { address: 'areas/:area/cost/*', ready: READ } },
+    pages: { limits: { address: 'areas/:area/limits', ready: READ }, cost: { address: 'areas/:area/cost/*', ready: READ } },
     steps: [
-      { id: 'spent', on: 'cost', places: [{ at: '[data-tour-at="spent"]', says: 'tour.budgets.spent' }] },
       {
-        id: 'list', on: 'cost', places: [
+        id: 'list', on: 'limits', places: [
           { at: '[data-tour-at="budgets"]', says: 'tour.budgets.list' },
           { at: '[data-tour-at="no-budgets"]', says: 'tour.budgets.none' },
         ],
       },
-      { id: 'new', on: 'cost', places: [{ at: '[data-tour-at="budgets-line"]:has(button)', says: 'tour.budgets.new' }] },
-      { id: 'at_end', on: 'cost', places: [{ at: '[data-tour-at="at-end"]', says: 'tour.budgets.atEnd' }] },
-      { id: 'stop', on: 'cost', places: [{ at: '[data-tour-at="stop"]', says: 'tour.budgets.stop' }] },
+      { id: 'new', on: 'limits', needs: 'settings', places: [{ at: '[data-tour-at="budgets-line"]:has(a)', says: 'tour.budgets.new' }] },
+      {
+        id: 'at_end', on: 'limits', places: [
+          { at: '[data-tour-at="at-end"]', says: 'tour.budgets.atEnd' },
+          { at: '[data-tour-at="more-for-once"]', says: 'tour.budgets.more' },
+        ],
+      },
+      { id: 'spent', on: 'cost', places: [{ at: '[data-tour-at="spent"]', says: 'tour.budgets.spent' }] },
+      { id: 'stop', on: 'cost', needs: 'stops', places: [{ at: '[data-tour-at="stop"]', says: 'tour.budgets.stop' }] },
     ],
   },
   {

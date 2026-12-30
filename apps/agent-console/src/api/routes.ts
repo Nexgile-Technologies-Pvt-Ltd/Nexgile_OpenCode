@@ -2781,7 +2781,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** The budgets of the area for the day, the week or the month that runs now: how much is used, how much is set aside for runs at work, and how many runs wait. A new budget and a change are settings with the name `budgets.<id>`. */
+  /** The budgets of the area for the hour, the day, the week or the month that runs now, and for the windows that roll: how much is used, how much is set aside for runs at work, and how many runs wait. A new budget and a change are settings with the name `budgets.<id>`. */
   'budgets.list': {
     params: {
       area: string
@@ -2800,12 +2800,23 @@ export interface ApiRoutes {
         packageTitle: string | null
         agent: string | null
         agentTitle: string | null
-        per: "day" | "week" | "month"
+        whose: {
+          id: string
+          name: string | null
+        } | null
+        per: "hour" | "day" | "week" | "month" | "any_60_minutes" | "any_24_hours" | "any_7_days"
         what: "money" | "tokens" | "runs"
         limit: string
-        atEnd: "warn" | "wait" | "refuse"
+        atEnd: "warn" | "slow" | "wait" | "refuse"
+        asks: "starts" | "calls"
+        says: string | null
+        tell: {
+          roles: Array<string>
+          people: Array<string>
+        } | null
         locked: boolean
         twoPeople: boolean
+        rolls: boolean
         start: string
         end: string
         all: {
@@ -2819,10 +2830,12 @@ export interface ApiRoutes {
           held: string
           isFull: boolean
           hasNothingFree: boolean
+          roomAt: string | null
           warnedAt: string | null
           stoppedAt: string | null
           waiting: number
           waitingSince: string | null
+          paused: number
           given: Array<{
             id: string
             amount: string
@@ -2832,6 +2845,7 @@ export interface ApiRoutes {
               name: string | null
             }
             at: string
+            until: string | null
             forAll: boolean
           }>
         } | null
@@ -2849,10 +2863,12 @@ export interface ApiRoutes {
             held: string
             isFull: boolean
             hasNothingFree: boolean
+            roomAt: string | null
             warnedAt: string | null
             stoppedAt: string | null
             waiting: number
             waitingSince: string | null
+            paused: number
             given: Array<{
               id: string
               amount: string
@@ -2862,6 +2878,7 @@ export interface ApiRoutes {
                 name: string | null
               }
               at: string
+              until: string | null
               forAll: boolean
             }>
           }>
@@ -2869,7 +2886,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** Gives more of a budget for the day, the week or the month that runs now, with a reason that stands in the record. Runs that wait begin at once, as far as it goes. For good, the budget itself is changed. With the header Idempotency-Key, the same request can be sent again and gives once. */
+  /** Gives more of a budget for the hour, the day, the week or the month that runs now, or until a time that `ends` names, with a reason that stands in the record. Runs that wait begin at once, as far as it goes. For good, the budget itself is changed. With the header Idempotency-Key, the same request can be sent again and gives once. */
   'budgets.give': {
     params: {
       area: string
@@ -2882,6 +2899,7 @@ export interface ApiRoutes {
       reason: string
       limit: string
       until: string
+      ends?: string
     }
     answer: {
       isNew: boolean
@@ -4853,9 +4871,19 @@ export interface ApiRoutes {
         package?: string
         agent?: string
         unit?: string | null
-        per: "day" | "week" | "month"
+        per: "hour" | "day" | "week" | "month" | "any_60_minutes" | "any_24_hours" | "any_7_days"
         until: string
         isHeld: boolean
+        isClosed?: true
+        isCall?: true
+        isSlow?: true
+        says?: string
+        own?: {
+          what: "tokens" | "runs"
+          limit: number
+          left: number
+        }
+        seconds?: number
         message: string
       }
     }
@@ -12868,9 +12896,19 @@ export interface ApiRoutes {
         package?: string
         agent?: string
         unit?: string | null
-        per: "day" | "week" | "month"
+        per: "hour" | "day" | "week" | "month" | "any_60_minutes" | "any_24_hours" | "any_7_days"
         until: string
         isHeld: boolean
+        isClosed?: true
+        isCall?: true
+        isSlow?: true
+        says?: string
+        own?: {
+          what: "tokens" | "runs"
+          limit: number
+          left: number
+        }
+        seconds?: number
         message: string
       }
       callsWebhook?: boolean
@@ -12892,9 +12930,19 @@ export interface ApiRoutes {
         package?: string
         agent?: string
         unit?: string | null
-        per: "day" | "week" | "month"
+        per: "hour" | "day" | "week" | "month" | "any_60_minutes" | "any_24_hours" | "any_7_days"
         until: string
         isHeld: boolean
+        isClosed?: true
+        isCall?: true
+        isSlow?: true
+        says?: string
+        own?: {
+          what: "tokens" | "runs"
+          limit: number
+          left: number
+        }
+        seconds?: number
         message: string
       }
       callsWebhook?: boolean
@@ -12918,9 +12966,19 @@ export interface ApiRoutes {
         package?: string
         agent?: string
         unit?: string | null
-        per: "day" | "week" | "month"
+        per: "hour" | "day" | "week" | "month" | "any_60_minutes" | "any_24_hours" | "any_7_days"
         until: string
         isHeld: boolean
+        isClosed?: true
+        isCall?: true
+        isSlow?: true
+        says?: string
+        own?: {
+          what: "tokens" | "runs"
+          limit: number
+          left: number
+        }
+        seconds?: number
         message: string
       }
       events?: Array<{
@@ -13466,9 +13524,19 @@ export interface ApiRoutes {
           package?: string
           agent?: string
           unit?: string | null
-          per: "day" | "week" | "month"
+          per: "hour" | "day" | "week" | "month" | "any_60_minutes" | "any_24_hours" | "any_7_days"
           until: string
           isHeld: boolean
+          isClosed?: true
+          isCall?: true
+          isSlow?: true
+          says?: string
+          own?: {
+            what: "tokens" | "runs"
+            limit: number
+            left: number
+          }
+          seconds?: number
           message: string
         }
       } | null
@@ -13490,9 +13558,19 @@ export interface ApiRoutes {
         package?: string
         agent?: string
         unit?: string | null
-        per: "day" | "week" | "month"
+        per: "hour" | "day" | "week" | "month" | "any_60_minutes" | "any_24_hours" | "any_7_days"
         until: string
         isHeld: boolean
+        isClosed?: true
+        isCall?: true
+        isSlow?: true
+        says?: string
+        own?: {
+          what: "tokens" | "runs"
+          limit: number
+          left: number
+        }
+        seconds?: number
         message: string
       }
     }
@@ -15168,9 +15246,19 @@ export interface ApiRoutes {
           package?: string
           agent?: string
           unit?: string | null
-          per: "day" | "week" | "month"
+          per: "hour" | "day" | "week" | "month" | "any_60_minutes" | "any_24_hours" | "any_7_days"
           until: string
           isHeld: boolean
+          isClosed?: true
+          isCall?: true
+          isSlow?: true
+          says?: string
+          own?: {
+            what: "tokens" | "runs"
+            limit: number
+            left: number
+          }
+          seconds?: number
           message: string
         } | null
         canTryAgain: boolean
@@ -15746,9 +15834,19 @@ export interface ApiRoutes {
           package?: string
           agent?: string
           unit?: string | null
-          per: "day" | "week" | "month"
+          per: "hour" | "day" | "week" | "month" | "any_60_minutes" | "any_24_hours" | "any_7_days"
           until: string
           isHeld: boolean
+          isClosed?: true
+          isCall?: true
+          isSlow?: true
+          says?: string
+          own?: {
+            what: "tokens" | "runs"
+            limit: number
+            left: number
+          }
+          seconds?: number
           message: string
         } | null
         canTryAgain: boolean
@@ -16128,9 +16226,19 @@ export interface ApiRoutes {
           package?: string
           agent?: string
           unit?: string | null
-          per: "day" | "week" | "month"
+          per: "hour" | "day" | "week" | "month" | "any_60_minutes" | "any_24_hours" | "any_7_days"
           until: string
           isHeld: boolean
+          isClosed?: true
+          isCall?: true
+          isSlow?: true
+          says?: string
+          own?: {
+            what: "tokens" | "runs"
+            limit: number
+            left: number
+          }
+          seconds?: number
           message: string
         } | null
         canTryAgain: boolean
@@ -16481,9 +16589,19 @@ export interface ApiRoutes {
         package?: string
         agent?: string
         unit?: string | null
-        per: "day" | "week" | "month"
+        per: "hour" | "day" | "week" | "month" | "any_60_minutes" | "any_24_hours" | "any_7_days"
         until: string
         isHeld: boolean
+        isClosed?: true
+        isCall?: true
+        isSlow?: true
+        says?: string
+        own?: {
+          what: "tokens" | "runs"
+          limit: number
+          left: number
+        }
+        seconds?: number
         message: string
       } | null
     }

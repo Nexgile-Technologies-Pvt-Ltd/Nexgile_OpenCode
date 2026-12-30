@@ -2,10 +2,10 @@
  * The budgets of the areas in the program (ORG-2): the desk that every start asks, with the budgets and the models as the settings have them now,
  * and the part that says from time to time what was reached. docs/agents/budgets.md is the page.
  */
-import { agentRequests } from '@nexgile/agent-runtime/agent-step'
+import { agentRequests, tellOfRoom } from '@nexgile/agent-runtime/agent-step'
 import { BudgetDesk, type BudgetDeskOptions, type Budgets, OF_STUDIO } from '@nexgile/agent-runtime/budgets'
 import { pause } from '@nexgile/agent-runtime/clock'
-import type { Clock } from '@nexgile/agent-runtime/contracts'
+import type { Clock, DurableEngine } from '@nexgile/agent-runtime/contracts'
 import { dearestOf, dollarsFor, everyModel, type ModelsOfArea, mostTokensOf, pricesFor, writesTexts } from '@nexgile/agent-runtime/models'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
@@ -24,6 +24,8 @@ export interface BudgetsBase {
   store: Store
   releases: Pick<StoredReleases, 'load'>
   others: NonNullable<BudgetDeskOptions['others']>
+  /** Tells a step that waits before a call of a model that there is room. */
+  engine: Pick<DurableEngine, 'signal'>
   clock: Clock
   log: Log
   /** What the units in Studio may use (ORG-3). A Runtime that takes no rules has none. */
@@ -38,7 +40,7 @@ const budgetsOfUnits = (rules: NonNullable<BudgetsBase['studioRules']>, area: st
     { for: 'unit' as const, unit: one.unit, packages: one.packages, per: 'month' as const, money: one.monthUsd, atEnd: 'wait' as const, elsewhere: (month: string) => rules.usedElsewhere(area, one, month) },
   ]))
 
-export async function createBudgets({ settings, areaSettings, store, releases, others, clock, log, studioRules, onMore }: BudgetsBase, everyMs = ROUND_EVERY_MS): Promise<{ budgets: BudgetDesk; part: Part }> {
+export async function createBudgets({ settings, areaSettings, store, releases, others, engine, clock, log, studioRules, onMore }: BudgetsBase, everyMs = ROUND_EVERY_MS): Promise<{ budgets: BudgetDesk; part: Part }> {
   const hasOwn = new Set(settings.areas.map(({ id }) => id).filter((id) => hasFeature(settings, id, 'budgets')))
   // a unit in Studio can get a budget at any time, so such a Runtime counts in all its areas from the start
   const on = settings.areas.map(({ id }) => id).filter((id) => studioRules !== undefined || hasOwn.has(id))
@@ -68,6 +70,8 @@ export async function createBudgets({ settings, areaSettings, store, releases, o
 
   const budgets = new BudgetDesk({
     store, releases, others, clock, onMore,
+    // whoever is not told asks again by itself
+    wake: (area, waiting) => tellOfRoom(engine, waiting).catch((err: unknown) => log.warn('budget_wait_not_told', { area, run: waiting.runId, ...errorWords(err) })),
     budgetsOf: (area) => (on.includes(area) ? budgetsOf(area) : null),
     limitsOf: (area) => ({ budgetOf, mostTokens: (agent, usd) => mostTokensOf(models.get(area)!, agent.model, usd, agent.max_model_calls) }),
     dearestOf: (area) => dearestOf(models.get(area)!),

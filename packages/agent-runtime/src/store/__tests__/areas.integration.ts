@@ -219,7 +219,10 @@ const WORKER_KEY = 'worker-key-of-sales'
 const ASKED = { package: 'refunds', agent: 'reader' }
 const BUDGET_RUN: store.NewBudgetRun = { runId: 'r', package: 'refunds', personId: PERSON, accessKey: null, most: { usd: '2', tokens: 20 }, agents: {}, at, until: null }
 const BUDGET_ASKED: store.BudgetAsked = { id: 'each', kind: 'person', subject: PERSON, what: 'money', from: '2026-12-04', to: '2026-12-04', window: 'day:2026-12-04' }
-const BUDGET_EXTRA: store.BudgetExtra = { id: 'extra-of-sales', budget: 'each', subject: '', window: BUDGET_ASKED.window, what: 'money', amount: '3', reason: 'r', by: PERSON, at }
+const BUDGET_EXTRA: store.BudgetExtra = { id: 'extra-of-sales', budget: 'each', subject: '', window: BUDGET_ASKED.window, what: 'money', amount: '3', reason: 'r', by: PERSON, at, endsAt: null }
+const HOUR_ASKED: store.BudgetAsked = { ...BUDGET_ASKED, id: 'hour', what: 'tokens', since: new Date(at.getTime() - 3_600_000) }
+const TURN_ON_ITS_WAY = { callKey: 'step/model-1', budgets: [`each ${PERSON}`], most: { usd: '2', tokens: 20 }, at, until: new Date('2030-01-01') }
+const REST = { step: 'step/model-1', budget: 'each', subject: PERSON, since: at, until: new Date('2030-01-01') }
 const JUDGED: store.AgentOfPackage = { package: 'refunds', agent: 'refund-agent' }
 const JUDGING = { program: 'their program', today: '2026-12-05', at, until: new Date('2030-01-01') }
 const SCORE: store.NewScore = { judge: 'judge:polite', title: 'Polite', result: 1, least: 1, most: 5, goodFrom: 4, problem: null, model: null, reason: null, costUsd: '1' }
@@ -1584,20 +1587,35 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   hasCountedBudgetDays: { call: (tx) => store.hasCountedBudgetDays(tx), answer: false },
   countBudgetDays: { call: (tx) => store.countBudgetDays(tx, { timeZone: 'UTC', from: '2026-11-01', at, dearest: { input: '1', output: '1' } }), answer: undefined },
   setDearestPrice: { call: (tx) => store.setDearestPrice(tx, { input: '7', output: '7' }), answer: undefined },
-  deleteOldBudgetRows: { call: (tx) => store.deleteOldBudgetRows(tx, '2030-01-01'), answer: undefined },
+  deleteOldBudgetRows: { call: (tx) => store.deleteOldBudgetRows(tx, '2030-01-01', new Date('2030-01-02')), answer: undefined },
   addBudgetRun: { call: (tx, ids) => store.addBudgetRun(tx, { ...BUDGET_RUN, runId: ids.runId }), answer: 'refused' },
   beginBudgetRuns: { call: (tx, ids) => store.beginBudgetRuns(tx, [ids.runId], at), answer: undefined },
   waitForBudgets: { call: (tx, ids) => store.waitForBudgets(tx, [{ runId: ids.runId, budget: 'mine', subject: '', said: {} }]), answer: undefined },
   holdBudgets: { call: (tx) => store.holdBudgets(tx), answer: undefined },
-  readBudgets: { call: (tx) => store.readBudgets(tx, [BUDGET_ASKED], at), answer: [{ id: 'each', subject: PERSON, used: '0', guessed: '0', held: '0', more: '0', hasLine: false }] },
+  readBudgets: { call: (tx) => store.readBudgets(tx, [BUDGET_ASKED], at), answer: [{ id: 'each', subject: PERSON, used: '0', guessed: '0', held: '0', working: 0, more: '0', hasLine: false }] },
   readBudgetSubjects: { call: (tx) => store.readBudgetSubjects(tx, BUDGET_ASKED, { limit: 10 }), answer: [] },
   listBudgetLines: { call: (tx) => store.listBudgetLines(tx), answer: [] },
   listWaitingRuns: { call: (tx, ids) => store.listWaitingRuns(tx, [ids.runId]), answer: [] },
   listUnknownRuns: { call: (tx) => store.listUnknownRuns(tx, 10), answer: [] },
   budgetWaitOf: { call: (tx, ids) => store.budgetWaitOf(tx, ids.runId), answer: null },
+  hasCountedBudgetTimes: { call: (tx) => store.hasCountedBudgetTimes(tx), answer: false },
+  countBudgetTimes: { call: (tx) => store.countBudgetTimes(tx, { at, dearest: { input: '1', output: '1' } }), answer: undefined },
+  gatherBudgetHours: { call: (tx) => store.gatherBudgetHours(tx, new Date('2030-01-02')), answer: undefined },
+  whenSoMuchHasLeft: { call: (tx) => store.whenSoMuchHasLeft(tx, { ...HOUR_ASKED, since: HOUR_ASKED.since! }, { amount: '1', lengthMs: 3_600_000 }), answer: null },
+  payerOf: { call: (tx, ids) => store.payerOf(tx, ids.runId), answer: null },
+  holdBudgetTurns: { call: (tx) => store.holdBudgetTurns(tx), answer: undefined },
+  countBudgetTurns: { call: (tx) => store.countBudgetTurns(tx, TURN_ON_ITS_WAY.budgets, { runId: '', callKey: '' }, at), answer: [{ calls: 0, usd: '0', tokens: 0, resting: 0 }] },
+  addBudgetTurn: { call: (tx, ids) => store.addBudgetTurn(tx, { ...TURN_ON_ITS_WAY, runId: ids.runId, callKey: 'mine' }), answer: 'refused' },
+  endBudgetTurn: { call: (tx, ids) => store.endBudgetTurn(tx, { runId: ids.runId, callKey: TURN_ON_ITS_WAY.callKey }), answer: false },
+  addBudgetRest: { call: (tx, ids) => store.addBudgetRest(tx, { ...REST, runId: ids.runId, step: 'mine', firstRun: ids.runId, said: {} }), answer: 'refused' },
+  endBudgetRest: { call: (tx, ids) => store.endBudgetRest(tx, { runId: ids.runId, step: REST.step }), answer: undefined },
+  listBudgetRests: { call: (tx) => store.listBudgetRests(tx, at), answer: [] },
+  wakeBudgetRests: { call: (tx, ids) => store.wakeBudgetRests(tx, [{ runId: ids.runId, step: REST.step }], at), answer: undefined },
+  budgetRestOf: { call: (tx, ids) => store.budgetRestOf(tx, ids.runId), answer: null },
+  hasAskedBefore: { call: (tx, ids) => store.hasAskedBefore(tx, ids.runId, 'step'), answer: false },
   hasBudgetExtra: { call: (tx) => store.hasBudgetExtra(tx, BUDGET_EXTRA.id), answer: false },
   addBudgetExtra: { call: (tx) => store.addBudgetExtra(tx, { ...BUDGET_EXTRA, amount: '9' }), answer: undefined },
-  listBudgetExtras: { call: (tx) => store.listBudgetExtras(tx, [BUDGET_ASKED.window]), answer: [] },
+  listBudgetExtras: { call: (tx) => store.listBudgetExtras(tx, [BUDGET_ASKED.window], at), answer: [] },
   addBudgetMarks: { call: (tx) => store.addBudgetMarks(tx, [{ ...BUDGET_MARK, used: '9' }]), answer: [{ ...BUDGET_MARK, used: '9' }] },
   listBudgetMarks: { call: (tx) => store.listBudgetMarks(tx, [BUDGET_ASKED.window]), answer: [] },
   // pages.ts: the same page of the same connection is another one in another area
@@ -2327,6 +2345,9 @@ beforeAll(async () => {
     await store.addBudgetRun(tx, { ...BUDGET_RUN, runId }, { budget: 'each', subject: PERSON, said: {} })
     await store.addBudgetRun(tx, { ...BUDGET_RUN, runId: waits })
     await store.beginBudgetRuns(tx, [waits], at)
+    await store.countBudgetTimes(tx, { at, dearest: { input: '1', output: '1' } })
+    await store.addBudgetTurn(tx, { ...TURN_ON_ITS_WAY, runId: waits })
+    await store.addBudgetRest(tx, { ...REST, runId: waits, firstRun: waits, said: {} })
     await store.addBudgetExtra(tx, BUDGET_EXTRA)
     await store.addBudgetMarks(tx, [BUDGET_MARK])
     await store.addSetting(tx, SETTING)
@@ -2548,12 +2569,13 @@ describe('no function reaches a row of another area', () => {
       expect(await store.listAttempts(tx, { list: 'run', runId: ids.runId })).toHaveLength(1)
       expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')
       expect([await store.hasCountedBudgetDays(tx), await store.listBudgetLines(tx), await store.listWaitingRuns(tx, [ids.runId]), await store.budgetWaitOf(tx, ids.runId)]).toEqual([true, [{ budget: 'each', subject: PERSON, waiting: 1, since: at }], [{ ...BUDGET_RUN, runId: ids.runId }], { budget: 'each', said: {}, askedAt: at, begunAt: null }])
-      expect([await store.readBudgets(tx, [BUDGET_ASKED], at), await store.readBudgetSubjects(tx, { ...BUDGET_ASKED, what: 'runs' }, { limit: 10 })]).toEqual([[{ id: 'each', subject: PERSON, used: '0', guessed: '0', held: '2', more: '3', hasLine: true }], [{ subject: PERSON, used: '1', of: 1 }]])
+      // the run waits before a call of a model, so nothing is set aside for it
+      expect([await store.readBudgets(tx, [BUDGET_ASKED], at), await store.readBudgetSubjects(tx, { ...BUDGET_ASKED, what: 'runs' }, { limit: 10 })]).toEqual([[{ id: 'each', subject: PERSON, used: '0', guessed: '0', held: '0', working: 0, more: '3', hasLine: true }], [{ subject: PERSON, used: '1', of: 1 }]])
       expect([await store.judgingMoneySpent(tx, JUDGED, JUDGING.today), await store.listJudgingCosts(tx, { from: '2026-12-01', to: '2026-12-31' }), await store.listMarks(tx, [ids.runId])]).toMatchObject(['3', [{ usd: '3' }], [{ personId: PERSON, isGood: true }]])
       expect(await store.listOwnMarks(tx, PERSON, [ids.runId])).toEqual(new Map([[ids.runId, 'good']]))
       expect([await store.listQualityDays(tx, { from: '2026-12-01', to: '2026-12-31' }), await store.listJudgesOfDays(tx, JUDGED, { from: '2026-12-01', to: '2026-12-31' }), await store.listJudgedRuns(tx, { runId: ids.runId })]).toMatchObject([[{ judged: 1, waits: 1 }], [{ sum: 5 }], [{ state: 'waits', scores: [{ result: 5 }] }]])
       expect([await store.putScore(tx, { ...JUDGED, runId: ids.runId }, SCORE, JUDGING), await store.takeRunToJudge(tx, JUDGED, JUDGING)]).toMatchObject([true, null])
-      expect([await store.hasBudgetExtra(tx, BUDGET_EXTRA.id), await store.listBudgetExtras(tx, [BUDGET_ASKED.window]), await store.listBudgetMarks(tx, [BUDGET_ASKED.window])]).toMatchObject([true, [BUDGET_EXTRA], [BUDGET_MARK]])
+      expect([await store.hasBudgetExtra(tx, BUDGET_EXTRA.id), await store.listBudgetExtras(tx, [BUDGET_ASKED.window], at), await store.listBudgetMarks(tx, [BUDGET_ASKED.window])]).toMatchObject([true, [BUDGET_EXTRA], [BUDGET_MARK]])
       const lists = [store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, [ids.runId], null).then((found) => found.get(ids.runId)!), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listApprovedPages(tx), store.listSourceAnswers(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx), store.listNewestSettings(tx), store.listSettingChanges(tx, {}), store.listSettingProposals(tx), store.takeSealedSettings(tx, { ...OLD_KEY, after: 0 })]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
       expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx), await store.listRunEvents(tx, ids.runId)].map((list) => list.length)).toEqual([2, 1, 5])

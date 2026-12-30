@@ -249,7 +249,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `a2a` | Agents ask [agents of other platforms](other-agents.md): suppliers, customers, other departments. And [theirs can ask yours](asked-by-others.md), as soon as an administrator switches one on |
 | `alerts` | [Alerts](alerts.md): somebody is told by email, in Teams or Slack, or with a signed call when agents fail, cost too much, get worse or wait |
 | `answer_sources` | [Every sentence of an answer rests on a source](sources-of-answers.md), or a person decides: releases with `sources` can be used |
-| `budgets` | [Budgets for a day, a week and a month](budgets.md): what an area, a package, an agent, a person or an access key may use, and what waits or is refused at its end |
+| `budgets` | [Budgets for an hour, a day, a week and a month](budgets.md): what an area, a package, an agent, a person or an access key may use, and what waits or is refused at its end |
 | `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
 | `chat` | [Conversations with agents](conversations.md), and the [pages for employees](work.md) at `/work` |
 | `computers` | [Computers for agents](computer.md): an agent works in a browser on the sites that the area allows, people watch it, stop it and take it over. Needs a [sealed box](sealed-box.md) with the image of the browser |

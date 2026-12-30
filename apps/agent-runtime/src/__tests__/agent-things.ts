@@ -125,10 +125,12 @@ export interface BookingOptions {
   personal?: boolean
   /** One more agent: people write to it. */
   talks?: boolean
+  /** Whoever has an access key starts "mail" too. */
+  byProgram?: boolean
 }
 
 /** The example "refund", from today on, with `refund-booker` and its three workflows. */
-export function bookingFiles({ name = 'bookings', title = 'Bookings', booker = 'Books refunds', connection, readers = 0, limit, looks = false, looksOnce = false, looksTwice = false, pays = false, action, late, until, personal = false, talks = false }: BookingOptions = {}): Map<string, Uint8Array> {
+export function bookingFiles({ name = 'bookings', title = 'Bookings', booker = 'Books refunds', connection, readers = 0, limit, looks = false, looksOnce = false, looksTwice = false, pays = false, action, late, until, personal = false, talks = false, byProgram = false }: BookingOptions = {}): Map<string, Uint8Array> {
   const files = new Map([...refundFiles()].map(([path, bytes]) => [path, encoder.encode(decoder.decode(bytes).replaceAll('from: 2027-01-01', 'from: 2026-01-01'))]))
   const change = (path: string, how: (text: string) => string) => files.set(path, encoder.encode(how(decoder.decode(files.get(path)))))
   change('agent-package.yaml', (text) => text.replace(/^name: .*$/m, `name: ${name}`).replace(/^title: .*$/m, `title: ${title}`))
@@ -149,6 +151,7 @@ permit (principal == Agent::"refund-booker", action == Action::"book-refund", re
 ${Object.keys(looking).map((id) => `permit (principal == Workflow::"${id}", action == Action::"get-invoice", resource);`).join('\n')}
 ${Object.keys(paying).map((id) => `permit (principal == Workflow::"${id}", action, resource);`).join('\n')}
 `)
+  if (byProgram) change('workflows/mail.yaml', (text) => text.replace('triggers: [{ id: by-hand, kind: manual }]', 'triggers: [{ id: by-hand, kind: manual }, { id: by-program, kind: api }]'))
   if (action === undefined && connection === undefined) return files
   const renamed = (text: string) => text.replaceAll('book-refund', action ?? 'book-refund').replaceAll('ledgerly', connection ?? 'ledgerly')
   return new Map([...files].map(([path, bytes]) => [renamed(path), encoder.encode(renamed(decoder.decode(bytes)))]))

@@ -422,14 +422,27 @@ export interface StartRequest {
 }
 
 /** Of `runs.start`. */
+export interface StartedWaitsForOwn {
+  what: 'tokens' | 'runs' | (string & {})
+  limit: number
+  left: number
+}
+
+/** Of `runs.start`. */
 export interface StartedWaitsFor {
   for: 'unit' | 'area' | 'package' | 'other_packages' | 'agent' | 'person' | 'access_key' | (string & {})
   package?: string
   agent?: string
   unit?: string | null
-  per: 'day' | 'week' | 'month' | (string & {})
+  per: 'hour' | 'day' | 'week' | 'month' | 'any_60_minutes' | 'any_24_hours' | 'any_7_days' | (string & {})
   until: string
   isHeld: boolean
+  isClosed?: unknown
+  isCall?: unknown
+  isSlow?: unknown
+  says?: string
+  own?: StartedWaitsForOwn
+  seconds?: number
   message: string
 }
 
@@ -869,14 +882,27 @@ export interface RunInfoFacts {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoBudgetOwn {
+  what: 'tokens' | 'runs' | (string & {})
+  limit: number
+  left: number
+}
+
+/** Of `runs.get`. */
 export interface RunInfoBudget {
   for: 'unit' | 'area' | 'package' | 'other_packages' | 'agent' | 'person' | 'access_key' | (string & {})
   package?: string
   agent?: string
   unit?: string | null
-  per: 'day' | 'week' | 'month' | (string & {})
+  per: 'hour' | 'day' | 'week' | 'month' | 'any_60_minutes' | 'any_24_hours' | 'any_7_days' | (string & {})
   until: string
   isHeld: boolean
+  isClosed?: unknown
+  isCall?: unknown
+  isSlow?: unknown
+  says?: string
+  own?: RunInfoBudgetOwn
+  seconds?: number
   message: string
 }
 

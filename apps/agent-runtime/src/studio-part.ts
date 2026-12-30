@@ -57,8 +57,9 @@ export async function budgetOfArea(budgets: Pick<BudgetDesk, 'list'>, clock: Clo
   const ofAll = seen?.budgets.filter(({ budget, what, all }) => budget.for === 'area' && what === 'money' && all !== null) ?? []
   const one = PER.flatMap((per) => ofAll.filter(({ budget }) => budget.per === per))[0]
   if (!one) return null
-  const { from, to } = windowOfBudget(one.budget.per, clock.now(), seen!.timeZone)
-  return { per: one.budget.per, from, to, usedUsd: dollars(one.all!.used), mostUsd: dollars(one.all!.limit) }
+  const per = one.budget.per as (typeof PER)[number]
+  const { from, to } = windowOfBudget(per, clock.now(), seen!.timeZone)
+  return { per, from, to, usedUsd: dollars(one.all!.used), mostUsd: dollars(one.all!.limit) }
 }
 
 /** Null: the settings name no Studio, and the program calls none. */

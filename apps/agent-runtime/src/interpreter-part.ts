@@ -5,7 +5,7 @@
 import { type AgentMemoryOptions, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { type KeptValues, StoredKeptValues } from '@nexgile/agent-runtime/kept-values'
 import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
-import { agentRequests } from '@nexgile/agent-runtime/agent-step'
+import { agentRequests, type CallRoom } from '@nexgile/agent-runtime/agent-step'
 import type { Calculations } from '@nexgile/agent-runtime/calculations'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
@@ -49,7 +49,7 @@ export interface InterpreterBase {
   /** Chooses the releases of other packages when a run begins. */
   others: StoredOthers
   /** What the budgets of a package say when another one calls it. */
-  budgetDesk: NonNullable<InnerRunsOptions['budgets']>
+  budgetDesk: NonNullable<InnerRunsOptions['budgets']> & CallRoom
   /** For the functions of the customer, and for the rules that decide. */
   facts: WorkerFunctionsDeps['facts'] & RulesInUseParts['facts'] & Parameters<typeof peopleOfRuns>[0]
   workers: WorkerFunctionsDeps['exchange']
@@ -102,6 +102,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     rules: new StoredRulesInUse({ facts: base.facts, releases, clock }),
     rights: new StoredRights({ store, clock }),
     budgets: new StoredBudgets({ store, clock }),
+    room: base.budgetDesk,
     sources: new StoredSourceAnswers({ store, clock }),
     files: base.caseFiles,
     writtenFiles: new StoredWrittenFiles({ store, keys: base.settings.encryptionKeys, clock, files: base.files, isOn: (area) => base.files.isOn(area), printer: base.files.printer, countPages: (pdf, signal) => base.files.shower.count(pdf, 'pdf', signal), office: base.files.office, lookOf: base.files.lookOf, isTest: base.settings.development !== null }),

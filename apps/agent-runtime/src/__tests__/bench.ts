@@ -232,6 +232,8 @@ const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = {
 }
 // with the reports of what agents cost (OBS-3): with budgets and settings, and alone
 for (const id of ['florin', 'guinea', 'shilling', 'crown']) BUDGET_AREAS[id] = { parts: ['budgets', 'settings', 'usage'], settings: '    usage: { costCentres: [{ id: "4711", title: Service }, { id: "4712", title: Accounts }] }\n' }
+// limits by the hour and for any 24 hours, for one key and one person alone, and whom they tell (#2209)
+for (const id of ['drachma', 'obol']) BUDGET_AREAS[id] = { parts: ['alerts', 'budgets', 'programs', 'settings'] }
 BUDGET_AREAS.farthing = { parts: ['usage'] }
 BUDGET_AREAS.centime = { parts: ['usage'] }
 // the numbers of these open the runs behind them

@@ -2,7 +2,7 @@
  * The alerts of an area (OBS-4, #2050): what is asked, who is told and by which way, what was told in the last time, and who has taken it. An alert is a
  * setting, `alerts.<name>`: it is taken away with the routes of the settings. docs/agents/alerts.md is the page.
  */
-import { ALERT_ID, ALERT_KINDS, type AlertRule, alertSchema, NOT_SENT, reasonOf } from '@nexgile/agent-runtime/alerts'
+import { ALERT_ID, ALERT_KINDS, type AlertRule, alertSchema, NOT_SENT, OF_LIMIT, reasonOf } from '@nexgile/agent-runtime/alerts'
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { type AlertTimeRow, countRoles, getPersonInArea, listConnections, listLastAlerts, listToldAlerts, listTroubles, pageOf, type PersonInArea, type ToldAlertRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -28,6 +28,8 @@ const CHANGES = { kind: 'roles', roles: ['administrator'], people: true } as con
 const PAGE = 50
 
 const AlertName = z.string().regex(ALERT_ID, 'is not a name: small letters, digits and "-", at most 64')
+/** Of what was told, a budget that tells somebody has a name too: `limit:` and its own. */
+const ToldName = z.string().refine((name) => ALERT_ID.test(name.startsWith(OF_LIMIT) ? name.slice(OF_LIMIT.length) : name), 'is not a name: small letters, digits and "-", at most 64')
 /** What it asks, whom it tells and when, as the settings file writes it. */
 const Rule = z.record(z.string(), z.unknown())
 /** By the place of the way in `tell`. */
@@ -316,7 +318,7 @@ export const alertRoutes = [
     who: { kind: 'any_role' },
     summary: 'What was told in the last ninety days, the newest first: what it was about, whom it has reached, who has taken it, and when it was over. An administrator, operator, builder or auditor sees everything, everybody else that of which they were told.',
     query: z.object({
-      alert: AlertName.optional(),
+      alert: ToldName.optional(),
       /** `now`: what is not over. */
       state: z.enum(['now', 'over']).optional(),
       /** Only what was told in so many days, and what is not over yet. */

@@ -5,10 +5,10 @@
  * to those of `VALUES_FOR` (`src/runs/may-see.ts`): for all others the server empties them before they leave, so no page has to hide anything.
  * Somebody whose roles only a package names reads the runs in their own name. Of every other one they hear that it is not there (`runsOf`).
  */
-import { type BudgetStop as BudgetStopOfRun, toldOf as toldOfBudget } from '@nexgile/agent-runtime/budgets'
+import { type BudgetStop as BudgetStopOfRun, isOwnOf, toldOf as toldOfBudget } from '@nexgile/agent-runtime/budgets'
 import { personIn } from '@nexgile/agent-runtime/people'
 import { exportRecords, type IsLeftOut, verifyRecord } from '@nexgile/agent-runtime/record'
-import { budgetWaitOf, factsOfRuns, findRuns, getArea, getOthersOfRun, getRunFacts, listDoorOfRuns, listRepeatsOf, listRuns, listWaitsFor, namesOfIds, pageOf, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
+import { budgetRestOf, budgetWaitOf, factsOfRuns, findRuns, getArea, getOthersOfRun, getRunFacts, listDoorOfRuns, listRepeatsOf, listRuns, listWaitsFor, namesOfIds, pageOf, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
 import { whoAskedWhom } from '@nexgile/agent-runtime/teams'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
@@ -284,7 +284,7 @@ export const runRoutes = [
       searches: z.record(z.string(), z.string()).optional(),
       /** Only in an area with the part `runs`. Null for a run from before an update that is not counted yet. */
       facts: Facts.nullable().optional(),
-      /** Only in an area with the part `budgets`, or with budgets from Studio: the budget for which the run waits before it begins. Null: for none. */
+      /** Only in an area with the part `budgets`, or with budgets from Studio: the budget for which the run waits, before it begins or, with `isCall`, before the next question to a model. Null: for none. */
       budget: BudgetStop.nullable().optional(),
     }),
     handle: async ({ runtime, area, caller, params }) => {
@@ -295,9 +295,9 @@ export const runRoutes = [
         const facts = run && (await getRunFacts(tx, run.id))
         if (!facts) return null
         const known = isFound ? (await factsOfRuns(tx, [run.id])).get(run.id) : undefined
-        const waits = runtime.budgets.isOn(area) && run.state === 'queued' ? await budgetWaitOf(tx, run.id) : null
+        const waits = !runtime.budgets.isOn(area) || run.endedAt !== null ? null : run.state === 'queued' ? await budgetWaitOf(tx, run.id) : await budgetRestOf(tx, run.id)
         const repeatedBy = await described(tx, await listRuns(tx, { ids: await listRepeatsOf(tx, run.id), limit: 100, ...runsOf(caller, area) }), false)
-        return { run, facts, repeatedBy, others: await getOthersOfRun(tx, run.id), stop: waits?.budget == null ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area)))[0]! }
+        return { run, facts, repeatedBy, others: await getOthersOfRun(tx, run.id), stop: !waits || ('budget' in waits && waits.budget === null) ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area)))[0]! }
       }, 'runs.get')
       if (!found) throw noSuchRun()
       const { run, facts, repeatedBy, stop } = found
@@ -320,7 +320,7 @@ export const runRoutes = [
         conversation: talk !== null && talk.personId === readerOf(caller, area).person ? talk.id : null,
         recordDeleted: facts.recordDeleted,
         hasDecisionRecord: await hasDecisionRecord(runtime, pack, run, facts, caller, area),
-        ...(runtime.budgets.isOn(area) && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: caller.kind === 'person' && stop.subject === caller.id }) }),
+        ...(runtime.budgets.isOn(area) && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: isOwnOf(stop, caller.kind === 'person' ? { personId: caller.id } : null) }) }),
         ...others,
         names: { ...(pack ? namesOfPackage(pack, run.workflow) : NO_NAMES), ...othersNames },
         ...(hasFeature(runtime.settings, area, 'knowledge') && { searches: await searchesFor(runtime, area, caller, pack) }),

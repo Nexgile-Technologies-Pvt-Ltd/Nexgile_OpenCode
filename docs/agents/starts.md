@@ -100,7 +100,7 @@ The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case
 | `release_revoked`, `release_unusable` | 409 | An operator has to look at the release |
 | `other_input` | 409 | Take a new `Idempotency-Key` |
 | `busy` | 503 | Send it again |
-| `budget_over` | 429 | A [budget](budgets.md) of the area is used up, or set aside for runs at work. `budget` says which, and `Retry-After` when to send it again. Where new runs wait for it, the answer is 201 with `waitsFor` |
+| `budget_over` | 429 | A [budget](budgets.md) of the area is used up, or set aside for runs at work. `budget` says which, and `Retry-After` when to send it again. A program with a limit of its own reads [its numbers from the headers](budgets.md#what-a-program-reads). Where new runs wait for it, the answer is 201 with `waitsFor` |
 | `files_wait` | 503 | Nobody has looked into [its files](files.md#what-a-start-says-about-its-files) yet. Send it again after the seconds in `Retry-After` |
 
 Each of `error.fields` has its way in the input as `field` (`customer.id`, `letters.0.text`), a sentence as `message`, and a word for programs as `code`: `missing`, `unknown_field`, `wrong_kind`, `not_an_option`, `too_small`, `too_large`, `too_short`, `too_long`, `not_possible` (it is written in a way that its format does not know) or `hidden` (the value was right, the area hides it, and the workflow cannot take the sign that stands there now).

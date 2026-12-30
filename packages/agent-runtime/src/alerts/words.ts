@@ -41,13 +41,14 @@ const MODEL_SAYS: Record<string, string> = { away: 'does not answer', slow: 'is 
 /** Of this budget nothing is left: what it says about its end holds from now on. */
 export const isUsedUp = ({ about, found }: Pick<AlertTimeRow, 'about' | 'found'>): boolean => about.budget !== undefined && about.several === undefined && Number(found.percent) >= 100
 
-/** What a budget does to new runs, before its end and at its end. */
+/** What a budget does to new runs, before its end and at its end. One that is asked before each question to a model holds back runs at work too. */
 function endOf({ about, found }: Pick<AlertTimeRow, 'about' | 'found'>, timeZone: string): string[] {
-  const does = { wait: 'wait', refuse: 'are refused', warn: null }[String(found.atEnd)]
+  const does = { wait: 'wait', refuse: 'are refused', slow: 'go one at a time', warn: null }[String(found.atEnd)]
   if (about.budget === undefined || about.several !== undefined || does === undefined) return []
-  const ofThem = found.subjects === undefined ? '' : ' of whoever has used up their part'
-  if (!isUsedUp({ about, found })) return [does === null ? 'When it is used up, nothing is held back.' : `When it is used up, new runs${ofThem} ${does}.`]
-  return [does === null ? 'Nothing is held back.' : `New runs${ofThem} ${does} until ${momentOf(new Date(String(found.until)), timeZone)}, or until an administrator gives more.`]
+  if (does === null) return [isUsedUp({ about, found }) ? 'Nothing is held back.' : 'When it is used up, nothing is held back.']
+  const who = `${found.asksCalls === true ? 'runs and questions to models' : 'runs'}${found.subjects === undefined ? '' : ' of whoever has used up their part'}`
+  if (!isUsedUp({ about, found })) return [`When it is used up, new ${who} ${does}.`]
+  return [`New ${who} ${does} until ${found.until === undefined ? '' : `${momentOf(new Date(String(found.until)), timeZone)}, or until `}an administrator gives more.`]
 }
 
 /** What is wrong, in one sentence without its end. Of several together, the first one stands for all. */
@@ -79,7 +80,7 @@ function factsOf(when: AlertWhen, { found }: Pick<AlertTimeRow, 'found'>, timeZo
   switch (when.kind) {
     case 'runs_failed': return [['Runs', `${String(found.failed)} of ${String(found.ended)}`], ...(found.most === undefined ? [] : [['Most of them', String(found.most)] as [string, string]])]
     case 'run_slow': return [['The slowest', seconds(Number(found.slowestSeconds))]]
-    case 'budget': return [['Until', momentOf(new Date(String(found.until)), timeZone)]]
+    case 'budget': return found.until === undefined ? [] : [['Until', momentOf(new Date(String(found.until)), timeZone)]]
     case 'score': return [['Runs that were judged', String(found.judged)]]
     case 'schedule_late': return [['It was due', momentOf(new Date(String(found.due)), timeZone)]]
     default: return []

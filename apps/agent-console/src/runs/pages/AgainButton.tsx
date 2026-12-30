@@ -23,6 +23,7 @@ type Run = Answer<'runs.get'>
 export const EFFECTS: Record<string, TextKey> = {
   action_unknown: 'runs.again.action_unknown',
   approval_refused: 'runs.again.approval_refused',
+  budget_over: 'runs.again.budget_over',
   budget_reached: 'runs.again.budget_reached',
   data_changed: 'runs.again.data_changed',
   no_answer: 'runs.again.no_answer',

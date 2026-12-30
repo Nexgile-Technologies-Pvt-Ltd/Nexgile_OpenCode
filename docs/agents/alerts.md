@@ -71,7 +71,7 @@ A message can come twice, when a program is killed at the moment at which it sen
 
 - **Once for each cause.** The same cause opens an alert once, however often it is found, and however many programs run.
 - **Again.** When nobody takes it, it is told again after `againMinutes`, which is 240. `null` tells it once.
-- **A budget that is used up.** Whoever heard that a budget is at 80 % hears of it once more, at once, when nothing is left. The message says what the budget does now: new runs wait or are refused, and until when. When somebody gives more and that is used up too, it is told again.
+- **A budget that is used up.** Whoever heard that a budget is at 80 % hears of it once more, at once, when nothing is left. The message says what the budget does now: what comes waits, goes one at a time or is refused, and until when. When somebody gives more and that is used up too, it is told again.
 - **"I take it"** on its page: nobody hears of it again before the end, and everybody sees who looks after it. Whoever has it can give it back, and so can an operator or an administrator. When they [leave](runtime.md#when-somebody-leaves), it is given back by itself and told again at once, also when it is told only once.
 - **Over.** When the cause is gone for five minutes, everybody who was told hears that it is over and how long it lasted. A cause that comes back within two hours has to be gone for half an hour the next time, so one that comes and goes is not told every few minutes.
 - **Many at once.** When a network is down, a hundred connections are away. The first five are told one by one, and all others together in one message.
@@ -100,6 +100,8 @@ areas:
         againMinutes: 1440
         quiet: { from: "18:00", to: "08:00", weekends: true }
 ```
+
+A [budget](budgets.md#what-a-budget-says) can say itself who gets an email when it is used up (`tell`). That is an alert too, with the name `limit:<name of the budget>`: it stands in the list of what was told, somebody can take it, and its page leads to the limit. It is changed at the budget and not among the alerts, and does not count among the 100.
 
 An area has at most 100 alerts. A change counts at the next look, within 15 seconds. When a budget, a connection, an agent or a package that an alert names is gone, the page says so, because the alert never comes then. For an agent or a package the page [Problems](releases.md#when-an-agent-is-gone) says it too.
 

@@ -3,7 +3,7 @@ import type { Actor, ContentAbout, ContentChecks, ContentRequest, DurableContext
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import { thoughtOf } from '../models/messages.ts'
 import { checkAnswer } from './content-step.ts'
-import type { ShownFile } from './pictures.ts'
+import type { Reported } from './model-step.ts'
 import { RECORD_OPTIONS } from './steps.ts'
 
 export interface CallRecordOf {
@@ -29,7 +29,7 @@ export class CallRecord {
   constructor(private readonly of: CallRecordOf) {}
 
   /** `answer` null: no model was called. */
-  async call(callKey: string, { role, level }: Pick<ModelRequest, 'role' | 'level'>, answer: ModelAnswer | null, note: ContentNote, shown: readonly ShownFile[] = []): Promise<void> {
+  async call(callKey: string, { role, level }: Pick<ModelRequest, 'role' | 'level'>, answer: ModelAnswer | null, note: ContentNote, { shown = [], over }: Reported = {}): Promise<void> {
     const { step } = this.of
     const events: RunEvent[] = []
     const { verdict, found, harms, checks, marks, gaps, raisesApproval } = note
@@ -58,7 +58,7 @@ export class CallRecord {
       if (measured) events.push({ ...said, v: 4, measured, ...(passedOver && { passedOver }), ...(level !== undefined && { level, normalUsd: normalUsd ?? null }) })
       else events.push(level !== undefined ? { ...said, v: 3, level, normalUsd: normalUsd ?? null } : passedOver ? { ...said, v: 2, passedOver } : { ...said, v: 1 })
     }
-    if (events.length > 0) await this.write(`${callKey}/event`, events)
+    if (events.length > 0) await this.write(`${callKey}/event`, events, over)
     if (answer?.keepsThinking && answer.kind === 'answer' && this.of.thoughts) await this.keepThought(callKey, role, answer, this.of.thoughts)
   }
 
@@ -73,7 +73,7 @@ export class CallRecord {
   }
 
   /** In a durable step of its own. */
-  async write(key: string, events: readonly RunEvent[]): Promise<void> {
+  async write(key: string, events: readonly RunEvent[], over?: Reported['over']): Promise<void> {
     const { ctx, record, scope, actor } = this.of
     await ctx.step(
       key,
@@ -83,6 +83,7 @@ export class CallRecord {
           const isLast = !events.slice(index + 1).some(({ type }) => type === event.type)
           await record.append({ scope, eventKey: `${key}/${event.type}${isLast ? '' : `/${index}`}`, actor, event })
         }
+        over?.()
         return null
       },
       RECORD_OPTIONS,

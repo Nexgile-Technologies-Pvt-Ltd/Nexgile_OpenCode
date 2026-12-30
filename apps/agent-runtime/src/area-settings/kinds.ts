@@ -11,6 +11,7 @@ import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/quality'
 import { type RunQuestionsSetting, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { type UsageRules, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
+import { tellProblems } from '../alert-problems.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, NEEDS_ANSWER_SOURCES, problemOfImproving, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
 import { alertsKind } from './alerts.ts'
@@ -76,7 +77,11 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       second: 'never',
       forRuns: 'at_once',
       ofFile: (id) => byId.get(id)?.budgets ?? {},
-      read: (_id, value) => readValue(budgetSchema, value),
+      read(id, value) {
+        const reading = readValue<Budget>(budgetSchema, value)
+        const problems = reading.ok ? tellProblems(reading.value, byId.get(id)?.features ?? []) : []
+        return problems.length > 0 ? { ok: false, problems } : reading
+      },
       write: (value) => withoutMissing(value),
     }),
     channels: channelsKind({ areas, signIn }, clock),

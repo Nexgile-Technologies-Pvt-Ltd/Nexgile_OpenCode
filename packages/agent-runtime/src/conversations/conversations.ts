@@ -6,7 +6,7 @@
  */
 import { type ChatAgent, chatWorkflowId } from '@nexgile/agent-spec/chats'
 import { type AgentPackage, durationMs } from '@nexgile/agent-spec/schema'
-import { type BudgetStop, OverBudget, toldOf } from '../budgets/index.ts'
+import { type BudgetStop, isOwnOf, OverBudget, toldOf } from '../budgets/index.ts'
 import { CALCULATED } from '../calculations/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
 import type { ContentNote } from '../content-checks/note.ts'
@@ -180,7 +180,7 @@ export class Conversations {
       if (error instanceof OverBudget) return error
       throw error
     })
-    if (written instanceof OverBudget) return this.overBudget(areaId, written.stop)
+    if (written instanceof OverBudget) return this.overBudget(areaId, written.stop, person.id)
     if (!written) this.options.onWaits()
     else this.options.onReady(runStart({ areaId, runId, caseId, workflow, releaseDigest: answering.digest, startedBy: { kind: 'person', id: person.id }, forPerson, input, content: checked.note, createdAt: at, passOn }))
     return { kind: 'taken', conversation, turn: 1, runId, isNew: true }
@@ -242,7 +242,7 @@ export class Conversations {
       throw error
     })
     if (!written) return tooMany(most)
-    if (written instanceof OverBudget) return this.overBudget(areaId, written.stop)
+    if (written instanceof OverBudget) return this.overBudget(areaId, written.stop, person.id)
     const { turn, input, begins } = written
     if (!begins) this.options.onWaits()
     else this.options.onReady(runStart({ areaId, runId, caseId, workflow, releaseDigest: answering.digest, startedBy: { kind: 'person', id: person.id }, forPerson, input, content: checked.note, createdAt: at, passOn }))
@@ -265,10 +265,10 @@ export class Conversations {
   }
 
   /** Nothing of the message was written. */
-  private async overBudget(areaId: string, stop: BudgetStop): Promise<TalkRefused> {
+  private async overBudget(areaId: string, stop: BudgetStop, personId: string): Promise<TalkRefused> {
     const budgets = this.options.budgets!
     await budgets.noteRefused(areaId, stop)
-    const told = toldOf(stop, { timeZone: (await budgets.ready(areaId))!.timeZone, does: 'refused', isTheirs: true })
+    const told = toldOf(stop, { timeZone: (await budgets.ready(areaId))!.timeZone, does: 'refused', isTheirs: isOwnOf(stop, { personId }) })
     return { ...refused('budget_over', told.message), stop: told }
   }
 
@@ -620,7 +620,7 @@ export class Conversations {
       messages.push({
         number: turn.number * 2, turn: turn.number, role: 'agent', at: turn.answeredAt ?? turn.endedAt ?? turn.saidAt, isReadable: turn.answered === null || answer !== null, state,
         problem: state === 'failed' ? problemOfAnswer(turn.errorCode) : null, canTryAgain: isOwn && mayTryAgain(turn, row),
-        waitsFor: turn.waitsForBudget && timeZone !== undefined ? toldOf(turn.waitsForBudget as unknown as BudgetStop, { timeZone, does: 'waits', isTheirs: isOwn }) : null,
+        waitsFor: turn.waitsForBudget && timeZone !== undefined ? toldOf(turn.waitsForBudget as unknown as BudgetStop, { timeZone, does: 'waits', isTheirs: isOwn && isOwnOf(turn.waitsForBudget as unknown as BudgetStop, { personId: row.personId }) }) : null,
         release: { version: turn.releaseVersion, digest: turn.releaseDigest }, isNewer: turn.isNewer, tokens: turn.tokens, costUsd: turn.costUsd, runId: turn.runId,
         later: await Promise.all(steps.later.map(async ({ from, after }) => ({ from: await placeOf(from), after }))),
         parts: [

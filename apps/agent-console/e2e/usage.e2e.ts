@@ -141,7 +141,7 @@ test('who builds agents sees no person, also not by the address; an auditor sees
   await expect(by(page, 'Person')).toHaveCount(0)
   await expect(by(page, 'Cost centre')).toBeVisible()
   await expect(main(page).getByRole('link', { name: 'Make such a key' })).toHaveCount(0)
-  await expect(main(page).getByRole('region', { name: 'Budgets' })).toHaveCount(0)
+  await expect(main(page).getByRole('region', { name: 'Limits' })).toHaveCount(0)
   await expectAccessible(page)
   await page.goto(`${bench.address}/areas/${area}/cost?by=person`)
   await expect(main(page)).toContainText('What each person has used is shown to administrators and auditors of the area.')
@@ -211,7 +211,7 @@ test('cost centres of the settings have their names; when the area names nobody,
   expect((await saved(page)).text).not.toContain('Mia')
 })
 
-test('a budget at its end stands beside the month, and the address of the budgets leads to them', async ({ context, bench }) => {
+test('a limit that is reached stands beside the month, and leads to the page with all of them', async ({ context, bench }) => {
   const area = 'shilling'
   await bench.tell('bookings', { area })
   const { page, id } = await open(bench, context, area)
@@ -219,10 +219,10 @@ test('a budget at its end stands beside the month, and the address of the budget
   await bench.tell('book', { area, person: id })
   await bench.tell('budgetRound', { area })
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(`${bench.address}/areas/${area}/cost/budgets?by=person`)
-  await expect(main(page).getByRole('heading', { name: 'Budgets', exact: true })).toBeFocused()
+  await page.goto(`${bench.address}/areas/${area}/cost?by=person`)
   await expect(row(page, 'Adam Admin')).toBeVisible()
-  const card = main(page).getByRole('region', { name: /is at its end$/ })
+  const card = main(page).getByRole('region', { name: 'Limits', exact: true })
+  await expect(card).toContainText(/1 run a day.*1 run · used up/)
   const [atEnd, programs, month] = [(await card.boundingBox())!, (await box(page).boundingBox())!, (await table(page).boundingBox())!]
   expect([atEnd.x > month.x + month.width, programs.x === atEnd.x, programs.y > atEnd.y + atEnd.height, Math.abs(atEnd.y - month.y) < 2]).toEqual([true, true, true, true])
   await expectAccessible(page)
@@ -230,6 +230,10 @@ test('a budget at its end stands beside the month, and the address of the budget
   const [small, below, first] = [(await table(page).boundingBox())!, (await box(page).boundingBox())!, (await card.boundingBox())!]
   expect(first.y < small.y && small.y < below.y).toBe(true)
   await fits(page)
+  await card.getByRole('link', { name: 'Area Shilling' }).click()
+  await expect(page).toHaveURL(/\/areas\/shilling\/limits\?open=day$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Limits' })).toBeVisible()
+  await expect(main(page).getByRole('button', { name: 'Area Shilling', exact: true })).toHaveAttribute('aria-expanded', 'true')
 })
 
 test('a thousand people are there in less than a second, and one of them is found; a name is shown as somebody typed it', async ({ context, bench }) => {

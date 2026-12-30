@@ -51,6 +51,7 @@ import type { ToolOutcome } from './tool-step.ts'
 import type { StepWrites, WroteFile } from './write-step.ts'
 import type { LookedAt, StepSources } from './sentences-step.ts'
 import type { ReadThing } from './read-here.ts'
+import type { CallRoom } from './room.ts'
 import type { PictureModels } from '../pictures/index.ts'
 import type { WrittenFiles } from '../written-files/index.ts'
 
@@ -326,6 +327,8 @@ export interface AgentStepServices {
   /** Who may change what in a case. An agent hands its right over to a helper for one call. */
   rights: Pick<WriteRights, 'give' | 'takeBack'>
   budgets: Budgets
+  /** The budgets of the area that are asked before each call of a model. Left out: none is. */
+  room?: CallRoom
   /** What people have said about approved sources that disagree. */
   sources: SourceAnswers
   /** The files that people gave with an answer in this case. */

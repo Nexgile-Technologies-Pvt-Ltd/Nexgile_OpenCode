@@ -31,7 +31,7 @@ import { ContentSchema, OwnName } from '@nexgile/agent-spec/content-rules'
 import { STUDIO_LINK_NUMBERS, STUDIO_LINK_TAKES, type StudioLinkNumber, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
-import { alertProblems } from './alert-problems.ts'
+import { alertProblems, tellProblems } from './alert-problems.ts'
 import { isSettingName, SETTINGS_OF_PAGES } from './area-settings/names.ts'
 import { channelProblems, type ChannelSettings, channelsSchema, programOf } from './channel-programs.ts'
 import { cloudChecks, cloudServer, nemoCheck } from './cloud-check-settings.ts'
@@ -964,7 +964,8 @@ function checkImproving({ areas = [], studio }: Partial<Settings>, problem: (pat
 
 /** An alert that asks about a part which is off would never come, and nobody would know why. */
 function checkAlerts({ areas = [], development }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
-  for (const { id, features, alerts } of areas) {
+  for (const { id, features, alerts, budgets } of areas) {
+    for (const [name, budget] of Object.entries(budgets)) for (const { path, message } of tellProblems(budget, features)) problem(['areas', id, 'budgets', name, ...path.map(String)], message)
     for (const [name, rule] of Object.entries(alerts)) {
       if (!features.includes('alerts')) problem(['areas', id, 'alerts', name], 'needs "alerts" under "features" of the area')
       for (const { path, message } of alertProblems(rule, features, { plain: Boolean(development) })) problem(['areas', id, 'alerts', name, ...path.map(String)], message)

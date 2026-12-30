@@ -1,7 +1,7 @@
 /** What a start needs, and what comes of it (RTM-7). docs/agents/starts.md is the page. */
 import type { PersonNeed } from '@nexgile/agent-spec/changes'
 import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
-import type { BudgetDesk, BudgetStopTold } from '../budgets/index.ts'
+import type { BudgetDesk, BudgetStopTold, OwnBudget } from '../budgets/index.ts'
 import type { HarmDesk, HidesInName } from '../content-checks/index.ts'
 import type { AppEntry, Clock, ContentChecks, Json, JsonObject } from '../contracts/index.ts'
 import type { BroughtFiles, FileBeside, Files } from '../files/index.ts'
@@ -83,6 +83,8 @@ export type StartResult =
       isNew: boolean
       /** The run is written down and waits for a budget of the area. */
       waitsFor?: BudgetStopTold
+      /** Of a start with an access key that has a budget: what is left of it now. */
+      own?: OwnBudget & { seconds: number }
     }
   | StartRefused
 

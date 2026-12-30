@@ -462,6 +462,15 @@ public sealed record StartRequest
 }
 
 /// <summary>Of <c>runs.start</c>.</summary>
+public sealed record StartedWaitsForOwn
+{
+    /// <summary>tokens, runs</summary>
+    [JsonPropertyName("what")] public string What { get; init; } = null!;
+    [JsonPropertyName("limit")] public long Limit { get; init; }
+    [JsonPropertyName("left")] public long Left { get; init; }
+}
+
+/// <summary>Of <c>runs.start</c>.</summary>
 public sealed record StartedWaitsFor
 {
     /// <summary>unit, area, package, other_packages, agent, person, access_key</summary>
@@ -469,10 +478,16 @@ public sealed record StartedWaitsFor
     [JsonPropertyName("package")] public string? Package { get; init; }
     [JsonPropertyName("agent")] public string? Agent { get; init; }
     [JsonPropertyName("unit")] public string? Unit { get; init; }
-    /// <summary>day, week, month</summary>
+    /// <summary>hour, day, week, month, any_60_minutes, any_24_hours, any_7_days</summary>
     [JsonPropertyName("per")] public string Per { get; init; } = null!;
     [JsonPropertyName("until")] public DateTimeOffset Until { get; init; }
     [JsonPropertyName("isHeld")] public bool IsHeld { get; init; }
+    [JsonPropertyName("isClosed")] public JsonElement? IsClosed { get; init; }
+    [JsonPropertyName("isCall")] public JsonElement? IsCall { get; init; }
+    [JsonPropertyName("isSlow")] public JsonElement? IsSlow { get; init; }
+    [JsonPropertyName("says")] public string? Says { get; init; }
+    [JsonPropertyName("own")] public StartedWaitsForOwn? Own { get; init; }
+    [JsonPropertyName("seconds")] public long? Seconds { get; init; }
     [JsonPropertyName("message")] public string Message { get; init; } = null!;
 }
 
@@ -977,6 +992,15 @@ public sealed record RunInfoFacts
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>
+public sealed record RunInfoBudgetOwn
+{
+    /// <summary>tokens, runs</summary>
+    [JsonPropertyName("what")] public string What { get; init; } = null!;
+    [JsonPropertyName("limit")] public long Limit { get; init; }
+    [JsonPropertyName("left")] public long Left { get; init; }
+}
+
+/// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoBudget
 {
     /// <summary>unit, area, package, other_packages, agent, person, access_key</summary>
@@ -984,10 +1008,16 @@ public sealed record RunInfoBudget
     [JsonPropertyName("package")] public string? Package { get; init; }
     [JsonPropertyName("agent")] public string? Agent { get; init; }
     [JsonPropertyName("unit")] public string? Unit { get; init; }
-    /// <summary>day, week, month</summary>
+    /// <summary>hour, day, week, month, any_60_minutes, any_24_hours, any_7_days</summary>
     [JsonPropertyName("per")] public string Per { get; init; } = null!;
     [JsonPropertyName("until")] public DateTimeOffset Until { get; init; }
     [JsonPropertyName("isHeld")] public bool IsHeld { get; init; }
+    [JsonPropertyName("isClosed")] public JsonElement? IsClosed { get; init; }
+    [JsonPropertyName("isCall")] public JsonElement? IsCall { get; init; }
+    [JsonPropertyName("isSlow")] public JsonElement? IsSlow { get; init; }
+    [JsonPropertyName("says")] public string? Says { get; init; }
+    [JsonPropertyName("own")] public RunInfoBudgetOwn? Own { get; init; }
+    [JsonPropertyName("seconds")] public long? Seconds { get; init; }
     [JsonPropertyName("message")] public string Message { get; init; } = null!;
 }
 

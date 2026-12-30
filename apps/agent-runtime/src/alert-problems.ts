@@ -18,6 +18,10 @@ export function alertProblems({ when, tell }: AlertRule, features: readonly Area
   ]
 }
 
+/** Of a budget that tells somebody when it is used up. */
+export const tellProblems = ({ tell }: { tell?: unknown }, features: readonly AreaFeature[]): SettingProblem[] =>
+  tell === undefined || features.includes('alerts') ? [] : [{ path: ['tell'], message: 'needs a part that is off in this area. The settings file switches it on: "features: [alerts]"' }]
+
 /** Addresses that nothing is ever sent to, not even a test. */
 export const addressProblems = (tell: AlertRule['tell'], { plain }: { plain: boolean }): SettingProblem[] =>
   tell.flatMap((way, place) => {

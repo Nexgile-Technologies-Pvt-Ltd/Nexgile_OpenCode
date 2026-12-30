@@ -48,6 +48,7 @@ describe('the title', () => {
 describe('why there is no answer', () => {
   test('is one of a few sentences, and an unknown reason says no more than that something went wrong', () => {
     expect(problemOfAnswer('budget_reached').code).toBe('costs_too_much')
+    expect(problemOfAnswer('budget_over').code).toBe('limit_reached')
     expect(problemOfAnswer('rate_limited').code).toBe('model_away')
     expect(problemOfAnswer('filtered').code).toBe('model_refused')
     expect(problemOfAnswer('action_unknown').code).toBe('result_unknown')

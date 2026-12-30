@@ -2,7 +2,7 @@
 import type { KeptValues } from '../kept-values/index.ts'
 import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, CasePictures, RulesInUse, SharedBudget } from '../agent-step/index.ts'
+import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CaseFiles, CasePictures, RulesInUse, SharedBudget } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { Calculations } from '../calculations/index.ts'
 import type { PictureModels } from '../pictures/index.ts'
@@ -371,6 +371,8 @@ export interface InterpreterServices {
   /** The right to change an object, which one agent hands over to its helper. */
   rights: Pick<WriteRights, 'give' | 'takeBack'>
   budgets: Budgets
+  /** The budgets of the area that are asked before each call of a model. Left out: none is. */
+  room?: CallRoom
   /** What people have said about approved sources that disagree. */
   sources: SourceAnswers
   /** What agents remember from one case for the next one. */

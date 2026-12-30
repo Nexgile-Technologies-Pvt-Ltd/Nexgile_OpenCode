@@ -239,7 +239,7 @@ export type AnswerState = 'in_line' | 'works' | 'waits' | 'held' | 'answered' | 
 
 /** Why there is no answer: a word for a page, and a sentence for a person. */
 export interface AnswerProblem {
-  code: 'costs_too_much' | 'model_away' | 'model_not_ready' | 'model_refused' | 'too_much' | 'content_refused' | 'not_sourced' | 'result_unknown' | 'overdue' | 'failed'
+  code: 'costs_too_much' | 'limit_reached' | 'model_away' | 'model_not_ready' | 'model_refused' | 'too_much' | 'content_refused' | 'not_sourced' | 'result_unknown' | 'overdue' | 'failed'
   message: string
 }
 

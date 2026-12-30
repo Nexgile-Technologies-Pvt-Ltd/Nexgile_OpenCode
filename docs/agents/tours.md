@@ -8,7 +8,7 @@ For everybody who opens a larger part for the first time, and for whoever runs t
 | **Talk with an agent** | Studio, **Try it** of a project, [the view of the conversation](try-a-draft.md#talk-with-an-agent) | Whoever may change a project | 7 |
 | **Talk with your agents** | The [pages for employees](work.md) | Everybody who has a role in the area | up to 7, less where there is one agent only |
 | **Knowledge bases** | Console, [Knowledge bases](knowledge-bases.md) | Whoever sees them | 6 |
-| **Cost and budgets** | Console, **Cost** ([budgets](budgets.md)) | Whoever sees the cost | up to 5: the button for a new budget and the one that stops all agents are shown to those who have them |
+| **Cost and limits** | Console, **Limits** and **Cost** ([budgets](budgets.md)) | Whoever sees the cost | up to 5: the button for a new limit and the one that stops all agents are shown to those who have them |
 | **Quality** | Console, [Quality](quality.md) | Whoever sees the scores | up to 5: the tests are shown to operators and auditors |
 
 ## For whoever takes one
@@ -31,7 +31,7 @@ areas:
     features: [tours, chat, knowledge, budgets, quality]
 ```
 
-A tour shows only what the area has: without `budgets` there is none about budgets. Without `tours` there is no **Help**, the browser loads nothing of it, and `my-tours` answers 404. In Studio the switch is [`studio.gaps.lib`](new-parts.md#the-switches-of-studio), and the tour of the conversation also needs `studio.gaps.cht`.
+A tour shows only what the area has: without `budgets` there is none about limits. Without `tours` there is no **Help**, the browser loads nothing of it, and `my-tours` answers 404. In Studio the switch is [`studio.gaps.lib`](new-parts.md#the-switches-of-studio), and the tour of the conversation also needs `studio.gaps.cht`.
 
 **What is kept.** For each person and tour: that it was offered, the step at which they left it, the address of that page inside the Console without what stands after the question mark, and whether they want none to come by itself. It is kept in [`person_tours`](database.md#tables) of the Runtime, or in `user_tours` of Studio, for all areas or organisations. Nobody else sees it, it is in no record, and there is no report of who took which tour. Nothing of it goes from the Runtime to Studio or the other way.
 
@@ -47,15 +47,18 @@ A tour is data: [`tours.ts` of the Console](../../apps/agent-console/src/tours/t
   title: 'tour.budgets.name',             // keys of texts, never the texts
   about: 'tour.budgets.about',
   needs: 'budgets',                       // who sees it: a name of NEEDS
-  pages: { cost: { address: 'areas/:area/cost/*', ready: READ } },
+  pages: {
+    limits: { address: 'areas/:area/limits', ready: READ },
+    cost: { address: 'areas/:area/cost/*', ready: READ },
+  },
   steps: [
-    { id: 'spent', on: 'cost', places: [{ at: '[data-tour-at="spent"]', says: 'tour.budgets.spent' }] },
     {
-      id: 'list', on: 'cost', places: [
+      id: 'list', on: 'limits', places: [
         { at: '[data-tour-at="budgets"]', says: 'tour.budgets.list' },
         { at: '[data-tour-at="no-budgets"]', says: 'tour.budgets.none' },
       ],
     },
+    { id: 'spent', on: 'cost', places: [{ at: '[data-tour-at="spent"]', says: 'tour.budgets.spent' }] },
   ],
 }
 ```

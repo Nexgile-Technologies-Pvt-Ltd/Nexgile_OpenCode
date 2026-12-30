@@ -379,7 +379,7 @@ describe('every event has a sentence in every language', () => {
 
   test('each reason of the gateway has its text in every language, and so have an agent that says it does not know, an answer that nobody let go on, a plan that came to nothing, and what systems and steps say most', () => {
     const said = ['asks_back', 'connection_lost', 'no_answer', 'not_reachable', 'server_error', 'settings_away', 'sign_in_needed', 'system_away', 'timeout', 'too_many_calls']
-    const ofSteps = ['action_unknown', 'budget_reached', 'internal', 'model_unavailable', 'run_canceled', 'run_failed']
+    const ofSteps = ['action_unknown', 'budget_over', 'budget_reached', 'internal', 'model_unavailable', 'run_canceled', 'run_failed']
     // what a system of the company, a website and an answer of a model go wrong with most: a code in brackets tells nobody anything
     const ofSystems = [
       'answer_invalid', 'bad_answer', 'bad_connection', 'bad_operation', 'bad_secret', 'day_used_up', 'error_in_answer', 'expression',

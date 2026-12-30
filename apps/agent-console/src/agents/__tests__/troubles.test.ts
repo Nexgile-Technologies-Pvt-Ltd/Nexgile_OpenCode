@@ -37,6 +37,6 @@ test('the page on which it is repaired is one of the Console', () => {
   expect([pageOf({ code: 'connection.refused', about: { connection: 'crm' } })?.feature, pageOf({ code: 'tools.changed', about: { connection: 'crm' } })?.feature]).toEqual(['connections', undefined])
   expect([page('alert.not_sent', { alert: 'runs-fail' }), pageOf({ code: 'alert.not_sent', about: {} })?.feature]).toEqual([['alerts'], 'alerts'])
   expect([page('outside.not_asked', { why: 'domain', domain: 'weber.test' }), page('outside.not_asked', { why: 'account' }), page('outside.closed')]).toEqual([['outside'], null, null])
-  expect([page('budget.near'), page('budget.used_up')]).toEqual([['cost', 'budgets'], ['cost', 'budgets']])
+  expect([page('budget.near'), page('budget.used_up')]).toEqual([['limits'], ['limits']])
   expect([page('map.stopped'), page('tools.changed'), page('start.refused'), page('pages.nobody'), page('key.ends_soon'), page('release.key_ends_soon')]).toEqual([['sources'], ['tools'], ['starts'], ['pages'], ['access'], ['releases']])
 })

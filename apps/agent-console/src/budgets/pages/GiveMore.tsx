@@ -11,9 +11,11 @@ import { Button } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Field } from '../../ui/PageField.tsx'
+import { momentOfWall, wallOf } from '../../ui/time.ts'
+import { visible } from '../../ui/outside.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { amountProblem } from '../form.ts'
-import { amountIn, type Budget, limitIn, nameOf, type Part, partsOf, readAmount, stoppedParts, stopSentences, subjectName, waitingIn } from '../words.ts'
+import { amountIn, type Budget, isClosed, limitIn, nameOf, onlyNow, type Part, partsOf, readAmount, stoppedParts, stopSentences, subjectName, waitingIn } from '../words.ts'
 
 /** What was sent, to find it again when no answer came. */
 export interface Sent {
@@ -21,12 +23,14 @@ export interface Sent {
   subject: string
   amount: string
   reason: string
+  /** Until when it is there, when the person has said it. */
+  ends: string | null
   /** The ids of what was given before. */
   before: ReadonlySet<string>
 }
 
 /** `reason` of the answer (docs/agents/budgets.md). */
-const REFUSED: Readonly<Record<string, TextKey>> = { over: 'budgets.give.over', changed: 'budgets.give.changed', locked: 'budgets.give.locked', two_people: 'budgets.give.two', no_such_budget: 'budgets.give.gone', no_such_subject: 'budgets.give.gone', of_unit: 'budgets.give.unit' }
+const REFUSED: Readonly<Record<string, TextKey>> = { over: 'budgets.give.over', changed: 'budgets.give.changed', locked: 'budgets.give.locked', two_people: 'budgets.give.two', no_such_budget: 'budgets.give.gone', no_such_subject: 'budgets.give.gone', of_unit: 'budgets.give.unit', no_end: 'budgets.give.ends.missing', wrong_end: 'budgets.give.ends.wrong' }
 
 export const givenIds = (budget: Budget): Set<string> => new Set(partsOf(budget).flatMap(({ given }) => given.map(({ id }) => id)))
 
@@ -55,7 +59,8 @@ export function GiveMore({ area, budget, timeZone, mayGive, picked, at, refresh,
       <h2 id={id} tabIndex={-1} className="text-label-lg font-semibold break-words">
         {titleOf(texts, budget, parts, area.name)}
       </h2>
-      <p className="mt-1 text-label">{parts.length > 0 ? stopSentences(texts, budget, parts, timeZone, mayGive).join(' ') : <UsedOf budget={budget} part={partsOf(budget)[0] ?? null} />}</p>
+      <p className="mt-1 text-label">{parts.length > 0 ? stopSentences(texts, budget, parts, timeZone, mayGive).join(' ') : isClosed(budget) ? t('budgets.stop.closed') : <UsedOf budget={budget} part={partsOf(budget)[0] ?? null} />}</p>
+      {budget.says !== null && (parts.length > 0 || isClosed(budget)) && <p className="mt-1 text-label wrap-anywhere">{t('budgets.saysTo', { text: visible(budget.says) })}</p>}
       {parts.length === 1 && (
         <p className="mt-1 text-label text-secondary">
           <UsedOf budget={budget} part={parts[0]!} />
@@ -68,7 +73,7 @@ export function GiveMore({ area, budget, timeZone, mayGive, picked, at, refresh,
           </Link>
         </p>
       )}
-      {mayGive && (budget.locked || budget.twoPeople ? <p className="mt-3 text-label text-secondary">{t(budget.for === 'unit' ? 'budgets.give.unit' : budget.locked ? 'budgets.give.locked' : 'budgets.give.two')}</p> : <GiveForm area={area.id} budget={budget} parts={parts} picked={picked} at={at} refresh={refresh} onSend={onSend} onGiven={onGiven} />)}
+      {mayGive && (budget.locked || budget.twoPeople ? <p className="mt-3 text-label text-secondary">{t(budget.for === 'unit' ? 'budgets.give.unit' : budget.locked ? 'budgets.give.locked' : 'budgets.give.two')}</p> : <GiveForm area={area.id} budget={budget} timeZone={timeZone} parts={parts} picked={picked} at={at} refresh={refresh} onSend={onSend} onGiven={onGiven} />)}
       <p className="mt-3 text-label text-secondary">{t('budgets.goesOn')}</p>
     </section>
   )
@@ -91,7 +96,7 @@ function UsedOf({ budget, part }: { budget: Budget; part: Part | null }) {
   return texts.t('budgets.usedOf', { used: amountIn(texts, budget.what, part.used), limit: limitIn(texts, budget, part.limit) })
 }
 
-function GiveForm({ area, budget, parts, picked, at, refresh, onSend, onGiven }: Pick<GiveMoreProps, 'budget' | 'picked' | 'at' | 'refresh' | 'onSend' | 'onGiven'> & { area: string; parts: readonly Part[] }) {
+function GiveForm({ area, budget, timeZone, parts, picked, at, refresh, onSend, onGiven }: Pick<GiveMoreProps, 'budget' | 'timeZone' | 'picked' | 'at' | 'refresh' | 'onSend' | 'onGiven'> & { area: string; parts: readonly Part[] }) {
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
@@ -99,8 +104,9 @@ function GiveForm({ area, budget, parts, picked, at, refresh, onSend, onGiven }:
   const nameOfRequest = useMemo(namesOfRequests, [])
   const form = useRef<HTMLFormElement>(null)
   const focusOn = useFocusAfterDrawing()
-  const [written, setWritten] = useState({ amount: '', reason: '' })
-  const [wrong, setWrong] = useState<{ amount: string | null; reason: string | null }>({ amount: null, reason: null })
+  const empty = () => ({ amount: '', reason: '', ends: endFor(budget, timeZone) })
+  const [written, setWritten] = useState(empty)
+  const [wrong, setWrong] = useState<{ amount: string | null; ends: string | null; reason: string | null }>({ amount: null, ends: null, reason: null })
   const [subject, setSubject] = useState(picked?.subject ?? parts[0]?.subject?.id ?? '')
   const focusAmount = (): void => focusOn(() => form.current?.querySelector<HTMLElement>('[data-field=amount] input'))
   useEffect(() => {
@@ -115,18 +121,25 @@ function GiveForm({ area, budget, parts, picked, at, refresh, onSend, onGiven }:
   /** The limit that was on the page when it was sent. As long as it stands there, the page has not heard yet what somebody else made of it. */
   const seen = useRef<string | null>(null)
   const isOff = isBlocked(state, at)
+  /** Null: nothing. What rolls has no end, so there the person says one. */
+  const whatIsWrongWith = (ends: number | null): string | null => {
+    if (written.ends === '') return budget.rolls ? t('budgets.give.ends.missing') : null
+    return ends === null || ends <= Date.now() || (!budget.rolls && ends > Date.parse(budget.end)) || ends > Date.now() + LONGEST_MS ? t('budgets.give.ends.wrong') : null
+  }
   const submit = (event: FormEvent): void => {
     event.preventDefault()
     if (isOff) return
     const read = readAmount(budget.what, written.amount)
     const reason = written.reason.trim()
-    const problems = { amount: read.ok ? null : t(amountProblem(budget.what, read.problem)), reason: reason === '' ? t('reason.missing') : null }
+    const ends = written.ends === '' ? null : momentOfWall(written.ends, timeZone)
+    const problems = { amount: read.ok ? null : t(amountProblem(budget.what, read.problem)), ends: whatIsWrongWith(ends), reason: reason === '' ? t('reason.missing') : null }
     setWrong(problems)
     if (!read.ok) return focusAmount()
+    if (problems.ends !== null) return focusOn(() => form.current?.querySelector<HTMLElement>('[data-field=ends] input'))
     if (reason === '') return focusOn(() => form.current?.querySelector<HTMLElement>('[data-field=reason] textarea'))
-    const body = { ...(subject !== '' && { subject }), amount: read.amount, reason, limit, until: budget.end }
+    const body = { ...(subject !== '' && { subject }), amount: read.amount, reason, limit, until: budget.end, ...(ends !== null && { ends: new Date(ends).toISOString() }) }
     seen.current = limit
-    const sent: Sent = { budget, subject, amount: read.amount, reason, before: givenIds(budget) }
+    const sent: Sent = { budget, subject, amount: read.amount, reason, ends: ends === null ? null : new Date(ends).toISOString(), before: givenIds(budget) }
     void send(
       async () => {
         onSend(sent)
@@ -138,7 +151,7 @@ function GiveForm({ area, budget, parts, picked, at, refresh, onSend, onGiven }:
         }
       },
       async () => {
-        setWritten({ amount: '', reason: '' })
+        setWritten(empty())
         onGiven(sent)
         await refresh()
       },
@@ -164,8 +177,11 @@ function GiveForm({ area, budget, parts, picked, at, refresh, onSend, onGiven }:
           )}
         </Field>
       )}
-      <Field field="amount" label={t('budgets.give')} hint={t('budgets.give.hint', { unit: t(`budgets.unit.${budget.what}`), only: t(`budgets.only.${budget.per}`) })} error={amountWrong}>
+      <Field field="amount" label={t('budgets.give')} hint={t(`budgets.unit.${budget.what}`)} error={amountWrong}>
         {(shared) => <input {...shared} inputMode={budget.what === 'money' ? 'decimal' : 'numeric'} autoComplete="off" maxLength={20} value={written.amount} onChange={(event) => setWritten({ ...written, amount: event.target.value })} />}
+      </Field>
+      <Field field="ends" label={t('budgets.give.ends')} hint={t(budget.rolls ? 'budgets.give.ends.hint' : 'budgets.give.ends.orEmpty', { zone: timeZone, only: onlyNow(texts, budget) })} error={wrong.ends}>
+        {(shared) => <input {...shared} type="datetime-local" value={written.ends} onChange={(event) => setWritten({ ...written, ends: event.target.value })} />}
       </Field>
       <Field field="reason" label={t('budgets.give.why')} error={wrong.reason}>
         {(shared) => <textarea {...shared} rows={2} maxLength={2000} value={written.reason} onChange={(event) => setWritten({ ...written, reason: event.target.value })} />}
@@ -183,3 +199,11 @@ function GiveForm({ area, budget, parts, picked, at, refresh, onSend, onGiven }:
     </form>
   )
 }
+
+const HOUR = 3_600_000
+/** The Runtime takes no longer one. */
+const LONGEST_MS = 31 * 24 * HOUR
+const LENGTHS: Partial<Record<Budget['per'], number>> = { any_60_minutes: HOUR, any_24_hours: 24 * HOUR, any_7_days: 7 * 24 * HOUR }
+
+/** What the field for the end begins with: for a window that rolls, as long as the window is. The others end by themselves. */
+const endFor = ({ per }: Budget, timeZone: string): string => (LENGTHS[per] === undefined ? '' : wallOf(Date.now() + LENGTHS[per], timeZone))

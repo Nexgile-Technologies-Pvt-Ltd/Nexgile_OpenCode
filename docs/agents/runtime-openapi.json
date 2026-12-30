@@ -22941,7 +22941,7 @@
     "/api/v1/areas/{area}/budgets": {
       "get": {
         "operationId": "budgets.list",
-        "summary": "The budgets of the area for the day, the week or the month that runs now: how much is used, how much is set aside for runs at work, and how many runs wait. A new budget and a change are settings with the name `budgets.<id>`.",
+        "summary": "The budgets of the area for the hour, the day, the week or the month that runs now, and for the windows that roll: how much is used, how much is set aside for runs at work, and how many runs wait. A new budget and a change are settings with the name `budgets.<id>`.",
         "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has \"budgets\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -23020,12 +23020,42 @@
                               "null"
                             ]
                           },
+                          "whose": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "per": {
                             "type": "string",
                             "enum": [
+                              "hour",
                               "day",
                               "week",
-                              "month"
+                              "month",
+                              "any_60_minutes",
+                              "any_24_hours",
+                              "any_7_days"
                             ]
                           },
                           "what": {
@@ -23043,14 +23073,60 @@
                             "type": "string",
                             "enum": [
                               "warn",
+                              "slow",
                               "wait",
                               "refuse"
+                            ]
+                          },
+                          "asks": {
+                            "type": "string",
+                            "enum": [
+                              "starts",
+                              "calls"
+                            ]
+                          },
+                          "says": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "tell": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "roles": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "people": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "roles",
+                                  "people"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "locked": {
                             "type": "boolean"
                           },
                           "twoPeople": {
+                            "type": "boolean"
+                          },
+                          "rolls": {
                             "type": "boolean"
                           },
                           "start": {
@@ -23112,6 +23188,18 @@
                                   "hasNothingFree": {
                                     "type": "boolean"
                                   },
+                                  "roomAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "warnedAt": {
                                     "anyOf": [
                                       {
@@ -23152,6 +23240,11 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "paused": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
                                   },
                                   "given": {
                                     "type": "array",
@@ -23194,6 +23287,18 @@
                                           "format": "date-time",
                                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                         },
+                                        "until": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
                                         "forAll": {
                                           "type": "boolean"
                                         }
@@ -23204,6 +23309,7 @@
                                         "reason",
                                         "by",
                                         "at",
+                                        "until",
                                         "forAll"
                                       ],
                                       "additionalProperties": false
@@ -23218,10 +23324,12 @@
                                   "held",
                                   "isFull",
                                   "hasNothingFree",
+                                  "roomAt",
                                   "warnedAt",
                                   "stoppedAt",
                                   "waiting",
                                   "waitingSince",
+                                  "paused",
                                   "given"
                                 ],
                                 "additionalProperties": false
@@ -23293,6 +23401,18 @@
                                         "hasNothingFree": {
                                           "type": "boolean"
                                         },
+                                        "roomAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
                                         "warnedAt": {
                                           "anyOf": [
                                             {
@@ -23333,6 +23453,11 @@
                                               "type": "null"
                                             }
                                           ]
+                                        },
+                                        "paused": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
                                         },
                                         "given": {
                                           "type": "array",
@@ -23375,6 +23500,18 @@
                                                 "format": "date-time",
                                                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                               },
+                                              "until": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "format": "date-time",
+                                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
                                               "forAll": {
                                                 "type": "boolean"
                                               }
@@ -23385,6 +23522,7 @@
                                               "reason",
                                               "by",
                                               "at",
+                                              "until",
                                               "forAll"
                                             ],
                                             "additionalProperties": false
@@ -23399,10 +23537,12 @@
                                         "held",
                                         "isFull",
                                         "hasNothingFree",
+                                        "roomAt",
                                         "warnedAt",
                                         "stoppedAt",
                                         "waiting",
                                         "waitingSince",
+                                        "paused",
                                         "given"
                                       ],
                                       "additionalProperties": false
@@ -23430,12 +23570,17 @@
                           "packageTitle",
                           "agent",
                           "agentTitle",
+                          "whose",
                           "per",
                           "what",
                           "limit",
                           "atEnd",
+                          "asks",
+                          "says",
+                          "tell",
                           "locked",
                           "twoPeople",
+                          "rolls",
                           "start",
                           "end",
                           "all",
@@ -23527,7 +23672,7 @@
     "/api/v1/areas/{area}/budgets/{budget}/more": {
       "post": {
         "operationId": "budgets.give",
-        "summary": "Gives more of a budget for the day, the week or the month that runs now, with a reason that stands in the record. Runs that wait begin at once, as far as it goes. For good, the budget itself is changed. With the header Idempotency-Key, the same request can be sent again and gives once.",
+        "summary": "Gives more of a budget for the hour, the day, the week or the month that runs now, or until a time that `ends` names, with a reason that stands in the record. Runs that wait begin at once, as far as it goes. For good, the budget itself is changed. With the header Idempotency-Key, the same request can be sent again and gives once.",
         "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"budgets\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -23572,6 +23717,11 @@
                     "type": "string"
                   },
                   "until": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  "ends": {
                     "type": "string",
                     "format": "date-time",
                     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
@@ -24828,8 +24978,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+              "type": "string"
             }
           },
           {
@@ -39766,9 +39915,13 @@
                         "per": {
                           "type": "string",
                           "enum": [
+                            "hour",
                             "day",
                             "week",
-                            "month"
+                            "month",
+                            "any_60_minutes",
+                            "any_24_hours",
+                            "any_7_days"
                           ]
                         },
                         "until": {
@@ -39778,6 +39931,54 @@
                         },
                         "isHeld": {
                           "type": "boolean"
+                        },
+                        "isClosed": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isCall": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isSlow": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "says": {
+                          "type": "string"
+                        },
+                        "own": {
+                          "type": "object",
+                          "properties": {
+                            "what": {
+                              "type": "string",
+                              "enum": [
+                                "tokens",
+                                "runs"
+                              ]
+                            },
+                            "limit": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "left": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "what",
+                            "limit",
+                            "left"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "seconds": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
                         },
                         "message": {
                           "type": "string"
@@ -101675,9 +101876,13 @@
                         "per": {
                           "type": "string",
                           "enum": [
+                            "hour",
                             "day",
                             "week",
-                            "month"
+                            "month",
+                            "any_60_minutes",
+                            "any_24_hours",
+                            "any_7_days"
                           ]
                         },
                         "until": {
@@ -101687,6 +101892,54 @@
                         },
                         "isHeld": {
                           "type": "boolean"
+                        },
+                        "isClosed": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isCall": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isSlow": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "says": {
+                          "type": "string"
+                        },
+                        "own": {
+                          "type": "object",
+                          "properties": {
+                            "what": {
+                              "type": "string",
+                              "enum": [
+                                "tokens",
+                                "runs"
+                              ]
+                            },
+                            "limit": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "left": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "what",
+                            "limit",
+                            "left"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "seconds": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
                         },
                         "message": {
                           "type": "string"
@@ -101760,9 +102013,13 @@
                         "per": {
                           "type": "string",
                           "enum": [
+                            "hour",
                             "day",
                             "week",
-                            "month"
+                            "month",
+                            "any_60_minutes",
+                            "any_24_hours",
+                            "any_7_days"
                           ]
                         },
                         "until": {
@@ -101772,6 +102029,54 @@
                         },
                         "isHeld": {
                           "type": "boolean"
+                        },
+                        "isClosed": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isCall": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isSlow": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "says": {
+                          "type": "string"
+                        },
+                        "own": {
+                          "type": "object",
+                          "properties": {
+                            "what": {
+                              "type": "string",
+                              "enum": [
+                                "tokens",
+                                "runs"
+                              ]
+                            },
+                            "limit": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "left": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "what",
+                            "limit",
+                            "left"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "seconds": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
                         },
                         "message": {
                           "type": "string"
@@ -101993,9 +102298,13 @@
                         "per": {
                           "type": "string",
                           "enum": [
+                            "hour",
                             "day",
                             "week",
-                            "month"
+                            "month",
+                            "any_60_minutes",
+                            "any_24_hours",
+                            "any_7_days"
                           ]
                         },
                         "until": {
@@ -102005,6 +102314,54 @@
                         },
                         "isHeld": {
                           "type": "boolean"
+                        },
+                        "isClosed": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isCall": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isSlow": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "says": {
+                          "type": "string"
+                        },
+                        "own": {
+                          "type": "object",
+                          "properties": {
+                            "what": {
+                              "type": "string",
+                              "enum": [
+                                "tokens",
+                                "runs"
+                              ]
+                            },
+                            "limit": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "left": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "what",
+                            "limit",
+                            "left"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "seconds": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
                         },
                         "message": {
                           "type": "string"
@@ -102078,9 +102435,13 @@
                         "per": {
                           "type": "string",
                           "enum": [
+                            "hour",
                             "day",
                             "week",
-                            "month"
+                            "month",
+                            "any_60_minutes",
+                            "any_24_hours",
+                            "any_7_days"
                           ]
                         },
                         "until": {
@@ -102090,6 +102451,54 @@
                         },
                         "isHeld": {
                           "type": "boolean"
+                        },
+                        "isClosed": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isCall": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isSlow": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "says": {
+                          "type": "string"
+                        },
+                        "own": {
+                          "type": "object",
+                          "properties": {
+                            "what": {
+                              "type": "string",
+                              "enum": [
+                                "tokens",
+                                "runs"
+                              ]
+                            },
+                            "limit": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "left": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "what",
+                            "limit",
+                            "left"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "seconds": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
                         },
                         "message": {
                           "type": "string"
@@ -102326,9 +102735,13 @@
                         "per": {
                           "type": "string",
                           "enum": [
+                            "hour",
                             "day",
                             "week",
-                            "month"
+                            "month",
+                            "any_60_minutes",
+                            "any_24_hours",
+                            "any_7_days"
                           ]
                         },
                         "until": {
@@ -102338,6 +102751,54 @@
                         },
                         "isHeld": {
                           "type": "boolean"
+                        },
+                        "isClosed": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isCall": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isSlow": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "says": {
+                          "type": "string"
+                        },
+                        "own": {
+                          "type": "object",
+                          "properties": {
+                            "what": {
+                              "type": "string",
+                              "enum": [
+                                "tokens",
+                                "runs"
+                              ]
+                            },
+                            "limit": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "left": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "what",
+                            "limit",
+                            "left"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "seconds": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
                         },
                         "message": {
                           "type": "string"
@@ -102444,9 +102905,13 @@
                         "per": {
                           "type": "string",
                           "enum": [
+                            "hour",
                             "day",
                             "week",
-                            "month"
+                            "month",
+                            "any_60_minutes",
+                            "any_24_hours",
+                            "any_7_days"
                           ]
                         },
                         "until": {
@@ -102456,6 +102921,54 @@
                         },
                         "isHeld": {
                           "type": "boolean"
+                        },
+                        "isClosed": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isCall": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isSlow": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "says": {
+                          "type": "string"
+                        },
+                        "own": {
+                          "type": "object",
+                          "properties": {
+                            "what": {
+                              "type": "string",
+                              "enum": [
+                                "tokens",
+                                "runs"
+                              ]
+                            },
+                            "limit": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "left": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "what",
+                            "limit",
+                            "left"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "seconds": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
                         },
                         "message": {
                           "type": "string"
@@ -106661,9 +107174,13 @@
                                 "per": {
                                   "type": "string",
                                   "enum": [
+                                    "hour",
                                     "day",
                                     "week",
-                                    "month"
+                                    "month",
+                                    "any_60_minutes",
+                                    "any_24_hours",
+                                    "any_7_days"
                                   ]
                                 },
                                 "until": {
@@ -106673,6 +107190,54 @@
                                 },
                                 "isHeld": {
                                   "type": "boolean"
+                                },
+                                "isClosed": {
+                                  "type": "boolean",
+                                  "const": true
+                                },
+                                "isCall": {
+                                  "type": "boolean",
+                                  "const": true
+                                },
+                                "isSlow": {
+                                  "type": "boolean",
+                                  "const": true
+                                },
+                                "says": {
+                                  "type": "string"
+                                },
+                                "own": {
+                                  "type": "object",
+                                  "properties": {
+                                    "what": {
+                                      "type": "string",
+                                      "enum": [
+                                        "tokens",
+                                        "runs"
+                                      ]
+                                    },
+                                    "limit": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "left": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "what",
+                                    "limit",
+                                    "left"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "seconds": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
                                 },
                                 "message": {
                                   "type": "string"
@@ -106898,9 +107463,13 @@
                         "per": {
                           "type": "string",
                           "enum": [
+                            "hour",
                             "day",
                             "week",
-                            "month"
+                            "month",
+                            "any_60_minutes",
+                            "any_24_hours",
+                            "any_7_days"
                           ]
                         },
                         "until": {
@@ -106910,6 +107479,54 @@
                         },
                         "isHeld": {
                           "type": "boolean"
+                        },
+                        "isClosed": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isCall": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "isSlow": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "says": {
+                          "type": "string"
+                        },
+                        "own": {
+                          "type": "object",
+                          "properties": {
+                            "what": {
+                              "type": "string",
+                              "enum": [
+                                "tokens",
+                                "runs"
+                              ]
+                            },
+                            "limit": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "left": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "what",
+                            "limit",
+                            "left"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "seconds": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
                         },
                         "message": {
                           "type": "string"
@@ -120362,9 +120979,13 @@
                                       "per": {
                                         "type": "string",
                                         "enum": [
+                                          "hour",
                                           "day",
                                           "week",
-                                          "month"
+                                          "month",
+                                          "any_60_minutes",
+                                          "any_24_hours",
+                                          "any_7_days"
                                         ]
                                       },
                                       "until": {
@@ -120374,6 +120995,54 @@
                                       },
                                       "isHeld": {
                                         "type": "boolean"
+                                      },
+                                      "isClosed": {
+                                        "type": "boolean",
+                                        "const": true
+                                      },
+                                      "isCall": {
+                                        "type": "boolean",
+                                        "const": true
+                                      },
+                                      "isSlow": {
+                                        "type": "boolean",
+                                        "const": true
+                                      },
+                                      "says": {
+                                        "type": "string"
+                                      },
+                                      "own": {
+                                        "type": "object",
+                                        "properties": {
+                                          "what": {
+                                            "type": "string",
+                                            "enum": [
+                                              "tokens",
+                                              "runs"
+                                            ]
+                                          },
+                                          "limit": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "left": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "what",
+                                          "limit",
+                                          "left"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "seconds": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
                                       },
                                       "message": {
                                         "type": "string"
@@ -124696,9 +125365,13 @@
                                       "per": {
                                         "type": "string",
                                         "enum": [
+                                          "hour",
                                           "day",
                                           "week",
-                                          "month"
+                                          "month",
+                                          "any_60_minutes",
+                                          "any_24_hours",
+                                          "any_7_days"
                                         ]
                                       },
                                       "until": {
@@ -124708,6 +125381,54 @@
                                       },
                                       "isHeld": {
                                         "type": "boolean"
+                                      },
+                                      "isClosed": {
+                                        "type": "boolean",
+                                        "const": true
+                                      },
+                                      "isCall": {
+                                        "type": "boolean",
+                                        "const": true
+                                      },
+                                      "isSlow": {
+                                        "type": "boolean",
+                                        "const": true
+                                      },
+                                      "says": {
+                                        "type": "string"
+                                      },
+                                      "own": {
+                                        "type": "object",
+                                        "properties": {
+                                          "what": {
+                                            "type": "string",
+                                            "enum": [
+                                              "tokens",
+                                              "runs"
+                                            ]
+                                          },
+                                          "limit": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "left": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "what",
+                                          "limit",
+                                          "left"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "seconds": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
                                       },
                                       "message": {
                                         "type": "string"
@@ -127421,9 +128142,13 @@
                                       "per": {
                                         "type": "string",
                                         "enum": [
+                                          "hour",
                                           "day",
                                           "week",
-                                          "month"
+                                          "month",
+                                          "any_60_minutes",
+                                          "any_24_hours",
+                                          "any_7_days"
                                         ]
                                       },
                                       "until": {
@@ -127433,6 +128158,54 @@
                                       },
                                       "isHeld": {
                                         "type": "boolean"
+                                      },
+                                      "isClosed": {
+                                        "type": "boolean",
+                                        "const": true
+                                      },
+                                      "isCall": {
+                                        "type": "boolean",
+                                        "const": true
+                                      },
+                                      "isSlow": {
+                                        "type": "boolean",
+                                        "const": true
+                                      },
+                                      "says": {
+                                        "type": "string"
+                                      },
+                                      "own": {
+                                        "type": "object",
+                                        "properties": {
+                                          "what": {
+                                            "type": "string",
+                                            "enum": [
+                                              "tokens",
+                                              "runs"
+                                            ]
+                                          },
+                                          "limit": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "left": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "what",
+                                          "limit",
+                                          "left"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "seconds": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
                                       },
                                       "message": {
                                         "type": "string"
@@ -130256,9 +131029,13 @@
                             "per": {
                               "type": "string",
                               "enum": [
+                                "hour",
                                 "day",
                                 "week",
-                                "month"
+                                "month",
+                                "any_60_minutes",
+                                "any_24_hours",
+                                "any_7_days"
                               ]
                             },
                             "until": {
@@ -130268,6 +131045,54 @@
                             },
                             "isHeld": {
                               "type": "boolean"
+                            },
+                            "isClosed": {
+                              "type": "boolean",
+                              "const": true
+                            },
+                            "isCall": {
+                              "type": "boolean",
+                              "const": true
+                            },
+                            "isSlow": {
+                              "type": "boolean",
+                              "const": true
+                            },
+                            "says": {
+                              "type": "string"
+                            },
+                            "own": {
+                              "type": "object",
+                              "properties": {
+                                "what": {
+                                  "type": "string",
+                                  "enum": [
+                                    "tokens",
+                                    "runs"
+                                  ]
+                                },
+                                "limit": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "left": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "what",
+                                "limit",
+                                "left"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "seconds": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
                             },
                             "message": {
                               "type": "string"
@@ -161797,9 +162622,13 @@
                   "per": {
                     "type": "string",
                     "enum": [
+                      "hour",
                       "day",
                       "week",
-                      "month"
+                      "month",
+                      "any_60_minutes",
+                      "any_24_hours",
+                      "any_7_days"
                     ]
                   },
                   "until": {
@@ -161809,6 +162638,54 @@
                   },
                   "isHeld": {
                     "type": "boolean"
+                  },
+                  "isClosed": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "isCall": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "isSlow": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "says": {
+                    "type": "string"
+                  },
+                  "own": {
+                    "type": "object",
+                    "properties": {
+                      "what": {
+                        "type": "string",
+                        "enum": [
+                          "tokens",
+                          "runs"
+                        ]
+                      },
+                      "limit": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "left": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "what",
+                      "limit",
+                      "left"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "seconds": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
                   },
                   "message": {
                     "type": "string"
@@ -161937,9 +162814,13 @@
                       "per": {
                         "type": "string",
                         "enum": [
+                          "hour",
                           "day",
                           "week",
-                          "month"
+                          "month",
+                          "any_60_minutes",
+                          "any_24_hours",
+                          "any_7_days"
                         ]
                       },
                       "until": {
@@ -161949,6 +162830,54 @@
                       },
                       "isHeld": {
                         "type": "boolean"
+                      },
+                      "isClosed": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "isCall": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "isSlow": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "says": {
+                        "type": "string"
+                      },
+                      "own": {
+                        "type": "object",
+                        "properties": {
+                          "what": {
+                            "type": "string",
+                            "enum": [
+                              "tokens",
+                              "runs"
+                            ]
+                          },
+                          "limit": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "left": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "what",
+                          "limit",
+                          "left"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "seconds": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
                       },
                       "message": {
                         "type": "string"

@@ -780,11 +780,11 @@ async function provider(bench: Bench, context: BrowserContext, { isThere = true,
 
 /** The budgets of `echo`. `made`: a new one for an agent, which is so large that no other test comes to its end, and its row is open. */
 async function budgetsOf(bench: Bench, context: BrowserContext, made?: 'made') {
-  const opened = await at(bench, context, 'echo', 'cost', ['administrator'])
+  const opened = await at(bench, context, 'echo', 'limits', ['administrator'])
   const id = made && unique('b').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '')
   if (id) await bench.tell('settings', { area: 'echo', by: opened.id, changes: [{ name: `budgets.${id}`, value: { for: 'agent', package: 'bookings', agent: id, per: 'month', money: '1000', atEnd: 'warn' }, reason: 'For the handbook' }] })
   await opened.page.reload()
-  const budgets = main(opened.page).getByRole('region', { name: 'Budgets', exact: true })
+  const budgets = main(opened.page).getByRole('region', { name: 'Limits', exact: true })
   if (id) await budgets.getByRole('button', { name: id }).click()
   await settled(opened.page)
   const rows = async (): Promise<any[]> => (await opened.get('budgets')).budgets
@@ -1900,32 +1900,35 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(channelRow(page)).toHaveCount(0), count: async () => ((await one()).from === null ? 1 : 0) }
     },
   },
-  'a new budget': {
+  'a new limit': {
     route: 'settings.set',
-    hears: /^The budget is made, and holds within five seconds\./,
+    hears: /^The limit is kept, and holds within five seconds\./,
     async open(bench, context) {
       const { page, budgets, rows, before } = await budgetsOf(bench, context)
-      const form = await inDialog(page, budgets.getByRole('button', { name: 'New budget' }), 'Reason, for the record', 'Make the budget')
-      await dialog(page).getByLabel('At most').fill('1000')
+      await main(page).getByRole('link', { name: 'New limit' }).click()
+      const box = main(page).getByRole('region', { name: 'New limit', exact: true })
+      await box.getByLabel('At most').fill('1000')
+      await settled(page)
+      const form = await inDialog(page, box.getByRole('button', { name: 'Keep', exact: true }), 'Reason, for the record', 'Keep it')
       return { page, ...form, shows: () => expect(budgets.getByRole('rowheader')).toHaveCount(before + 1), count: async () => (await rows()).length }
     },
   },
-  'a budget that gets another limit': {
+  'a limit that gets another amount': {
     route: 'settings.set',
     hears: /^It is changed, and holds within five seconds\./,
     async open(bench, context) {
       const { page, budgets, id, row, changes } = await budgetsOf(bench, context, 'made')
       const form = await inDialog(page, budgets.getByRole('button', { name: 'Change', exact: true }), 'Reason, for the record', 'Save')
       await dialog(page).getByLabel('At most').fill('2000')
-      return { page, ...form, shows: () => expect(row).toContainText('2,000.00 a month'), count: () => changes(id!) }
+      return { page, ...form, shows: () => expect(row).toContainText(/2,000\.00.*each month/), count: () => changes(id!) }
     },
   },
-  'a budget that is taken away': {
+  'a limit that is taken away': {
     route: 'settings.back',
-    hears: /^The budget is gone\./,
+    hears: /^The limit is gone\./,
     async open(bench, context) {
       const { page, budgets, id, row, changes } = await budgetsOf(bench, context, 'made')
-      const form = await inDialog(page, budgets.getByRole('button', { name: 'Take it away' }), 'Reason, for the record', 'Take the budget away')
+      const form = await inDialog(page, budgets.getByRole('button', { name: 'Take it away' }), 'Reason, for the record', 'Take the limit away')
       return { page, ...form, shows: () => expect(row).toHaveCount(0), count: () => changes(id!) }
     },
   },
@@ -2150,7 +2153,7 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button, shows: () => expect(main(page).getByRole('button', { name: 'I take it' })).toBeVisible(), count: async () => ((await get(`told-alerts/${id}`)).taken === null ? 1 : 0) }
     },
   },
-  'more of a budget, for today': {
+  'more of a limit, for this month': {
     route: 'budgets.give',
     hears: /^USD\s50\.00 more is there, only for this month\./,
     async open(bench, context) {

@@ -675,7 +675,7 @@ function foundInMemory({ t }: Words, { found, only_words: why }: EventOf<'memory
 
 const PROPOSED_AS = { waits: 'runs.proposed.waits', kept: 'runs.proposed.kept', known: 'runs.proposed.known', waited: 'runs.proposed.waited', try: 'runs.proposed.try' } as const satisfies Record<Exclude<EventOf<'memory.proposed'>['facts'][number]['as'], 'left_out'>, TextKey>
 
-const LIMITS_OF_A_STEP = ['budget_reached', 'too_many_tokens', 'too_many_calls', 'too_slow', 'overdue']
+const LIMITS_OF_A_STEP = ['budget_over', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'too_slow', 'overdue']
 /** Failures of the model and of its connection have words of their own at the call of the model, right before this event. */
 function whyNotKept({ t }: Words, code: string): string {
   const known = keyNamed(`runs.memory.${code}`)

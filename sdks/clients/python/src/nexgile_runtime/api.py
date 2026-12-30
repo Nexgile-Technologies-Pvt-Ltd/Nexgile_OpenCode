@@ -464,13 +464,27 @@ class StartRequest(_StartRequest):
     input: dict[str, Any]
 
 
+class StartedWaitsForOwn(TypedDict):
+    """Of `runs.start`."""
+
+    what: Literal["tokens", "runs"] | str
+    limit: int
+    left: int
+
+
 class _StartedWaitsFor(TypedDict, total=False):
     package: str
     agent: str
     unit: str | None
+    isClosed: Any
+    isCall: Any
+    isSlow: Any
+    says: str
+    own: StartedWaitsForOwn
+    seconds: int
 
 
-_StartedWaitsForAlways = TypedDict("_StartedWaitsForAlways", {"for": "Literal['unit', 'area', 'package', 'other_packages', 'agent', 'person', 'access_key'] | str", "per": "Literal['day', 'week', 'month'] | str", "until": "str", "isHeld": "bool", "message": "str"})
+_StartedWaitsForAlways = TypedDict("_StartedWaitsForAlways", {"for": "Literal['unit', 'area', 'package', 'other_packages', 'agent', 'person', 'access_key'] | str", "per": "Literal['hour', 'day', 'week', 'month', 'any_60_minutes', 'any_24_hours', 'any_7_days'] | str", "until": "str", "isHeld": "bool", "message": "str"})
 
 
 class StartedWaitsFor(_StartedWaitsForAlways, _StartedWaitsFor):
@@ -981,13 +995,27 @@ class RunInfoFacts(TypedDict):
     tags: list[str]
 
 
+class RunInfoBudgetOwn(TypedDict):
+    """Of `runs.get`."""
+
+    what: Literal["tokens", "runs"] | str
+    limit: int
+    left: int
+
+
 class _RunInfoBudget(TypedDict, total=False):
     package: str
     agent: str
     unit: str | None
+    isClosed: Any
+    isCall: Any
+    isSlow: Any
+    says: str
+    own: RunInfoBudgetOwn
+    seconds: int
 
 
-_RunInfoBudgetAlways = TypedDict("_RunInfoBudgetAlways", {"for": "Literal['unit', 'area', 'package', 'other_packages', 'agent', 'person', 'access_key'] | str", "per": "Literal['day', 'week', 'month'] | str", "until": "str", "isHeld": "bool", "message": "str"})
+_RunInfoBudgetAlways = TypedDict("_RunInfoBudgetAlways", {"for": "Literal['unit', 'area', 'package', 'other_packages', 'agent', 'person', 'access_key'] | str", "per": "Literal['hour', 'day', 'week', 'month', 'any_60_minutes', 'any_24_hours', 'any_7_days'] | str", "until": "str", "isHeld": "bool", "message": "str"})
 
 
 class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):

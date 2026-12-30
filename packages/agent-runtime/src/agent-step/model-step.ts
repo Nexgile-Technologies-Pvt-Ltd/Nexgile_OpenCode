@@ -9,9 +9,10 @@ import { untilContinued } from '../stops/index.ts'
 import { type Budgets, type CallUse, type SharedBudget, unweighable } from './budget.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import type { CheckedRequest } from './content-step.ts'
-import { type HighestUse, type LimitHit, limitForModelCall, moneyToBillionths, outOfTime, type StepLimits, type StepUse } from './limits.ts'
+import { asMoney, type HighestUse, type LimitHit, limitForModelCall, moneyToBillionths, outOfTime, type StepLimits, type StepUse } from './limits.ts'
 import type { AnswerEnd } from './pi-messages.ts'
 import { allPictures, type ShownFile, withPictures } from './pictures.ts'
+import { type CallRoom, roomSignal } from './room.ts'
 import { modelOptions, RECORD_OPTIONS } from './steps.ts'
 
 /**
@@ -22,7 +23,7 @@ const RETRY_AFTER_MS = [10_000, 60_000, 300_000]
 /** While somebody looks at the page and waits for the answer. Then they hear that there is none, and can ask for it again. */
 const WATCHED_RETRY_AFTER_MS = [3_000, 10_000]
 /** A provider that wants a longer pause than this gives no answer to somebody who waits. */
-const LONGEST_WATCHED_MS = 20_000
+export const LONGEST_WATCHED_MS = 20_000
 /** A provider that asks for a longer wait gets this one: the deadline of the workflow decides about the rest. */
 const LONGEST_WAIT_MS = 3_600_000
 /** Waiting times before a budget is asked again in which the calls of other agents hold what is left. The last one counts for all after it. */
@@ -59,11 +60,13 @@ type SavedCall = {
   | { kind: 'stopped'; stopId: string }
   /** Other agents have taken what is left of a shared budget, and may give some of it back. */
   | { kind: 'crowded' }
+  /** A budget of the area has no room for the call. `until` null: the step does not wait for it. */
+  | { kind: 'no_room'; until: string | null; message: string }
   /** The person has stopped the answer before the model was asked. */
   | { kind: 'not_wanted' }
   /** The rules of the area hold the request back. */
   | { kind: 'held'; note: ContentNote }
-  | { kind: 'called'; answer: ModelAnswer; note: ContentNote; /** Somebody has read a part of it. */ isShown?: true; /** Of which files the model could see pages as pictures. */ shown?: ShownFile[] }
+  | { kind: 'called'; answer: ModelAnswer; note: ContentNote; /** A budget of the area counts it as on its way. */ isCounted?: true; /** Somebody has read a part of it. */ isShown?: true; /** Of which files the model could see pages as pictures. */ shown?: ShownFile[] }
 )
 
 export type Watch = ModelWatch & {
@@ -81,7 +84,11 @@ export interface ModelStepInput {
   ctx: DurableContext
   models: ModelClient
   stops: Stops
+  /** The budgets of the area that are asked before each call. Left out: none is. */
+  room?: CallRoom
   key: string
+  /** The step, as in the record. */
+  step: string
   scope: RunScope
   /** `agentIds`: the agent, and the one that asked it as its helper. A stop of either holds the call. Empty: a step of the workflow asks by itself. */
   who: { agentIds: readonly string[]; workflowId: string }
@@ -116,7 +123,12 @@ export interface ModelStepInput {
    * Writes down what was found in the request and what the call used; `answer` is null when there was no call. A step of its
    * own: when it fails, the paid answer is not lost with it.
    */
-  report: (key: string, answer: ModelAnswer | null, note: ContentNote, shown?: readonly ShownFile[]) => Promise<void>
+  report: (key: string, answer: ModelAnswer | null, note: ContentNote, more?: Reported) => Promise<void>
+}
+/** `over`: is told when the call stands in the record. The step does not wait for what comes of it. */
+export interface Reported {
+  shown?: readonly ShownFile[]
+  over?(): void
 }
 
 export type ModelStepResult =
@@ -149,12 +161,13 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
   }
   let crowded = 0
   let hasWaited = false
+  let hasWaitedForRoom = false
   // Which model a role means, only the client knows. When it says that this one is stopped, the next question names it
   let stopped: Pick<StopQuestion, 'model' | 'connection'> = {}
   for (let round = 1; ; round++) {
     if (until !== null && ctx.now() >= until) return { kind: 'overdue' }
     const key = round === 1 ? input.key : `${input.key}/again-${round}`
-    const saved = await oneCall(input, key, stopped, hasWaited, waiting)
+    const saved = await oneCall(input, key, stopped, { again: hasWaited, forRoom: hasWaitedForRoom }, waiting)
     addUse(use, saved, input.waitsForModel)
     if (saved.taken.length > 0) await settle(input, key, saved.taken)
     if (saved.kind === 'limit') {
@@ -169,6 +182,12 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
       await ctx.sleepUntil(latest(later(ctx.now(), CROWDED_MS[Math.min(crowded++, CROWDED_MS.length - 1)]!)))
       continue
     }
+    if (saved.kind === 'no_room') {
+      if (saved.until === null || input.isAskedOnce) return { kind: 'limit', hit: { code: 'budget_over', message: saved.message } }
+      await ctx.waitFor(roomSignal(input.key), { until: latest(new Date(saved.until)) })
+      hasWaitedForRoom = true
+      continue
+    }
     if (saved.kind === 'stopped') {
       await untilContinued(ctx, saved.stopId, input.key, until)
       hasWaited = true
@@ -181,7 +200,8 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     }
     const { answer } = saved
     hasWaited = false
-    await report(key, answer, saved.note, saved.shown)
+    const { isCounted, shown } = saved
+    await report(key, answer, saved.note, { ...(shown && { shown }), ...(isCounted && { over: () => void input.room!.endCall({ areaId: input.scope.areaId, runId: input.scope.runId, callKey: key }).catch(() => {}) }) })
     if (answer.kind === 'answer') return answer.ended === 'enough' ? { kind: 'not_wanted' } : { kind: 'answered', answer: { ...answer, ended: answer.ended } }
     if (answer.code === 'stopped' && !input.goesElsewhere) {
       // The next question names the model and finds the stop. When it finds none, the client could not ask, and may ask again after a while
@@ -202,8 +222,8 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
   }
 }
 
-async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQuestion, 'model' | 'connection'>, again: boolean, waiting: Waiting): Promise<SavedCall> {
-  const { ctx, models, stops, limits, budgets, shared, use, scope, who } = input
+async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQuestion, 'model' | 'connection'>, { again, forRoom }: { again: boolean; forRoom: boolean }, waiting: Waiting): Promise<SavedCall> {
+  const { ctx, models, stops, room, limits, budgets, shared, use, scope, who } = input
   const leftMs = Math.max(0, limits.activeMs - use.activeMs)
   const lost = { calls: 0, interrupted: 0, cost: 0, tokens: 0 }
   const taken: SavedCall['taken'] = []
@@ -276,6 +296,16 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
         // until the call says what it used, it counts with the most
         taken.push({ id: answer.id, ...most })
       }
+      // the last thing before the call: from here on it counts as on its way
+      const may = await room?.askCall({
+        areaId: scope.areaId, runId: scope.runId, step: input.step, agentId: who.agentIds[0] ?? null, callKey: key, place: input.key, most: { usd: highest.cost === null ? null : asMoney(highest.cost), tokens: highest.tokens }, lastsMs: leftMs + GRACE_MS,
+        hasWaited: forRoom, ...(input.isWatched && { patienceMs: LONGEST_WATCHED_MS }),
+      })
+      if (may && may.kind !== 'goes') {
+        for (const one of taken) Object.assign(one, { cost: 0, tokens: 0 })
+        return { kind: 'no_room', until: may.kind === 'waits' ? may.until.toISOString() : null, message: may.message, ms: 0, lost, taken }
+      }
+      const isCounted = may?.isCounted === true
 
       const timer = new AbortController()
       const timeout = setTimeout(() => timer.abort(), Math.min(leftMs, LONGEST_TIMER_MS))
@@ -291,8 +321,10 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
         await watch?.ends(answer)
         if (taken.length > 0) Object.assign(taken.at(-1)!, useOf(answer))
         const kept = { answer, note, ...(answer.hadPictures && { shown: checked.shown }) } as unknown as { [key: string]: Json }
-        return { kind: 'called', ...kept, ms: since(started), lost, taken, ...(watch?.hasShown() && { isShown: true }) }
+        return { kind: 'called', ...kept, ms: since(started), lost, taken, ...(watch?.hasShown() && { isShown: true }), ...(isCounted && { isCounted: true }) }
       } catch (error) {
+        // nothing of it comes into the record. When this fails too, its place is free after its time
+        if (isCounted) await room!.endCall({ areaId: scope.areaId, runId: scope.runId, callKey: key }).catch(() => {})
         // The call was cut off, so nobody says what it cost. It counts with the most that it can have cost.
         watch?.drop()
         countAsLost()
