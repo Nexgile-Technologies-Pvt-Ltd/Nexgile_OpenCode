@@ -2467,6 +2467,9 @@ server has none, and fail in CI if they would be.
   `locked_until` to `now() + PLATFORM_JOBS_LOCK_SECONDS`, and the worker extends the lock every third of that while
   the handler runs. A worker that dies leaves the job `running`. The job is claimed again with the next attempt when
   its lock passes, or marked `dead` when that was its last attempt.
+- When the database goes away while a claim runs, the claim may be made without its answer. So a worker whose last poll
+  failed first calls `giveBack`: the jobs that it holds without knowing them are due again at once, and that attempt does
+  not count. A job that ended while the database could not be told keeps its lock, because it ran.
 - Organisations take turns. The next job is of the organisation with the fewest jobs running (over all workers); of its
   kinds, the one with the fewest running; only then the one that is due first. So an import that queues thousands of
   jobs holds up neither another organisation nor its own organisation's jobs of another kind, such as an email. The jobs

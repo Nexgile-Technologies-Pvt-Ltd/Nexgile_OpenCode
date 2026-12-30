@@ -64,6 +64,36 @@ describe('the Markdown copy', () => {
     expect(storage.materialized[0]?.markdown).toContain('Not stored yet.')
   })
 
+  test('a room that starts with updates which nobody copied writes the copy itself, as whoever stored them would have (SOU-3)', async () => {
+    const other = world(FAST)
+    const a = other.join(conn('a'))
+    other.storage.materializeMode = 'fail'
+    other.room.receive(a, syncMsg(2, appendLine(a.doc, 'Typed before the end.')))
+    await until(() => other.storage.rows.length === 1, 'the stored update')
+    // its process ends here, without the copy; the next one finds the update and the old text
+    await other.room.unload('unavailable')
+    const { storage } = other
+    storage.materializeMode = 'ok'
+    const stored = () => storage.rows.map((r) => ({ id: r.id, update: r.update }))
+    const uncopied = [
+      { actorUserId: 'a', source: 'person' as const, sourceRef: null },
+      { actorUserId: 'b', source: 'server' as const, sourceRef: { kind: 'suggestions', ref: 's1' } },
+    ]
+    const read = world(FAST, { updates: stored() }, storage)
+    await tick(60)
+    expect(storage.materialized).toEqual([])
+    expect(read.revisions).toEqual([])
+    const next = world(FAST, { updates: stored(), uncopied }, storage)
+    await until(() => storage.materialized.length === 1, 'the copy')
+    expect(storage.materialized[0]?.markdown).toContain('Typed before the end.')
+    expect(storage.materialized[0]?.actorUserId).toBe('b')
+    expect(next.revisions).toHaveLength(1)
+    // a copy that has them all stays as it is, and a server change finds it up to date
+    const third = world({ ...FAST, materializeDebounceMs: 60_000 }, { updates: stored(), uncopied }, storage)
+    await third.room.applyServer({ kind: 'suggestions', actorUserId: 'c' }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, `${adapter.toMarkdown(doc, kind)}\nFrom the server.\n`, kind, 'server'))
+    expect(storage.materialized.map((m) => m.actorUserId)).toEqual(['b', 'c'])
+  })
+
   test('a failing write is retried', async () => {
     const { room, storage, join, entries } = world({ ...FAST, materializeMaxMs: 30 })
     const a = join(conn('a'))

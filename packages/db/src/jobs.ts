@@ -108,6 +108,12 @@ export interface JobQueue {
   claim(workerId: string, kinds: readonly string[], limit: number, lockSeconds: number): Promise<ClaimedJob[]>
   /** Push the lock of a running job `lockSeconds` forward (a heartbeat); false when this worker no longer holds it. */
   extendLock(id: string, workerId: string, lockSeconds: number): Promise<boolean>
+  /**
+   * Puts back what this worker holds without knowing it: the claim was made, but its answer never came (the database was away, and
+   * answered nobody any more). Without this such a job waits until its lock passes. `known` are the jobs that the worker knows of; that
+   * attempt did not begin, so it does not count. Returns how many.
+   */
+  giveBack(workerId: string, known: readonly string[]): Promise<number>
   /** Mark done; false when this worker no longer holds the job (its lock expired and another took it). */
   complete(id: string, workerId: string): Promise<boolean>
   /**
@@ -208,6 +214,17 @@ export function createJobQueue(db: Db): JobQueue {
         { name: 'jobs.extend_lock' },
       )
       return rows.length > 0
+    },
+    async giveBack(workerId, known) {
+      const rows = await db.system(
+        'jobs.claim',
+        (tx) => tx.sql`
+          update jobs set status = 'queued', attempts = greatest(attempts - 1, 0), locked_by = null, locked_until = null
+          where status = 'running' and locked_by = ${workerId} and id <> all(${`{${known.join(',')}}`}::uuid[])
+          returning id`,
+        { name: 'jobs.give_back' },
+      )
+      return rows.length
     },
     async complete(id, workerId) {
       const rows = await db.system(

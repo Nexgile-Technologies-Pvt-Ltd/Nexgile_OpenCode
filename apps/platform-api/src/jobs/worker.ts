@@ -100,6 +100,8 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
   let freed = false
   let failures = 0
   let lastFailureLog = 0
+  /** Jobs that ended here while the database could not be told: they wait for their lock, because they ran. */
+  const untold = new Set<string>()
 
   const schedulePoll = (delayMs: number) => {
     if (stopping) return
@@ -125,6 +127,11 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     freed = false
     let next = pollMs
     try {
+      if (failures > 0) {
+        // the claim that failed may have taken jobs all the same: the database did it, and only its answer was lost
+        const back = await queue.giveBack(workerId, [...running.keys(), ...untold])
+        if (back > 0) logger.info('Jobs of a claim without an answer wait again', { event: 'worker_jobs_given_back', jobs: back })
+      }
       await enqueueDue()
       // One claim takes at most half of the worker's places: the next one sees what those hold, so whoever queued a thousand
       // jobs first does not get every place of a worker that had nothing to do (jobs.ts of @nexgile/db: organisations take turns).
@@ -159,6 +166,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
   }
 
   function startJob(job: ClaimedJob): void {
+    untold.delete(job.id)
     const def = registry.get(job.kind)
     const log = logger.child({ job_id: job.id, kind: job.kind })
     metrics.claimed.inc({ kind: job.kind })
@@ -197,6 +205,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
         clearInterval(heartbeat)
         metrics.failed.inc({ kind: job.kind })
         const result = await queue.fail(job.id, workerId, err, retryOf(err)).catch((e: unknown) => {
+          untold.add(job.id)
           log.warn('Could not record the job failure; the job runs again when its lock passes', { event: 'job_finish_failed', err: e })
           return null
         })

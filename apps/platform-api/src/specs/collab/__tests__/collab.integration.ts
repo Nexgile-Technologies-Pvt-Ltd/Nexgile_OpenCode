@@ -25,7 +25,7 @@ import { createProjectDoc, deleteProjectDoc } from '../../project-docs.ts'
 import { applyServerChange, notifyRightsChanged, startCollab, writeDocumentVersion, type CollabService } from '../index.ts'
 import { ProjectEventStreams, retryMs } from '../events.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from '../materialize.ts'
-import { compactDocument, loadDocument, loadDocumentInTx, readStoredAfter, storeUpdates } from '../persistence.ts'
+import { compactDocument, docOf, loadDocument, loadDocumentInTx, readStoredAfter, storeUpdates } from '../persistence.ts'
 import { registerCollabRightsHooks } from '../rights.ts'
 import { setActiveCollabService } from '../service.ts'
 import { issueTicket, ticketHash } from '../tickets.ts'
@@ -715,6 +715,25 @@ describe('the Markdown copy, versions and server changes', () => {
     await expect(applyServerChange(A, Bun.randomUUIDv7(), { kind: 'system' }, () => undefined)).rejects.toMatchObject({ code: 'not_found' })
     // RLS: organisation B cannot change A's document
     await expect(applyServerChange(B, doc.id, { kind: 'system' }, () => undefined)).rejects.toMatchObject({ code: 'not_found' })
+  })
+
+  test('a change that was stored by a process which ended before it wrote the copy: whoever opens the document next writes it (SOU-3)', async () => {
+    const doc = docs[8]!
+    await until(async () => (await service.roomOf(doc.id)) === null, 'unloaded', 3000)
+    const loaded = (await loadDocument(w.t.db, A, doc.id))!
+    expect(loaded.uncopied).toEqual([])
+    const copy = docOf(loaded)
+    const from = Y.encodeStateVector(copy)
+    append(copy, doc.kind, 'Stored, and then the process ended.')
+    await storeUpdates(w.t.db, A, doc.id, [{ update: Y.encodeStateAsUpdate(copy, from), actorUserId: P.owner.userId, source: 'server', sourceRef: { kind: 'suggestions', ref: Bun.randomUUIDv7() } }], [])
+    const before = await row(doc.id)
+    expect(before.markdown).not.toContain('Stored, and then')
+    expect((await loadDocument(w.t.db, A, doc.id))!.uncopied).toMatchObject([{ actorUserId: P.owner.userId, source: 'server' }])
+    const a = provider(P.viewer, doc.id, doc.kind)
+    await until(async () => (await row(doc.id)).markdown.includes('Stored, and then the process ended.'), 'the copy')
+    expect((await row(doc.id)).revision).toBe(before.revision + 1)
+    expect((await loadDocument(w.t.db, A, doc.id))!.uncopied).toEqual([])
+    a.destroy()
   })
 
   test('a document over SPECS_MAX_DOCUMENT_BYTES keeps its last Markdown, and the next growing update closes with 4413', async () => {

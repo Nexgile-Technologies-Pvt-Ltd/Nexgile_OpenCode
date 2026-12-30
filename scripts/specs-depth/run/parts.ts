@@ -9,7 +9,7 @@ import { all } from '../all-pages.ts'
 import type { RunPart } from '../shape.ts'
 import { answerQuestions, ask, endedAs, goOnBody, lastAnswer, newChat, orGiveUp, TRIES } from './ask.ts'
 import type { RunRequest, STEPS } from './state.ts'
-import { acceptAll, note, takeProposals } from './take.ts'
+import { acceptAll, changeEverywhere, note, takeProposals } from './take.ts'
 import { Failed, goOn, modelProblem, refusalOf, Stopped, wordsOf, type World } from './world.ts'
 
 /** The meeting that the product `new` is written without, and that `change` brings. */
@@ -301,8 +301,8 @@ async function takeMeeting(w: World): Promise<void> {
   const after = (await w.api.call('specs.meetings.get', { params })).points
   for (const p of after) if (p.problem) note(w, p.short || p.text.slice(0, 80), { code: p.problem, what: 'It could not be suggested' })
   const taken = await acceptAll(w, projectOf(w))
-  w.part.places += taken
   w.say(`${wanted.length} of ${points.length} points suggested, ${taken} suggestions accepted`)
+  w.part.places += taken + (await changeEverywhere(w, projectOf(w)))
 }
 
 // ---- page ----

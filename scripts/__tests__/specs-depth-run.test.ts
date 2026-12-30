@@ -362,6 +362,29 @@ describe('change', () => {
     expect(JSON.stringify(exportOf(result, 'new').pages)).not.toContain('5,000')
   })
 
+  test('a value that the meeting changed is changed in every place that means it, and what is not sure stays (SOU-3)', async () => {
+    it.answers.push(...GET_STARTED)
+    it.meeting = { stops: 0, points: [{ id: 'm1', text: 'Up to 10,000 euros one approver is enough.', ticked: true, page: 'Matching' }] }
+    const place = (id: string, means: string, more: object = {}) => ({ id, name: `Page ${id}`, state: 'open', means, way: 'change', reason: null, ...more })
+    it.valueChanges = [
+      { id: 'c1', was: '5,000 euros', now: '10,000 euros', state: 'open', notBefore: 2, meaning: ['waiting', 'asked', 'said'], asked: [], places: [place('a', 'same'), place('b', 'same', { refuses: 'changed_meanwhile' }), place('c', 'other'), place('d', 'unsure'), place('e', 'same', { way: null })] },
+      { id: 'c2', was: 'two days', now: 'three days', state: 'open', notBefore: 0, meaning: ['silent'], asked: [], places: [place('f', 'unsure')] },
+    ]
+    const result = await run(['new', 'change'])
+    expect(it.valueChanges.map((c) => c.asked)).toEqual([['a', 'b'], []])
+    expect(count('specs.valueChanges.change')).toBe(1)
+    // one suggestion and one place; the other place says why it is as it was
+    expect(result.run.parts.change).toMatchObject({ state: 'finished', places: 2, errors: [{ at: 'Page b: 5,000 euros', code: 'changed_meanwhile' }] })
+  })
+
+  test('with the switch off nobody looks for other places', async () => {
+    it.answers.push(...GET_STARTED)
+    it.meeting = { stops: 0, points: [{ id: 'm1', text: 'New.', ticked: true, page: 'Matching' }] }
+    const result = await run(['new', 'change'], { switches: [] })
+    expect(count('specs.valueChanges.list')).toBe(1)
+    expect(result.run.parts.change).toMatchObject({ state: 'finished', places: 1 })
+  })
+
   test('is not begun when `new` did not finish, and the others are', async () => {
     it.answers.push(...Array.from({ length: 3 }, () => ({ status: 'failed' as const, errorCode: 'timeout' as const })), PAGE)
     const result = await run(['new', 'change', 'page'])

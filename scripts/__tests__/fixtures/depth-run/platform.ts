@@ -198,6 +198,20 @@ export class MadeUpPlatform {
       return this.meetingPoints()
     },
     'specs.agentJobs.get': () => ({ costUsd: 0.02 }),
+    'specs.valueChanges.list': () => {
+      if (!this.hasDepth()) throw refused(403, 'feature_disabled', 'This feature is off.')
+      return { changes: this.pages.some((p) => p.waiting.length > 0) ? [] : this.valueChanges.filter((c) => this.suggested.size > 0 && c.notBefore-- <= 0).map((c) => ({ id: c.id, state: c.state === 'changing' ? this.wrote(c) : c.state })) }
+    },
+    'specs.valueChanges.get': ({ params }) => {
+      const c = this.valueChanges.find((x) => x.id === params.changeId)!
+      return { ...c, meaning: c.meaning.length > 1 ? c.meaning.shift() : c.meaning[0] }
+    },
+    'specs.valueChanges.change': ({ params, body }) => {
+      const c = this.valueChanges.find((x) => x.id === params.changeId)!
+      for (const id of body.placeIds) c.asked.push(id)
+      c.state = 'changing'
+      return c
+    },
     'specs.contents.get': () => {
       const specs = [...new Set(this.pages.flatMap((p) => p.spec ?? []))]
       const document = (p: Page) => ({ id: p.id, kind: p.kind, title: p.title })
@@ -280,6 +294,14 @@ export class MadeUpPlatform {
       reading: this.meetingState === 'none' ? null : { state: this.meetingState, jobId: 'job-1', problem: this.meetingState === 'stopped' ? { code: 'turn_failed', reason: null } : null },
       points: this.meetingState === 'done' ? this.meeting.points.map((p) => ({ id: p.id, kind: 'change', text: p.text, short: p.text, ticked: p.ticked, maySuggest: p.ticked, result: this.suggested.has(p.id) ? { type: 'suggestion' } : null, problem: null })) : [],
     }
+  }
+
+  /** SOU-3: what the meeting changed, with the other places of it. `meaning`: what each look at it says. */
+  valueChanges: Array<{ id: string; was: string; now: string | null; state: string; notBefore: number; meaning: string[]; asked: string[]; places: Array<{ id: string; name: string; state: string; means: string; way: string | null; reason: string | null; refuses?: string }> }> = []
+  private wrote(c: MadeUpPlatform['valueChanges'][number]): string {
+    for (const p of c.places) if (c.asked.includes(p.id)) Object.assign(p, p.refuses ? { reason: p.refuses } : { state: 'changed' })
+    c.state = 'changed'
+    return 'changing'
   }
 
   readonly api: Api = {
