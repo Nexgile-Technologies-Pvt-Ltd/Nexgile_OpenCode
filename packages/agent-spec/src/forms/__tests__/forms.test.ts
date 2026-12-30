@@ -68,7 +68,8 @@ function filled({ input, value, name }: FormField): Json | undefined {
       owner: 'person:mia', time_zone: 'Asia/Tokyo', schedule: '5 4 * * 1', time_or_duration: '05:45', id: 'another-id', field_name: 'other_name', code: undefined, xml: '<Another><No>${input.no}</No></Another>',
     }[input.form]
     default: return undefined
-    case 'any': return typeof name === 'string' ? 'a fixed text' : undefined
+    // how many of those who are asked have to say yes: a word or a number
+    case 'any': return name === 'enough' ? 'all' : typeof name === 'string' ? 'a fixed text' : undefined
   }
 }
 
