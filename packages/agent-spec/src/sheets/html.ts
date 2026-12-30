@@ -1,6 +1,6 @@
 /** A document as a page of its own, to save it: from the parts of ../answer-text, so whatever its text says, only words come out of it. */
 import { type Block, blocksOf, type Inline } from '../answer-text/index.ts'
-import { escaped } from './svg.ts'
+import { escaped } from './escaped.ts'
 
 const inline = (parts: readonly Inline[]): string => parts.map((part) => {
   switch (part.kind) {

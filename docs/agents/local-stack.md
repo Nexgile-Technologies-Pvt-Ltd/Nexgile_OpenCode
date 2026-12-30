@@ -103,7 +103,7 @@ bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/turnover -
   --key-file infra/.data/agents-releases.pem --out infra/.data/agents-releases/finance/turnover.tar.gz
 ```
 
-Activate it as the help desk above, and ask as Mia Member: "Make me a chart of the turnover by month.", "Make the lamps blue", "Show only the bulbs", "Now as a line", "The turnover of 2025 and 2026 as a table", "Write a report about the turnover from January to March 2026", "Show me how you do it, as a flow". A pie of June 2026 is refused, because more bulbs came back than were sold.
+Activate it as the help desk above, and ask as Mia Member: "Make me a chart of the turnover by month.", "Make the bars blue and add January 2025", "Make the lamps orange", "Show only the bulbs", "Now as a line", "The turnover of 2025 and 2026 as a table", "Write a report about the turnover from January to March 2026", "Show me how you do it, as a flow". A pie of June 2026 is refused, because more bulbs came back than were sold.
 
 ## With Studio on the same machine
 

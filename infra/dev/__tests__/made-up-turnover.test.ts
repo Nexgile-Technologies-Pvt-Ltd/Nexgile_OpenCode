@@ -50,6 +50,14 @@ describe('with a chart that is there', () => {
     expect(says('Now as a line', { sheets: CHART, answers: [MADE] })).toBe('I have changed how the chart looks. The numbers are the same.')
   })
 
+  test('one more month is read and added, with the goods that are there and the colour that somebody wants with it', () => {
+    const asked = 'Make the bars blue and add April.'
+    expect(says(asked, { sheets: CHART })).toEqual({ name: 'list-turnover', first: '2026-04', last: '2026-04' })
+    expect(says(asked, { sheets: CHART.replace('"Turnover"', '"Turnover: Lamps, Bulbs, 2026-01 to 2026-03"'), answers: [read()] })).toEqual({ name: 'show-sheet', sheet: 1, add: true, title: 'Turnover: Lamps, Bulbs, 2026-01 to 2026-04', data: [{ source: 1, columns: expect.any(Array), split: 'product', only: [{ field: 'product', is: ['Lamps', 'Bulbs'] }] }], chart: { colours: { Lamps: 'blue', Bulbs: 'blue' } } })
+    expect(says('Und jetzt bitte Mai dazu', { sheets: CHART, answers: [read(), MADE] })).toBe('Erledigt. 2026-05 steht jetzt auch im Diagramm [source 1].')
+    expect(says('Add December', { sheets: CHART, answers: [read([])] })).toBe('The finance system has no turnover for this time.')
+  })
+
   test('only some of the goods is a new version of it, and another chart is a new sheet', () => {
     expect(says('Show only the lamps', { sheets: CHART, answers: [read()] })).toMatchObject({ name: 'show-sheet', sheet: 1, title: 'Turnover: Lamps, 2026-01 to 2026-02', data: [{ only: [{ field: 'product', is: ['Lamps'] }] }] })
     expect(says('Draw another chart of the turnover', { sheets: CHART, answers: [read()] })).toMatchObject({ kind: 'chart' })

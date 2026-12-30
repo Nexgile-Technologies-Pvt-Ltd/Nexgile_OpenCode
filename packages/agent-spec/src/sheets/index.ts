@@ -9,6 +9,7 @@ export { type ColumnSummary, isFiltered, type SheetView, summaryOf, typedAmount,
 export { type ChartLine, type ChartWords, coloursOf, drawChart, type Drawing, type Drawn, type DrawOptions, linesOfChart, type Mark, type Paint, ticksOf } from './chart.ts'
 export { type CellChange, typedCell, type WhyNoCell, withByHand } from './by-hand.ts'
 export { DIAGRAM_COLOURS, diagramIn, sizeOfDiagram } from './diagram.ts'
-export { colourOf, COLOURS, escaped, pictureOf, type PictureOptions } from './svg.ts'
+export { escaped } from './escaped.ts'
+export { colourOf, COLOURS, pictureOf, type PictureOptions, toneOf } from './svg.ts'
 export { type Differences, differencesOf, isSame, type LineOfTable, type TableDifference, type TextPart } from './differences.ts'
 export { pageOfDocument, wholePage } from './html.ts'

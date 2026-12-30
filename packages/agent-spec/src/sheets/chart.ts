@@ -2,17 +2,17 @@
  * A chart as lines, areas and words with their places. The page draws them with the colours of its theme, and ./svg.ts as a picture that can be saved. The
  * numbers behind the places are those of the table under the chart: nothing is worked out here but where something stands.
  */
-import { type Cell, type Chart, isAmountColumn, linesOf, SHEET_COLOURS, SHEET_LIMITS, type SheetColour, type SheetColumn, type SheetData } from './contents.ts'
+import { type Cell, type Chart, isAmountColumn, linesOf, type Shade, SHEET_COLOURS, SHEET_LIMITS, type SheetColour, type SheetColumn, type SheetData } from './contents.ts'
 import { isOfTime } from './data.ts'
 
 export type Paint = SheetColour | 'grid' | 'axis' | 'words' | 'pale' | 'ground' | 'number'
 export type Mark =
-  | { kind: 'box'; x: number; y: number; width: number; height: number; paint: Paint; /** The place along the axis and the line of the chart. */ of?: [place: number, line: number] }
-  | { kind: 'path'; d: string; paint: Paint; /** An area, or a line of this width. */ as: 'fill' | number; isPale?: boolean; isDashed?: boolean; of?: [place: number, line: number] }
-  | { kind: 'dot'; x: number; y: number; radius: number; paint: Paint; of?: [place: number, line: number] }
+  | { kind: 'box'; x: number; y: number; width: number; height: number; paint: Paint; shade?: Shade; /** The place along the axis and the line of the chart. */ of?: [place: number, line: number] }
+  | { kind: 'path'; d: string; paint: Paint; shade?: Shade; /** An area, or a line of this width. */ as: 'fill' | number; isPale?: boolean; isDashed?: boolean; of?: [place: number, line: number] }
+  | { kind: 'dot'; x: number; y: number; radius: number; paint: Paint; shade?: Shade; of?: [place: number, line: number] }
   | { kind: 'words'; x: number; y: number; text: string; paint: Paint; size: number; at: 'start' | 'middle' | 'end' }
 
-export interface ChartLine { title: string; unit: string | null; colour: SheetColour; cells: Cell[] }
+export interface ChartLine { title: string; unit: string | null; colour: SheetColour; shade?: Shade; cells: Cell[] }
 export interface Drawing {
   width: number
   height: number
@@ -79,23 +79,31 @@ export function linesOfChart(data: SheetData, chart: Chart): Taken {
   const wanted = chart.show?.map((title) => columns.findIndex((column) => column.title === title)).filter((one) => one >= 0) ?? columns.flatMap((column, one) => (isAmountColumn(column) && one !== along ? [one] : []))
   const shown = wanted.filter((one) => isAmountColumn(columns[one]!)).slice(0, SHEET_LIMITS.lines)
   const colours = paintsOf(shown.map((one) => columns[one]!.title), chart)
-  return { along, rows, lines: shown.map((one, at) => ({ title: columns[one]!.title, unit: columns[one]!.unit ?? null, colour: colours[at]!, cells: rows.map((row) => row[one] ?? null) })) }
+  return { along, rows, lines: shown.map((one, at) => ({ title: columns[one]!.title, unit: columns[one]!.unit ?? null, ...colours[at]!, cells: rows.map((row) => row[one] ?? null) })) }
 }
 
-/** The colour of each name: the one that was chosen for it, or the next one that was chosen for none. */
-function paintsOf(names: readonly string[], { colours }: Chart): SheetColour[] {
+/** The first with a colour has all of it, the next two their shades, and then it begins again. */
+const shadeAfter = (before: number): { shade?: Shade } => (before % 3 === 0 ? {} : { shade: (before % 3) as Shade })
+/** The colour of each name: the one that was chosen for it, or the next one that was chosen for none. "Make the bars blue" means all of them, and they stay apart by their shade. */
+function paintsOf(names: readonly string[], { colours }: Chart): Array<{ colour: SheetColour; shade?: Shade }> {
   const chosen = new Set(Object.values(colours ?? {}))
   const free = [...SHEET_COLOURS.filter((colour) => !chosen.has(colour)), ...SHEET_COLOURS]
   let next = 0
-  return names.map((name) => (colours && Object.hasOwn(colours, name) ? colours[name]! : free[next++ % free.length]!))
+  const used = new Map<SheetColour, number>()
+  return names.map((name) => {
+    const colour = colours && Object.hasOwn(colours, name) ? colours[name]! : free[next++ % free.length]!
+    const before = used.get(colour) ?? 0
+    used.set(colour, before + 1)
+    return { colour, ...shadeAfter(before) }
+  })
 }
 
 /** Which colour each line has, by the title of its column, and in a pie each piece, by what stands in the table. */
 export function coloursOf(data: SheetData, chart: Chart): Record<string, SheetColour> {
   const { along, lines, rows } = linesOfChart(data, chart)
   const names = chart.form === 'pie' ? piecesOf(lines[0]?.cells ?? [], (line) => keyOf(rows, along, line)).parts.map(({ key }) => key) : lines.map(({ title }) => title)
-  const paints = chart.form === 'pie' ? paintsOf(names, chart) : lines.map(({ colour }) => colour)
-  return Object.fromEntries(names.map((name, at) => [name, paints[at]!]))
+  const paints = chart.form === 'pie' ? paintsOf(names, chart) : lines
+  return Object.fromEntries(names.map((name, at) => [name, paints[at]!.colour]))
 }
 const keyOf = (rows: readonly Cell[][], along: number | null, line: number): string => (along === null ? String(line + 1) : rows[line]![along] ?? '')
 
@@ -170,7 +178,7 @@ function upright({ base, lines, values, isStacked, words, chart, low, high, labe
     const gap = thick > 6 ? 1.5 : 0
     for (let place = 0; place < count; place++) {
       let [above, below] = [0, 0]
-      for (const [one, { colour, cells }] of lines.entries()) {
+      for (const [one, { colour, shade, cells }] of lines.entries()) {
         const value = values[one]![place]!
         if (value === null) continue
         const from = isStacked ? (value >= 0 ? above : below) : 0
@@ -178,7 +186,7 @@ function upright({ base, lines, values, isStacked, words, chart, low, high, labe
         else below = from + value
         const [a, b] = [y(from), y(from + value)]
         const start = left + slot * place + (slot - inside) / 2 + (isStacked ? 0 : thick * one)
-        marks.push({ kind: 'box', x: at(start + gap / 2), y: Math.min(a, b), width: at(Math.max(thick - gap, 0.5)), height: at(Math.max(Math.abs(a - b), value === 0 ? 0 : 0.75)), paint: colour, of: [place, one] })
+        marks.push({ kind: 'box', x: at(start + gap / 2), y: Math.min(a, b), width: at(Math.max(thick - gap, 0.5)), height: at(Math.max(Math.abs(a - b), value === 0 ? 0 : 0.75)), paint: colour, ...(shade && { shade }), of: [place, one] })
         const text = words.cell(cells[place]!, column, true)
         if (chart.withNumbers && !isStacked && widthOf(text) <= Math.max(thick, slot / across) + 4) marks.push({ kind: 'words', x: at(start + thick / 2), y: value >= 0 ? b - 4 : b + 13, text, paint: 'number', size: SMALL, at: 'middle' })
       }
@@ -187,16 +195,16 @@ function upright({ base, lines, values, isStacked, words, chart, low, high, labe
     const sums = Array.from({ length: count }, () => 0)
     const areas: Mark[] = []
     const drawn: Mark[] = []
-    for (const [one, { colour, cells }] of lines.entries()) {
+    for (const [one, { colour, shade, cells }] of lines.entries()) {
       const before = [...sums]
       const heights = values[one]!.map((value, place) => (value === null ? null : isStacked ? (sums[place]! += value) : value))
       // a missing value is a gap, and no way to zero
       for (const run of runsOf(heights)) {
         const line = run.map(([place, value], index) => `${index === 0 ? 'M' : 'L'}${x(place)} ${y(value)}`).join('')
-        if (form === 'area') areas.push({ kind: 'path', d: `${line}${run.toReversed().map(([place]) => `L${x(place)} ${y(isStacked ? before[place]! : 0)}`).join('')}Z`, paint: colour, as: 'fill', isPale: !isStacked })
-        if (run.length > 1) drawn.push({ kind: 'path', d: line, paint: colour, as: 2 })
+        if (form === 'area') areas.push({ kind: 'path', d: `${line}${run.toReversed().map(([place]) => `L${x(place)} ${y(isStacked ? before[place]! : 0)}`).join('')}Z`, paint: colour, ...(shade && { shade }), as: 'fill', isPale: !isStacked })
+        if (run.length > 1) drawn.push({ kind: 'path', d: line, paint: colour, ...(shade && { shade }), as: 2 })
         for (const [place, value] of run) {
-          if (run.length === 1 || slot >= DOTS_FROM) drawn.push({ kind: 'dot', x: x(place), y: y(value), radius: 3, paint: colour, of: [place, one] })
+          if (run.length === 1 || slot >= DOTS_FROM) drawn.push({ kind: 'dot', x: x(place), y: y(value), radius: 3, paint: colour, ...(shade && { shade }), of: [place, one] })
           const text = words.cell(cells[place]!, column, true)
           if (chart.withNumbers && widthOf(text) <= slot) drawn.push({ kind: 'words', x: x(place), y: y(value) - 8, text, paint: 'number', size: SMALL, at: 'middle' })
         }
@@ -245,7 +253,7 @@ function bars({ base, lines, values, isStacked, words, chart, low, high, label, 
     const start = TOP + slot * place
     marks.push({ kind: 'words', x: left - 10, y: at(start + (slot - 10) / 2 + 4), text: shortened(names[place]!, left - 12), paint: 'words', size: SMALL, at: 'end' })
     let [above, below] = [0, 0]
-    for (const [one, { colour, cells }] of lines.entries()) {
+    for (const [one, { colour, shade, cells }] of lines.entries()) {
       const value = values[one]![place]!
       if (value === null) continue
       const begin = isStacked ? (value >= 0 ? above : below) : 0
@@ -253,7 +261,7 @@ function bars({ base, lines, values, isStacked, words, chart, low, high, label, 
       else below = begin + value
       const [a, b] = [x(begin), x(begin + value)]
       const top = start + (isStacked ? 0 : one * BAR)
-      marks.push({ kind: 'box', x: Math.min(a, b), y: at(top + 1), width: at(Math.max(Math.abs(a - b), value === 0 ? 0 : 0.75)), height: BAR - 2, paint: colour, of: [place, one] })
+      marks.push({ kind: 'box', x: Math.min(a, b), y: at(top + 1), width: at(Math.max(Math.abs(a - b), value === 0 ? 0 : 0.75)), height: BAR - 2, paint: colour, ...(shade && { shade }), of: [place, one] })
       if (chart.withNumbers && !isStacked) marks.push({ kind: 'words', x: Math.max(a, b) + 6, y: at(top + BAR / 2 + 4), text: words.cell(cells[place]!, column, true), paint: 'number', size: SMALL, at: 'start' })
     }
   }
@@ -277,7 +285,7 @@ function pie(base: Omit<Drawing, 'marks' | 'places' | 'way'>, line: ChartLine, {
   if (!(sum > 0) || !Number.isFinite(sum)) return { ok: false, why: 'nothing_there' }
   const { parts, rest } = piecesOf(line.cells, (place) => keys[place]!)
   const paints = paintsOf(parts.map(({ key }) => key), chart)
-  const shown: Array<{ places: number[]; value: number; name: string; paint: SheetColour }> = [...parts.map(({ value, places }, one) => ({ places, value, name: names[places[0]!]!, paint: paints[one]! })), ...(rest ? [{ ...rest, name: words.rest, paint: 'grey' as const }] : [])]
+  const shown: Array<{ places: number[]; value: number; name: string; colour: SheetColour; shade?: Shade }> = [...parts.map(({ value, places }, one) => ({ places, value, name: names[places[0]!]!, ...paints[one]! })), ...(rest ? [{ ...rest, name: words.rest, colour: 'grey' as const, ...shadeAfter(paints.filter(({ colour }) => colour === 'grey').length) }] : [])]
   const { width, height } = base
   const isNarrow = width < 440
   const radius = Math.min((isNarrow ? width : width * 0.5) / 2, 150, (height - 20) / 2) - 4
@@ -287,13 +295,13 @@ function pie(base: Omit<Drawing, 'marks' | 'places' | 'way'>, line: ChartLine, {
   const marks: Mark[] = []
   let turned = 0
   const point = (share: number): string => `${at(middle + radius * Math.sin(share * 2 * Math.PI))} ${at(centre - radius * Math.cos(share * 2 * Math.PI))}`
-  for (const [one, { value, name, paint }] of shown.entries()) {
+  for (const [one, { value, name, colour, shade }] of shown.entries()) {
     const share = value / sum
-    marks.push({ kind: 'path', d: share > 0.99999 ? `M${middle} ${at(centre - radius)}A${radius} ${radius} 0 1 1 ${at(middle - 0.01)} ${at(centre - radius)}Z` : `M${middle} ${centre}L${point(turned)}A${radius} ${radius} 0 ${share > 0.5 ? 1 : 0} 1 ${point(turned + share)}Z`, paint, as: 'fill', of: [shown[one]!.places[0]!, 0] })
+    marks.push({ kind: 'path', d: share > 0.99999 ? `M${middle} ${at(centre - radius)}A${radius} ${radius} 0 1 1 ${at(middle - 0.01)} ${at(centre - radius)}Z` : `M${middle} ${centre}L${point(turned)}A${radius} ${radius} 0 ${share > 0.5 ? 1 : 0} 1 ${point(turned + share)}Z`, paint: colour, ...(shade && { shade }), as: 'fill', of: [shown[one]!.places[0]!, 0] })
     turned += share
     const y = rowsTop + one * 22
     const amount = `${percentOf(share)} %`
-    marks.push({ kind: 'box', x: start, y: y - 9, width: 10, height: 10, paint })
+    marks.push({ kind: 'box', x: start, y: y - 9, width: 10, height: 10, paint: colour, ...(shade && { shade }) })
     marks.push({ kind: 'words', x: start + 18, y, text: shortened(name, width - start - 24 - widthOf(amount) - 8), paint: 'words', size: SMALL, at: 'start' })
     marks.push({ kind: 'words', x: width - 4, y, text: amount, paint: 'number', size: SMALL, at: 'end' })
   }
@@ -326,7 +334,7 @@ function points(data: SheetData, along: number | null, { base, lines, words, row
     ...ticksX.map((tick): Mark => ({ kind: 'words', x: x(tick), y: height - under + 18, text: words.tick(tick, isLarge(ticksX)), paint: 'pale', size: SMALL, at: 'middle' })),
     { kind: 'words', x: (left + width) / 2, y: height - 6, text: shortened(across.unit === undefined ? across.title : `${across.title} (${across.unit})`, width - left), paint: 'words', size: SMALL, at: 'middle' },
   ]
-  for (const [one, { colour }] of shown.entries()) for (const [place, value] of ys[one]!.entries()) if (value !== null && xs[place] !== null) marks.push({ kind: 'dot', x: x(xs[place]!), y: y(value), radius: rows.length > 300 ? 2.5 : 4, paint: colour, of: [place, one] })
+  for (const [one, { colour, shade }] of shown.entries()) for (const [place, value] of ys[one]!.entries()) if (value !== null && xs[place] !== null) marks.push({ kind: 'dot', x: x(xs[place]!), y: y(value), radius: rows.length > 300 ? 2.5 : 4, paint: colour, ...(shade && { shade }), of: [place, one] })
   const places = rows.map((row, place) => {
     const name = along !== null && along !== right ? `${label(place, false)}, ` : ''
     const [here, near] = [xs[place], rows.length > 300 ? 3 : 6]
