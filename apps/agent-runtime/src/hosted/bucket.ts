@@ -11,29 +11,37 @@ const inside = (xml: string, name: string): string[] => [...xml.matchAll(new Reg
 
 export class BucketProblem extends Error {
   override readonly name = 'BucketProblem'
+  /** What it answered. Null: nothing. */
+  readonly status: number | null
+  constructor(message: string, options: ErrorOptions & { status?: number } = {}) {
+    super(message, options)
+    this.status = options.status ?? null
+  }
 }
 
 export interface Listed {
   key: string
   bytes: number
+  /** When it was written. */
+  at: Date
 }
 
 export class Bucket {
   constructor(private readonly of: NonNullable<Spec['bucket']>, private readonly send: typeof fetch = fetch, private readonly now: () => Date = () => new Date()) {}
 
-  private async ask(method: string, key: string, { query = {}, body }: { query?: Record<string, string>; body?: Uint8Array<ArrayBuffer> } = {}): Promise<Response> {
+  private async ask(method: string, key: string, { query = {}, body, from = 0, none = [] }: { query?: Record<string, string>; body?: Uint8Array<ArrayBuffer>; from?: number; none?: readonly number[] } = {}): Promise<Response> {
     const { endpoint, name, region, ...access } = this.of
     const base = new URL(endpoint)
     const path = `${base.pathname.replace(/\/+$/, '')}/${encodedPath(name)}/${encodedPath(key)}`
     for (let attempt = 1; ; attempt++) {
       const { host: _, ...headers } = signedForAws({ method, host: base.host, path, query, ...(body && { body }) }, access, { service: 's3', region, now: this.now() })
-      const answer = await this.send(`${base.origin}${path}${Object.keys(query).length > 0 ? `?${encodedQuery(query)}` : ''}`, { method, headers, ...(body && { body }), redirect: 'manual' }).catch((err: unknown) => {
+      const answer = await this.send(`${base.origin}${path}${Object.keys(query).length > 0 ? `?${encodedQuery(query)}` : ''}`, { method, headers: { ...headers, ...(from > 0 && { range: `bytes=${from}-` }) }, ...(body && { body }), redirect: 'manual' }).catch((err: unknown) => {
         if (attempt >= TRIES) throw new BucketProblem('The bucket does not answer', { cause: err })
         return null
       })
-      if (answer?.ok) return answer
-      if (answer && !(answer.status === 429 || answer.status >= 500)) throw new BucketProblem(`The bucket refused ${method}: HTTP ${answer.status}`)
-      if (attempt >= TRIES) throw new BucketProblem(`The bucket refused ${method}: HTTP ${answer?.status}`)
+      if (answer && (answer.ok || none.includes(answer.status))) return answer
+      if (answer && !(answer.status === 429 || answer.status >= 500)) throw new BucketProblem(`The bucket refused ${method}: HTTP ${answer.status}`, { status: answer.status })
+      if (attempt >= TRIES) throw new BucketProblem(`The bucket refused ${method}: HTTP ${answer?.status}`, { ...(answer && { status: answer.status }) })
       await answer?.body?.cancel()
       await Bun.sleep(200 * 2 ** attempt)
     }
@@ -43,13 +51,46 @@ export class Bucket {
     let next: string | undefined
     do {
       const xml = await (await this.ask('GET', '', { query: { 'list-type': '2', 'max-keys': '1000', prefix, ...(next !== undefined && { 'continuation-token': next }) } })).text()
-      for (const [, one] of xml.matchAll(/<Contents>(.*?)<\/Contents>/gs)) yield { key: inside(one!, 'Key')[0]!, bytes: Number(inside(one!, 'Size')[0]) }
+      for (const [, one] of xml.matchAll(/<Contents>(.*?)<\/Contents>/gs)) yield { key: inside(one!, 'Key')[0]!, bytes: Number(inside(one!, 'Size')[0]), at: new Date(inside(one!, 'LastModified')[0]!) }
       next = inside(xml, 'NextContinuationToken')[0]
     } while (next !== undefined && next !== '')
   }
 
   async read(key: string): Promise<Uint8Array<ArrayBuffer>> {
     return new Uint8Array(await (await this.ask('GET', key)).arrayBuffer())
+  }
+
+  /** A small file at once. */
+  async put(key: string, body: Uint8Array<ArrayBuffer>): Promise<void> {
+    await (await this.ask('PUT', key, { body })).arrayBuffer()
+  }
+
+  /** Null: there is none. */
+  async get(key: string): Promise<Uint8Array<ArrayBuffer> | null> {
+    const answer = await this.ask('GET', key, { none: [404] })
+    if (answer.status !== 404) return new Uint8Array(await answer.arrayBuffer())
+    await answer.body?.cancel()
+    return null
+  }
+
+  /** A file of any size, piece by piece. When the line breaks, it goes on where it was. */
+  async *stream(key: string): AsyncGenerator<Uint8Array> {
+    let at = 0
+    for (let broken = 0; ; ) {
+      const answer = await this.ask('GET', key, { from: at })
+      if (at > 0 && answer.status !== 206) throw new BucketProblem('The bucket gives no part of a file')
+      try {
+        for await (const piece of answer.body as unknown as AsyncIterable<Uint8Array>) {
+          at += piece.byteLength
+          broken = 0
+          yield piece
+        }
+        return
+      } catch (err) {
+        if (++broken >= TRIES) throw new BucketProblem('The bucket ended in the middle of a file', { cause: err })
+        await Bun.sleep(200 * 2 ** broken)
+      }
+    }
   }
 
   /** Writes a file of any size, piece by piece. Nothing of it is there when it does not come to its end. */

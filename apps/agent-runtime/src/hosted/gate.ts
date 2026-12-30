@@ -2,8 +2,8 @@
  * What the machine of a hosted Runtime answers, from its first second on (RDY-6). Every request has to show the key of the door, which only the platform and this machine know. What comes
  * through goes on to the Runtime in the same machine, which signs people and programs in by itself and has no other way in.
  *
- * Below `/.nexgile` is what the platform says and asks: `spec` (what the Runtime shall be), `state` (how far it is), `exports` (everything that the customer takes along) `check` (whether it works) and `help` (who of
- * the support an administrator let in, help.ts).
+ * Below `/.nexgile` is what the platform says and asks: `spec` (what the Runtime shall be), `state` (how far it is), `exports` (everything that the customer takes along), `copies` (a whole copy for the second place),
+ * `check` (whether it works) and `help` (who of the support an administrator let in, help.ts).
  */
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { CheckAnswer } from './check.ts'
@@ -24,6 +24,10 @@ export interface GateOf {
   tell(spec: unknown, isOnlyChecked: boolean): Promise<Told>
   /** Begins to make the export of this id. False: another one is being made, or there is nothing yet. */
   makeExport(id: string): boolean
+  /** Begins to make the whole copy of this id. False: another one is being made, or there is no place for it. */
+  makeCopy(id: string): boolean
+  /** People only look here (RDY-7): nothing can be changed. */
+  isLook(): boolean
   /** The file of one that lies on the volume. */
   readExport(id: string): string | null
   /** One small run, to see whether the Runtime works. Null: it does not run now. */
@@ -42,10 +46,12 @@ export interface GateOf {
 const NOT_ON = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'host', 'content-length', DOOR_KEY_HEADER]
 const NOT_BACK = ['connection', 'keep-alive', 'transfer-encoding']
 
+const ONLY_LOOK = 'This is a copy of the Runtime from before, to look at. Nothing in it can be changed.'
+
 const digest = (text: string): Buffer => createHash('sha256').update(text).digest()
 const notReady = (): Response => new Response('Not ready', { status: 503, headers: { 'retry-after': '1' } })
 
-export function createGate({ doorKey, state, tell, makeExport, readExport, check, hearHelp, help, runtime, onProblem }: GateOf): (request: Request) => Promise<Response> {
+export function createGate({ doorKey, state, tell, makeExport, makeCopy, isLook, readExport, check, hearHelp, help, runtime, onProblem }: GateOf): (request: Request) => Promise<Response> {
   const key = digest(doorKey)
   const own = async (request: Request, url: URL): Promise<Response> => {
     const what = `${request.method} ${url.pathname.slice(OWN_PATHS.length)}`
@@ -71,6 +77,8 @@ export function createGate({ doorKey, state, tell, makeExport, readExport, check
       if (!seen) return notReady()
       return Response.json(seen, { status: 'refused' in seen ? (seen.refused === 'not_found' ? 404 : 403) : 200, headers: { 'cache-control': 'no-store' } })
     }
+    const [, copy] = /^POST \/copies\/([\da-f-]{36})$/.exec(what) ?? []
+    if (copy !== undefined) return new Response(null, { status: makeCopy(copy) ? 202 : 409 })
     const [, id = ''] = /^(?:POST|GET) \/exports\/([\w-]{1,100})$/.exec(what) ?? []
     if (id !== '' && request.method === 'POST') return new Response(null, { status: makeExport(id) ? 202 : 409 })
     const file = id === '' ? null : readExport(id)
@@ -86,6 +94,7 @@ export function createGate({ doorKey, state, tell, makeExport, readExport, check
         onProblem(err)
         return notReady()
       })
+    if (isLook() && !['GET', 'HEAD'].includes(request.method) && url.pathname !== '/sign-out') return Response.json({ error: { code: 'forbidden', message: ONLY_LOOK, reason: 'only_look' } }, { status: 403 })
     const to = await runtime(request.signal)
     if (to === null) return notReady()
     const headers = new Headers(request.headers)

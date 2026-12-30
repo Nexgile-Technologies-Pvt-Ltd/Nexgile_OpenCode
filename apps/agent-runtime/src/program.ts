@@ -251,6 +251,10 @@ export interface ProgramOptions {
   whole?: WholeOptions
   /** The doors of the support of those who run it for others (RDY-8). */
   help?: HelpDoors
+  /** Whoever runs it for others sees each file that is written, or lets it read others (RDY-7). */
+  aroundObjects?: (objects: ObjectStore) => ObjectStore
+  /** The address to which the sign-in service sends people back, when that is another one than that of this program (RDY-7). */
+  signInBack?: string
 }
 
 export type PartsBase = Pick<Runtime, 'settings' | 'areaSettings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'content' | 'stops' | 'releases' | 'network' | 'models' | 'workflows' | 'studio' | 'log' | 'clock'> & {
@@ -470,7 +474,8 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
   const log = logSender ? alsoTo(ownLog, (line) => logSender.add({ at: machineClock.now(), ...line })) : ownLog
   const table = new RouteTable(options.routes ?? (settings.development ? [...ROUTES, ...DEVELOPMENT_ROUTES] : ROUTES))
   const network = await openOutside(settings, env)
-  const { values, copies } = objectsOf(settings, { network, env, now: () => machineNow(machineClock) })
+  const { values: ownValues, copies } = objectsOf(settings, { network, env, now: () => machineNow(machineClock) })
+  const values = options.aroundObjects?.(ownValues) ?? ownValues
   const whole = options.whole ? new Whole(options.whole, { store: () => store, clock: () => clockOfAll, log }) : null
   const objects = new OwnObjects(whole ? whole.counted(values) : values)
   await objects.check().catch((err: unknown) => {
@@ -629,7 +634,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const { runFiles, part: runFilesPart } = createRunFiles({ settings, areaSettings, store, clock, conversations, releases, log, programId }, options.runFileTimes)
     const identities = new Identities({ store, clock, switches })
     const { origin, path } = settings.address
-    const service = settings.signIn && new SignInService(settings.signIn, { clock: machineClock, fetch: options.fetch ?? network.fetch, redirectUri: `${origin}${path}/sign-in/callback` })
+    const service = settings.signIn && new SignInService(settings.signIn, { clock: machineClock, fetch: options.fetch ?? network.fetch, redirectUri: options.signInBack ?? `${origin}${path}/sign-in/callback` })
     const signIn = service && { service, checks: new SessionChecks({ settings, store, clock, log, service }) }
     const recordKeeper = recordPart({ settings, store, engine, conversations, log, clock }, copies)
     const secretEnds = {
