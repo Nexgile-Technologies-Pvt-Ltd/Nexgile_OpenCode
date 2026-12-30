@@ -20,6 +20,7 @@ import { createErrorReporter, NO_ERROR_REPORTER, type ErrorReporter } from '../o
 import { identityProviderFor, type IdentityProvider } from '../modules/identity/provider.ts'
 import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
+import { PersonGit } from '../modules/git/person/service.ts'
 import { createGitTokenDeps, type GitTokenDeps } from '../modules/git/connections.ts'
 import { enqueueTokenSync } from '../modules/git/token-jobs.ts'
 import { enqueueTokenValidation } from '../modules/git/token-validate.ts'
@@ -152,6 +153,8 @@ export interface AppDeps {
    * job queue the module enqueues on.
    */
   git: GitServices
+  /** PRQ-6: people's own accounts at Git servers, for commits in their name (modules/git/person/). */
+  personGit: PersonGit
   /**
    * Workspaces and runners (PLT-07): the runner provider of RUNNER_PROVIDER (none in staging and production until one
    * is set), the reconciler and `ensureRunning`.
@@ -499,6 +502,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       now,
       logger,
     })
+  const personGit =
+    overrides.personGit ??
+    new PersonGit({ db, git, auditSink, flags, notifier, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), logger, now })
   return {
     knowledgeConnectors,
     originals,
@@ -551,6 +557,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       overrides.notificationStreams ?? new NotificationStreams({ db, inbox: new Inbox(db), log: logger, metrics: notificationMetrics, max: config.notifications.sseMax }),
     keys,
     git,
+    personGit,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
     runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),

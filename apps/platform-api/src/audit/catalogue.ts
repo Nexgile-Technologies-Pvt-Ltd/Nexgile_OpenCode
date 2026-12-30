@@ -69,7 +69,9 @@ import {
   FEEDBACK_LINK_TO_KINDS,
   FEEDBACK_SOURCES,
   FEEDBACK_STATUSES,
+  COMMIT_IDENTITIES,
   GIT_INSTALL_ERRORS,
+  PULL_REQUEST_HOSTS,
   GIT_PROVIDERS, GIT_SIGN_INS,
   INVITABLE_ROLES,
   LEGAL_VERSION_PATTERN,
@@ -666,6 +668,25 @@ export const AUDIT_ACTIONS = {
     description: 'A person unlinked their GitHub account; with "Agents read only repositories the person can open" on, their agent reads only public repositories from then on (BRN-4).',
     sample: { provider: 'github' },
   },
+  // PRQ-6: a person's account at a Git server, for commits in their name (never its login, its address or an access)
+  'user.git_account_linked': {
+    targetType: 'user',
+    details: z.strictObject({ provider: z.enum(PULL_REQUEST_HOSTS), keeps_access: z.boolean() }),
+    description: 'A person linked their account at a Git server for commits in their name; with keeps_access, also their access there is kept, encrypted (PRQ-6).',
+    sample: { provider: 'github', keeps_access: true },
+  },
+  'user.git_account_unlinked': {
+    targetType: 'user',
+    details: z.strictObject({ provider: z.enum(PULL_REQUEST_HOSTS), reason: z.enum(['person', 'left', 'setting', 'org_deleted', 'disabled']) }),
+    description: 'A person\'s account at a Git server was unlinked and its access deleted: by the person, because they left or were disabled, because the organisation chose that nothing is kept, or with the organisation (PRQ-6).',
+    sample: { provider: 'github', reason: 'person' },
+  },
+  'user.git_account_ended': {
+    targetType: 'user',
+    details: z.strictObject({ provider: z.enum(PULL_REQUEST_HOSTS), reason: z.enum(['ended', 'sso']) }),
+    description: 'A Git server does not take a person\'s access any more, or its organisation wants its own sign-in first: the person links their account again (PRQ-6).',
+    sample: { provider: 'github', reason: 'ended' },
+  },
   'auth.sign_in.succeeded': {
     targetType: 'session',
     details: z.strictObject({ provider: Code, user_id: Uuid }),
@@ -1124,8 +1145,8 @@ export const AUDIT_ACTIONS = {
   // BRN-4: the organisation's Git settings
   'git.settings_changed': {
     targetType: ORG,
-    details: z.strictObject({ agent_reads_person_access: z.boolean() }),
-    description: 'An owner or admin turned "Agents read only repositories the person can open on the Git host" on or off (BRN-4).',
+    details: z.strictObject({ agent_reads_person_access: z.boolean(), commit_identity: z.enum(COMMIT_IDENTITIES).optional(), commit_identity_required: z.boolean().optional() }),
+    description: 'An owner or admin turned "Agents read only repositories the person can open on the Git host" on or off (BRN-4), or chose whose name stands on commits and pull requests (PRQ-6; then the event names the choice).',
     sample: { agent_reads_person_access: true },
   },
   'git.installation.detached': {

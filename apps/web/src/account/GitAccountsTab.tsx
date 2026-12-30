@@ -7,6 +7,9 @@
  *   person back here with `?linked=github`, or `?error=<code>` (said once: the query leaves the address).
  * - Linked: the login and since when, and "Unlink" (asked first). An account unlinked meanwhile (another tab) goes.
  * - Without the deployment's GitHub App there is nothing to link with: the page says so.
+ *
+ * Under it, where an organisation of the person puts people's names on commits (PRQ-6): their account at each of its Git servers
+ * (`CommitAccounts.tsx`).
  */
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,7 +23,8 @@ import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
 import { isHandledBySession } from '../shell/errors'
 import { platform } from '../shell/platform'
-import { gitAccountsProblem, LINK_ERROR_KEYS, linkReturnOf, loadGitIdentities, safeLinkUrl, startGitHubLink, unlinkGitHub, withoutLinkReturn, type GitAccountsProblem, type LinkReturn } from './git-account-links'
+import { CommitAccounts } from './CommitAccounts'
+import { COMMITS_ERROR_KEYS, gitAccountsProblem, LINK_ERROR_KEYS, linkReturnOf, loadGitIdentities, safeLinkUrl, startGitHubLink, unlinkGitHub, withoutLinkReturn, type GitAccountsProblem, type LinkReturn } from './git-account-links'
 
 type ListState = { status: 'loading' } | { status: 'ready'; answer: GitIdentitiesAnswer } | { status: 'failed'; problem: GitAccountsProblem }
 
@@ -99,17 +103,17 @@ export default function GitAccountsTab() {
   const github = state.status === 'ready' ? state.answer.identities.find(i => i.provider === 'github') ?? null : null
   const available = state.status === 'ready' && state.answer.github.available
   return (
-    <div data-git-accounts="">
+    <div data-git-accounts="" className="flex min-w-0 flex-col gap-6">
       <SettingsCard id={`${id}-heading`} title={t('web.account.gitAccounts.heading')} subtitle={t('web.account.gitAccounts.intro')} icon={GitBranch}>
 
         {returned.kind === 'linked' && (
           <Notice tone="info">
-            <span data-git-link-return="linked">{t('web.account.gitAccounts.linkedNow')}</span>
+            <span data-git-link-return="linked">{t(returned.commits ? 'web.account.gitAccounts.commits.linkedNow' : 'web.account.gitAccounts.linkedNow')}</span>
           </Notice>
         )}
         {returned.kind === 'error' && (
           <Notice>
-            <span data-git-link-return={returned.code}>{t(LINK_ERROR_KEYS[returned.code])}</span>
+            <span data-git-link-return={returned.code}>{t((returned.commits && COMMITS_ERROR_KEYS[returned.code]) || LINK_ERROR_KEYS[returned.code])}</span>
           </Notice>
         )}
         {unlinked && (
@@ -166,6 +170,15 @@ export default function GitAccountsTab() {
         )}
 
       </SettingsCard>
+
+      {state.status === 'ready' && state.answer.organisations?.map(org => (
+        <CommitAccounts
+          key={org.id}
+          org={org}
+          onStart={() => { setReturned({ kind: 'none' }); setUnlinked(null) }}
+          onUnlinked={() => void load()}
+        />
+      ))}
 
       {confirming && github && (
         <SettingsDialog

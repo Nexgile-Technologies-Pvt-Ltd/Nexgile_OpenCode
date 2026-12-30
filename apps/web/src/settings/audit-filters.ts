@@ -25,7 +25,8 @@ const DAY_MS = 86_400_000
 /**
  * The action families the filter offers: every family of PLT-10's catalogue (`apps/platform-api/src/audit/catalogue.ts`)
  * an organisation's log can hold, so a new one is not missed (audit-filters.test.ts compares them). Left out, as
- * they are written to the platform's chain and never to an organisation's: `platform`, `waitlist`, `user`.
+ * they are written to the platform's chain and never to an organisation's: `platform`, `waitlist`. Of `user` an
+ * organisation's log has the accounts that people linked for commits in their name (PRQ-6).
  */
 export const AUDIT_ACTION_FAMILIES = [
   'org',
@@ -35,9 +36,12 @@ export const AUDIT_ACTION_FAMILIES = [
   'role_request',
   'guest',
   'workspace',
+  'cowork_thread',
+  'user',
   'git',
   'repository',
   'secret',
+  'security',
   'api_token',
   'auth',
   'authz',

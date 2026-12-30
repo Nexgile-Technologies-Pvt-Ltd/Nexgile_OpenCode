@@ -684,6 +684,15 @@
   "org_git_settings": {
     "optional": true
   },
+  "person_git_accounts": {
+    "optional": true
+  },
+  "person_git_sign_ins": {
+    "optional": true
+  },
+  "git_person_apps": {
+    "optional": true
+  },
   "org_group_members": {
     "optional": true
   },

@@ -668,6 +668,14 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ installationId: Id, host: Display, label: Display, expiresAt: z.iso.datetime({ offset: true }).nullable(), relay: z.literal(true).optional() }),
     defaults: { inApp: true, email: true },
   },
+  // PRQ-6: a person links their account at a Git server for commits in their name: because the organisation chose that, or an Owner or
+  // Admin reminds them (`asked`; `several`: at `host` and other servers), or because the server takes their access no more (`ended`) or wants its own sign-in first (`sso`).
+  'git.account_needed': {
+    category: 'agents',
+    owner: 'PRQ-6',
+    payload: z.strictObject({ why: z.enum(['asked', 'ended', 'sso']), host: Display, several: z.literal(true).optional() }),
+    defaults: { inApp: true, email: true },
+  },
   // QAL: a shared AI connection of the organisation stopped working and stays so until a person does something (to owners and admins).
   'ai.connection_failing': {
     category: 'agents',

@@ -2248,6 +2248,13 @@ The base tables:
 - `0609_recovery_run_pages.sql` and `0610_recovery_run_pages_index.sql` (DGN-2, [the pages of the design](../specs/recovery-runs.md#the-pages-of-the-design)) add `page`, `page_key`, `page_name` and `suggested` to
   `recovery_areas`: a page about the whole system that a long run writes after its features is a row there, with the part that it is about and the file name that
   its document gets, so that other pages can link to it before it is written. One index, built while runs go on, keeps one page for a part in a run. Expand only: the release before makes no such row.
+- `0611_prq6_person_git_accounts.sql` (PRQ-6, [person-git-tokens.md](../security/person-git-tokens.md)) adds `org_git_settings.commit_identity` (whose
+  name stands on commits, `bot` by default) and `commit_identity_required`, the name and the address of a linked GitHub account
+  (`user_git_identities.display_name`, `commit_email`), and three tables on the tenant convention: `person_git_accounts`, a person's account at a Git server,
+  whose access is encrypted with the organisation's key and there only while the organisation puts its people's names on commits; `person_git_sign_ins`,
+  sign-ins that nobody came back from yet; and `git_person_apps`, the OAuth application with which people sign in at a server of the organisation.
+  A person reads their own rows of the first also outside of an organisation's transaction, for the export of their data. Expand only: columns that are
+  empty or have a constant default, and new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

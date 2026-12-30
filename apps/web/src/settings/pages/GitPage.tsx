@@ -38,6 +38,7 @@ import { navigateShell } from '../../shell/router'
 import { hasRoute } from '../../account/AccountLayout'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { CommitNamesPanel } from '../CommitNamesPanel'
 import { PersonAccessPanel } from '../PersonAccessPanel'
 import { RepositoryTemplatesPanel } from '../RepositoryTemplatesPanel'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -111,8 +112,10 @@ export default function GitPage() {
   const [round, setRound] = useState(0)
   const [removing, setRemoving] = useState<GitInstallation | null>(null)
   const [removed, setRemoved] = useState<Removed | null>(null)
+  // behind rollout flags (RPO-9, PRQ-6): offered only once the platform answered that they are on
   useFlag('cloud.git_relay', org.orgId)
-  // behind a rollout flag (RPO-9): offered only once the platform answered that it is on
+  useFlag('cloud.person_commits', org.orgId)
+  const names = flagsStore.isSetOn(org.orgId, 'cloud.person_commits')
   const on: Record<DialogHost, boolean> = { gitlab: true, generic: true, azure_devops: useFlag('cloud.azure_devops', org.orgId), bitbucket: useFlag('cloud.bitbucket', org.orgId), relay: flagsStore.isSetOn(org.orgId, 'cloud.git_relay') }
   // a relay is chosen from the organisation's own, which stay with its people
   const offered = DIALOG_HOSTS.filter(host => on[host] && !(handed && host === 'relay'))
@@ -288,6 +291,9 @@ export default function GitPage() {
 
       {/* SCP-9: what new repositories start from; read again when a connection was removed */}
       {!handed && installations && installations.length > 0 && hasRoute('specs.repositoryTemplates.list') && <RepositoryTemplatesPanel key={installations.length} />}
+
+      {/* PRQ-6: whose name stands on what agents commit */}
+      {!handed && names && hasRoute('git.settings.get') && <CommitNamesPanel canEdit={canManage} />}
 
       {/* BRN-4: whose access the agent reads with */}
       {!handed && usesAi && hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} />}

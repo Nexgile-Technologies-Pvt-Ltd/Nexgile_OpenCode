@@ -41,6 +41,7 @@ describe('linkFor', () => {
     expect(linkFor(item(1, { type: 'role_request.accepted', payload: {} }), ORG)).toBe('/o/acme-dev/home')
     expect(linkFor(item(1, { type: 'member.access_ending', payload: { memberId: 'm' } }), ORG)).toBe('/o/acme-dev/settings/members')
     expect(linkFor(item(1, { type: 'git.token_invalid', payload: {} }), ORG)).toBe('/o/acme-dev/settings/git')
+    expect(linkFor(item(1, { type: 'git.account_needed', payload: { why: 'asked', host: 'github.com' } }), ORG)).toBe('/account/git-accounts')
     expect(linkFor(item(1, { type: 'ai.connection_failing', payload: {} }), ORG)).toBe('/o/acme-dev/settings/ai')
     expect(linkFor(item(1, { type: 'knowledge.connection_ending', payload: {} }), ORG)).toBe('/o/acme-dev/settings/connections')
     expect(linkFor(item(1, { type: 'knowledge.relay_away', payload: {} }), ORG)).toBe('/o/acme-dev/settings/connections')

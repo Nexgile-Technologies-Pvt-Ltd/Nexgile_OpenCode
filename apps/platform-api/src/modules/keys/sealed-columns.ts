@@ -32,6 +32,7 @@ export interface SealedColumn {
 /** Values that are gone within a day, with what deletes them. */
 export const LEAVE_BY_THEMSELVES: Record<string, string> = {
   'connected_system_sign_ins.verifier_encrypted': 'good for 10 minutes; deleted when the person comes back, at the latest by the daily job source_sign_ins.sweep',
+  'person_git_sign_ins.verifier_encrypted': 'good for 15 minutes; deleted when the person comes back, at the latest by the daily job git.person_accounts.sweep',
   'email_outbox.data_encrypted': 'emptied when the e-mail is sent or given up',
   'relay_orders.order_encrypted': 'deleted when the order ends, at the latest when it expires',
   'relay_orders.answer_encrypted': 'deleted when it is read, at the latest when the order expires',
@@ -84,6 +85,24 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
     write: (tx, r, next) => tx.named('keys.sealed_git_hook_write')`
       update git_token_credentials set webhook_signing_key_encrypted = ${next}
       where org_id = ${tx.orgId} and installation_id = ${r.id}::uuid and webhook_signing_key_encrypted = ${r.value}`,
+  },
+  {
+    name: 'person_git_accounts.tokens_encrypted',
+    label: 'person-git-account',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_person_git_read')<SealedRow>`
+      select id::text as id, tokens_encrypted as value from person_git_accounts
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(tokens_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_person_git_write')`
+      update person_git_accounts set tokens_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and tokens_encrypted = ${r.value}`,
+  },
+  {
+    name: 'git_person_apps.client_secret_encrypted',
+    label: 'git-person-app',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_git_app_read')<SealedRow>`
+      select id::text as id, client_secret_encrypted as value from git_person_apps
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(client_secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_git_app_write')`
+      update git_person_apps set client_secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and client_secret_encrypted = ${r.value}`,
   },
   {
     name: 'knowledge_connections.credential_encrypted',

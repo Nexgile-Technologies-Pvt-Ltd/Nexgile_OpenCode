@@ -107,6 +107,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'cloud.errors.domainTaken': 'team',
   'cloud.errors.ssoRequired': 'team',
   'cloud.github.installError.already_attached': 'otherSpace',
+  // PRQ-6: an organisation at the Git server
+  'web.account.gitAccounts.commits.sso': 'otherSpace',
+  'web.notifications.inbox.gitAccount.sso': 'otherSpace',
   'cloud.github.team.access': 'team',
   'cloud.github.team.account': 'team',
   'cloud.github.team.hint': 'team',

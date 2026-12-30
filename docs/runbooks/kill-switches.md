@@ -256,6 +256,21 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
   that a workspace already has.
 - **Back on**: `--allow-org <slug>` again. The next look (15 minutes) finds what was pushed to the default branches meanwhile.
 
+### cloud.person_commits
+
+Not a kill switch: the rollout of commits and pull requests in the person's name (PRQ-6, [person-git-tokens.md](../security/person-git-tokens.md)), off by
+default. While it is on for an organisation, its Owners and Admins choose under Settings, Git whose name stands on what agents commit, and people link their
+accounts under Account, Git accounts.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.person_commits --allow-org <slug> …`.
+- **When to take it away**: an access of a person was used where it should not, or commits carry a wrong name. `bun run admin flags kill cloud.person_commits …`,
+  or `--remove-allow-org <slug>` for one organisation. It counts at the next flag read (10 seconds): the platform's Git address for people answers 403, and
+  workspaces go on with our bot from their next turn.
+- **What people see**: the choice under Settings, Git and the accounts of their organisations are not there. Whoever had them linked keeps them.
+- **What keeps working**: every commit and pull request of our bot, and the GitHub account that somebody linked for what agents read.
+- **If an access may have leaked**: `delete from person_git_accounts` for the organisation ends what is kept here, and an Owner of the GitHub organisation, or
+  the person under "Authorized GitHub Apps", ends it at GitHub.
+
 ### specs.enabled
 
 - **When**: the Specs product is broken in a way that damages data, or under attack.

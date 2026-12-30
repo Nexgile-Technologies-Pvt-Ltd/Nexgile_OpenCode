@@ -96,6 +96,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { connectionId: crypto.randomUUID(), name: 'Company network', since: at(-3_600_000) }
     case 'git.token_invalid':
       return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: null }
+    case 'git.account_needed':
+      return { why: 'asked', host: 'github.com' }
     case 'ai.connection_failing':
       return { connectionId: crypto.randomUUID(), name: 'Anthropic', stop: 'key' }
     case 'sso.domain_lapsed':

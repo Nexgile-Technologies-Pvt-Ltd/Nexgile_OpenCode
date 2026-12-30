@@ -433,6 +433,13 @@ const AI_STOP_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['policy', 'web.settings.ai.lastErrorDataPolicy'],
 ])
 
+const GIT_ACCOUNT_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['asked', 'web.notifications.inbox.gitAccount.asked'],
+  ['several', 'web.notifications.inbox.gitAccount.several'],
+  ['ended', 'web.notifications.inbox.gitAccount.ended'],
+  ['sso', 'web.notifications.inbox.gitAccount.sso'],
+])
+
 const SUGGESTION_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['accepted', 'web.notifications.email.specs.suggestion.decided.accepted'],
   ['rejected', 'web.notifications.email.specs.suggestion.decided.rejected'],
@@ -477,6 +484,10 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'git.token_expiring': ({ expiresAt }, { locale }) => {
     const date = day(typeof expiresAt === 'string' ? expiresAt.slice(0, 10) : null, locale)
     return date ? { key: 'web.notifications.inbox.signInEnds', values: { date } } : null
+  },
+  'git.account_needed': ({ why, host, several }) => {
+    const key = GIT_ACCOUNT_KEYS.get(why === 'asked' && several === true ? 'several' : why)
+    return key && typeof host === 'string' ? { key, values: { host } } : null
   },
   // The connection is the item's subject
   'ai.connection_failing': ({ stop }) => {

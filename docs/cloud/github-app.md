@@ -363,6 +363,18 @@ organisation with the same set (`workspaces.spec_access_key`, a SHA-256 of the s
 "Project agent (limited repositories)". Turning the setting off deletes those workspaces at once (their volumes
 are not kept; `workspace.deleted` with reason `person_access_off`).
 
+## Whose name stands on commits
+
+PRQ-6, behind `cloud.person_commits`. Commits and pull requests of agents are the App's bot's. An organisation can choose under Settings, Git that the
+person stands beside it (`Co-authored-by`), or that they are the person's own (`PUT /api/v1/orgs/:orgId/git/settings`, `{ commits: { identity, required } }`).
+
+For the last, a person allows the App once more: `POST /api/v1/me/git-identities/accounts` with the organisation and the address of the Git server answers
+where to go. It is the same user authorization as above, with PKCE and `scope=offline_access`, and with a state that begins with the organisation's id, by
+which the App's one callback tells it from a link and an install. What is kept then, encrypted, and how it ends is in
+[person-git-tokens.md](../security/person-git-tokens.md).
+
+The App needs nothing new for it. In the settings of the App, "Expire user authorization tokens" may be on or off.
+
 ## Repositories, syncs and branches
 
 | Route | Who | What |

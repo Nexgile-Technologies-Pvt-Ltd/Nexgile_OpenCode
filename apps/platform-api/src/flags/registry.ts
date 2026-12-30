@@ -312,6 +312,18 @@ export const FLAGS = [
       'relay/service.ts (requireGit), relay/git.ts (GitRelay: every request), relay/workspace-git.ts, modules/git/relay-connection.ts (requireGitRelay, through modules/git/connections.ts), and modules/git/token-credentials.ts, per organisation',
   },
   {
+    key: 'cloud.person_commits',
+    description:
+      "Commits and pull requests in the person's name (PRQ-6): while on for an organisation, its Owners and Admins choose under Settings, Git whose name stands on what agents commit: our bot's, our bot's with the person beside it, or the person's, who links their account at the Git server for it. Off by default, because with the last choice the access of people to their Git servers is kept: it is turned on for one organisation at a time. Off: every commit and pull request is our bot's as before, no page offers another choice, no account can be linked for it and no access that is kept is used; the accounts stay until their person or the organisation takes them away.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-30',
+    expires: '2027-06-20',
+    needsAi: true,
+    enforcedIn: 'modules/git/person/service.ts (PersonGit.choiceOf, which every use asks) and modules/git/identity-handlers.ts (the choice, 403 feature_disabled), per organisation',
+  },
+  {
     key: 'specs.enabled',
     description: 'The Specs product: every Specs route and the Specs area of the web app.',
     owner: OWNER,

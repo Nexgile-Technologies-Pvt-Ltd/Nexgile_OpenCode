@@ -20,9 +20,10 @@ export function apiRootJson(b: Bases) {
   }
 }
 
-export function userJson(u: FixtureUser, b: Bases) {
+/** `showsEmail` false: the person keeps the address private, and GitHub answers null. */
+export function userJson(u: FixtureUser, b: Bases, showsEmail = true) {
   return {
-    login: u.login, id: u.id, node_id: nodeId('U', u.id), type: 'User', site_admin: false, name: u.name, email: u.email,
+    login: u.login, id: u.id, node_id: nodeId('U', u.id), type: 'User', site_admin: false, name: u.name, email: showsEmail ? u.email : null,
     avatar_url: `${b.web}/avatars/${u.login}`, url: `${b.api}/users/${u.login}`, html_url: `${b.web}/${u.login}`,
   }
 }
@@ -42,7 +43,7 @@ export function accountJson(a: FixtureAccount, b: Bases) {
 export function loginJson(s: FakeState, login: string, b: Bases) {
   if (login.toLowerCase() === s.botLogin.toLowerCase()) return botJson(s, b)
   const u = s.user(login)
-  if (u) return userJson(u, b)
+  if (u) return userJson(u, b, !s.people.hidesEmail.has(u.login.toLowerCase()))
   const a = s.account(login)
   return a ? accountJson(a, b) : null
 }

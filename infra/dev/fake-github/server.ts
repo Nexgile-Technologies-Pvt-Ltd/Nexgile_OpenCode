@@ -15,7 +15,6 @@
  *        [--host 127.0.0.1] [--public-url <url>] (in a container; RUN-16's break-out check 21: 0.0.0.0, http://fake-github:4110)
  * Development and test only.
  */
-import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -32,6 +31,7 @@ import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
 import { ensureFixtureRepos, git } from './repos.ts'
 import { apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullCounts, pullJson, pushCommitFiles, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
 import { newPageValues, renderNewPage } from './new-page.ts'
+import { accessTokenRoute, applicationRoute, devPeopleRoute, type PersonTokenRoutes, type UserToken } from './person-tokens.ts'
 import { FakeGitHubError, FakeState, tokenSecret, type Actor, type CheckRun, type InstallationToken, type PageInstalls, type Pull, type SavedWork } from './state.ts'
 import { ensureTlsCert } from './tls.ts'
 import { deliveryJson, SentWebhooks } from './deliveries.ts'
@@ -164,7 +164,7 @@ type Auth =
   | { kind: 'none' }
   | { kind: 'jwt'; token: string }
   | { kind: 'installation'; token: InstallationToken }
-  | { kind: 'user'; user: FixtureUser }
+  | { kind: 'user'; user: FixtureUser; token: UserToken }
   | { kind: 'invalid'; message: string }
 
 /** Why a `POST /_dev/faults` body is not a repository fault, or null. */
@@ -257,11 +257,11 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       return t ? { kind: 'installation', token: t } : { kind: 'invalid', message: 'Bad credentials' }
     }
     if (token.split('.').length === 3 && !basic) return { kind: 'jwt', token }
-    const u = state.userTokens.get(token)
+    const u = state.people.find(token)
     const user = u && state.user(u.login)
-    return user ? { kind: 'user', user } : { kind: 'invalid', message: 'Bad credentials' }
+    return user ? { kind: 'user', user, token: u } : { kind: 'invalid', message: 'Bad credentials' }
   }
-  const actorOf = (auth: Auth): Actor | null => auth.kind === 'installation' ? { kind: 'installation', token: auth.token } : auth.kind === 'user' ? { kind: 'user', user: auth.user } : null
+  const actorOf = (auth: Auth): Actor | null => auth.kind === 'installation' ? { kind: 'installation', token: auth.token } : auth.kind === 'user' ? { kind: 'user', user: auth.user, token: auth.token } : null
 
   /** Sends one webhook, or one of before once more, with what became of it: several tests send theirs at the same time. */
   const post = async (event: string, headers: Record<string, string>, body: string): Promise<{ res: Response; delivery: WebhookDelivery }> => {
@@ -381,6 +381,22 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     throw new FakeGitHubError(400, `no default payload for ${name}: send one in the body as { "payload": { ... } } (defaults exist for installation.*, installation_repositories.*, push, pull_request.*, ping)`)
   }
 
+  const people = (b: Bases): PersonTokenRoutes => ({
+    tokens: state.people, clientId: fixtures.app.clientId, clientSecret, user: login => state.user(login), userJson: u => loginJson(state, u.login, b),
+    permissions: account => { const inst = fixtures.installations.find(i => i.account.toLowerCase() === account.toLowerCase()); return inst ? state.installationPermissions(inst) : {} },
+    reach: (login, account) => {
+      const inst = state.userInstallations(login).find(i => i.account.toLowerCase() === account.toLowerCase())
+      const user = state.user(login)
+      return inst && user ? state.reposOf({ kind: 'user', user }).filter(r => r.fullName.split('/')[0]!.toLowerCase() === account.toLowerCase()).map(r => ({ id: r.id, fullName: r.fullName })) : null
+    },
+  })
+  /** An organisation that enforces SAML SSO, and a person's token from before they signed in there. */
+  const samlRefusal = (actor: Actor, fullName: string, b: Bases): { message: string; headers: Record<string, string> } | null => {
+    const account = fullName.split('/')[0]!
+    if (actor.kind !== 'user' || !actor.token || !state.people.needsSaml(actor.token, account)) return null
+    return { message: 'Resource protected by organization SAML enforcement. You must grant your OAuth token access to this organization.', headers: { 'x-github-sso': `required; url=${b.web}/orgs/${account}/sso?authorization_request=fake` } }
+  }
+
   // ─── routes ───────────────────────────────────────────────────────────
 
   const route = async (req: Request, url: URL, path: string, b: Bases, auth: Auth): Promise<Response> => {
@@ -480,8 +496,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       const user = login ? state.user(login) : undefined
       if (!user) return json({ message: `unknown person ${login}` }, 400)
       const redirect = (installationId: number, setupAction: 'install' | 'update') => {
-        const code = randomUUID().replaceAll('-', '')
-        state.oauthCodes.set(code, user.login)
+        const code = state.people.code(user.login, null)
         return installRedirect(callbackUrl, { code, installationId, setupAction, state: stateParam })
       }
       if (method === 'GET' && url.searchParams.has('installation')) {
@@ -587,26 +602,20 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       const login = url.searchParams.get('login') ?? url.searchParams.get('login_hint') ?? fixtures.users[0]?.login
       const user = login ? state.user(login) : undefined
       if (!user) return json({ message: `unknown person ${login}` }, 400)
-      const code = randomUUID().replaceAll('-', '')
-      state.oauthCodes.set(code, user.login)
+      if (url.searchParams.has('client_id') && url.searchParams.get('client_id') !== fixtures.app.clientId) return notFound()
+      const challenge = url.searchParams.get('code_challenge')
+      if (challenge && url.searchParams.get('code_challenge_method') !== 'S256') return json({ message: 'code_challenge_method must be S256' }, 400)
+      const code = state.people.code(user.login, challenge)
       const back = new URL(url.searchParams.get('redirect_uri') || callbackUrl)
       back.searchParams.set('code', code)
       if (url.searchParams.get('state')) back.searchParams.set('state', url.searchParams.get('state')!)
       return new Response(null, { status: 302, headers: { location: back.toString() } })
     }
-    if (method === 'POST' && path === '/login/oauth/access_token') {
-      const type = req.headers.get('content-type') ?? ''
-      const raw = await req.text()
-      const params = type.includes('json') ? Object.fromEntries(Object.entries(JSON.parse(raw || '{}')).map(([k, v]) => [k, String(v)])) : Object.fromEntries(new URLSearchParams(raw))
-      for (const [k, v] of url.searchParams) params[k] ??= v
-      const wantsJson = (req.headers.get('accept') ?? '').includes('json')
-      const answer = (body: Record<string, string>) => wantsJson ? json(body) : new Response(new URLSearchParams(body).toString(), { headers: { 'content-type': 'application/x-www-form-urlencoded' } })
-      if (params.client_id !== fixtures.app.clientId || params.client_secret !== clientSecret) return answer({ error: 'incorrect_client_credentials', error_description: 'The client_id and/or client_secret passed are incorrect.' })
-      const login = params.code ? state.oauthCodes.get(params.code) : undefined
-      if (!login) return answer({ error: 'bad_verification_code', error_description: 'The code passed is incorrect or expired.' })
-      state.oauthCodes.delete(params.code!)
-      return answer({ access_token: state.createUserToken(login).token, token_type: 'bearer', scope: '' })
-    }
+    if (method === 'POST' && path === '/login/oauth/access_token') return accessTokenRoute(people(b), req, url)
+    const application = await applicationRoute(people(b), req, seg)
+    if (application) return application
+    const devPeople = await devPeopleRoute(people(b), req, seg)
+    if (devPeople) return devPeople
 
     if (method === 'POST' && seg[0] === '_dev' && seg[1] === 'webhooks' && seg.length === 3) {
       const body = await req.json().catch(() => ({})) as { payload?: unknown; repo?: string; installation?: number; branch?: string; before?: string; number?: number }
@@ -678,8 +687,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       const key = repo.fullName.toLowerCase()
       const roles = state.collaboratorRoles.get(key) ?? new Map<string, string>()
       state.collaboratorRoles.set(key, roles)
-      if (body.role === 'none') roles.delete(body.login.toLowerCase())
-      else roles.set(body.login.toLowerCase(), body.role)
+      roles.set(body.login.toLowerCase(), body.role)
       return json({ repository: repo.fullName, login: body.login, role: body.role })
     }
 
@@ -704,7 +712,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     if (actorOrResponse instanceof Response) return actorOrResponse
     const actor = actorOrResponse
 
-    if (method === 'GET' && path === '/user') return json(actor.kind === 'installation' ? botJson(state, b) : userJson(actor.user, b))
+    if (method === 'GET' && path === '/user') return json(actor.kind === 'installation' ? botJson(state, b) : loginJson(state, actor.user.login, b))
     if (method === 'GET' && path === '/user/installations') {
       if (actor.kind !== 'user') return forbidden('You must authenticate with an access token authorized to a GitHub App in order to list installations')
       const list = state.userInstallations(actor.user.login).map(i => installationJson(state, i, b))
@@ -744,6 +752,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         return json({ message: 'Moved Permanently', url: to.href, documentation_url: 'https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api#follow-redirects' }, 301, { location: to.href })
       }
       if (!repo || !state.canRead(actor, fullName)) return notFound()
+      const saml = samlRefusal(actor, repo.fullName, b)
+      if (saml) return json({ message: saml.message, documentation_url: 'https://docs.github.com/articles/authenticating-to-a-github-organization-with-saml-single-sign-on/' }, 403, saml.headers)
       if (repo.archived && method !== 'GET' && method !== 'HEAD') return forbidden('Repository was archived so is read-only.')
       const rest = seg.slice(3)
       const write = (permission: Parameters<FakeState['canWrite']>[2]) => state.canWrite(actor, fullName, permission) ? null : forbidden()
@@ -759,7 +769,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         const known = fixtures.users.some(u => u.login.toLowerCase() === login.toLowerCase())
         const role = state.collaboratorRoles.get(repo.fullName.toLowerCase())?.get(login.toLowerCase()) ?? null
         if (!known && !role) return notFound()
-        const name = role ?? (repo.private ? 'none' : 'read')
+        const name = role && role !== 'none' ? role : repo.private ? 'none' : 'read'
         const permission = name === 'maintain' ? 'write' : name === 'triage' ? 'read' : name
         return json({ permission, role_name: name, user: authorJson(state, login, b) })
       }
@@ -936,6 +946,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     // Git is led on from a name of before without a word (a redirect on GitHub)
     const repo = state.repo(gitPath.fullName) ?? state.fixtures.repositories.find(r => r.id === state.namesBefore.get(gitPath.fullName.toLowerCase()))
     if (!repo || !state.canRead(actor, repo.fullName)) return new Response('Repository not found.\n', { status: 404, headers: { 'content-type': 'text/plain' } })
+    const saml = samlRefusal(actor, repo.fullName, { api: '', web: `${url.protocol}//${url.host}` })
+    if (saml) return new Response(`The '${repo.fullName.split('/')[0]}' organization has enabled or enforced SAML SSO.\nTo access this repository, visit the URL below and try again.\n`, { status: 403, headers: { 'content-type': 'text/plain', ...saml.headers } })
     if (isPushRequest(url.pathname, url.searchParams) && !state.canWrite(actor, repo.fullName)) {
       return new Response(`Permission to ${repo.fullName}.git denied to ${state.actorLogin(actor)}.\n`, { status: 403, headers: { 'content-type': 'text/plain' } })
     }

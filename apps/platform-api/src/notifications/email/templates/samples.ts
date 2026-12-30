@@ -85,6 +85,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'knowledge.connection_ending': { connectionId: '01934f5e-7a1b-7c3d-8e9f-0000000000c2', name: 'Company handbook', system: 'sharepoint', kind: 'ends', on: '2027-01-14T10:00:00.000Z', closesOn: '2027-01-21T10:00:00.000Z' },
   'knowledge.relay_away': { connectionId: '01934f5e-7a1b-7c3d-8e9f-0000000000c3', name: 'Company network', since: '2026-12-23T14:05:00.000Z' },
   'git.token_invalid': { installationId: '01934f5e-7a1b-7c3d-8e9f-0000000000c1', host: 'gitlab.com', label: 'Acme GitLab', expiresAt: null },
+  'git.account_needed': { why: 'asked', host: 'github.com' },
   'ai.connection_failing': { connectionId: '01934f5e-7a1b-7c3d-8e9f-0000000000c2', name: 'Acme Anthropic', stop: 'key' },
   'sso.domain_lapsed': { domainId: '01934f5e-7a1b-7c3d-8e9f-0000000000d1', domain: 'acme.com', missingSince: '2026-11-24T03:00:00.000Z' },
   'sso.certificate_expiring': {

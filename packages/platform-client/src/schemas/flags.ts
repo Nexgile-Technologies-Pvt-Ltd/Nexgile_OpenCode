@@ -33,6 +33,8 @@ export const FLAG_KEYS = [
   'cloud.azure_devops',
   'cloud.bitbucket',
   'cloud.git_relay',
+  // PRQ-6: commits and pull requests in the person's name
+  'cloud.person_commits',
   'specs.enabled',
   'specs.coediting',
   'specs.mcp',

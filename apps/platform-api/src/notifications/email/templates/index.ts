@@ -469,6 +469,19 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // PRQ-6: for the person whose name stands on commits
+  'git.account_needed': (data, ctx) => {
+    const params = { orgName: ctx.orgName, host: data.host }
+    const what = data.why === 'asked' && data.several ? 'several' : data.why
+    const subject: Msg = { key: `${P}.git.account_needed.${what}.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.git.account_needed.${what}.body`, params }],
+      action: { label: { key: `${P}.git.account_needed.action` }, href: '/account/git-accounts' },
+      reason: reason(ctx),
+    }
+  },
   // QAL: what the provider said, and what stands still until somebody repairs it
   'ai.connection_failing': (data, ctx) => {
     const base = `${P}.ai.connection_failing`

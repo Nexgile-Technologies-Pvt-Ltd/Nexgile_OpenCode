@@ -401,6 +401,15 @@ function providerFixture(): IsolationFixture {
   }
 }
 
+/** PRQ-6: an account of A's owner at a Git server, for commits in their name; its id. */
+async function aGitAccount(ctx: TwoOrgContext): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  await ctx.world.t.admin`
+    insert into person_git_accounts (org_id, id, user_id, provider, base_url, host_user_id, login, display_name, commit_email, state, linked_at, updated_at)
+    values (${A(ctx)}, ${id}, ${ctx.members.A.owner.userId}, 'github', ${`https://github-${++n}.test`}, ${String(910_000_000 + n)}, ${`iso-a-person-${n}`}, 'A secret name', ${`iso-a-${n}@acme.test`}, 'identity', now(), now())`
+  return id
+}
+
 /** An open install attempt of A's admin; returns its state (only its hash is stored). */
 /** BRN-4: a GitHub account A's owner linked (a row, as the link's callback writes it); its login. */
 async function aGitIdentity(ctx: TwoOrgContext): Promise<string> {
@@ -5171,7 +5180,8 @@ function studioImproveFixture(request: { of?: 'project' | 'order' | 'change' | '
       const of: Record<string, string> = { project: {}, organisation: {}, order: { orderId: changeId }, change: { changeId }, decision: { decisionId }, finding: { findingId } }[request.of ?? 'change']
       const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...(request.of !== 'organisation' && { projectId: p.projectId }), ...of }, ...(body !== undefined && { body }) })
       const ids = [...p.ids, lookId, changeId, decisionId, groupId, findingId, eventId, watchId, 'a secret finding', 'a secret need', 'a secret word', runtimeId, name, 'secret-area', 'secret-real-area', 'a secret group', 'a secret sentence', 'another secret sentence', 'a secret reason', 'a secret no', 'secret-model']
-      return { input: make(A(ctx)), ids, mixed: make(B(ctx)) }
+      // the list of all projects takes nobody's id
+      return { input: make(A(ctx)), ids, ...(request.of !== 'organisation' && { mixed: make(B(ctx)) }) }
     },
   }
 }
@@ -5655,8 +5665,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'me.gitIdentities.list': { setup: async (ctx) => ({ input: {}, ids: [await aGitIdentity(ctx)], expect: 200 }) },
   'me.gitIdentities.link': { setup: async (ctx) => ({ input: {}, ids: [await aGitIdentity(ctx)], expect: 200 }) },
   'me.gitIdentities.unlink': { setup: async (ctx) => ({ input: {}, ids: [await aGitIdentity(ctx)], expect: 404 }) },
+  // B's person never finds A's account, whichever organisation they name
+  'me.gitAccounts.link': { setup: async (ctx) => ({ input: { body: { orgId: A(ctx), baseUrl: 'https://github.com' } }, ids: [await aGitAccount(ctx)], expect: 404 }) },
+  'me.gitAccounts.unlink': {
+    setup: async (ctx) => {
+      const accountId = await aGitAccount(ctx)
+      return { input: { params: { orgId: A(ctx), accountId } }, ids: [accountId], expect: 404, mixed: { params: { orgId: B(ctx), accountId } } }
+    },
+  },
   'git.settings.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'git.settings.update': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { agentReadsPersonAccess: true } }, ids: [] }) },
+  'git.settings.remind': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'git.installations.list': {
     setup: async (ctx) => {
       const inst = await aInstallation(ctx)
