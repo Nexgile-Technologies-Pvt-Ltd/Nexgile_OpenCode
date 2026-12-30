@@ -2,7 +2,7 @@
  * A page whose script never ends, on real Chromium: the click that started it ends with what happened, the same page can be used again, and a
  * script that only waits is left alone. Skipped with the reason without a Chromium for this Playwright.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -90,17 +90,25 @@ describe.skipIf(!available)('a page whose script never ends', () => {
 // Nobody asks this page for anything when its script begins to run for ever, so nothing stops it: whoever closes it must not wait for its answer.
 describe.skipIf(!available)('a page that stops answering while nobody asks it for anything', () => {
   let server: ReturnType<typeof Bun.serve>
+  let signedIn = false
   const over: Array<() => Promise<unknown> | void> = []
 
   beforeAll(() => {
     server = Bun.serve({
       hostname: '127.0.0.1',
       port: 0,
-      fetch: request => request.url.endsWith('/signs-in')
-        ? new Response('<!doctype html><title>Signed in</title><script>localStorage.setItem("who", "Mia")</script>', { headers: { 'content-type': 'text/html', 'set-cookie': 'till=7; Max-Age=3600; Path=/' } })
-        : new Response('<!doctype html><title>Till</title>', { headers: { 'content-type': 'text/html' } }),
+      fetch: request => {
+        if (!request.url.endsWith('/signs-in')) return new Response('<!doctype html><title>Till</title>', { headers: { 'content-type': 'text/html' } })
+        // only once: opened again, it says nothing of who was there
+        const first = !signedIn
+        signedIn = true
+        return new Response(`<!doctype html><title>Signed in</title><script>${first ? 'localStorage.setItem("who", "Mia")' : ''}</script>`, {
+          headers: { 'content-type': 'text/html', ...(first ? { 'set-cookie': 'till=7; Max-Age=3600; Path=/' } : {}) },
+        })
+      },
     })
   })
+  beforeEach(() => { signedIn = false })
   afterEach(async () => { for (const end of over.splice(0)) await end() })
   afterAll(() => { server?.stop(true) })
 
@@ -157,9 +165,10 @@ describe.skipIf(!available)('a page that stops answering while nobody asks it fo
     const id = await hangsIn(manager, 'chat-1')
     const swept = manager.sweep()
     await Bun.sleep(100)
-    const kept = keptBy(manager, id)
+    const title = manager.evaluate(id, 'document.title')
     await swept
-    expect(await kept).toBe('Mia till=7')
+    expect(await title).toBe('Signed in')
+    expect(await keptBy(manager, id)).toBe('Mia till=7')
   }, 60_000)
 
   test('does not keep the program from ending', async () => {
