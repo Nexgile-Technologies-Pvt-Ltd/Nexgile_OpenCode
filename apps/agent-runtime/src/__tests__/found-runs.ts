@@ -85,6 +85,7 @@ export async function knownRuns(t: TestInstallation, program: Program, { person,
       for (const [n, score] of one.scores.entries()) {
         await sql`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, chosen_at, ended_at) values ('finance', ${id}, ${`a${n}`}, 'refunds', '2026-12-01', '1.0.0', 'sample', 'x', 'judged', ${score}, now(), now())`
       }
+      for (const [n, tool] of one.tools.entries()) await sql`insert into run_uses (area_id, run_id, kind, name, times, took_ms) values ('finance', ${id}, ${tool === 'pay' ? 'action' : 'read'}, ${tool}, 1, ${((index * 37 + n * 401) % 900) + n})`
       for (const mark of one.marks) await sql`insert into run_marks (area_id, run_id, person_id, is_good, at) values ('finance', ${id}, ${mark === 'good' ? person : `other-${mark}`}, ${mark === 'good'}, now())`
       for (const tag of one.tags) await sql`insert into run_tags (area_id, run_id, tag, person_id, at) values ('finance', ${id}, ${tag}, ${person}, now())`
       for (let n = 0; n < one.files; n++) await sql`insert into files (area_id, id, run_id, case_id, state, name, type, size, given_as, given_by, added_at) values ('finance', ${`file-${crypto.randomUUID()}`}, ${id}, ${caseId}, 'ready', 'letter.txt', 'text/plain', 3, 'person', ${person}, now())`

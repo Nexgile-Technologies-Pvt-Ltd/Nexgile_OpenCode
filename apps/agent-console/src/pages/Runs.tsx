@@ -12,7 +12,7 @@ const RUN = { path: 'runs/run', load: async () => (await withLateTexts(import('.
 const LIST = { path: 'runs/list', load: async () => (await import('../runs/pages/RunList.tsx')).RunList }
 const ACTION = { path: 'runs/action', load: async () => (await withLateTexts(import('../runs/pages/ActionPage.tsx'), 'content.kind', 'inbox.problem', 'runs.fact', 'runs.head', 'runs.problem', 'undo')).ActionPage }
 /** Only for areas that have the part `runs`, so the others need not load it. */
-const FIND = { path: 'runs/find', load: async () => (await withLateTexts(import('../runs/pages/FindRuns.tsx'), 'agents.cost', 'agents.stop', 'inbox.problem', 'runs.cards', 'runs.fact', 'runs.find', 'runs.problem', 'runs.views', 'usage')).FindRuns }
+const FIND = { path: 'runs/find', load: async () => (await withLateTexts(import('../runs/pages/FindRuns.tsx'), 'agents.cost', 'agents.stop', 'inbox.problem', 'runs.cards', 'runs.column', 'runs.fact', 'runs.find', 'runs.problem', 'runs.rows', 'runs.views', 'usage')).FindRuns }
 const COMPARE = { path: 'runs/compare', load: async () => (await withLateTexts(import('../runs/pages/ComparePage.tsx'), 'picture', 'runs.fact', 'runs.find', 'runs.head', 'runs.problem')).ComparePage }
 
 /** Only an operator repeats a run. */

@@ -101,24 +101,41 @@ An area with the [new part](runtime.md#new-parts-of-an-area) `runs` has more on 
 
 | Part | What it does |
 | --- | --- |
-| Filter | Time, agent, state, slower than, model and tool stand there always. **+ Filter** has the others: workflow, package, release, who, what kind of start, dearer than, error, what stands in its record (a text in which something was found, a yes or a no of a person, an answer, a decision of a rule, a stop, a fault), [cost centre](usage.md#cost-centres), tag, and when it ended. Each lists only what the runs of this time have. The words at the right say how many runs fit, and of how many. The days are those of the area, also when its clocks change |
+| Filter | Time, agent, state, slower than, model and tool stand there always. **+ Filter** has the others: tokens, first word later than, dearer than, more thinking than, score of a judge, error, what stands in its record (a text in which something was found, a yes or a no of a person, an answer, a decision of a rule, a stop, a fault), mark of a person, tag, conversation, case, what a run has (a file, a first word, thinking, a score, a wait for a person), who, what kind of start, chat program, language, workflow, package, release, [cost centre](usage.md#cost-centres), and when it ended. Each lists only what the runs of this time have. The words at the right say how many runs fit, and of how many. The days are those of the area, also when its clocks change |
+| Several values | **Several, or all but some …** at the end of a list opens it with ticks. The runs have one of the values that are ticked, or none of them with **All but these**. Tokens, times, costs and scores take a number from and a number to. **Runs with** takes what a run has to have and what it must not have. Different filters hold all at once |
 | Six numbers above it | [Each beside the time before](#six-numbers-above-the-runs) |
 | How long a run takes | Half of the runs, 95% and 99% of them are over within this time. It is the time in which a run works, without the times at which it waits for a person, an event or a day. Runs that are not over do not count here |
 | Runs with an error | Those that failed or became overdue |
 | Cost | What the models of these runs cost |
 | A press on a time in a chart | Asks for the runs of that time, in the second chart only for those with an error. The same stands under **The numbers as a table**, with a link for each time, for whoever uses a keyboard or a screen reader |
 | Numbers by tool and by model | How often it was called, by how many runs, how long one call takes, how many went wrong or were refused, and the cost of a model. Its name leads to its runs |
-| **Save this view** | Keeps the filter under a name. It can be shared with everybody of the area: each of them finds the runs that they may see, with numbers of these runs only. Its owner and an administrator change and delete it. When two change it at the same time, the second one is told. The words of the search are not kept, because they can be the name of a customer |
+| **Save as** | **This view** keeps the filter and the arrangement of the table under a name. It can be shared with everybody of the area: each of them finds the runs that they may see, with numbers of these runs only. Its owner and an administrator change and delete it. When two change it at the same time, the second one is told. The words of the search are not kept, because they can be the name of a customer. The other two save what is found [as a file](#the-list-as-a-file) |
 | Tags | Everybody with a role of the Runtime puts words of their own on a run, on its page, and finds it by them. Somebody who has only a role that a package names does not see them. They are deleted with the personal data of the case |
+| The list | [A table](#rows-and-columns) with rows by run, conversation or case, and columns of one's own |
 | Two runs that are chosen in the list | **Compare the two** shows them [beside each other](#two-runs-beside-each-other) (`runs/compare/<run>/<run>`) |
 
 - **The numbers are those of the list**: one short row for each run is written in the same moment as the run itself ([database.md](database.md)). So they are never behind, nothing counts twice after a program was killed, and a filter over a million runs answers within a second. After the update that brought it, the Runtime counts the runs of before beside its other work, the newest first, in areas that have this part. Until all are counted, the page says from when on its numbers are complete.
-- The page asks again every five seconds, for the charts of an area with more than 50,000 runs every 30.
+- The page asks again every five seconds, for the charts, and for a table with sums or in the order of a number, of an area with more than 50,000 runs every 30.
+- **An answer that takes more than five seconds** has a line above the table that says so, with what makes it faster, and **Stop it**. The numbers and the list that stood there before stay, paler.
 - Programs read the same with an access key: `GET /api/v1/areas/<area>/runs?with=facts`, `/runs/numbers`, `/runs/uses` and `/runs/choices` ([the description of all routes](runtime-openapi.json)).
 
 ### Rows and columns
 
-A program reads the runs that a filter finds as the rows of a table, with `GET /api/v1/areas/<area>/runs/rows` and the filter of the list (SEE-2, `apps/agent-runtime/src/routes/run-rows.ts`):
+The list is a table (`src/runs/pages/RunTable.tsx`, SEE-2):
+
+| Part | What it does |
+| --- | --- |
+| **By run, By conversation, By case** | Each run for itself, or a row for all runs of a conversation or a case together, with their sums. The triangle in front of a row opens its runs below it. The page says how many of the runs that are found belong to no conversation |
+| The name of a column | The rows go by it, the largest first. With one more press the smallest come first |
+| **Columns 8 of 33** | Which columns stand there, and in which order: pulled at the handle, with the arrow keys on it, or with the buttons beside the name. They are kept for the person, for each area and each kind of row, so they are there in another browser too. The line between two names makes a column wider or narrower, with the pointer or with the arrow keys, and a double click gives it its own width back |
+| The columns of a view or a link | They come with it, and those of the person stay as they are. The page says how many of them are not for the role of whoever looks |
+| The sign at the end of a name | Opens the run beside the table (`src/runs/pages/RunBeside.tsx`): what went in and what came out, its numbers, what the judges say, and the way to its page. The arrow keys go to the run above and below, and Escape goes back into its row. On a window narrower than 1,280 pixels it lies over the page |
+
+- The arrangement stands in the address beside the filter (`rows`, `sort`, `order`, `columns`, `open`), only where it is not as usual.
+- **"At least"** stands before a number when one of the runs of the row has not told its own. A dash stands where nobody has told one. Neither is ever a 0.
+- New runs that begin while somebody goes through the pages stand on the first page only, so no run is shown twice and none is left out.
+
+A program reads the same rows with `GET /api/v1/areas/<area>/runs/rows` and the filter of the list (`apps/agent-runtime/src/routes/run-rows.ts`):
 
 - **`rows`**: `run`, each run for itself, `conversation`, the runs of a conversation together with those that they have started, or `case`. A row of several runs has their sums, but for the time to the first word, which is the longest, and the score, which is the lowest. It says how many of its runs fit the filter (`runs`), and of how many in the case (`of`). With `conversation`, `outside` says how many of the runs that fit belong to none.
 - **`sort` and `order`**: by `at`, when the newest run of the row was made, or by one of 14 numbers. What nobody has told, such as the tokens of a model that does not count them, comes last in both directions.
@@ -126,11 +143,11 @@ A program reads the runs that a filter finds as the rows of a table, with `GET /
 - **`untold`** names the numbers of a row that are "at least so much", because one of its runs has not told its own.
 - Whoever has only a role that a package names sees their own runs, without cost, savings, scores, marks, tags, cost centres and the names of others, and cannot order the rows by them.
 
-Which columns a person sees, how wide and in which order is kept with the person for each area and each kind of row, at `/run-look`. There are 36 to choose from, and `offered` says which of them somebody may see. A view that is kept has the rows, the order and the columns too (`look`). Whoever opens the view of a colleague sees it without the columns that are not shown to them, and `hidden` says how many these are.
+The columns of a person are kept at `/run-look`. There are 36 to choose from, and `offered` says which of them somebody may see. A view that is kept has the rows, the order and the columns too (`look`). Whoever opens the view of a colleague sees it without the columns that are not shown to them, and `hidden` says how many these are.
 
 ### The list as a file
 
-What a filter finds can be saved as a file with commas (CSV) or with a JSON object on each line, with chosen columns and up to 100,000 rows:
+What a filter finds can be saved as a file with commas (CSV) or with a JSON object on each line, with the columns of the table and up to 100,000 rows. **Save as** opens the place for it above the numbers (`src/runs/pages/RunFiles.tsx`). It says how far the file is while the person works on, the browser saves it as soon as it is ready, and the files of the last day stand beside it. A program asks for it like this:
 
 ```sh
 curl -H "Authorization: Bearer <access key>" -H "Content-Type: application/json" https://agents.example.com/api/v1/areas/finance/run-files \

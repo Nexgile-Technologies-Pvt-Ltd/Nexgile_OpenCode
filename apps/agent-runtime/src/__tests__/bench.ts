@@ -147,7 +147,9 @@ BOOKING_AREAS.push('fort')
 // and those of the channels (#1989): with three of them, with a thousand people in one, and with none yet. The buttons are pressed in `echo`
 BOOKING_AREAS.push('lagoon', 'atoll', 'geyser')
 // and those in which runs are found by everything (#2047): with many, with a few, with none yet, for people with fewer rights, and for the tests by hand
-const WITH_RUNS = ['vista', 'summit', 'plain', 'ridge', 'crest', 'knoll', 'lounge', 'rotunda', 'parlour', 'turret', 'belfry']
+const WITH_RUNS = ['vista', 'summit', 'plain', 'ridge', 'crest', 'knoll', 'lounge', 'rotunda', 'parlour', 'turret', 'belfry', 'colonnade', 'dossier']
+// the table of the runs (#2195) has its own, because an area keeps the runs that it got first
+WITH_RUNS.push('scullery', 'larder', 'turnstile', 'belvedere', 'boardwalk', 'mezzanine', 'promenade')
 BOOKING_AREAS.push(...WITH_RUNS)
 // and those in which people outside the company are asked (#2070): one for the page behind the link, one for the rules, one with none yet, one with a thousand. The buttons are pressed in `echo`
 const WITH_OUTSIDE = ['envoy', 'embassy', 'consulate', 'legation']
@@ -1682,9 +1684,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /**
    * So many runs of the package `bookings` in the last days until now, `LETTER-1` the newest. One of 40 has failed and one of 60 waits. Since the
    * last third of the days the read takes ten times as long. `release`: of `bookings`. `person`: one of five works in their name. An area
-   * that has them already keeps them.
+   * that has them already keeps them. `talks`: so many conversations of `talker` with the agent `refund-booker` have some of them, the first one 40 and each
+   * other one three. `isRich`: they have tokens, a first word, scores, marks, tags, cost centres and files too, and some of them did not tell their tokens.
    */
-  async runsToFind({ area, count, days = 7, release, person }) {
+  async runsToFind({ area, count, days = 7, release, person, talks = 0, talker = 'somebody', isRich = false }) {
     const [byKind, by] = [installation.owner`case when ${person !== undefined}::boolean and i % 5 = 0 then 'person' else 'event' end`, installation.owner`case when ${person !== undefined}::boolean and i % 5 = 0 then ${person ?? ''} else 'trigger-1' end`]
     if ((await installation.owner`select 1 from runs where area_id = ${area} and id = ${`found-${area}-1`}`).length > 0) return
     await installation.owner.begin(async (sql) => {
@@ -1705,6 +1708,25 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       await sql`insert into run_uses (area_id, run_id, kind, name, times, errors, took_ms, cost_usd)
         select ${area}, id, kind, name, 1, case when state = 'failed' and kind = 'read' then 1 else 0 end, case kind when 'read' then read when 'model' then own * 2 / 3 else own / 5 end, case when kind = 'model' then usd else 0 end
         from made cross join (values ('read', 'get-invoice'), ('model', 'own/made-up'), ('action', 'book-refund')) used (kind, name) where kind <> 'action' or workflow = 'pay'`
+      if (talks > 0) {
+        await sql`create temporary table said on commit drop as select i, id, at, case when i <= 80 then 1 else 2 + (i - 81) / 3 end as talk from made where (i <= 80 and i % 2 = 1) or (i > 80 and i <= 80 + 3 * (${talks}::int - 1))`
+        const talkOf = sql`${`talk-${area}-`}::text || talk`
+        await sql`insert into conversations (area_id, id, person_id, package, agent, case_id, first_run_id, release_id, release_since, title_by, state, created_at, last_at, keep_ms, until)
+          select distinct on (talk) ${area}, ${talkOf}, ${talker}, 'bookings', 'refund-booker', id, id, ${release}, at, 'program', 'open', at, at, 1000, 'infinity' from said order by talk, i desc`
+        await sql`insert into conversation_turns (area_id, conversation_id, number, run_id, key, body, said, said_at, channel, language)
+          select ${area}, ${talkOf}, 1000 - i % 1000, id, id, 'x', ''::bytea, at, case talk % 3 when 1 then 'teams' when 2 then 'slack' end, case when talk % 2 = 1 then 'de' else 'en' end from said`
+        await sql`update runs r set workflow = 'chat:refund-booker', case_id = c.case_id from said, conversations c where c.area_id = ${area} and c.id = ${talkOf} and r.area_id = ${area} and r.id = said.id`
+        await sql`update run_facts f set workflow = 'chat:refund-booker', case_id = c.case_id from said, conversations c where c.area_id = ${area} and c.id = ${talkOf} and f.area_id = ${area} and f.run_id = said.id`
+      }
+      if (isRich) {
+        await sql`update run_facts f set first_word_ms = 200 + i * 541 % 4000, tokens_in = case when i % 11 <> 5 then 400 + i * 977 % 7000 end, tokens_cached = case when i % 11 <> 5 then i * 389 % 400 end, tokens_out = case when i % 11 <> 5 then 60 + i * 101 % 900 end,
+          tokens_thinking = case when i % 2 = 0 then i * 31 % 700 end, person_ms = case when i % 9 = 2 then 60000 * (i % 50 + 1) else 0 end, tool_calls = 1 + i % 3, saved_usd = case when i % 6 = 1 then 0.004 end, cost_centre = case i % 4 when 1 then '4711' when 2 then '99' end
+          from made where f.area_id = ${area} and f.run_id = made.id`
+        await sql`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, chosen_at, ended_at) select ${area}, id, 'refund-booker', 'bookings', at::date, '1.0.0', 'sample', id, 'judged', 1 + i * 7 % 5, at, at from made where i % 4 = 1`
+        await sql`insert into run_marks (area_id, run_id, person_id, is_good, at) select ${area}, id, ${talker}, i % 2 = 0, at from made where i % 9 = 1`
+        await sql`insert into run_tags (area_id, run_id, tag, person_id, at) select ${area}, id, tag, ${talker}, at from made cross join (values (3, 'late, twice'), (5, 'customer')) tags (every, tag) where i % every = 0 and i <= 100`
+        await sql`insert into files (area_id, id, run_id, case_id, state, name, type, size, given_as, given_by, added_at) select ${area}, 'file-' || gen_random_uuid(), id, id, 'ready', 'letter.txt', 'text/plain', 3, 'person', ${talker}, at from made where i % 7 = 1`
+      }
     })
     await installation.owner`vacuum analyze`
   },

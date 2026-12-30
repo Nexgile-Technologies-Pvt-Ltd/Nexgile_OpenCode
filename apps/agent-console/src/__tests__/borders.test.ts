@@ -41,7 +41,7 @@ test('a dialog opens in one way, which keeps Chromium from reading out again wha
 
 test('a part of a page that takes the focus from a part that goes away waits until a screen reader knows it', () => {
   // The first is the question itself, which stands in `Lingers`. The second opens with its page. The others open below the choice or the button that had the focus, which stays
-  const takes = placesOf(/\bautoFocus\b/, ['ui/Question.tsx', 'shell/Restored.tsx', 'runs/pages/RunFilter.tsx', 'chat/pages/AnswerButtons.tsx']).toSorted()
+  const takes = placesOf(/\bautoFocus\b/, ['ui/Question.tsx', 'shell/Restored.tsx', 'runs/pages/FilterForms.tsx', 'chat/pages/AnswerButtons.tsx']).toSorted()
   expect(takes).toEqual(['channels/pages/UndoLink.tsx', 'chat/pages/SummaryWindow.tsx', 'documents/pages/DocumentPage.tsx', 'identities/pages/OneEntry.tsx', 'inbox/pages/AskedOutside.tsx', 'keys/pages/MakeKey.tsx', 'keys/pages/OneKey.tsx', 'people/pages/People.tsx', 'systems/pages/AccountState.tsx'])
   expect(takes.filter((file) => !placesOf(/<Lingers isShown/).includes(file))).toEqual([])
   expect(placesOf(/(?<!\w)<Question\b/).filter((file) => !takes.includes(file))).toEqual([])

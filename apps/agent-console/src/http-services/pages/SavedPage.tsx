@@ -13,9 +13,9 @@ import type { TextKey } from '../../i18n/index.ts'
 import { type AreaOfMe, type ConsolePageProps, maySee } from '../../pages/index.ts'
 import { GoBack, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useSettings } from '../../settings/pages/state.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { type Shown as Asked, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
-import { UsedBy } from '../../systems/pages/UsedBy.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -23,6 +23,9 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { CertificateLine, Kept } from './Secret.tsx'
 import type { EditProps, Held } from './use-edit.tsx'
+
+/** It asks for its own answer, and stands below everything else. */
+const USED_BY = { path: 'connections/used-by', load: async () => (await import('../../systems/pages/UsedBy.tsx')).UsedBy }
 
 interface ReadPageProps extends Pick<ConsolePageProps, 'area'> {
   name: string
@@ -186,7 +189,7 @@ function More({ area, name, about, data, isUnsaved, hasTest, refresh }: { area: 
       <ChangesStrip area={area} name={name} timeZone={data.timeZone} />
       <section className="space-y-2 pt-2">
         <h2 className="text-title">{t('connections.tab.uses')}</h2>
-        <UsedBy area={area} connection={{ name }} timeZone={data.timeZone} />
+        <OpenPage page={USED_BY} area={area} connection={{ name }} timeZone={data.timeZone} />
       </section>
       {/* an index belongs to one knowledge base, which only this area has */}
       {data.kind !== 'index' && <CopyTo area={area} name={name} kind={data.kind} />}

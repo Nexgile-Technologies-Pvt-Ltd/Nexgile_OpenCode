@@ -601,6 +601,25 @@ async function views(bench: Bench, context: BrowserContext) {
   return { ...opened, viewName: name, view, chosen: () => main(opened.page).getByRole('combobox', { name: 'View' }).locator('option:checked') }
 }
 
+/** Opens a dialog from the menu "Save as" above the table of the runs. */
+async function saveAs(page: Page, what: string): Promise<void> {
+  await main(page).locator('summary', { hasText: 'Save as' }).click()
+  await main(page).getByRole('button', { name: what }).click()
+}
+
+/** The place where runs are saved as a file, for somebody who has none yet, or one (`isThere`). */
+async function fileOfRuns(bench: Bench, context: BrowserContext, { isThere = false } = {}) {
+  const area = 'dossier'
+  const { releaseId } = await bench.tell('bookings', { area, looks: true, pays: true })
+  await bench.tell('runsToFind', { area, count: 3, release: releaseId })
+  const opened = await at(bench, context, area, 'runs', ['operator'], { first: async (send) => isThere && send('POST', 'run-files', { filter: {}, rows: 'run', sort: 'at', order: 'desc', columns: ['name', 'state'], format: 'jsonl' }) })
+  await settled(opened.page)
+  await saveAs(opened.page, 'File for programs (JSON lines) …')
+  const place = main(opened.page).getByRole('region', { name: 'Save the list for programs' })
+  await expect(place.getByRole('heading', { name: 'Your files of the last day' })).toBeVisible()
+  return { ...opened, place, files: async (): Promise<Array<{ state: string }>> => (await opened.get('run-files')).files }
+}
+
 const KEEPS = 'The shop needs it.'
 /** An MCP server that an administrator is about to save (#2019). `isThere`: it is saved already, with nothing open, and the page shows what it offers. */
 async function mcpServer(bench: Bench, context: BrowserContext, { isThere = false } = {}) {
@@ -3091,13 +3110,48 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => dialog(page).getByRole('button', { name: 'Show these' }), shows: () => expect(cards).toHaveCount(5), count: async () => ((await get('run-look')).cards.length === 5 ? 1 : 0) }
     },
   },
+  'the columns of the table of runs': {
+    route: 'run_look.choose',
+    hears: /^The columns are changed\./,
+    async open(bench, context) {
+      const { releaseId } = await bench.tell('bookings', { area: 'colonnade', looks: true, pays: true })
+      await bench.tell('runsToFind', { area: 'colonnade', count: 3, release: releaseId })
+      const { page, get } = await at(bench, context, 'colonnade', 'runs', ['operator'])
+      const heads = main(page).getByRole('columnheader')
+      const files = heads.filter({ hasText: 'Files' })
+      await expect(files).toHaveCount(0)
+      await settled(page)
+      await main(page).getByRole('button', { name: /^Columns/ }).click()
+      await dialog(page).getByRole('checkbox', { name: 'Files', exact: true }).check()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Use these' }), shows: () => expect(files).toHaveCount(1), count: async () => ((await get('run-look')).chosen.includes('run') ? 1 : 0) }
+    },
+  },
+  'runs that are saved as a file': {
+    route: 'run_files.make',
+    hears: /^The file is being made\./,
+    async open(bench, context) {
+      const { page, place, files } = await fileOfRuns(bench, context)
+      // it is ready within a second, and then the button makes another one
+      return { page, button: () => place.getByRole('button', { name: /^(?:Save the file|It is being made …|Make a new one)$/ }), shows: () => expect(place.getByRole('listitem')).toHaveCount(1), count: async () => (await files()).length }
+    },
+  },
+  'a file of runs that is deleted': {
+    route: 'run_files.delete',
+    hears: /^The file .+ is deleted\./,
+    async open(bench, context) {
+      const { page, place, files } = await fileOfRuns(bench, context, { isThere: true })
+      await expect(place.getByRole('link', { name: /^Save/ })).toBeVisible()
+      const button = (): Locator => place.getByRole('button', { name: /^Delete/ })
+      return { page, button, shows: isGone(button), count: async () => 1 - (await files()).length }
+    },
+  },
   'a view of the runs that is saved': {
     route: 'run_views.add',
     hears: /^The view “.+” is saved\./,
     async open(bench, context) {
       const { page, view, chosen } = await views(bench, context)
       const name = unique('Last week')
-      await main(page).getByRole('button', { name: 'Save this view' }).click()
+      await saveAs(page, 'This view …')
       const written = (): Locator => dialog(page).getByLabel('Name')
       await written().fill(name)
       return { page, written, words: name, button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: () => expect(chosen()).toHaveText(name), count: async () => ((await view(name)) ? 1 : 0) }
@@ -3110,7 +3164,7 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, view, viewName, chosen } = await views(bench, context)
       await page.goto(page.url().replace('5000', '9000'))
       await settled(page)
-      await main(page).getByRole('button', { name: 'Save this view' }).click()
+      await saveAs(page, 'This view …')
       await dialog(page).getByRole('radio', { name: `Change the view “${viewName}”` }).check()
       return { page, button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: async () => { await expect(dialog(page)).toHaveCount(0); await expect(chosen()).toHaveText(viewName) }, count: async () => (await view()).version - 1 }
     },

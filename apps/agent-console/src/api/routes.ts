@@ -19233,6 +19233,7 @@ export interface ApiRoutes {
           id: string
           title: string | null
           package: string
+          tookMs: number
         }>
         models: Array<string>
         errorCodes: Array<string>

@@ -185,7 +185,8 @@ export interface RunRowFacts {
   workflows: Array<{ package: string; id: string }>
   versions: Array<{ package: string; version: string }>
   agents: Array<{ package: string; id: string }>
-  tools: Array<{ package: string; id: string }>
+  /** The one that took the longest comes first. */
+  tools: Array<{ package: string; id: string; tookMs: number }>
   models: string[]
   errorCodes: string[]
   /** Who has started them, but for the runs that a run has started. */
@@ -232,6 +233,7 @@ export async function readRunRows(tx: AreaTx, { by, finder: asked, until, keys }
       from seen group by place
     ),
     used as (select s.place, json_agg(distinct jsonb_build_object('package', s.package, 'use', use)) as uses from seen s cross join unnest(s.uses) use group by s.place),
+    took as (select place, json_agg(json_build_object('package', package, 'id', name, 'tookMs', ms)) as took from (select s.place, s.package, u.name, sum(u.took_ms) as ms from seen s join run_uses u on u.area_id = ${tx.area} and u.run_id = s.run_id where u.kind <> 'model' group by 1, 2, 3) each group by place),
     versions as (select s.place, json_agg(distinct jsonb_build_object('package', r.package, 'version', r.version)) as versions from (select distinct place, release_id from seen) s join releases r on r.area_id = ${tx.area} and r.id = s.release_id group by s.place),
     people as (select s.place, json_agg(distinct p.for_person) as people from seen s join starts p on p.area_id = ${tx.area} and p.run_id = s.run_id where p.for_person is not null group by s.place),
     tags as (select s.place, json_agg(distinct t.tag) as tags from seen s join run_tags t on t.area_id = ${tx.area} and t.run_id = s.run_id group by s.place),
@@ -245,15 +247,16 @@ export async function readRunRows(tx: AreaTx, { by, finder: asked, until, keys }
       'numbers', s.numbers, 'untold', s.untold,
       'costUsd', trim_scale(s.cost)::text, 'savedUsd', trim_scale(s.saved)::text, 'score', s.score,
       'packages', s.packages, 'workflows', s.workflows, 'errorCodes', coalesce(s.codes, '[]'), 'costCentres', coalesce(s.centres, '[]'), 'starters', coalesce(s.starters, '[]'),
-      'uses', coalesce(used.uses, '[]'), 'versions', coalesce(versions.versions, '[]'), 'people', coalesce(people.people, '[]'), 'tags', coalesce(tags.tags, '[]'),
+      'uses', coalesce(used.uses, '[]'), 'took', coalesce(took.took, '[]'), 'versions', coalesce(versions.versions, '[]'), 'people', coalesce(people.people, '[]'), 'tags', coalesce(tags.tags, '[]'),
       'marks', json_build_object('good', coalesce(marks.good, 0), 'bad', coalesce(marks.bad, 0)), 'channels', coalesce(turns.channels, '[]'), 'languages', coalesce(turns.languages, '[]'), 'files', coalesce(given.files, 0)
     )::text as row
-    from keys k join sums s using (place) left join used using (place) left join versions using (place) left join people using (place) left join tags using (place) left join marks using (place) left join turns using (place) left join given using (place)
+    from keys k join sums s using (place) left join used using (place) left join took using (place) left join versions using (place) left join people using (place) left join tags using (place) left join marks using (place) left join turns using (place) left join given using (place)
     order by k.place`
   return rows.map(({ row }) => {
-    const { uses, firstAt, lastAt, ...facts } = JSON.parse(row) as Omit<RunRowFacts, 'firstAt' | 'lastAt' | 'agents' | 'tools' | 'models'> & { uses: Array<{ package: string; use: string }>; firstAt: string; lastAt: string }
+    const { uses, took, firstAt, lastAt, ...facts } = JSON.parse(row) as Omit<RunRowFacts, 'firstAt' | 'lastAt' | 'agents' | 'tools' | 'models'> & { uses: Array<{ package: string; use: string }>; took: RunRowFacts['tools']; firstAt: string; lastAt: string }
+    const msOf = (tool: { package: string; id: string }): number => took.find(({ package: name, id }) => name === tool.package && id === tool.id)?.tookMs ?? 0
     const ofKind = (kind: string) => uses.flatMap(({ package: name, use }) => (use.startsWith(kind) ? [{ package: name, id: use.slice(kind.length) }] : []))
-    return { ...facts, firstAt: new Date(firstAt), lastAt: new Date(lastAt), agents: ofKind('agent:'), tools: ofKind('tool:'), models: [...new Set(ofKind('model:').map(({ id }) => id))] }
+    return { ...facts, firstAt: new Date(firstAt), lastAt: new Date(lastAt), agents: ofKind('agent:'), tools: ofKind('tool:').map((tool) => ({ ...tool, tookMs: msOf(tool) })).sort((a, b) => b.tookMs - a.tookMs), models: [...new Set(ofKind('model:').map(({ id }) => id))] }
   })
 }
 

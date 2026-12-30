@@ -251,7 +251,7 @@ test('each request of the Console that changes something has its button here', (
   // Where somebody is in a short tour is kept without a word, and nothing is lost when it is not: tours.e2e.ts
   const BY_ITSELF: readonly string[] = ['files.begin', 'files.go_on', 'files.drop', 'knowledge_bases.begin_file', 'knowledge_bases.go_on_with_file', 'knowledge_bases.drop_file', 'my_tours.keep']
   const files = readdirSync(SOURCES, { recursive: true, encoding: 'utf8' }).filter((file) => /\.tsx?$/.test(file) && !/__tests__|api[\\/]routes\.ts$/.test(file))
-  const named = files.flatMap((file) => [...readFileSync(join(SOURCES, file), 'utf8').matchAll(/'([a-z_]+\.[a-z_]+)'/g)].map(([, id]) => id!))
+  const named = files.flatMap((file) => [...readFileSync(join(SOURCES, file), 'utf8').matchAll(/'([a-z_]+(?:\.[a-z_]+)+)'/g)].map(([, id]) => id!))
   const changing = named.filter((id) => Object.hasOwn(API_ROUTES, id) && API_ROUTES[id as RouteId].method !== 'GET' && !CHANGES_NOTHING.includes(id) && !BY_ITSELF.includes(id))
   expect(changing.length).toBeGreaterThan(0)
   expect([...new Set(changing)].sort()).toEqual([...new Set(Object.values(BUTTONS).map(({ route }) => route))].sort())

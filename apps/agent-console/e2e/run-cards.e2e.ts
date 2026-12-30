@@ -20,11 +20,14 @@ const asked = (page: Page): Record<string, string> => Object.fromEntries(new URL
 const count = (page: Page): Locator => main(page).getByText(/^[\d,]+ (of [\d,]+ )?runs?$/)
 const chooser = (page: Page): Locator => page.getByRole('dialog', { name: /^Choose six of/ })
 
-/** Two weeks, of which the second one had more runs, more failures and a shorter time, and the week a year ago. */
+/**
+ * Two weeks, of which the second one had more runs, more failures and a shorter time, and the week a year ago. The last 7 days begin at the midnight before the last six
+ * times 24 hours, so what is not older than that is in them at each time of the day.
+ */
 const WEEKS = [
-  { name: 'now', count: 40, from: 6.4, to: 0.01, failed: 12, workedMs: 3_000, firstWordMs: 900, tokens: 1_500, costUsd: '0.05', personMs: 90_000, calls: 3, savedUsd: '0.01', talks: 10, scores: [5, 4, 4, 5, 4, 5, 4, 5, 4, 5, 5, 4] },
-  { name: 'before', count: 32, from: 13.4, to: 7.1, failed: 8, workedMs: 4_000, firstWordMs: 900, tokens: 1_000, costUsd: '0.05', personMs: 60_000, calls: 3, savedUsd: '0.01', talks: 8, scores: [4, 4, 4, 4, 4, 4, 4, 4, 4, 4] },
-  { name: 'year', count: 20, from: 371.4, to: 365.1, failed: 0, workedMs: 6_000, tokens: 500, costUsd: '0.01' },
+  { name: 'now', count: 40, from: 5.9, to: 0.01, failed: 12, workedMs: 3_000, firstWordMs: 900, tokens: 1_500, costUsd: '0.05', personMs: 90_000, calls: 3, savedUsd: '0.01', talks: 10, scores: [5, 4, 4, 5, 4, 5, 4, 5, 4, 5, 5, 4] },
+  { name: 'before', count: 32, from: 12.9, to: 7.1, failed: 8, workedMs: 4_000, firstWordMs: 900, tokens: 1_000, costUsd: '0.05', personMs: 60_000, calls: 3, savedUsd: '0.01', talks: 8, scores: [4, 4, 4, 4, 4, 4, 4, 4, 4, 4] },
+  { name: 'year', count: 20, from: 370.9, to: 365.1, failed: 0, workedMs: 6_000, tokens: 500, costUsd: '0.01' },
 ]
 async function filled(bench: Bench, area: string, groups: readonly object[] = WEEKS): Promise<void> {
   const { releaseId } = await bench.tell('bookings', { area, looks: true, pays: true })
@@ -129,7 +132,7 @@ test('each of the twelve cards opens the runs that it counts, and the list has a
       await card(page, name).click()
       if (name !== 'runs') await expect(count(page)).toHaveText(/ of 47 runs$|^47 runs$/)
       found[name] = await count(page).textContent()
-      if (name === 'people') await expect(main(page).getByRole('region', { name: 'List of runs' }).getByRole('listitem')).toHaveCount(0)
+      if (name === 'people') await expect(main(page).getByRole('region', { name: 'List of runs' }).locator('[data-row]')).toHaveCount(0)
     }
   }
   expect(found).toEqual({

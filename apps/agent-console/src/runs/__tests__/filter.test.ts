@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { addressOf, FIELDS, type Filter, filterOf, isMore, keptOf, queryOf, timeOfBar, withFields, withPart, withTime } from '../filter.ts'
+import { addressOf, FIELDS, type Filter, filterOf, isMore, isNot, keptOf, queryOf, timeOfBar, valuesOf, withFields, withPart, withTime, withValues } from '../filter.ts'
 
 const read = (text: string): Filter => filterOf(new URLSearchParams(text))
 
@@ -17,7 +17,8 @@ test('without a word of a filter it is the last seven days, and with one of them
 test('the address holds the whole filter, and the same address is the same filter', () => {
   const all: Filter = {
     last: '30d', package: 'bookings', workflow: 'pay', agent: 'refund-booker', tool: 'get-invoice', search: 'Ärger & Söhne 🧾 #1', state: 'failed,overdue', release: 'r1', who: 'p1', startedBy: 'person',
-    model: 'own/made-up:1', longerThanMs: '10000', dearerThanUsd: '0.05', error: 'unavailable', tag: 'to look at, 50% off', costCentre: '4711 & more', endedWithinHours: '168', proof: 'texts', has: 'wait',
+    model: 'own/made-up:1', longerThanMs: '10000', dearerThanUsd: '0.05', error: 'unavailable', tag: 'to look at, 50% off', costCentre: '4711 & more', endedWithinHours: '168', proof: 'texts,stops', has: 'wait,-file',
+    moreTokensThan: '4000', fewerTokensThan: '90000', moreThinkingThan: '10', firstWordOverMs: '2000', scoreFrom: '1.5', scoreTo: '5', mark: 'bad', channel: 'teams,-', language: 'de,-', conversation: 'talk-1', case: 'case-1,case-2', not: 'agent,tag',
   }
   expect(FIELDS.filter((field) => all[field] === undefined)).toEqual(['from', 'to'])
   expect(read(addressOf(all, { isList: true, view: 'v1', before: 'x' }))).toEqual(all)
@@ -36,10 +37,12 @@ test('the address holds the whole filter, and the same address is the same filte
 test('what nobody can choose counts as nothing, and days go before a time until now', () => {
   expect(read('?last=5y&state=broken&ended=3')).toEqual({ last: '7d' })
   expect(read('?state=done,broken')).toEqual({ last: '7d' })
+  for (const text of ['has=file,dog', 'has=--file', 'mark=good,none', 'language=german', 'moreTokensThan=-1', 'moreTokensThan=1e3', 'scoreFrom=0', 'scoreTo=5.5', 'firstWordOverMs=2.5']) expect({ text, filter: read(`?${text}`) }).toEqual({ text, filter: { last: '7d' } })
   expect(read('?last=24h&from=2026-12-24')).toEqual({ from: '2026-12-24' })
 })
 
 test('the route gets numbers where it wants numbers', () => {
+  expect(queryOf({ moreTokensThan: '0', fewerTokensThan: '9', moreThinkingThan: '1', firstWordOverMs: '2', scoreFrom: '1.5', scoreTo: '5', not: 'agent' })).toEqual({ moreTokensThan: 0, fewerTokensThan: 9, moreThinkingThan: 1, firstWordOverMs: 2, scoreFrom: 1.5, scoreTo: 5, not: 'agent' } as never)
   expect(queryOf({ last: '7d', longerThanMs: '10000', endedWithinHours: '24', dearerThanUsd: '0.05' })).toEqual({ last: '7d', longerThanMs: 10000, endedWithinHours: 24, dearerThanUsd: '0.05' })
 })
 
@@ -49,6 +52,31 @@ test('a field that is taken away is gone, and one time takes the place of the ot
   expect(withTime({ from: '2026-12-24', state: 'done' }, {})).toEqual({ state: 'done' })
   // everything but the time is cleared
   expect(withTime({}, { last: '30d', state: 'done', tag: 'x' } as Filter)).toEqual({ last: '30d' })
+})
+
+test('several values stand together, those with a comma in their name on a line each, and all but these are named beside them', () => {
+  const one = withValues({ last: '7d' }, 'tag', ['late', 'a, b'], true)
+  expect(one).toEqual({ last: '7d', tag: 'late\na, b', not: 'tag' })
+  expect([valuesOf(one, 'tag'), isNot(one, 'tag'), isNot(one, 'state')]).toEqual([['late', 'a, b'], true, false])
+  expect(read(addressOf(one))).toEqual(one)
+  expect(withValues(one, 'state', ['done', 'failed'], false)).toEqual({ ...one, state: 'done,failed' })
+  expect(withValues(one, 'state', ['done'], true)).toEqual({ ...one, state: 'done', not: 'tag,state' })
+  // with the last value goes what asked it the other way round
+  for (const none of [withValues(one, 'tag', [], true), withFields(one, { tag: '' })]) expect(none).toEqual({ last: '7d' })
+  expect(read('?not=agent')).toEqual({ last: '7d' })
+  expect(read('?agent=clerk&not=agent,cost')).toEqual({ agent: 'clerk' })
+})
+
+test('several things of packages each say of which one they are', () => {
+  const agents = ['refunds/clerk', 'help/writer']
+  expect(withValues({ package: 'refunds', agent: 'clerk', tool: 'pay' }, 'agent', agents, false)).toEqual({ agent: agents.join(), tool: 'refunds/pay' })
+  expect(withValues({}, 'agent', ['refunds/clerk'], true)).toEqual({ agent: 'refunds/clerk', not: 'agent' })
+  // whoever asked for a package alone goes on with it, as long as everything is of this one
+  expect(withValues({ package: 'refunds' }, 'agent', ['refunds/clerk', 'refunds/helper'], false)).toEqual({ package: 'refunds', agent: 'refunds/clerk,refunds/helper' })
+  expect(withValues({ package: 'refunds' }, 'agent', agents, false)).toEqual({ agent: agents.join() })
+  // and one more of them beside several
+  expect(withPart({ agent: agents.join() }, 'tool', { package: 'help', id: 'find' })).toEqual({ agent: agents.join(), tool: 'help/find' })
+  expect(withPart({ agent: 'refunds/clerk', not: 'agent' }, 'agent', { package: 'help', id: 'writer' })).toEqual({ package: 'help', agent: 'writer' })
 })
 
 test('a tool brings its package, and what was asked of another package goes', () => {
@@ -67,6 +95,7 @@ test('a view never keeps what somebody searched for', () => {
 test('the time alone is no filter that one clears', () => {
   expect([{}, { last: '30d' }, { from: '2026-12-24' }].map((filter) => isMore(filter as Filter))).toEqual([false, false, false])
   expect(isMore({ search: 'x' })).toBe(true)
+  expect(isMore({ moreTokensThan: '1' })).toBe(true)
 })
 
 test('a bar of whole days becomes days of the area, also when the clock changes, and an hour stays an hour', () => {
