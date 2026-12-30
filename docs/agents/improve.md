@@ -25,7 +25,7 @@ These say that something went wrong, for the last 14 days or for up to 90:
 
 | Where it stands | What counts |
 | --- | --- |
-| [Scores](quality.md) | A judge gave less than it asks for |
+| [Scores](quality.md) | A judge gave less than it asks for, in the daily sample or in [a round that somebody asked for](quality.md#judge-the-runs-that-you-choose) |
 | Marks | A person said that the answer was not good, and why |
 | Repairs | Somebody let a step go again by hand, or an action was undone |
 | Approvals | A person said no to what the agent wanted to do |

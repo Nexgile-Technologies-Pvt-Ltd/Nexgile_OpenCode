@@ -7,7 +7,7 @@ export { END_OF_LIFE, type EndOfModel, endOfModel, MODEL_END_NOTICE_DAYS, profil
 export { endingModels, type EndingModel, type ModelsInUse, tellModelEnds } from './ends-soon.ts'
 export { endFor, FACTS_ID, factsOf, type FactsOfArea, type ModelFacts, modelFacts, MOST_FACTS, twiceInFacts, withFacts } from './facts.ts'
 export { costOf, highestCostOf, type ModelPrices, type TokenRates } from './prices.ts'
-export { sum } from './decimal.ts'
+export { less, sum } from './decimal.ts'
 export { localSecrets, SecretMissing, type SecretSource } from '../secrets/local.ts'
 export { withoutSecrets } from '../secrets/without.ts'
 export { dearestOf, type ModelsOfArea, mostTokensOf } from './of-budgets.ts'

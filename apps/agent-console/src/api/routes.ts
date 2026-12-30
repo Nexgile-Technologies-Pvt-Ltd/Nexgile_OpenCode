@@ -5091,6 +5091,732 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** What a round of judging over these runs would look at, before anybody pays for it: how many runs can be judged and why others cannot, which judges can look at them, what each of them is going to cost with the model that it asks now, and what is left of the money of the day. It starts nothing and asks no model. */
+  'quality_rounds.look': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      filter?: Record<string, string>
+      runs?: Array<string>
+      agents?: Array<{
+        package: string
+        agent: string
+      }>
+      most?: number
+    }
+    answer: {
+      found: number
+      able: number
+      runs: number
+      pieces: number
+      leftOut: {
+        at_work?: number
+        deleted?: number
+        test?: number
+        outside?: number
+        no_agent?: number
+        no_release?: number
+      }
+      agents: Array<{
+        package: string
+        agent: string
+        title: string | null
+        pieces: number
+      }>
+      judges: Array<{
+        judge: {
+          package?: string
+          judge?: string
+          ready?: string
+          version?: number
+          severity?: {
+            critical?: number
+            high?: number
+            medium?: number
+            low?: number
+          }
+        }
+        id: string
+        title: string
+        about: string | null
+        isOfArea: boolean
+        fits: string | null
+        role: string | null
+        model: string | null
+        problem: "no_judge" | "no_price" | null
+        scale: {
+          least: number
+          most: number
+          goodFrom: number
+        }
+        severity: {
+          critical?: number
+          high?: number
+          medium?: number
+          low?: number
+        } | null
+        pieces: number
+        costUsd: number | null
+        tookMs: number
+      }>
+      money: {
+        limit: string
+        spentToday: string
+        left: string
+      }
+      filter: Record<string, string> | null
+    }
+  }
+  /** Has up to 500 runs judged now, by the judges that are named: those that a filter finds or that are named, all of them or by lot. It works in the background: ask `quality_rounds.get` until its state is not `working` any more. Whoever started it is told by email when it is over. Its marks stay apart from the daily sample, and its money is that of the setting `qualityRounds`. That it was started, and with which judges, stands in the record of the area. With an `id` of your own, asking twice starts one. */
+  'quality_rounds.start': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      filter?: Record<string, string>
+      runs?: Array<string>
+      agents?: Array<{
+        package: string
+        agent: string
+      }>
+      most?: number
+      id?: string
+      name?: string
+      judges: Array<{
+        package?: string
+        judge?: string
+        ready?: string
+        version?: number
+        severity?: {
+          critical?: number
+          high?: number
+          medium?: number
+          low?: number
+        }
+      }>
+    }
+    answer: {
+      id: string
+      name: string
+      by: {
+        id: string
+        name: string | null
+      }
+      askedAt: string
+      endedAt: string | null
+      state: "working" | "done" | "stopped"
+      isEnding: boolean
+      problem: string | null
+      nextAt: string | null
+      chosen: {
+        filter: Record<string, string> | null
+        searched: boolean
+        named: number | null
+        most: number
+        agents: Array<{
+          package: string
+          agent: string
+        }> | null
+      }
+      found: number
+      leftOut: {
+        at_work?: number
+        deleted?: number
+        test?: number
+        outside?: number
+        no_agent?: number
+        no_release?: number
+      }
+      runs: number
+      pieces: number
+      agents: Array<{
+        package: string
+        agent: string
+        title: string | null
+        pieces: number
+      }>
+      judged: number
+      waits: number
+      noResult: number
+      leftOver: number
+      gone: number
+      average: number | null
+      low: number
+      critical: number
+      spread: Array<number>
+      expectedUsd: string | null
+      costUsd: string
+      leftMs: number | null
+      judges: Array<{
+        id: string
+        title: string
+        judge: {
+          package?: string
+          judge?: string
+          ready?: string
+          version?: number
+          severity?: {
+            critical?: number
+            high?: number
+            medium?: number
+            low?: number
+          }
+        }
+        least: number
+        most: number
+        goodFrom: number
+        judged: number
+        average: number | null
+        low: number
+        critical: number
+        noResult: number
+        notFor: number
+        problem: string | null
+        spread: Array<number>
+        costUsd: string
+      }>
+      mayStop: boolean
+      mayChange: boolean
+    }
+  }
+  /** The rounds of judging that people and programs have asked for, the newest first. `search`: only those with this in their name. `mine`: only those of the caller. */
+  'quality_rounds.list': {
+    params: {
+      area: string
+    }
+    query: {
+      search?: string
+      state?: "working" | "done" | "stopped"
+      mine?: "true" | "false"
+      before?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      rounds: Array<{
+        id: string
+        name: string
+        by: {
+          id: string
+          name: string | null
+        }
+        askedAt: string
+        endedAt: string | null
+        state: "working" | "done" | "stopped"
+        isEnding: boolean
+        problem: string | null
+        nextAt: string | null
+        chosen: {
+          filter: Record<string, string> | null
+          searched: boolean
+          named: number | null
+          most: number
+          agents: Array<{
+            package: string
+            agent: string
+          }> | null
+        }
+        found: number
+        leftOut: {
+          at_work?: number
+          deleted?: number
+          test?: number
+          outside?: number
+          no_agent?: number
+          no_release?: number
+        }
+        runs: number
+        pieces: number
+        agents: Array<{
+          package: string
+          agent: string
+          title: string | null
+          pieces: number
+        }>
+        judged: number
+        waits: number
+        noResult: number
+        leftOver: number
+        gone: number
+        average: number | null
+        low: number
+        critical: number
+        spread: Array<number>
+        expectedUsd: string | null
+        costUsd: string
+        leftMs: number | null
+        judges: Array<{
+          id: string
+          title: string
+          judge: {
+            package?: string
+            judge?: string
+            ready?: string
+            version?: number
+            severity?: {
+              critical?: number
+              high?: number
+              medium?: number
+              low?: number
+            }
+          }
+          least: number
+          most: number
+          goodFrom: number
+          judged: number
+          average: number | null
+          low: number
+          critical: number
+          noResult: number
+          notFor: number
+          problem: string | null
+          spread: Array<number>
+          costUsd: string
+        }>
+        mayStop: boolean
+        mayChange: boolean
+      }>
+      next: string | null
+    }
+  }
+  /** One round of judging: how far it is, the average and the spread of its marks for each judge, and beside them what the daily sample gave the same agents in the 30 days before. `with`: another round, to compare both. */
+  'quality_rounds.get': {
+    params: {
+      area: string
+      round: string
+    }
+    query: {
+      with?: string
+    }
+    body: undefined
+    answer: {
+      round: {
+        id: string
+        name: string
+        by: {
+          id: string
+          name: string | null
+        }
+        askedAt: string
+        endedAt: string | null
+        state: "working" | "done" | "stopped"
+        isEnding: boolean
+        problem: string | null
+        nextAt: string | null
+        chosen: {
+          filter: Record<string, string> | null
+          searched: boolean
+          named: number | null
+          most: number
+          agents: Array<{
+            package: string
+            agent: string
+          }> | null
+        }
+        found: number
+        leftOut: {
+          at_work?: number
+          deleted?: number
+          test?: number
+          outside?: number
+          no_agent?: number
+          no_release?: number
+        }
+        runs: number
+        pieces: number
+        agents: Array<{
+          package: string
+          agent: string
+          title: string | null
+          pieces: number
+        }>
+        judged: number
+        waits: number
+        noResult: number
+        leftOver: number
+        gone: number
+        average: number | null
+        low: number
+        critical: number
+        spread: Array<number>
+        expectedUsd: string | null
+        costUsd: string
+        leftMs: number | null
+        judges: Array<{
+          id: string
+          title: string
+          judge: {
+            package?: string
+            judge?: string
+            ready?: string
+            version?: number
+            severity?: {
+              critical?: number
+              high?: number
+              medium?: number
+              low?: number
+            }
+          }
+          least: number
+          most: number
+          goodFrom: number
+          judged: number
+          average: number | null
+          low: number
+          critical: number
+          noResult: number
+          notFor: number
+          problem: string | null
+          spread: Array<number>
+          costUsd: string
+        }>
+        mayStop: boolean
+        mayChange: boolean
+      }
+      beside: {
+        sample: {
+          judged: number
+          average: number | null
+          days: number
+          judges: Array<{
+            judged: number
+            average: number | null
+            id: string
+          }>
+        }
+        round: {
+          judged: number
+          average: number | null
+          id: string
+          name: string
+          askedAt: string
+          state: "working" | "done" | "stopped"
+          pieces: number
+          low: number
+          spread: Array<number>
+          costUsd: string
+          judges: Array<{
+            judged: number
+            average: number | null
+            id: string
+          }>
+          both: {
+            pieces: number
+            average: number | null
+            other: number | null
+          }
+        } | null
+      }
+      money: {
+        limit: string
+        spentToday: string
+        left: string
+      }
+    }
+  }
+  /** Gives a round of judging another name. `was`: the name that the caller has seen. When somebody else has changed it since, nothing is overwritten. */
+  'quality_rounds.change': {
+    params: {
+      area: string
+      round: string
+    }
+    query: undefined
+    body: {
+      name: string
+      was: string
+    }
+    answer: {
+      id: string
+      name: string
+      by: {
+        id: string
+        name: string | null
+      }
+      askedAt: string
+      endedAt: string | null
+      state: "working" | "done" | "stopped"
+      isEnding: boolean
+      problem: string | null
+      nextAt: string | null
+      chosen: {
+        filter: Record<string, string> | null
+        searched: boolean
+        named: number | null
+        most: number
+        agents: Array<{
+          package: string
+          agent: string
+        }> | null
+      }
+      found: number
+      leftOut: {
+        at_work?: number
+        deleted?: number
+        test?: number
+        outside?: number
+        no_agent?: number
+        no_release?: number
+      }
+      runs: number
+      pieces: number
+      agents: Array<{
+        package: string
+        agent: string
+        title: string | null
+        pieces: number
+      }>
+      judged: number
+      waits: number
+      noResult: number
+      leftOver: number
+      gone: number
+      average: number | null
+      low: number
+      critical: number
+      spread: Array<number>
+      expectedUsd: string | null
+      costUsd: string
+      leftMs: number | null
+      judges: Array<{
+        id: string
+        title: string
+        judge: {
+          package?: string
+          judge?: string
+          ready?: string
+          version?: number
+          severity?: {
+            critical?: number
+            high?: number
+            medium?: number
+            low?: number
+          }
+        }
+        least: number
+        most: number
+        goodFrom: number
+        judged: number
+        average: number | null
+        low: number
+        critical: number
+        noResult: number
+        notFor: number
+        problem: string | null
+        spread: Array<number>
+        costUsd: string
+      }>
+      mayStop: boolean
+      mayChange: boolean
+    }
+  }
+  /** Deletes a round of judging with its marks and reasons. What is judged in this moment is thrown away. The runs stay as they are, and what it has cost stays counted. */
+  'quality_rounds.delete': {
+    params: {
+      area: string
+      round: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** The runs of one round of judging with what each judge said, the lowest first. `low`: only those that a judge did not find good. `judge`: only those that this one did not find good. `reason`: only those of one line of `quality_rounds.reasons`, or `others`. */
+  'quality_rounds.runs': {
+    params: {
+      area: string
+      round: string
+    }
+    query: {
+      low?: "true" | "false"
+      judge?: string
+      reason?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      runs: Array<{
+        run: string
+        caseKey: string
+        subject: string | null
+        package: string
+        agent: string
+        agentTitle: string | null
+        kind: "run" | "answer"
+        version: string
+        endedAt: string
+        conversation: string | null
+        message: number | null
+        state: "waits" | "judged" | "none" | "left"
+        problem: string | null
+        score: number | null
+        isLow: boolean
+        severity: "critical" | "high" | "medium" | "low" | null
+        judges: Array<{
+          id: string
+          title: string
+          result: number | null
+          least: number
+          most: number
+          goodFrom: number
+          problem: string | null
+          severity: "critical" | "high" | "medium" | "low" | null
+          model: string | null
+          reason: string | null
+          pointsAt: {
+            call?: number
+            message?: number
+            sentence?: number
+            event?: number
+            run?: string
+          } | null
+          at: string
+        }>
+        words: "shown" | "hidden" | "others_data"
+        caseTest: {
+          id: string
+          state: "draft" | "asked" | "agreed" | "sent"
+        } | null
+        mayMakeTest: boolean
+      }>
+      next: string | null
+    }
+  }
+  /** Why marks of one round were low, the most first. Reasons that say the same in other words stand in one line. Whoever may not read what stands in a run sees only which judge it was, and what its result means. */
+  'quality_rounds.reasons': {
+    params: {
+      area: string
+      round: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      reasons: Array<{
+        id: string
+        judge: {
+          id: string
+          title: string
+        }
+        text: string | null
+        means: string | null
+        pieces: number
+        lowest: number
+        least: number
+        most: number
+        goodFrom: number
+        severity: "critical" | "high" | "medium" | "low" | null
+      }>
+      others: number
+      isCut: boolean
+    }
+  }
+  /** Ends a round of judging before all is judged. The marks that are there stay. Nothing happens when it is over already. */
+  'quality_rounds.stop': {
+    params: {
+      area: string
+      round: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      name: string
+      by: {
+        id: string
+        name: string | null
+      }
+      askedAt: string
+      endedAt: string | null
+      state: "working" | "done" | "stopped"
+      isEnding: boolean
+      problem: string | null
+      nextAt: string | null
+      chosen: {
+        filter: Record<string, string> | null
+        searched: boolean
+        named: number | null
+        most: number
+        agents: Array<{
+          package: string
+          agent: string
+        }> | null
+      }
+      found: number
+      leftOut: {
+        at_work?: number
+        deleted?: number
+        test?: number
+        outside?: number
+        no_agent?: number
+        no_release?: number
+      }
+      runs: number
+      pieces: number
+      agents: Array<{
+        package: string
+        agent: string
+        title: string | null
+        pieces: number
+      }>
+      judged: number
+      waits: number
+      noResult: number
+      leftOver: number
+      gone: number
+      average: number | null
+      low: number
+      critical: number
+      spread: Array<number>
+      expectedUsd: string | null
+      costUsd: string
+      leftMs: number | null
+      judges: Array<{
+        id: string
+        title: string
+        judge: {
+          package?: string
+          judge?: string
+          ready?: string
+          version?: number
+          severity?: {
+            critical?: number
+            high?: number
+            medium?: number
+            low?: number
+          }
+        }
+        least: number
+        most: number
+        goodFrom: number
+        judged: number
+        average: number | null
+        low: number
+        critical: number
+        noResult: number
+        notFor: number
+        problem: string | null
+        spread: Array<number>
+        costUsd: string
+      }>
+      mayStop: boolean
+      mayChange: boolean
+    }
+  }
+  /** What came of a round as a file with commas: a line for each piece of work and judge, the lowest first. A reason stands in it only where the caller may read it. That somebody has taken it out stands in the record of the area. */
+  'quality_rounds.file': {
+    params: {
+      area: string
+      round: string
+    }
+    query: {
+      language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
+    }
+    body: undefined
+    answer: unknown
+  }
   /** Makes a draft of a test out of a run that is over, with made-up data in the place of people, or finds the one that somebody has made of it. Nothing leaves the Runtime. */
   'case_tests.make': {
     params: {
@@ -24761,6 +25487,16 @@ quality.run GET ~/runs/{run}/quality *
 quality.talk GET ~/conversations/{conversation}/quality *
 quality.mark PUT ~/runs/{run}/mark *
 quality.unmark DELETE ~/runs/{run}/mark *
+quality_rounds.look POST ~/quality/rounds/look builder,operator,administrator
+quality_rounds.start POST ~/quality/rounds builder,operator,administrator
+quality_rounds.list GET ~/quality/rounds builder,operator,auditor,administrator
+quality_rounds.get GET ~/quality/rounds/{round} builder,operator,auditor,administrator
+quality_rounds.change PATCH ~/quality/rounds/{round} builder,operator,administrator
+quality_rounds.delete DELETE ~/quality/rounds/{round} builder,operator,administrator
+quality_rounds.runs GET ~/quality/rounds/{round}/runs builder,operator,auditor,administrator
+quality_rounds.reasons GET ~/quality/rounds/{round}/reasons builder,operator,auditor,administrator
+quality_rounds.stop POST ~/quality/rounds/{round}/stop builder,operator,administrator
+quality_rounds.file GET ~/quality/rounds/{round}/file builder,operator,auditor,administrator
 case_tests.make POST ~/runs/{run}/case-test operator
 case_tests.list GET ~/case-tests operator,auditor
 case_tests.get GET ~/case-tests/{test} operator,auditor

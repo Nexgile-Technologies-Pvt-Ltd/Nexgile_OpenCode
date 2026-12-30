@@ -169,16 +169,28 @@ async function talk(scope: RunScope, number: number, said: string, answered: str
   })
 }
 
+/** What a judge wrote about a call in a run, and in a round. */
+const ABOUT = { call: 'It asked for Hal Lamont', round: 'It never greets Ida Lamont' }
 /** A judge and a person have written about a run that is over. */
 async function judged({ areaId, runId, caseId }: RunScope, reason: string, why: string): Promise<void> {
   const { store } = w.t
   await w.sql`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, state, score, is_low, chosen_at, ended_at) values (${areaId}, ${runId}, 'reader', 'refunds', '2026-12-01', '1.0.0', 'sample', '1', 'judged', 2, true, now(), now())`
   const bytes = await store.inArea(areaId, async (tx) => closeWords(store.objects, { areaId, runId }, { agent: 'reader', judge: 'judge:polite' }, await readCaseKey(w.keys, tx, { areaId, caseId }), reason))
   await w.sql`insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, reason, at) values (${areaId}, ${runId}, 'reader', 'judge:polite', 'Polite', 2, 1, 5, 4, ${bytes}, ${w.clock.now()})`
+  const at = w.clock.now()
+  const readKey = async () => (await store.inArea(areaId, (tx) => readCaseKey(w.keys, tx, { areaId, caseId })))!
   // and about one call in it (EVA-3)
   const piece = `c/${runId}/1`
+  const ofCall = await closeWords(store.objects, { areaId, runId }, { piece, judge: 'judge:polite' }, await readKey(), ABOUT.call)
   await w.sql`insert into quality_pieces (area_id, id, kind, run_id, event, tool, came, agent, package, day, version, why, place, state, score, is_low, chosen_at, ended_at) values (${areaId}, ${piece}, 'call', ${runId}, 1, 'read:get-letter', 'done', 'reader', 'refunds', '2026-12-01', '1.0.0', 'sample', '1', 'judged', 2, true, now(), now())`
-  await w.sql`insert into quality_piece_scores (area_id, piece_id, judge, title, result, least, most, good_from, reason, at) values (${areaId}, ${piece}, 'judge:polite', 'Polite', 2, 1, 5, 4, ${bytes}, ${w.clock.now()})`
+  await w.sql`insert into quality_piece_scores (area_id, piece_id, judge, title, result, least, most, good_from, reason, at) values (${areaId}, ${piece}, 'judge:polite', 'Polite', 2, 1, 5, 4, ${ofCall}, ${at})`
+  // and in a round that somebody asked for (EVA-4)
+  const round = crypto.randomUUID()
+  const inRound = await closeWords(store.objects, { areaId, runId }, { round, agent: 'reader', judge: 'judge:refunds/polite' }, await readKey(), ABOUT.round)
+  await w.sql`insert into quality_rounds (area_id, id, name, made_by_kind, made_by, asked_at, chosen, found, runs, works, agents) values (${areaId}, ${round}, 'A round', 'person', 'sam', ${at}, '{}', 1, 1, 1, '[]')`
+  await w.sql`insert into quality_round_judges (area_id, round_id, judge, place, asked, title, least, most, good_from) values (${areaId}, ${round}, 'judge:refunds/polite', 0, '{}', 'Polite', 1, 5, 4)`
+  await w.sql`insert into quality_round_works (area_id, round_id, run_id, agent, package, version, kind, place, state, score, is_low, ended_at) values (${areaId}, ${round}, ${runId}, 'reader', 'refunds', '1.0.0', 'run', 1, 'judged', 2, true, ${at})`
+  await w.sql`insert into quality_round_scores (area_id, round_id, run_id, agent, judge, title, result, least, most, good_from, reason, at) values (${areaId}, ${round}, ${runId}, 'reader', 'judge:refunds/polite', 'Polite', 2, 1, 5, 4, ${inRound}, ${at})`
   expect(await markRun({ store, keys: w.keys, clock: w.clock, releases: { load: () => Promise.resolve(null) } }, areaId, { runId, personId: 'sam', mark: { isGood: false, why } })).toBe(true)
 }
 
@@ -365,6 +377,8 @@ const TABLES: Record<string, string> = {
   quality_scores: 'x.run_id = $run',
   quality_pieces: 'x.run_id = $run',
   quality_piece_scores: 'x.piece_id in (select id from quality_pieces where run_id = $run)',
+  quality_round_works: 'x.run_id = $run',
+  quality_round_scores: 'x.run_id = $run',
   run_marks: 'x.run_id = $run',
   answers_not_right: 'x.run_id = $run',
   case_tests: 'x.run_id = $run',
@@ -576,7 +590,9 @@ describe('the personal data of a case', () => {
     // what an agent of another platform called its messages, and where it wanted to hear of the task
     expect([rows.a2a_tasks, rows.a2a_call_backs]).toEqual([[], []])
     expect((await w.sql`select context_id from a2a_contexts where conversation_id = ${`talk-with-${scope.runId}`}`).length).toBe(0)
-    expect([rows.quality_runs, rows.quality_scores, rows.quality_pieces, rows.quality_piece_scores, rows.run_marks]).toEqual([[], [], [], [], []])
+    expect([rows.quality_runs, rows.quality_scores, rows.quality_pieces, rows.quality_piece_scores, rows.quality_round_works, rows.quality_round_scores, rows.run_marks]).toEqual([[], [], [], [], [], [], []])
+    // how a round went as a whole is still there: no word of anybody is in it
+    expect((await w.sql`select 1 from quality_rounds`).length).toBe(2)
     // that a test was given out, by whom and when, is still there, and not what was in it
     expect(rows.case_tests!.map((row) => JSON.parse(row))).toEqual([expect.objectContaining({ state: 'sent', body: null, asked_by: 'sam', agreed_by: 'mia' })])
     expect([rows.conversations, rows.conversation_turns, rows.conversation_summaries, rows.conversation_sheets]).toEqual([[], [], [], []])
@@ -617,7 +633,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'computers', 'workbenches', 'workbench_parts', 'leaving_results', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'knowledge_from_runs', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'quality_pieces', 'quality_piece_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'conversation_sheets', 'case_tests'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'computers', 'workbenches', 'workbench_parts', 'leaving_results', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'knowledge_from_runs', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'quality_pieces', 'quality_piece_scores', 'quality_round_works', 'quality_round_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'conversation_sheets', 'case_tests'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>
@@ -689,11 +705,17 @@ describe('the personal data of a case', () => {
     found.length = 0
     await look('Di Lamont')
     await look('Ed Lamont')
-    expect(found.map(({ caseId, places }) => [caseId, places])).toEqual([[run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]], [run.caseId, [{ ...row, what: 'mark', name: 'sam' }]]])
+    await look('Hal Lamont')
+    await look('Ida Lamont')
+    // the first case has the same words about its call and in its round
+    const its = found.filter(({ caseId }) => caseId === run.caseId)
+    expect(its.map(({ caseId, places }) => [caseId, places])).toEqual([[run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]], [run.caseId, [{ ...row, what: 'mark', name: 'sam' }]], [run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]], [run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]]])
     lines.length = 0
     await exportCase(options, run, (line) => void lines.push(line))
     expect(lines.map((line) => JSON.parse(line) as { kind: string }).filter(({ kind }) => kind === 'opinion')).toEqual([
       { kind: 'opinion', areaId: 'finance', runId: run.runId, by: 'judge', agent: 'reader', judge: 'judge:polite', title: 'Polite', result: 2, most: 5, text: 'It does not answer Di Lamont', at: w.clock.now().toISOString() },
+      { kind: 'opinion', areaId: 'finance', runId: run.runId, by: 'judge', agent: 'reader', judge: 'judge:polite', title: 'Polite', result: 2, most: 5, about: 'call', text: ABOUT.call, at: w.clock.now().toISOString() },
+      { kind: 'opinion', areaId: 'finance', runId: run.runId, by: 'judge', agent: 'reader', judge: 'judge:refunds/polite', title: 'Polite', result: 2, most: 5, round: expect.any(String), text: ABOUT.round, at: w.clock.now().toISOString() },
       { kind: 'opinion', areaId: 'finance', runId: run.runId, by: 'person', personId: 'sam', isGood: false, text: 'Ed Lamont called again', at: w.clock.now().toISOString() },
     ] as never)
 

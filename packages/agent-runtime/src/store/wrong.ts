@@ -19,6 +19,7 @@ export async function findWrong(tx: AreaTx, { package: name, from }: WrongWork):
   await sql`
     with found as (
       select run_id, 'low_score' as kind, agent from quality_runs where area_id = ${tx.area} and package = ${name} and is_low
+      union select run_id, 'low_score', agent from quality_round_works where area_id = ${tx.area} and package = ${name} and is_low
       union select run_id, 'mark', '' from run_marks where area_id = ${tx.area} and not is_good and at >= ${from}
       union select run_id, 'repair', '' from run_events where area_id = ${tx.area} and type = 'step.retried' and at >= ${from}
       union select run_id, 'repair', '' from action_attempts where area_id = ${tx.area} and undoes is not null and state = 'done' and claimed_at >= ${from}

@@ -9,7 +9,7 @@ import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
 import { TalkTexts } from '@nexgile/agent-runtime/conversations'
 import { readCaseKey } from '@nexgile/agent-runtime/record'
-import { activateRelease, addMemoryProposal, addObservation, addRunView, addSettingProposal,addSheetVersion, addSummary, addTrouble, beginRecoveries, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listPeopleFor, listTurns, markRecoveryTold, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, type WebhookRow } from '@nexgile/agent-runtime/store'
+import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal,addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listPeopleFor, listTurns, markRecoveryTold, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, takeRoundWork, type WebhookRow } from '@nexgile/agent-runtime/store'
 import { AREA_FEATURES, hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
@@ -120,6 +120,31 @@ const ofHook = (deed: string, body: (hook: WebhookRow) => object) => async (prog
 const ofCase = (state: 'draft' | 'asked', deed: string, more: object = {}) => async (program: Program) => {
   const { path, revision } = await caseOut(program, state)
   return { path: `${path}${deed}`, body: { revision, ...more } }
+}
+const ROUNDS = '/api/v1/areas/finance/quality/rounds'
+/** A round of judging that is over, of this caller. */
+const ofRound = (path = '', body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => {
+  const { store, clock } = program.runtime
+  const [id, runId, at] = [crypto.randomUUID(), await recordedRun(program), clock.now()]
+  await store.inArea('finance', async (tx) => {
+    const work = { round: id, runId, agent: 'reader' }
+    await addRound(tx, {
+      id, name: 'After the new model', maker: { kind: caller?.headers.cookie ? 'person' : 'access_key', id: caller?.id || 'somebody' }, askedAt: at, chosen: { filter: null, searched: false, named: 1, most: 1, agents: null }, found: 1, leftOut: {}, expectedUsd: null, expectedMs: null,
+      works: [{ package: 'refunds', agent: 'reader', runId, caseId: runId, workflow: 'refund', kind: 'run', version: '1.0.0', releaseDigest: 'd' }], judges: [{ judge: 'ready:tool-failed@1', asked: { ready: 'tool-failed', version: 1 }, title: 'No tool failed', least: 0, most: 1, goodFrom: 1 }],
+    })
+    await takeRoundWork(tx, id, { program: 'made-up', at, until: new Date(at.getTime() + 60_000), today: '2026-12-30', but: [] })
+    await endRoundWork(tx, work, { program: 'made-up', score: '1', severity: null, problem: null, said: [], at })
+    await closeRound(tx, id, at)
+  })
+  return { path: `${ROUNDS}/${id}${path}`, ...(body !== undefined && { body }) }
+}
+/** A round is about work of an agent in a release that the Runtime can read. One is enough for all kinds of callers. */
+const readable = new WeakMap<Program, Promise<string>>()
+const toJudge = (path: string, more: object = {}) => async (program: Program) => {
+  const release = readable.get(program) ?? installedRelease(program)
+  readable.set(program, release)
+  const run = await recordedRun(program, { release: { id: await release, package: 'refund' }, events: [[{ kind: 'agent', id: 'letter-reader' }, { type: 'model.called', v: 1, step: 'read', role: 'main', model: { connection: 'house', model: 'small', version: null }, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, estimated: false }, costUsd: '0', failure: null }], { type: 'run.finished', v: 1, result: 'done', output: {}, problem: null, costUsd: '0' }] })
+  return { path: `${ROUNDS}${path}`, body: { runs: [run], ...more } }
 }
 const QUESTIONS = '/api/v1/areas/finance/run-questions'
 /** The question of a person about the runs, which are none of an access key. */
@@ -523,6 +548,16 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'quality.days': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/days?package=refunds&agent=reader') },
   'quality.runs': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/runs?low=true') },
   'quality.choices': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/choices') },
+  'quality_rounds.look': { who: ['builder', 'operator', 'administrator'], status: 200, request: toJudge('/look') },
+  'quality_rounds.start': { who: ['builder', 'operator', 'administrator'], status: 201, request: toJudge('', { judges: [{ ready: 'tool-failed', version: 1 }] }) },
+  'quality_rounds.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at(ROUNDS) },
+  'quality_rounds.get': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: ofRound() },
+  'quality_rounds.runs': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: ofRound('/runs?low=true') },
+  'quality_rounds.reasons': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: ofRound('/reasons') },
+  'quality_rounds.stop': { who: ['builder', 'operator', 'administrator'], status: 200, request: ofRound('/stop') },
+  'quality_rounds.change': { who: ['builder', 'operator', 'administrator'], status: 200, request: ofRound('', { name: 'Another', was: 'After the new model' }) },
+  'quality_rounds.delete': { who: ['builder', 'operator', 'administrator'], status: 204, request: ofRound() },
+  'quality_rounds.file': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: ofRound('/file') },
   'quality.run': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/quality` }) },
   'case_tests.make': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await refundThatWas(program)}/case-test`, body: {} }) },
   'case_tests.list': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/case-tests') },

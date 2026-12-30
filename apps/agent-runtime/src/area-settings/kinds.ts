@@ -8,7 +8,7 @@ import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces,
 import { connectionsIn, EMBEDDING_ROLE, FACTS_ID, type FactsOfArea, factsOf, isSameReserve, type ModelChoice, modelChoice, type ModelFacts, modelFacts, type ModelSettings, MOST_FACTS, partOfRole, SAME_RESERVE, withFacts } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
-import { lotsOf, type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/quality'
+import { lotsOf, type Quality, QUALITY_ID, type QualityRounds, qualitySchema, USUAL_QUALITY_ROUNDS } from '@nexgile/agent-runtime/quality'
 import { type RunQuestionsSetting, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { type UsageRules, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
@@ -35,9 +35,9 @@ const JUDGE = 'judge'
 /** The same one each time, so that nobody takes it for a new value. */
 const NO_FACTS: FactsOfArea = {}
 const NO_MODELS: Readonly<Record<string, ModelChoice>> = {}
-type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'runQuestions' | 'tellsWhoChanged' | 'testsFromCases' | 'usage' | 'work'>
+type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'qualityRounds' | 'runQuestions' | 'tellsWhoChanged' | 'testsFromCases' | 'usage' | 'work'>
 const WITHOUT_AREA: OfArea = {
-  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], runQuestions: USUAL_RUN_QUESTIONS, tellsWhoChanged: false, testsFromCases: false, usage: USUAL_USAGE, work: {},
+  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsWhoChanged: false, testsFromCases: false, usage: USUAL_USAGE, work: {},
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
@@ -238,6 +238,17 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
           ...(own && lotsOf(own).some(({ judges }) => judges.some(({ ready }) => ready !== undefined)) && !(JUDGE in (now('models') as object)) ? [{ path: ['judges'], message: 'needs a model that judges: "models.judge"' }] : []),
         ]
       },
+    }),
+    // it says only what the judges that people ask for may cost on a day
+    qualityRounds: oneKind<QualityRounds>({
+      isThere: (id) => byId.get(id)?.features.includes('quality') ?? false,
+      console: { how: 'free' },
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: ofFile('qualityRounds'),
+      isInFile: isInFile('qualityRounds'),
+      read: (_id, value) => readValue(AREA_VALUES.qualityRounds, value),
+      write: (value) => ({ ...value }),
     }),
     // a file that says no is meant for good: no page lets a case out then
     // a model that the area has already reads numbers that a person may see: it gives no right, and what it may cost is an amount

@@ -780,9 +780,9 @@ export async function countInbox(tx: AreaTx, q: Pick<InboxQuestion, 'personId' |
 // ---------------------------------------------------------------------------------------------------------------------
 // The outbox of the emails
 
-export type NoticeKind = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else' | 'still_stopped' | 'not_done' | 'changed' | 'no_look' | 'not_right'
-/** What an email is about: what waits in the inbox, a stop that still holds, entries of the business map whose source has changed, approved pages that have a new version, a text that can hurt somebody, or a knowledge base whose new version waits. */
-export type NoticeAbout = InboxKind | 'stop' | 'map' | 'page' | 'harm' | 'base'
+export type NoticeKind = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else' | 'still_stopped' | 'not_done' | 'changed' | 'no_look' | 'not_right' | 'over'
+/** What an email is about: what waits in the inbox, a stop that still holds, entries of the business map whose source has changed, approved pages that have a new version, a text that can hurt somebody, a knowledge base whose new version waits, or a round of judging that is over. */
+export type NoticeAbout = InboxKind | 'stop' | 'map' | 'page' | 'harm' | 'base' | 'round'
 /** `in_chat`: the person has a card for it in their chat program. */
 export type NoticeResult = 'sent' | 'not_needed' | 'no_address' | 'refused' | 'given_up' | 'in_chat'
 

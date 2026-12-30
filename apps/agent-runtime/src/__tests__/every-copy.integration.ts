@@ -72,6 +72,7 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   pageOwners: [[null, ['it']]],
   parts: [['hosted', true]],
   quality: [['one', { package: 'helpdesk', agent: 'refunds', judges: [{ ready: 'tone', version: 1 }], percent: 5, atMost: 20, money: '1.00' }]],
+  qualityRounds: [[null, { money: '0.50' }]],
   runQuestions: [[null, { model: 'main', money: '0.50' }]],
   schedules: [['nights_returns__k3f9a2xy', { title: 'Each hour', at: ['0 * * * *'], timeZone: 'UTC', catchUp: 'none', whileRunning: 'leave_out', input: { order: { value: 'O-1' } } }]],
   tellsWhoChanged: [[null, true]],

@@ -364,6 +364,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   pageOwners: { value: ['finance-lead'] },
   parts: { key: 'outside_index', value: true },
   quality: { key: 'clerk', value: { package: 'help-desk', agent: 'clerk', judges: [{ ready: 'tone', version: 1 }], percent: 5, atMost: 20, money: '1.00' } },
+  qualityRounds: { value: { money: '2.50' } },
   runQuestions: { value: { model: 'main', money: '0.50' } },
   secrets: { key: 'shop-key', value: { title: 'Shop key', about: 'Orders of the web shop', owner: 'administrator', renewBy: '2027-06-30' } },
   schedules: { key: 'nights_returns__k3f9a2xy', value: { title: 'Each night', at: ['0 2 * * *'], timeZone: 'Europe/Berlin', input: { order: { time: 'day' } } } }, // gitleaks:allow: a test value, not a secret (OPS-05)

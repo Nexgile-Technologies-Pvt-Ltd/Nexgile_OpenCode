@@ -62,10 +62,12 @@ export function judgeOfKey(key: string): JudgeOfSetting {
   if (!key.startsWith('ready:')) return { judge: name } as JudgeOfSetting
   return { ready: name.slice(0, name.lastIndexOf('@')), version: Number(name.slice(name.lastIndexOf('@') + 1)) } as JudgeOfSetting
 }
-const meaningOf = (how: AnyJudge | null, result: number | null): string | null =>
+const meansOf = (how: AnyJudge | null, result: number | null): string | null =>
   result !== null && how?.kind === 'model' && typeof how.scale === 'object' && 'levels' in how.scale ? how.scale.levels[result - 1] ?? null : null
+/** What this result of a judge means, as its scale has it. Null: it has no words for it. */
+export const meaningOf = (pkg: Pick<AgentPackage, 'judges'>, judge: JudgeOfSetting, result: number | null): string | null => meansOf(howOfJudge(pkg, judge), result)
 export const reasonsIn = (groups: readonly ReasonGroup[], pkg: Pick<AgentPackage, 'judges'>): Array<z.input<typeof Reason>> =>
-  groups.map(({ judge, title, ...group }) => ({ id: judge, title, ...group, means: meaningOf(howOfJudge(pkg, judgeOfKey(judge)), group.result) }))
+  groups.map(({ judge, title, ...group }) => ({ id: judge, title, ...group, means: meaningOf(pkg, judgeOfKey(judge), group.result) }))
 
 /** The calls of one tool in these days. The shares go from 0 to 1. */
 export const ToolRow = z.object({

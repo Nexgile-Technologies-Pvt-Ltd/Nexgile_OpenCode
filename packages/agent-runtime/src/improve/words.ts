@@ -6,8 +6,9 @@ import type { ContentChecks, JsonObject } from '../contracts/index.ts'
 import { ORDER_MARKS, type OrderMark } from '../contracts/index.ts'
 import { shorten } from '../agent-step/data-text.ts'
 import { marksWithWords, reasonsOf, type WordsOptions } from '../quality/words.ts'
-import type { StoredRunRecord } from '../record/index.ts'
-import { getRun, listApprovalsOfRun, listAttempts, listDecisionsOfRun, listJudgedRuns, type WrongCaseRow } from '../store/index.ts'
+import { openWords } from '../quality/reasons.ts'
+import { readCaseKey, type StoredRunRecord } from '../record/index.ts'
+import { getRun, listApprovalsOfRun, listAttempts, listDecisionsOfRun, listJudgedRuns, listSaidBeside, type WrongCaseRow } from '../store/index.ts'
 
 export interface CaseWordsOptions extends WordsOptions {
   record: Pick<StoredRunRecord, 'each'>
@@ -63,10 +64,13 @@ async function linesOf(options: Omit<CaseWordsOptions, 'content'>, areaId: strin
   }
 }
 
-async function lowScores(options: Omit<CaseWordsOptions, 'content'>, areaId: string, { runId, agent }: OfRun): Promise<string[]> {
-  const rows = await options.store.inArea(areaId, (tx) => listJudgedRuns(tx, { runId }), 'improve.scores')
-  const said = await reasonsOf(options, areaId, rows.filter((row) => row.isLow && (agent === null || row.agent === agent)))
-  return said.flat().flatMap(({ title, result, goodFrom, reason }) => (result !== null && result < goodFrom && reason ? [`A judge found it not good, in “${title}”: ${reason}`] : []))
+async function lowScores(options: Omit<CaseWordsOptions, 'content'>, areaId: string, { runId, caseId, agent }: OfRun): Promise<string[]> {
+  const { rows, beside, key } = await options.store.inArea(areaId, async (tx) => ({ rows: await listJudgedRuns(tx, { runId }), beside: await listSaidBeside(tx, runId), key: await readCaseKey(options.keys, tx, { areaId, caseId }) }), 'improve.scores')
+  const isIts = (row: { agent: string }) => agent === null || row.agent === agent
+  const said = await reasonsOf(options, areaId, rows.filter((row) => row.isLow && isIts(row)))
+  // in rounds that somebody asked for. The same judge can have said the same in two of them
+  const inRounds = await Promise.all(beside.filter((row) => row.round !== null && isIts(row)).map(async ({ round, reason, ...row }) => ({ ...row, reason: await openWords(options.store.objects, { areaId, runId }, { round: round!, agent: row.agent, judge: row.judge }, key, reason) })))
+  return [...new Set([...said.flat(), ...inRounds].flatMap(({ title, result, goodFrom, reason }) => (result !== null && result < goodFrom && reason ? [`A judge found it not good, in “${title}”: ${reason}`] : [])))]
 }
 
 async function refusals({ store }: Pick<CaseWordsOptions, 'store'>, areaId: string, { runId }: OfRun): Promise<string[]> {

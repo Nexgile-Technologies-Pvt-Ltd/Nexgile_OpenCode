@@ -15,7 +15,7 @@ import type { ChatTurn } from '../interpreter/index.ts'
 import { fileOfJudge } from '../quality/judge-work.ts'
 import type { JudgeOfSetting } from '../quality/setting.ts'
 import { readCaseKey } from '../record/index.ts'
-import { getRelease, getRun, listJudgedRuns, listTurnsNumbered, type WrongCaseRow } from '../store/index.ts'
+import { getRelease, getRun, listJudgedRuns, listSaidBeside, listTurnsNumbered, type WrongCaseRow } from '../store/index.ts'
 import { type CaseWordsOptions, speaksToModel, wordsOfCase } from './words.ts'
 
 /** Messages of a conversation that are said again: the last ones before the answer that went wrong, and the one before it. */
@@ -118,9 +118,13 @@ export class CasesOfGroup {
 
   /** The judges that found it wrong, as files: those of the package, and ready ones under a name of their own. */
   private async judgesOf(pkg: AgentPackage, areaId: string, { runId, agent }: WrongCaseRow): Promise<PackageJudge[]> {
-    const rows = await this.options.store.inArea(areaId, (tx) => listJudgedRuns(tx, { runId: runId! }), 'improve.judges')
-    const low = rows.filter((one) => one.isLow && (agent === null || one.agent === agent)).flatMap(({ scores }) => scores).filter(({ result, goodFrom }) => result !== null && result < goodFrom)
-    return low.flatMap(({ judge }) => {
+    const { rows, beside } = await this.options.store.inArea(areaId, async (tx) => ({ rows: await listJudgedRuns(tx, { runId: runId! }), beside: await listSaidBeside(tx, runId!) }), 'improve.judges')
+    const isIts = (one: { agent: string }) => agent === null || one.agent === agent
+    // in a round a judge of a package has the name of the package before its own
+    const own = `judge:${pkg.manifest.name}/`
+    const inRounds = beside.filter((one) => one.round !== null && isIts(one) && !(one.judge.startsWith('judge:') && !one.judge.startsWith(own))).map((one) => ({ ...one, judge: one.judge.replace(own, 'judge:') }))
+    const low = [...rows.filter((one) => one.isLow && isIts(one)).flatMap(({ scores }) => scores), ...inRounds].filter(({ result, goodFrom }) => result !== null && result < goodFrom)
+    return [...new Set(low.map(({ judge }) => judge))].flatMap((judge) => {
       const [, ready, version] = /^ready:(.+)@(\d+)$/.exec(judge) ?? []
       const file = fileOfJudge(pkg, (ready === undefined ? { judge: judge.replace(/^judge:/, '') } : { ready, version: Number(version) }) as JudgeOfSetting)
       return file ? [ready === undefined ? file : { ...file, id: `improve-${file.id}` }] : []

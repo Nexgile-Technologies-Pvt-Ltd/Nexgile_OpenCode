@@ -94,6 +94,7 @@ export {
   type AgentOfPackage, type CallsLookedAt, endJudging, holdJudgingMoney, type JudgedBecause, type JudgeScore, judgingMoneySpent, letJudgingWait, type LotOfWork, type NewScore, payForJudging, putScore, RUNS_AND_ANSWERS, type SaidOfWorkBefore, type SampleSize,
   takeCalls, type TakenSample, takeSample, takeTalks, takeWorkToJudge, takeWrongRuns, type WorkToJudge,
 } from './quality-work.ts'
+export * from './quality-rounds.ts'
 export * from './read-pages.ts'
 export * from './source-answers.ts'
 export * from './source-listings.ts'

@@ -244,6 +244,14 @@ const JUDGING = { program: 'their program', today: '2026-12-05', at, until: new 
 const JUDGED_RUN = (ids: { runId: string; caseId: string }): store.WorkToJudge => ({ ...JUDGED, kind: 'run', piece: null, runId: ids.runId, caseId: ids.caseId, day: '2026-12-04', version: '1.0.0', releaseDigest: 'd', workflow: 'refund', why: 'sample', conversationId: null, turns: null, event: null, tool: '', tries: 0, said: [] })
 const JUDGED_CALL = (ids: { runId: string; caseId: string }): store.WorkToJudge => ({ ...JUDGED_RUN(ids), kind: 'call', piece: `c/${ids.runId}/1`, event: 1, tool: 'action:book-refund' })
 const SCORE: store.NewScore = { judge: 'judge:polite', title: 'Polite', result: 1, least: 1, most: 5, goodFrom: 4, severity: null, problem: null, model: null, reason: null, costUsd: '1' }
+const JUDGING_ROUND = '01950000-0000-7000-8000-00000000000a'
+const ENDED_ROUND = '01950000-0000-7000-8000-00000000000b'
+const ROUND_WORK = (ids: { runId: string }) => ({ round: JUDGING_ROUND, runId: ids.runId, agent: JUDGED.agent })
+const NEW_ROUND = (ids: { runId: string; caseId: string }): store.NewRound => ({
+  id: JUDGING_ROUND, name: 'After the new model', maker: { kind: 'person', id: PERSON }, askedAt: at, chosen: {}, found: 1, leftOut: {}, expectedUsd: null, expectedMs: null,
+  works: [{ ...JUDGED, runId: ids.runId, caseId: ids.caseId, workflow: 'refund', kind: 'run', version: '1.0.0', releaseDigest: 'd' }], judges: [{ judge: 'judge:refunds/polite', asked: {}, title: 'Polite', least: 1, most: 5, goodFrom: 4 }],
+})
+const ROUND_SCORE: store.NewRoundScore = { judge: 'judge:refunds/polite', title: 'Polite', result: 1, least: 1, most: 5, goodFrom: 4, severity: null, problem: null, model: null, reason: null, costUsd: '1', tookMs: 5 }
 const BUDGET_MARK: store.BudgetMark = { budget: 'each', subject: PERSON, window: BUDGET_ASKED.window, limit: '5', mark: '80', used: '4', at }
 const VIEW = { id: 'view-of-sales', personId: PERSON, name: 'slow ones', isShared: true, query: { longer: '10' }, at }
 const TAX: store.OfferedFunction = { name: 'computeTax', version: '1', kind: 'read' }
@@ -1730,6 +1738,35 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   noteCaseTestSent: { call: (tx) => store.noteCaseTestSent(tx, AGREED_TEST, at), answer: false },
   forgetCaseTests: { call: (tx, ids) => store.forgetCaseTests(tx, [ids.runId, ids.goneId]), answer: undefined },
   deleteCaseTests: { call: (tx, ids) => store.deleteCaseTests(tx, [ids.runId, ids.goneId]), answer: undefined },
+  listSaidBeside: { call: (tx, ids) => store.listSaidBeside(tx, ids.runId), answer: [] },
+  // quality-rounds.ts: `sales` has a round that a program works at, and one that is over
+  chooseRunsToJudge: { call: (tx, ids) => Promise.all([store.chooseRunsToJudge(tx, { finder: {}, runs: [ids.runId], most: 10 }), store.chooseRunsToJudge(tx, { finder: {}, most: 10 })]), answer: Array(2).fill({ found: 0, able: 0, leftOut: {}, runs: [] }) },
+  listWorkInRuns: { call: (tx, ids) => store.listWorkInRuns(tx, [ids.runId]), answer: [] },
+  addRound: { call: (tx, ids) => store.addRound(tx, NEW_ROUND(ids)), answer: 'refused' },
+  getRound: { call: (tx) => store.getRound(tx, JUDGING_ROUND), answer: null },
+  listRounds: { call: (tx) => Promise.all([store.listRounds(tx), store.listRounds(tx, { search: 'round', maker: PERSON })]), answer: [[], []] },
+  listRoundJudges: { call: (tx) => store.listRoundJudges(tx, [JUDGING_ROUND, ENDED_ROUND]), answer: new Map() },
+  renameRound: { call: (tx) => store.renameRound(tx, JUDGING_ROUND, { name: 'Another', was: 'Round of sales' }), answer: 'gone' },
+  stopRound: { call: (tx) => store.stopRound(tx, JUDGING_ROUND, { by: PERSON, at: new Date('2030-01-01') }), answer: false },
+  deleteRound: { call: (tx) => Promise.all([JUDGING_ROUND, ENDED_ROUND].map((id) => store.deleteRound(tx, id))), answer: [false, false] },
+  listOpenRounds: { call: (tx) => store.listOpenRounds(tx, { at: new Date('2030-01-01'), limit: '1000' }), answer: [] },
+  takeRoundWork: { call: (tx) => store.takeRoundWork(tx, JUDGING_ROUND, { ...JUDGING, at: new Date('2030-01-01'), but: [] }), answer: null },
+  countRoundWaiting: { call: (tx) => store.countRoundWaiting(tx, JUDGING_ROUND, at), answer: { waits: 0, taken: 0 } },
+  keepRoundWork: { call: (tx, ids) => store.keepRoundWork(tx, ROUND_WORK(ids), JUDGING), answer: false },
+  holdRoundMoney: { call: (tx, ids) => store.holdRoundMoney(tx, ROUND_WORK(ids), { ...JUDGING, most: '1', limit: '100' }), answer: false },
+  payForRound: { call: (tx, ids) => store.payForRound(tx, ROUND_WORK(ids), { ...JUDGING, judge: ROUND_SCORE.judge, held: '1', spent: '1' }), answer: undefined },
+  roundMoneySpent: { call: (tx) => store.roundMoneySpent(tx, JUDGING.today), answer: '0' },
+  putRoundScore: { call: (tx, ids) => store.putRoundScore(tx, ROUND_WORK(ids), ROUND_SCORE, JUDGING), answer: false },
+  letRoundWorkWait: { call: (tx, ids) => store.letRoundWorkWait(tx, ROUND_WORK(ids), { program: JUDGING.program, problem: 'broken', nextAt: at, isBroken: true }), answer: undefined },
+  pauseRound: { call: (tx) => store.pauseRound(tx, JUDGING_ROUND, { problem: 'no_money', at, nextAt: new Date('2030-01-01') }), answer: undefined },
+  goOnWithRound: { call: (tx) => store.goOnWithRound(tx, JUDGING_ROUND), answer: undefined },
+  endRoundWork: { call: (tx, ids) => store.endRoundWork(tx, ROUND_WORK(ids), { program: JUDGING.program, score: '1', severity: null, problem: null, said: [], at }), answer: false },
+  closeRound: { call: (tx) => store.closeRound(tx, JUDGING_ROUND, at), answer: null },
+  listRoundWorks: { call: (tx) => store.listRoundWorks(tx, JUDGING_ROUND), answer: [] },
+  sampleOfAgents: { call: (tx) => store.sampleOfAgents(tx, [JUDGED], { from: '2026-12-01', to: '2026-12-31' }), answer: { judged: 0, sum: 0, judges: [] } },
+  inBothRounds: { call: (tx) => store.inBothRounds(tx, JUDGING_ROUND, ENDED_ROUND), answer: { works: 0, sum: 0, otherSum: 0 } },
+  listKnownCosts: { call: (tx) => store.listKnownCosts(tx, [JUDGED], { from: new Date(0), most: 10 }), answer: [] },
+  forgetRoundWorks: { call: (tx, ids) => store.forgetRoundWorks(tx, [ids.runId, ids.goneId]), answer: undefined },
   // wrong.ts: `sales` has a group of the same name, and a failed test and a mark in it
   findWrong: { call: (tx) => store.findWrong(tx, WRONG), answer: undefined },
   setWrongTests: { call: (tx) => store.setWrongTests(tx, 'refunds', [], at), answer: undefined },
@@ -2646,6 +2683,14 @@ beforeAll(async () => {
   await owner`insert into quality_day_scores (area_id, day, package, agent, version, judge, title, judged, score_sum) values ('sales', '2026-12-04', 'refunds', 'refund-agent', '1.0.0', 'judge:polite', 'Polite', 1, 5)`
   await owner`insert into quality_runs (area_id, run_id, agent, package, day, version, why, place, chosen_at, taken_by, taken_until, held_usd) values ('sales', ${runId}, 'refund-agent', 'refunds', '2026-12-04', '1.0.0', 'sample', '1', ${at}, 'their program', ${at}, 2)`
   await owner`insert into quality_scores (area_id, run_id, agent, judge, title, result, least, most, good_from, severity, at) values ('sales', ${runId}, 'refund-agent', 'judge:polite', 'Polite', 5, 1, 5, 4, 'high', ${at})`
+  await owner`insert into quality_rounds (area_id, id, name, made_by_kind, made_by, asked_at, chosen, found, runs, works, agents, state, ended_at, judged, low, score_sum) values
+    ('sales', ${JUDGING_ROUND}, 'Round of sales', 'person', ${PERSON}, ${at}, '{}', 1, 1, 1, ${JSON.stringify([{ ...JUDGED, works: 1 }])}::text::jsonb, 'working', null, 0, 0, 0),
+    ('sales', ${ENDED_ROUND}, 'Older round of sales', 'person', ${PERSON}, ${at}, '{}', 1, 1, 1, ${JSON.stringify([{ ...JUDGED, works: 1 }])}::text::jsonb, 'done', ${at}, 1, 1, 2)`
+  for (const round of [JUDGING_ROUND, ENDED_ROUND]) await owner`insert into quality_round_judges (area_id, round_id, judge, place, asked, title, least, most, good_from) values ('sales', ${round}, 'judge:refunds/polite', 0, '{}', 'Polite', 1, 5, 4)`
+  await owner`insert into quality_round_works (area_id, round_id, run_id, agent, package, version, kind, place, taken_by, taken_until, held_usd) values ('sales', ${JUDGING_ROUND}, ${runId}, 'refund-agent', 'refunds', '1.0.0', 'run', 1, 'their program', ${at}, 2)`
+  await owner`insert into quality_round_works (area_id, round_id, run_id, agent, package, version, kind, place, state, score, is_low, ended_at) values ('sales', ${ENDED_ROUND}, ${runId}, 'refund-agent', 'refunds', '1.0.0', 'run', 1, 'judged', 2, true, ${at})`
+  await owner`insert into quality_round_scores (area_id, round_id, run_id, agent, judge, title, result, least, most, good_from, at) values ('sales', ${ENDED_ROUND}, ${runId}, 'refund-agent', 'judge:refunds/polite', 'Polite', 2, 1, 5, 4, ${at})`
+  await owner`insert into quality_round_costs (area_id, day, usd) values ('sales', '2026-12-05', 3)`
   await owner`insert into quality_costs (area_id, day, package, agent, usd) values ('sales', '2026-12-05', 'refunds', 'refund-agent', 3)`
   await owner`insert into quality_kind_costs (area_id, day, package, agent, kind, usd) values ('sales', '2026-12-05', 'refunds', 'refund-agent', 'call', 2)`
   await owner`insert into quality_lots (area_id, package, agent, kind, chosen_until) values ('sales', 'refunds', 'refund-agent', 'call', '2026-12-04')`
@@ -2709,7 +2754,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null, settings_number = 0, settings_file = null where id = 'finance'`
-      for (const table of ['run_file_parts', 'run_files', 'workbench_parts', 'workbenches', 'computers', 'asked_tests', 'run_questions', 'run_question_costs', 'alert_times', 'alert_secrets', 'alert_rounds', 'run_series', 'schedule_starts', 'event_arrivals', 'event_messages', 'event_secrets', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'knowledge_from_runs', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_looks', 'run_tags', 'run_uses', 'model_calls', 'run_facts', 'run_facts_left', 'file_links', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'proof_days', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'quality_lots', 'quality_piece_scores', 'quality_pieces', 'quality_kind_day_scores', 'quality_kind_days', 'quality_kind_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'package_uses', 'run_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['run_file_parts', 'run_files', 'workbench_parts', 'workbenches', 'computers', 'asked_tests', 'run_questions', 'run_question_costs', 'alert_times', 'alert_secrets', 'alert_rounds', 'run_series', 'schedule_starts', 'event_arrivals', 'event_messages', 'event_secrets', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'knowledge_from_runs', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_looks', 'run_tags', 'run_uses', 'model_calls', 'run_facts', 'run_facts_left', 'file_links', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'proof_days', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'quality_lots', 'quality_round_scores', 'quality_round_works', 'quality_round_judges', 'quality_rounds', 'quality_round_costs', 'quality_piece_scores', 'quality_pieces', 'quality_kind_day_scores', 'quality_kind_days', 'quality_kind_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'package_uses', 'run_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -2851,6 +2896,10 @@ describe('no function reaches a row of another area', () => {
       expect(await store.listFoundByJudges(tx, { from: new Date(0), to: new Date('2100-01-01') })).toMatchObject([{ ...JUDGED, judge: 'judge:polite', severity: 'high', findings: 1 }, { ...JUDGED, judge: 'judge:polite', severity: 'low', findings: 1 }])
       expect([await store.putScore(tx, JUDGED_RUN(ids), SCORE, JUDGING), await store.putScore(tx, JUDGED_CALL(ids), SCORE, JUDGING), await store.takeWorkToJudge(tx, JUDGED, JUDGING)]).toMatchObject([true, true, null])
       const december = { from: '2026-12-01', to: '2026-12-31' }
+      expect([await store.getRound(tx, JUDGING_ROUND), await store.listRounds(tx, { search: 'ROUND', maker: PERSON }), await store.listOpenRounds(tx, { at, limit: '1' }), await store.roundMoneySpent(tx, JUDGING.today)]).toMatchObject([{ name: 'Round of sales', waits: 1, judged: 0 }, [{ id: ENDED_ROUND }, { id: JUDGING_ROUND }], [{ id: JUDGING_ROUND }], '3'])
+      expect([await store.holdRoundMoney(tx, ROUND_WORK(ids), { ...JUDGING, most: '1', limit: '5' }), await store.holdRoundMoney(tx, ROUND_WORK(ids), { ...JUDGING, most: '1', limit: '6' })]).toEqual([false, true])
+      expect([await store.listRoundWorks(tx, ENDED_ROUND, { low: true }), await store.inBothRounds(tx, JUDGING_ROUND, ENDED_ROUND), await store.listKnownCosts(tx, [JUDGED], { from: new Date(0), most: 10 })]).toMatchObject([[{ runId: ids.runId, score: 2, scores: [{ result: 2 }] }], { works: 0 }, [{ judge: 'judge:refunds/polite', times: 2 }]])
+      expect([await store.listSaidBeside(tx, ids.runId), await store.sampleOfAgents(tx, [JUDGED], december)]).toMatchObject([[{ about: 'call', result: 1 }, { about: 'call', result: 2 }, { round: ENDED_ROUND, result: 2 }], { judged: 1, sum: 5, judges: [{ judge: 'judge:polite', judged: 1 }] }])
       expect([await store.listKindDays(tx, december), await store.listJudgesOfTools(tx, JUDGED, december), await store.listReasons(tx, JUDGED, { ...december, kind: 'call' }), await store.listJudgingCostsOfKinds(tx, december)]).toMatchObject([[{ runs: 4, waits: 1 }], [{ low: 1 }], [{ result: 2, times: 1 }], [{ kind: 'call', usd: '2' }]])
       expect(await store.listJudgedPieces(tx, { runId: ids.runId })).toMatchObject([{ kind: 'call' }, { kind: 'call' }])
       expect([await store.hasBudgetExtra(tx, BUDGET_EXTRA.id), await store.listBudgetExtras(tx, [BUDGET_ASKED.window], at), await store.listBudgetMarks(tx, [BUDGET_ASKED.window])]).toMatchObject([true, [BUDGET_EXTRA], [BUDGET_MARK]])

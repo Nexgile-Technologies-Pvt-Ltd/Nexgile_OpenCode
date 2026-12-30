@@ -51,6 +51,16 @@ quality.runs GET /api/v1/areas/{area}/quality/runs
 quality.choices GET /api/v1/areas/{area}/quality/choices
 quality.run GET /api/v1/areas/{area}/runs/{run}/quality
 quality.talk GET /api/v1/areas/{area}/conversations/{conversation}/quality
+quality_rounds.look POST /api/v1/areas/{area}/quality/rounds/look
+quality_rounds.start POST /api/v1/areas/{area}/quality/rounds
+quality_rounds.list GET /api/v1/areas/{area}/quality/rounds
+quality_rounds.get GET /api/v1/areas/{area}/quality/rounds/{round}
+quality_rounds.change PATCH /api/v1/areas/{area}/quality/rounds/{round}
+quality_rounds.delete DELETE /api/v1/areas/{area}/quality/rounds/{round}
+quality_rounds.runs GET /api/v1/areas/{area}/quality/rounds/{round}/runs
+quality_rounds.reasons GET /api/v1/areas/{area}/quality/rounds/{round}/reasons
+quality_rounds.stop POST /api/v1/areas/{area}/quality/rounds/{round}/stop
+quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
 case_tests.list GET /api/v1/areas/{area}/case-tests
 case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
 releases.list GET /api/v1/areas/{area}/releases
