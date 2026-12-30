@@ -29384,6 +29384,7 @@
   "specs.project.templates.intro": "What a new page starts with, and what the agent must answer before it calls a page finished.",
   "specs.project.templates.intro_noAi": "What a new page starts with.",
   "specs.project.templates.listLabel": "Template types",
+  "specs.project.templates.notTakenBack": "Somebody saved this template again while you were here, so nothing was taken back. You see their text now.",
   "specs.project.templates.placeholders": "{{titlePlaceholder}} becomes the new document's title, and {{descriptionPlaceholder}} the description given when a spec is created.",
   "specs.project.templates.prefixPlaceholder": "In a requirements template, {{prefixPlaceholder}} becomes the prefix of stable IDs, made from the spec's name (REQ-{{prefixPlaceholder}}-001).",
   "specs.project.templates.readOnly": "Only the project's admins and owners can change templates.",

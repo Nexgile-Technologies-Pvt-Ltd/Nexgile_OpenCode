@@ -14,6 +14,7 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TemplateGroupName, TemplateTypeName } from '@nexgile/platform-client'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import { useKnownSession } from '../../shell/session'
 import { OnItsWay, partCode, useOnDemand } from '../components/on-demand'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
@@ -73,7 +74,8 @@ export function TemplateTabs({ org, project, client, onNotAllowed }: TemplatesSe
   const [opened, setOpened] = useState<Partial<Record<TemplateTab, TemplateTypeName>>>({})
   const kind = tab === 'test' ? null : TAB_TEMPLATES[tab]
   const selected = kind ? opened[tab] ?? kind.first : null
-  const template = useTemplate({ org, project, client, scope, selected, onNotAllowed })
+  const userId = useKnownSession().session?.user.id
+  const template = useTemplate({ org, project, client, scope, selected, userId, onNotAllowed })
   const buttons = useRef<Partial<Record<TemplateTab, HTMLButtonElement | null>>>({})
   const unsaved = new Set(template.list.status === 'ready' ? template.list.value.filter(({ type }) => Object.hasOwn(template.drafts, `project:${type}`) || Object.hasOwn(template.drafts, `org:${type}`)).map(({ group }) => group) : [])
 

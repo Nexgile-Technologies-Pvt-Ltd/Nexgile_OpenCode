@@ -18,11 +18,13 @@ import type { Page } from '@playwright/test'
 import { builtInFeatureTemplate, FEATURE_TEMPLATE_MAX_BYTES } from '@nexgile/spec-model/feature-template'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { signInEnds, signInPath } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
 
+const ADMIN = 'admin@acme.test'
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const OURS = builtInFeatureTemplate('en')
@@ -145,7 +147,7 @@ test('change the template as a page, try it, make a feature from it, and take ou
 
 test("an organisation's text stands in the projects that have none of their own; who may not change it reads it", async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(150_000)
-  const team = await withFullDepth(await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }]))
+  const team = await withFullDepth(await specsTeam(browser, [{ email: ADMIN, orgRole: 'admin' }, { email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }]))
   const project = await createProject(team, { name: 'Made before', key: 'OLD' })
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
@@ -188,7 +190,31 @@ test("an organisation's text stands in the projects that have none of their own;
     await expectNoSeriousViolations(other)
   }
   expect((await templateOf(team, project.id)).markdown).toBe(theirs)
-  consoleGuard.allow(/status of 403/)
+  consoleGuard.allow(/status of 40[39]/)
+
+  // Somebody else saves while the question to take it back stands open: the question goes, and their text is there to read
+  const put = (client: ReturnType<typeof clientOf>, markdown: string) => client.call('specs.templates.put', { params: { orgId: team.orgId, projectId: project.id, type: 'feature' }, body: { markdown } })
+  await put(clientOf(team), '# {{title}}\n\n## Requirements\n\nOurs again.\n')
+  await expect(markdown(page)).toHaveValue(/Ours again/)
+  await page.locator('[data-template-reset]').click()
+  await expect(page.locator('[data-template-reset-confirm]')).toBeVisible()
+  await put(clientOf(team, team.people[ADMIN]), '# {{title}}\n\n## Requirements\n\nBy the other admin.\n')
+  await expect(page.getByText(words('notTakenBack'))).toBeVisible()
+  await expect(page.locator('[data-template-reset-confirm]')).toHaveCount(0)
+  await expect(markdown(page)).toHaveValue(/By the other admin/)
+
+  // The organisation's is not followed as it changes: the server keeps the text that nobody here has seen, and it is shown
+  await page.locator('[data-template-scope-option="org"]').check()
+  await expect(markdown(page)).toHaveValue(theirs)
+  await clientOf(team).call('specs.orgTemplates.put', { params: { orgId: team.orgId, type: 'feature' }, body: { markdown: '# {{title}}\n\n## Requirements\n\nNewer.\n' } })
+  await page.locator('[data-template-reset]').click()
+  await page.locator('[data-template-reset-confirm]').click()
+  await expect(page.getByText(words('notTakenBack'))).toBeVisible()
+  await expect(markdown(page)).toHaveValue(/Newer/)
+  await page.locator('[data-template-reset]').click()
+  await page.locator('[data-template-reset-confirm]').click()
+  await expect(page.getByText(words('feature.takenBack'))).toBeVisible()
+  await expect(markdown(page)).toHaveValue(OURS)
 })
 
 test('odd texts are said and never lost: no Requirements, nothing at all, too long, a save that fails, two tabs, a reload', async ({ page, browser, specsTeam, consoleGuard }) => {
@@ -272,6 +298,24 @@ test('odd texts are said and never lost: no Requirements, nothing at all, too lo
   expect(puts).toBe(1)
   await page.unroute(url)
 
+  // Saved, but the answer got lost: Try again finds the very text stored and says so, not that somebody else was here
+  await markdown(page).fill(mine.replace('Mine.', 'Mine, stored once.'))
+  await page.route(url, async route => {
+    if (route.request().method() !== 'PUT') return route.continue()
+    await route.fetch()
+    return route.abort()
+  }, { times: 1 })
+  await save(page).click()
+  await expect(page.locator('[data-specs-problem]')).toBeVisible()
+  await page.getByRole('button', { name: en('specs.project.retry') }).click()
+  await expect(page.getByText(words('feature.saved'))).toBeVisible()
+  await expect(page.getByText(words('changedMeanwhile'))).toHaveCount(0)
+  await expect(markdown(page)).toHaveValue(mine.replace('Mine.', 'Mine, stored once.'))
+  await markdown(page).fill(mine)
+  await save(page).click()
+  await expect(state(page)).toBeVisible()
+  await expect(page.locator('[data-template-unsaved]')).toHaveCount(0)
+
   // Two tabs: the second one is told, sees what is stored now, and keeps its own text until it decides
   const second = await page.context().newPage()
   await openFeatureTab(second, team, 'ODD')
@@ -290,17 +334,40 @@ test('odd texts are said and never lost: no Requirements, nothing at all, too lo
   expect((await templateOf(team, project.id)).markdown).toContain('Mine. From the second tab.')
   await second.close()
 
-  // A reload with a text that nobody saved asks first; what is stored is there afterwards
+  // Escape takes nothing back, and the focus is where it was
+  await page.locator('[data-template-reset]').click()
+  await expect(page.locator('[data-template-reset-confirm]')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-template-reset-confirm]')).toHaveCount(0)
+  await expect(page.locator('[data-template-reset]')).toBeFocused()
+  expect((await templateOf(team, project.id)).markdown).toContain('Mine. From the second tab.')
+
+  // A reload with a text that nobody saved asks first, and gives it back, still unsaved
   await reloadShown(page, team, editor(page))
   await showMarkdown(page)
-  await markdown(page).fill('Not saved')
+  await markdown(page).fill('# {{title}}\n\nNot saved yet.\n')
   const asked = page.waitForEvent('dialog')
   const reload = page.reload({ waitUntil: 'commit' }).catch(() => undefined)
   const dialog = await asked
   expect(dialog.type()).toBe('beforeunload')
   await dialog.accept()
   await reload
+  await expect(editor(page)).toContainText('Not saved yet.')
+  await expect(page.locator('[data-template-unsaved]')).toBeVisible()
+
+  // So does a sign-in that ends by itself while somebody writes
+  await editor(page).getByText('Not saved yet.').click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' Nor this.')
+  consoleGuard.allow(/status of 401/)
+  page.on('dialog', one => void one.accept())
+  await signInEnds(page, save(page))
+  await expect(page.getByText(en('web.signIn.endedKept'))).toBeVisible()
+  await page.goto(signInPath(team.owner.email, featureTab(team, 'ODD')))
+  await expect(editor(page)).toContainText('Not saved yet. Nor this.')
+  await page.locator('[data-template-discard]').click()
   await expect(editor(page)).toContainText('From the second tab.')
+  await expect(page.locator('[data-template-unsaved]')).toHaveCount(0)
 })
 
 test('with the keyboard alone, on small screens and at 200 %', async ({ page, browser, specsTeam }) => {

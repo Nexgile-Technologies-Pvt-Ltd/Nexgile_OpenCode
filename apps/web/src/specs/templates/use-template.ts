@@ -16,6 +16,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedInTab } from '../hooks/useUnsaved'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { keepTemplates, readTemplates } from './kept-template'
 
 /** Whose templates the tab shows: this project's, or the organisation's (owners and admins only). */
 export type TemplateScope = 'project' | 'org'
@@ -57,10 +58,23 @@ export function withoutDraft(all: Record<string, string>, key: string, ifStill?:
   return Object.fromEntries(Object.entries(all).filter(([k]) => k !== key))
 }
 
-/** The unsaved texts of a project (`scope:type`), and how to change them; the browser asks before it closes a page with some. */
-export function useTemplateDrafts(place: string): [Record<string, string>, (change: (all: Record<string, string>) => Record<string, string>) => void] {
-  const [drafts, setDrafts] = useState<Record<string, string>>(() => keptDrafts.get(place) ?? {})
-  useEffect(() => keepTemplateDrafts(place, drafts), [drafts, place])
+/** What the tab kept of the text of a feature through a reload or a new sign-in, with what it was made from. */
+function broughtBack(place: string, owner: string): Record<string, string> {
+  const kept = Object.entries(readTemplates(owner))
+  for (const [key, { madeFrom }] of kept) draftMadeFrom.set(`${place}:${key}`, madeFrom)
+  return Object.fromEntries(kept.map(([key, { text }]) => [key, text]))
+}
+
+/**
+ * The unsaved texts of a project (`scope:type`), and how to change them; the browser asks before it closes a page with some. With `owner`,
+ * the person in this project, the text of a feature is also kept with the tab (`kept-template.ts`).
+ */
+export function useTemplateDrafts(place: string, owner?: string): [Record<string, string>, (change: (all: Record<string, string>) => Record<string, string>) => void] {
+  const [drafts, setDrafts] = useState<Record<string, string>>(() => keptDrafts.get(place) ?? (owner ? broughtBack(place, owner) : {}))
+  useEffect(() => {
+    keepTemplateDrafts(place, drafts)
+    if (owner) keepTemplates(owner, Object.fromEntries(Object.entries(drafts).map(([key, text]) => [key, { text, madeFrom: draftMadeFrom.get(`${place}:${key}`) ?? null }])))
+  }, [drafts, place, owner])
   useUnsavedInTab(Object.keys(drafts).length > 0)
   return [drafts, setDrafts]
 }
@@ -72,19 +86,21 @@ export interface TemplatesOnScreen {
   scope: TemplateScope
   /** The template that is open; null while the page shows none. */
   selected: TemplateTypeName | null
+  /** The person, while the page of a feature is among the templates: their unsaved text of it waits for them. */
+  userId?: string | undefined
   onNotAllowed(): void
 }
 
 export type OpenTemplate = ReturnType<typeof useTemplate>
 
 /** The list of templates and the one that is open, with everything a person does to it. */
-export function useTemplate({ org, project, client, scope, selected, onNotAllowed: tellNotAllowed }: TemplatesOnScreen) {
+export function useTemplate({ org, project, client, scope, selected, userId, onNotAllowed: tellNotAllowed }: TemplatesOnScreen) {
   const onNotAllowed = useStable(tellNotAllowed)
   const [list, setList] = useState<Loaded<TemplateSummary[]>>({ status: 'loading' })
   /** The template on screen, with the scope and type it was read for (`scope:type`). */
   const [detail, setDetail] = useState<Loaded<TemplateDetail & { key: string }>>({ status: 'loading' })
   const place = `${org.orgId}:${project.id}`
-  const [drafts, setDrafts] = useTemplateDrafts(place)
+  const [drafts, setDrafts] = useTemplateDrafts(place, userId ? `${userId}.${place}` : undefined)
   const [busy, setBusy] = useState<'save' | 'reset' | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [saved, setSaved] = useState<'saved' | 'reset' | null>(null)
@@ -126,7 +142,7 @@ export function useTemplate({ org, project, client, scope, selected, onNotAllowe
   }, [client, failed, org.orgId, project.id, scope])
 
   /** `quiet`: the editor stays on the screen meanwhile, for whoever is typing in it. */
-  const loadDetail = useCallback(async (quiet = false) => {
+  const loadDetail = useCallback(async (quiet = false): Promise<TemplateDetail | undefined> => {
     const mine = ++round.current
     if (!selected) return
     if (!quiet) setDetail({ status: 'loading' })
@@ -136,8 +152,9 @@ export function useTemplate({ org, project, client, scope, selected, onNotAllowe
         : await client.call('specs.templates.get', { params: { orgId: org.orgId, projectId: project.id, type: selected } })
       if (mine !== round.current) return
       setDetail({ status: 'ready', value: { ...answer, key: `${scope}:${selected}` } })
-      // somebody else saved the very text that stands here unsaved
-      if (quiet) setDrafts(all => withoutDraft(all, `${scope}:${selected}`, answer.markdown))
+      // the very text that stands here unsaved is stored: somebody else saved it, or this page did while the person was on another one
+      setDrafts(all => withoutDraft(all, `${scope}:${selected}`, answer.markdown))
+      return answer
     } catch (error) {
       if (mine !== round.current) return
       const problem = failed(error, null)
@@ -160,7 +177,13 @@ export function useTemplate({ org, project, client, scope, selected, onNotAllowe
   // somebody else saved or reset a template: a text typed here stays, and saving it says that there is another one now
   useChangedSettings(org.orgId, project.id, ['specs.template.updated', 'specs.template.reset'], () => {
     void loadList()
-    void loadDetail(true)
+    const seen = detail.status === 'ready' ? detail.value.updatedAt : null
+    void loadDetail(true).then(now => {
+      // the question was about the text before: whoever still wants ours back reads this one first
+      if (!confirmReset || !userId || !now || now.updatedAt === seen || now.updatedBy === userId) return
+      setConfirmReset(false)
+      setProblem({ key: 'specs.project.templates.notTakenBack' })
+    })
   })
 
   // only the text read for the scope and type on screen: never, for a moment, the last type's under the new name
@@ -213,11 +236,13 @@ export function useTemplate({ org, project, client, scope, selected, onNotAllowe
       if (now) {
         // the text stays, and Save replaces the other one once the person was told
         draftMadeFrom.set(`${place}:${key}`, now.updatedAt)
-        if (showing.current === key) {
-          await loadDetail()
-          setProblem({ key: 'specs.project.templates.changedMeanwhile' })
-        }
         void loadList()
+        if (showing.current !== key) return
+        // the very text stands there: it was saved the first time, and only the answer got lost
+        if ((await loadDetail())?.markdown === text) {
+          forgetDraft(key, text)
+          setSaved('saved')
+        } else setProblem({ key: 'specs.project.templates.changedMeanwhile' })
         return
       }
       const found = failed(error, selected)
@@ -234,8 +259,9 @@ export function useTemplate({ org, project, client, scope, selected, onNotAllowe
     setProblem(null)
     setSaved(null)
     try {
-      if (scope === 'org') await client.call('specs.orgTemplates.reset', { params: { orgId: org.orgId, type: selected } })
-      else await client.call('specs.templates.reset', { params: { orgId: org.orgId, projectId: project.id, type: selected } })
+      const query = current.updatedAt === null ? {} : { updatedAt: current.updatedAt }
+      if (scope === 'org') await client.call('specs.orgTemplates.reset', { params: { orgId: org.orgId, type: selected }, query })
+      else await client.call('specs.templates.reset', { params: { orgId: org.orgId, projectId: project.id, type: selected }, query })
       applyAnswer({ ...current, customised: false, markdown: current.builtIn, updatedAt: null, updatedBy: null }, key)
       forgetDraft(key)
       if (showing.current === key) {
@@ -243,6 +269,15 @@ export function useTemplate({ org, project, client, scope, selected, onNotAllowe
         setSaved('reset')
       }
     } catch (error) {
+      if (settingsNow(error)) {
+        // another text than the one on the screen: it is shown, and whoever still wants ours back presses again
+        void loadList()
+        if (showing.current !== key) return
+        setConfirmReset(false)
+        await loadDetail()
+        setProblem({ key: 'specs.project.templates.notTakenBack' })
+        return
+      }
       const found = failed(error, selected)
       if (showing.current === key) setProblem(found)
     } finally {

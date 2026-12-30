@@ -320,6 +320,28 @@ describe('the page that the agent proposes', () => {
     expect(out.content[0]!.text).toContain('REQ-RO-001 is now REQ-RO-')
   })
 
+  test('five pages of a scripted agent, each written another way: every section of the template, in its order, each once', async () => {
+    const pages: Array<{ language?: 'de'; template?: string; title: string; draft: string }> = [
+      { title: 'Track a parcel', draft: 'Buyers see where their parcel is.\n' },
+      { title: 'Pay an invoice', draft: `## Not part of this\n\n- Paying in parts.\n\n## Rules\n\n- REQ-PI-009: At most once.\n\n## Requirements\n\n${DEEP.replaceAll('RO-', 'PI-')}\n\n## Words\n\n- **Invoice**: what is owed\n\n## Overview\n\nBuyers pay.\n` },
+      { title: 'Rate a seller', draft: `## overview\n\nBuyers rate.\n\n## Screens\n\nOne page.\n\n## REQUIREMENTS\n\n${DEEP.replaceAll('RO-', 'RS-')}\n\n## Data\n\nThe stars.\n` },
+      { title: 'Ware zurückgeben', language: 'de', draft: `## Overview\n\nKäufer schicken etwas zurück.\n\n## Requirements\n\n${DEEP.replaceAll('RO-', 'WZ-')}\n` },
+      { title: 'Ask a seller', template: TEAM, draft: `## Requirements\n\n${DEEP.replaceAll('RO-', 'AS-')}\n\n## Overview\n\nBuyers ask.\n` },
+    ]
+    for (const { title, draft, language, template } of pages) {
+      const projectId = await aProject()
+      if (language) expect((await german(projectId)).status).toBe(200)
+      if (template) expect((await save(projectId, template)).status).toBe(200)
+      const wanted = template ? ['Owner', 'Overview', 'Requirements', 'Rules'] : [...featurePageHeadings(language ?? 'en')]
+      const turn = await aTurn(projectId)
+      const out = await proposeFeature(turn, title, draft)
+      expect([title, out.isError ?? false, out.isError ? out.content[0]?.text : null]).toEqual([title, false, null])
+      const has = sectionHeadings(await createAndAccept(turn))
+      expect([title, has.filter((h) => wanted.includes(h))]).toEqual([title, wanted])
+      if (title === 'Rate a seller') expect(has).toEqual(expect.arrayContaining(['Screens', 'Data']))
+    }
+  })
+
   test('rules without an id are refused in words that fit the form; a story and criteria need none', async () => {
     const projectId = await aProject()
     const turn = await aTurn(projectId)

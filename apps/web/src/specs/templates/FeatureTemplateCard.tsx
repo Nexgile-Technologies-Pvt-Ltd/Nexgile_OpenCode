@@ -76,6 +76,12 @@ export function FeatureTemplateCard({ template }: { template: OpenTemplate }) {
     if (trying) preview.current?.scrollIntoView({ block: 'nearest' })
   }, [trying])
 
+  /** Take nothing back: the question goes, and the focus is where it was. */
+  function keepIt() {
+    template.setConfirmReset(false)
+    requestAnimationFrame(() => takeBack.current?.focus())
+  }
+
   if (detail.status === 'error') return <SpecsProblemNotice problem={detail.problem} onRetry={() => void template.loadDetail()} />
   const label = t('specs.project.templates.editorLabel', { name: t('specs.project.templates.type.feature') })
   const when = current?.updatedAt ? relativeTime(current.updatedAt, serverNow(), i18n.language || 'en') : null
@@ -93,13 +99,13 @@ export function FeatureTemplateCard({ template }: { template: OpenTemplate }) {
           <SecondaryButton ref={takeBack} onClick={() => template.setConfirmReset(true)} disabled={busy !== null || (!current.customised && !dirty)} data-template-reset="">{takeBackWords}</SecondaryButton>
         )}
         {current && editable && confirmReset && (
-          <div className="flex w-full flex-col gap-2 rounded-md border border-border bg-sunken p-3" role="group" aria-labelledby={`${id}-take-back`}>
+          <div className="flex w-full flex-col gap-2 rounded-md border border-border bg-sunken p-3" role="group" aria-labelledby={`${id}-take-back`} onKeyDown={event => { if (event.key === 'Escape' && busy === null) keepIt() }}>
             <p id={`${id}-take-back`} className="text-label-sm">{t('specs.project.templates.feature.takeBackHint')}</p>
             <div className="flex flex-wrap gap-2">
               <DangerButton autoFocus onClick={() => void template.reset()} disabled={busy !== null} data-template-reset-confirm="">
                 {t(busy === 'reset' ? 'specs.project.templates.resetting' : 'specs.project.templates.feature.takeBackConfirm')}
               </DangerButton>
-              <SecondaryButton onClick={() => { template.setConfirmReset(false); requestAnimationFrame(() => takeBack.current?.focus()) }} disabled={busy !== null}>{t('specs.project.templates.cancel')}</SecondaryButton>
+              <SecondaryButton onClick={keepIt} disabled={busy !== null}>{t('specs.project.templates.cancel')}</SecondaryButton>
             </div>
           </div>
         )}
@@ -140,6 +146,7 @@ export function FeatureTemplateCard({ template }: { template: OpenTemplate }) {
                 aria-invalid={tooLong ? true : undefined}
                 className="block w-full min-w-0 resize-none border-0 bg-background px-4 py-3 font-mono text-label-sm leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-5"
                 data-template-text=""
+                data-keeps-itself=""
               />
             )}
           </div>

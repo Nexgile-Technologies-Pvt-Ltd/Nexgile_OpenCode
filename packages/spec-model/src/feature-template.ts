@@ -353,7 +353,7 @@ export function fitToFeatureTemplate(markdown: string, template: string, values:
       added.push(heading)
       const guidance = section.body.filter((line) => isItalicNote(line.trim()))
       out.push([fill(section.line), ...guidance.flatMap((line) => ['', fill(line)])])
-    } else if (key(has.heading) === key(heading)) {
+    } else if (plainWords(has.heading) === plainWords(heading)) {
       put(has)
     } else {
       renamed.push({ from: has.heading, to: heading })

@@ -12,6 +12,7 @@ import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
 import { TEMPLATE_TABS, templatesPath, templateTabOf } from '../../paths'
 import { placeOfLine, problemWords } from '../FeatureTemplateCard'
 import { canBePage } from '../TemplatePage'
+import { keepTemplates, readTemplates } from '../kept-template'
 import { TAB_TEMPLATES, TEMPLATE_TAB_KEYS } from '../TemplateTabs'
 import { templateLimit } from '../use-template'
 
@@ -67,6 +68,36 @@ describe('the template of a feature on the page', () => {
     for (const text of [...SPEC_LANGUAGES.map(language => builtInFeatureTemplate(language)), own, '', '\n\n']) {
       expect(canBePage(text)).toBe(true)
       expect(serializeSpecDoc(parseSpecMarkdown(text, 'feature').doc)).toBe(text)
+    }
+  })
+})
+
+describe('the unsaved text of a feature', () => {
+  const store = () => {
+    const held = new Map<string, string>()
+    return { held, getItem: (key: string) => held.get(key) ?? null, setItem: (key: string, value: string) => void held.set(key, value), removeItem: (key: string) => void held.delete(key) }
+  }
+
+  test('waits in the tab for the person who wrote it, with what it was made from, and for nobody else', () => {
+    const tab = store()
+    const mine = { 'project:feature': { text: '# {{title}} 🧾\n', madeFrom: '2026-12-30T17:00:00.000Z' }, 'org:feature': { text: '', madeFrom: null } }
+    keepTemplates('u1.o:p', { ...mine, 'project:spec-tasks': { text: 'in a text box', madeFrom: null } }, tab)
+    expect(readTemplates('u1.o:p', tab)).toEqual(mine)
+    expect(readTemplates('u2.o:p', tab)).toEqual({})
+    expect(readTemplates('u1.o:p2', tab)).toEqual({})
+    // a sign-out takes every key of this beginning away
+    expect([...tab.held.keys()].every(key => key.startsWith('nexgile.web.typed.'))).toBe(true)
+    keepTemplates('u1.o:p', {}, tab)
+    expect(tab.held.size).toBe(0)
+  })
+
+  test('what somebody else put there is no text of theirs', () => {
+    const tab = store()
+    keepTemplates('u', { 'project:feature': { text: 'x', madeFrom: null } }, tab)
+    const [key] = [...tab.held.keys()]
+    for (const odd of ['{', 'null', '[]', '7', '{"project:feature":"x"}', '{"project:feature":{"text":1,"madeFrom":null}}', '{"project:feature":{"text":"x"}}', '{"other":{"text":"x","madeFrom":null}}', '{"project:feature":null}']) {
+      tab.setItem(key!, odd)
+      expect(readTemplates('u', tab), odd).toEqual({})
     }
   })
 })

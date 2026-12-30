@@ -233,6 +233,9 @@ describe('an agent page in the form of the template', () => {
     for (const part of ['"Terminology" is now "Words"', '"Overview", "Rules"', '"Partners"']) expect(note).toContain(part)
     // and once more changes nothing
     expect(fit(fitted.markdown).markdown).toBe(fitted.markdown)
+    // also when only capital letters are different
+    const small = fit(madeUpFeaturePage(EN).replace('## Overview', '## OVERVIEW').replace('## Words', '## words'))
+    expect(small).toEqual({ markdown: madeUpFeaturePage(EN), added: [], renamed: [{ from: 'OVERVIEW', to: 'Overview' }, { from: 'words', to: 'Words' }], extra: [] })
   })
 
   it('works across the languages, and with a template of a team', () => {

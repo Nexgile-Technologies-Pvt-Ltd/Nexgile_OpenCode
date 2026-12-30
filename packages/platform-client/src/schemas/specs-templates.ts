@@ -113,6 +113,13 @@ export const PutTemplateBody = z.strictObject({
 })
 
 /**
+ * Which text is taken back: `updatedAt` of the one that the person saw. When somebody saved another since, that one stays: 409 `conflict` as
+ * for a save. Left out, whatever stands there goes.
+ */
+export const ResetTemplateQuery = z.strictObject({ updatedAt: Timestamp.optional() })
+export type ResetTemplateQuery = z.infer<typeof ResetTemplateQuery>
+
+/**
  * GRN-9: how a project's new requirements documents name their requirements (`@nexgile/spec-model/requirement-ids`
  * `REQUIREMENT_ID_STYLES`; a test keeps them equal): `numbered` (`Requirement 3`, criteria `3.1`) or `stable`
  * (`REQ-CHK-003`, criteria `AC-CHK-003.1`, never renumbered).
@@ -198,6 +205,7 @@ export const SPECS_TEMPLATE_ROUTES = {
     method: 'DELETE',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type',
     params: ProjectTemplateParams,
+    query: ResetTemplateQuery,
     response: z.undefined(),
     status: 204,
     auth: 'session',
@@ -256,6 +264,7 @@ export const SPECS_TEMPLATE_ROUTES = {
     method: 'DELETE',
     path: '/api/v1/orgs/:orgId/spec-templates/:type',
     params: OrgTemplateParams,
+    query: ResetTemplateQuery,
     response: z.undefined(),
     status: 204,
     auth: 'session',

@@ -255,16 +255,19 @@ async function requireProject(tx: OrgTx, projectId: string): Promise<void> {
   if (!(await getProject(tx, projectId, { forUpdate: true }))) throw new ApiError('not_found')
 }
 
+/** When the text that stands was saved, null for the built-in one; until the transaction ends nobody else saves this template or takes it back. */
+async function heldSavedAt(tx: OrgTx, projectId: string | null, type: TemplateType): Promise<string | null> {
+  // also of a template that nobody saved yet
+  await tx.named('specs.templates.lock')`select pg_advisory_xact_lock(hashtextextended(${`spec-template:${tx.orgId}:${projectId ?? ''}:${type}`}, 0))`
+  const [row] = await tx.named('specs.templates.saved_at')<{ updatedAt: Date }>`
+    select updated_at as "updatedAt" from spec_templates
+    where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid and template_type = ${type} for update`
+  return row?.updatedAt.toISOString() ?? null
+}
+
 /** Insert or replace a template's text; returns the row. `from`: when the text that was changed was saved (`PutTemplateBody.updatedAt`). */
 async function upsert(tx: OrgTx, projectId: string | null, type: TemplateType, markdown: string, userId: string, at: Date, from?: string | null): Promise<TemplateRow> {
-  if (from !== undefined) {
-    // one save of this template at a time, also of one that nobody saved yet
-    await tx.named('specs.templates.lock')`select pg_advisory_xact_lock(hashtextextended(${`spec-template:${tx.orgId}:${projectId ?? ''}:${type}`}, 0))`
-    const [row] = await tx.named('specs.templates.saved_at')<{ updatedAt: Date }>`
-      select updated_at as "updatedAt" from spec_templates
-      where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid and template_type = ${type} for update`
-    requireUnchanged({ updatedAt: from }, { updatedAt: row?.updatedAt.toISOString() ?? null })
-  }
+  if (from !== undefined) requireUnchanged({ updatedAt: from }, { updatedAt: await heldSavedAt(tx, projectId, type) })
   const sha = sha256Hex(markdown)
   const rows =
     projectId === null
@@ -300,9 +303,17 @@ export async function putProjectTemplate(tx: OrgTx, ctx: SpecsContext, actor: Sp
   return projectDetailOf(tx, projectId, type, row)
 }
 
+/** Another text than the one the person took back stands there (`ResetTemplateQuery.updatedAt`): it stays, and they are told. */
+async function requireSeen(tx: OrgTx, projectId: string | null, type: TemplateType, seen: string | undefined): Promise<void> {
+  if (seen === undefined) return
+  const updatedAt = await heldSavedAt(tx, projectId, type)
+  if (updatedAt !== null) requireUnchanged({ updatedAt: seen }, { updatedAt })
+}
+
 /** Reset a project's template of a type to the built-in text (its row is deleted). Nothing happens when it has none. */
-export async function resetProjectTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, type: TemplateType): Promise<boolean> {
+export async function resetProjectTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, type: TemplateType, seen?: string): Promise<boolean> {
   await requireProject(tx, projectId)
+  await requireSeen(tx, projectId, type, seen)
   const rows = await tx.named('specs.templates.reset')<{ id: string }>`
     delete from spec_templates where org_id = ${tx.orgId} and project_id = ${projectId} and template_type = ${type} returning id`
   const row = rows[0]
@@ -341,7 +352,8 @@ export async function putOrgTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
 }
 
 /** Reset an organisation template to the built-in text. Projects that copied it keep their copy. */
-export async function resetOrgTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, type: TemplateType): Promise<boolean> {
+export async function resetOrgTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, type: TemplateType, seen?: string): Promise<boolean> {
+  await requireSeen(tx, null, type, seen)
   const rows = await tx.named('specs.templates.org_reset')<{ id: string }>`
     delete from spec_templates where org_id = ${tx.orgId} and project_id is null and template_type = ${type} returning id`
   if (rows.length === 0) return false
@@ -434,8 +446,8 @@ export function templateHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: projectResource },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
-      async handle(ctx, { params }) {
-        const reset = await resetProjectTemplate(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, typeOf(ctx, params))
+      async handle(ctx, { params, query }) {
+        const reset = await resetProjectTemplate(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, typeOf(ctx, params), query.updatedAt)
         if (reset) ctx.log.info('Project template reset', { event: 'specs.template.reset', project_id: params.projectId, template_type: params.type })
         return undefined
       },
@@ -496,8 +508,8 @@ export function templateHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'org.update', orgFrom: 'params.orgId' },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
-      async handle(ctx, { params }) {
-        const reset = await resetOrgTemplate(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), typeOf(ctx, params))
+      async handle(ctx, { params, query }) {
+        const reset = await resetOrgTemplate(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), typeOf(ctx, params), query.updatedAt)
         if (reset) ctx.log.info('Organisation template reset', { event: 'specs.org_template.reset', template_type: params.type })
         return undefined
       },
