@@ -16,7 +16,8 @@
  * off itself. `standingOf` says how a part stands before the organisation says anything: `on` (the steps above say on), `open` (`open` of the
  * rules names the organisation, the environment or everybody: it is there to be turned on), or `closed`. What the organisation chose
  * (`org_studio_parts`, `FlagRulesSource.choices`) counts only for what is not closed, and never opens anything: `on` until it turned the part
- * off, `open` once it turned it on. A rule that somebody made with a part, such as a lock, does not fall when they turn the part off: whoever
+ * off, `open` once it turned it on. What an organisation began with when it was made (`FlagChoice.fromStart`; docs/agents/new-parts.md#on-from-the-start)
+ * stands as `on` for it unless a rule closes it, and goes off by its own choice like any other. A rule that somebody made with a part, such as a lock, does not fall when they turn the part off: whoever
  * enforces one asks `holds`, not `isEnabled`.
  *
  * **Places** (SWI-2, `TRY_SWITCHES`): a connection such as the meetings has several systems behind it, and each was tried by itself. `places` of
@@ -102,9 +103,9 @@ export function percentBucket(key: string, orgId: string): number {
 /** `closed`: off, whatever the organisation says. `open`: on once it turned it on. `on`: on until it turned it off. */
 export type FlagStanding = 'closed' | 'open' | 'on'
 
-/** How a flag stands for `ctx` in environment `env`, before the organisation says anything (the order of the module comment). */
-export function standingOf(def: Pick<FlagDefinition, 'key' | 'defaultOn'>, rules: FlagRules | undefined, env: FlagEnvironment, ctx: FlagContext = {}): FlagStanding {
-  if (!rules) return def.defaultOn ? 'on' : 'closed'
+/** How a flag stands for `ctx` in environment `env`, before the organisation says anything (the order of the module comment). `isFromStart`: the organisation began with it. */
+export function standingOf(def: Pick<FlagDefinition, 'key' | 'defaultOn'>, rules: FlagRules | undefined, env: FlagEnvironment, ctx: FlagContext = {}, isFromStart = false): FlagStanding {
+  if (!rules) return def.defaultOn || isFromStart ? 'on' : 'closed'
   if (!rules.enabled) return 'closed'
   if (rules.environments && !rules.environments.includes(env)) return 'closed'
   const orgId = ctx.orgId ?? null
@@ -116,7 +117,7 @@ export function standingOf(def: Pick<FlagDefinition, 'key' | 'defaultOn'>, rules
     if (rules.percent >= 100) return 'on'
     if (orgId && percentBucket(def.key, orgId) < rules.percent) return 'on'
   }
-  if (def.defaultOn) return 'on'
+  if (def.defaultOn || isFromStart) return 'on'
   if (rules.places && Object.values(rules.places).some((rule) => isOpenFor(rule, orgId))) return 'on'
   const { open } = rules
   return orgId && open && (open.everybody || open.environments?.includes(env) || open.orgs?.includes(orgId)) ? 'open' : 'closed'
@@ -125,14 +126,19 @@ export function standingOf(def: Pick<FlagDefinition, 'key' | 'defaultOn'>, rules
 /** The value of one flag for `ctx` in environment `env`, where the organisation chose nothing. */
 export const evaluate = (def: Pick<FlagDefinition, 'key' | 'defaultOn'>, rules: FlagRules | undefined, env: FlagEnvironment, ctx: FlagContext = {}): boolean => standingOf(def, rules, env, ctx) === 'on'
 
-/** What organisations chose about their new parts of Studio: the key of the flag, then the organisation. */
-export type FlagChoices = ReadonlyMap<string, ReadonlyMap<string, boolean>>
+/** What is written down about a new part of Studio in an organisation. `isOn`: what it chose last, null while it chose nothing. `fromStart`: it began with the part. */
+export interface FlagChoice {
+  isOn: boolean | null
+  fromStart: boolean
+}
+/** The key of the flag, then the organisation. */
+export type FlagChoices = ReadonlyMap<string, ReadonlyMap<string, FlagChoice>>
 
 /** Where the stored rules come from (the database in the service, a map in tests). */
 export interface FlagRulesSource {
   /** The organisations that use no AI (Settings > AI). Read together with the rules; without it there are none. */
   withoutAi?(): Promise<ReadonlySet<string>>
-  /** What organisations turned on and off themselves. Read together with the rules; without it they chose nothing. */
+  /** What organisations turned on and off themselves, and what they began with. Read together with the rules; without it there is neither. */
   choices?(): Promise<FlagChoices>
   /** Every stored row: key → rules as stored (checked here; a row that fails the schema is left out and logged). */
   load(): Promise<ReadonlyMap<string, unknown>>
@@ -202,7 +208,7 @@ export class FlagService {
     const def = this.definitions.get(key) ?? flagDefinition(key)
     if (!def) throw new Error(`Unknown feature flag: ${key}`)
     this.refreshIfStale()
-    const standing = (key !== AI_FLAG && !def.needsAi) || this.usesAi(ctx) ? standingOf(def, this.rules.get(key), this.env, ctx) : 'closed'
+    const standing = (key !== AI_FLAG && !def.needsAi) || this.usesAi(ctx) ? standingOf(def, this.rules.get(key), this.env, ctx, this.isFromStart(key, ctx.orgId)) : 'closed'
     const on = standing !== 'closed' && (this.choiceOf(key, ctx.orgId) ?? standing === 'on')
     this.o.evaluations?.inc({ key, result: on ? 'on' : 'off' })
     return on
@@ -226,7 +232,12 @@ export class FlagService {
 
   /** What the organisation said about this flag itself. Undefined: nothing, or it is none that an organisation turns. */
   private choiceOf(key: FlagKey, orgId: string | null | undefined): boolean | undefined {
-    return orgId ? this.choices.get(key)?.get(orgId) : undefined
+    return (orgId ? this.choices.get(key)?.get(orgId)?.isOn : undefined) ?? undefined
+  }
+
+  /** Whether the organisation began with this part when it was made. */
+  isFromStart(key: FlagKey, orgId: string | null | undefined): boolean {
+    return orgId ? (this.choices.get(key)?.get(orgId)?.fromStart ?? false) : false
   }
 
   /** How `key` stands for the organisation, before what it said itself: whether it can turn it on. */
@@ -234,7 +245,7 @@ export class FlagService {
     const def = this.definitions.get(key)
     if (!def) throw new Error(`Unknown feature flag: ${key}`)
     this.refreshIfStale()
-    return standingOf(def, this.rules.get(key), this.env, { orgId })
+    return standingOf(def, this.rules.get(key), this.env, { orgId }, this.isFromStart(key, orgId))
   }
 
   /**

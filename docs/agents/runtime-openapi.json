@@ -123653,6 +123653,7 @@
                             "enum": [
                               "file",
                               "page",
+                              "start",
                               "nobody"
                             ]
                           },
@@ -123857,6 +123858,49 @@
                         "additionalProperties": false
                       }
                     },
+                    "began": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "a2a",
+                          "alerts",
+                          "answer_sources",
+                          "budgets",
+                          "channels",
+                          "chat",
+                          "computers",
+                          "connections",
+                          "event_addresses",
+                          "files",
+                          "flows",
+                          "hosted",
+                          "knowledge",
+                          "knowledge_facts",
+                          "mcp",
+                          "memory",
+                          "models",
+                          "organization_rules",
+                          "outside_index",
+                          "programs",
+                          "quality",
+                          "questions",
+                          "run_questions",
+                          "runs",
+                          "schedules",
+                          "sealed_box",
+                          "settings",
+                          "signs",
+                          "tours",
+                          "usage",
+                          "web",
+                          "workbench"
+                        ]
+                      }
+                    },
+                    "isForTests": {
+                      "type": "boolean"
+                    },
                     "waiting": {
                       "type": "array",
                       "items": {
@@ -123924,6 +123968,8 @@
                   "required": [
                     "timeZone",
                     "parts",
+                    "began",
+                    "isForTests",
                     "waiting"
                   ],
                   "additionalProperties": false

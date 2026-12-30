@@ -13,6 +13,7 @@ import type { Part } from '../parts.ts'
 import type { PartsBase, Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { readSettings } from '../settings.ts'
+import { withPartsHere } from './all-parts.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { activate } from './orders.ts'
 import { nightly } from './schedule-things.ts'
@@ -50,7 +51,7 @@ interface World {
 }
 const world = (...more: string[]): Promise<World> => worldOf(lines(...more))
 async function worldOf(change: (text: string) => string, parts: typeof ONLY_SETTINGS | undefined = ONLY_SETTINGS): Promise<World> {
-  const t = await createInstallation(change)
+  const t = await createInstallation(change, undefined, { off: ['outside_index'] }) // the one that is turned on a page here
   installed.push(t)
   t.env.MODEL_KEY = SECRET
   const program = await t.start({ parts })
@@ -236,7 +237,7 @@ describe('two copies of the program with one database', () => {
   test('50 changes: each one works on both within five seconds, and a program that is off keeps what the file says', async () => {
     const { t, program, ada, max } = await world()
     const second = await t.start({ parts: ONLY_SETTINGS })
-    const off = await t.start({ parts: ONLY_SETTINGS }, t.settings((text) => text.replace('    features: [settings]\n', '')))
+    const off = await t.start({ parts: ONLY_SETTINGS }, t.settings((text) => text.replace('    features: [settings]\n', ''), ['settings']))
     const took: number[] = []
     for (let i = 0; i < 50; i++) {
       const [here, there] = i % 2 === 0 ? [program, second] : [second, program]
@@ -481,11 +482,11 @@ describe('the way back into a file', () => {
 
     // with the file alone: the switch is off, so no change from the Console holds there
     writeFileSync(to, written.replace('    features: [settings]\n', ''))
-    const alone = await t.start({ parts: ONLY_SETTINGS }, readSettings(to, t.env))
+    const alone = await t.start({ parts: ONLY_SETTINGS }, withPartsHere(readSettings(to, t.env), ['outside_index']))
     for (const name of Object.keys(SETTINGS_OF_PAGES) as SettingOfPages[]) expect([name, alone.runtime.areaSettings.of('finance', name)]).toEqual([name, program.runtime.areaSettings.of('finance', name)] as never)
     // and with the switch on, too: the file and the Console say the same
     writeFileSync(to, written)
-    const both = await t.start({ parts: ONLY_SETTINGS }, readSettings(to, t.env))
+    const both = await t.start({ parts: ONLY_SETTINGS }, withPartsHere(readSettings(to, t.env), ['outside_index']))
     for (const name of Object.keys(SETTINGS_OF_PAGES) as SettingOfPages[]) expect([name, both.runtime.areaSettings.of('finance', name)]).toEqual([name, program.runtime.areaSettings.of('finance', name)] as never)
 
     // what does not hold is said, and left out

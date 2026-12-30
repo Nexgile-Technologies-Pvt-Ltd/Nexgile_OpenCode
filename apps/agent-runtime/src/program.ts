@@ -44,6 +44,7 @@ import { Installation, isNotOurs, OwnObjects } from '@nexgile/agent-runtime/reco
 import { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import { whyNotThisMemory, whyNotThisModel } from '@nexgile/agent-runtime/organization-rules'
 import { closeArea, countTables, isDown, isFull, listAreas, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { partsFromStart } from '@nexgile/agent-spec/parts'
 import { LIBRARY_RELEASES } from '@nexgile/agent-spec/program-libraries'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { OrganizationAbove } from './area-settings/memory-services.ts'
@@ -65,7 +66,7 @@ import { countingPart } from './counting.ts'
 import { createEngine, enginePart } from './engine-part.ts'
 import { createDoor } from './door-part.ts'
 import { DocumentSystemsOfAreas } from './document-systems.ts'
-import { hasFeature } from './features.ts'
+import { type AreaFeature, hasFeature } from './features.ts'
 import { createGateway } from './gateway-part.ts'
 import { keyCaller } from './http/caller.ts'
 import { EventStreams, type EventStreamTimes } from './http/event-streams.ts'
@@ -91,6 +92,7 @@ import { SavedConnections } from './saved-connections.ts'
 import { createSecretDesk, lookOutside } from './secrets/part.ts'
 import { modelsForTests } from './models-for-tests.ts'
 import { modelEnds } from './model-ends.ts'
+import { hasName } from './area-settings/names.ts'
 import { namesGoneIn } from './names-gone.ts'
 import { asPromised, createModels, createModelTests, createPictures, modelRulesOf, type ModelsBase, openOutside, type Environment } from './models-part.ts'
 import { createOrganizationRules } from './organization-rules-part.ts'
@@ -159,6 +161,8 @@ export const WAIT_FOR_DATABASE_MS = 60_000
 
 export interface ProgramOptions {
   log?: Log
+  /** With which parts an area begins that is made now, in place of `partsFromStart` of the list of all parts (packages/agent-spec/src/parts/by-default.ts). */
+  partsFromStart?(area: string): readonly AreaFeature[]
   /** The clock of this machine. A test that brings its own means the time of everybody with it: then the database is not asked for its time. */
   clock?: Clock
   /** The time that all Runtimes of this database share: that of the database. */
@@ -415,19 +419,22 @@ const NOT_OURS =
  * The areas as the settings name them. One that they no longer name is closed: nothing new starts there, and its record stays. While it has
  * open cases the program does not start: nobody could see them or answer for them, and what they need stood in the settings that are gone.
  */
-async function putAreas(settings: Settings, store: Store, log: Log, clock: Clock): Promise<void> {
+async function putAreas(settings: Settings, fromStart: (area: string) => readonly string[], store: Store, log: Log, clock: Clock): Promise<void> {
   const at = clock.now()
-  const closed = await store.asAdministrator(async (tx) => {
+  const { closed, made } = await store.asAdministrator(async (tx) => {
     const there = await listAreas(tx)
     if (!settings.development && there.some((area) => isDevelopment(area.settings))) throw new SettingsError([{ field: 'database', message: 'belongs to a Runtime in development, with made-up people and runs. Take another one' }])
     const gone = there.filter((area) => area.closedAt === null && !settings.areas.some(({ id }) => id === area.id))
     const open = gone.length === 0 ? null : await openRunsByArea(tx)
     const held = gone.flatMap(({ id }) => (open?.has(id) ? [{ field: `areas.${id}`, message: sayStillOpen(open.get(id)!) }] : []))
     if (held.length > 0) throw new SettingsError(held)
-    for (const { id, name, timeZone, recordDays, observationDays } of settings.areas) await putArea(tx, { id, name, timeZone, settings: { ...(recordDays === null ? {} : { recordDays }), observationDays, ...(settings.development ? { development: true } : {}) }, at })
+    // where the settings file lets no page turn a part, it alone says whether the area has it
+    const begins = new Map(settings.areas.map(({ id, locked }) => [id, fromStart(id).filter((part) => !hasName(locked, `parts.${part}`))]))
+    for (const { id, name, timeZone, recordDays, observationDays } of settings.areas) await putArea(tx, { id, name, timeZone, partsFromStart: begins.get(id)!, settings: { ...(recordDays === null ? {} : { recordDays }), observationDays, ...(settings.development ? { development: true } : {}) }, at })
     for (const { id } of gone) await closeArea(tx, id, at)
-    return gone.map(({ id }) => id)
+    return { closed: gone.map(({ id }) => id), made: [...begins].filter(([id, parts]) => parts.length > 0 && !there.some((area) => area.id === id)) }
   }, 'areas')
+  for (const [area, parts] of made) log.info('area_made', { area, parts_from_start: parts.join(', ') })
   if (closed.length > 0) log.warn('areas_closed', { areas: closed.join(', ') })
   for (const { id, recordDays } of settings.areas) {
     if (await setRecordDays({ store, clock }, id, recordDays)) log.info('record_days_set', { area: id, days: recordDays ?? 'for ever' })
@@ -496,7 +503,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     clockOfAll = clock
     await checkOwnKeys(settings, store, log)
     await checkOwnObjects(settings, store, clock)
-    await putAreas(settings, store, log, clock)
+    await putAreas(settings, options.partsFromStart ?? (() => partsFromStart()), store, log, clock)
     // what stands in for the way out in a test (`callsWith`) knows the made-up hosts, as a company's proxy does; what lies inside is refused all the same
     const rules = serverRules(settings, undefined, (host) => options.callsWith !== undefined || network.proxyOf(host) !== null)
     const { studioRules, part: studioRulesPart } = (await createStudioRules({ settings, store, clock, log })) ?? { studioRules: undefined, part: null }

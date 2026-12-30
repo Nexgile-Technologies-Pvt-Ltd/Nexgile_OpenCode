@@ -139,7 +139,7 @@ test('each change stands in the record of the area, with what was before, and on
 })
 
 test('without the switch in the settings nothing is there, whatever an administrator has said before, and everything as before with it', async () => {
-  const without = await w.start({}, (text) => text.replaceAll('features: [a2a, ', 'features: ['))
+  const without = await w.start({}, (text) => text.replaceAll('features: [a2a, ', 'features: ['), ['a2a'])
   const at = async (who: TestCaller, method: string, path: string, body?: object) => {
     const { status, body: said } = await call(without, who, method, path, body, { 'a2a-version': '1.0' })
     return [status, said.error?.message]

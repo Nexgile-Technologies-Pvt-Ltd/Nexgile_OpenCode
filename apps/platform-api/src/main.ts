@@ -293,6 +293,7 @@ import { domainsEnv, hostedEnv, hostedPlaces, hostedWatchEnv } from './studio/ho
 import { registerHostedDeletionStep, registerStudioHostedJobs } from './studio/hosted/real/jobs.ts'
 import { registerHostedWatchJobs } from './studio/hosted/watch/jobs.ts'
 import { studioGitEnv } from './studio/git/routes.ts'
+import { registerPartsFromStart } from './studio/parts/from-start.ts'
 import { registerStudioJobs } from './studio/projects/jobs.ts'
 import { closeTextChecks } from './studio/content-rules/text-checks.ts'
 import { closePackageReading } from './studio/reading/index.ts'
@@ -618,6 +619,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   const studioUnitsOn = (orgId: string): boolean => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.org', { orgId })
   const removeUnitLeavers = once(() => registerStudioUnitLeavers({ notifier: deps.notifier, enabled: studioUnitsOn }))
   deps.lifecycle.onShutdown('studio.units.leavers', async () => removeUnitLeavers())
+  // RDY-2: a new organisation begins with the parts of Studio that are on from the start
+  const removePartsFromStart = once(() => registerPartsFromStart())
+  deps.lifecycle.onShutdown('studio.parts.from_start', async () => removePartsFromStart())
   // CAG-2: a new organisation's Skills Library gets the skills Nexgile ships (the job runs where workers do)
   const removeSeedHook = once(() => registerBuiltinSeedHook())
   deps.lifecycle.onShutdown('skills_library.seed_hook', async () => removeSeedHook())

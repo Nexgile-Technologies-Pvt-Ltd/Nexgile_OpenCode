@@ -91,7 +91,7 @@ beforeEach(async () => {
 describe('an Owner turns a part on and off', () => {
   test('from closed to open to on: the routes answer in both copies without a restart, the page of each member knows it, and it is written down', async () => {
     const { owner, viewer } = s.c.members.A
-    expect(await partOf('org')).toEqual({ part: 'org', standing: 'closed', isOn: false, lacks: null, turned: null, number: 0, asked: null })
+    expect(await partOf('org')).toEqual({ part: 'org', standing: 'closed', isOn: false, lacks: null, turned: null, number: 0, fromStart: false, asked: null })
     expect((await ask(one, owner, 'GET', '/units')).body.error).toMatchObject({ code: 'feature_disabled', details: { flag: 'studio.gaps.org' } })
     expect(await open('org')).toContain('org\topened')
     // open is not on: they decide

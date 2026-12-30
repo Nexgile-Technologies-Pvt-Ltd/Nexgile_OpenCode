@@ -21,11 +21,15 @@ import type { KeyUseRow } from './encrypted.ts'
 import type { KeyMemory } from './program-memory.ts'
 import { type CallError, type FunctionName, NO_WORKER, WORKERS_CHANNEL, type WorkerGrant } from './workers.ts'
 
-/** Makes an area, or changes its name, zone and settings: they come from the settings of the installation at each start. */
-export async function putArea(tx: AdminTx, area: { id: string; name: string; timeZone: string; settings?: Json; at: Date }): Promise<void> {
+/**
+ * Makes an area, or changes its name, zone and settings: they come from the settings of the installation at each start. `partsFromStart`: the parts that it
+ * begins with when it is made now. One that is there already keeps what it began with.
+ */
+export async function putArea(tx: AdminTx, area: { id: string; name: string; timeZone: string; settings?: Json; partsFromStart?: readonly string[]; at: Date }): Promise<void> {
   const settings = JSON.stringify(area.settings ?? {})
   await sqlOf(tx)`
-    insert into areas (id, name, time_zone, settings, created_at) values (${area.id}, ${area.name}, ${area.timeZone}, ${settings}::text::jsonb, ${area.at})
+    insert into areas (id, name, time_zone, settings, parts_from_start, created_at)
+    values (${area.id}, ${area.name}, ${area.timeZone}, ${settings}::text::jsonb, array(select jsonb_array_elements_text(${JSON.stringify(area.partsFromStart ?? [])}::text::jsonb)), ${area.at})
     on conflict (id) do update set name = excluded.name, time_zone = excluded.time_zone, settings = excluded.settings, closed_at = null
       where (areas.name, areas.time_zone, areas.settings) is distinct from (excluded.name, excluded.time_zone, excluded.settings) or areas.closed_at is not null`
 }
@@ -38,6 +42,12 @@ export async function closeArea(tx: AdminTx, areaId: string, at: Date): Promise<
 export async function listAreas(tx: AdminTx): Promise<AreaRow[]> {
   return (await sqlOf(tx)<Parameters<typeof toArea>[0]>`
     select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas order by id`).map(toArea)
+}
+
+/** The parts that each area began with when it was made. Those that began with none are not named. */
+export async function listPartsFromStart(tx: AdminTx): Promise<Map<string, string[]>> {
+  const rows = await sqlOf(tx)<{ area: string; parts: string }>`select id as area, to_json(parts_from_start)::text as parts from areas where parts_from_start <> '{}'`
+  return new Map(rows.map(({ area, parts }) => [area, JSON.parse(parts) as string[]]))
 }
 
 /** The number of the newest change of each area that is open. */

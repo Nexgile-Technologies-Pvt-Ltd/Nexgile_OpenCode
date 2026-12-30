@@ -81766,6 +81766,9 @@
                             "minimum": 0,
                             "maximum": 9007199254740991
                           },
+                          "fromStart": {
+                            "type": "boolean"
+                          },
                           "asked": {
                             "anyOf": [
                               {
@@ -81837,6 +81840,7 @@
                           "lacks",
                           "turned",
                           "number",
+                          "fromStart",
                           "asked"
                         ],
                         "additionalProperties": false

@@ -2233,6 +2233,9 @@ The base tables:
   difference that it raised with the page it wrote (`flag`), which flag of which proposal it was made from (`raised_from`, unique, so each is made
   once), the marks by which one that was closed is not raised again (`flag_mark`) and the same difference on other pages is found (`flag_place`), and
   whether a person decided that the text stays (`kept`). Expand only; the indexes are built while people go on writing.
+- `0606_org_studio_parts_from_start.sql` (RDY-2, [on from the start](../agents/new-parts.md#on-from-the-start)) adds `from_start` to `org_studio_parts`: the organisation
+  began with the part when it was made. It is written in that transaction only, so nothing goes on by itself in an organisation that exists. Expand only: a new
+  column, false in every row of before.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -2,7 +2,7 @@
  * The parts of an area as settings `parts.<name>` (RDY-1, #2127): an administrator turns one on or off in the Console, with a reason, and every
  * copy of the program has it a moment later. The rules stand here and not on the page, so they hold for whoever asks the routes of the settings, too:
  *
- * - what the settings file names under `features` stays with the file
+ * - what the settings file names under `features` stays with the file, and what the area began with goes off like a part that somebody turned on
  * - a part goes on only when the parts under it are on, and what it cannot work without is there
  * - whoever turns one off says first that they know what stands still
  * - a second administrator agrees where a rule becomes looser without the part, as wherever else somebody loosens it
@@ -39,10 +39,10 @@ const sayNeed = ({ kind, roles, why }: NeedNow): SettingProblem => ({
 })
 
 export function partsKind(parts: PartsNow, clock: Pick<Clock, 'now'>, around?: AroundParts): KeyedKind<boolean> {
-  const files = new Map<string, Readonly<Record<string, boolean>>>()
+  const without = new Map<string, Readonly<Record<string, boolean>>>()
   const ofFile = (areaId: string): Readonly<Record<string, boolean>> => {
-    if (!files.has(areaId)) files.set(areaId, Object.fromEntries(parts.inFile(areaId).map((name) => [name, true])))
-    return files.get(areaId)!
+    if (!without.has(areaId)) without.set(areaId, Object.fromEntries([...parts.inFile(areaId), ...parts.fromStart(areaId)].map((name) => [name, true])))
+    return without.get(areaId)!
   }
   return keyedKind<boolean>({
     key: new RegExp(`^(?:${AREA_FEATURES.join('|')})$`),
@@ -50,6 +50,7 @@ export function partsKind(parts: PartsNow, clock: Pick<Clock, 'now'>, around?: A
     second: 'never',
     forRuns: 'at_once',
     ofFile,
+    isInFile: (areaId, name) => parts.inFile(areaId).includes(name as AreaFeature),
     read: (_id, value) => (typeof value === 'boolean' ? { ok: true, value } : { ok: false, problems: [{ path: [], message: 'must be true for on or false for off' }] }),
     write: (value) => value,
     needs(_id, would, _now, key) {

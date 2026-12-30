@@ -11,6 +11,7 @@ import { jsonLog, type Log } from '../log.ts'
 import { CALL_INSIDE, startProgram, type Program, type ProgramOptions } from '../program.ts'
 import { parseSettings, type Settings } from '../settings.ts'
 import type { Fetch } from '../sign-in/service.ts'
+import { type Off, withPartsHere } from './all-parts.ts'
 import { ENV, SOUND } from './sound-settings.ts'
 
 export interface LogLine {
@@ -27,7 +28,7 @@ export interface TestInstallation {
   owner: SQL
   /** The lines of all programs of this installation. */
   lines: LogLine[]
-  settings(change?: (text: string) => string): Settings
+  settings(change?: (text: string) => string, off?: Off): Settings
   start(options?: ProgramOptions, settings?: Settings): Promise<Program>
   drop(): Promise<void>
 }
@@ -55,7 +56,7 @@ export const quietSignInService: Fetch = (address) => {
 /** The settings with these new parts on in every area. */
 export const withFeatures = (...names: AreaFeature[]) => (text: string): string => text.replace(/^( {4})timeZone: /gm, `$1features: [${names.join(', ')}]\n$1timeZone: `)
 
-export async function createInstallation(change: (text: string) => string = (text) => text, sound = SOUND): Promise<TestInstallation> {
+export async function createInstallation(change: (text: string) => string = (text) => text, sound = SOUND, { off }: { /** What an area is without in the mode "all on", because the test is about that (all-parts.ts). */ off?: Off } = {}): Promise<TestInstallation> {
   const database = await createTestDatabase({ migrate: false, report: false })
   const folder = await mkdtemp(join(tmpdir(), 'agent-runtime-'))
   await writeFile(join(folder, 'release-key.pem'), RELEASE_KEY.trust.public_key)
@@ -66,9 +67,9 @@ export async function createInstallation(change: (text: string) => string = (tex
   const lines: LogLine[] = []
   const log: Log = jsonLog((line) => lines.push(JSON.parse(line) as LogLine))
   const programs: Program[] = []
-  const settings: TestInstallation['settings'] = (more = (text) => text) => {
+  const settings: TestInstallation['settings'] = (more = (text) => text, without = off) => {
     const text = more(change(sound))
-    return parseSettings(/^releases:/m.test(text) ? text : text + RELEASES, { folder, env })
+    return withPartsHere(parseSettings(/^releases:/m.test(text) ? text : text + RELEASES, { folder, env }), without)
   }
   return {
     env,

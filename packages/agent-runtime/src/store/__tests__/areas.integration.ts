@@ -26,6 +26,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   listConnectionsWaitedFor: 'as listRefusedConnections, and wakes the runs that waited',
   takeDueTalks: 'one program looks after the tasks of other agents for all areas',
   putArea: 'the settings of the installation make the areas',
+  listPartsFromStart: 'as putArea: what each area began with, before anybody asks which parts it has',
   listKnownKeys: 'the keys of the settings are those of all areas; names of keys and no key',
   lockKnownKeys: 'as listKnownKeys',
   putKnownKeys: 'as listKnownKeys',

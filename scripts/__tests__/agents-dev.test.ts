@@ -12,6 +12,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseBoxesSettings } from '../../apps/agent-runtime/src/boxes-settings.ts'
+import { AREA_FEATURES } from '../../apps/agent-runtime/src/features.ts'
 import { parseSettings } from '../../apps/agent-runtime/src/settings.ts'
 import { DEV_SLACK_APP } from '../../infra/dev/fake-apps.ts'
 import { CHAT_HOSTS, COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../../infra/dev/fake-document-company/connections.ts'
@@ -158,6 +159,7 @@ describe('the arguments', () => {
     expect(() => parseAgentsDevArgs(['8KZW-3M4T-Q0XR-7HJN'])).toThrow('unknown argument')
     expect(() => parseAgentsDevArgs(['stop', '--studio'])).toThrow('goes with a start')
     expect(parseAgentsDevArgs(['--features=files,sealed_box'])).toEqual({ command: 'start', detach: false, yes: false, telemetry: false, features: ['files', 'sealed_box'] })
+    expect(parseAgentsDevArgs(['--features=all']).features).toEqual([...AREA_FEATURES])
     for (const help of ['help', '--help', '-h']) expect(parseAgentsDevArgs([help]).command).toBe('help')
   })
 
@@ -893,6 +895,7 @@ describe('the settings that the Runtime gets', () => {
     const featuresIn = (features?: string[]) => read(runtimeSettings(ports, 'a-client', null, features)).areas.map((area) => area.features)
     expect(featuresIn()).toEqual([[], []])
     expect(featuresIn(['sealed_box', 'files'])).toEqual([['files', 'sealed_box'], []])
+    expect(featuresIn(parseAgentsDevArgs(['--features=all']).features)).toEqual([[...AREA_FEATURES], []])
     expect(() => featuresIn(['made_up'])).toThrow('areas.finance.features.0')
   })
 

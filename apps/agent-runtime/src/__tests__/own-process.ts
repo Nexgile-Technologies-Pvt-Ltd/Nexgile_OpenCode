@@ -2,6 +2,7 @@
 import { expect } from 'bun:test'
 import { rename, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { type Off, textWithPartsHere } from './all-parts.ts'
 import type { LogLine, TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
@@ -13,11 +14,11 @@ export interface OwnProcess {
 /** Every program that was started, so that none outlives the tests. */
 const children: Bun.Subprocess[] = []
 
-export async function startProcess(t: Pick<TestInstallation, 'env' | 'folder'>, settings: string): Promise<OwnProcess> {
+export async function startProcess(t: Pick<TestInstallation, 'env' | 'folder'>, settings: string, { off }: { off?: Off } = {}): Promise<OwnProcess> {
   const path = join(t.folder, 'runtime.yaml')
   // another one of the same test may read it at this moment
   const own = `${path}.${crypto.randomUUID()}`
-  await writeFile(own, `${settings}releases:\n  keys:\n    - { name: Test, publicKey: { file: ./release-key.pem } }\n`)
+  await writeFile(own, `${textWithPartsHere(settings, off)}releases:\n  keys:\n    - { name: Test, publicKey: { file: ./release-key.pem } }\n`)
   await rename(own, path)
   const child = Bun.spawn([process.execPath, resolve(import.meta.dir, '../main.ts'), 'run', '--settings', path], { env: { ...process.env, ...t.env }, stdout: 'pipe', stderr: 'inherit' })
   children.push(child)

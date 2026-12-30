@@ -8,7 +8,7 @@
  */
 import type { Db, Tx } from '@nexgile/db'
 import { flagDefinition } from './registry.ts'
-import { FlagRulesSchema, type FlagRules, type FlagRulesSource } from './flags.ts'
+import { FlagRulesSchema, type FlagChoice, type FlagRules, type FlagRulesSource } from './flags.ts'
 import type { AuditSink } from '../audit/sink.ts'
 import { TRY_CODE } from '../specs/connection-tries/code.ts'
 import { newestProofs, placesOf } from '../specs/connection-tries/proofs.ts'
@@ -31,12 +31,13 @@ export function dbFlagSource(db: Db): FlagRulesSource {
       return new Set(rows.map((r) => r.org_id))
     },
     async choices() {
-      const rows = await db.system('flags', (tx) => tx.named('flags.choices')<{ part: string; org_id: string; is_on: boolean }>`select part, org_id, is_on from org_studio_parts where is_on is not null`, { name: 'flags.choices' })
-      const choices = new Map<string, Map<string, boolean>>()
-      for (const { part, org_id, is_on } of rows) {
+      const rows = await db.system('flags', (tx) => tx.named('flags.choices')<{ part: string; org_id: string; is_on: boolean | null; from_start: boolean }>`
+        select part, org_id, is_on, from_start from org_studio_parts where is_on is not null or from_start`, { name: 'flags.choices' })
+      const choices = new Map<string, Map<string, FlagChoice>>()
+      for (const { part, org_id, is_on, from_start } of rows) {
         const key = `studio.gaps.${part}`
-        const of = choices.get(key) ?? new Map<string, boolean>()
-        choices.set(key, of.set(org_id, is_on))
+        const of = choices.get(key) ?? new Map<string, FlagChoice>()
+        choices.set(key, of.set(org_id, { isOn: is_on, fromStart: from_start }))
       }
       return choices
     },

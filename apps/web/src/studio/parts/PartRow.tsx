@@ -40,7 +40,7 @@ export function PartRow({ part: { name, about, now }, mayTurn, onTurn, onAsk }: 
       <h2 className="min-w-0 text-label font-semibold wrap-anywhere">{about.title}</h2>
       <div className="flex min-w-0 flex-col gap-2 wrap-anywhere">
         <p className="text-label">{about.does}</p>
-        {now.turned === null ? now.standing === 'on' && <p className="text-label-sm text-secondary" data-part-by-us="">{t('studio.parts.byUs')}</p> : (
+        {now.turned === null ? now.standing === 'on' && <p className="text-label-sm text-secondary" data-part-by-us="">{t(now.fromStart ? 'studio.parts.fromStart' : 'studio.parts.byUs')}</p> : (
           <p dir="auto" className="text-label-sm text-secondary" data-part-turned="">{turnedWords(t, now.turned, formatDate)} “{written(now.turned.reason)}”</p>
         )}
         {state === 'no_place' && <p className="text-label-sm" data-part-no-place="">{t('studio.parts.noPlace')}</p>}
