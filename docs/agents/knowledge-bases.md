@@ -4,7 +4,7 @@ A knowledge base (German: Wissensbasis) is a set of documents that an area keeps
 
 This page says how to make one, how documents come into it, how it [reads a website](#websites-as-a-source) by itself, how a package searches in it, who may do what, and how its owner answers for what it says.
 
-It is a new part of the Runtime. An area has it when its settings say `features: [knowledge]` ([runtime.md](runtime.md#new-parts-of-an-area)). Elsewhere none of it is there. When the part is switched off, the bases stay as they are: a run that searches in one waits until it is on again.
+It is a new part of the Runtime. An area has it when an administrator has [turned it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or its settings say `features: [knowledge]` ([runtime.md](runtime.md#new-parts-of-an-area)). Elsewhere none of it is there. When the part is switched off, the bases stay as they are: a run that searches in one waits until it is on again.
 
 ## Which documents belong where
 

@@ -12,7 +12,7 @@ A server can change its tools tomorrow, and the description of a tool is text th
 
 Only servers with an address work (Streamable HTTP; [others](#a-server-that-is-a-program) below), in the versions `2026-07-28` and `2025-11-25` of the protocol and the older ones with the same messages. A server that wants to use our model (sampling) or to look into our folders (roots) gets a no, and the call ends with `wants_model`.
 
-These parts are new and need `features: [mcp]` in the area ([new-parts.md](new-parts.md)): the sign-in of the program itself (`oauth`), `issuer`, `resource`, `tells_issuer`, `allow`, the values `none` and `signed` of `client_in` for a person, and `pass_on`. Without the switch, the settings with one of them are refused with its place. The switch also lets [a question of a server](#a-server-that-asks-back) go to a person.
+These parts are new and need the part `mcp` in the area, from the page [**New parts**](new-parts.md#turn-a-part-on-and-off) or with `features: [mcp]` in its settings: the sign-in of the program itself (`oauth`), `issuer`, `resource`, `tells_issuer`, `allow`, the values `none` and `signed` of `client_in` for a person, and `pass_on`. Without the switch, the settings with one of them are refused with its place. The switch also lets [a question of a server](#a-server-that-asks-back) go to a person.
 
 ## Settings of a connection
 

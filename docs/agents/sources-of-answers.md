@@ -18,7 +18,7 @@ With `sources` the Runtime holds every sentence of an answer against what the ag
 
 Two things, and both are off at first:
 
-1. The area has the part `answer_sources` ([runtime.md](runtime.md#new-parts-of-an-area)). A release that asks for sources is not activated in an area without it, and says so.
+1. The area has the part `answer_sources`, from the page [**New parts**](new-parts.md#turn-a-part-on-and-off) or from its [settings](runtime.md#new-parts-of-an-area). A release that asks for sources is not activated in an area without it, and says so.
 2. The agent says that it wants it, in its file:
 
 ```yaml

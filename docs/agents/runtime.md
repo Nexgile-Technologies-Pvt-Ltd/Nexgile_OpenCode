@@ -234,7 +234,10 @@ Your own certificate authority: set `NODE_EXTRA_CA_CERTS` to its PEM file.
 
 ### New parts of an area
 
-A new part of the Runtime is off until the settings name it for an area:
+A new part of the Runtime is off until somebody turns it on for an area. There are two ways, and both hold for this area alone:
+
+- **On the page.** An administrator of the area opens **New parts** in the Console and presses **Turn on** beside the part. It holds in every running copy of the program within five seconds, without a restart, and [can be turned off again there](new-parts.md#turn-a-part-on-and-off).
+- **In the settings file.** Then the page shows the part as on and cannot turn it off:
 
 ```yaml
 areas:
@@ -242,43 +245,49 @@ areas:
     features: [files, sealed_box]
 ```
 
-Then its pages come into the Console of this area and its routes answer. In every other area the page is not there, and the routes answer 404. `GET /api/v1/areas/<area>` and `GET /api/v1/me` say in `features` which parts are on, to whoever has a role there; without one, the field is not there. A change holds from the next start of the program. The settings are not read again before.
+A part that is on has its pages in the Console of this area, and its routes answer. In every other area the page is not there, and the routes answer 404. `GET /api/v1/areas/<area>` and `GET /api/v1/me` say in `features` which parts are on, to whoever has a role there; without one, the field is not there. A change of the settings file holds from the next start of the program.
 
-| Name | What it is |
-| --- | --- |
-| `a2a` | Agents ask [agents of other platforms](other-agents.md): suppliers, customers, other departments. And [theirs can ask yours](asked-by-others.md), as soon as an administrator switches one on |
-| `alerts` | [Alerts](alerts.md): somebody is told by email, in Teams or Slack, or with a signed call when agents fail, cost too much, get worse or wait |
-| `answer_sources` | [Every sentence of an answer rests on a source](sources-of-answers.md), or a person decides: releases with `sources` can be used |
-| `budgets` | [Budgets for an hour, a day, a week and a month](budgets.md): what an area, a package, an agent, a person or an access key may use, and what waits or is refused at its end |
-| `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
-| `chat` | [Conversations with agents](conversations.md), and the [pages for employees](work.md) at `/work` |
-| `computers` | [Computers for agents](computer.md): an agent works in a browser on the sites that the area allows, people watch it, stop it and take it over. Needs a [sealed box](sealed-box.md) with the image of the browser |
-| `connections` | Connections to more business systems, set up in the Console: [more databases](databases.md), [more ways to sign in](sign-ins.md), and [XML, SOAP, tables and texts](xml.md) |
-| `event_addresses` | [Addresses for the events of any system](event-addresses.md): administrators say how another system signs, make and renew its secret and choose what the run gets, and everybody sees what arrived |
-| `files` | [Runs that begin with a file](files.md), and files that agents write |
-| `flows` | Emails in the words of the package, and [people outside the company who answer](outside-answers.md). [Repeating a run](repeat.md) from one of its steps. [Flows and agents of other packages](other-packages.md), and teams of more than one level |
-| `hosted` | A Runtime of ours for trials |
-| `knowledge` | [Search by meaning](search.md) in the documents of a package. [Knowledge bases](knowledge-bases.md) of the area that many agents share, which departments change without a release, and which read [websites](knowledge-bases.md#websites-as-a-source) and [document systems](document-systems.md) by themselves |
-| `knowledge_facts` | [Questions over several documents](knowledge-facts.md): the things that the documents of a knowledge base name, how they belong together, each with its words, and questions that are answered over up to six links. Needs `knowledge` |
-| `mcp` | More of [MCP servers](mcp.md): the program signs in by itself, by its own document, and a server can ask a person back. With `settings`, administrators add one without the file |
-| `memory` | [What a workflow keeps from one run for the next one](kept-values.md): releases with `kept` can be used. [How the memory of agents grows](memory.md#how-it-grows-and-what-nobody-uses), what nobody uses, [what is kept about whoever signs in](memory.md#what-is-kept-about-me), and what has to stay for a legal case |
-| `models` | [An ordered list of models](models.md#models-in-their-order) for each role, a test of each before it may step in, and temperature and top-p for a role and for an agent |
-| `organization_rules` | The page of [the rules of the whole organization](content-rules.md): which version holds, and how one comes in. The rules themselves hold in every area, also without it |
-| `outside_index` | [An index that the company has already](company-index.md): a knowledge base is searched there, or keeps its vectors there. Needs `knowledge` |
-| `programs` | [Other programs follow runs, and are called](programs.md) when one waits for a person or is over |
-| `quality` | [Scores for real work](quality.md): a sample of the runs that are over is judged each day, people say what they think of a run, and somebody is warned when the work becomes worse |
-| `questions` | [Agents answer questions](questions.md) out of tables of a database, in plain language: releases whose reads ask with `question` can be used |
-| `run_questions` | [Questions about runs in plain language](run-questions.md) beside the list, answered by a model of the area with numbers that open their runs. Needs `runs` |
-| `runs` | Finding runs by everything in them, a run [on the picture of its workflow](console.md#a-run-on-its-picture), and two runs beside each other. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |
-| `schedules` | [Schedules on a page](schedules.md): administrators change when the clock starts a workflow, without a new release, and operators pause a schedule and start it now |
-| `sealed_box` | [Code in a sealed box](sealed-box.md) |
-| `settings` | [Settings of the area that administrators change in the Console](area-settings.md), with every change in a list and a way back |
-| `signs` | [Agents are asked whether they answer](connect-studio.md#whether-an-agent-answers), with the question that their package has for it |
-| `tours` | [Short tours of the Console](tours.md): a card shows one step after the other, once for each person, and again under **Help** |
-| `usage` | [Reports of what agents cost](usage.md) by the month, for a person, a program or a cost centre, as a page, a file and a route for finance. They stay when the runs are deleted |
-| `web` | [The web](web.md): agents search and read pages on the sites that the area allows, and on no other one |
+To say in the file what the page may do, use the same words as for [every setting of an area](area-settings.md): `locked: [parts]` keeps every part from the page and `locked: [parts.web]` this one, and with `twoPeople: [parts]` a second administrator has to agree.
 
-A name turns a part on when it is there. The names of parts that are still being built change nothing. The page **Overview** of the area shows in the Console what is on. How a new part is built behind its switch: [new parts](new-parts.md#the-switches-of-an-area).
+This table comes out of the list in the code that the page shows too (`packages/agent-spec/src/parts`). **Real account**: tried with the service of a vendor. **Real program**: tried with the real program at the other end, on our own machine. **Made-up service**: tried with a service of ours that answers and refuses as the documents of the vendor say.
+
+<!-- parts -->
+| Name | What it is | What it needs | How it was tried |
+| --- | --- | --- | --- |
+| `a2a` | **[Other agents](other-agents.md)**. Agents of other systems may give work to the agents here, and take work from them. | Nothing | Real program, 2026-12-29. With agents that were made with the kits of the protocol for JavaScript and Python, and with the test tool of the protocol. No agent of another company was asked yet. |
+| `alerts` | **[Alerts](alerts.md)**. Somebody is told by email, in a chat or by a call when agents fail, cost too much, get worse or wait. | Better with a mail server for alerts by email | Made-up service, 2026-12-28. With a made-up mail server, Teams, Slack and program. Nobody was told by a real one yet. |
+| `answer_sources` | **[Every sentence with a source](sources-of-answers.md)**. The sentences of an answer are held against what the agent has read. When too few have a source, a person decides, or the agent answers again. | Nothing | Real account, 2026-12-29. With two models of a vendor, over a real account. |
+| `budgets` | **[Limits](budgets.md)**. What the area, an agent, a person or a key may use in an hour, a day, a week or a month. At the limit, runs wait, go one at a time or are refused. | Nothing | Real program, 2026-12-28. It asks nobody outside. It was tried with the real Runtime and its database. |
+| `channels` | **[Channels](channels.md)**. People talk with agents where they write already: in Teams, Slack and Telegram. | `chat` | Made-up service, 2026-12-29. With made-up copies of Teams, Slack and Telegram that refuse what their documents refuse. Not with a real one yet. |
+| `chat` | **[Chat](conversations.md)**. People write to an agent and read its answer, beside the cases. | Nothing | Real account, 2026-12-28. With 20 whole conversations with real models of a vendor. |
+| `computers` | **[Computers for agents](computer.md)**. An agent works in a browser of its own, on named sites only. People watch it, stop it and say yes before it sends anything. | A [sealed box](computer.md) that stays open for the browser of the agent | Real account, 2026-12-29. With a real model of a vendor, a real browser and real boxes, on made-up sites of ours. |
+| `connections` | **[Connections](ready-connections.md)**. An administrator connects business systems on a page, without a file. | Nothing | Made-up service, 2026-12-29. Databases with the real servers in containers. The ready connections with made-up services that refuse what the documents of the vendors refuse, not with a real account yet. |
+| `event_addresses` | **[Addresses for events on a page](event-addresses.md)**. An administrator says on a page how another system signs its events, renews its secret, and chooses which value of the run stands where in the message. An operator sees what arrived and has a message taken again. | Nothing | Made-up service, 2026-12-29. With made-up events, signed as the documents of the known systems say. No real system sent one yet. |
+| `files` | **[Files](files.md)**. A run can begin with a file, and agents can write files. | Better with a [service for old Office files](files.md#files-of-old-office-programs) for Office files of before 2007 | Real program, 2026-12-29. With real files and a real SFTP server. The virus scanner and the drives in the cloud were made up. |
+| `flows` | **[People outside and repeated runs](outside-answers.md)**. People outside answer by email, without an account. An operator repeats a run from one of its steps. A package works with flows and agents of another one. | Better with a mail server for questions to people outside | Made-up service, 2026-12-29. The emails with a made-up mail server, all else with the real Runtime and its database. |
+| `hosted` | **[Hosted Runtime](trial-runtime.md)**. This area is for trials on a Runtime that somebody else runs for you. | Nothing | Real program, 2026-12-29. With the real program and its image on one computer. No trial has run at a provider yet. |
+| `knowledge` | **[Knowledge bases](knowledge-bases.md)**. Collections of documents that agents search, with the place each answer comes from. | Better with a [model](models.md) for `embedding` to find what has the same meaning in other words | Made-up service, 2026-12-29. The search with a real model on our own machine. Models of vendors and document systems with made-up services, not with a real account yet. |
+| `knowledge_facts` | **[Questions over several documents](knowledge-facts.md)**. A knowledge base keeps what its documents say about the things of the company, and answers questions that go from one to the next. | `knowledge`. A [model](models.md) for `search-draft` or `main` to read the facts out of the documents | Real account, 2026-12-29. Two models of a vendor read 20 documents with 40 facts and answered 40 questions about them, over a real account. |
+| `mcp` | **[More of MCP](mcp.md)**. Tools of an MCP server may ask back, send files and work for a long time. | Nothing | Made-up service, 2026-12-28. With made-up servers for each way to sign in. How 20 real servers want a sign-in was read without an account. None was used with an account yet. |
+| `memory` | **[Values of workflows](kept-values.md)**. Workflows keep a number, a text or a list from one run for the next one. The page Memory shows them. | Better with a [model](models.md) for `embedding` so that an agent finds what it remembers by its meaning | Real program, 2026-12-28. With the real Runtime and its database. The memory service outside was a made-up one. |
+| `models` | **[Several models for each role](models.md)**. A list of tested models that step in when one is away, and temperature and top-p for each role. | Nothing | Made-up service, 2026-12-29. With made-up vendors that fail in each way that the real ones document. Not with two real accounts yet. |
+| `organization_rules` | **[Rules of the organization](content-rules.md)**. A page for the content rules that hold in every area: which version works here, and a way to bring one in from Studio or as a signed file. | Better with a [connection with Studio](connect-studio.md) to hear of a new version by itself | Real program, 2026-12-29. With the real Studio and the real Runtime on one machine. |
+| `outside_index` | **[Outside index](company-index.md)**. A knowledge base may be searched in an index outside this Runtime. | `knowledge` | Real program, 2026-12-29. With eight stores in containers on our own machine. Two that exist only in the cloud were made up. |
+| `programs` | **[For programs](programs.md)**. Other programs follow runs live, and are called when a run is over or waits for a person. | Nothing | Made-up service, 2026-12-29. With made-up programs on one machine, also after the network was cut. No real finance system was called yet. |
+| `quality` | **[Quality](quality.md)**. Judges and people rate what agents did, and the marks are kept. | Better with a [model](models.md) for `judge` for judges that are models. People can rate without one | Real account, 2026-12-29. The judges with two models of a vendor, over a real account. |
+| `questions` | **[Questions](questions.md)**. Agents answer questions out of approved tables. A program checks each query before a database gets it. | Nothing | Real account, 2026-12-29. With 60 questions to two models of a vendor over a real account, and with real databases in containers. |
+| `run_questions` | **[Questions about runs](run-questions.md)**. People ask about runs in plain language, and each number in the answer opens the runs behind it. | `runs`. A [model](models.md) for `main` to understand a question and to put the answer into words | Made-up service, 2026-12-29. With made-up models that follow a script. How well a real one understands was not measured yet. |
+| `runs` | **[Finding runs](console.md)**. Runs are found by everything in them. A run stands on the picture of its workflow, and two runs stand beside each other. | Nothing | Real program, 2026-12-28. It asks nobody outside. It was tried with the real Runtime and its database. |
+| `schedules` | **[Schedules on a page](schedules.md)**. An administrator says on a page when something starts, on which days not and with what. An operator pauses it, lets it go on and starts it now. | Nothing | Real program, 2026-12-28. It asks nobody outside. It was tried with the real Runtime and its database. |
+| `sealed_box` | **[Sealed box](sealed-box.md)**. Code of an agent runs alone in a closed place, without the network and without secrets. | A [sealed box](sealed-box.md) for the code | Real program, 2026-12-28. With real boxes in containers and in a cluster, and with programs that try to get out. |
+| `settings` | **[Changing settings](area-settings.md)**. An administrator changes settings of the area in the Console. Each change has a reason, stands on the page “Changes” and can be taken back. | Nothing | Real program, 2026-12-29. It asks nobody outside. It was tried with the real Runtime and its database. |
+| `signs` | **[Signs of life](connect-studio.md)**. Agents are asked about once an hour whether they answer. That costs a cent a day for each agent at the most, and Studio shows it. | A [connection with Studio](connect-studio.md) because the list of agents there shows it | Real program, 2026-12-28. With the real Studio and the real Runtime on one machine, and a made-up model. |
+| `tours` | **[Short tours](tours.md)**. The first time somebody opens a larger part, a card offers to show it in a few steps. It stands under Help afterwards. | Nothing | Real program, 2026-12-28. It asks nobody outside. It was tried with the real Runtime and its database. |
+| `usage` | **[Reports of what agents cost](usage.md)**. What each month cost, for each person, program or cost centre. Finance gets a file, or reads it with a key that can do nothing else. | Nothing | Real program, 2026-12-28. It asks nobody outside. It was tried with the real Runtime and its database. |
+| `web` | **[The web](web.md)**. Agents search and read pages on the sites that you allow, and on no other one. | Better with a [sealed box](sealed-box.md) with a browser for pages that only a browser can show | Made-up service, 2026-12-29. With made-up search services that refuse what the documents of the real ones refuse, and a real browser on sites of ours. |
+<!-- end -->
+
+The page **Overview** of the area shows in the Console what is on. How a new part is built behind its switch: [new parts](new-parts.md#the-switches-of-an-area).
 
 ### The object store
 

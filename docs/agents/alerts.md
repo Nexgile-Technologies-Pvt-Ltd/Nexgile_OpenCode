@@ -2,7 +2,7 @@
 
 The Runtime tells people itself, without a system for monitoring: by email, in Microsoft Teams or Slack, and with a signed call to another program such as an on-call service. An administrator says on a page of the Console when, whom, and by which way. Everybody else in the area sees what was told, and one of them says "I take it".
 
-This part is off until the settings file names it for an area:
+This part is off until an administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings file names it for an area:
 
 ```yaml
 areas:

@@ -23,7 +23,7 @@ For everybody who opens a larger part for the first time, and for whoever runs t
 
 ## For whoever runs the Runtime
 
-The tours of the Console are off until the [settings file](runtime.md#new-parts-of-an-area) names them for an area:
+The tours of the Console are off until an administrator [turns them on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the [settings file](runtime.md#new-parts-of-an-area) names them for an area:
 
 ```yaml
 areas:

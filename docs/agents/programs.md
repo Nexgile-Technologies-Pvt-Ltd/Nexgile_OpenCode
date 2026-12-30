@@ -2,7 +2,7 @@
 
 A program that has started a run wants to know when it is over, or when it waits for a person. It need not ask again and again. It follows the run with one request that stays open, or the Runtime calls it. This page says how, for whoever writes such a program and for whoever runs the Runtime.
 
-This part is off until the settings name `programs` in [`features`](runtime.md#new-parts-of-an-area) of an area. Where it is off, the Console has no page **For programs**, each route of this page answers 404, a start with a `webhook` is refused, and the events of one run are there as JSON only, as before.
+This part is off until an administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings name `programs` in [`features`](runtime.md#new-parts-of-an-area) of an area. Where it is off, the Console has no page **For programs**, each route of this page answers 404, a start with a `webhook` is refused, and the events of one run are there as JSON only, as before.
 
 Everything here was tried with made-up programs on one machine, among them one with a certificate of its own authority. No real ERP was called yet.
 

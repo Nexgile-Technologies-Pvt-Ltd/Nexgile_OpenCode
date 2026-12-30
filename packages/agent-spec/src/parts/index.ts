@@ -108,3 +108,9 @@ export function howToTurnOn(names: readonly string[]): string {
   const titles = names.map((name) => `"${isAreaPart(name) ? partOf(name).title.en : name}"`)
   return `An administrator of the area opens the page "New parts" in the Console and presses "Turn on" beside ${listed(titles)}. Whoever runs the Runtime can do the same with "features: [${names.join(', ')}]" in its settings file.`
 }
+
+/** Where a guide is read: in the open repository, in English. `files#files-of-old-office-programs` is one chapter of it. */
+export function partGuide(guide: string): string {
+  const [page, chapter] = guide.split('#')
+  return `https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/${page}.md${chapter ? `#${chapter}` : ''}`
+}

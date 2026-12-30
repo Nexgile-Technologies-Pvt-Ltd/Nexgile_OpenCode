@@ -59,7 +59,7 @@ test('the pages of a group stand together, in the order of the groups', () => {
   const of = (group: string) => PAGES.filter((page) => page.group === group && !page.isByLink).map(({ path }) => path)
   expect(of('work').slice(0, 3)).toEqual(['overview', 'inbox', 'runs'])
   expect(of('knowledge')).toEqual(['knowledge-bases', 'files', 'pages', 'memory'])
-  expect(of('setUp').at(-1)).toBe('access')
+  expect(of('setUp').slice(-2)).toEqual(['access', 'new-parts'])
 })
 
 test('each page has an address of its own, and shows for the roles that may ask for what is on it', async () => {

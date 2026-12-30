@@ -2,7 +2,7 @@
 
 For finance, who charges the cost of agents to departments, and for whoever wants to know what a month cost and for whom. A report has the use of a month by package, agent, workflow, release, model, person or program, cost centre or day, beside the month before. It is a page of the Console, a file with commas (CSV), and one route for a finance program.
 
-This part is off until the settings file names it for an area:
+This part is off until an administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings file names it for an area:
 
 ```yaml
 areas:

@@ -132,7 +132,7 @@ The same is there [as an API](http.md): `GET /api/v1/areas/{area}/memory` and wh
 
 ### How it grows, and what nobody uses
 
-In an area with `features: [memory]`, the page shows more:
+In an area with the part `memory` ([**New parts**](new-parts.md#turn-a-part-on-and-off), or `features: [memory]` in its settings), the page shows more:
 
 - **What you look for, in your own words**: with something in the search field, the page has the entries that say it, the best one first, each with whom it is about, how it was found and the case that it is from. "By meaning 0.88" is how much it says the same, up to 1. Whoever writes the number of a customer gets their memory. When only words were compared, the page says why. As an API: `GET /api/v1/areas/{area}/memory-found?search=…`.
 - **How it grows**: the entries at the end of each month, those that were used within a year and those that were not, for one agent or for all. The numbers are in a table too.

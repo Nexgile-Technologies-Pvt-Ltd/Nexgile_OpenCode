@@ -33,8 +33,8 @@ export const AREA_PARTS = {
     guide: 'sources-of-answers',
   },
   budgets: {
-    title: { en: 'Budgets', de: 'Budgets' },
-    does: { en: 'What the area, an agent or a person may use in a day, a week or a month. New runs wait at its end.', de: 'Was der Bereich, ein Agent oder ein Mensch an einem Tag, in einer Woche oder in einem Monat verbrauchen darf. An seinem Ende warten neue Läufe.' },
+    title: { en: 'Limits', de: 'Limits' },
+    does: { en: 'What the area, an agent, a person or a key may use in an hour, a day, a week or a month. At the limit, runs wait, go one at a time or are refused.', de: 'Was der Bereich, ein Agent, eine Person oder ein Schlüssel in einer Stunde, einem Tag, einer Woche oder einem Monat verbrauchen darf. Am Limit warten Läufe, gehen einer nach dem anderen oder werden abgesagt.' },
     beside: ['settings'],
     tried: { with: 'program', on: '2026-12-28', how: ONLY_THE_RUNTIME },
     guide: 'budgets',

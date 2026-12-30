@@ -4,7 +4,7 @@ People ask an agent where they are anyway: in the chat program of the company. A
 
 > **As of today** the part that all chat programs share is there: who is who, what may be said where, what may be answered there, and that nothing is said or done twice. [Microsoft Teams](teams-channel.md), [Slack](slack-channel.md) and [Telegram](telegram-channel.md) work. Everything here was tried with made-up copies of them, and not yet with the real ones ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)).
 
-Channels are off until the settings name `channels` in [`features`](runtime.md#new-parts-of-an-area) of an area. Where they are off, the Console has no such page, each of their routes answers 404, and an event of a chat program is refused.
+Channels are off until an administrator [turns them on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings name `channels` in [`features`](runtime.md#new-parts-of-an-area) of the area. Where they are off, the Console has no such page and each of their routes answers 404. Somebody who writes to a bot that was there before reads that it is switched off here, and everything it had is there again with the part.
 
 ## For the people who ask
 

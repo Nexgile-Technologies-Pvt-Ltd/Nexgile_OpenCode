@@ -930,7 +930,74 @@ async function caseTest(bench: Bench, context: BrowserContext, is: 'draft' | 'mi
   return { ...opened, area, run, id, revision, now, view: (): Promise<any> => opened.get(`case-tests/${id}`), button: (name: string) => () => main(opened.page).getByRole('button', { name, exact: true }) }
 }
 
+/** The page "New parts" of an area, with the chat on or off. `asked`: whether somebody waits for a second administrator to turn it on: this person, or another one. */
+async function partToTurn(bench: Bench, context: BrowserContext, { isOn = false, asked }: { isOn?: boolean; asked?: 'me' | 'another' } = {}) {
+  const area = asked ? 'interlock' : 'marshalling'
+  const { id: other } = await bench.signInAs(await context.browser()!.newContext(), unique('Max'), { [area]: ['administrator'] })
+  const { page, get } = await at(bench, context, area, 'new-parts', ['administrator'], {
+    first: async (send, look) => {
+      const { parts, waiting } = await look('new-parts')
+      const { state, change } = parts.find(({ name }: { name: string }) => name === 'chat')
+      for (const one of waiting) await send('POST', `new-parts/waiting/${one.id}/refuse`, { reason: 'For a test.' })
+      if ((state === 'on') !== isOn) await bench.tell('settings', { area, by: other, agreedBy: 'person-2', changes: [{ name: 'parts.chat', value: isOn, replaces: change?.number ?? null, reason: 'For a test.' }] })
+      if (asked === 'another') await bench.tell('settings', { area, by: other, changes: [{ name: 'parts.chat', value: true, reason: unique('Because') }] })
+      if (asked === 'me') await send('POST', 'new-parts', { parts: [{ part: 'chat', on: true, replaces: (await look('new-parts')).parts.find(({ name }: { name: string }) => name === 'chat').change?.number ?? null }], reason: 'For a test.' })
+    },
+  })
+  const row = main(page).getByRole('row').filter({ has: page.getByRole('link', { name: 'Chat', exact: true }) })
+  const waits = main(page).getByRole('region', { name: 'Waits for a second administrator' })
+  await expect(row).toBeVisible()
+  await settled(page)
+  return { page, row, waits, state: async (): Promise<string> => (await get('new-parts')).parts.find(({ name }: { name: string }) => name === 'chat').state, turns: async (): Promise<number> => (await get('new-parts/changes?part=chat&limit=200')).changes.length, waiting: async (): Promise<number> => (await get('new-parts')).waiting.length }
+}
+
 export const BUTTONS: Record<string, PressedButton> = {
+  'a part of the area that goes on': {
+    route: 'new_parts.turn',
+    hears: /^“Chat” is on\./,
+    async open(bench, context) {
+      const { page, row, turns } = await partToTurn(bench, context)
+      const form = await inDialog(page, row.getByRole('button', { name: 'Turn on … Chat' }), 'Why? It goes into the record.', 'Turn it on')
+      return { page, ...form, shows: () => expect(row.getByRole('switch')).toBeChecked(), count: turns }
+    },
+  },
+  'a part of the area that goes off': {
+    route: 'new_parts.turn',
+    hears: /^“Chat” is off\./,
+    async open(bench, context) {
+      const { page, row, turns } = await partToTurn(bench, context, { isOn: true })
+      const form = await inDialog(page, row.getByRole('switch'), 'Why? It goes into the record.', 'Turn it off')
+      await expect(dialog(page)).toContainText('Nothing works with it at the moment.')
+      return { page, ...form, shows: () => expect(row.getByRole('button', { name: 'Turn on … Chat' })).toBeVisible(), count: turns }
+    },
+  },
+  'yes to a part that another administrator wants': {
+    route: 'new_parts.approve',
+    hears: /^You agreed\. It holds within five seconds\./,
+    async open(bench, context) {
+      const { page, row, waits, turns } = await partToTurn(bench, context, { asked: 'another' })
+      await waits.getByRole('button', { name: /^Agree/ }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Agree now' }), shows: () => expect(row.getByRole('switch')).toBeChecked(), count: turns }
+    },
+  },
+  'no to a part that another administrator wants': {
+    route: 'new_parts.refuse',
+    hears: /^It is refused\. Everything stays as it is\./,
+    async open(bench, context) {
+      const { page, waits, waiting } = await partToTurn(bench, context, { asked: 'another' })
+      const form = await inDialog(page, waits.getByRole('button', { name: /^Refuse/ }), 'Why? It goes into the record.', 'Refuse now')
+      return { page, ...form, shows: () => expect(waits).toHaveCount(0), count: async () => 1 - (await waiting()) }
+    },
+  },
+  'a part that somebody wants no longer': {
+    route: 'new_parts.refuse',
+    hears: /^You took it back\. Everything stays as it is\./,
+    async open(bench, context) {
+      const { page, waits, waiting } = await partToTurn(bench, context, { asked: 'me' })
+      const form = await inDialog(page, waits.getByRole('button', { name: /^Take it back/ }), 'Why? It goes into the record.', 'Take it back now')
+      return { page, ...form, shows: () => expect(waits).toHaveCount(0), count: async () => 1 - (await waiting()) }
+    },
+  },
   'a test out of a real case': {
     route: 'case_tests.make',
     // the page of the test comes

@@ -2,7 +2,7 @@
 
 A customer knows whether a delivery in two parts is all right. An auditor knows whether a report may be published. Neither of them has an account here, and neither should need one. They get an email in the words of the package, open one page with a code, and answer one question. This page says how that works, what it can never do, and what an area has to allow first.
 
-Nobody outside is asked until an administrator allows it. The settings name `flows` in [`features`](runtime.md#new-parts-of-an-area) of the area, and the page **People outside** names the domain. Without either, people of the area are asked, as always, and an email says only that something waits.
+Nobody outside is asked until an administrator allows it. The area has the part `flows`, from the page [**New parts**](new-parts.md#turn-a-part-on-and-off) or from [`features`](runtime.md#new-parts-of-an-area) in its settings, and the page **People outside** names the domain. Without either, people of the area are asked, as always, and an email says only that something waits.
 
 ## For whoever gets the email
 

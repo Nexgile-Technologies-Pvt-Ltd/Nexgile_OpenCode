@@ -6,7 +6,7 @@ The Console calls them **limits**, and has a page of this name. In the settings 
 
 It limits what **begins**: a run, and with a budget [that is asked before each call](#before-each-call-of-a-model) also the next question to a model. A call that is on its way is never cut off, and nothing stops an agent in the middle of a booking. What one step and one case may cost at most is written in the package ([the budget of an agent](agent-step.md#limits), [one budget for several agents](teams.md#one-budget)).
 
-This part is off until the settings file names it for an area:
+This part is off until an administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings file names it for an area:
 
 ```yaml
 areas:

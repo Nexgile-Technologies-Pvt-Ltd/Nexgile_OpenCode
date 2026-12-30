@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { PARTS_PAGES, readPage, writtenPage } from '../../../scripts/parts-page.ts'
 import { AREA_PART_NAMES, AREA_PARTS, type AreaPart, isAreaPart, partsOver, partsUnder, STUDIO_GROUPS, TRIED_WITH } from '../index.ts'
 
 const GUIDES = join(import.meta.dir, '../../../../../docs/agents')
@@ -63,4 +64,11 @@ describe('what stands on what', () => {
   test('the groups of Studio name parts of an area that exist', () => {
     for (const [name, { parts = [] }] of GROUPS) for (const one of parts) expect({ name, one, is: isAreaPart(one) }).toEqual({ name, one, is: true })
   })
+})
+
+test('the tables of the guide are those of this list: after a change run "bun run docs"', () => {
+  for (const page of PARTS_PAGES) expect({ page, isNew: writtenPage(readPage(page)) === readPage(page) }).toEqual({ page, isNew: true })
+  const [runtime, newParts] = PARTS_PAGES.map(readPage)
+  expect(runtime).toContain('<!-- parts -->\n| Name |')
+  expect(newParts).toContain('<!-- groups -->\n| Group |')
 })

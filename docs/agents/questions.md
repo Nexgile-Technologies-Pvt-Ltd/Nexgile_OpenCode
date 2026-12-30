@@ -248,7 +248,7 @@ What is refused, each time with a sentence that says what to write instead:
 | `timeout` | The database needed longer than it may |
 | `map_outdated` | A table is not as the map describes it. [Compare with the database](#compare-with-the-database) says what is different |
 
-Questions belong to the part `questions` of the Runtime. Whoever runs it [switches it on](runtime.md#new-parts-of-an-area) for an area: `features: [questions]`. Until then, a
+Questions belong to the part `questions` of the Runtime. An administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or whoever runs the Runtime writes `features: [questions]` in the [settings of the area](runtime.md#new-parts-of-an-area). Until then, a
 release with such a read is not active there.
 
 ### What the person sees

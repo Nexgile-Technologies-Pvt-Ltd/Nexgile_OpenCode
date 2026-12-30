@@ -4,7 +4,7 @@ For whoever answers for an agent. Tests say whether an agent works before a rele
 
 This part takes a **sample** of the runs that are over, lets [judges](judges.md) look at what the agent did in them, and shows the scores day by day. When the work becomes worse, somebody is warned. All of it happens in your own Runtime with your own models. **Nothing leaves your network.**
 
-This part is off until the settings file names it for an area:
+This part is off until an administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings file names it for an area:
 
 ```yaml
 areas:

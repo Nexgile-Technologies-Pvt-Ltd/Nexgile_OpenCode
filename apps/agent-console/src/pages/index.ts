@@ -52,7 +52,7 @@ export interface ConsolePage {
 }
 
 export const PAGES: readonly ConsolePage[] = [
-  { path: 'overview', title: 'overview.title', group: 'work', needs: 'area.get', load: async () => (await withLateTexts(import('./Overview.tsx'), 'content.change', 'content.checks', 'content.clouds', 'content.harm', 'content.kind', 'content.limit', 'content.notPossible', 'content.organization', 'content.packages', 'content.readable', 'part')).Overview },
+  { path: 'overview', title: 'overview.title', group: 'work', needs: 'area.get', load: async () => (await withLateTexts(import('./Overview.tsx'), 'content.change', 'content.checks', 'content.clouds', 'content.harm', 'content.kind', 'content.limit', 'content.notPossible', 'content.organization', 'content.packages', 'content.readable')).Overview },
   { path: 'inbox', title: 'inbox.title', group: 'work', needs: 'inbox.list', load: async () => (await withLateTexts(import('./Inbox.tsx'), 'content.kind', 'documents', 'inbox.data', 'inbox.list', 'inbox.now', 'inbox.outside', 'inbox.problem', 'inbox.question', 'inbox.sentences', 'inbox.sight', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.head', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).Inbox },
   { path: 'runs', title: 'runs.title', group: 'work', needs: 'runs.list', sees: 'runs', load: async () => (await import('./Runs.tsx')).Runs },
   { path: 'quality', title: 'quality.title', group: 'work', needs: 'quality.list', feature: 'quality', load: async () => (await withLateTexts(import('./Quality.tsx'), 'caseTests', 'changes', 'content.harm', 'inbox.problem', 'quality', 'runs.content', 'runs.head', 'setting')).Quality },
@@ -79,6 +79,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'changes', title: 'changes.title', group: 'setUp', needs: 'settings.list', feature: 'settings', load: async () => (await withLateTexts(import('./Changes.tsx'), 'changes', 'runs.head', 'setting')).Changes },
   { path: 'studio', title: 'studio.title', group: 'setUp', needs: 'studio.page', sees: 'studio', load: async () => (await withLateTexts(import('./Studio.tsx'), 'studio')).Studio },
   { path: 'access', title: 'access.title', group: 'setUp', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'access', 'identities', 'inbox.list', 'keys', 'traces')).Access },
+  { path: 'new-parts', title: 'newParts.title', group: 'setUp', needs: 'new_parts.list', load: async () => (await withLateTexts(import('./NewParts.tsx'), 'newParts', 'runs.head')).NewParts },
 ]
 
 /** What the Console shows. What somebody may do, the Runtime decides with each request. */

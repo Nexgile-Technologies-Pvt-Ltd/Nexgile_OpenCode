@@ -135,7 +135,7 @@ On your own machine the scripted model plays the buyer of the example package, o
 
 ## Turn it on
 
-An area has it with `features: [computers, web]` in its settings, and `files` for the folder. Without `computers`, a release that has such a step is not
+An area has it with the parts `computers` and `web`, from the page [**New parts**](new-parts.md#turn-a-part-on-and-off) or with `features: [computers, web]` in its settings, and `files` for the folder. Without `computers`, a release that has such a step is not
 activated there, and nothing else changes.
 
 ## Tests

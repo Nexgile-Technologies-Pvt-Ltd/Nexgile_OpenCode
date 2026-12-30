@@ -7,7 +7,7 @@ A [knowledge base](knowledge-bases.md) is usually searched in the database of th
 | `read` | The company has an index already, with parts and vectors that another program made | The Runtime searches in it. It never writes there |
 | `write` | The knowledge base has documents of its own, and their vectors are to lie in a store of the company | The Runtime makes an index for itself there, keeps it up to date, and takes it away again |
 
-It needs the parts `knowledge` and `outside_index` in the area ([new parts](runtime.md#new-parts-of-an-area)), and `settings` when somebody wants to do it on a page. Without `outside_index` every base is searched in the database of the Runtime, also one that was connected before: an agent then finds nothing in a base that only read an index. What was connected is there again with the part.
+It needs the parts `knowledge` and `outside_index` in the area, from the page [**New parts**](new-parts.md#turn-a-part-on-and-off) or from its [settings](runtime.md#new-parts-of-an-area), and `settings` when somebody wants to do it on a page. Without `outside_index` every base is searched in the database of the Runtime, also one that was connected before: an agent then finds nothing in a base that only read an index. What was connected is there again with the part.
 
 ## What can be connected
 
