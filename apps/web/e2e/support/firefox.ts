@@ -76,3 +76,57 @@ export function withoutSound(browser: Browser): Browser {
   }
   return browser
 }
+
+/** Runs in the page before its own scripts. A paste finds the types that the last Copy or Cut of the same words gave beside the text and the page. */
+function keepOwnTypes(): void {
+  const KEPT = 'e2e:own-clipboard-types'
+  const proto = DataTransfer.prototype
+  const { getData } = proto
+  const typesOf = Object.getOwnPropertyDescriptor(proto, 'types')!.get as () => readonly string[]
+  // of the paste that is read now
+  let own: Record<string, string> | null = null
+  proto.getData = function (type) {
+    return getData.call(this, type) || own?.[type] || ''
+  }
+  Object.defineProperty(proto, 'types', {
+    configurable: true,
+    enumerable: true,
+    get(this: DataTransfer) {
+      const types = typesOf.call(this)
+      return own ? [...new Set([...Object.keys(own), ...types])] : types
+    },
+  })
+  // on the window: after the page wrote what is copied, and before it reads what is pasted
+  for (const type of ['copy', 'cut']) {
+    addEventListener(type, (event) => {
+      const { clipboardData: data, isTrusted } = event as ClipboardEvent
+      if (!data || !isTrusted) return
+      const lost = typesOf.call(data).filter(one => !['text/plain', 'text/html', 'text/uri-list', 'Files'].includes(one))
+      if (lost.length === 0) localStorage.removeItem(KEPT)
+      else localStorage.setItem(KEPT, JSON.stringify({ text: getData.call(data, 'text/plain'), own: Object.fromEntries(lost.map(one => [one, getData.call(data, one)])) }))
+    })
+  }
+  addEventListener('paste', (event) => {
+    const { clipboardData: data, isTrusted } = event as ClipboardEvent
+    const kept = data && isTrusted && JSON.parse(localStorage.getItem(KEPT) ?? 'null') as { text: string; own: Record<string, string> } | null
+    if (!kept || kept.text !== getData.call(data, 'text/plain')) return
+    own = kept.own
+    setTimeout(() => { own = null })
+  }, true)
+}
+
+/**
+ * The same browser. Firefox without a window, as the tests run it, has a clipboard of its own that keeps the text and the page of a copy
+ * and loses a type of the app (`application/x-nexgile-document`, a copied part of a document as it was). With a window Firefox keeps it,
+ * as the other two browsers do (measured in Firefox 155, on the same page and after a load).
+ */
+export function withOwnTypes(browser: Browser): Browser {
+  if (browser.browserType().name() !== 'firefox') return browser
+  const { newContext } = browser
+  browser.newContext = async (options) => {
+    const context = await newContext.call(browser, options)
+    await context.addInitScript(keepOwnTypes)
+    return context
+  }
+  return browser
+}

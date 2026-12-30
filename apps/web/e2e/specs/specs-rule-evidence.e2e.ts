@@ -145,7 +145,7 @@ test('RUL-1: Number the rules by keyboard, accepted on another page; the code a 
   await editor.keyboard.type('Nobody opens it again.')
   await expect(editor.locator('[data-rules-unnumbered="1"]')).toBeVisible({ timeout: 20_000 })
   // a page that is open in this moment may still ask how many files hold evidence, and is refused
-  team.people[EDITOR]!.consoleGuard.allow(/\/documents\/[0-9a-f-]+\/code-files$/)
+  for (const { consoleGuard } of Object.values(team.people)) consoleGuard.allow(/\/documents\/[0-9a-f-]+\/code-files$/)
   await setFlag('specs.rule_evidence', '--deny-org', team.orgSlug)
   try {
     await openShown(editor, team, featureUrl(team), ready(editor))
@@ -292,7 +292,7 @@ test('RUL-1.2: a push that changes the code of a rule: the mark, old and new lin
   await push({ [REFUND]: refund(300).replace('14', '30') }, 'Refunds again')
   await expect.poll(async () => (await sources()).get(limit.id)?.code?.state, { timeout: 60_000 }).toBe('checked')
   // a page that is open in this moment may still ask how many files hold evidence, and is refused
-  team.people[EDITOR]!.consoleGuard.allow(/\/documents\/[0-9a-f-]+\/code-files$/)
+  for (const { consoleGuard } of Object.values(team.people)) consoleGuard.allow(/\/documents\/[0-9a-f-]+\/code-files$/)
   await setFlag('specs.rule_evidence', '--deny-org', team.orgSlug)
   try {
     await openShown(editor, team, refundsUrl(team), ready(editor))

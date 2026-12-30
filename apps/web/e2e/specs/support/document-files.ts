@@ -1,6 +1,6 @@
-/** Downloads of Word files and PDFs in the browser tests (SGN-3, RPL-1): waits for one, and reads what it says. */
+/** Downloads of Word files, PDFs and JSON files in the browser tests (SGN-3, RPL-1, OLD-7): waits for one, and reads what it says. */
 import { readFileSync } from 'node:fs'
-import type { Download, Page } from '@playwright/test'
+import type { Download, Locator, Page } from '@playwright/test'
 import { strFromU8, unzipSync } from 'fflate'
 import { pdfFile } from '../../../../platform-api/src/doc-files/__tests__/pdf-files.ts'
 import { expect } from './specs-fixtures.ts'
@@ -21,6 +21,26 @@ export async function saved(page: Page, act: () => Promise<void>) {
   const done: Download = await download
   expect(await done.failure()).toBeNull()
   return { name: done.suggestedFilename(), path: (await done.path())! }
+}
+
+/**
+ * A JSON file that a link of the page saves. Playwright's WebKit shows such a file in the tab even when it is sent as an attachment (Safari
+ * saves it): there the answer that the link opened has to say that it is one, and the page comes back afterwards.
+ */
+export async function savedJson(page: Page, link: Locator): Promise<{ name: string; bytes: Uint8Array }> {
+  if (page.context().browser()?.browserType().name() !== 'webkit') {
+    const { name, path } = await saved(page, () => link.click())
+    return { name, bytes: new Uint8Array(readFileSync(path)) }
+  }
+  const opened = page.waitForResponse(r => r.request().isNavigationRequest() && r.request().frame() === page.mainFrame() && r.status() === 200)
+  await link.click()
+  const file = await opened
+  const said = file.headers()['content-disposition'] ?? ''
+  expect(said).toMatch(/^attachment;/)
+  const bytes = new Uint8Array(await file.body())
+  await page.goBack()
+  await expect(link).toBeVisible()
+  return { name: decodeURIComponent(/filename\*=UTF-8''([^;]+)/.exec(said)![1]!), bytes }
 }
 
 export async function savedWord(page: Page, act: () => Promise<void>) {
