@@ -35,6 +35,8 @@ With `--reads-only` it makes nothing. It looks at what the account has: a list g
 
 **Sign-in in the browser.** Enter `http://localhost:4177/signed-in` as a redirect address of your program at the vendor. The command shows the address of the page, and goes on by itself after you have agreed. A vendor that takes only `https` addresses, or a browser on another computer: name one with `--redirect https://…`, and paste the address of the page that does not open into the terminal.
 
+**SharePoint takes a sign-in of its own.** For `microsoft-365`, say the name of your company in the addresses of SharePoint. In the browser you agree once, and the check gets a second access for SharePoint by itself. A program needs `--with certificate`: with a secret, SharePoint refuses it, and the report says for each of these actions that it needs another way to sign in. The site that you name has to [say yes](microsoft-sharepoint.md#what-a-site-has-to-allow) with the role `fullcontrol`, so take one that is there for tests.
+
 **Behind a proxy.** The variables `HTTPS_PROXY` and `NO_PROXY` hold. When the proxy opens TLS with a certificate of the company, name its file: `--certificate company-ca.pem`.
 
 ## A bot in Slack, Microsoft Teams or Telegram

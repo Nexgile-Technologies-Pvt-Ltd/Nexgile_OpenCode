@@ -116,7 +116,7 @@ export function TestFrame({ button, children }: { button: ReactNode; children: R
     <section aria-labelledby={id} className="space-y-3 rounded-lg border bg-paper p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id={id} className="text-title">
-          {t('connect.check')}
+          {t('connect.check.go')}
         </h2>
         {button}
       </div>

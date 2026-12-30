@@ -101,7 +101,7 @@ test('a program that Microsoft does not let in says why, does nothing, and gives
   const { clientId, clientSecret } = DEV_ENTRA.connections
   const signIn = { program: { client_id: clientId, acts_for: [INVOICES] } }
   const refused = async (secret: string, fields: JsonObject = {}, sign_in: JsonObject = signIn) => {
-    if (fields.tenant !== undefined) w.settings.fields = fields
+    if (fields.tenant !== undefined) w.settings.fields = { ...(w.settings.fields as JsonObject), ...fields }
     w.use(w.connect(sign_in, () => secret))
     const said = []
     for (const [action, input] of [['find-mails', {}], ['draft-mail', { to: [OTTO], subject: 'A draft', text: 'Hello' }]] as Asked[]) {

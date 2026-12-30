@@ -31,7 +31,7 @@ interface OneConnectionProps extends Pick<ConsolePageProps, 'area' | 'me'> {
 }
 type Now = Parameters<SavedPageProps['children']>[1]
 /** Whoever only reads needs no form, and most connections have no account of a person. */
-const INDEX = { path: 'connections/index', load: async () => (await withLateTexts(import('../../knowledge/pages/IndexShown.tsx'), 'bases.index', 'connect', 'content.kind')).IndexShown }
+const INDEX = { path: 'connections/index', load: async () => (await withLateTexts(import('../../knowledge/pages/IndexShown.tsx'), 'bases.index', 'connect', 'connect.field', 'content.kind')).IndexShown }
 const FORM = { path: 'connections/change', load: async () => (await import('./ChangeOne.tsx')).ChangeOne }
 const ACCOUNT = { path: 'connections/account', load: async () => (await import('./AccountOf.tsx')).AccountOf }
 /** Tools and skills are chosen on a page of their own, so nobody changes these here. */

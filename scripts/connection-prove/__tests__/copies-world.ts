@@ -61,7 +61,7 @@ export async function copyWorld() {
       return { report: (await run()).report, hasChanged: state() !== before }
     },
     async check(one: string, { recorder = new Recorder(), alters = (_, answer) => answer, around = (go) => go(), without = [], takesMs = 250, ...more }: MoreOfCheck = {}) {
-      const { system = one, fields = {}, sign_in = 'key', given = {}, person, before, finds, token } = COPIES[one]!
+      const { system = one, fields = {}, sign_in = 'key', given = {}, person, before, finds, token, others } = COPIES[one]!
       await before?.(apps)
       const secret = (await token?.(apps)) ?? COPIES[one]!.secret
       const isProgram = typeof sign_in === 'object' && ['program', 'certificate', 'service_account'].some((way) => Object.hasOwn(sign_in, way))
@@ -69,7 +69,7 @@ export async function copyWorld() {
       const check = new Check({
         app: APPS[system]!, round: await ROUNDS[system]!(), copy: null, number: 4711, may: { changes: true, lasts: true }, given: { ...given, ...(await finds?.(apps)) }, now: () => time, sleep: async (ms) => world.later(ms),
         doors: connectorDoors({
-          connectionOf: async () => ({ settings: { app: system, sign_in, made_up: apps.url, per_second: 1_000, ...(without.length > 0 && { actions: Object.keys(APPS[system]!.actions).filter((action) => !without.includes(action)) }), ...(Object.keys(fields).length > 0 && { fields }) }, secret }), now: () => time, code: appByTestClock(system, world),
+          connectionOf: async () => ({ settings: { app: system, sign_in, made_up: apps.url, per_second: 1_000, ...(without.length > 0 && { actions: Object.keys(APPS[system]!.actions).filter((action) => !without.includes(action)) }), ...(Object.keys(fields).length > 0 && { fields }) }, secret, ...(others && { tokenFor: (scope: string) => others(apps, scope) }) }), now: () => time, code: appByTestClock(system, world),
           // time goes by with each request, as it does everywhere, and a pause that a function makes moves the clock as well
           fetch: async (url, init) => {
             world.later(takesMs)

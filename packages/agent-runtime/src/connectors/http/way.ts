@@ -32,6 +32,8 @@ export interface HttpConnection {
   old?: OldSecret | null
   /** Where somebody has agreed: another token, after the system did not accept this one. */
   renew?(): Promise<string>
+  /** Where somebody has agreed: the token of the same account for another interface of the vendor, by what it is asked for with. */
+  tokenFor?(scope: string, refused: string | null): Promise<string>
   /** What the secret may do, when it is a token and its service has said so. */
   scope?: string | null
 }

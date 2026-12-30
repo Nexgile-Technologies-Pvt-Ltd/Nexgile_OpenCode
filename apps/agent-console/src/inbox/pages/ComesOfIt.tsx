@@ -8,6 +8,8 @@ import type { Times } from '../../runs/times.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Icon } from '../../ui/Icon.tsx'
+import { withLateTexts } from '../../i18n/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { Said } from '../../ui/Voice.tsx'
@@ -15,6 +17,7 @@ import type { Approval } from '../words.ts'
 import { FileLink } from './GivenFiles.tsx'
 import { Section } from './parts.tsx'
 import { LongText, OutsideBox, RuledRow } from './Values.tsx'
+import type { WhatChangesProps } from './WhatChanges.tsx'
 
 type Comes = NonNullable<Approval['shows']>
 type Part = Comes['parts'][number]
@@ -24,6 +27,8 @@ export interface ComesOfItProps {
   times: Times
 }
 
+/** Few changes have such a table, so its code comes with it. */
+const CHANGES = { path: 'inbox/changes', load: async () => (await withLateTexts(import('./WhatChanges.tsx'), 'inbox.comes', 'inbox.comes.rights', 'inbox.comes.versions')).WhatChanges }
 /** So many names at first, and so much of a letter: a usual one stands there as a whole. */
 const FIRST_NAMES = 10
 const FIRST_SIGNS = 3_000
@@ -31,11 +36,13 @@ const FIRST_SIGNS = 3_000
 export function ComesOfIt({ area, view: { shows, files, asksFirst }, times }: ComesOfItProps) {
   const { t } = useTexts()
   if (shows === null) return null
-  const { as, parts, others, people, records } = shows
+  const { as, parts, others, people, records, facts, rights, versions } = shows
   const isPublic = asksFirst.includes('public')
-  const hasTexts = parts.some(({ title, text, files: with_ }) => title !== null || text !== null || with_.length > 0)
+  // of a change of rights or of a version the table says it all, and the part only names the thing
+  const isNamed = rights !== undefined || versions !== undefined
+  const hasTexts = !isNamed && parts.some(({ title, text, files: with_ }) => title !== null || text !== null || with_.length > 0)
   return (
-    <Section title={t(hasTexts ? 'inbox.comes.text' : 'inbox.comes.records')}>
+    <Section title={t(hasTexts && !asksFirst.includes('deletes') ? 'inbox.comes.text' : 'inbox.comes.records')}>
       <div className="space-y-3">
         {(as || isPublic) && (
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -49,10 +56,12 @@ export function ComesOfIt({ area, view: { shows, files, asksFirst }, times }: Co
         )}
         {parts.length > 0 && (
           <OutsideBox source={t('inbox.comes.source')} note={t('inbox.comes.note')}>
-            {hasTexts ? <Letters area={area} shows={shows} files={files} /> : <Names names={parts.map(({ to }) => to ?? '')} />}
+            {hasTexts ? <Letters area={area} shows={shows} files={files} /> : <Names names={parts.map(({ to, title }) => to ?? title ?? '')} />}
           </OutsideBox>
         )}
+        {isNamed && <OpenPage<WhatChangesProps> page={CHANGES} rights={rights} versions={versions} times={times} />}
         <ul className="space-y-1 text-label">
+          {facts.map(({ kind, value }, index) => kind === 'keeps' && <Sum key={index}>{t('inbox.comes.keeps', { version: visible(value) })}</Sum>)}
           {people !== null && <Sum>{t('inbox.comes.people', { count: people })}</Sum>}
           {records !== null && <Sum>{t('inbox.comes.changes', { count: records })}</Sum>}
         </ul>
@@ -171,8 +180,9 @@ function LeftOut({ all }: { all: Comes['leftOut'] }) {
   )
 }
 
-function Facts({ shows: { facts }, times }: { shows: Comes; times: Times }) {
+function Facts({ shows, times }: { shows: Comes; times: Times }) {
   const { t } = useTexts()
+  const facts = shows.facts.filter(({ kind }) => kind !== 'keeps')
   if (facts.length === 0) return null
   return (
     <dl className="@container divide-y divide-subtle text-label">

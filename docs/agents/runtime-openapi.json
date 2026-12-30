@@ -13571,6 +13571,7 @@
                                               "written_down_at",
                                               "from_template",
                                               "with_files",
+                                              "keeps",
                                               "takes",
                                               "makes",
                                               "goes_to",
@@ -13589,6 +13590,103 @@
                                         "required": [
                                           "kind",
                                           "value"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "rights": {
+                                      "type": "object",
+                                      "properties": {
+                                        "rows": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "who": {
+                                                "type": "string"
+                                              },
+                                              "about": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "before": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "after": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "who",
+                                              "about",
+                                              "before",
+                                              "after"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "more": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "moreChanges": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "rows",
+                                        "more",
+                                        "moreChanges"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "versions": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "version": {
+                                            "type": "string"
+                                          },
+                                          "by": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "at": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "comment": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "isNow": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "version",
+                                          "by",
+                                          "at",
+                                          "comment",
+                                          "isNow"
                                         ],
                                         "additionalProperties": false
                                       }
@@ -14183,6 +14281,7 @@
                                                   "right_missing",
                                                   "settings",
                                                   "person_needed",
+                                                  "other_sign_in",
                                                   "plan",
                                                   "not_allowed",
                                                   "before",
@@ -180811,6 +180910,7 @@
                                       "written_down_at",
                                       "from_template",
                                       "with_files",
+                                      "keeps",
                                       "takes",
                                       "makes",
                                       "goes_to",
@@ -180829,6 +180929,103 @@
                                 "required": [
                                   "kind",
                                   "value"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "rights": {
+                              "type": "object",
+                              "properties": {
+                                "rows": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "who": {
+                                        "type": "string"
+                                      },
+                                      "about": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "before": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "after": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "who",
+                                      "about",
+                                      "before",
+                                      "after"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "more": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "moreChanges": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "rows",
+                                "more",
+                                "moreChanges"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "versions": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "version": {
+                                    "type": "string"
+                                  },
+                                  "by": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "comment": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "isNow": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "version",
+                                  "by",
+                                  "at",
+                                  "comment",
+                                  "isNow"
                                 ],
                                 "additionalProperties": false
                               }
@@ -183976,6 +184173,7 @@
                                           "written_down_at",
                                           "from_template",
                                           "with_files",
+                                          "keeps",
                                           "takes",
                                           "makes",
                                           "goes_to",
@@ -183994,6 +184192,103 @@
                                     "required": [
                                       "kind",
                                       "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "rights": {
+                                  "type": "object",
+                                  "properties": {
+                                    "rows": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "who": {
+                                            "type": "string"
+                                          },
+                                          "about": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "before": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "after": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "who",
+                                          "about",
+                                          "before",
+                                          "after"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "more": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "moreChanges": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "rows",
+                                    "more",
+                                    "moreChanges"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "versions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "version": {
+                                        "type": "string"
+                                      },
+                                      "by": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "at": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "comment": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "isNow": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "version",
+                                      "by",
+                                      "at",
+                                      "comment",
+                                      "isNow"
                                     ],
                                     "additionalProperties": false
                                   }
@@ -186940,6 +187235,7 @@
                                           "written_down_at",
                                           "from_template",
                                           "with_files",
+                                          "keeps",
                                           "takes",
                                           "makes",
                                           "goes_to",
@@ -186958,6 +187254,103 @@
                                     "required": [
                                       "kind",
                                       "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "rights": {
+                                  "type": "object",
+                                  "properties": {
+                                    "rows": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "who": {
+                                            "type": "string"
+                                          },
+                                          "about": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "before": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "after": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "who",
+                                          "about",
+                                          "before",
+                                          "after"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "more": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "moreChanges": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "rows",
+                                    "more",
+                                    "moreChanges"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "versions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "version": {
+                                        "type": "string"
+                                      },
+                                      "by": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "at": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "comment": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "isNow": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "version",
+                                      "by",
+                                      "at",
+                                      "comment",
+                                      "isNow"
                                     ],
                                     "additionalProperties": false
                                   }
@@ -189885,6 +190278,7 @@
                                           "written_down_at",
                                           "from_template",
                                           "with_files",
+                                          "keeps",
                                           "takes",
                                           "makes",
                                           "goes_to",
@@ -189903,6 +190297,103 @@
                                     "required": [
                                       "kind",
                                       "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "rights": {
+                                  "type": "object",
+                                  "properties": {
+                                    "rows": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "who": {
+                                            "type": "string"
+                                          },
+                                          "about": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "before": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "after": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "who",
+                                          "about",
+                                          "before",
+                                          "after"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "more": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "moreChanges": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "rows",
+                                    "more",
+                                    "moreChanges"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "versions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "version": {
+                                        "type": "string"
+                                      },
+                                      "by": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "at": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "comment": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "isNow": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "version",
+                                      "by",
+                                      "at",
+                                      "comment",
+                                      "isNow"
                                     ],
                                     "additionalProperties": false
                                   }

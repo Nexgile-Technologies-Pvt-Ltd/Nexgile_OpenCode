@@ -439,6 +439,7 @@ describe("prefix registry", () => {
       "studio.try.chat.test.rows.*": "apps/web/src/studio/try/chat/test-rows.ts",
       "studio.try.comes.fact.*": "apps/web/src/studio/try/Comes.tsx",
       "studio.try.comes.leftOut.*": "apps/web/src/studio/try/Comes.tsx",
+      "studio.try.comes.may.*": "apps/web/src/studio/try/Comes.tsx",
       "studio.trend.result.*": "apps/web/src/studio/trend/Trend.tsx",
       "studio.trend.fell.*": "apps/web/src/studio/trend/words.ts",
       "studio.trend.rose.*": "apps/web/src/studio/trend/words.ts",

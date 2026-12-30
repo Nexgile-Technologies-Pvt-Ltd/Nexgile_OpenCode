@@ -29,13 +29,22 @@ const isFilledIn = (value: string | undefined): boolean => value !== undefined &
 export const isOwnServer = ({ own_server: own }: Pick<AppDescription, 'own_server'>, fields: Readonly<Record<string, string>>): boolean =>
   own !== undefined && Object.hasOwn(fields, own.setting) && isFilledIn(fields[own.setting])
 
+/** The settings that nobody has filled in, and without which the interface at this address is not there (`own_tokens`). */
+export const unsaidFor = ({ addresses }: Pick<AppDescription, 'addresses'>, name: string, fields: Readonly<Record<string, string>>): string[] =>
+  [...new Set(referencesIn(addresses[name]).flatMap(([root, field]) => (root === 'settings' && !isFilledIn(fields[field!]) ? [field!] : [])))]
+function withoutUnsaid<App extends Partial<Pick<AppDescription, 'addresses' | 'own_tokens'>>>(app: App, fields: Readonly<Record<string, string>>): App {
+  const { addresses = {}, own_tokens: own = {} } = app
+  const unsaid = Object.keys(own).filter((name) => unsaidFor({ addresses }, name, fields).length > 0)
+  return unsaid.length === 0 ? app : { ...app, addresses: Object.fromEntries(Object.entries(addresses).filter(([name]) => !unsaid.includes(name))) }
+}
+
 /**
  * The description as it holds for the server that these fields name: the addresses, the pages and the way to sign in of a server that the company runs
  * itself, or those of the vendor. The actions and starts are the same.
  */
-export function forServer<App extends OfServer & Partial<Pick<AppDescription, 'addresses' | 'stores' | 'headers' | 'account'>>>(app: App, fields: Readonly<Record<string, string>>): App {
+export function forServer<App extends OfServer & Partial<Pick<AppDescription, 'addresses' | 'stores' | 'headers' | 'account' | 'own_tokens'>>>(app: App, fields: Readonly<Record<string, string>>): App {
   const { own_server: own, sign_in } = app
-  if (!own || !isOwnServer(app, fields)) return app
+  if (!own || !isOwnServer(app, fields)) return withoutUnsaid(app, fields)
   const { key, consent, certificate, account, headers, stores = [], rights_page } = own
   const addresses = Object.fromEntries(Object.entries(own.addresses).filter(([, address]) => referencesIn(address).every(([root, field]) => root !== 'settings' || isFilledIn(fields[field!]))))
   return {

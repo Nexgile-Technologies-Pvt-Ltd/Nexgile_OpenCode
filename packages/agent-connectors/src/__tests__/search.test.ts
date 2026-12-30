@@ -239,8 +239,11 @@ describe('rights', () => {
     const office = readApp('microsoft-365')
     const everything = { actions: null, starts: null }
     const open = openIn(office, everything)
-    expect([open.actions!.has('read-meeting-notes'), open.actions!.size, open.starts]).toEqual([false, Object.keys(office.actions).length - 1, null])
-    expect(rightsNeeded(office)).not.toContain('OnlineMeetingTranscript.Read.All')
+    const closed = Object.keys(office.actions).filter((id) => office.actions[id]!.when_named)
+    expect([closed.includes('read-meeting-notes'), closed.includes('give-right'), closed.some((id) => open.actions!.has(id))]).toEqual([true, true, false])
+    expect([open.actions!.size, open.starts]).toEqual([Object.keys(office.actions).length - closed.length, null])
+    // what a person agreed to before these actions came is enough for everything still
+    expect(rightsNeeded(office).filter((right) => /^SharePoint:|^Sites\.Read\.All$|^OnlineMeetingTranscript/.test(right))).toEqual([])
     expect(rightsNeeded(office)).toContain('OnlineMeetings.ReadWrite')
     const named = { actions: new Set(['read-meeting-notes']), starts: new Set<string>() }
     expect([openIn(office, named), rightsNeeded(office, named)]).toEqual([named, ['OnlineMeetingTranscript.Read.All', 'OnlineMeetings.Read']])

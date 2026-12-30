@@ -11,6 +11,7 @@ export const WHYS = {
   right_missing: 'the account may not',
   settings: 'the settings of the connection do not allow it',
   person_needed: 'only a person can do it, and this connection signs in as a program',
+  other_sign_in: 'it needs another way to sign in',
   plan: 'the plan of the account does not have it',
   // not tried
   not_allowed: 'you did not allow it',

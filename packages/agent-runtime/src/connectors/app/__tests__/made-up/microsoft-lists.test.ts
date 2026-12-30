@@ -45,6 +45,7 @@ describe('which list', () => {
       { list: expect.stringMatching(/^fabrikam\.sharepoint\.com,[\w-]+,[\w-]+\/[\w-]+$/), name: 'Approvals', about: null, site: 'Finance', link: APPROVALS },
       { list: expect.any(String), name: 'Suppliers & co 😀', about: null, site: 'Finance', link: `${FINANCE}/Lists/${encodeURIComponent('Suppliers & co 😀')}` },
     ])
+    await w.signInForSites('mia')
     expect(await w.out('find-lists', { site: 'https://fabrikam.sharepoint.com/sites/everybody' }, {}).catch((error: Error) => error.message)).toContain('not_allowed')
   })
   test('by its number, its address, and that of a page of it', async () => {

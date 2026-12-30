@@ -290,7 +290,7 @@ function quoted(words: string, secrets: readonly string[]): string {
   return said === '' ? '' : ` It says: "${said.length > MOST_WORDS ? `${said.slice(0, MOST_WORDS).toWellFormed()}…` : said}"`
 }
 
-/** The names that services use for it, RFC 9457 and OData included. */
+/** The names that services use for it, RFC 9457 and both forms of OData included. */
 function saidIn(value: Json | undefined, depth = 0): string {
   if (typeof value === 'string') return depth === 0 ? '' : value
   if (typeof value !== 'object' || value === null || depth > 3) return ''
@@ -300,7 +300,7 @@ function saidIn(value: Json | undefined, depth = 0): string {
   const [message, detail] = ['message', 'detail'].map((name) => value[nameIn(name) ?? ''])
   // ServiceNow writes "Operation Failed" into the first one, and the reason into the second
   if (typeof message === 'string' && typeof detail === 'string' && message.trim() !== '' && detail.trim() !== '') return detail.includes(message) ? detail : `${message}: ${detail}`
-  for (const name of ['message', 'detail', 'error_description', 'value', 'error', 'errors', 'title']) {
+  for (const name of ['message', 'detail', 'error_description', 'value', 'error', 'odata.error', 'errors', 'title']) {
     const own = nameIn(name)
     const said = own === undefined ? '' : saidIn(value[own], depth + 1)
     if (said !== '') return said

@@ -5,6 +5,7 @@
 import type { AskCard, AskedHere, AskNow, AskTaken } from '@nexgile/agent-runtime/channels'
 import { inboxLink } from '@nexgile/agent-runtime/people'
 import { getPersonInArea } from '@nexgile/agent-runtime/store'
+import { isMay } from '@nexgile/agent-spec/shown-before'
 import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
 import { calculate, insideOf, nameOf, NO_FIELDS, type Fields, wayOf } from '@nexgile/agent-spec/values'
 import { written } from '@nexgile/agent-spec/signs'
@@ -73,8 +74,12 @@ function cardThatFits(view: ApprovalView, now: Now | null, writer: CardWriter, p
 }
 
 /** What would come of a yes. A text is in rows of its own, because a row of a card is short. */
-function comesOfIt({ as, parts, others, people, records, leftOut, facts }: NonNullable<ApprovalView['shows']>, writer: CardWriter): AskCard['rows'] {
+function comesOfIt({ as, parts, others, people, records, leftOut, facts, rights, versions = [] }: NonNullable<ApprovalView['shows']>, writer: CardWriter): AskCard['rows'] {
   const say = writer.say.bind(writer)
+  const may = (right: string | null): string => (right === null ? say('shows_may_nothing') : isMay(right) ? say(`shows_may_${right}`) : writer.text(right))
+  // a card is short, so only those stand there for whom something changes
+  const changes = rights?.rows.filter(({ before, after }) => before !== after) ?? []
+  const same = rights ? rights.rows.length - changes.length + rights.more - rights.moreChanges : 0
   const isTime = (kind: string, value: string) => kind === 'at' && !Number.isNaN(Date.parse(value))
   return [
     ...(as ? [{ name: say('shows_as'), value: writer.text(as.handle === null ? as.name : `${as.name}, ${as.handle}`) }] : []),
@@ -82,6 +87,13 @@ function comesOfIt({ as, parts, others, people, records, leftOut, facts }: NonNu
       { name: to === null ? say('shows_text') : writer.text(to), value: title === null ? '' : writer.text(title) },
       ...(text === null ? [] : inRows(writer.text(text)).map((value) => ({ name: '', value }))),
     ]),
+    ...versions.map(({ version, by, at, comment, isNow }) => ({
+      name: say(isNow ? 'shows_version_now' : 'shows_version', { version: writer.text(version) }),
+      value: [by === null ? null : writer.text(by), at === null ? null : isTime('at', at) ? writer.moment(at) : writer.text(at), comment === null ? null : writer.text(comment)].filter((one) => one !== null).join(', '),
+    })),
+    ...changes.map(({ who, before, after }) => ({ name: writer.text(who), value: say('from_to', { before: may(before), now: may(after) }) })),
+    ...(rights && rights.moreChanges > 0 ? [{ name: `+ ${rights.moreChanges}`, value: say('shows_rights_more') }] : []),
+    ...(same > 0 ? [{ name: say('shows_rights_same'), value: String(same) }] : []),
     ...(others.length > 0 ? [{ name: `+ ${others.length}`, value: writer.list(others.map((name) => writer.text(name))) }] : []),
     ...(people === null ? [] : [{ name: say('shows_people'), value: say(people === 1 ? 'shows_person_one' : 'shows_person_other', { count: String(people) }) }]),
     ...(records === null ? [] : [{ name: say('shows_records'), value: String(records) }]),

@@ -4,6 +4,7 @@ import { about, type Look, type Round } from '../round.ts'
 import { excelRound } from './excel.ts'
 import { filesRound, GUEST, MAILBOX, whom } from './files.ts'
 import { always, has } from './help.ts'
+import { SITES_BACK, sitesRound } from './sites.ts'
 import { TEAMS_ACTIONS, TEAMS_ASKS, TEAMS_BACK, TEAMS_LAST, teamsRound } from './teams.ts'
 
 const TEXT_FIELD: DataSchema = { type: 'string', maxLength: 500 }
@@ -25,6 +26,9 @@ const LINE = '^[^\\n]{1,200}$'
 const library = ({ library, mailbox }: Readonly<Record<string, any>>): JsonObject | null => (library !== undefined ? { library } : mailbox === undefined ? {} : null)
 const workbook = ({ name, file, library }: Readonly<Record<string, any>>): JsonObject | null => (typeof file === 'string' && /\.xlsx$/i.test(name ?? '') ? { file, ...(library !== undefined && { library }) } : null)
 
+/** What somebody has named for the check is the name of a list, and these want its number. */
+const listOf = ({ list }: Readonly<Record<string, any>>): JsonObject | null => (typeof list === 'string' && list.includes('/') ? { list } : null)
+
 /** The mails go to the account itself, and into its bin at the end. */
 export const microsoft365: Round = {
   asks: {
@@ -40,6 +44,11 @@ export const microsoft365: Round = {
   there: {
     'find-events': (_, { day }) => ({ from: day(-30), until: day(60) }),
     'find-free-times': ({ mailbox, colleague, mail }, { day }) => ({ people: whom(mailbox, colleague, mail) && [whom(mailbox, colleague, mail)], minutes: 30, from: day(1), until: day(3), zone: 'UTC' }),
+    'save-attachments': [({ mail, hasFiles }) => (hasFiles === true ? { mails: [mail] } : null), ({ mail, conversation }) => (conversation === undefined ? null : { mails: [mail] })],
+    'file-came': library,
+    'list-folders-in-list': (one) => listOf(one),
+    // what has a folder is one, and no file at an entry
+    'read-item-file': (one) => (one.folder === undefined && one.item !== undefined ? { ...listOf(one), item: one.item, name: one.name } : null),
     'find-files': [(one) => library(one) && { ...library(one), words: 'xlsx', kind: 'file' }, (one) => library(one) && { ...library(one), kind: 'file' }, library],
     ...Object.fromEntries(['list-tables', 'read-rows', 'list-sheets', 'list-named-ranges', 'list-notes-in-workbook', 'read-cells', 'list-charts', 'read-chart-as-picture', 'row-added', 'workbook-changed'].map((name) => [name, workbook])),
     calculate: (one) => workbook(one) && { ...workbook(one)!, function: 'count_filled', range: 'A1:B5' },
@@ -48,7 +57,7 @@ export const microsoft365: Round = {
     'find-row': (one) => workbook(one) && { ...workbook(one)!, column: 'A', value: 'Nexgile check' },
   },
   back: {
-    ...TEAMS_BACK,
+    ...TEAMS_BACK, ...SITES_BACK,
     'make-folder': ({ file, library }) => ['delete-file', { file, library }],
     'put-file': ({ file, library }) => ['delete-file', { file, library }],
     'make-workbook': ({ file, library }) => ['delete-file', { file, library }],
@@ -56,6 +65,9 @@ export const microsoft365: Round = {
     'draft-mail': ({ draft }, { mailbox }) => ['delete-draft', { draft, mailbox }],
     'send-mail': bothOf,
     'answer-mail': bothOf,
+    'answer-all': bothOf,
+    'forward-mail': bothOf,
+    'make-mail-folder': ({ folder }, { mailbox }) => ['delete-mail-folder', { folder, mailbox }],
     'make-event': ({ event }, { mailbox }) => ['cancel-event', { event, mailbox }],
     'make-list-item': ({ item }, { list }) => ['delete-list-item', { list, item }],
     'make-plan-task': ({ task }) => ['delete-plan-task', { task }],
@@ -89,6 +101,20 @@ export const microsoft365: Round = {
       const answer = await make('answer-mail', { mail: came, to: [me], text: name('an answer'), ...who })
       await read('read-conversation', { conversation, ...who }, { within: '1m', has: has('mail', answer.mail) })
       await read('find-mails', { subject: mark, folder: 'inbox', ...who }, { within: '1m', has: about([mail, came, answer], (all: any[]) => all.length === 2) })
+
+      const { mark: until } = await read('list-mail-changes', { folder: 'inbox', since: at(-60), ...who })
+      await make('answer-all', { mail: came, to: [me], text: name('an answer to all'), ...who })
+      const passed = await make('forward-mail', { mail: came, to: [me], text: name('a mail passed on'), ...who })
+      await read('list-mail-changes', { folder: 'inbox', mark: until, ...who }, { within: '2m', has: { mails: about(passed.mail, (all: any[]) => all.length > 0) } })
+      await read('save-attachments', { mails: [came], ...who }, { has: (all: any[]) => all.length === 1 && all[0].name === `${mark}.txt` })
+      const made = await make('make-mail-folder', { name: name('a folder'), ...who })
+      const named = await change('rename-mail-folder', { folder: made.folder, name: name('another folder'), ...who })
+      await change('rename-mail-folder-back', { folder: made.folder, before: named.before, ...who }, { has: { name: name('a folder') } })
+      const copy = await change('copy-mail', { mail: came, folder: made.folder, ...who })
+      const thrown = await change('delete-mail', { mail: copy.mail, ...who })
+      await change('return-mail', { mail: copy.mail, folder: thrown.folder, ...who })
+      const away = await change('delete-mail-folder', { folder: made.folder, ...who })
+      await change('bring-back-mail-folder', { folder: made.folder, from: away.from, ...who })
     })
 
     const { event } = await make('make-event', { title: name('an event'), from: at(1_440), until: at(1_500), where: 'Room 1', text: 'A check.', isMeeting: true, ...who })
@@ -111,6 +137,7 @@ export const microsoft365: Round = {
     await change('delete-file', { file: put.file, ...at1 })
     await refused('read-file-facts', { file: put.file, ...at1 }, 'bad_input')
 
+    await sitesRound(here, libraries)
     await part(async () => {
       const { list } = pick(await read('find-lists', { site: given('site') }), (one: any) => one.name === given('list'), 'this list')
       const { item } = await make('make-list-item', { list, more: { Title: name('an entry') } })

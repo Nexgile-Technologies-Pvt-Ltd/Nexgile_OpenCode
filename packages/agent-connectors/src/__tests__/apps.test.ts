@@ -208,8 +208,8 @@ test('the table of rights says what a program needs, what only a person can have
   // needs the right for itself, and with a field another one beside it
   Object.assign(app.actions['list-folders'] ?? app.actions['find-folders']!, { right: 'User.ReadBasic.All', right_with: { mailbox: ['User.ReadBasic.All', 'Chat.Create'] } })
   const rows = Object.fromEntries(rightsTable(app).split('\n').slice(2).map((line) => line.split(/(?<!\\)\|/).slice(1, -1).map((one) => one.trim())).map(([right, ...more]) => [right, more]))
-  expect(rows['`Mail.Send`']).toEqual(['Send mails in the own name', 'None: it has no mailbox of its own', 'Send a mail, Answer a mail'])
-  expect(rows['`Mail.Send.Shared`']).toEqual(['Send mails from shared mailboxes', '`Mail.Send`', 'With `mailbox`: Send a mail, Answer a mail'])
+  expect(rows['`Mail.Send`']).toEqual(['Send mails in the own name', 'None: it has no mailbox of its own', 'Send a mail, Answer a mail, Answer everybody of a mail, Forward a mail'])
+  expect(rows['`Mail.Send.Shared`']).toEqual(['Send mails from shared mailboxes', '`Mail.Send`', 'With `mailbox`: Send a mail, Answer a mail, Answer everybody of a mail, Forward a mail'])
   expect(rows['`Chat.Create`']).toEqual(['Begin a chat \\| or two', 'None: only for a person', 'Read a mail, Begin a chat with people. With `mailbox`: List the folders of a mailbox. With `person`: Write into a chat of Teams'])
   expect(rows['`User.ReadBasic.All`']![2]).not.toContain('With')
   // a program can have the right, and yet cannot do this one thing with it

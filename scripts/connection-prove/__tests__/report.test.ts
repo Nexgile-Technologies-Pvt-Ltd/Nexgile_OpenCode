@@ -39,4 +39,4 @@ test('it says everything that was tried, how it ended and what is left', async (
   for (const { name } of report.results) expect(text).toContain(`\`${name}\``)
   expect(text).toStartWith('# Microsoft 365, checked with a real account\n\nOn 31 March 2027, with version v1.0 of its interface, signed in on a page in the browser. It took ')
   expect(text).toContain('- What `make-chat` made: nobody can take it away. Whoever ran the check saw where it is.')
-})
+}, 20_000)

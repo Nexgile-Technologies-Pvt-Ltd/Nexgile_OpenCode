@@ -53,7 +53,7 @@ const SLACK: readonly Line[] = [
   ['restricted_action', 'not_allowed', 403], ['restricted_action_read_only_channel', 'not_allowed', 403],
   // "Cannot post top-level messages into a thread-only channel": nobody can
   ['restricted_action_thread_only_channel', 'server_refused', 403],
-  ['channel_not_found', 'not_found', 404], ['thread_not_found', 'not_found', 404], ['file_not_found', 'not_found', 404], ['message_not_found', 'not_found', 404], ['user_not_found', 'not_found', 404], ['users_not_found', 'not_found', 404],
+  ['channel_not_found', 'not_found', 404], ['thread_not_found', 'not_found', 404], ['file_not_found', 'not_found', 404], ['file_deleted', 'not_found', 404], ['message_not_found', 'not_found', 404], ['user_not_found', 'not_found', 404], ['users_not_found', 'not_found', 404],
   ['is_archived', 'server_refused', 403], ['msg_too_long', 'server_refused', 400], ['message_limit_exceeded', 'server_refused', 403], ['messages_tab_disabled', 'server_refused', 403], ['storage_limit_reached', 'server_refused', 403],
   ['ratelimited', 'too_many_calls', 429], ['rate_limited', 'too_many_calls', 429],
 ]

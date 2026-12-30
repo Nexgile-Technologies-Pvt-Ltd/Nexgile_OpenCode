@@ -162,6 +162,7 @@ describe('what the system says about a no', () => {
     expect(await said('{"error":{"message":{"lang":"en","value":"Only 5.00 is left."}}}')).toBe('It says: "Only 5.00 is left."')
     expect(await said('{"errors":[{"message":"first"},{"message":"second"}]}')).toBe('It says: "first"')
     expect(await said('{"error":{"message":"Operation Failed","detail":"Only 5.00 is left."}}')).toBe('It says: "Operation Failed: Only 5.00 is left."')
+    expect(await said('{"odata.error":{"code":"-1, Microsoft.SharePoint.Client.InvalidClientQueryException","message":{"lang":"en-US","value":"The field or property does not exist."}}}')).toBe('It says: "The field or property does not exist."')
     expect(await said('{"error":{"message":"Only 5.00 is left.","detail":null}}')).toBe('It says: "Only 5.00 is left."')
     expect(await said('{"message":"Only 5.00","detail":"Only 5.00 is left."}')).toBe('It says: "Only 5.00 is left."')
     expect(await said('{"error":"closed"}', 500)).toBe('It says: "closed"')

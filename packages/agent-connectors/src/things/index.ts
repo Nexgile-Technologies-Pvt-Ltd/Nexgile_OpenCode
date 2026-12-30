@@ -26,6 +26,7 @@ export const THINGS = {
   'a library on this site': 'eine Bibliothek auf dieser Website',
   'a list': 'eine Liste',
   'a list of this name': 'eine Liste mit diesem Namen',
+  'a list on this site': 'eine Liste auf dieser Website',
   'a macro that answers': 'ein Makro, das antwortet',
   'a macro that writes nothing': 'ein Makro, das nichts schreibt',
   'a move that needs nothing': 'ein Schritt, der nichts weiter braucht',
@@ -68,6 +69,7 @@ export const THINGS = {
   'an invoice to the customer': 'eine Rechnung an den Kunden',
   'an issue with a file in its text': 'ein Issue mit einer Datei im Text',
   'an item whose goods are still to come': 'eine Position, deren Ware noch aussteht',
+  'an older version of this file': 'eine ältere Fassung dieser Datei',
   'an order of the customer': 'eine Bestellung des Kunden',
   'an order with a material': 'eine Bestellung mit einem Material',
   'another person who may work in the repository': 'eine andere Person, die im Repository arbeiten darf',
@@ -79,6 +81,7 @@ export const THINGS = {
   'the run that was started': 'der gestartete Lauf',
   'the stage of an opportunity': 'die Phase einer Verkaufschance',
   'this channel': 'dieser Kanal',
+  'this file in the bin': 'diese Datei im Papierkorb',
   'this list': 'diese Liste',
   'this plan': 'dieser Plan',
 } as const satisfies Readonly<Record<string, string>>

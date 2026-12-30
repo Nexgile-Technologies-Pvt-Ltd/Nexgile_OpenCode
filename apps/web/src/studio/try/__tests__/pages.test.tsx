@@ -387,6 +387,8 @@ describe('a question of a try', () => {
     for (const kind of SHOWN_FACTS) show({ ask: approval({ shows: { ...shows, facts: [{ kind, value: '2027-01-21T08:00:00Z' }] } }) })
     // a post stands under the name of the account
     expect(words(show({ ask: approval({ shows: { ...shows, as: { name: 'Acme lamps', handle: '@acme-lamps' } } }) }))).toContain('It goes out as @acme-lamps.')
+    const isNow = words(show({ ask: approval({ shows: { ...shows, parts: [{ to: null, title: 'Policy.docx', text: null, files: [] }], others: [], versions: [{ version: '5.0', by: 'Mia', at: null, comment: null, isNow: true }, { version: '4.0', by: 'Lee', at: null, comment: null, isNow: false }], rights: { rows: [{ who: 'Everybody', about: null, before: 'read', after: null }, { who: 'Finance', about: null, before: 'Approve', after: 'Approve' }], more: 2, moreChanges: 1 } } }) }))
+    for (const part of ['What it changes', 'Policy.docx', 'Version 5.0 by Mia, the one of now', 'Version 4.0 by Lee', 'Everybody: may read, afterwards nothing', 'Finance: Approve, as before', 'And 2 more. A right changes for 1 of them.']) expect(isNow, part).toContain(part)
     expect(show({ ask: approval() })).not.toContain('data-try-comes')
   })
   test('whether an agent may press something on its computer: what, why a person is asked, the form, and where it goes, and nothing of the page is markup', () => {

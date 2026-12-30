@@ -26,6 +26,8 @@ export interface CopySignIn {
   given?: Record<string, string>
   /** Where a token is only made when somebody asks for it. */
   token?(apps: Apps): Promise<string>
+  /** The same account at another interface of the vendor, where a token holds only at one. */
+  others?(apps: Apps, scope: string): Promise<string>
   /** What has to be there first. */
   before?(apps: Apps): Promise<unknown>
   /** More of `given`, where it is only known once the copy runs. */
@@ -39,9 +41,19 @@ const certificate = selfSignedClient()
 const personOf = (key: string) => PEOPLE.find((one) => one.key === key)!
 
 const OFFICE_RIGHTS = APPS['microsoft-365']!.rights
+/** Those of SharePoint's own interface go with a token of their own. */
+const OFFICE_AT = Object.groupBy(Object.keys(OFFICE_RIGHTS), (right) => (right.startsWith('SharePoint:') ? 'sharepoint' : 'graph')) as Record<'sharepoint' | 'graph', string[]>
+const OFFICE_FIELDS = { tenant: DEV_ENTRA.tenantId, sharepoint: 'fabrikam' }
 const OFFICE = { colleague: 'editor@acme.test', site: 'https://fabrikam.sharepoint.com/sites/finance', list: 'Approvals', plan: 'Month end' }
+/** What an administrator has given a program. */
+async function officeProgram(apps: Apps): Promise<void> {
+  await officeBefore(apps)
+  await apps.do('microsoft', 'app', { application_permissions: Object.entries(OFFICE_RIGHTS).flatMap(([name, { of_program = name }]) => of_program ?? []) })
+}
 async function officeBefore(apps: Apps): Promise<void> {
-  await apps.do('microsoft', 'site', { site: 'Finance', app: 'write', members: ['mia'] })
+  // a file that hung on an entry before the check came
+  await apps.do('microsoft', 'list_item', { list: 'Approvals', fields: { Title: 'Offer 12' }, files: [{ name: 'offer.txt', text: 'The offer of the supplier.' }] })
+  await apps.do('microsoft', 'site', { site: 'Finance', app: 'fullcontrol', owners: ['mia'], members: ['adam'] })
   await apps.do('microsoft', 'app', { agreed_for_everybody: Object.keys(OFFICE_RIGHTS).filter((right) => OFFICE_RIGHTS[right]!.by_administrator) })
 }
 /** One white point. */
@@ -76,15 +88,21 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   linear: { secret: linearKey('eddie') },
   hubspot: { secret: deskToken('hubspot', 'mia'), person: (apps, does) => apps.do('hubspot', 'write', { customer: 'kim', text: 'Please help.', subject: markOf(does) }) },
   'microsoft-365': {
-    service: 'microsoft', secret: '', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: { tenant: DEV_ENTRA.tenantId }, given: OFFICE, before: officeBefore, finds: officeFinds,
-    token: (apps) => graphOf(() => apps).asPerson('mia', 'User.Read', ...Object.keys(OFFICE_RIGHTS)),
+    service: 'microsoft', secret: '', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: OFFICE_FIELDS, given: OFFICE, before: officeBefore, finds: officeFinds,
+    token: (apps) => graphOf(() => apps).asPerson('mia', 'User.Read', ...OFFICE_AT.graph),
+    others: async (apps, scope) => (await graphOf(() => apps).accountOf('mia', 'User.Read', ...OFFICE_AT.graph, ...OFFICE_AT.sharepoint)).tokenFor(scope),
   },
   'microsoft-365-program': {
-    system: 'microsoft-365', service: 'microsoft', secret: DEV_ENTRA.connections.clientSecret, sign_in: { program: { client_id: DEV_ENTRA.connections.clientId, acts_for: ['service-desk@fabrikam.test'] } }, fields: { tenant: DEV_ENTRA.tenantId },
+    system: 'microsoft-365', service: 'microsoft', secret: DEV_ENTRA.connections.clientSecret, sign_in: { program: { client_id: DEV_ENTRA.connections.clientId, acts_for: ['service-desk@fabrikam.test'] } }, fields: OFFICE_FIELDS,
+    given: { ...OFFICE, mailbox: 'service-desk@fabrikam.test' }, finds: officeFinds, before: officeProgram,
+  },
+  // SharePoint's own interface takes a program only with a certificate
+  'microsoft-365-certificate': {
+    system: 'microsoft-365', service: 'microsoft', secret: `${certificate.key}\n${certificate.certificate}`, sign_in: { certificate: { client_id: DEV_ENTRA.connections.clientId, acts_for: ['service-desk@fabrikam.test'] } }, fields: OFFICE_FIELDS,
     given: { ...OFFICE, mailbox: 'service-desk@fabrikam.test' }, finds: officeFinds,
     async before(apps) {
-      await officeBefore(apps)
-      await apps.do('microsoft', 'app', { application_permissions: Object.entries(OFFICE_RIGHTS).flatMap(([name, { of_program = name }]) => of_program ?? []) })
+      await officeProgram(apps)
+      await apps.do('microsoft', 'certificate', { pem: certificate.certificate })
     },
   },
   notion: { secret: notionToken('eddie') },
