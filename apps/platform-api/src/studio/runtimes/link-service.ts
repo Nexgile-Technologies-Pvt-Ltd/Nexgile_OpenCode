@@ -51,6 +51,7 @@ import type { LimitDesk } from '../units/limit-desk.ts'
 import { storeAgentDays, storeAgents } from './agents.ts'
 import { forgetNow, storeNow } from './now.ts'
 import { storeProofDays } from './proof-days.ts'
+import type { HostedHeard } from '../hosted/real/heard.ts'
 import { failLent, homeOf, keepLent, lentOrders, takeLent, type LentOrder } from './ours.ts'
 import { ANSWER_LABEL, failOpenOrders, LEASE_MS, ORDER_LABEL, STUDIO_LINK_CHANNEL, tellRuntime, tellWaiting, TRIES, type OrderKeepers } from './orders.ts'
 import { digestOfList, NO_RELEASES, type ReleaseList } from './releases.ts'
@@ -94,6 +95,8 @@ export interface StudioLinkDeps {
   rules?: RulesForRuntimes
   /** Divides the limits of units between their Runtimes. Left out: there are none. */
   limits?: LimitDesk
+  /** The page of a Runtime that Nexgile runs waits for what it says. Left out: this installation has none. */
+  hosted?: HostedHeard
   /** The versions of the organisation's content rules. Left out: there are none. */
   contentRules?: ContentRulesForRuntimes
   /** Whether the organisation takes tests out of real cases (`studio.gaps.qua`). Left out: none does. */
@@ -263,6 +266,7 @@ export class StudioLinkService {
         }
         await tx.named('studio.link.old_nonces')`delete from studio_runtime_nonces where org_id = ${tx.orgId} and runtime_id = ${me.runtimeId} and until < ${at}`
         await this.deps.limits?.heard(tx, me.runtimeId, ask, at.getTime())
+        await this.deps.hosted?.heard(tx, me.runtimeId, ask, at)
       },
       { name: 'studio.link.said' },
     )

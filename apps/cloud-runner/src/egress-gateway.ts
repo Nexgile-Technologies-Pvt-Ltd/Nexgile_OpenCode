@@ -22,9 +22,13 @@
  * every ten seconds what the customer allows now (egress-list.ts). Its own variables hold until the first answer, and the
  * last answer while the platform is away. What is not allowed any more is closed, open connections too.
  *
+ * On a developer's machine alone, `NEXGILE_EGRESS_HERE` names hosts below `.test` that lead to this machine: a program there
+ * calls `localhost` itself and never through a proxy, so what shall be seen to pass the gateway needs another name.
+ *
  * A configuration it refuses stops it with exit 78, one line per problem.
  */
 import { timingSafeEqual } from 'node:crypto'
+import { lookup } from 'node:dns/promises'
 import type { IncomingMessage } from 'node:http'
 import net from 'node:net'
 import { startEgressProxy, type EgressLimits, type EgressProxy } from '@nexgile/shared/sandbox/egress-proxy'
@@ -64,6 +68,8 @@ export interface GatewayConfig {
   browse?: { port: number; secret: string }
   /** RDY-6: where the list of now stands, only when `NEXGILE_EGRESS_LIST_URL` is set. */
   list?: ListAddress
+  /** Names that lead to this machine, in development only (`NEXGILE_EGRESS_HERE`). */
+  here?: ReadonlySet<string>
 }
 
 type Env = Record<string, string | undefined>
@@ -117,8 +123,11 @@ export function readGatewayConfig(env: Env): { config?: GatewayConfig; problems:
     problems.push('NEXGILE_EGRESS_BROWSE_PORT is set without NEXGILE_EGRESS_BROWSE_SECRET')
   }
   const list = readListAddress(env, problems)
+  const here = new Set((env.NEXGILE_EGRESS_HERE ?? '').split(',').map(entry => entry.trim().toLowerCase()).filter(Boolean))
+  if (here.size > 0 && env.NEXGILE_ENV?.trim() !== 'development') problems.push('NEXGILE_EGRESS_HERE is only for development')
+  for (const name of here) if (!/^(?:[a-z0-9-]{1,63}\.){1,4}test$/.test(name)) problems.push(`NEXGILE_EGRESS_HERE: ${JSON.stringify(name)} is not a name below .test`)
   if (problems.length || !rules) return { problems }
-  return { config: { rules, workspaceId, host, port, limits, relays, ...(browse ? { browse } : {}), ...(list ? { list } : {}) }, problems }
+  return { config: { rules, workspaceId, host, port, limits, relays, ...(browse ? { browse } : {}), ...(list ? { list } : {}), ...(here.size > 0 ? { here } : {}) }, problems }
 }
 
 export interface EgressGateway {
@@ -146,6 +155,8 @@ export interface GatewayDeps {
   listEveryMs?: number
 }
 
+const lookupAll = (host: string) => lookup(host, { all: true, verbatim: true })
+
 function startRelay(relay: GatewayRelay, workspaceId: string): Promise<net.Server> {
   const server = net.createServer((inbound) => {
     const outbound = net.connect(relay.targetPort, relay.targetHost)
@@ -166,8 +177,9 @@ function startRelay(relay: GatewayRelay, workspaceId: string): Promise<net.Serve
   })
 }
 
-export async function startEgressGateway(config: GatewayConfig, deps: GatewayDeps = {}): Promise<EgressGateway> {
-  const { workspaceId } = config
+export async function startEgressGateway(config: GatewayConfig, given: GatewayDeps = {}): Promise<EgressGateway> {
+  const { workspaceId, here } = config
+  const deps: GatewayDeps = here ? { ...given, lookup: async host => (here.has(host) || host.endsWith('.localhost') ? [{ address: '127.0.0.1', family: 4 }] : (given.lookup ?? lookupAll)(host)) } : given
   // the list can change; who asks for it reads it anew each time
   const rules: EgressRules = { ...config.rules }
   const limits: EgressLimits = {

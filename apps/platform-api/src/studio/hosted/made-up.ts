@@ -106,12 +106,15 @@ export class MadeUpMachines implements HostedMachines {
   /** The variables with which a program goes out through it, once it listens. */
   private async startGateway(machine: Running): Promise<Record<string, string>> {
     const { PATH, HOME } = process.env
+    const reaches = this.o.reaches ?? []
     const { NEXGILE_EGRESS_ALLOWED_DOMAINS = '', NEXGILE_EGRESS_LIST_URL = '', NEXGILE_EGRESS_LIST_KEY = '' } = machine.env
     const gateway = Bun.spawn([process.execPath, '--no-env-file', 'run', '--no-install', GATEWAY], {
       stdin: 'pipe', stdout: 'pipe', stderr: 'inherit',
       env: {
         PATH, HOME, NEXGILE_EGRESS_ENDS_WITH_INPUT: '1', NEXGILE_ENV: 'development', NEXGILE_EGRESS_HOST: '127.0.0.1', NEXGILE_EGRESS_PORT: '0', NEXGILE_EGRESS_WORKSPACE_ID: machine.spaceId, NEXGILE_EGRESS_ONLY_LISTED: '1',
-        NEXGILE_EGRESS_ALLOWED_DOMAINS, NEXGILE_EGRESS_LIST_URL, NEXGILE_EGRESS_LIST_KEY, NEXGILE_EGRESS_PRIVATE_ALLOW: (this.o.reaches ?? []).join(','),
+        NEXGILE_EGRESS_ALLOWED_DOMAINS, NEXGILE_EGRESS_LIST_URL, NEXGILE_EGRESS_LIST_KEY, NEXGILE_EGRESS_PRIVATE_ALLOW: reaches.join(','),
+        // the program calls "localhost" itself, past every gateway: with such a name, what it reaches on this computer goes through it as in a real place
+        NEXGILE_EGRESS_HERE: reaches.map((one) => one.split(':')[0]!).filter((host) => host.endsWith('.test')).join(','),
       },
     })
     machine.gateway = gateway

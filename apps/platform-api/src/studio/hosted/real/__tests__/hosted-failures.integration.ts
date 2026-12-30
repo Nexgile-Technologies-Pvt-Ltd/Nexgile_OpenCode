@@ -255,6 +255,39 @@ describe('when something fails', () => {
   const WAYS = ['place fails', 'place fails often', 'bucket fails', 'place hangs', 'is stopped before', 'is stopped after', 'is stopped after', 'machine falls over', 'is ended'] as const
   const WISHES = ['works', 'is resized', 'leaves', 'leaves and stays'] as const
 
+  test('it is ready only when it was told what people changed last, at whatever moment they do', async () => {
+    let calls = Infinity
+    for (let moment = 0; moment < calls; moment++) {
+      const { id } = (await all.order()).hosted!
+      await all.setSignIn()
+      const text = `${(await all.call('GET', '/settings')).body.text}# of moment ${moment}\n`
+      let at = 0
+      let readyAt = Infinity
+      const save = async () => {
+        const { edits } = await rowOf(id)
+        expect((await all.call('PUT', '/settings', { was: edits, text, secrets: {} })).status).toBe(200)
+      }
+      const program = all.another({ db: through(all.env.db, async (call) => {
+        const n = at++
+        if (n === moment) await save()
+        const answer = await call()
+        if (readyAt === Infinity && (await rowOf(id)).state === 'ready') readyAt = n
+        return answer
+      }) })
+      await all.run(id, 'ready', program)
+      const isTold = all.volumes.get(id)!.told.at(-1)!.settings === text
+      expect([moment, (await all.look()).hosted!.takesOver]).toEqual([moment, at > moment && !isTold])
+      // whatever came before it was called ready stands in what it was told
+      expect([moment, isTold]).toEqual([moment, moment <= readyAt && at > moment])
+      calls = Math.min(calls, at)
+      await all.ok('POST', '/end', { hostedId: id })
+      await all.run(id, 'ended')
+      await all.clear()
+    }
+    // it was tried at each of its steps
+    expect(calls).toBeGreaterThan(10)
+  }, 120_000)
+
   test('fifty failures at random places lose nothing of one that is wanted, and leave nothing of one that ended', async () => {
     const { w, c, host, s3, env } = all
     const seed = Number(process.env.HOSTED_SEED ?? Math.floor(Math.random() * 1e9))

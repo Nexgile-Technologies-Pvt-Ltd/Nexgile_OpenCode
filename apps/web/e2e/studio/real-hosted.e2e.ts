@@ -10,7 +10,6 @@
  * With a release and a run on a business system: real-hosted-work.e2e.ts.
  */
 import type { APIRequestContext, Page, Route } from '@playwright/test'
-import { startFakeSignIn, type FakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { STUDIO_HOSTED_LIMITS, STUDIO_HOSTED_PARTS, STUDIO_HOSTED_STEPS, type StudioHosted, type StudioHostedLook, type StudioHostedOrder } from '@nexgile/platform-client'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -22,11 +21,10 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { steady } from '../support/waits.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, studioPaths, type StudioOrg } from './support/studio.ts'
+import { theirSignIn } from './support/their-sign-in.ts'
 
 /** A Runtime is really started: seconds here, more on a busy machine. */
 const MADE_MS = 90_000
-/** The port of STUDIO_HOSTED_HERE_REACHES for a sign-in service. */
-const SIGN_IN_PORT = 4153
 
 const hostedPath = (org: StudioOrg) => `${studioPaths.home(org.slug)}/runtimes/hosted`
 const inState = (page: Page, state: string) => page.locator(`[data-studio-real-hosted="${state}"]`)
@@ -59,7 +57,7 @@ test('from the page of the Runtimes to an order, the first administrator, an add
   test.setTimeout(300_000)
   // an address that is refused
   consoleGuard.allow(/status of 400 /)
-  const people: FakeSignIn = await startFakeSignIn({ clientId: 'agents', clientSecret: 'a-made-up-secret', users: [{ email: 'ada@acme.test', name: 'Ada' }], port: SIGN_IN_PORT, issuer: `http://localhost:${SIGN_IN_PORT}` })
+  const people = await theirSignIn({ clientSecret: 'a-made-up-secret', users: [{ email: 'ada@acme.test', name: 'Ada' }] })
   try {
     await page.goto(`${studioPaths.home(org.slug)}/runtimes`)
     await page.locator('[data-hosted-link]').click()
@@ -304,7 +302,7 @@ const READY: StudioHosted = {
   addresses: ['api.stripe.example', 'acme.service-now.example', 'acme.sharepoint.example', 'erp.acme.example'].map((address) => ({ address, note: '', addedBy: OLIVIA, addedAt: at(-400) })),
   ownAddresses: [{ address: new URL(stack.web).host, why: 'studio' }, { address: 'login.acme.example', why: 'sign_in' }],
   domain: { name: 'agents.acme.example', state: 'used', target: 'abcdefghijabcdefghij.eu.hosted.example.net', problem: null, lookedAt: at(-5), validUntil: at(60 * 24 * 80) },
-  version: '1.8.2', runtimeId: null, problem: null, stopped: null, refused: [], leaving: null, ended: null, deleted: null,
+  version: '1.8.2', runtimeId: null, takesOver: false, problem: null, stopped: null, refused: [], leaving: null, ended: null, deleted: null,
 }
 const lookOf = (hosted: StudioHosted | null, over: Partial<StudioHostedLook> = {}): StudioHostedLook => ({
   hosted, may: { order: true, manage: true }, ...over,

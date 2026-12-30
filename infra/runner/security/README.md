@@ -232,6 +232,8 @@ address through:
   (`host.docker.internal is allowed only in development`).
 - **Staging and development only:** the `host:port` entries of `NEXGILE_EGRESS_PRIVATE_ALLOW` (a name or an
   address). In `test` or `production` the variable stops the gateway with exit 78.
+- **Development only:** `NEXGILE_EGRESS_HERE` names hosts below `.test` that lead to `127.0.0.1` (the local stand-in of a hosted Runtime). It
+  opens nothing: such a name has to stand in both lists above too. In any other environment the variable stops the gateway with exit 78.
 
 ### Limits and the decision log
 

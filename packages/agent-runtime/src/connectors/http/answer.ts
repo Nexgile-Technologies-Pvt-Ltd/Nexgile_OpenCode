@@ -7,7 +7,7 @@ import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
 import { retryAfterOf } from '../../models/failures.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
 import { answerWithFile, arriving, placeOfOneFile } from '../coming-files.ts'
-import { CallFailure, proxyRefused, VERSION_CHANGED } from '../failure.ts'
+import { CallFailure, notLetOut, proxyRefused, VERSION_CHANGED } from '../failure.ts'
 import { bytesOf, readJson, readLargeJson, textOf } from '../json.ts'
 import { charactersIn } from './characters.ts'
 import { nameIn } from './file.ts'
@@ -48,6 +48,8 @@ export const usedUp = (system: string, words: string): CallFailure =>
 export async function failureIn(response: Response, system: string, now: Date, secrets: readonly string[], means?: Means): Promise<CallFailure | null> {
   const { status, headers } = response
   if (status >= 200 && status < 300) return null
+  const stayed = notLetOut(response, system)
+  if (stayed) return stayed
   // the person would look for a right in the system, while the company's proxy does not know the address
   const { text } = await firstWords(response, system)
   const root = xmlIn(text)

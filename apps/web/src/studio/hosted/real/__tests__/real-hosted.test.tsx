@@ -34,7 +34,7 @@ const READY: StudioHosted = {
   addresses: ['erp.acme.example', 'crm.acme.example:8443', '*.maps.example'].map((address) => ({ address, note: address === 'erp.acme.example' ? 'Orders <b>' : '', addedBy: OLIVIA, addedAt: AT })),
   ownAddresses: [{ address: 'app.example.test', why: 'studio' }, { address: 'login.acme.example', why: 'sign_in' }],
   domain: { name: 'agents.acme.example', state: 'used', target: 'abcdefghijabcdefghij.eu.hosted.example.net', problem: null, lookedAt: AT, validUntil: '2027-04-02T10:00:00.000Z' },
-  version: '1.8.2', runtimeId: IDS.beta, problem: null, stopped: null, refused: [], leaving: null, ended: null, deleted: null,
+  version: '1.8.2', runtimeId: IDS.beta, takesOver: false, problem: null, stopped: null, refused: [], leaving: null, ended: null, deleted: null,
 }
 const MAKING: StudioHosted = { ...READY, state: 'making', steps: stepsTo('machine'), readyAt: null, signIn: null, domain: null, addresses: [], key: { kind: 'ours', provider: null, id: null, renewedAt: AT } }
 const LEAVING: StudioHosted = { ...READY, state: 'leaving', leaving: { askedBy: OLIVIA, askedAt: AT, export: { madeAt: AT, bytes: 5_000_000, files: 12, sha256: 'ab'.repeat(32) }, deletesAt: '2027-02-03T10:00:00.000Z' } }
@@ -114,6 +114,8 @@ describe('the page', () => {
   test('what stands in its way is said above everything, and an alarm only when it is theirs to look at', () => {
     const trouble = (hosted: StudioHosted, may = WHO.owner) => page(lookOf(hosted, may))
     expect(trouble({ ...READY, problem: 'sign_in' })).toMatch(/role="alert"[^>]*><span[^>]*data-hosted-trouble="sign_in"/)
+    expect(trouble({ ...READY, takesOver: true })).toMatch(/role="status"[^>]*><span[^>]*data-hosted-trouble="takes_over"/)
+    expect(lookAgainAfter({ ...READY, takesOver: true })).toBe(1_000)
     expect(trouble({ ...MAKING, problem: 'no_room' })).toMatch(/role="status"[^>]*><span[^>]*data-hosted-trouble="no_room"/)
     expect(actions(trouble({ ...READY, problem: 'settings' }))).toContain('repair')
     expect(actions(trouble({ ...READY, problem: 'settings' }, WHO.viewer))).not.toContain('repair')

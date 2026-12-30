@@ -4,6 +4,7 @@
  * anybody reads them.
  */
 import { isBusy, type ToolOutcome } from '../contracts/index.ts'
+import { overProxy } from '../http/addresses.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { isAway } from '../store/index.ts'
 
@@ -96,7 +97,22 @@ export function clockWords(headers: Headers, at: Date): string {
 function noTunnel(error: unknown, system: string): CallFailure {
   const status = /tunnel: (\d{3})\b/.exec(error instanceof Error ? error.message : '')?.[1]
   if (status === '407') return proxyRefused((error as { headers?: unknown }).headers, system)
-  return new CallFailure('not_sent', 'not_reachable', `The proxy opens no way to ${system}${status === undefined ? '' : ` (HTTP ${status})`}.`, true)
+  return noWay(status, system)
+}
+
+/** Whoever adds an address does it while the call waits, so it is worth another attempt. */
+const noWay = (status: string | undefined, system: string): CallFailure =>
+  new CallFailure('not_sent', 'not_reachable', `The proxy opens no way to ${system}${status === undefined ? '' : ` (HTTP ${status})`}.${status === '403' ? ' Its address has to stand on the list of what this Runtime may reach.' : ''}`, true)
+
+/**
+ * The gateway in front of a Runtime that Nexgile runs answers a call without encryption in the place of the system, and says so in a header. Without this, a person would look for
+ * a right of the account in the system, which never heard of the call. Null: the system itself answered.
+ */
+export function notLetOut({ status, headers, url }: Pick<Response, 'status' | 'headers' | 'url'>, system: string): CallFailure | null {
+  if (status !== 403 || !headers.has('x-nexgile-egress-reason')) return null
+  const at = URL.parse(url)
+  // through a tunnel it can only be the system that writes this
+  return at?.protocol === 'http:' && overProxy(at) ? noWay('403', system) : null
 }
 
 /** Many proxies of companies take only the sign-in of a Windows machine, which no other login makes good. */

@@ -5,7 +5,7 @@
 import { type ConnectionTest, notTested, type OldOne, type Said, saidNo, saidYes, SYSTEM_AWAY, TestSheet, withOldOne } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import type { OldSecret } from '../secrets/index.ts'
-import { CallFailure, networkFailure, NO_PERSON_ACCESS, proxyRefused, SIGN_IN_NEEDED } from './failure.ts'
+import { CallFailure, networkFailure, NO_PERSON_ACCESS, notLetOut, proxyRefused, SIGN_IN_NEEDED } from './failure.ts'
 import { trustFailure, trusting } from './http/sign-ins/certificate.ts'
 
 /** For one of the two looks. Somebody waits in front of the page. */
@@ -88,7 +88,7 @@ async function knock(address: string, { fetch, system, ca, signal }: { fetch: Fe
   try {
     const response = await fetch(address, { method: 'GET', redirect: 'manual', keepalive: false, headers: { accept: '*/*', 'user-agent': 'Nexgile-Agents' }, signal: signal ? AbortSignal.any([signal, time]) : time })
     await response.body?.cancel()
-    return response.status === 407 ? proxyRefused(response.headers, system) : response.status
+    return notLetOut(response, system) ?? (response.status === 407 ? proxyRefused(response.headers, system) : response.status)
   } catch (error) {
     signal?.throwIfAborted()
     if (time.aborted) return new CallFailure('not_known', 'timeout', `${system} did not answer within ${KNOCK_MS / 1000} seconds.`, true)

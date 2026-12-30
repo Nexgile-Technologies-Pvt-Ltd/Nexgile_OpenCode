@@ -245,7 +245,12 @@ class Work {
     if (isRefused) return LOOK_MS
     if (row.signIn === null && row.state === 'making') return LOOK_MS
     if (!said.answers) return this.waitFor(row)
-    row = await this.inOrg('ready', (tx) => setState(tx, this.me, row, 'ready', this.now()))
+    row = await this.inOrg('ready', async (tx) => {
+      // somebody changes something at this moment: it is ready when it was told that too
+      const [now] = await tx.named('studio.hosted.lock_ready')<{ generation: number }>`select generation from studio_hosted where org_id = ${tx.orgId} and id = ${row.id} for no key update`
+      if (now?.generation !== row.generation) throw new Moved()
+      return setState(tx, this.me, row, 'ready', this.now())
+    })
     this.env.logger.info('A hosted Runtime is ready', { event: 'studio_hosted_ready', hosted_id: row.id, org_id: this.orgId, state: before.state, duration_ms: this.env.now() - before.stateAt.getTime() })
     return 0
   }

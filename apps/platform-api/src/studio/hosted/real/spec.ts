@@ -55,6 +55,9 @@ export function firstSettings({ area, administrators: { groups, people } }: Pick
   const who = [...(groups.length > 0 ? [`groups: ${inLine(groups)}`] : []), ...(people.length > 0 ? [`people: ${inLine(people)}`] : [])].join(', ')
   return `# Your part of the settings of your Runtime. docs/agents/runtime.md says what else can stand here: more areas and
 # roles, models, mail and channels. A secret has a name of its own here, such as { env: ERP_KEY }.
+studio:
+  # On its page "Studio", two administrators confirm a new key when your organisation signs its releases with another one.
+  onPages: true
 areas:
   ${areaIdOf(area.name)}:
     name: ${quoted(area.name)}
@@ -62,5 +65,7 @@ areas:
     features: [${HOSTED_FEATURES.join(', ')}]
     roles:
       administrator: { ${who} }
+      # They install and activate releases, and start and stop work. Put others here when these are not the same people.
+      operator: { ${who} }
 `
 }
