@@ -85,6 +85,25 @@ describe('lists that stand next to each other', () => {
 })
 
 describe('the plan of a draft', () => {
+  it('criteria that the agent numbered with their requirement are a numbered list, on the page of a change and of a feature', () => {
+    const counted = (heading: string, n: number) => `${heading}\n\n#### Acceptance Criteria\n${n}.1. WHEN a bill is read THEN THE system SHALL compare it\n${n}.2. WHEN it is higher THEN THE system SHALL mark it\n`
+    for (const [kind, heading] of [['requirements', '### Requirement 1: Compare'], ['feature', '### REQ-BIL-001: Compare']] as const) {
+      const base = '# Bills\n\n## Requirements\n'
+      const { out } = apply(base, kind, planSuggestions({ base, reply: `${base}\n${counted(heading, 1)}`, kind }), 'accept')
+      expect(out).toContain('1. WHEN a bill is read THEN THE system SHALL compare it\n2. WHEN it is higher THEN THE system SHALL mark it')
+      expect(parseSpecMarkdown(out, kind).doc.content!.at(-1)!.type).toBe('orderedList')
+    }
+    // lines that a page has already stay as they are, and nothing is suggested for them
+    const old = `# Bills\n\n## Requirements\n\n${counted('### Requirement 1: Compare', 1)}`
+    expect(planSuggestions({ base: old, reply: old, kind: 'requirements' }).suggestions).toEqual([])
+    const more = planSuggestions({ base: old, reply: `${old}\n${counted('### Requirement 2: Pay', 2)}`, kind: 'requirements' })
+    expect(more.suggestions.map((s) => s.hunk.baseFrom === s.hunk.baseTo)).toEqual([true])
+    expect(apply(old, 'requirements', more, 'accept').out).toBe(`${old}\n${counted('### Requirement 2: Pay', 1).replace('1.1. ', '1. ').replace('1.2. ', '2. ')}`)
+    // the page of a bug has these numbers on purpose
+    const bug = '# Bug\n\n## Bug Analysis\n\n### Current Behavior (Defect)\n\n1.1 WHEN a\n1.2 WHEN b\n'
+    expect(planSuggestions({ base: '# Bug\n', reply: bug, kind: 'bugfix' }).suggestions.map((s) => s.markdown).join('')).toContain('1.1 WHEN a\n1.2 WHEN b')
+  })
+
   it("a tasks draft whose metadata lines are in backticks keeps each task's requirements and what it waits for", () => {
     const base = '# Implementation Plan: Codes\n'
     const reply = `${base}\n- [ ] 1. Match a typed code\n  - \`_Requirements: 1.1, 2.3_\`\n- [ ] 2. Say why it was refused\n  - \`_Requirements: 5.1_\`\n  - \`_Depends: 1_\`\n`

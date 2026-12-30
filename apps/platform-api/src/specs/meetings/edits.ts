@@ -11,6 +11,7 @@
 import { proposeSuggestion, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { featureRuleSectionOf, plainRuleText, ruleNames, statementsOf as statementsOfRules, type FeatureRuleSection } from '@nexgile/spec-model/feature-rules'
+import { countedCriteria } from '@nexgile/spec-model/requirement-form'
 import { criterionIdFor, requirementHeadingText, writtenCriterionId, type RequirementIdStyle } from '@nexgile/spec-model/requirement-ids'
 import { rulesWithValues } from '@nexgile/spec-model/rule-values'
 import { sameAnchorWords, sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
@@ -178,10 +179,10 @@ function newStatement(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocume
     const block = textBlocks(live, adapter, kind).of(last.line - 1)
     const line = block && lineAt(doc, block.pos)
     if (!line || line.letters.length === 0) return 'changed'
-    const lines = markdown.split(/\r?\n/)
+    const [lines, counted] = [markdown, countedCriteria(markdown)].map((text) => text.split(/\r?\n/)) as [string[], string[]]
     const written = lines[last.line - 1]!
     const bullet = /^\s*([-*+])\s/.exec(written)?.[1]
-    const numberOf = (c: SourceAnchor) => Number((c.of === undefined ? /(?<!\d)(\d+)(?:~\d+)?$/.exec(c.id) : /^\s*(\d+)[.)]/.exec(lines[c.line - 1]!))?.[1] ?? 0)
+    const numberOf = (c: SourceAnchor) => Number((c.of === undefined ? /(?<!\d)(\d+)(?:~\d+)?$/.exec(c.id) : /^\s*(\d+)[.)]/.exec(counted[c.line - 1]!))?.[1] ?? 0)
     const item = Math.max(0, ...beside.map(numberOf)) + 1
     const id = requirement ? criterionIdFor(requirement.id, item) : `${/^\D*/.exec(last.id)![0]}${item}`
     // a page that writes the id of each statement gets one here too, in the same signs

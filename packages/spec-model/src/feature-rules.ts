@@ -13,7 +13,7 @@
  */
 import { plainWords, translatedHeadingSource } from './ears-languages.ts';
 import { hasTemplatePlaceholder } from './placeholders.ts';
-import { isWholeCriteriaHeading, isWholeCriteriaLabel, mayHaveRequirementForm, requirementHeadingOf, splitCriterionId, storyLineOf } from './requirement-form.ts';
+import { countedCriteria, isWholeCriteriaHeading, isWholeCriteriaLabel, mayHaveRequirementForm, requirementHeadingOf, splitCriterionId, storyLineOf } from './requirement-form.ts';
 import { criterionIdFor, isStableRequirementId, STABLE_REQUIREMENT_ID_SOURCE } from './requirement-ids.ts';
 import { specFinished, type FinishItemStatus, type FinishWorkflow } from './spec-finish.ts';
 import { linksAsWords, replaceCodeSpans, replaceBetween, withoutEnd, withoutMarks } from './text-ends.ts';
@@ -158,7 +158,7 @@ export function splitRuleRef(source: string): { ref: string | null; lead: string
  * belongs to the item. The story is none, and neither is another line of it without an id of its own: a note.
  */
 export function parseFeatureRules(markdown: string): FeatureRule[] {
-  const lines = markdown.split(/\r?\n/);
+  const lines = countedCriteria(markdown).split(/\r?\n/);
   const out: FeatureRule[] = [];
   let section: FeatureRuleSection | null = null;
   let heading: string | null = null;

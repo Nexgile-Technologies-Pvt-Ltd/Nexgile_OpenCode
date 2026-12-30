@@ -23,6 +23,7 @@ import type { SPECS_RULE_ID_ROUTES } from '@nexgile/platform-client'
 import { proposeInsertions, SpecSerializeError, suggestionMark, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { highestNumbers, ruleIdsOf, ruleIdText, rulePrefixFor, settleRuleIds, writeRuleIds } from '@nexgile/spec-model/feature-rule-ids'
 import { parseFeatureRules, ruleLead } from '@nexgile/spec-model/feature-rules'
+import { countedCriteria } from '@nexgile/spec-model/requirement-form'
 import { criterionIdFor, formatStableRequirementId, isStableRequirementId, parseStableCriterionId } from '@nexgile/spec-model/requirement-ids'
 import * as Y from 'yjs'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -305,7 +306,7 @@ function sameLines(plain: readonly string[], marked: readonly string[]): Array<s
 export function unnumberedRules(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind): UnnumberedRules {
   const { markdown, blocks, of } = textBlocks(live, adapter, kind)
   const doc = adapter.read(live, kind)
-  const lines = markdown.split(/\r?\n/)
+  const lines = countedCriteria(markdown).split(/\r?\n/)
   const out: UnnumberedRules = { at: [], criteria: [], waiting: 0, ids: ruleIdsOf(markdown) }
   for (const b of blocks) if (b.waiting && isStableRequirementId(b.waiting)) out.ids.push(b.waiting)
   const rules = parseFeatureRules(markdown)

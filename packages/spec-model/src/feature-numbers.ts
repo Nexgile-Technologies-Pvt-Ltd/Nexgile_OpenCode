@@ -16,7 +16,7 @@
 import { writtenRuleId } from './feature-rule-ids.ts';
 import { parseFeatureRules, requirementBlocksOf, ruleKey, type FeatureRule, type FeatureRuleKind, type RequirementBlock } from './feature-rules.ts';
 import { criterionIdFor, parseStableCriterionId } from './requirement-ids.ts';
-import { splitCriterionId } from './requirement-form.ts';
+import { countedCriteria, splitCriterionId } from './requirement-form.ts';
 
 /** What is on a page for longer than this is not new any more. */
 export const NEW_FOR_MS = 86_400_000;
@@ -62,7 +62,7 @@ export function numbersToGive(markdown: string, known: NumbersKnown): NewNumbers
   const out: NewNumbers = { requirements: [], criteria: new Map() };
   const blocks = requirementBlocksOf(markdown);
   if (blocks.length === 0) return out;
-  const lines = markdown.split(/\r?\n/);
+  const lines = countedCriteria(markdown).split(/\r?\n/);
   const rules = parseFeatureRules(markdown);
   const criteriaOf = (b: RequirementBlock): FeatureRule[] => rules.filter((r) => r.kind === 'criterion' && r.line > b.line && r.line < b.end);
   const isOldRow = (k: KnownRule) => k.since < known.now - NEW_FOR_MS;
