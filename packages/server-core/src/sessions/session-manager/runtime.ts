@@ -6,6 +6,7 @@
 
 import { createScopedLogger, CONSOLE_LOGGER, type PlatformServices, type Logger } from '@nexgile/server-core/runtime'
 import type { BackendHostRuntimeContext } from '@nexgile/shared/agent/backend'
+import type { TaskStart } from '@nexgile/shared/threads/task-starts'
 
 // Module-level platform ref — set once during init via setSessionPlatform()
 export let _platform: PlatformServices | null = null
@@ -36,6 +37,10 @@ export interface SessionRuntimeHooks {
    * project). Throws why the run could not start. Null where nothing runs threads.
    */
   startScheduledThread: ((input: ScheduledThreadInput) => Promise<ScheduledThreadStart | null>) | null
+  /** AUT-1: the thread that a start from outside has already, or null */
+  threadOfStart?: ((input: { workspaceId: string; projectId: string; taskId: string; start: TaskStart }) => Promise<Extract<ScheduledThreadStart, { threadId: string }> | null>) | null
+  /** AUT-1: where a thread has the start, or null while it is on its way to the thread's chat; `chat` is the one to write to the disk */
+  startKeptIn?: ((input: { workspaceId: string; projectId: string; threadId: string; start: TaskStart }) => { chat?: string } | null) | null
   /**
    * THR-23: shows a project's notification (Project settings > Notifications); a click opens the
    * project. Absent where the host shows none.
@@ -52,6 +57,10 @@ export interface SessionRuntimeHooks {
   workItemThreadStepsChanged?: (steps: import('../../threads/work-item-events').WorkItemThreadStepsChanged) => void
   /** CWK-4: how a cloud run's change was tried out in the running application: the cloud runner sends it as `work_item_thread.tried`. */
   workItemThreadTried?: (tried: import('../../threads/work-item-events').WorkItemThreadTried) => void
+  /** AUT-1: how the run stands that something from outside started: the cloud runner sends it as `task_start.changed`; the desktop has none. */
+  taskRunChanged?: (change: import('../../threads/task-run-events').TaskRunChanged) => void
+  /** AUT-1: tells `taskRunChanged` how a thread's run stands, also when nothing changed since it was told last */
+  tellThreadRun?: (input: { workspaceId: string; projectId: string; threadId: string; taskId: string; startId: string }) => void
   /**
    * Spec task runs (the Specs panel's Run all Tasks), for `spec_checkpoint`: whether a spec's tasks
    * are running, and starting a run (resolves with what started, throws why it did not).
@@ -71,11 +80,13 @@ export interface ScheduledThreadInput {
   name: string
   prompt: string
   /** What started the run (absent: its time came). */
-  trigger?: 'run_now' | 'wake_link' | 'github'
+  trigger?: 'run_now' | 'wake_link' | 'github' | 'start'
   /** A wake link's text from the script. */
   scriptText?: string
   /** The GitHub event a `github` run is for. */
   event?: import('@nexgile/shared/threads/github-events').GitHubEvent
+  /** AUT-1: what came in from outside, for a `start` run */
+  start?: TaskStart
   /** Each run continues the task's own thread (`inside_thread`) or starts a new one. */
   runMode?: 'inside_thread' | 'new_thread'
 }
@@ -85,9 +96,9 @@ export interface ScheduledThreadInput {
  * (the previous run still going, the project paused, the Daily cap).
  */
 export type ScheduledThreadStart =
-  | { threadId: string; continued?: undefined; before?: undefined }
+  | { threadId: string; continued?: undefined; before?: undefined; repeated?: true }
   /** `before`: how the thread stood when the run went to it, which is the result of the run before */
-  | { threadId: string; continued: true; before: import('@nexgile/shared/threads/scheduled-tasks').ScheduledRunThread }
+  | { threadId: string; continued: true; before: import('@nexgile/shared/threads/scheduled-tasks').ScheduledRunThread; repeated?: true }
   | { skipped: string }
 
 export const defaultSessionRuntimeHooks: SessionRuntimeHooks = {

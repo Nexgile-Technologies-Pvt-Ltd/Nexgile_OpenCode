@@ -209,6 +209,7 @@ export type RunnerLogEvent =
   // CWK-1 (specs-connection.ts): the specs of the workspace's repositories in its chats
   | 'cowork.specs_access'
   | 'cowork.specs_switch'
+  | 'runner.tasks'
   | 'cowork.turn_persons'
 
 export type LogLevel = RunnerLogLevel

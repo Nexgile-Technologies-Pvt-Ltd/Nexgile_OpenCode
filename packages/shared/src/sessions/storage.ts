@@ -193,6 +193,7 @@ export async function createSession(
     memoryReadOnly?: boolean;
     costLimitUsd?: number;
     startedBy?: string;
+    triggeredBy?: SessionConfig['triggeredBy'];
   }
 ): Promise<SessionConfig> {
   ensureSessionsDir(workspaceRootPath);
@@ -236,6 +237,7 @@ export async function createSession(
     ...(options?.memoryReadOnly ? { memoryReadOnly: true } : {}),
     ...(options?.costLimitUsd ? { costLimitUsd: options.costLimitUsd } : {}),
     ...(options?.startedBy ? { startedBy: options.startedBy } : {}),
+    ...(options?.triggeredBy ? { triggeredBy: options.triggeredBy } : {}),
   };
 
   // Save empty session

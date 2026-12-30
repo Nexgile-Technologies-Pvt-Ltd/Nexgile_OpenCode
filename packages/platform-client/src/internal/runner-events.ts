@@ -6,7 +6,7 @@
  * `session.turn_finished`, `task.finished`, `usage.ai_tokens`, `runner.warning`); RUN-11 added `llm_connection.saved` and
  * `llm_connection.deleted`; RUN-18 the browser's test accounts and project file (`browser_secret.*`,
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
- * CWK-4 `work_item_thread.tried`.
+ * CWK-4 `work_item_thread.tried`; AUT-1 `task_start.changed`.
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -17,6 +17,7 @@ import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, C
 import { CLOUD_RUN_TRY_LIMITS, CloudRunTry } from '../schemas/cloud-run-try.ts'
 import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
+import { TASK_RUN_STATES } from '../schemas/task-starts.ts'
 
 /** The most `data` may hold, as UTF-8 JSON. */
 export const RUNNER_EVENT_DATA_MAX_BYTES = 8 * 1024
@@ -265,6 +266,24 @@ export const WorkItemThreadTriedData = CloudRunTry.omit({ why: true, recordingSe
   at: iso,
 })
 
+/**
+ * AUT-1: how the run stands that something from outside started, at most one event every 2 seconds for each thread. `startId` is the
+ * start that its latest run came from; the thread of a task whose runs continue one thread stands for the starts before it too. A run is
+ * a thread (`threadId` and `projectId`) or a chat (`sessionId`). Never the task or messages.
+ */
+export const TaskStartChangedData = z.strictObject({
+  startId: z.uuid(),
+  taskId: z.string().min(1).max(100),
+  threadId: z.string().min(1).max(200).optional(),
+  projectId: z.string().min(1).max(200).optional(),
+  sessionId: z.string().min(1).max(200).optional(),
+  state: z.enum(TASK_RUN_STATES),
+  /** It reported that there was nothing new. */
+  nothingNew: z.literal(true).optional(),
+  spentUsd: z.number().min(0).finite(),
+  at: iso,
+})
+
 /** Every event type and the schema of its `data`. */
 export const RUNNER_EVENT_TYPES = {
   'repository.trusted': RepositoryTrustedData,
@@ -290,6 +309,7 @@ export const RUNNER_EVENT_TYPES = {
   'work_item_thread.changed': WorkItemThreadChangedData,
   'work_item_thread.steps': WorkItemThreadStepsData,
   'work_item_thread.tried': WorkItemThreadTriedData,
+  'task_start.changed': TaskStartChangedData,
 } as const satisfies Record<string, z.ZodType>
 
 /** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */

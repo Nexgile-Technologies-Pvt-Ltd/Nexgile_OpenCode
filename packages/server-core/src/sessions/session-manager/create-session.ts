@@ -78,7 +78,7 @@ export async function createSession(
   this: SessionManager,
   workspaceId: string,
   options?: import('@nexgile/shared/protocol').CreateSessionOptions,
-  internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string },
+  internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string; triggeredBy?: import('./managed-session').ManagedSession['triggeredBy'] },
 ): Promise<Session> {
   const workspace = getWorkspaceByNameOrId(workspaceId)
   if (!workspace) {
@@ -462,6 +462,8 @@ export async function createSession(
     enabledSourceSlugs: options?.enabledSourceSlugs,
     // Cloud runner (RUN-06): the member who created it over RPC; a subtask or branch keeps its parent's
     startedBy: internal?.startedBy ?? (inheritFromSessionId ? this.sessions.get(inheritFromSessionId)?.startedBy : undefined),
+    // An automation's chat says so from its first write, so that a run whose app was killed right then is found again (AUT-1)
+    triggeredBy: internal?.triggeredBy,
   })
 
   // Branch: copy messages from source session up to and including the branch point

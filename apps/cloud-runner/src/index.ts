@@ -51,6 +51,7 @@ import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
+import { createTaskStarts, taskRunNotifier } from './task-starts.ts'
 import { workItemStepsNotifier, workItemThreadNotifier, workItemTriedNotifier } from './work-item-events.ts'
 import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDrop, onOutboxSent, readOutbox, startEventsFlusher, USAGE_EVENT_TYPES, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
@@ -606,6 +607,16 @@ logEvent('runner.turn_time_limit', { minutes: cfg.maxTurnMinutes, from: process.
 // WEB-14: files larger than one message, through object storage and the internal API (none without the platform)
 const fileTransfers = platformApi && session
   ? createFileTransfers({ baseUrl: platformApi.baseUrl, token: session.token, diskFull: () => disk.state().full, backoffMs: 500 * cfg.timeScale })
+  : null
+// AUT-1: the platform knows the workspace's tasks, so that something from outside can start one (none without a platform)
+const taskStarts = platformApi && session
+  ? createTaskStarts({
+    api: platformApi,
+    token: session.token,
+    tasks: () => threadsBackground.startableTasks(),
+    tellRuns: async (open) => { if (engineWorkspaceId) await browserSessions?.tellTaskRuns(engineWorkspaceId, open) },
+    timeScale: cfg.timeScale,
+  })
   : null
 // CWK-5: the films of how the changes of cloud runs were tried out
 const runFilms = platformApi && session ? createRunFilms({ baseUrl: platformApi.baseUrl, token: session.token, backoffMs: 1000 * cfg.timeScale }) : null
@@ -1269,6 +1280,13 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         tellTried(tried)
         runFilms?.send(tried)
       },
+      // AUT-1: how a run stands that something from outside started
+      taskRunChanged: taskRunNotifier({
+        emit: (events) => {
+          enqueueRunnerEvents(events)
+          eventsFlusher?.kick()
+        },
+      }),
     })
     setSearchPlatform(platform)
     setImageProcessor(platform.imageProcessor)
@@ -1423,6 +1441,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         if (event?.type === 'session_deleted' && event.sessionId) terminals.closeSession(event.sessionId)
         reportConnectionError(event)
       }
+      // AUT-1: a task was made, changed, switched or deleted
+      if (channel === RPC_CHANNELS.automations.CHANGED) taskStarts?.changed()
       sink(channel, target, ...args)
     })
   },
@@ -1526,6 +1546,7 @@ const shutdown = createShutdown({
         await codeGraph?.dispose()
         librarySkills?.stop()
         specsConnection?.stop()
+        taskStarts?.stop()
         await github?.stop()
         // RUN-05: a last send of the events outbox while the session token is still good
         await eventsFlusher?.stop()
@@ -1616,6 +1637,7 @@ if (platformApi && session) {
   librarySkills = createRunnerLibrarySkills({ api: platformApi, orgId: s.registration.workspace.orgId, token: () => s.token(), backoffMs: 500 * cfg.timeScale })
   void librarySkills.start()
 }
+taskStarts?.start()
 runnerState.bootstrapDone = true
 await health.refresh()
 metrics?.gauge('runner_ws_clients', () => instance!.wsServer.clientCount)

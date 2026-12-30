@@ -22,6 +22,7 @@
  * GET  /internal/v1/runner/library-skills    runner.librarySkills.list    the session token (SAG-03)
  * GET  /internal/v1/runner/library-skills/:name/versions/:version/bundle  runner.librarySkills.bundle  the session token (SAG-03)
  * POST /internal/v1/runner/specs-access     runner.specsAccess           the session token (CWK-1)
+ * POST /internal/v1/runner/tasks            runner.tasks                 the session token (AUT-1)
  * POST /internal/v1/runner/run-films                           runner.runFilms.begin     the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/pictures/:place   runner.runFilms.picture   the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/parts/:partNumber runner.runFilms.part      the session token (CWK-5)
@@ -71,6 +72,7 @@ import { AI_SETTINGS_ROUTE, RunnerAiSettingsResponse } from './ai-settings.ts'
 import { CODE_INDEX_REPORT_ROUTE, CodeIndexContentReport, CodeIndexContentReportResponse } from './code-index.ts'
 import { LIBRARY_SKILLS_ROUTE, RUNNER_LIBRARY_BUNDLE_CONTENT_TYPE, RunnerLibraryBundleParams, RunnerLibrarySkillList } from './skills-library.ts'
 import { RunnerSpecsAccess, RunnerSpecsAccessRequest, SPECS_ACCESS_ROUTE } from './specs-access.ts'
+import { RUNNER_TASKS_ROUTE, RunnerTasksRequest, RunnerTasksResponse } from './task-starts.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
 export const RUNNER_AUTH_REFUSALS = ['token_invalid', 'token_used', 'token_expired', 'token_revoked', 'instance_stopped'] as const
@@ -270,6 +272,17 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${SPECS_ACCESS_ROUTE}`,
     body: RunnerSpecsAccessRequest,
     response: RunnerSpecsAccess,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // AUT-1: the tasks of a workspace, so that something from outside can start one while the workspace sleeps.
+  'runner.tasks': defineRoute({
+    id: 'runner.tasks',
+    method: 'POST',
+    path: `/internal/v1/runner/${RUNNER_TASKS_ROUTE}`,
+    body: RunnerTasksRequest,
+    response: RunnerTasksResponse,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

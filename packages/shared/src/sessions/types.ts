@@ -294,6 +294,8 @@ export interface SessionConfig {
     timestamp?: number;
     /** 1 for a session an automation created from a user event; +1 per automation-created hop. */
     depth?: number;
+    /** AUT-1: the platform's id of what came in from outside and started it: the same start again finds this session. */
+    startId?: string;
   };
   /** Workspace-scoped project id this session belongs to (undefined = unbound). */
   projectId?: string;
@@ -448,6 +450,8 @@ export interface SessionHeader {
     timestamp?: number;
     /** 1 for a session an automation created from a user event; +1 per automation-created hop. */
     depth?: number;
+    /** AUT-1: the platform's id of what came in from outside and started it: the same start again finds this session. */
+    startId?: string;
   };
   /** Workspace-scoped project id this session belongs to (undefined = unbound). */
   projectId?: string;

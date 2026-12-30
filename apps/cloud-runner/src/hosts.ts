@@ -24,6 +24,7 @@ export const RUNNER_HOSTS: readonly RunnerHost[] = [
   { hook: 'workItemThreadChanged', runner: 'installed', note: 'Runner-only: a work item thread\'s changes as the runner event `work_item_thread.changed` (HND-02), which moves the item on the platform. The desktop installs none.' },
   { hook: 'workItemThreadStepsChanged', runner: 'installed', note: 'Runner-only: the steps of a work item thread\'s run as the runner event `work_item_thread.steps` (CWK-2). The desktop installs none.' },
   { hook: 'workItemThreadTried', runner: 'installed', note: 'Runner-only: how a work item thread\'s change was tried out in the running application, as the runner event `work_item_thread.tried` (CWK-4), and the film of it in parts (CWK-5, `run-films.ts`). The desktop installs none.' },
+  { hook: 'taskRunChanged', runner: 'installed', note: 'Runner-only: how a run stands that something from outside started, as the runner event `task_start.changed` (AUT-1, `task-starts.ts`). The desktop installs none.' },
   { hook: 'setBrowserPaneManager, setProjectFolderResolver', runner: 'installed', note: 'The agent\'s browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session\'s workspace.' },
   { hook: 'setChromeBrowserBridge, setBrowserPaneFnsOverride, setComputerUseHost, setArtifactWebHost', runner: 'not installed', note: 'The person\'s Chrome, computer use and the desktop\'s artifact web host are not offered.' },
   { hook: 'setPageThumbnailer, setArtifactThumbnailer, setArtifactVisualExporter, setArtifactRenderChecker', runner: 'installed', note: 'Sealed pages on a Chromium of their own (RUN-15): `artifacts.ts` `installRunnerArtifactHosts`, set up by index.ts with the session manager; posters push the same events as on desktop.' },
@@ -46,6 +47,8 @@ export interface RunnerHostHooks {
   workItemThreadStepsChanged?: NonNullable<Hooks['workItemThreadStepsChanged']>
   /** CWK-4: how their changes were tried out. */
   workItemThreadTried?: NonNullable<Hooks['workItemThreadTried']>
+  /** AUT-1: how the runs stand that something from outside started. */
+  taskRunChanged?: NonNullable<Hooks['taskRunChanged']>
 }
 
 /**
@@ -65,5 +68,6 @@ export function installRunnerHosts(_sessionManager: unknown, platform: PlatformS
     ...(runner?.workItemThreadChanged ? { workItemThreadChanged: runner.workItemThreadChanged } : {}),
     ...(runner?.workItemThreadStepsChanged ? { workItemThreadStepsChanged: runner.workItemThreadStepsChanged } : {}),
     ...(runner?.workItemThreadTried ? { workItemThreadTried: runner.workItemThreadTried } : {}),
+    ...(runner?.taskRunChanged ? { taskRunChanged: runner.taskRunChanged } : {}),
   })
 }

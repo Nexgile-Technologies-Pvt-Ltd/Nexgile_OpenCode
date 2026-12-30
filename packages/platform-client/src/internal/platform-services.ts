@@ -100,6 +100,13 @@ export const PLATFORM_SERVICES = {
    * runner load the library again after a change (`skills:syncLibrary`). Nothing is pushed back.
    */
   skills: { channels: ['workspaces:get', 'skills:exportBundle', 'skills:syncLibrary'], pushes: [] },
+  /**
+   * Starts of tasks from outside (AUT-1): platform-api reads the runner's one local workspace id (`workspaces:get`) and hands over what
+   * came in for its tasks, such as a message to a task's address, acting for the owner of the workspace who allowed it. Each start has an
+   * id, and the runner runs it once. It can start nothing but a task that the workspace has, with the permission mode that the task
+   * has. How a run stands comes back as the runner event `task_start.changed`, not as a push.
+   */
+  'task-starts': { channels: ['workspaces:get', 'automations:startTasks'], pushes: [] },
 } as const satisfies Record<string, PlatformServiceEntry>
 
 export type PlatformService = keyof typeof PLATFORM_SERVICES

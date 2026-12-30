@@ -1442,6 +1442,14 @@ export class ProjectCoordinator {
     return this.createThread(workspaceId, project, fields)
   }
 
+  /** AUT-1: a thread whose card is not in the project chat (the app was killed between the two writes) gets it now. */
+  keepThreadCard(workspaceId: string, project: LoadedProject, thread: Pick<ThreadRecord, 'id' | 'title' | 'createdAt'>): void {
+    const { workspaceRootPath: root, config } = project
+    if (readProjectChat(root, config.slug).some(entry => entry.kind === 'thread_card' && entry.threadId === thread.id)) return
+    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: thread.createdAt, kind: 'thread_card', threadId: thread.id, title: thread.title })
+    this.host.changed(workspaceId, config.id)
+  }
+
   /** THR-21: a thread for an issue opened in the project's repository, with its card in the chat under no message. */
   startIssueThread(workspaceId: string, project: LoadedProject, fields: { title: string; task: string }): StartThreadToolResult {
     return this.createThread(workspaceId, project, fields)
