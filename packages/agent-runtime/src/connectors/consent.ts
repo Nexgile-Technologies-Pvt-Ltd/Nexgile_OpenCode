@@ -416,6 +416,8 @@ function againForItself(found: Found, { scope }: Kept): { scope?: string } {
   const own = words.filter((word) => !isElsewhere(found, word))
   return own.length === words.length || own.length === 0 ? {} : { scope: withRefresh(found, own.join(' ')) }
 }
+/** Only the other interface is out of reach. */
+const NOT_ALLOWED = 'not_allowed'
 /** Without this word the service gives nothing with which the next token is asked for. */
 const OFFLINE = 'offline_access'
 const withRefresh = ({ signIn }: Found, scope: string): string => (wordsOf(signIn.scope).includes(OFFLINE) && !wordsOf(scope).includes(OFFLINE) ? `${OFFLINE} ${scope}` : scope)

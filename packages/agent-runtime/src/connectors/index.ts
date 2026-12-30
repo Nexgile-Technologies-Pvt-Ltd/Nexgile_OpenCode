@@ -173,12 +173,12 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
       const secret = await people.tokenOf(areaId, name, forPerson)
       // the line needs the certificate of the connection, whoever the call is for
       const own = settings.client_certificate === true && row.secret !== null ? await secretsOf(areaId, row, row.secret) : null
-      return { settings, secret, own: own?.value ?? null, old: own?.old ?? null, renew: () => people.tokenOf(areaId, name, forPerson, secret) }
+      return { settings, secret, own: own?.value ?? null, old: own?.old ?? null, renew: () => people.tokenOf(areaId, name, forPerson, secret), tokenFor: (scope: string, refused: string | null) => people.tokenOf(areaId, name, forPerson, refused, scope) }
     }
     if (areaSignInOf(settings)) {
       if (!accounts) return { settings, secret: null }
       const { token, scope } = await accounts.accessOf(areaId, name)
-      return { settings, secret: token, scope, renew: async () => (await accounts.accessOf(areaId, name, token)).token }
+      return { settings, secret: token, scope, renew: async () => (await accounts.accessOf(areaId, name, token)).token, tokenFor: async (other: string, refused: string | null) => (await accounts.accessOf(areaId, name, refused, other)).token }
     }
     if (settings.sign_in === 'channel') {
       const bot = await botOf?.(areaId, String(settings.app))

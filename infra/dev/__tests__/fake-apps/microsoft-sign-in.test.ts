@@ -64,7 +64,9 @@ describe('a person signs in', () => {
     expect(await back({ as: 'otto' })).toEqual(['access_denied', '50020', 's1', null])
     expect(await back({ scope: 'Place.Read.All' })).toEqual(['access_denied', '90094', 's1', null])
     expect(await back({ scope: 'Mail.Nothing' })).toEqual(['invalid_scope', '70011', 's1', null])
-    expect(await back({ scope: 'Mail.Read https://fabrikam.sharepoint.com/.default' })).toEqual(['invalid_request', '28000', 's1', null])
+    expect(await back({ scope: 'Mail.Read https://fabrikam.sharepoint.com/.default' })).toEqual(['invalid_scope', '70011', 's1', null])
+    expect(await back({ scope: 'https://fabrikam.sharepoint.com/AllSites.FullControl' })).toEqual(['access_denied', '90094', 's1', null])
+    expect(await back({ scope: 'https://fabrikam.sharepoint.com/Sites.Selected' })).toEqual(['invalid_scope', '70011', 's1', null])
     expect(await back({ response_type: 'id_token' })).toEqual(['unsupported_response_type', '700054', 's1', null])
     // An administrator can agree, and then everybody may
     expect((await back({ scope: 'Place.Read.All', as: 'adam' }))[3]).toBeString()
@@ -99,6 +101,33 @@ describe('a person signs in', () => {
     const late = await start()
     await apps.forward(61_000)
     expect(code(await redeem(late))).toBe(70008)
+  })
+})
+
+describe('two interfaces in one agreement', () => {
+  const BOTH = 'offline_access Mail.Read https://fabrikam.sharepoint.com/AllSites.Manage'
+  const POINT = 'https://fabrikam.sharepoint.com/.default'
+
+  it('are agreed to on one page, and each gets a token of its own', async () => {
+    const proof = pkce()
+    const back = sentTo(await authorize({ scope: BOTH, code_challenge: proof.challenge, code_challenge_method: 'S256' }))
+    const redeem = (scope: string) => token({ grant_type: 'authorization_code', code: back.get('code')!, redirect_uri: BACK, code_verifier: proof.verifier, scope })
+    const first = (await redeem('offline_access Mail.Read')).body
+    expect(claimsOf(first.access_token)).toMatchObject({ aud: 'https://graph.microsoft.com', scp: 'Mail.Read' })
+    const { refresh_token } = first
+    const there = (await token({ grant_type: 'refresh_token', refresh_token, scope: `offline_access ${POINT}` })).body
+    expect(claimsOf(there.access_token)).toMatchObject({ aud: 'https://fabrikam.sharepoint.com', scp: 'AllSites.Manage' })
+    expect(there.scope).toBe('https://fabrikam.sharepoint.com/AllSites.Manage')
+    // what the other interface gave leads back to the first one
+    const again = (await token({ grant_type: 'refresh_token', refresh_token: there.refresh_token, scope: 'offline_access Mail.Read' })).body
+    expect(claimsOf(again.access_token)).toMatchObject({ aud: 'https://graph.microsoft.com', scp: 'Mail.Read' })
+  })
+
+  it('are never in one token, and the one nobody agreed to gets none', async () => {
+    const { refresh_token } = (await signedIn({ scope: 'offline_access Mail.Read' })).body
+    expect(code(await token({ grant_type: 'refresh_token', refresh_token, scope: BOTH }))).toBe(28000)
+    expect(code(await token({ grant_type: 'refresh_token', refresh_token, scope: POINT }))).toBe(65001)
+    expect(code(await token({ grant_type: 'refresh_token', refresh_token, scope: 'https://fabrikam.sharepoint.com/AllSites.Read' }))).toBe(65001)
   })
 })
 

@@ -20,7 +20,8 @@ import { noKind, type RecordField, type RecordKind, writtenFields } from '../fie
 import type { AppFunction, FieldReader, FunctionParts } from '../index.ts'
 import { listed, quoted, timeOf } from './common.ts'
 import { beginOf, dayIn, HOUR, middayOf } from './days.ts'
-import { type By, decoded, isOurs, nameOfWho, siteAt } from './files.ts'
+import { type By, isOurs, nameOfWho } from './files.ts'
+import { decoded, siteAt } from './sites.ts'
 
 // ── Which list ────────────────────────────────────────────────────────────────────────
 
@@ -121,6 +122,12 @@ async function listAt(parts: Asks, kind: string): Promise<{ list: List; at: stri
   return { list, at: `${id}/${list.id}` }
 }
 const WHAT = 'id,displayName,webUrl,list'
+/** A list by its address or its number: for whoever needs the list itself and not its columns. */
+export async function listNamed(parts: Asks, text: string): Promise<{ site: string; list: string; title: string; webUrl?: string; list_: List }> {
+  const { list, at } = await listAt(parts, text.trim())
+  const [, site, number] = LIST.exec(at)!
+  return { site: site!, list: number!, title: list.displayName ?? '', ...(list.webUrl !== undefined && { webUrl: list.webUrl }), list_: list }
+}
 
 /** All entries of a short list. Whoever reads fields cannot follow a link, so what stands in it is asked for again. */
 async function all<One>(parts: Asks, path: string, values: JsonObject, query: Record<string, string> = {}): Promise<One[]> {

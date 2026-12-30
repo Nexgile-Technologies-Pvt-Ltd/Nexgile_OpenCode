@@ -91,8 +91,9 @@ export class AreaAccess {
     }, 'area_access.taken_back')
   }
 
-  /** The token for a call. `refused`: the system did not accept this one. Rejects with a `CallFailure`. */
-  async accessOf(areaId: string, connection: string, refused: string | null = null): Promise<AreaToken> {
+  /** The token for a call. `refused`: the system did not accept this one. `forScope`: for another interface of the vendor. Rejects with a `CallFailure`. */
+  async accessOf(areaId: string, connection: string, refused: string | null = null, forScope: string | null = null): Promise<AreaToken> {
+    if (forScope !== null) return { token: await this.consents.otherOf(areaId, holderOf(connection), forScope, refused), scope: null }
     const { access, scope = null } = await this.consents.accessOf(areaId, holderOf(connection), refused)
     return { token: access, scope }
   }

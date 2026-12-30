@@ -13,7 +13,7 @@ import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded } from '@ne
 import { type AppFunctions, type AppPrepares, type AppShows, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FunctionParts, FUNCTIONS, type KindName, MOST_SHOWN, NotAllowed, NotDone, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, leavesRecord, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
-import { isProgram } from '@nexgile/agent-connectors/settings'
+import { isProgram, unsaidFor } from '@nexgile/agent-connectors/settings'
 import { ownIn, withOwn } from '@nexgile/agent-spec/apps'
 import { AppActionCallSchema, AppReadCallSchema, type DataSchema, IdSchema, KeySentAsSchema, type ObjectData, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
@@ -194,9 +194,29 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     return outcome
   }
 
+  /** The systems of the calls that run, each with its sign-in at the interfaces that take a token of their own. */
+  const elsewhere = new WeakMap<System, Map<string, System>>()
+  /** The same system with the token that this address takes. */
+  function signedInAt(system: System, at: string): System {
+    const { app, own_tokens: tokens = {}, addresses } = system.settings
+    if (!Object.hasOwn(tokens, at)) return system
+    const signIn = tokens[at]!
+    if (signIn === null) throw new CallFailure('not_sent', 'not_with_this_sign_in', `The connection signs in as a program with a secret, and ${app.name} does not take that for this. ${app.own_tokens![at]!.not_with?.includes('certificate') ? 'It works' : 'It works with a certificate in place of the secret, or'} with the account of a person or of the area.`)
+    if (!Object.hasOwn(addresses, at)) {
+      const missing = unsaidFor(app, at, system.settings.fields).map((field) => app.settings![field]!.title.en)
+      throw new CallFailure('not_sent', 'setting_missing', `The settings of the connection do not say everything that this needs: ${missing.map((title) => `"${title}"`).join(' and ')}. An administrator fills it in.`)
+    }
+    const known = elsewhere.get(system) ?? new Map<string, System>()
+    elsewhere.set(system, known)
+    let there = known.get(at)
+    if (!there) known.set(at, (there = system.as({ ...system.settings, sign_in: signIn })))
+    return there
+  }
+
   /** One request as the description writes it, to its answer. A refusal behind a good status is a failure here. */
-  async function asked(system: System, request: AppRequest, given: Given, answer: AppAnswer | undefined, sending: Sending): Promise<Answered> {
+  async function asked(main: System, request: AppRequest, given: Given, answer: AppAnswer | undefined, sending: Sending): Promise<Answered> {
     const { page = {}, isRead, files, how = {} } = sending
+    const system = signedInAt(main, request.at ?? 'api')
     const kind = isRead ? 'read' : 'write'
     const { at, path, query, search = new URLSearchParams(query).toString(), headers, body, method } = madeOf(() => requestOf(system.settings.app, request, { ...given, settings: system.settings.fields }, page), kind)
     const base = system.settings.addresses[at]!
@@ -599,8 +619,11 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** The rights for this call, by the names that they have for whoever signs in. Some things only a person can do, whatever an administrator allows. */
-  function neededFor({ settings: { app, way } }: System, one: Needing, input: JsonObject, connection: string): string[] {
+  function neededFor(system: System, one: Needing, input: JsonObject, connection: string): string[] {
+    const { app, way } = system.settings
     const needs = rightsFor(one, input)
+    // said before the first request leaves, so that nothing is done by half
+    for (const [at, { rights_begin: begin }] of Object.entries(app.own_tokens ?? {})) if (needs.some((right) => right.startsWith(begin))) signedInAt(system, at)
     if (!isProgram(way)) return needs
     const names = needs.map((right) => ofProgram(app, right))
     if (!names.includes(null) && !one.person_only) return names as string[]
@@ -862,6 +885,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const itself = signed?.subject ?? client_id
         const { name, id, at } = isItself ? { name: itself, id: itself, at: now() } : await whose(system)
         if (app.account.also) await asked(system, app.account.also, { input: {}, run: {} }, undefined, { isRead: true })
+        // that an administrator over there has agreed to the other interface too shows only when it is asked for
+        const needed = rightsNeeded(app, system.settings.allowed)
+        for (const [other, { rights_begin: begin }] of Object.entries(app.own_tokens ?? {})) if (needed.some((right) => right.startsWith(begin))) await signedInAt(system, other).scope()
         const closed = asksForEach && app.acts_for ? await closedTo(system, acts_for.slice(0, MOST_ASKED_FOR)) : {}
         return { ...done, output: { name, id, granted: tellsRights(system.settings) ? await system.scope() : null, ...closed }, at: at.toISOString() }
       }, signal)
