@@ -291,6 +291,8 @@ test('RUL-1.2: a push that changes the code of a rule: the mark, old and new lin
   // the lines are back with another limit; with the switch off what is known stays, and nobody is asked
   await push({ [REFUND]: refund(300).replace('14', '30') }, 'Refunds again')
   await expect.poll(async () => (await sources()).get(limit.id)?.code?.state, { timeout: 60_000 }).toBe('checked')
+  // a page that is open in this moment may still ask how many files hold evidence, and is refused
+  team.people[EDITOR]!.consoleGuard.allow(/\/documents\/[0-9a-f-]+\/code-files$/)
   await setFlag('specs.rule_evidence', '--deny-org', team.orgSlug)
   try {
     await openShown(editor, team, refundsUrl(team), ready(editor))
