@@ -17,6 +17,9 @@ const AWAY = 48
 /** A line that goes on a list says itself where it belongs: a sentence or two may stand between the list and its button. */
 const BELOW_THE_LIST = 240
 
+/** How far everything around it is scrolled, all together. */
+const scrolledAround = (around: readonly Element[]): number => around.reduce((sum, { scrollTop }) => sum + scrollTop, 0)
+
 function isInSight(element: Element): boolean {
   const { left, top, width, height } = element.getBoundingClientRect()
   const there = document.elementFromPoint(left + width / 2, top + height / 2)
@@ -42,17 +45,29 @@ export function focusNewLinesIn(root: HTMLElement): () => void {
     if (!button || !root.contains(button)) return
     forget?.()
     const { top } = button.getBoundingClientRect()
+    // Safari brings a button into sight a moment after it got the focus. When the press comes before that, the page moves meanwhile: from the
+    // place where the new lines come, or past all of them to where the button is by then
+    const wasInSight = isInSight(button)
+    const around: Element[] = []
+    for (let one = button.parentElement; one; one = one.parentElement) around.push(one)
+    const scrolled = scrolledAround(around)
     const came = new Set<Element>()
     let drawn: ReturnType<typeof setTimeout> | undefined
     const look = () => {
+      const moved = scrolledAround(around) - scrolled
+      const awayOf = (line: Element) => {
+        const from = line.getBoundingClientRect().top - top
+        return Math.min(Math.abs(from), Math.abs(from + moved))
+      }
       const lines = [...came].filter((line) => line.isConnected && line.checkVisibility())
       const first = lines
         .filter((line) => !button.isConnected || (line.compareDocumentPosition(button) & (Node.DOCUMENT_POSITION_FOLLOWING | Node.DOCUMENT_POSITION_CONTAINED_BY)) === Node.DOCUMENT_POSITION_FOLLOWING)
-        .map((line) => ({ line, away: Math.abs(line.getBoundingClientRect().top - top) }))
+        .map((line) => ({ line, away: awayOf(line) }))
         .filter(({ line, away }) => (away <= BELOW_THE_LIST && follows(line, came)) || (away <= AWAY && isDrawnAnew(line, came)))
         .toSorted((a, b) => a.away - b.away || (a.line.compareDocumentPosition(b.line) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))[0]?.line
       if (!(first instanceof HTMLElement)) return
-      const mayMove = button.isConnected ? (document.activeElement === button || isFocusLost()) && !isInSight(button) : isFocusLost() && follows(first, came)
+      const isPushedAway = () => !isInSight(button) || (!wasInSight && !isInSight(first))
+      const mayMove = button.isConnected ? (document.activeElement === button || isFocusLost()) && isPushedAway() : isFocusLost() && follows(first, came)
       forget?.()
       if (!mayMove) return
       if (!first.hasAttribute('tabindex')) {

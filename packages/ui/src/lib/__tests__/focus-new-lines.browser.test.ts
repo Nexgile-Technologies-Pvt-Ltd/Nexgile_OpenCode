@@ -87,6 +87,22 @@ describe.skipIf(typeof browser === 'string')('what has the focus after "Show mor
     // drawn anew and without the button: that is for what looks after a place that is gone
     expect(await focusedAfter(`more(() => { by('list').replaceChildren(...lines(3)); by('more').remove() })`)).toBe('title')
   })
+  // Safari scrolls to what gets the focus a moment later. Chromium does it at once, so here the page does it as Safari would
+  test('the first new line, when the press comes before the page has moved to the button', async () => {
+    const early = async (page: Page) => {
+      await page.evaluate(() => (document.getElementById('more') as HTMLElement).focus({ preventScroll: true }))
+      await page.keyboard.press('Enter')
+    }
+    const before = `by('list').prepend(...lines(40, 'old'))`
+    const scrollsTo = `by('more').scrollIntoView({ block: 'center' })`
+    // to where the button was, before the lines come; and past all of them, to where they have pushed it
+    expect(await focusedAfter(`${before}; more(() => { ${scrollsTo}; setTimeout(() => by('list').append(...lines(20)), 100) })`, early)).toBe('new0')
+    expect(await focusedAfter(`${before}; more(() => { by('list').append(...lines(20)); setTimeout(() => ${scrollsTo}) })`, early)).toBe('new0')
+    // a list that is drawn anew
+    expect(await focusedAfter(`${before}; more(() => { ${scrollsTo}; setTimeout(() => by('list').replaceChildren(...lines(60)), 100) })`, early)).toBe('new42')
+    // so few that the first of them is in sight with the button
+    expect(await focusedAfter(`${before}; more(() => { by('list').append(...lines(2)); setTimeout(() => ${scrollsTo}) })`, early)).toBe('more')
+  })
   test('nothing changes while the button is in sight, for a mouse, for new lines somewhere else, and once the person goes on', async () => {
     expect(await focusedAfter(`more(() => by('list').append(...lines(2)))`)).toBe('more')
     expect(await focusedAfter(`more(() => by('list').append(...lines(20)))`, (page) => page.locator('#more').click())).toBe('more')
