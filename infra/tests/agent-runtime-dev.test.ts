@@ -222,6 +222,10 @@ models:
   // machine outside under the same name. What listens on 127.0.0.1 here is not reached from there, so it listens a second time
   test.skipIf(process.platform !== 'linux')('in the way of Docker Desktop: the Runtime, the database and the model are reached from one side and from the other', async () => {
     init('desktop')
+    // the address itself and not "host-gateway": Docker 28.0.4, which GitHub's machines have, no longer knows that word once it has read its settings again,
+    // which it does when gVisor is put beside it
+    const outside = networkInterfaces().docker0?.find(({ family }) => family === 'IPv4')?.address
+    expect(outside).toBeDefined()
     const real = Bun.which('docker')!
     const bin = join(root, 'bin')
     spawnSync('mkdir', [bin])
@@ -230,13 +234,11 @@ case "$1" in
   info) printf 'Docker Desktop\\n[]\\n';;
   port) ${real} "$@" | sed 's/0\\.0\\.0\\.0/127.0.0.1/';;
   run) shift; args=(); for one in "$@"; do [ "$one" = 127.0.0.1::5432 ] && one=0.0.0.0::5432; args+=("$one"); done
-    exec ${real} run --add-host host.docker.internal:host-gateway "\${args[@]}";;
+    exec ${real} run --add-host host.docker.internal:${outside} "\${args[@]}";;
   *) exec ${real} "$@";;
 esac
 `)
     chmodSync(join(bin, 'docker'), 0o755)
-    const outside = networkInterfaces().docker0?.find(({ family }) => family === 'IPv4')?.address
-    expect(outside).toBeDefined()
     const { port } = new URL(vendors.address)
     const second = Bun.serve({ hostname: outside!, port: Number(port), fetch: (request) => fetch(new Request(request.url.replace(/^http:\/\/[^/]+/, vendors.address), request)) })
     try {
