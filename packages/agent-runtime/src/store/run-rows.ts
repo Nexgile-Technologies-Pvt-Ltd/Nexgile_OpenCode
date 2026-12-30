@@ -77,12 +77,7 @@ const scoresOf = (tx: AreaTx): SqlFragment => partOf(tx)`left join (select run_i
  * exact in it too. Money goes by whole millionths of a millionth, because a sum that is added up in another order has other last digits, and then a row could
  * stand on two pages.
  */
-function rankOf(tx: AreaTx, name: RowNumber, until: Date, isSum: boolean): SqlFragment {
-  const part = partOf(tx)
-  const value = part`${valueOf[name](tx, until)}::float8`
-  const whole = isSum ? together(tx, name, value) : value
-  return name === 'cost' || name === 'saved' ? part`round(${whole} * 1e12)` : whole
-}
+const rankOf = (tx: AreaTx, name: RowNumber, value: SqlFragment): SqlFragment => (name === 'cost' || name === 'saved' ? partOf(tx)`round(${value} * 1e12)` : value)
 
 /** Behind the last row of the page before, of rows with `value`, `at` and `id`. */
 function behind(tx: AreaTx, { after, isRising }: Pick<RowsAsked, 'after' | 'isRising'>): SqlFragment {
@@ -113,8 +108,11 @@ function everyRow(tx: AreaTx, { by, sort, finder: asked, until }: Pick<RowsAsked
   const finder = seenUntil(asked, until)
   const fits = part`${mayBeSeen(tx, finder)} and ${thatFit(tx, finder)} ${by === 'conversation' ? part`and ${inTalk(tx)}` : part``}`
   if (sort === 'at') return by === 'run' ? part`select f.run_id as id, f.run_id as key, f.at from run_facts f where ${fits}` : part`select (array_agg(f.run_id order by f.at desc, f.run_id desc))[1] as id, f.case_id as key, max(f.at) as at from run_facts f where ${fits} group by f.case_id`
-  const from = part`run_facts f ${sort === 'score' ? scoresOf(tx) : part``} where ${fits}`
-  return by === 'run' ? part`select f.run_id as id, f.run_id as key, f.at, ${rankOf(tx, sort, until, false)} as value from ${from}` : part`select f.case_id as id, f.case_id as key, max(f.at) as at, ${rankOf(tx, sort, until, true)} as value from ${from} group by f.case_id`
+  const value = part`${valueOf[sort](tx, until)}::float8`
+  const from = part`from run_facts f ${sort === 'score' ? scoresOf(tx) : part``} where ${fits}`
+  if (by === 'run') return part`select f.run_id as id, f.run_id as key, f.at, ${rankOf(tx, sort, value)} as value ${from}`
+  // with `offset`, PostgreSQL works out the number of each run before it brings them together, with all its helpers and not with one program for a million of them
+  return part`select f.case_id as id, f.case_id as key, max(f.at) as at, ${rankOf(tx, sort, together(tx, sort, part`f.value`))} as value from (select f.case_id, f.at, ${value} as value ${from} offset '0'::bigint) f group by f.case_id`
 }
 
 /** The same rows, each with `place`, its number in the order that is asked for, from 1 on: `most` of them. For a file, which has all of them as they were at one moment. */

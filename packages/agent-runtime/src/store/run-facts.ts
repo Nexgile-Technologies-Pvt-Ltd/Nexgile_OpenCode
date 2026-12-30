@@ -194,13 +194,16 @@ export const roughOf = (tx: AreaTx, ms: SqlFragment): SqlFragment => {
 /**
  * For questions over all runs of a time. PostgreSQL cannot know that few groups come out of so many rows. It would sort them all, on its disk and
  * alone. And from the sixth time on it would take one plan for whatever is asked, which is four times as slow. To compile it takes longer than it saves.
+ * With three helpers in place of the usual two, a question that joins another table to a million runs takes a fifth less. Whoever has switched the helpers
+ * off for the database has none here either.
  */
 export async function withOwnPlan<T>(tx: AreaTx, { asks = [] }: Pick<RunFinder, 'asks'>, work: () => Promise<T>): Promise<T> {
   const sql = sqlOf(tx)
   // of the rows that have no partner in a table that all helpers share, only one of them tells. With a table for each they all do
   const parallelHash = asks.some(({ not }) => not) ? 'off' : 'on'
   await sql`select set_config('enable_sort', 'off', true), set_config('work_mem', '64MB', true), set_config('parallel_setup_cost', '0', true), set_config('parallel_tuple_cost', '0', true), set_config('min_parallel_table_scan_size', '0', true),
-    set_config('enable_parallel_hash', ${parallelHash}, true), set_config('plan_cache_mode', 'force_custom_plan', true), set_config('jit', 'off', true)`
+    set_config('enable_parallel_hash', ${parallelHash}, true), set_config('plan_cache_mode', 'force_custom_plan', true), set_config('jit', 'off', true),
+    set_config('max_parallel_workers_per_gather', case when helpers = 0 then '0' else greatest(helpers, 3)::text end, true) from (select current_setting('max_parallel_workers_per_gather')::int as helpers) now`
   // after a failure the transaction is over, and the settings with it
   const done = await work()
   await sql`set local enable_sort to default`
@@ -211,6 +214,7 @@ export async function withOwnPlan<T>(tx: AreaTx, { asks = [] }: Pick<RunFinder, 
   await sql`set local enable_parallel_hash to default`
   await sql`set local plan_cache_mode to default`
   await sql`set local jit to default`
+  await sql`set local max_parallel_workers_per_gather to default`
   return done
 }
 
