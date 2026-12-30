@@ -83,6 +83,10 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
 
   test('two decisions of one page wait for each other', () => open(`?sheet=line:${CHARGED}`, async (page) => {
     await sheet(page, CHARGED).locator('[data-report-answer="code"]').check()
+    // it names no page of its own, so nobody has the agent write on one unless they say so
+    expect(await sheet(page, CHARGED).locator('[data-report-with-page]').isChecked()).toBe(false)
+    expect(await sheet(page, CHARGED).locator('[data-report-change-page]').count()).toBe(0)
+    await sheet(page, CHARGED).locator('[data-report-with-page]').check()
     await sheet(page, CHARGED).locator('[data-report-change-page]').selectOption(ORDERS.documentId)
     await sheet(page, CHARGED).locator('[data-report-save]').click()
     await sheet(page, CHARGED).locator('[data-report-change="working"]').waitFor()

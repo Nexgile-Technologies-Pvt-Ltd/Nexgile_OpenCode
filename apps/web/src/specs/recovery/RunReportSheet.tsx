@@ -201,7 +201,8 @@ function Decide({ line, report, store, onSaid }: { line: RecoveryReportLine; rep
   const [text, setText] = useState('')
   const [why, setWhy] = useState('')
   const [isTouched, setTouched] = useState(false)
-  const [withPage, setWithPage] = useState(line.pages.length > 0)
+  // without a page of its own the line could be about any of them: nobody finds a suggestion on a page that was only the first one
+  const [withPage, setWithPage] = useState(line.pages.some((p) => p.documentId === line.page?.documentId))
   const [page, setPage] = useState(line.pages[0]?.documentId ?? '')
   // the same press sent again, after an answer that was lost, decides once
   const key = useRef<{ of: string; key: string } | null>(null)
