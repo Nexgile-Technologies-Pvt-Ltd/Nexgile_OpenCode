@@ -286,7 +286,7 @@ import { JOBS_AT_ONCE } from '../../apps/platform-api/src/specs/code-sorts/work.
 import { JOBS_AT_ONCE as PAST_WORK_JOBS, TRIES as PAST_WORK_TRIES } from '../../apps/platform-api/src/specs/past-work/work.ts'
 import { RULES_PER_RUN } from '../../apps/platform-api/src/specs/rule-verdicts/collect.ts'
 import { BATCH_FILES, BATCH_RULES } from '../../apps/platform-api/src/specs/rule-verdicts/work.ts'
-import { AREA_TIMEOUT_MS, ROUNDS_PER_TRY } from '../../apps/platform-api/src/specs/recovery/work.ts'
+import { AREA_TIMEOUT_MS, MAP_MAX_USD, MAP_TIMEOUT_MS, MAP_TRIES, ROUNDS_PER_TRY } from '../../apps/platform-api/src/specs/recovery/work.ts'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
 import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
@@ -2747,6 +2747,7 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Areas of a long recovery run that are worked on, each in another repository', key: 'run', limit: num(RECOVERY_LIMITS.areasAtOnce), window: 'at once', over: 'the others wait', owner: 'RPO-7' },
     { what: 'Tries of an area of a long recovery run; tries that fail one after another', key: 'area; run', limit: `${num(RECOVERY_LIMITS.tries)}; ${num(RECOVERY_LIMITS.failuresInARow)}`, window: '—', over: 'the area failed, with the reason; the run pauses, `failures`', owner: 'RPO-7' },
     { what: 'An answer that works on an area; answers of one try', key: 'answer; try', limit: `${duration(AREA_TIMEOUT_MS / 1000)}; ${num(ROUNDS_PER_TRY)}`, window: '—', over: 'it goes on in the next answer when it proposed something and money is left; else the try failed, `timeout`', owner: 'RPO-7' },
+    { what: 'An answer of a long recovery run that looks for the parts of the system (only with `specs.full_depth`); its model cost; answers for one map', key: 'answer; run', limit: `${duration(MAP_TIMEOUT_MS / 1000)}; ${usd(MAP_MAX_USD)}; ${num(MAP_TRIES)}`, window: '—', over: 'the map is drawn with what the rules found', owner: 'DGN-1' },
     { what: 'Notifications that areas of a long recovery run are ready', key: 'run', limit: '1', window: '1 h', over: 'the next one has them too', owner: 'RPO-7' },
     { what: 'Features a long recovery run proposes to put together', key: 'run', limit: num(RECOVERY_LIMITS.merges), window: '—', over: 'the clearest are kept', owner: 'RPO-7' },
     { what: 'Ask the agent answers a person asks for (deleted chats count)', key: 'person and organisation', limit: withVariable(num(a.chatTurnsPerPersonPerDay), 'SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'), window: '1 day (UTC)', over: '429 `rate_limited` with `Retry-After` (the next UTC midnight)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'] },

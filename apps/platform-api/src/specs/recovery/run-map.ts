@@ -19,7 +19,7 @@ import { componentNameOf } from '@nexgile/spec-model/component-text'
 import { nameKey } from '../design-map/build.ts'
 import { LINE_CHARS, WORD_CHARS } from '../design-map/facts.ts'
 import type { FoundPart } from '../design-map/from-code/find.ts'
-import { SYSTEMS } from '../design-map/from-code/known.ts'
+import { isTool, SYSTEMS } from '../design-map/from-code/known.ts'
 import { technicalNameOf } from '../design-map/from-code/names.ts'
 
 /** Parts that a run keeps, and what it keeps of the agent's answer. */
@@ -171,7 +171,7 @@ export function mapPromptLines(p: MapPrompt): string[] {
     '- a program or a site without a build file that people or a schedule start;',
     '- a data store that no build file names: a folder that several parts exchange files in, a database that is only opened in the code.',
     '',
-    'What is no part, and is never named: a library, a module, a class, a folder of helpers, a framework, a test, a tool for building, a stand-in for tests, a table, a queue inside a listed queue, a listed part under another name, and something that the code only mentions. When a listed part contains it and it does not run by itself, it is no part. Most systems miss none to three parts. An empty list is a good answer; a wrong part is worse than a missing one.',
+    'What is no part, and is never named: a library, a module, a class, a folder of helpers, a framework, a test, a tool for building, a program that only helps people who develop or watch the system (a mailbox for test emails, an admin page of a database, a dashboard, a proxy), a stand-in for tests, a table, a queue inside a listed queue, a listed part under another name, and something that the code only mentions. When a listed part contains it and it does not run by itself, it is no part. Most systems miss none to three parts. An empty list is a good answer; a wrong part is worse than a missing one.',
     '',
     'Rules for each part that you name:',
     '',
@@ -354,6 +354,8 @@ export function withConcluded(found: readonly FoundPart[], answer: MapAnswer, ev
       unproved++
       continue
     }
+    // the rules saw it and left it out: it only helps while somebody builds, tests or watches
+    if (isTool(said.name, said.seen.map((s) => s.text))) continue
     const code = said.code.filter((c) => evidence.has(c))
     // one that is known, by its name or by its folder, is not found once more
     if (partCalled(said.name) || parts.some((p) => p.kind !== 'piece' && p.code.some((c) => code.some((o) => isSameFolder(c, o))))) continue

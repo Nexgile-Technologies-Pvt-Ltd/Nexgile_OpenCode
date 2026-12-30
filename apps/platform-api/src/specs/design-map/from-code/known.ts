@@ -66,6 +66,13 @@ export const SYSTEMS: readonly KnownSystem[] = [
 /** Images that help while one builds, watches or routes: no part of the product. */
 export const TOOL_IMAGES = /^(adminer|pgadmin4?|phpmyadmin|mongo-express|redis-?(commander|insight)|kafka-ui|akhq|mailhog|mailpit|maildev|smtp4dev|prometheus|alertmanager|grafana|loki|promtail|tempo|jaeger|all-in-one|zipkin|opentelemetry-collector.*|otel.*|datadog-agent|agent|node-exporter|cadvisor|nginx|nginx-.+|traefik|caddy|haproxy|envoy|cp-zookeeper|zookeeper|cp-schema-registry|localstack|wait-for.*|busybox|alpine|bash|curl|portainer.*|watchtower|sonarqube|coredns|calico.*|typha|kube-.*|metrics-server|external-dns|external-secrets|cert-manager.*|cluster-autoscaler|ingress-.*|fluent-?(bit|d)|filebeat|vector|selenium.*|standalone-.+|chrome|browserless|playwright|wiremock|mockserver|pause|git-sync|cloudflared|ngrok)$/
 
+/** Of these, what says nothing alone: a word that a part of a system can have as its name, and an image that runs whatever it is given. */
+const SAYS_NOTHING = /^(agent|all-in-one|tempo|envoy|vector|pause|nginx|nginx-.+|caddy|busybox|alpine|bash|curl)$/
+const isToolImage = (image: string) => TOOL_IMAGES.test(image) && !SAYS_NOTHING.test(image)
+/** Whether a part is one of them: somebody calls it so ("Mailpit"), or a line that shows it starts one. */
+export const isTool = (name: string, lines: readonly string[] = []): boolean =>
+  isToolImage(name.trim().toLowerCase().replace(/\s+/g, '-')) || lines.some((line) => isToolImage(/^\s*image:\s*["']?(?:[\w.:-]+\/)*([\w.-]+)/i.exec(line)?.[1]?.toLowerCase() ?? ''))
+
 /** Containers that do one thing at the start and end. */
 export const ONE_SHOT = /(^|[-_.])(migrat\w*|db-init|init|prepare|seed|seeder|setup|bootstrap|create-\w+|fixtures?|wait)([-_.]|$)/i
 /** Stand-ins for a test. */

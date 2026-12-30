@@ -114,6 +114,15 @@ describe('evidence', () => {
     }
   })
 
+  test('what only helps people who build, test or watch is no part, whatever it is called', () => {
+    const at = [seen('db/jobs.sql', 2, 'cron.schedule')]
+    const lines = { 'compose.yaml': 'services:\n  mail:\n    image: axllent/mailpit:v1.21\n  site:\n    image: nginx:1.27\n' }
+    const evidence = { ...EVIDENCE, textOf: (s: Parameters<typeof EVIDENCE.textOf>[0]) => (s.path === 'compose.yaml' ? lines['compose.yaml'] : EVIDENCE.textOf(s)) }
+    const mark = (said: object) => withConcluded(SHOP, answer({ parts: [{ kind: 'outside', ...said }] }), evidence).concluded
+    expect([{ name: 'Mailpit', seen: at }, { name: 'Kafka UI', seen: at }, { name: 'Test mailbox', seen: [seen('compose.yaml', 3, 'image: axllent/mailpit:v1.21')] }].map(mark)).toEqual([0, 0, 0])
+    expect([{ name: 'Agent', seen: at }, { name: 'Leaflets', kind: 'application', seen: [seen('compose.yaml', 5, 'image: nginx:1.27')] }].map(mark)).toEqual([1, 1])
+  })
+
   test('lines and words are only added where the rules have none, and arrows between parts that the rules found are never the agent\'s', () => {
     const at = [seen('db/jobs.sql', 2, 'cron.schedule')]
     const out = withConcluded(

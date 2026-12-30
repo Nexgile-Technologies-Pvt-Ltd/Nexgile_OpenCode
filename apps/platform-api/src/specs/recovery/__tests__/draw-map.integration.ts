@@ -31,7 +31,7 @@ import { planRun } from '../jobs.ts'
 import { recoveryPlanEnv, recoveryWorkEnv, runMapEnv } from '../routes.ts'
 import type { RunMap } from '../run-map.ts'
 import { RECOVERY_WORK_JOB } from '../work-store.ts'
-import { workRun, type RecoveryWorkEnv } from '../work.ts'
+import { AREA_TIMEOUT_MS, MAP_MAX_USD, MAP_TIMEOUT_MS, workRun, type RecoveryWorkEnv } from '../work.ts'
 
 setDefaultTimeout(120_000)
 
@@ -218,6 +218,9 @@ describe('a long run draws the map of the system (DGN-1)', () => {
     expect(turns[0]!.kind).toBe('map')
     expect(turns.filter((t) => t.kind === 'map')).toHaveLength(1)
     expect(turns.some((t) => t.kind === 'area')).toBe(true)
+    // the areas wait for it, so it gets less time and money than one of them
+    expect(turns.map((t) => [t.kind, t.req.timeoutMs]).filter(([kind, ms]) => ms !== (kind === 'map' ? MAP_TIMEOUT_MS : AREA_TIMEOUT_MS))).toEqual([])
+    expect(turns[0]!.req.maxCostUsd).toBe(MAP_MAX_USD)
     const map = await mapOf(p)
     expect(map.boxes.map((b) => [b.name, b.kind]).sort()).toEqual([...SMALL_SHOP_PARTS.map(([name, kind]) => [name, kind]), ['Parcel carrier', 'outside'], ['Nightly totals', 'job']].sort())
     expect(arrowsOf(map)).toEqual([...SMALL_SHOP_ARROWS.map((a) => [...a]), ['Shipping', 'Parcel carrier', 'labels'], ['Nightly totals', 'PostgreSQL', 'totals']].sort())

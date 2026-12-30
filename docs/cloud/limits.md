@@ -2868,6 +2868,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Areas of a long recovery run that are worked on, each in another repository | run | 2 | at once | the others wait | RPO-7 |
 | Tries of an area of a long recovery run; tries that fail one after another | area; run | 3; 5 | — | the area failed, with the reason; the run pauses, `failures` | RPO-7 |
 | An answer that works on an area; answers of one try | answer; try | 15 min; 6 | — | it goes on in the next answer when it proposed something and money is left; else the try failed, `timeout` | RPO-7 |
+| An answer of a long recovery run that looks for the parts of the system (only with `specs.full_depth`); its model cost; answers for one map | answer; run | 8 min; 2.00 USD; 2 | — | the map is drawn with what the rules found | DGN-1 |
 | Notifications that areas of a long recovery run are ready | run | 1 | 1 h | the next one has them too | RPO-7 |
 | Features a long recovery run proposes to put together | run | 60 | — | the clearest are kept | RPO-7 |
 | Ask the agent answers a person asks for (deleted chats count) | person and organisation | 60 (`SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`) | 1 day (UTC) | 429 `rate_limited` with `Retry-After` (the next UTC midnight) | SAG-09 |

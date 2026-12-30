@@ -76,6 +76,33 @@ describe('one block of settings that every service has', () => {
   })
 })
 
+describe('a setting that no start file has', () => {
+  const service = (name: string, code: string, more: Record<string, string> = {}) => ({ [`services/${name}/package.json`]: JSON.stringify({ name, scripts: { start: 'node index.js' }, dependencies: { express: '5' } }), [`services/${name}/index.js`]: `const app = require('express')()\n${code}\napp.listen(8080)\n`, ...more })
+  const asks = (setting: string, path = '/books') => `fetch(process.env.${setting} + '${path}')`
+
+  test('its name says whom the code asks, and the call what for', () => {
+    expect(arrowsOf(read({ ...service('stock', ''), ...service('pay', asks('STOCK_URL')), ...service('mail', `${asks('PAY_SERVICE_BASE_URL', '/payments/1')}\n${asks('STOCK_API_HOST')}`) }))).toEqual(['Mail > Pay: payments', 'Mail > Stock: books', 'Pay > Stock: books'])
+  })
+  test('also from the repository of one service into that of another', () => {
+    const only = (name: string, code: string) => Object.fromEntries(Object.entries(service(name, code)).map(([path, text]) => [path.slice(`services/${name}/`.length), text]))
+    expect(arrowsOf(readAll({ 'acme/stock': only('stock-service', ''), 'acme/pay': only('pay', asks('STOCK_URL')) }))).toEqual(['Pay > Stock: books'])
+  })
+  test('nothing is said of itself, of a page, of two that are called alike, in a remark, or when a start file gives another address', () => {
+    expect(arrowsOf(read({ ...service('stock', asks('STOCK_URL')), ...service('pay', '') }))).toEqual([])
+    expect(arrowsOf(read({ 'web/package.json': '{"name":"web","scripts":{"start":"vite"},"dependencies":{"react":"19"}}', ...service('pay', asks('WEB_URL')) }))).toEqual([])
+    expect(arrowsOf(read({ ...service('stock', ''), ...service('stock-api', ''), ...service('pay', asks('STOCK_URL')) }))).toEqual([])
+    expect(arrowsOf(read({ ...service('stock', ''), ...service('pay', `// ${asks('STOCK_URL')}`) }))).toEqual([])
+    const elsewhere = { 'compose.yaml': 'services:\n  pay: { build: services/pay, environment: { STOCK_URL: "https://books.example.test/v1" } }\n  stock: { build: services/stock }\n' }
+    const parts = read({ ...service('stock', ''), ...service('pay', asks('STOCK_URL')), ...elsewhere })
+    expect(arrowsOf(parts)).toEqual([])
+    expect(JSON.stringify(parts)).not.toMatch(/told|example\.test/)
+  })
+  test('of forty services that ask one another in a ring, every arrow is there', () => {
+    const all = Array.from({ length: 40 }, (_, i) => service(`unit-${i + 1}`, asks(`UNIT_${((i + 1) % 40) + 1}_URL`)))
+    expect(arrowsOf(read(Object.assign({}, ...all)))).toEqual(Array.from({ length: 40 }, (_, i) => `Unit ${i + 1} > Unit ${((i + 1) % 40) + 1}: books`).sort())
+  })
+})
+
 describe('what a container starts', () => {
   const compose = (services: string, files: Record<string, string>) => read({ 'compose.yaml': `services:\n${services}`, ...files })
   test('the folder of the program is the part, and pages make it an application', () => {

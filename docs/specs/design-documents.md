@@ -253,6 +253,8 @@ With the switch `specs.full_depth` (DGN-1, off by default) the same press finds 
 - **One block of settings that every service has** makes no arrow by itself. Where several parts have the same address, the one whose code names the setting has
   the arrow, also through what a file that they share makes of it (`queue: connect(setting('QUEUE_URL'))`). A part whose code names none of its settings
   keeps all arrows, since a framework may read them.
+- **A setting whose address no file has,** because it is entered where the system runs, says by its name whom the code asks: a part that names `STOCK_URL` or
+  `STOCK_SERVICE_HOST` has an arrow to the one service that is called "stock". When a file has the address, that counts, and when two are called so, there is no arrow.
 - **What a container starts counts,** when all are made from one image: the folder of the program in its command is the part, pages in it make it an
   application, and a line for that folder in the README at the root is its line. A Redis that is called a queue is one.
 - **A program that only plays a system of others** while one develops (`tools/fake-bank.ts`) is that system, when a part reaches it, and else nothing.

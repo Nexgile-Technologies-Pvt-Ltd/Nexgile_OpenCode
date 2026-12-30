@@ -89,6 +89,9 @@ const ROUND_LEAST = 0.1
 export const MERGE_TRIES = 2
 /** Answers that look for the parts of the system; then the map is drawn with what the rules found. */
 export const MAP_TRIES = 2
+/** Every area waits for the answer that completes the map, so it gets less time and money than an area. */
+export const MAP_TIMEOUT_MS = 480_000
+export const MAP_MAX_USD = 2
 /** The longest wait between two looks for a free machine. The first one is after a minute, the next after two, and so on. */
 const NO_MACHINE_WAITS = 10
 
@@ -233,7 +236,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
     // what works now holds money of the day that it may not need: it is looked at again when that ended
     if (!day.room) return day.later ? plan : pause('daily_limit')
     const limit = day.limitUsd
-    const cap = usd(Math.max(limit * ROUND_LEAST, limit - (area ? spentIn(tryOf(jobs, area)) : 0)))
+    const cap = usd(Math.min(work === 'map' ? MAP_MAX_USD : Infinity, Math.max(limit * ROUND_LEAST, limit - (area ? spentIn(tryOf(jobs, area)) : 0))))
     if (agent.hostedModel && !(await planHasRoom(env, tx, cap))) return pause('agent_unavailable')
     const turn = await storeRecoveryTurn(env.chat, tx, {
       projectId: run.projectId,
@@ -241,7 +244,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
       chatId: area ? (jobs.findLast((j) => j.areaId === area.id && j.chatId !== null)?.chatId ?? null) : null,
       ...(typeof work === 'string' ? OF_THE_RUN[work] : { title: work.name, text: jobs.some((j) => j.areaId === work.id) ? AREA_GOES_ON_TEXT : AREA_TEXT }),
       maxCostUsd: cap,
-      timeoutMs: AREA_TIMEOUT_MS,
+      timeoutMs: work === 'map' ? MAP_TIMEOUT_MS : AREA_TIMEOUT_MS,
     })
     // the person asks something in the chat of this area right now
     if (!turn) continue

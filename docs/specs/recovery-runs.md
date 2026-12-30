@@ -172,7 +172,8 @@ With the switch `specs.full_depth` (DGN-1, off by default) a run draws the [map 
 1. **With the plan** the rules of [Update from the code](design-documents.md#in-full-depth) find what runs, in every connected repository, also when the run writes about
    some of them only. No document is touched before somebody starts the run. `map.state` is `found`.
 2. **The first answer** of the agent looks for what no build file shows: a function in a cloud, a job inside a database, a program without a build file, a system of another
-   company, and the line or the words that are missing. It reads all code that its person may open and has no tool that writes.
+   company, and the line or the words that are missing. It reads all code that its person may open and has no tool that writes. It may take 8 minutes and cost 2 US dollars,
+   as may the one that follows when it was none. What only helps people who build or watch the system, such as a mailbox for test emails, is no part.
 3. **Then the map is drawn** (`drawing`, then `drawn`) from the code as it is in that minute. Only now the areas start, and each is told which part it is in and what that part
    uses, by the names of the map.
 
