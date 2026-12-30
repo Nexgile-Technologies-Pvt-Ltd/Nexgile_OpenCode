@@ -66,6 +66,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { AgentJobTargetGone, registerDocumentJobKinds } from './document-kinds.ts'
 import { registerAgentCheckKinds } from './kinds/index.ts'
 import { registerFeatureUpdateKind } from './kinds/feature-update.ts'
+import { registerRequirementFormKind } from './kinds/requirement-form.ts'
 import { holdReply } from './held-reply.ts'
 import { placeForJob, placeSince } from './in-line.ts'
 import { activeRunningJobs, lockOrgAgentJobs } from './limits.ts'
@@ -1152,6 +1153,7 @@ export function registerAgentJobJobs(registry: JobRegistry): void {
   registerDocumentJobKinds()
   registerAgentCheckKinds()
   registerFeatureUpdateKind()
+  registerRequirementFormKind()
   if (!registry.has(DISPATCH_JOB)) {
     registry.register(DISPATCH_JOB, { samplePayload: { jobId: '01a2273d-97a2-7000-9e62-918f72541c99' }, maxAttempts: DISPATCH_MAX_ATTEMPTS, handler: dispatch })
   }

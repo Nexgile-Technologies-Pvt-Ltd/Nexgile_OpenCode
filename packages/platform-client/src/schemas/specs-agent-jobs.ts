@@ -26,10 +26,10 @@ import { Id, Timestamp } from './common.ts'
 import { SUGGESTION_LIMITS } from './specs-suggestions.ts'
 
 /**
- * SAG-01's `draft` and `refine`, SAG-08's two checks, DOC-1.2's `feature_update`; SAG-05 and SAG-06 add theirs on the
- * server (`registerAgentJobKind`).
+ * SAG-01's `draft` and `refine`, SAG-08's two checks, DOC-1.2's `feature_update`, DPH-1's `requirement_form`; SAG-05 and
+ * SAG-06 add theirs on the server (`registerAgentJobKind`).
  */
-export const AGENT_JOB_KINDS = ['draft', 'refine', 'analyze_requirements', 'check_against_code', 'feature_update'] as const
+export const AGENT_JOB_KINDS = ['draft', 'refine', 'analyze_requirements', 'check_against_code', 'feature_update', 'requirement_form'] as const
 export type AgentJobKindName = (typeof AGENT_JOB_KINDS)[number]
 
 /** The documents an agent job drafts or refines: a spec's document, or one of the project's three steering documents. */
@@ -200,7 +200,7 @@ export type AgentJobSourceView = z.infer<typeof AgentJobSourceView>
  * `check_against_code`: the spec's open work items when absent), no target, instruction or selection. DOC-1.2's
  * `feature_update` takes `specId` (a spec the feature is linked to) and `documentId` (the feature document), nothing
  * else: the agent suggests the edits that bring the feature up to date with that spec, as it does by itself when the
- * spec is finished.
+ * spec is finished. DPH-1's `requirement_form` takes `documentId` (a feature document), nothing else.
  */
 export const CreateAgentJobBody = z.strictObject({
   kind: z.enum(AGENT_JOB_KINDS),
@@ -619,6 +619,14 @@ export const DesignUpdateJobReport = z.object({
 })
 export type DesignUpdateJobReport = z.infer<typeof DesignUpdateJobReport>
 
+/** DPH-1's `requirement_form` report (Bring this page to the new form): how many rules became requirements, how many stay as they are, and how many are left for another job. */
+export const RequirementFormJobReport = z.object({
+  kind: z.literal('requirement_form'),
+  counts: z.object({ rules: z.number().int().min(0), left: z.number().int().min(0), more: z.number().int().min(0) }),
+  cleared: z.literal(true).optional(),
+})
+export type RequirementFormJobReport = z.infer<typeof RequirementFormJobReport>
+
 /** RPO-16's `compare_features` report (the same capability in several systems): counts. The table is in `specs.comparisons.get`, for who may read every one of them. */
 export const CompareFeaturesJobReport = z.object({
   kind: z.literal('compare_features'),
@@ -682,7 +690,7 @@ export const ValueChangeJobReport = z.object({
 })
 export type ValueChangeJobReport = z.infer<typeof ValueChangeJobReport>
 
-export const AgentJobReport = z.union([DesignUpdateJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, CommentChecksJobReport, FeatureTreeJobReport, WordChangeJobReport, ValueChangeJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, PastWorkJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, DifferenceChangesJobReport])
+export const AgentJobReport = z.union([DesignUpdateJobReport, RequirementFormJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, CommentChecksJobReport, FeatureTreeJobReport, WordChangeJobReport, ValueChangeJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, PastWorkJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, DifferenceChangesJobReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

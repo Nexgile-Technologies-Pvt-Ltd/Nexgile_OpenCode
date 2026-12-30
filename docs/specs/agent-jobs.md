@@ -298,6 +298,18 @@ names the spec, the reason and what stood there before.
   no design. `POST …/agent-jobs` does not take this kind.
 - `GET …/spec-projects/:projectId/feature-designs` says of each feature how new its design is and, for a spec that is not in it, the reason from the table above.
 
+## The new form of a page
+
+`POST …/agent-jobs` with `{ "kind": "requirement_form", "documentId" }` has the agent write the rules of one line of a feature as requirements in full
+depth ([features.md](features.md#bring-a-page-to-the-new-form)). It needs the right to edit the feature and the switch `specs.full_depth`. Only a person
+starts it; no automation does.
+
+- Each rule becomes one suggestion. The job's report counts `rules` (got a new form), `left` (stay as they are) and `more` (left for another job, which takes
+  60 rules at a time).
+- Refused with 422 `invalid_target`: `nothing_to_form` (no rule of one line on the page), `form_waits` (each has its new form as a suggestion already),
+  `not_feature_document`; with 409 `phase_approved` on an approved page, and 403 `feature_disabled` while the switch is off.
+- The agent reads the page and nothing else: no files, no knowledge.
+
 ## Suggest themes
 
 **Suggest themes** is at the top of a project's feedback inbox, for Editors, Admins and Owners (SAG-05). The agent

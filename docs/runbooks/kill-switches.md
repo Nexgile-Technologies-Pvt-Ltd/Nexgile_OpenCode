@@ -907,7 +907,9 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
   ([../specs/features.md](../specs/features.md#a-requirement-in-full-depth)), people insert one from the page's menu, and numbers come by themselves
   (log line `specs.rule_numbers.given`). A finished spec suggests its requirements on its features word for word
   ([../specs/features.md](../specs/features.md#its-requirements-come-word-for-word), log line `specs.finished_requirements.suggested`); off, the agent
-  writes them into the page as before, and what waits can still be accepted. Off, such a proposal is refused as before, and nothing is inserted or numbered. A page that has
+  writes them into the page as before, and what waits can still be accepted. **Bring this page to the new form** has the agent write the rules of an older
+  page in that form, as suggestions ([../specs/features.md](../specs/features.md#bring-a-page-to-the-new-form)); off, the entry is gone and the job
+  `requirement_form` is refused (403 `feature_disabled`); one that is at work still makes its suggestions, which a person decides. Off, such a proposal is refused as before, and nothing is inserted or numbered. A page that has
   the form is read as one with and without the switch, and keeps its numbers and what hangs on them.
 - **Each automation is offered** on the project's home at the moment when it would have helped
   ([../specs/automations.md](../specs/automations.md#offered-at-the-right-moment)); the question about the comparison of code and documents then

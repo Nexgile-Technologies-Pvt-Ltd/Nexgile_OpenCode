@@ -7,7 +7,7 @@
  * - **Reading the rules** (`syncFeatureRules`): after each new revision of a feature document
  *   (`onDocumentMaterialized('features.rules')`) and before any answer about its rules when the rows are behind the
  *   text (`spec_documents.rules_revision`), under the document's row lock. The lines are matched to the rows by stable
- *   id, by words and by likeness (`matchFeatureRules`).
+ *   id, by words and by likeness (`matchFeatureRules`). What a line became in the page's new form is known (new-form.ts).
  * - **A requirement in full depth** (DPH-1, migration 0581): the row of its title and the rows of its criteria say what they are
  *   (`kind`), and to which requirement a criterion belongs. The title of a requirement that has criteria is a row like
  *   every other, but it says nothing that holds by itself: it is not counted, checked, tested or compared (`has_criteria`).
@@ -31,8 +31,9 @@
  */
 import { wholeProject, type Db, type OrgTx, type SpecRow } from '@nexgile/db'
 import { FEATURE_RULE_LIMITS, type CreateRuleChangeBody, type FeatureRuleChange, type FeatureRuleList, type FeatureRuleView, type RuleCertaintyCounts, type RuleSpec, type SPECS_FEATURE_RULE_ROUTES, type SpecRuleChange, type SpecRuleChangeList, type UpdateRuleChangeBody } from '@nexgile/platform-client'
-import { isTouchUp, kindOfRule, matchFeatureRules, ruleKey, ruleSimilarity, saysWording, specRuleState, wordingLanded, type FeatureRuleKind, type FeatureRuleSection, type RuleMatchInput, type RuleChangeAction, type SpecRuleState } from '@nexgile/spec-model/feature-rules'
+import { isTouchUp, kindOfRule, matchFeatureRules, ruleKey, ruleSimilarity, saysWording, specRuleState, wordingLanded, type FeatureRule, type FeatureRuleKind, type FeatureRuleSection, type RuleMatchInput, type RuleChangeAction, type SpecRuleState } from '@nexgile/spec-model/feature-rules'
 import { writtenRuleId } from '@nexgile/spec-model/feature-rule-ids'
+import { inNewWords } from '@nexgile/spec-model/new-form'
 import { rulesWithValues, ruleWords } from '@nexgile/spec-model/rule-values'
 import type { FinishItemStatus, FinishWorkflow } from '@nexgile/spec-model/features'
 import { isMarked } from '@nexgile/spec-model/rule-certainty'
@@ -52,6 +53,7 @@ import { priceOfQuestion } from './agent-jobs/token-price.ts'
 import { documentActionsOf, effectiveRole, findLiveProject } from './authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from './collab/materialize.ts'
 import { actorOf, documentResource, OWN_AUDIT, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
+import { movedToNewForm } from './new-form.ts'
 import { ruleDecisions } from './open-points/behaviour-rows.ts'
 import { criterionWords, isCriterionOf } from './rule-change-rows.ts'
 import { certaintyOf, countsOf, keepReadWords, keyOldEvidence, projectRuleCounts, rekeyRules, RULE_CERTAINTY_FLAG, rulesOfFeature, uncertainRules, wordingKey, type RekeyedRule, type Uncertain } from './rule-certainty.ts'
@@ -254,6 +256,14 @@ const isBack = (row: FeatureRuleRow, line: { ref: string | null; text: string })
   return was && is ? was === is : ruleKey(row.text) === ruleKey(line.text)
 }
 
+/** What lines of the page became in its new form, asked only when a line of one kind went and one of the other came. */
+async function formedLines(tx: OrgTx, documentId: string, rows: readonly FeatureRuleRow[], lines: readonly FeatureRule[]): ReturnType<typeof movedToNewForm> {
+  const [was, is] = [new Set(rows.map((r) => r.textKey)), new Set(lines.map((l) => wordingKey(l.text)))]
+  const went = new Set(rows.flatMap((r) => (r.textKey !== null && !is.has(r.textKey) ? [r.kind === 'criterion'] : [])))
+  const came = lines.some((l) => l.kind !== 'requirement' && went.has(l.kind !== 'criterion') && !was.has(wordingKey(l.text)))
+  return came ? movedToNewForm(tx, documentId) : { moves: [], keyOf: wordingKey }
+}
+
 /** Bring every feature of a project up to its text that is not: before its rules are counted (RUL-2). */
 export async function syncProjectRules(tx: OrgTx, projectId: string, at: Date): Promise<void> {
   const rows = await tx.named('specs.feature_rules.project_behind')<{ id: string }>`
@@ -300,7 +310,10 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
   const takenAway = new Set(present.flatMap((r, i) => (waitingOf(r.id).some((l) => l.action !== 'change') ? [i] : [])))
   // OLD-6: a rule whose words were exchanged for others that mean the same is found by those
   const moved = movedTo(present.length > 0 ? await wholeProject(tx, () => movedWords(tx, documentId)) : new Map(), present, parsed.map((r) => wordingKey(r.text)))
-  const matched = matchFeatureRules(matchable(present, (r) => moved.get(r.id)?.text ?? r.text), parsed, takenAway)
+  const were = matchable(present, (r) => moved.get(r.id)?.text ?? r.text)
+  // DPH-1: a line that became a requirement in full depth is found as its criterion, in whatever words
+  const { moves, keyOf } = await formedLines(tx, documentId, present, parsed)
+  const matched = matchFeatureRules(inNewWords(were, parsed, moves, keyOf), parsed, takenAway)
   const withCriteria = new Set(parsed.flatMap((r) => (r.of === undefined ? [] : [r.of])))
   /** The row of each line, in their order: a requirement comes before its criteria. */
   const rowOf: string[] = []

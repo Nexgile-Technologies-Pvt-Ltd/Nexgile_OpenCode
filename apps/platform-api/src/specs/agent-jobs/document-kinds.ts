@@ -665,6 +665,40 @@ async function keptNote(env: AgentJobsEnv, job: AgentJobRow): Promise<string | n
   )
 }
 
+/** Refuses a job whose suggestions would be more than a document holds: none is written then. */
+export async function noRoomFor(env: AgentJobsEnv, job: AgentJobRow, documentId: string, count: number): Promise<AgentJobOutcome | null> {
+  const max = Math.min(env.suggestions.maxPending ?? 500, 500)
+  const pending = await env.db.withOrg(
+    job.orgId,
+    async (tx) =>
+      (
+        await tx.named('specs.agent_jobs.pending_count')<{ n: number }>`
+          select count(*)::int as n from spec_suggestions where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending'`
+      )[0]?.n ?? 0,
+    { name: 'specs.agent_jobs.pending_count' },
+  )
+  return pending + count > max ? { error: 'too_many_pending', detail: `pending:${pending}` } : null
+}
+
+const modelOf = (result: Pick<SpecAgentJobResult, 'usage'>) => (result.usage.model ? { model: result.usage.model.slice(0, 100) } : {})
+
+/** The agent, for the person who asked: who a job's suggestions are of. */
+export const agentActorOf = (job: AgentJobRow, userId: string, result: Pick<SpecAgentJobResult, 'usage'>): SuggestionActor => ({
+  userId,
+  source: 'agent',
+  sourceRef: `agent-job:${job.id}`,
+  sourceDetails: { agentRunId: job.id, ...modelOf(result) },
+})
+
+/** What a job comes to when a suggestion was refused in a way that holds for the ones after it too, or null. `so`: what it has written and left out. */
+export function endedBy(err: unknown, so: { suggestionCount: number; skippedCount: number }): AgentJobOutcome | null {
+  const code = err instanceof ApiError ? err.code : null
+  if (code === 'limit_reached' || code === 'suggestions_paused') return so
+  if (code === 'feature_disabled') return { error: 'feature_disabled', status: 'canceled', ...so }
+  if (code === 'not_found') return { error: 'target_gone', detail: 'document_deleted', ...so }
+  return null
+}
+
 /**
  * SAG-01 step 6: the planned whole-block suggestions written into the live document as the agent's (actor: the person
  * who asked, source `agent`, `agent-job:<jobId>`; for a job an automation started, source `automation`,
@@ -686,18 +720,9 @@ export async function writeBlockSuggestions(
   const ids: Array<string | null> = plan.suggestions.map(() => null)
   if (plan.suggestions.length === 0) return { outcome: { suggestionCount: 0, skippedCount: plan.skipped }, ids, sources }
   if (!job.requestedBy) return { outcome: { error: 'target_gone', detail: 'requester_deleted' }, ids, sources }
-  const max = Math.min(env.suggestions.maxPending ?? 500, 500)
-  const pending = await env.db.withOrg(
-    job.orgId,
-    async (tx) =>
-      (
-        await tx.named('specs.agent_jobs.pending_count')<{ n: number }>`
-          select count(*)::int as n from spec_suggestions where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending'`
-      )[0]?.n ?? 0,
-    { name: 'specs.agent_jobs.pending_count' },
-  )
-  if (pending + plan.suggestions.length > max) return { outcome: { error: 'too_many_pending', detail: `pending:${pending}` }, ids, sources }
-  const model = result.usage.model ? { model: result.usage.model.slice(0, 100) } : {}
+  const full = await noRoomFor(env, job, documentId, plan.suggestions.length)
+  if (full) return { outcome: full, ids, sources }
+  const model = modelOf(result)
   const actor: SuggestionActor = as ??
     (job.automationId
       ? {
@@ -708,7 +733,7 @@ export async function writeBlockSuggestions(
           sourceRef: `automation:${job.automationId}`,
           sourceDetails: { automationId: job.automationId, ...(await automationNameOf(env, job.orgId, job.automationId, job.id)), agentRunId: job.id, ...model },
         }
-      : { userId: job.requestedBy, source: 'agent', sourceRef: `agent-job:${job.id}`, sourceDetails: { agentRunId: job.id, ...model } })
+      : agentActorOf(job, job.requestedBy, result))
   const drafts = plan.suggestions.some((p) => p.sources) ? null : await draftsAtHand(env, job)
   // said once, with the first suggestion
   const atHand = [await chaptersNote(env, job), await keptNote(env, job)].filter((note) => note !== null)
@@ -734,11 +759,8 @@ export async function writeBlockSuggestions(
         made++
       } else skipped++
     } catch (err) {
-      const code = err instanceof ApiError ? err.code : null
-      const rest = plan.suggestions.length - i
-      if (code === 'limit_reached' || code === 'suggestions_paused') return { outcome: { suggestionCount: made, skippedCount: skipped + rest }, ids, sources }
-      if (code === 'feature_disabled') return { outcome: { error: 'feature_disabled', status: 'canceled', suggestionCount: made, skippedCount: skipped + rest }, ids, sources }
-      if (code === 'not_found') return { outcome: { error: 'target_gone', detail: 'document_deleted', suggestionCount: made, skippedCount: skipped + rest }, ids, sources }
+      const outcome = endedBy(err, { suggestionCount: made, skippedCount: skipped + plan.suggestions.length - i })
+      if (outcome) return { outcome, ids, sources }
       throw err
     }
   }

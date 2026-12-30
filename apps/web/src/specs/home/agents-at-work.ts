@@ -103,6 +103,7 @@ const JOB_KEYS: Readonly<Record<Of<'document_job'>['job'], { doing: string; did:
   analyze_requirements: { doing: 'specs.project.atWork.job.analyzing', did: 'specs.project.atWork.job.analyzed' },
   check_against_code: { doing: 'specs.project.atWork.job.checking', did: 'specs.project.atWork.job.checked' },
   feature_update: { doing: 'specs.project.atWork.job.updating', did: 'specs.project.atWork.job.updated' },
+  requirement_form: { doing: 'specs.project.atWork.job.forming', did: 'specs.project.atWork.job.formed' },
 }
 
 function jobParts(work: Of<'document_job'>, t: Translate): WorkPart[] {

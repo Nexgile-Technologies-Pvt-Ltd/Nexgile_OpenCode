@@ -151,6 +151,11 @@ export const SuggestionSourceRef = z.strictObject({
    * the words of the requirement spoke for this one.
    */
   requirements: z.array(z.strictObject({ id: z.string().max(40), ref: z.string().max(40), digest: z.string().max(64), unsure: z.literal(true).optional() })).max(500).optional(),
+  /**
+   * DPH-1: it brings a rule of one line to the new form: the key of the rule's words, and what each of its lines without a number became, `<key of
+   * the words>:<key of the new ones>`.
+   */
+  newForm: z.strictObject({ rule: z.string().max(64), moves: z.array(z.string().max(80)).max(50).optional() }).optional(),
 })
 export type SuggestionSourceRef = z.infer<typeof SuggestionSourceRef>
 

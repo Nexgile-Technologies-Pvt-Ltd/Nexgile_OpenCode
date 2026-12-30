@@ -14,6 +14,7 @@ export const REFUSAL_KEYS: Readonly<Record<string, string>> = {
   disk_full: 'specs.refusals.noRoom',
   // a document, a feature, a file
   feature_retired: 'specs.refusals.featureRetired',
+  has_criteria: 'specs.refusals.hasCriteria',
   landed: 'specs.refusals.changeLanded',
   kept: 'specs.refusals.versionKept',
   no_overview: 'specs.refusals.noOverview',
@@ -34,6 +35,8 @@ export const REFUSAL_KEYS: Readonly<Record<string, string>> = {
   // what the agent is asked for
   no_open_items: 'specs.agent.check.errors.noOpenItems',
   not_linked: 'specs.refusals.featureNotLinked',
+  form_waits: 'specs.refusals.formWaits',
+  nothing_to_form: 'specs.refusals.nothingToForm',
   // meetings
   no_other_place: 'specs.refusals.noOtherPlace',
   point_taken: 'specs.refusals.pointTaken',

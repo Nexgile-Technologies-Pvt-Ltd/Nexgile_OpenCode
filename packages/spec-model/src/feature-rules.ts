@@ -600,9 +600,10 @@ const FORM_WORDS = new Set(
     + 'als am an auf bei das dass dem den der die ein eine einen einer es für im ist mit muss müssen oder sein sich sie sind und von während wenn wird zu system '
     + 'alors au avec ce de des doit du en est et la le les lorsque lorsqu il pour quand que qui sa se si son sur système un une').split(' '),
 );
+/** The words of a text that say what it is about: without those that nearly every criterion has. */
+export const tellingWordsOf = (text: string): string[] => words(text).filter((w) => !FORM_WORDS.has(w));
 const tellingOf = (text: string): string => {
-  const own = words(text).filter((w) => !FORM_WORDS.has(w)).join(' ');
-  return own || text;
+  return tellingWordsOf(text).join(' ') || text;
 };
 
 /** How alike two rules are when one is a criterion, whose form alone makes any two half the same (`WHEN … THEN THE system SHALL …`). */
@@ -673,8 +674,10 @@ export function matchFeatureRules(before: readonly RuleMatchInput[], after: read
   if (oldCriteria.size > 0 && newCriteria.size > 0) matchCriteria();
   const isNumbered = (ref: string | null) => ref !== null && !isCriterionNumber(ref);
   const mayPair = (a: number, b: number) => !(isNumbered(after[a]!.ref) && isNumbered(before[b]!.ref) && after[a]!.ref !== before[b]!.ref);
-  // the same words: in the same section first, then anywhere (a rule moved to the other section)
-  for (const sameSection of [true, false]) {
+  // the same words: in the same section first, then anywhere (a rule moved to the other section); where a requirement and one of
+  // its criteria say the same, a line was the criterion and a title the title
+  const isTitleToo = (a: number, b: number) => (after[a]!.kind === 'requirement') === (before[b]!.kind === 'requirement');
+  for (const [sameSection, sameKind] of [[true, true], [true, false], [false, true], [false, false]] as const) {
     const byKey = new Map<string, number[]>();
     before.forEach((r, i) => {
       if (taken.has(i)) return;
@@ -686,7 +689,7 @@ export function matchFeatureRules(before: readonly RuleMatchInput[], after: read
     after.forEach((r, a) => {
       if (out[a] !== -1) return;
       const list = byKey.get(`${sameSection ? r.section : ''}\u0000${ruleKey(r.text)}`);
-      const at = list?.findIndex((b) => !taken.has(b) && mayPair(a, b)) ?? -1;
+      const at = list?.findIndex((b) => !taken.has(b) && mayPair(a, b) && (!sameKind || isTitleToo(a, b))) ?? -1;
       if (at >= 0) take(a, list![at]!);
     });
   }
@@ -700,7 +703,7 @@ export function matchFeatureRules(before: readonly RuleMatchInput[], after: read
     for (const b of oldOnes) {
       if (!mayPair(a, b)) continue;
       const s = alikeOf(a, b);
-      if (s >= SAME_RULE) pairs.push({ a, b, s });
+      if (s >= SAME_RULE) pairs.push({ a, b, s: s + (isTitleToo(a, b) ? 0.25 : 0) });
     }
   }
   pairs.sort((x, y) => y.s - x.s || Math.abs(x.a - x.b) - Math.abs(y.a - y.b) || x.a - y.a || x.b - y.b);

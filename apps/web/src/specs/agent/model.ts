@@ -151,6 +151,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   analyze_requirements: 'specs.agent.panel.kindAnalyze',
   // DOC-1.2: a finished spec's update of a feature document it changes (the job is the feature document's)
   feature_update: 'specs.agent.panel.kindFeatureUpdate',
+  // DPH-1: the rules of a page of a feature become requirements with criteria
+  requirement_form: 'specs.agent.panel.kindRequirementForm',
   // RUL-7: the agent reads what changed in the code of a feature
   feature_recheck: 'specs.agent.panel.kindFeatureRecheck',
   // RPO-15: the agent reads what a fork of the product does differently

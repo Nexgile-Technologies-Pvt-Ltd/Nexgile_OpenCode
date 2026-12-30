@@ -276,6 +276,24 @@ How it works: after each stored revision of a feature `apps/platform-api/src/spe
 (`packages/spec-model/src/feature-numbers.ts`) what lacks a number. It takes the numbers from the project's counters and changes the live text,
 one change of a page at a time, so two people on two servers never get the same one.
 
+### Bring a page to the new form
+
+A page from before the switch has rules of one line. **Bring this page to the new form** in the menu of the page, under **Agent**, asks the agent to
+write each of them as a requirement: a title, a user story where the page says for whom and why, and criteria in the words of the rule. It is there
+for people who may edit the feature, while the page has a rule of one line.
+
+- **Nothing changes by itself.** Each rule becomes a suggestion of its own beside the text: the line is taken out, and the requirement stands at the end
+  of the same section. Accept or reject one after the other. A rejected rule stays letter for letter as it was.
+- **Each rule keeps its number.** `REQ-ORD-001` is the number of the requirement now. What hung on the rule (lines of code, a confirmation, a check, a
+  source, a test case) follows to the criterion that says the same, also when the title is worded in another way.
+- **The rule's words win.** Where the agent's text lost a number, a link, a piece of code or a "not", the rule's own words are written in its place. A rule that
+  cannot stand in the new form, such as one with a table below it, stays as it is; the card says how many.
+- A rule on which a suggestion waits already, or that somebody changes while the agent works, is left alone.
+- One time takes 60 rules. **Go on with the next rules** on the card takes the next ones. Rules whose new form was rejected come last.
+- While the agent works, who asked can cancel. The page can be left; the home of the project says when it is done.
+
+Over the API it is the [agent job](agent-jobs.md#the-new-form-of-a-page) `requirement_form`.
+
 **In a file.** The text above is what an export writes and an import reads: the page's own Markdown, byte for byte
 ([In a repository](#in-a-repository)). A file from before has rules of one line and is imported as before.
 
