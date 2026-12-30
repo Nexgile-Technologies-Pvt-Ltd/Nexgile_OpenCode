@@ -379,10 +379,19 @@ function inTheirWords(rule: LineRule, written: WrittenForm, known: ReadonlySet<s
   return { title: written.title, story: written.story, criteria: written.criteria, isOwnWords: false };
 }
 
+/** The rule's own lines as criteria. A point below a line that ends with a colon says nothing alone, so that line stands before it. */
+function ownLines(rule: LineRule, isHeading: boolean): string[] {
+  const said = linesOf(rule, isHeading).map((l) => asLine(l.source));
+  const lead = said[0]!.replace(/\s*[:：](?=[*_]*$)/, '');
+  if (said.length === 1 || lead === said[0] || !isSaid(lead) || (isHeading && rule.below.length > 0)) return said;
+  const whole = said.slice(1).map((point) => `${said[0]} ${point}`);
+  return whole.some((line) => line.length > FEATURE_RULE_MAX_CHARS) ? said : [lead, ...whole];
+}
+
 const inOwnWords = (rule: LineRule, written: WrittenForm, isHeading: boolean): FormRequirement => ({
   title: written.title,
   story: written.story,
-  criteria: linesOf(rule, isHeading).map((l) => asLine(l.source)),
+  criteria: ownLines(rule, isHeading),
   isOwnWords: true,
 });
 
