@@ -228,7 +228,8 @@ Read. `specs`: the specs of a `project` (or one `spec`), the last changed first,
 design, tasks, bugfix…), `revision`, `approved` and `updatedAt`. A spec's API contracts (DSI-1) follow its other documents, each with
 its file name (`name`). After them `documents`: the project's own ones, first product, steering and system design documents, then the
 features in the order of their tree, each with its `name`, its `title` and the feature it sits under (`parent`); retired features are not
-there. `kind` keeps one kind of document, `query` those with these words in their title or name.
+there. `kind` keeps one kind of document, `query` those with these words in their title or name. `under` (the name or the id of a feature)
+keeps the features below that one, on every level (BIG-1); it goes with `query`, not with `spec` or another `kind`.
 
 A page has 100 specs and documents (`limit`, up to 200); `total` counts all, and `nextCursor` is the `cursor` of the next page, null on the
 last one. The text says so too, so an agent does not take the first page of a large project for all of it. Its text ends with the address of a document's

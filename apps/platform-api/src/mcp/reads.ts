@@ -129,6 +129,8 @@ export interface McpDocumentFilter {
   kind?: string | undefined
   /** Lower case; each is in the title or the name. */
   words?: readonly string[]
+  /** BIG-1: only the features below this one, by its id. */
+  underId?: string | null
 }
 
 const literal = (texts: readonly string[]) => `{${texts.map((t) => `"${t.replace(/["\\]/g, '\\$&')}"`).join(',')}}`
@@ -201,7 +203,12 @@ export async function projectDocumentsOf(tx: OrgTx, projectId: string, f: McpDoc
       and kind = any(${literal(PROJECT_DOCUMENT_KINDS)}::text[]) and (${f.kind ?? null}::text is null or kind = ${f.kind ?? null}::text)
     order by array_position(${literal(PROJECT_DOCUMENT_KINDS)}::text[], kind), lower(title), id`
   const words = f.words ?? []
-  return inTreeOrder(rows)
+  const arranged = inTreeOrder(rows)
+  // the tree is depth first: a feature stands after the one it is under
+  const below = new Set<string>()
+  if (f.underId) for (const r of arranged) if (r.treeParentId !== null && (r.treeParentId === f.underId || below.has(r.treeParentId))) below.add(r.id)
+  return arranged
+    .filter((r) => !f.underId || below.has(r.id))
     .filter((r) => words.every((w) => `${r.title} ${r.name}`.toLowerCase().includes(w)))
     .map((r) => ({ id: r.id, kind: r.kind, name: r.name, title: r.title, parentId: r.treeParentId, revision: r.revision, approved: r.lock === 'approved', updatedAt: r.updatedAt }))
 }

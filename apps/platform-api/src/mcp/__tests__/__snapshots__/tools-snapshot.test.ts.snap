@@ -2081,6 +2081,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "maxLength": 100,
           "type": "string",
         },
+        "under": {
+          "description": "Only the features below this one (name or id)",
+          "maxLength": 200,
+          "type": "string",
+        },
       },
       "required": [
         "project",

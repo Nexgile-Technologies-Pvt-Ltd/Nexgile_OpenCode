@@ -347,7 +347,7 @@ async function promptDocuments(
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
       and d.kind <> 'knowledge' and (d.retired_at is null or d.id = ${contextId}::uuid)
     order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.kind = 'contract'), (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id`
-  const { chosen: listed, left } = promptDocumentsChosen(all, contextId)
+  const { chosen: listed, left, more } = promptDocumentsChosen(all, contextId)
   // the context document stays first (its text first within the budget), with its place in the tree
   const arranged = inTreeOrder(listed)
   const rows = [...arranged.filter((r) => r.id === contextId), ...arranged.filter((r) => r.id !== contextId)]
@@ -378,7 +378,7 @@ async function promptDocuments(
     kind: r.kind,
     title: r.title,
     specName: r.specName,
-    ...(r.kind === 'feature' ? { name: r.name, parent: r.treeParentId } : {}),
+    ...(r.kind === 'feature' ? { name: r.name, parent: r.treeParentId, more: more.get(r.id) ?? 0 } : {}),
     ...(open.has(r.specId ?? '') ? { specState: open.get(r.specId!)! } : {}),
     ...(r.retiredAt ? { retiredOn: r.retiredAt.toISOString().slice(0, 10) } : {}),
     ...(today.has(r.id) ? { codeToday: today.get(r.id)! } : {}),

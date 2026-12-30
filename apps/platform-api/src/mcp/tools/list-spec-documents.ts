@@ -10,12 +10,17 @@
  * QAL: after the specs come the project's own documents (features in the order of their tree, product, steering and
  * system design documents), which skills and prompts always sent the agent here for. A page at a time: 500 specs and 400
  * features are more than a model reads at once. `kind` and `query` narrow both; `total` counts what they leave.
+ *
+ * BIG-1: `under` names the features below one, on every level: the list of documents of a question says of a large tree only how many there are.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { McpToolFailure } from '../errors.ts'
+import { projectDocumentsNamed } from '../project-documents.ts'
 import { countSpecsNamed, projectDocumentsOf, specDocumentsOf } from '../reads.ts'
 import { defineSpecsTool } from './define.ts'
 import { authorizeAction, documentUrl, findOne, findSpec, findVisibleProject, inOrg, organisationsOf, PART_ONLY, projectUrl, requireScope, seesPart } from './lookup.ts'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const listSpecDocumentsTool = defineSpecsTool('list_spec_documents', async (deps, input, ctx) => {
   requireScope(ctx, 'document.read')
@@ -32,8 +37,15 @@ export const listSpecDocumentsTool = defineSpecsTool('list_spec_documents', asyn
       if (!spec) throw new McpToolFailure('not_found', `The project ${found.hit.key} has no spec ${input.spec}.`)
       specId = spec.id
     }
-    const filter = { specId, kind: input.kind, words }
-    const count = await countSpecsNamed(tx, found.hit.id, filter)
+    let underId: string | null = null
+    if (input.under !== undefined) {
+      underId = UUID.test(input.under) ? input.under.toLowerCase() : ((await projectDocumentsNamed(tx, found.hit.id, 'feature', input.under.toLowerCase()))[0]?.id ?? null)
+      const known = underId !== null && (await projectDocumentsOf(tx, found.hit.id, { kind: 'feature' })).some((d) => d.id === underId)
+      if (!known) throw new McpToolFailure('not_found', `The project ${found.hit.key} has no feature ${input.under}.`)
+    }
+    const filter = { specId, kind: underId === null ? input.kind : 'feature', words, underId }
+    // no spec is below a feature
+    const count = underId === null ? await countSpecsNamed(tx, found.hit.id, filter) : 0
     const specs = offset < count ? await specDocumentsOf(tx, found.hit.id, filter, { offset, limit }) : []
     const documents = specId === null ? await projectDocumentsOf(tx, found.hit.id, filter) : []
     const from = Math.max(0, offset - count)
@@ -67,11 +79,11 @@ export const listSpecDocumentsTool = defineSpecsTool('list_spec_documents', asyn
       : null
   const narrowed = input.kind !== undefined || words.length > 0
   const text = [
-    ...(all === 0 ? [narrowed ? `The project ${found.hit.key} has no such spec or document.` : `The project ${found.hit.key} has no specs.`] : []),
+    ...(all === 0 ? [input.under !== undefined && words.length === 0 ? `No feature is below ${input.under}.` : narrowed ? `The project ${found.hit.key} has no such spec or document.` : `The project ${found.hit.key} has no specs.`] : []),
     ...(all > 0 && lines.length + own.length === 0 ? ['Nothing more to show.'] : []),
     ...(lines.length > 0 ? [`Specs of ${found.hit.key}:`, ...lines] : []),
     ...(own.length > 0 ? [...(lines.length > 0 ? [''] : []), `Documents of ${found.hit.key} itself:`, ...own] : []),
-    ...(nextCursor !== null ? ['', `This is ${offset + 1} to ${end} of ${all}: ${total.specs} ${total.specs === 1 ? 'spec' : 'specs'} and ${total.documents} ${total.documents === 1 ? 'document' : 'documents'} of the project itself. Call again with cursor ${nextCursor} for more, or narrow it with kind or query.`] : []),
+    ...(nextCursor !== null ? ['', `This is ${offset + 1} to ${end} of ${all}: ${total.specs} ${total.specs === 1 ? 'spec' : 'specs'} and ${total.documents} ${total.documents === 1 ? 'document' : 'documents'} of the project itself. Call again with cursor ${nextCursor} for more, or narrow it with kind, under or query.`] : []),
     ...(page.isPart ? ['', PART_ONLY] : []),
     ...(link ? ['', link] : []),
   ].join('\n')

@@ -680,11 +680,13 @@ const ListSpecDocumentsInput = z
     spec: SpecRef.optional(),
     kind: z.enum(LISTED_DOCUMENT_KINDS).optional(),
     query: z.string().trim().min(1).max(SPECS_MCP_LIMITS.searchQueryChars).optional().describe('Words of a title'),
+    under: z.string().trim().min(1).max(200).optional().describe('Only the features below this one (name or id)'),
     /** Specs and documents on a page, default 100. */
     limit: z.number().int().min(1).max(SPECS_MCP_LIMITS.documentsPageMax).optional(),
     /** `nextCursor` of the previous page. */
     cursor: z.string().max(6).refine((v) => /^\d+$/.test(v), { message: 'is not a nextCursor of list_spec_documents' }).optional(),
   })
+  .refine((v) => v.under === undefined || (v.spec === undefined && (v.kind === undefined || v.kind === 'feature')), { path: ['under'], message: 'is only for features: leave out spec, and kind unless it is feature' })
 
 /** DOC-7: the index of a project's specification, or of one folder of it. */
 const ReadSpecIndexInput = z.strictObject({

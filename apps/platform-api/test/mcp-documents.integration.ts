@@ -100,7 +100,7 @@ describe('list_spec_documents of a large project', () => {
     expect(first.specs).toHaveLength(SPECS_MCP_LIMITS.documentsPageDefault)
     expect(first.documents).toEqual([])
     expect(first).toMatchObject({ total, nextCursor: '100' })
-    expect(first.text).toContain(`This is 1 to 100 of ${all}: ${total.specs} specs and ${total.documents} documents of the project itself. Call again with cursor 100 for more, or narrow it with kind or query.`)
+    expect(first.text).toContain(`This is 1 to 100 of ${all}: ${total.specs} specs and ${total.documents} documents of the project itself. Call again with cursor 100 for more, or narrow it with kind, under or query.`)
     expect(first.specs[0]!.spec.slug).toBe(`made-${SPECS}`)
     const got = await pages({ limit: 70 })
     expect(got).toHaveLength(Math.ceil(all / 70))
@@ -126,6 +126,30 @@ describe('list_spec_documents of a large project', () => {
       seen.add(d.id)
     }
     expect(made.filter((d) => d.parent === null)).toHaveLength(10)
+  })
+
+  test('BIG-1: the features below one, on every level, by its name or its id; nothing else with them', async () => {
+    const all = (await pages({ kind: 'feature' })).flatMap((p) => p.documents)
+    const idOf = (name: string) => all.find((d) => d.name === name)!.id
+    const children = all.filter((d) => d.parent === idOf('part-3'))
+    // one more level, so that not only the next one is named
+    await w.t.admin`update spec_documents set parent_id = ${children[0]!.id} where project_id = ${f.project.id} and name = 'part-4'`
+    try {
+      const below = (await pages({ under: 'part-3' })).flatMap((p) => p.documents)
+      const expected = new Set([...children.map((d) => d.id), idOf('part-4'), ...all.filter((d) => d.parent === idOf('part-4')).map((d) => d.id)])
+      expect(new Set(below.map((d) => d.id))).toEqual(expected)
+      expect(below).toHaveLength(expected.size)
+      const first = await list({ under: 'PART-3', limit: 10 })
+      expect(first).toMatchObject({ specs: [], total: { specs: 0, documents: expected.size }, nextCursor: '10' })
+      expect(first.documents.map((d) => d.id)).toEqual(below.slice(0, 10).map((d) => d.id))
+      expect((await list({ under: idOf('part-3'), kind: 'feature', query: 'part 013' })).total.documents).toBeLessThanOrEqual(1)
+      const leaf = await list({ under: children.at(-1)!.name })
+      expect([leaf.total.documents, leaf.text]).toEqual([0, `No feature is below ${children.at(-1)!.name}.`])
+    } finally {
+      await w.t.admin`update spec_documents set parent_id = null where project_id = ${f.project.id} and name = 'part-4'`
+    }
+    for (const under of ['no-such-feature', 'checkout-service', 'gone-1', 'gone-2', crypto.randomUUID()]) expect((await ask({ under })).structuredContent, under).toMatchObject({ code: 'not_found' })
+    for (const wrong of [{ under: 'part-3', kind: 'product' }, { under: 'part-3', spec: f.spec.slug }, { under: ' ' }]) expect((await ask(wrong)).isError, JSON.stringify(wrong)).toBe(true)
   })
 
   test('product, steering and system design documents are found by their kind, with the address of their page', async () => {

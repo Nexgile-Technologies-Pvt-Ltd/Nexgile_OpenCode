@@ -620,6 +620,8 @@ export interface AgentChatPromptDocument {
    * absent: at the top. The prompt lists the features in the tree's order, so the agent reads the tree from the list.
    */
   parent?: string | null;
+  /** BIG-1: how many features below this one, on every level, the list of a large project does not name. */
+  more?: number;
   /**
    * IMP-3: a document of a spec that changes rules which hold today and is not finished: what it says is not in the
    * code yet. Absent for every other document.
@@ -1582,6 +1584,10 @@ export function renderAgentChatAnswers(questions: readonly AgentChatPromptQuesti
 export const AGENT_CHAT_FEATURE_TREE_NOTE =
   "Feature documents (kind \"feature\") are listed in the order of the project's feature tree (its Features page), each with its name: `parent` is the id of the feature it sits under, and a feature without `parent` is at the top.";
 
+/** BIG-1: what `more` on a feature document means, said when any has it. */
+export const AGENT_CHAT_FEATURE_MORE_NOTE =
+  'The feature tree is larger than this list: `more` on a feature says how many features below it, on every level, are not listed here. list_spec_documents with `under`, the name of the feature, names all of them.';
+
 /** IMP-3: what `state` on a document means, said before the documents when any has it. */
 export const AGENT_CHAT_PLANNED_NOTE =
   'A document with `state="planned"` or `state="in work"` belongs to a spec that changes rules which hold today: what it says is not in the code yet. Asked how something works today, answer from the feature documents, and say what is planned only as planned.';
@@ -1612,6 +1618,7 @@ function documentTag(d: AgentChatPromptDocument, text: string | null): string[] 
   // GRN-5.1: a feature's place in the feature tree, and the name a proposal names it by
   if (d.kind === 'feature' && d.name) attrs.push(`name="${untrustedAttr(oneLine(d.name))}"`);
   if (d.kind === 'feature' && d.parent) attrs.push(`parent="${untrustedAttr(d.parent)}"`);
+  if (d.kind === 'feature' && d.more) attrs.push(`more="${d.more}"`);
   if (text === null) return [`<untrusted_document ${attrs.join(' ')} />`];
   return [`<untrusted_document ${attrs.join(' ')}>`, escapeUntrustedData(text), '</untrusted_document>'];
 }
@@ -1904,8 +1911,9 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   if (docs.length > 0) {
     lines.push(input.toolsAvailable ? '## The project\'s documents (read them with read_spec_document)' : '## The project\'s documents', '');
     // GRN-5.1: how to read the feature tree from the list (said only when the project has features)
-    const features = [...input.documents, ...(context?.kind === 'document' ? [context.document] : [])].some((d) => d.kind === 'feature');
-    if (features) lines.push(AGENT_CHAT_FEATURE_TREE_NOTE, '');
+    const features = [...input.documents, ...(context?.kind === 'document' ? [context.document] : [])].filter((d) => d.kind === 'feature');
+    if (features.length > 0) lines.push(AGENT_CHAT_FEATURE_TREE_NOTE, '');
+    if (input.toolsAvailable && features.some((d) => d.more)) lines.push(AGENT_CHAT_FEATURE_MORE_NOTE, '');
     if (planned) lines.push(AGENT_CHAT_PLANNED_NOTE, '');
     lines.push(...docs, '');
     if (input.documentsLeft) lines.push(documentsLeftLine(input.documentsLeft, input.toolsAvailable), '');
@@ -1927,7 +1935,7 @@ function documentsLeftLine(left: AgentChatPromptDocumentsLeft, toolsAvailable: b
     ...counted(left.project, 'other document of the project', 'other documents of the project'),
   ];
   const found = toolsAvailable
-    ? 'list_spec_documents names them a page at a time (with kind, only the features or another kind; with query, those with these words in their title), and search_specs finds one by its text. Look there before you say that the project has nothing about a matter.'
+    ? 'list_spec_documents names them a page at a time (with kind, only the features or another kind; with under, only the features below one; with query, those with these words in their title), and search_specs finds one by its text. Look there before you say that the project has nothing about a matter.'
     : 'Say so when your answer would need them.';
   return `This list is not whole. Not in it: ${parts.length < 3 ? parts.join(' and ') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`}. ${found}`;
 }
