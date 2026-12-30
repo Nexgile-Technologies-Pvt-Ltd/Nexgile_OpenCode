@@ -111,7 +111,8 @@ describe('the libraries for programs that start runs (OPN-5)', () => {
     const releases = [{ version: '1.8.0' }, { version: '1.7.2' }, { version: '1.6.1', wrong: 'It loses the <key>.' }]
     for (const open of PROGRAM_LIBRARIES) {
       const html = plain(show(<Libraries open={open} releases={releases} onOpen={() => {}} />))
-      for (const text of [INSTALL_LINES[open]('1.8.0'), '1.8.0 is the newest', `From ${LIBRARY_REGISTRIES[open]}, built from our sources with a proof`, 'No internet here?', `href="${PROGRAM_LIBRARIES_FILES}"`, `aria-label="Copy the line for ${PROGRAM_LIBRARY_NAMES[open]}"`]) expect(html).toContain(text)
+      expect(html.replaceAll(/<[^>]+>/g, '')).toContain(INSTALL_LINES[open]('1.8.0'))
+      for (const text of ['1.8.0 is the newest', `From ${LIBRARY_REGISTRIES[open]}, built from our sources with a proof`, 'No internet here?', `href="${PROGRAM_LIBRARIES_FILES}"`, `aria-label="Copy the line for ${PROGRAM_LIBRARY_NAMES[open]}"`]) expect(html).toContain(text)
       expect(html).not.toContain('It is on no public registry yet.')
     }
     const rows = [...show(<LibraryVersions releases={releases} />).matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].map(([, row]) => [...row!.matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map(([, cell]) => cell!.replaceAll(/<[^>]+>/g, '|').replaceAll(/^\|+|\|+$/g, '')))

@@ -1,5 +1,5 @@
 /** The card "Get the library" (OPN-5, RDY-5): the one line that installs one, a run and its result in four languages, and what such a program needs. */
-import { useId, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookOpen } from 'lucide-react'
 import {
@@ -8,6 +8,9 @@ import {
 } from '@nexgile/agent-spec/program-libraries'
 import { CARD, SECTION_TITLE } from '../layout'
 import { CODE, CopiedLine, CopyButton, ExampleTabs, LINK, type Copied } from './parts'
+
+/** A browser breaks a line behind `--` too, and `--version` is one word. */
+const inWords = (line: string): ReactNode => line.split(/(--\w+)/).map((part) => (part.startsWith('--') ? <span key={part} className="whitespace-nowrap">{part}</span> : part))
 
 /** `releases`: what is at the public registries. Studio is a page for every Runtime, so it names the newest. */
 export function Libraries({ open, onOpen, releases }: { open: ProgramLibrary; onOpen(library: ProgramLibrary): void; releases?: readonly LibraryRelease[] }) {
@@ -18,7 +21,7 @@ export function Libraries({ open, onOpen, releases }: { open: ProgramLibrary; on
   const lineName = t('studio.programs.libraries.line', { name: PROGRAM_LIBRARY_NAMES[open] })
   const { version } = librariesFor(null, releases)
   const line = version === null ? null : INSTALL_LINES[open](version)
-  const file = <a href={PROGRAM_LIBRARIES_FILES} target="_blank" rel="noreferrer noopener" className="font-medium text-accent underline underline-offset-4" data-programs-libraries-file="">{t('studio.programs.libraries.fileTake')}<span className="sr-only"> {t('studio.programs.build.newTab')}</span></a>
+  const file = <a href={PROGRAM_LIBRARIES_FILES} target="_blank" rel="noreferrer noopener" className={`${LINK} underline`} data-programs-libraries-file="">{t('studio.programs.libraries.fileTake')}<span className="sr-only"> {t('studio.programs.build.newTab')}</span></a>
   return (
     <section aria-labelledby={`${id}-title`} className={CARD} data-programs-libraries={open}>
       <h2 id={`${id}-title`} className={SECTION_TITLE}>{t('studio.programs.libraries.title')}</h2>
@@ -34,14 +37,14 @@ export function Libraries({ open, onOpen, releases }: { open: ProgramLibrary; on
         {line === null ? <p className="text-label-sm" data-programs-libraries-none="">{t('studio.programs.libraries.none')} {file}.</p> : (
           <>
             <div className="flex min-w-0 items-start gap-2">
-              <pre dir="ltr" role="group" aria-label={lineName} className="min-w-0 flex-1 whitespace-pre-wrap rounded-lg border border-border bg-sunken px-3 py-2 text-start font-mono text-label-sm wrap-anywhere [font-variant-ligatures:none]" data-programs-library-line=""><code>{line}</code></pre>
+              <pre dir="ltr" role="group" aria-label={lineName} className="min-w-0 flex-1 whitespace-pre-wrap rounded-lg border border-border bg-sunken px-3 py-2 text-start font-mono text-label-sm wrap-anywhere [font-variant-ligatures:none]" data-programs-library-line=""><code>{inWords(line)}</code></pre>
               <CopyButton text={line} name="library-line" label={t('studio.programs.build.copyThis', { name: lineName })} copied={copied} onCopied={setCopied} />
             </div>
             <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-secondary"><Mark tone="good">{t('studio.programs.libraries.newest', { version })}</Mark>{t('studio.programs.libraries.from', { registry: LIBRARY_REGISTRIES[open] })}</p>
           </>
         )}
-        <div className="flex min-w-0 flex-col gap-2">
-          <pre key={open} dir="ltr" tabIndex={0} role="region" aria-label={name} className={CODE} data-programs-library=""><code>{programExample(open)}</code></pre>
+        <div className="flex min-w-0 flex-col items-start gap-2">
+          <pre key={open} dir="ltr" tabIndex={0} role="region" aria-label={name} className={`${CODE} w-full`} data-programs-library=""><code>{programExample(open)}</code></pre>
           <CopyButton text={programExample(open)} name="library" label={t('studio.programs.build.copyThis', { name })} copied={copied} onCopied={setCopied} />
         </div>
         <CopiedLine copied={copied} />
