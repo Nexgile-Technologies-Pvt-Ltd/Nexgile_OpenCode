@@ -77,18 +77,18 @@ async function pass(ms: number): Promise<void> {
   }
 }
 const rulesWith = (...ids: string[]) => {
-  const of = { sets: ids.map((id) => ({ id, edition: 1 })) }
+  const of = { number: 3, sets: ids.map((id) => ({ id, edition: 1 })) }
   const contentRules = {
-    now: { get held() { return { version: { number: 3, digest: 'd'.repeat(64), sets: of.sets } } }, taken: null, takes: true, isLocked: false, choice: null, offered: null },
+    now: { get held() { return { version: { number: of.number, digest: 'd'.repeat(64), sets: of.sets } } }, taken: null, takes: true, isLocked: false, choice: null, offered: null },
     notHeldIn: () => [], take: async () => ({ ok: true }), offer: () => {}, onChange: () => () => {},
   } as unknown as NonNullable<StudioLinkOptions['contentRules']>
   return { of, contentRules }
 }
 /** `looks`: how often it has asked the database and the settings. */
-function program({ rules = rulesWith('soc2'), keepsBack = [] as readonly StudioLinkNumber[], isTaken = true } = {}) {
+function program({ rules = rulesWith('soc2'), keepsBack = [] as readonly StudioLinkNumber[], isTaken = true, isOn = (_area: string): boolean => true } = {}) {
   const errors: unknown[] = []
   const s = store()
-  const proofs = new AreaProofs({ store: s, clock, keys, settingsOf: (area) => (area === 'finance' ? settings : { ...settings, session_hours: 8 }), tellsWhoChanged: () => tellsNames })
+  const proofs = new AreaProofs({ store: s, clock, keys, isOn, settingsOf: (area) => (area === 'finance' ? settings : { ...settings, session_hours: 8 }), tellsWhoChanged: () => tellsNames })
   const link = new StudioLink({
     store: s, clock, keys, address, fetch: studio.fetch, version: '1.2.3', areas: [{ id: 'finance', forTests: false }, { id: 'sales', forTests: true }], takes: ['releases'], agentsOf: async () => [],
     health: async () => ({ ready: true, parts: [] }), say: () => {}, onError: (err) => errors.push(err), keepsBack, contentRules: rules.contentRules, proofs,
@@ -130,16 +130,17 @@ test('what a version asks for is told of each area, and nothing else', async () 
   await pass(MINUTE)
   const asked = factsAsked([{ id: 'soc2' }])
   expect(asked.length).toBeGreaterThan(5)
-  expect(factsNow()!.map(({ fact }) => fact).sort()).toEqual([...asked].sort())
+  expect(factsNow()!.map(({ fact }) => fact).sort()).toEqual([...asked, 'rules_version'].sort())
+  expect(factNow('rules_version')).toEqual({ fact: 'rules_version', value: 3, changed: null })
   expect([factNow('session_hours')?.value, factNow('session_hours', 'sales')?.value, factNow('mixed_duties')?.value]).toEqual([12, 8, 0])
   // of a set for a law alone only what its rules ask for
   rules.of.sets = [{ id: 'gdpr', edition: 1 }]
   await pass(5 * MINUTE)
-  expect(factsNow()!.map(({ fact }) => fact)).toEqual(factsAsked([{ id: 'gdpr' }]))
-  // and of a set that only a newer Studio knows nothing at all
+  expect(factsNow()!.map(({ fact }) => fact)).toEqual([...factsAsked([{ id: 'gdpr' }]), 'rules_version'])
+  // and of a set that only a newer Studio knows, nothing but the version
   rules.of.sets = [{ id: 'of-a-newer-studio', edition: 1 }]
   await pass(5 * MINUTE)
-  expect(factsNow()).toEqual([])
+  expect(factsNow()!.map(({ fact }) => fact)).toEqual(['rules_version'])
   rules.of.sets = []
   await pass(5 * MINUTE)
   expect(factsNow()).toBeUndefined()
@@ -233,6 +234,29 @@ test('each day goes out once an hour while it changes, once more when it is over
   expect(studio.seen.some(({ body }) => body.includes('secret of a case') || body.includes('run-1'))).toBe(false)
   expect(one.errors).toEqual([])
 }, 120_000)
+
+test('which version of the rules held on a day, also when another one came in the middle of it', async () => {
+  await pair()
+  const rules = rulesWith('gdpr')
+  program({ rules })
+  await pass(MINUTE)
+  rules.of.number = 4
+  await pass(MINUTE)
+  expect(factNow('rules_version')?.value).toBe(4)
+  await pass(5 * MINUTE)
+  expect(day()?.facts?.rules_version).toEqual([3, 4])
+}, 60_000)
+
+test('an area without the part "organization_rules" tells nothing of it, and what it told before stays as it was', async () => {
+  await pair()
+  program({ isOn: (area) => area === 'finance' })
+  await pass(HOUR)
+  expect([factsNow('finance')?.length, factsNow('sales')]).toEqual([expect.any(Number), undefined])
+  expect([...studio.proofDays.keys()]).toEqual([`${DAY} finance`])
+  // the numbers of before (SAF-8) are told of each area all the same
+  expect([...studio.areasNow.values()].at(-1)!.areas.map(({ proofs }) => proofs !== undefined)).toEqual([true, true])
+  expect(await owner`select from proof_days where area_id = 'sales'`).toHaveLength(0)
+}, 60_000)
 
 test('kept back: neither the numbers of the settings nor the days leave, and none is noted', async () => {
   await pair()

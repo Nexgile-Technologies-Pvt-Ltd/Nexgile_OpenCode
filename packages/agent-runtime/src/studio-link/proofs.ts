@@ -4,10 +4,10 @@
  * numbers of its day. Nothing here changes anything, and nothing waits for it.
  */
 import { AREA_FACTS, type AreaFactId, LAW_SETS, PROOFS, UNUSED_DAYS } from '@nexgile/agent-spec/content-rules'
-import type { FactChange, StudioLinkFact } from '@nexgile/agent-spec/studio-link'
+import { type FactChange, RULES_VERSION, type StudioLinkFact } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { countOpenDays, lastChanges, noteFactsOfDay, readAreaFacts, type Store, type StoredFacts } from '../store/index.ts'
+import { countOpenDays, type DayFact, lastChanges, noteFactsOfDay, readAreaFacts, type Store, type StoredFacts } from '../store/index.ts'
 
 /** The numbers that the settings know. */
 export type SettingFacts = Record<Exclude<AreaFactId, keyof StoredFacts>, number | null>
@@ -16,6 +16,8 @@ export interface AreaProofsOptions {
   store: Store
   clock: Clock
   keys: RuntimeKeys
+  /** Whether the area has the part `organization_rules`. Without it nothing here is noted or told. */
+  isOn(area: string): boolean
   /** What the settings file and the pages say now. */
   settingsOf(area: string): SettingFacts
   /** Whether Studio may know the name of whoever changed a setting of the area (`tellsWhoChanged`). */
@@ -27,7 +29,7 @@ const FILE = 'settings_file.changed'
  * What in the record of the area changes a number. `how`: the word for Studio; the change of a setting on a page is always `page`. A number that is not
  * here changes with the time alone, or with the machine.
  */
-const CHANGED_BY: Readonly<Partial<Record<AreaFactId, { how: FactChange; types: readonly string[]; setting?: string }>>> = {
+const CHANGED_BY: Readonly<Partial<Record<DayFact, { how: FactChange; types: readonly string[]; setting?: string }>>> = {
   record_days: { how: 'file', types: ['records.days_set'] },
   session_hours: { how: 'file', types: [FILE] },
   idle_minutes: { how: 'file', types: [FILE] },
@@ -45,6 +47,7 @@ const CHANGED_BY: Readonly<Partial<Record<AreaFactId, { how: FactChange; types: 
   budgets_on: { how: 'file', types: [FILE], setting: 'budgets' },
   files_unscanned: { how: 'file', types: [FILE] },
   network_limited: { how: 'file', types: [FILE] },
+  rules_version: { how: 'other', types: ['organization_rules.taken', 'organization_rules.ended'] },
 }
 
 /** The numbers that a rule of these sets asks for. No other one leaves the network, and none is noted. */
@@ -57,19 +60,29 @@ export const factsAsked = (sets: ReadonlyArray<{ id: string }>): AreaFactId[] =>
 export const typesAsked = (sets: ReadonlyArray<{ id: string }>): string[] =>
   [...new Set(LAW_SETS.filter(({ id }) => sets.some((set) => set.id === id)).flatMap(({ rules }) => rules.flatMap(({ proof }) => proof.flatMap((one) => PROOFS[one]))))].sort()
 
-export type FactsNow = Partial<Record<AreaFactId, number | null>>
+/** What holds in an area now, and which version of the rules of the organisation. */
+export type FactsNow = Partial<Record<DayFact, number | null>>
+/** The sets of the version that holds, and its number. */
+export interface SetsHeld {
+  number: number
+  sets: ReadonlyArray<{ id: string }>
+}
 
 export class AreaProofs {
   constructor(private readonly options: AreaProofsOptions) {}
 
+  isOn(area: string): boolean {
+    return this.options.isOn(area)
+  }
+
   /** How the numbers stand now. They go to the numbers of this day too. */
-  async look(area: string, asked: readonly AreaFactId[]): Promise<FactsNow> {
-    if (asked.length === 0) return {}
+  async look(area: string, { sets, number }: SetsHeld): Promise<FactsNow> {
     const { store, clock, keys, settingsOf } = this.options
+    const asked = factsAsked(sets)
     const now = clock.now()
     return await store.inArea(area, async (tx) => {
       const all: Record<AreaFactId, number | null> = { ...settingsOf(area), ...(await readAreaFacts(tx, { now, keyName: keys.current, unusedDays: UNUSED_DAYS })) }
-      const facts = Object.fromEntries(asked.map((fact) => [fact, all[fact]])) as FactsNow
+      const facts = { ...Object.fromEntries(asked.map((fact) => [fact, all[fact]])), [RULES_VERSION]: number } as FactsNow
       await noteFactsOfDay(tx, now, facts)
       return facts
     }, 'studio.facts')
@@ -77,7 +90,7 @@ export class AreaProofs {
 
   /** The same with who changed each of them last, as Studio gets it. */
   async forStudio(area: string, facts: FactsNow): Promise<StudioLinkFact[]> {
-    const asked = Object.entries(facts) as Array<[AreaFactId, number | null]>
+    const asked = Object.entries(facts) as Array<[DayFact, number | null]>
     const groups = Object.fromEntries(asked.flatMap(([fact]) => (CHANGED_BY[fact] ? [[fact, { types: CHANGED_BY[fact].types, ...(CHANGED_BY[fact].setting !== undefined && { setting: CHANGED_BY[fact].setting }) }]] : [])))
     const changes = await this.options.store.inArea(area, (tx) => lastChanges(tx, groups), 'studio.changes')
     const withNames = this.options.tellsWhoChanged(area)

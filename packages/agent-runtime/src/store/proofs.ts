@@ -144,12 +144,14 @@ export async function lastChanges(tx: AreaTx, groups: Readonly<Record<string, { 
 
 /** The least and the most of a day. Null in it: without end, such as a record that stays for ever. */
 export type FactRange = [least: number | null, most: number | null]
-export type FactsOfDay = Partial<Record<AreaFactId, FactRange>>
+/** `rules_version`: which version of the rules of the organisation held. */
+export type DayFact = AreaFactId | 'rules_version'
+export type FactsOfDay = Partial<Record<DayFact, FactRange>>
 const lesser = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.min(a, b))
 const greater = (a: number | null, b: number | null): number | null => (a === null || b === null ? null : Math.max(a, b))
 /** What a day has seen of each number when it sees one more. */
-function withFacts(day: FactsOfDay, now: Readonly<Partial<Record<AreaFactId, number | null>>>): FactsOfDay {
-  const seen = Object.entries(now) as Array<[AreaFactId, number | null]>
+function withFacts(day: FactsOfDay, now: Readonly<Partial<Record<DayFact, number | null>>>): FactsOfDay {
+  const seen = Object.entries(now) as Array<[DayFact, number | null]>
   return { ...day, ...Object.fromEntries(seen.map(([fact, value]) => [fact, day[fact] ? [lesser(day[fact][0], value), greater(day[fact][1], value)] : [value, value]])) }
 }
 
@@ -167,7 +169,7 @@ export interface ProofDay {
 }
 
 /** Adds how the numbers stand to the day that it is now in the area. Twice the same changes nothing. */
-export async function noteFactsOfDay(tx: AreaTx, now: Date, facts: Readonly<Partial<Record<AreaFactId, number | null>>>): Promise<void> {
+export async function noteFactsOfDay(tx: AreaTx, now: Date, facts: Readonly<Partial<Record<DayFact, number | null>>>): Promise<void> {
   const sql = sqlOf(tx)
   await sql`insert into proof_days (area_id, day) select id, (${now}::timestamptz at time zone time_zone)::date from areas where id = ${tx.area} on conflict (area_id, day) do nothing`
   const row = one(await sql<{ day: string; facts: string | null }>`

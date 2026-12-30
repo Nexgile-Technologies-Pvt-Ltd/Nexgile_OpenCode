@@ -23,6 +23,12 @@ const Amount = z.number().min(0).max(1_000_000_000)
 export const FACT_CHANGES = ['page', 'file', 'roles', 'keys', 'other'] as const
 export type FactChange = (typeof FACT_CHANGES)[number]
 
+/**
+ * A number beside those that a rule asks for: which version of the organisation's rules holds in the area. With it a day proves the rules for texts too,
+ * because whoever has the version knows what it says.
+ */
+export const RULES_VERSION = 'rules_version'
+
 export const StudioLinkFact = z.object({
   fact: FactWord,
   /** Null: without end, such as a record that stays for ever. */

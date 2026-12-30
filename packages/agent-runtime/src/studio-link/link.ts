@@ -14,7 +14,7 @@ import { addTrouble, getStudioLink, getStudioReleases, keepBackFromStudio, listA
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, type OrderInput, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
-import { type AreaProofs, type FactsNow, factsAsked, typesAsked } from './proofs.ts'
+import { type AreaProofs, type FactsNow, type SetsHeld, typesAsked } from './proofs.ts'
 
 /** What the log says. No field has a text of Studio or of a run in it. */
 export type StudioSaying =
@@ -61,7 +61,7 @@ export interface StudioLinkOptions {
   /** The content rules of the whole organisation (SAF-1). */
   contentRules?: Pick<OrganizationRules, 'now' | 'notHeldIn' | 'take' | 'offer' | 'onChange'>
   /** How the settings, the people and the keys of an area stand, and what its record held on each day (GRD-1). Left out: nothing of it is told. */
-  proofs?: Pick<AreaProofs, 'look' | 'forStudio' | 'countDays'>
+  proofs?: Pick<AreaProofs, 'isOn' | 'look' | 'forStudio' | 'countDays'>
   /** Is told when people trust another key on a page (FIN-6): rules that were refused for their key are looked at again. */
   trust?: Pick<StudioTrust, 'onChange'>
   /** Tests out of real cases to which two people have agreed (QUA-3): each is given to Studio through `post`, until Studio has it. Left out: no area gives out any. */
@@ -490,14 +490,14 @@ export class StudioLink {
     const link = await this.open()
     if (!link || link.row.refused !== null) return
     const told: StudioLinkAreaNow[] = []
-    const sets = this.setsToProve()
+    const held = this.setsToProve()
     const facts = new Map<string, FactsNow>()
     for (const { id } of areas.slice(0, L.areas)) {
       this.over.signal.throwIfAborted()
       const waiting = this.keptBack.has('waiting') ? null : await store.inArea(id, readWaitingForPeople, 'studio.waiting')
       told.push({
         id, waiting: waiting && { runs: waiting.runs, since: waiting.since?.toISOString() ?? null }, budget: (!this.keptBack.has('budget') && (await budgetOf?.(id))) || null,
-        ...(sets && { proofs: await this.proofsOf(id, typesAsked(sets), now) }), ...(sets && (await this.factsOf(id, sets, facts))),
+        ...(held && { proofs: await this.proofsOf(id, typesAsked(held.sets), now) }), ...(held && (await this.factsOf(id, held, facts))),
       })
     }
     const text = JSON.stringify([link.row.publicKey, told, console])
@@ -517,29 +517,34 @@ export class StudioLink {
   }
 
   /** The ready sets for laws in the version that holds here. Null: it has none, or the settings keep back what proves them. */
-  private setsToProve(): ReadonlyArray<{ id: string }> | null {
-    const sets = this.keptBack.has('proofs') ? [] : (this.options.contentRules?.now.held?.version.sets ?? [])
-    return sets.length === 0 ? null : sets
+  private setsToProve(): SetsHeld | null {
+    const { number = 0, sets = [] } = (!this.keptBack.has('proofs') && this.options.contentRules?.now.held?.version) || {}
+    return sets.length === 0 ? null : { number, sets }
+  }
+  /** The areas that have the part `organization_rules`. */
+  private get areasToProve(): ReadonlyArray<{ id: string }> {
+    const { areas, proofs } = this.options
+    return areas.slice(0, L.areas).filter(({ id }) => proofs?.isOn(id))
   }
 
-  private async factsOf(area: string, sets: ReadonlyArray<{ id: string }>, all: Map<string, FactsNow>): Promise<Pick<StudioLinkAreaNow, 'facts'>> {
+  private async factsOf(area: string, held: SetsHeld, all: Map<string, FactsNow>): Promise<Pick<StudioLinkAreaNow, 'facts'>> {
     const { proofs } = this.options
-    if (!proofs) return {}
-    const facts = await proofs.look(area, factsAsked(sets))
+    if (!proofs?.isOn(area)) return {}
+    const facts = await proofs.look(area, held)
     all.set(area, facts)
     return { facts: await proofs.forStudio(area, facts) }
   }
 
   /** Looks at the numbers of the settings, the people and the keys, and tells them at once when one is another than Studio has. */
   async lookAtFacts(): Promise<void> {
-    const { proofs, areas, clock } = this.options
-    const sets = this.setsToProve()
+    const { proofs, clock } = this.options
+    const held = this.setsToProve()
     // a Studio that does not know the message hears nothing sooner than in `tellNow`, but the days are noted all the same
-    if (!sets || !proofs || !(await this.open())) return
+    if (!held || !proofs || !(await this.open())) return
     let isOther = false
-    for (const { id } of areas.slice(0, L.areas)) {
+    for (const { id } of this.areasToProve) {
       this.over.signal.throwIfAborted()
-      const facts = await proofs.look(id, factsAsked(sets))
+      const facts = await proofs.look(id, held)
       isOther ||= factsText(facts) !== factsText(this.now.facts.get(id) ?? {})
     }
     if (isOther && Math.abs(clock.now().getTime() - this.now.unknownAt) >= SAY_AGAIN_MS) await this.tellNow()
@@ -564,12 +569,12 @@ export class StudioLink {
    * than this message is asked again after an hour, and gets the days then.
    */
   async tellProofs(): Promise<void> {
-    const { store, clock, areas, proofs } = this.options
+    const { store, clock, proofs } = this.options
     if (!proofs || !this.setsToProve() || !(await this.open())) return
     const now = clock.now().getTime()
     if (Math.abs(now - this.proven.countedAt) >= PROOFS_EVERY_MS) {
       let isMore = false
-      for (const { id } of areas.slice(0, L.areas)) {
+      for (const { id } of this.areasToProve) {
         this.over.signal.throwIfAborted()
         isMore = (await proofs.countDays(id)) || isMore
       }

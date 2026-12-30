@@ -65,7 +65,7 @@ export function factsOfSettings(settings: Around, id: string, now?: { alerts: Re
 
 export const createAreaProofs = ({ settings, areaSettings, store, clock }: { settings: Settings; areaSettings: AreaSettingsNow; store: Store; clock: Clock }): AreaProofs =>
   new AreaProofs({
-    store, clock, keys: settings.encryptionKeys,
+    store, clock, keys: settings.encryptionKeys, isOn: (area) => hasFeature(settings, area, 'organization_rules'),
     settingsOf: (area) => factsOfSettings(settings, area, { alerts: areaSettings.of(area, 'alerts'), budgets: areaSettings.of(area, 'budgets') }),
     tellsWhoChanged: (area) => areaSettings.of(area, 'tellsWhoChanged'),
   })
