@@ -37,7 +37,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { startFakeLlmServer, type FakeResponder, type RecordedRequest } from '../../../electron/e2e/support/fake-llm-server.ts'
-import { DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, startRealModelProxy, type RealModelProxy } from '../../../electron/e2e/support/real-model-proxy.ts'
+import { DEEPSEEK_BASE_URL, startRealModelProxy, type RealModelProxy } from '../../../electron/e2e/support/real-model-proxy.ts'
 import { signAppJwt } from '../../../../infra/dev/fake-github/keys.ts'
 import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
 import { enterTest, leaveTest } from './alone.ts'
@@ -166,9 +166,12 @@ export interface ScriptedModelOptions {
 /**
  * The providers a nightly run can name in `NEXGILE_E2E_MODEL_PROVIDER` (`NEXGILE_E2E_MODEL_ID` picks another model), and how
  * many tokens their models read at once. A long skill needs more than the 131,072 that a model of an own server gets.
+ * DeepSeek's is the model as people use it, which thinks first. `deepseek-chat` is a name that DeepSeek retired in July
+ * 2026; it still answers, as the same model without thinking, and then a skill leaves out a step of its text more often
+ * (29 December 2026: 13 of 20 runs of the built-in skills passed, against 16 of 17 with thinking the night before).
  */
 export const REAL_MODEL_PROVIDERS: Readonly<Record<string, { baseUrl: string; model: string; contextWindow: number }>> = {
-  deepseek: { baseUrl: DEEPSEEK_BASE_URL, model: DEEPSEEK_MODEL, contextWindow: 1_000_000 },
+  deepseek: { baseUrl: DEEPSEEK_BASE_URL, model: 'deepseek-flash', contextWindow: 1_000_000 },
   openai: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', contextWindow: 128_000 },
 }
 
