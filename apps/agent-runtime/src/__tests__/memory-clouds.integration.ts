@@ -6,9 +6,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { fillMemory, type MemoryServiceName } from '@nexgile/agent-runtime/agent-memory'
 import { MADE_UP_CLOUD_MEMORIES } from '@nexgile/agent-runtime/testing'
+import type { OrganizationRules } from '@nexgile/agent-spec/content-rules'
+import { rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
-import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
+import { createInstallation, RELEASE_KEY, type TestInstallation, withFeatures } from './test-program.ts'
 
 type Cloud = Exclude<MemoryServiceName, 'mem0'>
 type Body = Record<string, unknown>
@@ -270,5 +272,56 @@ describe('what the settings file says', () => {
     expect([found.without, found.entries.length]).toEqual(['service_away', 1])
     expect(took).toBeGreaterThan(400)
     expect(took).toBeLessThan(1_500)
+  }, 60_000)
+})
+
+describe('what the rules of the organisation say', () => {
+  let number = 0
+  const version = async (memory: OrganizationRules['memory'], running = program) => {
+    const file = await rulesFile(RELEASE_KEY.signer, ++number, { ...(memory && { memory }) })
+    expect(await running.runtime.organizationRules.take(file, { kind: 'server', name: 'test' })).toMatchObject({ kind: 'taken' })
+  }
+  const offered = async () => ((await at()).offers as Array<{ id: string; forbiddenBy: string | null }>).filter(({ forbiddenBy }) => forbiddenBy === null).map(({ id }) => id)
+  beforeAll(async () => {
+    await program.stop()
+    program = await start()
+    await clean()
+  }, 60_000)
+
+  test('a service that they do not name cannot be connected: the page says it before, and the route refuses it', async () => {
+    await version({ services: ['vertex'] })
+    expect(await offered()).toEqual(['vertex'])
+    expect((await at()).offers[0]).toMatchObject({ id: 'mem0', forbiddenBy: 'organization', whyNot: 'The rules of the organization name the memory services that may be used, and this one is not among them.' })
+    const asked = clouds.agentcore.service.asked.length
+    const refused = await connect('agentcore')
+    expect([refused.status, refused.body.error.fields[0].message, clouds.agentcore.service.asked.length]).toEqual([400, expect.stringContaining('The rules of the organization name the memory services'), asked])
+    expect((await connect('vertex')).status).toBe(200)
+    await become('vertex used')
+  }, 60_000)
+
+  test('a new version stops at once what is connected: nothing goes there, no agent reads there, and with the next one it goes on', async () => {
+    await keep(['Has a dog.'])
+    await until(async () => shown('vertex'), (texts) => texts.length === 1)
+    await version({ services: [] })
+    expect(await offered()).toEqual([])
+    expect((await at()).service).toMatchObject({ id: 'vertex', state: 'used', isBroken: true })
+    const asked = clouds.vertex.service.asked.length
+    await keep(['Has a cat.'])
+    program.runtime.memoryServices.ring('finance')
+    await Bun.sleep(500)
+    expect((await call(program, ann, 'GET', '/api/v1/areas/finance/memory-found?search=cat')).body.entries).toHaveLength(1)
+    expect([clouds.vertex.service.asked.length - asked, shown('vertex')]).toEqual([0, ['Has a dog.']])
+    await version(undefined)
+    expect((await at()).service).toMatchObject({ id: 'vertex', state: 'used', isBroken: false })
+    expect(await until(async () => shown('vertex'), (texts) => texts.length === 2)).toEqual(['Has a cat.', 'Has a dog.'])
+  }, 60_000)
+
+  test('and what stands there is still deleted when somebody brings it back', async () => {
+    await version({ services: [] })
+    expect((await back('vertex')).status).toBe(200)
+    await become('')
+    expect(shown('vertex')).toEqual([])
+    const refused = await connect('vertex')
+    expect([refused.status, refused.body.error.fields[0].message]).toEqual([400, expect.stringContaining('The rules of the organization say that what agents remember stays in this network.')])
   }, 60_000)
 })

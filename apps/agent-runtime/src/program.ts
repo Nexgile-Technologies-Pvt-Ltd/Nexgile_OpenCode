@@ -39,10 +39,11 @@ import type { StudioTrust } from '@nexgile/agent-runtime/studio-trust'
 import type { TryTimes } from '@nexgile/agent-runtime/tries'
 import { WorkerConnector, WorkerFiles, type WorkerTimes } from '@nexgile/agent-runtime/workers'
 import { Installation, isNotOurs, OwnObjects } from '@nexgile/agent-runtime/recovery'
-import { whyNotThisModel } from '@nexgile/agent-runtime/organization-rules'
+import { whyNotThisMemory, whyNotThisModel } from '@nexgile/agent-runtime/organization-rules'
 import { closeArea, countTables, isDown, isFull, listAreas, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { LIBRARY_RELEASES } from '@nexgile/agent-spec/program-libraries'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import type { OrganizationAbove } from './area-settings/memory-services.ts'
 import { Asked } from './asked/asked.ts'
 import { serverRules } from './area-settings/connections.ts'
 import { createBudgets } from './budgets-part.ts'
@@ -457,7 +458,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { studioRules, part: studioRulesPart } = (await createStudioRules({ settings, store, clock, log })) ?? { studioRules: undefined, part: null }
     const { studioTrust, part: studioTrustPart } = await createStudioTrust({ settings, store, clock, log })
     const { organizationRules, connect: connectRules } = await createOrganizationRules({ settings, store, clock, pageKeys: studioTrust, log })
-    const { areaSettings, settingsDesk, part: areaSettingsPart } = await createAreaSettings({ settings, store, clock, log, serverRules: rules, studioRules, above: (name, value) => organizationRules.above(name, value), connections: { needsOf: (area) => releases.connectionNeeds(area), activeReleases: (area) => releases.activeReleases(area), modelRules: modelRulesOf(settings, () => organizationRules.held?.models ?? null), bring: (area, name, after) => savedConnections.bring(area, name, after) }, schedules: { look: async (area, name, value) => (await schedules.look(area, name, value)).problems }, eventAddresses: { look: (area, name, value) => eventAddresses.problems(area, name, value) } })
+    const memoryAbove: OrganizationAbove = (service) => whyNotThisMemory(organizationRules.held?.memory ?? null, service)
+    const { areaSettings, settingsDesk, part: areaSettingsPart } = await createAreaSettings({ settings, store, clock, log, serverRules: rules, studioRules, memoryAbove, above: (name, value) => organizationRules.above(name, value), connections: { needsOf: (area) => releases.connectionNeeds(area), activeReleases: (area) => releases.activeReleases(area), modelRules: modelRulesOf(settings, () => organizationRules.held?.models ?? null), bring: (area, name, after) => savedConnections.bring(area, name, after) }, schedules: { look: async (area, name, value) => (await schedules.look(area, name, value)).problems }, eventAddresses: { look: (area, name, value) => eventAddresses.problems(area, name, value) } })
     const organizationRulesPart = connectRules(areaSettings)
     connectionsNow.andSaved(areaSettings)
     await putConnections(connectionsNow, settings, store, log, clock.now())
@@ -505,7 +507,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const pictureModels = options.pictureModels ?? (play ? new MadeUpPictures() : createPictures(ofModels))
     const modelTests = createModelTests({ settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, whyNot, clock, machineClock, log })
     const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors
-    const memoryServices = createMemoryServices({ settings, areaSettings, secrets, network, store, stops, policyOf: rulesOutside.policyOf, meanings, outside: companyChecks.outside, clock, machineClock, env, log })
+    const memoryServices = createMemoryServices({ settings, areaSettings, organizationRules, above: memoryAbove, secrets, network, store, stops, policyOf: rulesOutside.policyOf, meanings, outside: companyChecks.outside, clock, machineClock, env, log })
     const search = createSearch({ settings, areaSettings, secrets: modelSecrets, network, azure, store, releases, stops, policyOf: rulesOutside.policyOf, whyNot, meanings, labelsOf: labelsOfAgents(releases), memoryServices: memoryServices.services, rules: studioRules, outside: companyChecks.outside, ownIndexes: { nearest: (...asked) => indexes.own.nearest(...asked) }, isElsewhere: (area, base) => Boolean(indexes.whereIs(area, base)?.index), onVectors: () => knowledge.ownIndexes.ring(), clock, machineClock, log }, options.search)
     // whoever compares meanings reads it now, and it goes to the service of the area
     const memoryWritten = (area: string): void => {
@@ -607,7 +609,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const modelConnections = new ModelConnections({ settings, areaSettings, desk: settingsDesk, store, keys: modelKeys, azure, clock })
     const mcpServers = new McpServers({ settings, now: connectionsNow, rules, connectors, desk: settingsDesk, secrets, kept: keptSecrets, people: personAccess, fetch: network.fetch, clock, log })
     const memory = new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys, search: search.memory, onWritten: memoryWritten })
-    const memoryServicePages = new MemoryServicePages({ ...memoryServices, settings, areaSettings, settingsDesk, secrets, network, store, clock, machineClock })
+    const memoryServicePages = new MemoryServicePages({ ...memoryServices, above: memoryAbove, settings, areaSettings, settingsDesk, secrets, network, store, clock, machineClock })
     const workerFiles = new WorkerFiles({ exchange: workers, filesToSend, content, record, cameAlong, isOn: (area) => files.isOn(area) })
     const runtime: Runtime = { workerFiles, fileLinks, settings, areaSettings, modelsBefore: new ModelsBefore(areaSettings, (area) => settings.models.areas[area] ?? {}), priceDates: new PriceDates(areaSettings, (area) => ({ choices: settings.models.areas[area] ?? {}, facts: settings.areas.find(({ id }) => id === area)?.modelFacts ?? {} })), settingsDesk, organizationRules, studioTrust, store, pages, memory, memoryServices, memoryServicePages, memoryProposals: new ProposalDesk({ store, clock, content, keys: settings.encryptionKeys, onWritten: memoryWritten }), ownMemory: new OwnMemory({ store, clock, content, keys: settings.encryptionKeys, desk: memory, peopleOf: (area) => settings.areas.find(({ id }) => id === area)?.memory.people ?? {} }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => {
       const active = await releases.activeRelease(area, name)

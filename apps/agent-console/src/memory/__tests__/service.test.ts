@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { draftFor, everyMs, fieldsOf, isServiceUsed, type Kept, keyOf, mayGiveUp, missingIn, needsAddress, type Offer, promisesOf, servicesOf, type SignInWay, usedOf, whereOf } from '../service.ts'
 
 const PROMISES: Offer['promises'] = { owner: 'there', ends: 'there', area: 'there', foundAfter: null, ownFacts: 'infer' }
-const OFFER: Offer = { id: 'mem0', title: 'Mem0', vendor: 'Mem0', address: 'https://api.mem0.ai', addressExample: 'https://api.mem0.ai', needsAddress: false, fields: [], signIn: ['key'], keyAt: 'https://app.mem0.ai', keyForm: null, promises: PROMISES, change: null, whyNot: null }
+const OFFER: Offer = { id: 'mem0', title: 'Mem0', vendor: 'Mem0', address: 'https://api.mem0.ai', addressExample: 'https://api.mem0.ai', needsAddress: false, fields: [], signIn: ['key'], keyAt: 'https://app.mem0.ai', keyForm: null, promises: PROMISES, change: null, whyNot: null, forbiddenBy: null }
 const field = (name: Offer['fields'][number]['name'], more: Partial<Offer['fields'][number]> = {}): Offer['fields'][number] => ({ name, example: 'x', choices: [], onlyWith: null, optionalWith: [], ...more })
 /** One that signs in with a role, and with a key asks for more. */
 const CLOUD: Offer = { ...OFFER, id: 'cloud', address: null, needsAddress: true, fields: [field('store'), field('tenant', { onlyWith: ['key'] }), field('client', { optionalWith: ['machine', 'workload'] })], signIn: ['machine', 'workload', 'key'] }

@@ -41842,6 +41842,41 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "memory": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "services": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "services"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -41854,7 +41889,8 @@
                             "digest",
                             "takenAt",
                             "through",
-                            "models"
+                            "models",
+                            "memory"
                           ],
                           "additionalProperties": false
                         },
@@ -42208,6 +42244,41 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "memory": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "services": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "services"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -42220,7 +42291,8 @@
                             "digest",
                             "takenAt",
                             "through",
-                            "models"
+                            "models",
+                            "memory"
                           ],
                           "additionalProperties": false
                         },
@@ -42624,6 +42696,41 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "memory": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "services": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "title"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "services"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -42636,7 +42743,8 @@
                             "digest",
                             "takenAt",
                             "through",
-                            "models"
+                            "models",
+                            "memory"
                           ],
                           "additionalProperties": false
                         },
@@ -89500,6 +89608,20 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "forbiddenBy": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "organization",
+                                  "settings_file"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -89515,7 +89637,8 @@
                           "keyForm",
                           "promises",
                           "change",
-                          "whyNot"
+                          "whyNot",
+                          "forbiddenBy"
                         ],
                         "additionalProperties": false
                       }

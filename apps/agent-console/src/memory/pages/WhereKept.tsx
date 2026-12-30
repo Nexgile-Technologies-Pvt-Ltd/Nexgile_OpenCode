@@ -65,7 +65,8 @@ export function HowItIsNow({ area, known, id }: { area: AreaOfMe; known: Shown<K
           buttonsOf={(service) =>
             isAdministrator && (
               <>
-                {service.key !== 'elsewhere' && service.key !== 'none' && (service.state !== 'leaving' || service.key === 'missing') && <GiveKey {...dialog} now={data} service={service} />}
+                {/* of a setting that does not hold nobody can say how it signs in, and no key would help */}
+                {!service.isBroken && service.key !== 'elsewhere' && service.key !== 'none' && (service.state !== 'leaving' || service.key === 'missing') && <GiveKey {...dialog} now={data} service={service} />}
                 {mayMove && service.state === 'moving' && <BringBack {...dialog} now={data} services={[service]} stays={usedOf(data)} />}
                 {mayMove && service.state === 'used' && open.length === 1 && <BringBack {...dialog} now={data} services={[service]} />}
                 {mayGiveUp(service, known.at ?? 0) && <GiveUp {...dialog} service={service} />}
@@ -145,6 +146,7 @@ function OfService({ area, now, service, isNamed, children }: { area: string; no
   const name = visible(service.title)
   const moment = (at: string): string => momentIn(language, Date.parse(at), now.timeZone)
   const isLeaving = state === 'leaving'
+  const forbiddenBy = now.offers.find(({ id }) => id === service.id)?.forbiddenBy
   /** The one that agents read from instead of it. Null: they read from the database of the Runtime. */
   const other = state === 'used' ? null : usedOf(now)
   /** Who said yes, or brought it back, with their own words. */
@@ -153,7 +155,7 @@ function OfService({ area, now, service, isNamed, children }: { area: string; no
     <div className={`mt-3 space-y-2 text-label ${isNamed ? 'border-t border-subtle pt-3' : ''}`}>
       {isNamed && <h3 className="font-semibold wrap-anywhere">{name}</h3>}
       {isBroken ? (
-        <Notice kind="bad">{t('memoryService.notHolding', { service: name })}</Notice>
+        <Notice kind="bad">{t(forbiddenBy ? `memoryService.notHolding.${forbiddenBy}` : 'memoryService.notHolding', { service: name })}</Notice>
       ) : (
         <>
           {!isLeaving && <p className="wrap-anywhere">{t('memoryService.leave.now', { service: name })}</p>}
@@ -172,7 +174,7 @@ function OfService({ area, now, service, isNamed, children }: { area: string; no
           {!isLeaving && counts.kept > 0 && <p>{t('memoryService.kept', { count: counts.kept })}</p>}
         </>
       )}
-      {key === 'missing' ? (
+      {isBroken ? null : key === 'missing' ? (
         <Notice kind="bad">{t('memoryService.noKey')}</Notice>
       ) : (
         away && (

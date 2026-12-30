@@ -1,10 +1,15 @@
 /** What a setting about a memory service has to say (#2083). */
 import { expect, test } from 'bun:test'
-import { memoryServiceKind } from '../kinds.ts'
+import { KNOWN_MEMORY_SERVICES } from '@nexgile/agent-spec/content-rules'
+import { MEMORY_SERVICES, memoryServiceKind } from '../kinds.ts'
 import { memoryServiceSchema, outerKeyOf } from '../settings.ts'
 
 const schema = memoryServiceSchema(memoryServiceKind('mem0')!)
 const wrong = (value: unknown) => schema.safeParse(value).error?.issues.map(({ path, message }) => `${path.join('.')} ${message.slice(0, 16)}`)
+
+test('Studio names the same services, for the rules of an organisation', () => {
+  expect(KNOWN_MEMORY_SERVICES).toEqual(Object.fromEntries(Object.entries(MEMORY_SERVICES).map(([id, { title }]) => [id, title])))
+})
 
 test('nobody sets one without saying yes to what it means', () => {
   expect(schema.parse({ textsLeaveTheNetwork: true })).toEqual({ address: 'https://api.mem0.ai', key: 'stored', textsLeaveTheNetwork: true })

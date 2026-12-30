@@ -5,7 +5,8 @@
  * moves to another one at most.
  *
  * What the settings file says about them: which ones an area may use at all (`memory.services`), and at which cloud the Runtime signs in as its own
- * machine (`connectionHosts`), because what this identity may do is a right of the installation.
+ * machine (`connectionHosts`), because what this identity may do is a right of the installation. Above it stand the rules of the whole organisation,
+ * which can name the memory services that any area may use, or say that there are none (docs/agents/content-rules.md).
  */
 import { type KeyedKind, keyedKind, type SettingProblem } from '@nexgile/agent-runtime/area-settings'
 import { beginService, dropServiceKey, isMachineSignIn, leaveService, MEMORY_SERVICE_NAMES, memoryServiceKind, memoryServiceSchema, type MemoryServiceKind, type MemoryServiceSettings, movedMeanwhile, setService, whyNotService } from '@nexgile/agent-runtime/agent-memory'
@@ -16,8 +17,21 @@ import type { ServerRules } from './connections.ts'
 /** Every address that these settings lead to, with the field that says it. */
 const addressesOf = (kind: MemoryServiceKind, settings: MemoryServiceSettings): Array<[field: string, address: string]> => [['address', kind.addressOf(settings)], ...(settings.signInAddress === undefined ? [] : [['signInAddress', settings.signInAddress] as [string, string]])]
 
+/** Whether the rules of the organisation let any area use this service. It is asked each time, because a new version of them holds within seconds. Null: they do. */
+export type OrganizationAbove = (service: string) => string | null
+export interface Forbidden {
+  by: 'organization' | 'settings_file'
+  message: string
+}
+
 /** Why this area may not use the service, whatever its settings are. Null: it may. */
-export function whyNotHere({ memory }: Pick<AreaSettings, 'memory'>, service: string): string | null {
+export function whyNotHere({ memory }: Pick<AreaSettings, 'memory'>, service: string, above: OrganizationAbove): Forbidden | null {
+  const rule = above(service)
+  if (rule !== null) return { by: 'organization', message: rule }
+  const message = whyNotInFile(memory, service)
+  return message === null ? null : { by: 'settings_file', message }
+}
+function whyNotInFile(memory: AreaSettings['memory'], service: string): string | null {
   if (memory.services === null || memory.services.includes(service)) return null
   return memory.services.length === 0 ? 'Whoever runs the Runtime has said in the settings file that what agents remember stays in this network ("memory.services" of the area).' : 'Whoever runs the Runtime has said in the settings file which memory services this area may use, and this one is not among them ("memory.services" of the area).'
 }
@@ -28,7 +42,7 @@ export function whyNotMachine({ connectionHosts }: Pick<AreaSettings, 'connectio
   return isInDevelopment || connectionHosts.includes(host) ? null : `is the identity of the installation, so the settings file says where it signs in. Whoever runs the Runtime can name the host "${host}" there, under "connectionHosts" of the area`
 }
 
-export function memoryServicesKind({ areas, development }: Pick<Settings, 'areas' | 'development'>, clock: Pick<Clock, 'now'>, rules: ServerRules): KeyedKind<MemoryServiceSettings> {
+export function memoryServicesKind({ areas, development }: Pick<Settings, 'areas' | 'development'>, clock: Pick<Clock, 'now'>, rules: ServerRules, above: OrganizationAbove = () => null): KeyedKind<MemoryServiceSettings> {
   const withPart = new Map(areas.filter(({ features }) => features.includes('memory')).map((area) => [area.id, area]))
   return keyedKind<MemoryServiceSettings>({
     key: new RegExp(`^(?:${MEMORY_SERVICE_NAMES.join('|')})$`),
@@ -43,7 +57,8 @@ export function memoryServicesKind({ areas, development }: Pick<Settings, 'areas
       const reading = readValue(memoryServiceSchema(kind), value)
       if (!reading.ok) return reading
       const area = withPart.get(id)
-      const isForbidden = area ? whyNotHere(area, key!) : null
+      // the rules of the organisation are not a part of reading it: with another version of them the same setting holds again (`mayUse`)
+      const isForbidden = area ? whyNotInFile(area.memory, key!) : null
       if (isForbidden !== null) return { ok: false, problems: [{ path: [], message: isForbidden }] }
       const notMachine = area && isMachineSignIn(reading.value) ? whyNotMachine(area, development !== null, kind.addressOf(reading.value)) : null
       const problems: SettingProblem[] = [
@@ -58,6 +73,8 @@ export function memoryServicesKind({ areas, development }: Pick<Settings, 'areas
     write: (value) => value as unknown as JsonObject,
     isNoSecret: (path) => path.length === 1 && path[0] === 'key',
     async look(id, value, key) {
+      const rule = above(key!)
+      if (rule !== null) return [{ path: [], message: rule }]
       const looked = await Promise.all(addressesOf(memoryServiceKind(key!)!, value).map(async ([field, address]) => ({ path: [field], message: await rules.look(id, address, 'memory') })))
       return looked.flatMap(({ path, message }) => (message === null ? [] : [{ path, message }]))
     },

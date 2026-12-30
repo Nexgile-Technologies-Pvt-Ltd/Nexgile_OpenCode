@@ -5083,6 +5083,12 @@ export interface ApiRoutes {
           names: Array<string> | null
           labels: Array<string>
         } | null
+        memory: {
+          services: Array<{
+            id: string
+            title: string
+          }>
+        } | null
       } | null
       notHeld: Array<{
         what: string
@@ -5132,6 +5138,12 @@ export interface ApiRoutes {
         models: {
           names: Array<string> | null
           labels: Array<string>
+        } | null
+        memory: {
+          services: Array<{
+            id: string
+            title: string
+          }>
         } | null
       } | null
       notHeld: Array<{
@@ -5185,6 +5197,12 @@ export interface ApiRoutes {
         models: {
           names: Array<string> | null
           labels: Array<string>
+        } | null
+        memory: {
+          services: Array<{
+            id: string
+            title: string
+          }>
         } | null
       } | null
       notHeld: Array<{
@@ -11271,6 +11289,7 @@ export interface ApiRoutes {
         }
         change: number | null
         whyNot: string | null
+        forbiddenBy: "organization" | "settings_file" | null
       }>
       waits: {
         by: {

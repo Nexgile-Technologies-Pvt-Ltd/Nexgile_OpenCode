@@ -55,7 +55,7 @@ const Service = z.object({
   away: z.object({ since: Time, why: z.string() }).nullable(),
   /** Who has said yes, or has brought the entries back. */
   change: z.object({ number: z.number(), by: ChangedBy, /** The second administrator, where the settings file asks for one. */ approvedBy: ChangedBy.nullable(), at: Time, reason: z.string() }).nullable(),
-  /** The setting does not hold: nobody has saved it here, pages may set nothing any more, or the settings file does not allow the service any more. Then no text leaves, and agents read from the database. */
+  /** The setting does not hold: nobody has saved it here, pages may set nothing any more, or the settings file or the rules of the organisation do not allow the service any more. Then no text leaves, and agents read from the database. */
   isBroken: z.boolean(),
 })
 type Shown = z.input<typeof Service>
@@ -117,6 +117,8 @@ export const memoryServiceRoutes = [
         change: z.number().nullable(),
         /** Why this area may not use it. Null: it may. */
         whyNot: z.string().nullable(),
+        /** Who has said so: a version of the rules of the whole organisation, or whoever runs the Runtime, in the settings file. */
+        forbiddenBy: z.enum(['organization', 'settings_file']).nullable(),
       })),
       /** A change that waits for a second administrator. */
       waits: z.object({ by: ChangedBy, service: z.string() }).nullable(),
@@ -133,8 +135,8 @@ export const memoryServiceRoutes = [
         service: now && serviceOf(now, names),
         others: others.map((one) => serviceOf(one, names)),
         last,
-        offers: offers.map(({ service, needsAddress = false, keyForm = null, fields, signIn, ...offer }) => ({
-          ...offer, id: service, needsAddress, keyForm, signIn: [...signIn],
+        offers: offers.map(({ service, needsAddress = false, keyForm = null, fields, signIn, forbidden, ...offer }) => ({
+          ...offer, id: service, whyNot: forbidden?.message ?? null, forbiddenBy: forbidden?.by ?? null, needsAddress, keyForm, signIn: [...signIn],
           fields: fields.map(({ name, example, choices = [], onlyWith = null, optionalWith = [] }) => ({ name, example, choices: [...choices], onlyWith: onlyWith && [...onlyWith], optionalWith: [...optionalWith] })),
         })),
         waits: waits && { by: { id: waits.by, name: names.get(waits.by) ?? null }, service: waits.service },

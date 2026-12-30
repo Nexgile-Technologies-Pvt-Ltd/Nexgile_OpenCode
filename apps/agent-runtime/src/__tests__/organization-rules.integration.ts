@@ -87,7 +87,7 @@ describe('on the page', () => {
     expect({ status, body }).toEqual({
       status: 200,
       body: {
-        version: { number: 8, organization: 'Acme', approvedAt: '2027-01-01T00:00:00.000Z', reason: 'why 8', writtenBy: ['person:adam@acme.test'], approvedBy: 'person:olivia@acme.test', digest: expect.stringMatching(/^[0-9a-f]{64}$/), takenAt: expect.any(String), through: { kind: 'person', name: 'admin' }, models: null },
+        version: { number: 8, organization: 'Acme', approvedAt: '2027-01-01T00:00:00.000Z', reason: 'why 8', writtenBy: ['person:adam@acme.test'], approvedBy: 'person:olivia@acme.test', digest: expect.stringMatching(/^[0-9a-f]{64}$/), takenAt: expect.any(String), through: { kind: 'person', name: 'admin' }, models: null, memory: null },
         notHeld: [], takes: null, isLocked: false, choice: null, studio: null, offered: null, mayDecide: true,
       },
     })
@@ -107,8 +107,9 @@ describe('on the page', () => {
     const second = await t.start({ parts: () => [] }, settings)
     programs.push(second)
     const admin = await everywhere(program)
-    expect((await upload(program, admin, 8, { ...HIDES, models: { names: ['made-up-large'] } })).status).toBe(200)
-    expect((await call(second, admin, 'GET', RULES)).body.version).toMatchObject({ number: 8 })
+    expect((await upload(program, admin, 8, { ...HIDES, models: { names: ['made-up-large'] }, memory: { services: ['vertex', 'house'] } })).status).toBe(200)
+    // a service that this program does not know has its id, and nothing is offered under it
+    expect((await call(second, admin, 'GET', RULES)).body.version).toMatchObject({ number: 8, memory: { services: [{ id: 'vertex', title: 'Vertex AI Memory Bank' }, { id: 'house', title: 'house' }] } })
     expect((await upload(program, admin, 9, { ...HIDES, models: { names: ['made-up-large'] } })).status).toBe(200)
     expect((await call(second, admin, 'GET', '/api/v1/areas/sales')).body.content.organization).toMatchObject({ number: 9 })
     expect((await call(program, admin, 'PUT', `${RULES}/from-studio`, { takes: false, reason: 'We take each one by hand' })).status).toBe(200)

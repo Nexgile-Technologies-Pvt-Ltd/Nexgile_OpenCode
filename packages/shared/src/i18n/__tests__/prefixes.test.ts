@@ -206,6 +206,7 @@ describe("prefix registry", () => {
       "studio.contentRules.kinds.column.*": "apps/web/src/studio/content-rules/PersonalData.tsx",
       "studio.contentRules.marks.*": "apps/web/src/studio/content-rules/words.ts",
       "studio.contentRules.marks.then.*": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.memory.*": "apps/web/src/studio/content-rules/words.ts",
       "studio.contentRules.models.*": "apps/web/src/studio/content-rules/Others.tsx",
       "studio.contentRules.notHeld.*": "apps/web/src/studio/content-rules/words.ts",
       "studio.contentRules.outside.*": "apps/web/src/studio/content-rules/words.ts",

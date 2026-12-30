@@ -11,10 +11,11 @@ import type { SettingAnswer, SettingsDesk, StoredSetting } from '@nexgile/agent-
 import { CheckAway, type ContentChecksOptions, createContentChecks, forgottenValues, mayLeave, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, JsonObject, Stops } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
+import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import { type AreaSecrets, usableAsSecret } from '@nexgile/agent-runtime/secrets'
 import { getMemoryServices, getSettingProposal, knownMemoryOutside, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
-import { whyNotHere, whyNotMachine } from './area-settings/memory-services.ts'
+import { type Forbidden, type OrganizationAbove, whyNotHere, whyNotMachine } from './area-settings/memory-services.ts'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -23,6 +24,9 @@ import type { Settings } from './settings.ts'
 interface Base {
   settings: Settings
   areaSettings: Pick<AreaSettingsNow, 'onChange'>
+  organizationRules: Pick<OrganizationRules, 'onChange'>
+  /** Which services the rules of the organisation allow. */
+  above: OrganizationAbove
   secrets: Pick<AreaSecrets, 'given' | 'readPlace'>
   network: Pick<Network, 'fetch'>
   store: Store
@@ -46,7 +50,7 @@ export interface MemoryServicesInProgram {
   part: Part
 }
 
-export function createMemoryServices({ settings, areaSettings, secrets, network, store, stops, policyOf, meanings, outside, clock, machineClock, env, log }: Base): MemoryServicesInProgram {
+export function createMemoryServices({ settings, areaSettings, organizationRules, above, secrets, network, store, stops, policyOf, meanings, outside, clock, machineClock, env, log }: Base): MemoryServicesInProgram {
   // it is set on a page alone, so it holds only as long as pages may set something: without that part, nothing new leaves
   const isOn = (areaId: string): boolean => hasFeature(settings, areaId, 'memory') && hasFeature(settings, areaId, 'settings')
   const checks = createContentChecks({ values: forgottenValues, policyOf, meanings, outside })
@@ -64,11 +68,11 @@ export function createMemoryServices({ settings, areaSettings, secrets, network,
   const identities = new ServiceIdentities({ fetch: network.fetch, clock: machineClock, env })
   const services = new MemoryServices({
     store, clock, isOn, forOutside, identities, keys: settings.encryptionKeys, fetch: network.fetch,
-    // the settings file can have changed since somebody connected it. What stands there already is deleted there in any case
+    // the settings file and the rules of the organisation can have changed since somebody connected it. What stands there already is deleted there in any case
     mayUse(areaId, { kind, state }, of) {
       const area = areaOf.get(areaId)
       if (!area) return false
-      const isAllowed = state === 'leaving' || whyNotHere(area, kind) === null
+      const isAllowed = state === 'leaving' || whyNotHere(area, kind, above) === null
       return isAllowed && (!isMachineSignIn(of) || whyNotMachine(area, settings.development !== null, memoryServiceKind(kind)!.addressOf(of)) === null)
     },
     withinMs: (areaId) => (areaOf.get(areaId)?.memory.waitSeconds ?? 2) * 1000,
@@ -95,7 +99,12 @@ export function createMemoryServices({ settings, areaSettings, secrets, network,
     part: {
       name: 'memory-services',
       async start() {
-        forgetChanges = areaSettings.onChange(({ areaId, names }) => void (names.some((name) => name.startsWith(settingOfService(''))) && carrier.ring(areaId, true)))
+        const forget = [
+          areaSettings.onChange(({ areaId, names }) => void (names.some((name) => name.startsWith(settingOfService(''))) && carrier.ring(areaId, true))),
+          // what they allow again goes on at once
+          organizationRules.onChange(() => settings.areas.forEach(({ id }) => carrier.ring(id, true))),
+        ]
+        forgetChanges = () => forget.forEach((one) => one())
         working = carrier.run(over.signal)
       },
       async stop() {
@@ -144,8 +153,8 @@ export interface ServiceOffer extends Pick<MemoryServiceKind, 'title' | 'vendor'
   service: string
   /** The number of the newest change of its setting, which the next one names. */
   change: number | null
-  /** Why this area may not use it. Null: it may. */
-  whyNot: string | null
+  /** Why this area may not use it, and who has said so. Null: it may. */
+  forbidden: Forbidden | null
 }
 
 export interface ServicePlace {
@@ -162,6 +171,7 @@ export interface ServicePlace {
 }
 
 export interface MemoryServicePagesOptions extends Pick<MemoryServicesInProgram, 'desk' | 'ring' | 'services' | 'identities'> {
+  above: OrganizationAbove
   settings: Pick<Settings, 'encryptionKeys' | 'areas'>
   areaSettings: Pick<AreaSettingsNow, 'look'>
   settingsDesk: Pick<SettingsDesk, 'change' | 'one' | 'wouldBe'>
@@ -178,12 +188,12 @@ export class MemoryServicePages {
   constructor(private readonly options: MemoryServicePagesOptions) {}
 
   async get(areaId: string): Promise<ServicePlace> {
-    const { areaSettings, desk, services, settings, settingsDesk, store } = this.options
+    const { above, areaSettings, desk, services, settings, settingsDesk, store } = this.options
     // another copy of the Runtime may have saved it a moment ago
     await areaSettings.look()
     const area = settings.areas.find(({ id }) => id === areaId)!
     const changeOf = (service: string) => settingsDesk.one(areaId, settingOfService(service)).change?.row ?? null
-    const offers = Object.entries<MemoryServiceKind>(MEMORY_SERVICES).map(([service, { open: _open, addressOf: _addressOf, ...kind }]) => ({ ...kind, service, change: changeOf(service)?.number ?? null, whyNot: whyNotHere(area, service) }))
+    const offers = Object.entries<MemoryServiceKind>(MEMORY_SERVICES).map(([service, { open: _open, addressOf: _addressOf, ...kind }]) => ({ ...kind, service, change: changeOf(service)?.number ?? null, forbidden: whyNotHere(area, service, above) }))
     const look = async () => {
       const stands = await desk.state(areaId)
       const [open, waits, rows] = await store.inArea(areaId, async (tx) => {

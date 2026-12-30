@@ -214,6 +214,7 @@ areas:
     twoPeople: [memoryServices]       # a second administrator agrees first
 ```
 
+- Above the settings file stand the [rules of the whole organization](content-rules.md#what-stands-in-the-rules). They can name the memory services that any area of any Runtime may use, or say that there are none. The page then says so beside each service that nobody can connect, and a new version holds within seconds, without a new start.
 - When a service that is in use is taken out of `memory.services`, nothing more goes there from the next start on, and agents read from the database. An administrator then brings the memory back, so that the service deletes what it has.
 - **Without a key** the Runtime signs in as what it is in the cloud: the role of the instance, of the task or of the pod, the managed identity, the service account. This identity can have rights that an administrator of an area does not have. So whoever runs the Runtime names the address of the service under `connectionHosts` of the area first. Without that, the page refuses it with the line that is missing.
 

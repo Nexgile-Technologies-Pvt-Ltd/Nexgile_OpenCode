@@ -32,6 +32,7 @@ import { CloudChecks, OwnChecks } from './Checks'
 import { AskDialog, DespiteLine, DifferenceDialog, DraftCard, type StepProps, toReview } from './Draft'
 import { Harmful } from './Harmful'
 import { OwnRules, Readable, Topics } from './Lists'
+import { Memory } from './Memory'
 import { Models, Others } from './Others'
 import type { CardProps } from './parts'
 import { Refused, SMALL_BUTTON } from './parts'
@@ -60,6 +61,7 @@ const Rules = (props: CardProps) => (
       <Models {...props} />
       <Readable {...props} />
       <Sources {...props} />
+      <Memory {...props} />
     </div>
     <Others {...props} />
   </div>

@@ -187,6 +187,14 @@ test('from an empty page to a version that works in a Runtime, and back again in
   await choice(page, 'sources').selectOption('try_again')
   await expect(choice(page, 'sources-least')).toHaveValue('0.95')
   await choice(page, 'outside').selectOption('refuse')
+  // Where agents remember: the choice begins with every service, and without the last one it is nowhere outside
+  await expect(choice(page, 'memory')).toHaveValue('areas')
+  await choice(page, 'memory').selectOption('some')
+  for (const service of ['azurefoundry', 'mem0', 'vertex', 'agentcore']) await page.locator(`[data-rules-memory="${service}"]`).uncheck()
+  await expect(choice(page, 'memory')).toHaveValue('nowhere')
+  await expect(page.locator('[data-rules-memory="agentcore"]')).toBeFocused()
+  await choice(page, 'memory').selectOption('some')
+  for (const service of ['azurefoundry', 'mem0']) await page.locator(`[data-rules-memory="${service}"]`).uncheck()
   await page.locator('[data-rules-change="shown"]').click()
   await dialog(page).getByText('Email addresses').click()
   await saveDialog(page)
@@ -198,7 +206,7 @@ test('from an empty page to a version that works in a Runtime, and back again in
       places: { to_model: { name: 'hide', iban: 'hide' }, to_system: { birth_date: 'refuse' } }, harm: { tell: ['approver'], says: { refused: { en: 'We cannot take this text in. Ask the works council.' } } }, topics: [{ name: 'Prices', places: ['input', 'from_outside', 'to_model', 'to_system'] }], marks: { invisible_characters: 'approval' },
       own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'], pattern: 'P-[0-9]{4}', secret: true }], readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' },
     },
-    checks: { 'model-armor': { places: ['input'] }, 'export-control': { away: 'ask' } }, models: { names: ['claude-*'] },
+    checks: { 'model-armor': { places: ['input'] }, 'export-control': { away: 'ask' } }, models: { names: ['claude-*'] }, memory: { services: ['agentcore', 'vertex'] },
   })
   const text = await page.locator('[data-content-rules]').innerText()
   await page.reload()
