@@ -90098,7 +90098,7 @@
       "get": {
         "operationId": "memory.service",
         "summary": "Where the memory of the area is kept: in the database of the Runtime, or in a service of another company, who has said yes to that and why, and how far the entries are on their way.",
-        "description": "Needs the role operator or auditor in the area. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
+        "description": "Needs the role operator or auditor or administrator in the area. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -91255,7 +91255,8 @@
         ],
         "x-roles": [
           "operator",
-          "auditor"
+          "auditor",
+          "administrator"
         ],
         "x-feature": "memory"
       }

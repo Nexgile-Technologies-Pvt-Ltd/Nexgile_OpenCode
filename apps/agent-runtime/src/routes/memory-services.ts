@@ -105,7 +105,8 @@ export const memoryServiceRoutes = [
     id: 'memory.service',
     method: 'GET',
     path: '/api/v1/areas/:area/memory-service',
-    who: READERS,
+    // whoever connects one sees where it is and how many entries it has, and none of them
+    who: { kind: 'roles', roles: ['operator', 'auditor', 'administrator'] },
     feature: FEATURE,
     summary: 'Where the memory of the area is kept: in the database of the Runtime, or in a service of another company, who has said yes to that and why, and how far the entries are on their way.',
     answer: z.object({

@@ -8,7 +8,7 @@
  * They can do what such a service may do one day: show entries late, change their texts, join them, keep what they were told to delete, or have no
  * room left. Each one signs in whoever asks as its cloud does it, with a role of the machine and with a key.
  */
-import { createVerify, generateKeyPairSync } from 'node:crypto'
+import { createPublicKey, createVerify, generateKeyPairSync } from 'node:crypto'
 import { signedForAws } from '../http/aws.ts'
 import type { Fetch } from '../http/index.ts'
 import { type Asked, MadeUpService } from './key-services.ts'
@@ -435,11 +435,12 @@ export { AZURE_CLIENT as MADE_UP_FOUNDRY_CLIENT }
 
 const GOOGLE = { project: 'made-up-agents', region: 'europe-west4', engine: '1234567890123456789' }
 
-export function madeUpMemoryBank({ now = () => Date.now() }: { now?: () => number } = {}): MadeUpCloudMemory & { talks: MadeUpSessions } {
+export function madeUpMemoryBank({ now = () => Date.now(), privateKey }: { now?: () => number; /** That of its service account. Without it, it makes one. */ privateKey?: string } = {}): MadeUpCloudMemory & { talks: MadeUpSessions } {
   const does = noFaults()
   const kept = new Kept(does, now)
   const tokens = new Set<string>()
-  const pair = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } })
+  const ownKey = privateKey ?? generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } }).privateKey
+  const publicKey = createPublicKey(ownKey)
   const email = `agents@${GOOGLE.project}.iam.gserviceaccount.com`
   const parent = `projects/${GOOGLE.project}/locations/${GOOGLE.region}/reasoningEngines/${GOOGLE.engine}`
   let last = 0
@@ -486,7 +487,7 @@ export function madeUpMemoryBank({ now = () => Date.now() }: { now?: () => numbe
     }
     if (url.pathname === '/token') {
       const [head, claims, signature] = String(body.assertion).split('.')
-      const isRight = body.grant_type === 'urn:ietf:params:oauth:grant-type:jwt-bearer' && createVerify('RSA-SHA256').update(`${head}.${claims}`).verify(pair.publicKey, signature!, 'base64url')
+      const isRight = body.grant_type === 'urn:ietf:params:oauth:grant-type:jwt-bearer' && createVerify('RSA-SHA256').update(`${head}.${claims}`).verify(publicKey, signature!, 'base64url')
       refuseUnless(isRight && (JSON.parse(Buffer.from(claims!, 'base64url').toString()) as Json).iss === email, 400, 'invalid_grant', 'Invalid JWT Signature.')
       return newToken()
     }
@@ -541,7 +542,7 @@ export function madeUpMemoryBank({ now = () => Date.now() }: { now?: () => numbe
 
   return {
     service, does, talks, kept: kept.all, fetch: leadsTo(service),
-    key: JSON.stringify({ type: 'service_account', project_id: GOOGLE.project, private_key_id: 'made-up', private_key: pair.privateKey, client_email: email, token_uri: 'https://oauth2.googleapis.com/token' }),
+    key: JSON.stringify({ type: 'service_account', project_id: GOOGLE.project, private_key_id: 'made-up', private_key: ownKey, client_email: email, token_uri: 'https://oauth2.googleapis.com/token' }),
     shown: (space) => [...kept.all.values()].filter((one) => kept.isShown(one) && (space === undefined || one.place === space)).map((one) => ({ ...one, text: kept.textOf(one) })),
     setting: ({ isMachine = false, isDirect = false } = {}) => ({ ...(isDirect && { address: service.url }), place: { ...GOOGLE }, signIn: isMachine ? 'machine' : 'key', textsLeaveTheNetwork: true }),
     get env() {

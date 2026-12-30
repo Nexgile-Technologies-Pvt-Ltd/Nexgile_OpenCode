@@ -21512,7 +21512,7 @@ my_memory.delete POST ~/my-memory/delete -
 memory.proposals GET ~/memory-proposals operator,auditor
 memory.answer_proposal POST ~/memory-proposals/{proposal} operator
 my_memory.refuse_proposal POST ~/my-memory/proposals/{proposal}/refuse -
-memory.service GET ~/memory-service operator,auditor
+memory.service GET ~/memory-service operator,auditor,administrator
 memory.connect_service PUT ~/memory-service/{service} administrator
 memory.service_talks PUT ~/memory-service/{service}/talks administrator
 memory.give_service_key PUT ~/memory-service-key administrator

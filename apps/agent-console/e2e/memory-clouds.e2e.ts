@@ -301,6 +301,46 @@ test('what somebody changes or deletes in the pages of the cloud is said, and an
   await expect.poll(() => atCloud(bench, 'azurefoundry', mark), { timeout: 40_000 }).toEqual([`Pays late, ${mark}.`, `Prefers trains, ${mark}.`, `Wants mail, ${mark}.`])
 })
 
+test('an administrator who may not read what agents remember connects a service all the same, and sees no entry', async ({ context, bench, browser }) => {
+  test.setTimeout(120_000)
+  const [area, mark] = ['yeoford', unique('mark')]
+  const { id } = await remembered(bench, area, [`Wants mail, ${mark}.`, `Pays late, ${mark}.`])
+  const page = await open(bench, context, area, { roles: ['administrator'], path: 'memory' })
+  // the page is the one about themselves, and says above it where memory is kept
+  await expect(page.getByRole('heading', { level: 1, name: 'What is kept about me' })).toBeVisible()
+  const card = main(page).getByRole('region', { name: 'Where memory is kept' })
+  await expect(card).toContainText('Database of this Runtime')
+  await expectAccessible(page)
+  await card.getByRole('link', { name: 'Where memories lie' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Where memories lie' })).toBeVisible()
+  await choose(page, 'agentcore')
+  await startOf(page, 'agentcore')
+  await fill(bench, page, 'agentcore')
+  await dialog(page).getByRole('button', { name: 'Try it and connect' }).click()
+  await expect(now(page).getByRole('listitem').nth(1)).toHaveText(/^Bedrock AgentCore\s*Used now$/, { timeout: 40_000 })
+  await expect(now(page)).toContainText('2 entries stand there.')
+
+  // somebody changes one there: how many are other stands here, and whoever may read them looks at them
+  await bench.tell('memoryCloud', { kind: 'agentcore', change: { [`Pays late, ${mark}.`]: 'Pays never.' } })
+  await bench.tell('lookAtMemoryService', { area })
+  await expect(now(page)).toContainText('Somebody has changed or deleted', { timeout: 60_000 })
+  await expect(now(page).getByRole('link', { name: 'Look at them' })).toHaveCount(0)
+  await expect(now(page).getByRole('button', { name: 'Bring it back' })).toBeVisible()
+  for (const path of [`memory/${id}`, 'memory/service', 'memory']) {
+    await page.goto(`${bench.address}/areas/${area}/${path}`)
+    await expect(page.getByRole('heading', { level: 1, name: 'What is kept about me' })).toBeVisible()
+    await expect(main(page)).not.toContainText(mark)
+  }
+  for (const path of ['memory', `memory/${id}`, 'memory-service-differences']) expect((await context.request.get(`${bench.address}/api/v1/areas/${area}/${path}`)).status()).toBe(403)
+
+  // whoever has no role for it sees neither the card nor the page
+  const others = await browser.newContext()
+  const ben = await open(bench, others, area, { roles: ['builder'], name: 'Ben', path: 'memory/where' })
+  await expect(ben.getByRole('heading', { level: 1, name: 'What is kept about me' })).toBeVisible()
+  await expect(main(ben).getByRole('region', { name: 'Where memory is kept' })).toHaveCount(0)
+  await others.close()
+})
+
 test('where the settings file names the services, the page says that this one is not among them, and its route refuses too', async ({ context, bench }) => {
   const area = 'millrace'
   const page = await open(bench, context, area)

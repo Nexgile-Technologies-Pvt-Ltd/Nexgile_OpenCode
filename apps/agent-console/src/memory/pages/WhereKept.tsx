@@ -110,7 +110,7 @@ function HowItStands({ area, now, buttonsOf, children }: { area: AreaOfMe; now: 
       )}
       {/* what happens now comes first */}
       {services.toSorted((one, other) => Number(other.state === 'moving') - Number(one.state === 'moving')).map((service) => (
-        <OfService key={service.id} area={area.id} now={now} service={service} isNamed={services.length > 1}>
+        <OfService key={service.id} area={area} now={now} service={service} isNamed={services.length > 1}>
           {buttonsOf?.(service)}
         </OfService>
       ))}
@@ -147,7 +147,7 @@ export function OnTheWay({ service: { state, isBroken } }: { service: Kept }) {
 }
 
 /** `isNamed`: there are several of them, so each says which one it is. */
-function OfService({ area, now, service, isNamed, children }: { area: string; now: Known; service: Kept; isNamed: boolean; children: ReactNode }) {
+function OfService({ area, now, service, isNamed, children }: { area: AreaOfMe; now: Known; service: Kept; isNamed: boolean; children: ReactNode }) {
   const texts = useTexts()
   const { t, language } = texts
   const { state, counts, change, away, key, isBroken } = service
@@ -199,7 +199,7 @@ function OfService({ area, now, service, isNamed, children }: { area: string; no
       {state === 'used' && counts.changed > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 flex-1 basis-40 font-medium">{t('memoryService.changed', { count: counts.changed })}</p>
-          <LinkButton to={areaPath(area, 'memory', 'service')}>{t('memoryService.changed.look')}</LinkButton>
+          {maySee({ needs: 'memory.service_differences' }, area.roles) && <LinkButton to={areaPath(area.id, 'memory', 'service')}>{t('memoryService.changed.look')}</LinkButton>}
         </div>
       )}
       <div className="flex flex-wrap gap-2 empty:hidden">{children}</div>

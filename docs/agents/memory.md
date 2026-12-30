@@ -183,7 +183,7 @@ The memory of an area is in the database of this Runtime. A company that has a m
 | **Azure AI Foundry** (its memory stores, a preview of Microsoft) | Microsoft | The managed identity of the machine, the workload identity of a pod, or a client with a secret | The same as above, it holds the entries of each person apart, and it finds in the whole area: a store of Foundry finds within one person alone |
 | **Vertex AI Memory Bank** (in newer pages of Google: Memory Bank of the Gemini Enterprise Agent Platform) | Google | The service account of the machine, or the key of a service account | Waits for a yes, holds for a legal case |
 
-**With such a service, texts leave your network.** So nobody but an administrator can connect one, with a reason, and has to say yes to exactly that. The page Memory shows for as long as it is so who said yes, when and why.
+**With such a service, texts leave your network.** So nobody but an administrator can connect one, with a reason, and has to say yes to exactly that. The page Memory shows for as long as it is so who said yes, when and why. An administrator needs no right to read what agents remember for that: without the role of an operator or an auditor they see the services, the numbers and the buttons, and not one entry.
 
 The page **Where memories lie** (Memory, then the button on the card **Where memory is kept**) shows for each of them what it does and what the Runtime does in its place, before anybody connects it. What none of them does stays here in any case: that something waits for a yes, and that an entry stays for a legal case. When somebody is deleted, the service deletes, and the Runtime asks it again whether anything is left.
 

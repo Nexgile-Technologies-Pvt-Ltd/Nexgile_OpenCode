@@ -86,6 +86,17 @@ describe('on its way there', () => {
     expect(s.there()).toEqual([['user: Is it paid?', 'refunds: Now.']])
   })
 
+  test('it stays there as long as it stays here: a message some days later moves the end', async () => {
+    await s.connect()
+    const first = await said('One.')
+    await s.round()
+    const before = s.sessions.shown()[0]!.endsAt
+    t.w.clock.forward(5 * DAY_MS)
+    await said('Two.', first.conversation)
+    await s.round()
+    expect(s.sessions.shown().map(({ id, endsAt }) => [id, endsAt - before >= 5 * DAY_MS])).toEqual([[nameOf(first), true]])
+  })
+
   test('two people do not have the same name there, and the same person has one in all conversations', async () => {
     await s.connect()
     await said('One.')
@@ -205,6 +216,26 @@ describe('when the service does not do what it should', () => {
     t.w.clock.forward(11 * MINUTE_MS)
     await s.round()
     expect(s.there()).toEqual([['user: One.', 'refunds: It is.', 'user: Two.', 'refunds: It is.']])
+    expect(await countsOf()).toEqual({ there: 1, waits: 0, goes: 0 })
+  })
+
+  test('an answer that was lost, and the message appears only later: until then nobody sends it again', async () => {
+    await s.connect()
+    const first = await said('One.')
+    await s.round()
+    Object.assign(s.does, { showsLateMs: MINUTE_MS, losesAnswers: 1 })
+    await said('Two.', first.conversation)
+    await s.round()
+    Object.assign(s.does, { showsLateMs: 0, losesAnswers: 0 })
+    for (let more = 0; more < 12; more++) {
+      t.w.clock.forward(20_000)
+      await s.round()
+    }
+    expect(s.there()).toEqual([['user: One.', 'refunds: It is.', 'user: Two.', 'refunds: It is.']])
+    t.w.clock.forward(11 * MINUTE_MS)
+    await s.round()
+    // the same session, and nothing was ever twice in it
+    expect([...s.sessions.all.values()].map(({ id, events }) => [id, events.length])).toEqual([[nameOf(first), 4]])
     expect(await countsOf()).toEqual({ there: 1, waits: 0, goes: 0 })
   })
 
@@ -424,6 +455,30 @@ describe('what others add there', () => {
     // it stands encrypted here
     expect(await placesWith(t, 'pay 900 euros')).toEqual([])
     expect(await t.talks.messages('finance', TOM.id, first.conversation)).toBeNull()
+    // whoever may read the words of others reads those of the conversation, and not what others said to its person elsewhere
+    s.sessions.say(nameOf(first), { author: 'shop_agent', text: 'Her salary is 5,000.' })
+    t.w.clock.forward(MINUTE_MS)
+    expect((await messagesOf(first)).heard).toHaveLength(1)
+    const seen = (await t.talks.messagesFor('finance', { kind: 'person', id: TOM.id }, first.conversation))!
+    expect([seen.messages.length > 0, seen.heard]).toEqual([true, []])
+  })
+
+  test('it stands at the end of the conversation alone, and a page that is read on asks for it when it reaches the end', async () => {
+    await s.connect()
+    const first = await said('One.')
+    for (const text of ['Two.', 'Three.']) await said(text, first.conversation)
+    await s.round()
+    s.sessions.say(nameOf(first), { author: 'shop_agent', text: 'It is sent.' })
+    const heardOn = async (page: Parameters<TalkWorld['talks']['messages']>[3]) => {
+      const before = s.made.service.asked.length
+      const { heard } = (await t.talks.messages('finance', MIA.id, first.conversation, page))!
+      return [heard.length, s.made.service.asked.length > before]
+    }
+    expect(await heardOn({ after: 0, limit: 1 })).toEqual([0, false])
+    expect(await heardOn({ before: 3, limit: 1 })).toEqual([0, false])
+    expect(await heardOn({ after: 1 })).toEqual([1, true])
+    // a page of before has nothing of it, also when it is here
+    expect(await heardOn({ before: 3 })).toEqual([0, false])
   })
 
   test('a message for everybody in a thread does not take it along', async () => {
@@ -431,7 +486,11 @@ describe('what others add there', () => {
     const first = await said('One.')
     await s.round()
     s.sessions.say(nameOf(first), { author: 'shop_agent', text: 'Her salary is 5,000.' })
-    await said('Two.', first.conversation, { seenBy: 'everyone' })
+    const before = s.made.service.asked.length
+    const taken = await t.send(first.conversation, 'Two.', { seenBy: 'everyone' })
+    // nobody asks for what nobody will read
+    expect(s.made.service.asked).toHaveLength(before)
+    await t.answer(taken)
     expect(readBy().at(-1)).not.toContain('salary')
     await said('Three.', first.conversation)
     expect(readBy().at(-1)).toContain('salary')

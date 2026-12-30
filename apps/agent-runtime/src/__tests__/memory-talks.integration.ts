@@ -95,6 +95,8 @@ test('it is offered where people talk with agents, and an administrator switches
   const changes = (await t.owner`select value, reason from area_settings where area_id = 'finance' and name = 'memoryServices.vertex' order by number desc limit 2`) as Array<{ reason: string; value: { talks?: true; place: object } }>
   expect(changes.map(({ reason, value: { talks, place } }) => [reason, talks ?? false, place])).toEqual([[WHY, true, changes[1]!.value.place], ['The group keeps it there.', false, changes[0]!.value.place]])
 
+  // everybody of the area reads beside "What it knows about me" that it stands there
+  expect((await mia.ask('GET', '/work')).body.alsoAt).toBe('Vertex AI Sessions')
   // the person sees where it stands too, with the name that they have there
   const own = (await mia.ask('GET', `/conversations/${first.conversation}`)).body
   expect(own.outside).toEqual({ service: 'Vertex AI Sessions', address: expect.stringMatching(new RegExp(`/sessions/talk-${first.conversation}-1$`)), person: google.talks.shown()[0]!.userId })
@@ -115,6 +117,7 @@ test('it is offered where people talk with agents, and an administrator switches
   await become('it is gone there', ({ service }) => service.talks === null)
   expect([sessions(), (await pageOf(first)).messages.length]).toEqual([[], 4])
   expect((await at()).service).toMatchObject({ state: 'used', talks: null })
+  expect((await mia.ask('GET', '/work')).body.alsoAt).toBeNull()
 })
 
 test('it is switched on while the service is connected, stays on when somebody connects it once more, and a deleted conversation and the way back leave nothing there', async () => {

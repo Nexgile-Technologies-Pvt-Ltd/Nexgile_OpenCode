@@ -14,6 +14,7 @@ import { MyMemory } from '../memory/pages/MyMemory.tsx'
 import { ServiceDifferences } from '../memory/pages/ServiceDifferences.tsx'
 import { UnusedPage } from '../memory/pages/UnusedPage.tsx'
 import { WaitingPage } from '../memory/pages/WaitingPage.tsx'
+import { WhereKept } from '../memory/pages/WhereKept.tsx'
 import { WherePage } from '../memory/pages/WherePage.tsx'
 import { areaPath } from '../state/address.ts'
 import { type ConsolePageProps, isHere, maySee } from './index.ts'
@@ -21,13 +22,15 @@ import { type ConsolePageProps, isHere, maySee } from './index.ts'
 export function Memory({ area, me, rest: [id, kept] }: ConsolePageProps) {
   const hasParts = isHere({ feature: 'memory' }, area)
   const isLooking = maySee({ needs: 'memory.list' }, area.roles)
+  // an administrator connects the service, and needs no right to read what agents remember
+  const isConnecting = hasParts && maySee({ needs: 'memory.service' }, area.roles)
+  if (id === 'where' && isConnecting) return <WherePage area={area} />
   // whoever does not look after the area has here what is about themselves
-  if (hasParts && (id === 'me' || !isLooking)) return <MyMemory area={area} me={me} path={areaPath(area.id, 'memory', 'me')}>{isLooking && <MemoryTabs area={area} shown="me" />}</MyMemory>
+  if (hasParts && (id === 'me' || !isLooking)) return <MyMemory area={area} me={me} path={areaPath(area.id, 'memory', 'me')}>{isLooking ? <MemoryTabs area={area} shown="me" /> : isConnecting && <WhereKept area={area} />}</MyMemory>
   if (id === undefined) return <MemoryList area={area} me={me} />
   if (hasParts && id === 'waiting') return <WaitingPage area={area} />
   if (hasParts && id === 'unused') return <UnusedPage area={area} />
   if (hasParts && id === 'service') return <ServiceDifferences area={area} />
-  if (hasParts && id === 'where') return <WherePage area={area} />
   if (id !== 'values' || !hasParts) return <MemoryPage key={id} area={area} id={id} />
   return kept === undefined ? <KeptList area={area} /> : <KeptPage key={kept} area={area} id={kept} />
 }
