@@ -2138,6 +2138,11 @@ The base tables:
 - `0574_studio_proof_days.sql` (GRD-1, [the report for a time](../agents/rules-for-laws.md#the-report-for-a-time)) adds `studio_proof_days` on the tenant
   convention: of each day of an area of a connected Runtime how many events its record holds that prove a rule of a standard, and the least and the most that
   each of its settings was. `studio_runtime_areas` gets `facts`, how those settings stand now, and `known_since`. Expand only.
+- `0575_studio_skill_sources.sql` (BLD-7, [where a skill comes from](../agents/skills.md#from-an-address)) adds `studio_skill_addresses`: from which
+  addresses an organisation lets skills come in, `studio_skill_sources`: the repositories that they came from and when somebody looks there next,
+  and `studio_skill_follows`: which branch or tag and which folder a skill follows, and what the last look has seen. `studio_text_versions` gets
+  `origin`, `origin_sum` and `upstream`: the version that came from the repository last, and its files as they stood there. Skills from a connected
+  repository are followed from then on. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -231,7 +231,7 @@ export function GitDialog({ client, onTaken, onClose }: TakeInProps) {
     void look.run('look', async () => {
       const found = await client.call('studio.skills.look', { params: { orgId }, body: { repositoryId: repository, folder: cleanFolder(folder), ...(ref.trim() !== '' && { ref: ref.trim() }) } })
       setSeen(found)
-      chosen.show(candidatesOfRepository(repository, found.commit, found.skills))
+      chosen.show(candidatesOfRepository(repository, found.commit, found.ref, found.skills))
     })
   }
   return (

@@ -158,7 +158,9 @@ import {
   STUDIO_FILE_KINDS,
   STUDIO_MADE_BY,
   STUDIO_PROJECT_ACCESS,
+  STUDIO_ADDRESS_RULES,
   STUDIO_PART_LIMITS,
+  STUDIO_SKILL_SOURCE_LIMITS,
   STUDIO_PROJECT_RIGHTS,
   THEME_STATUSES,
   EMPTY_THEME_CASE,
@@ -7694,8 +7696,8 @@ export const AUDIT_ACTIONS = {
   'studio.text.written': {
     targetType: 'studio_text',
     // LIB-2: with the library of skills also how many files and programs it has, how it came, and that it waits for its approval
-    details: z.strictObject({ version: Count, characters: Count, files: Count.optional(), programs: Count.optional(), from: z.enum(['hand', 'zip', 'git']).optional(), waits: z.boolean().optional() }),
-    description: 'A person wrote a shared text of the organisation or a skill with files, or a new version of it, or took one in from a zip or a repository (`from`). No project has it before somebody takes it there, and while it `waits` for its approval none can.',
+    details: z.strictObject({ version: Count, characters: Count, files: Count.optional(), programs: Count.optional(), from: z.enum(['hand', 'zip', 'git', 'address']).optional(), waits: z.boolean().optional() }),
+    description: 'A person wrote a shared text of the organisation or a skill with files, or a new version of it, or took one in from a zip, a connected repository or the address of an open one (`from`). No project has it before somebody takes it there, and while it `waits` for its approval none can.',
     sample: { version: 2, characters: 1_840, files: 4, programs: 1, from: 'zip', waits: true },
   },
   'studio.skill.decided': {
@@ -7706,9 +7708,15 @@ export const AUDIT_ACTIONS = {
   },
   'studio.skill.shared': {
     targetType: 'studio_text',
-    details: z.strictObject({ owner: z.enum(['person', 'role', 'nobody']).optional(), audience: z.enum(['everybody', 'projects']).optional(), projects: Count.optional(), proposed: z.enum(['always', 'when_needed', 'no']).optional() }),
-    description: 'A person said who answers for a skill (`owner`), which projects may take it: everybody, or the named ones (`projects`: how many), or whether it is proposed for new projects (`proposed`: how their agents read it, or `no`).',
+    details: z.strictObject({ owner: z.enum(['person', 'role', 'nobody']).optional(), audience: z.enum(['everybody', 'projects']).optional(), projects: Count.optional(), proposed: z.enum(['always', 'when_needed', 'no']).optional(), source: z.enum(['leave', 'stop', 'move']).optional() }),
+    description: 'A person said who answers for a skill (`owner`), which projects may take it: everybody, or the named ones (`projects`: how many), or whether it is proposed for new projects (`proposed`: how their agents read it, or `no`). `source` is about the repository from which it came: its newer version is not wanted (`leave`), nobody looks there any more (`stop`), or its new address is the right one (`move`).',
     sample: { owner: 'person', audience: 'projects', projects: 2 },
+  },
+  'studio.skill.addresses': {
+    targetType: 'organization',
+    details: z.strictObject({ rule: z.enum(STUDIO_ADDRESS_RULES), before: z.enum(STUDIO_ADDRESS_RULES), lines: Count, reason: z.string().max(STUDIO_SKILL_SOURCE_LIMITS.reason) }),
+    description: 'An owner or admin said from which addresses skills may come in without a connection (BLD-7): none, those of a list (`lines`: how many stand on it), or all of the internet, and why.',
+    sample: { rule: 'list', before: 'none', lines: 2, reason: 'Our own organisation at the Git host.' },
   },
   'studio.text.deleted': {
     targetType: 'studio_text',

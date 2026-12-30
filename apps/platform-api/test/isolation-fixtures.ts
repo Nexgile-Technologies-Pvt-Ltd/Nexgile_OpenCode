@@ -7788,6 +7788,23 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.skills.write': studioTextFixture({ body: () => ({ base: 1, title: 'Written by B', given: { kind: 'hand', files: [{ path: 'notes.md', content: 'By B.' }] } }) }),
   'studio.skills.file': studioTextFixture({ ofVersion: true, query: { path: 'SKILL.md' } }),
   'studio.skills.decide': studioTextFixture({ ofVersion: true, body: () => ({ decision: 'approve' }) }),
+  // BLD-7: skills from any Git address
+  'studio.skills.addresses': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [A(ctx)] }) },
+  'studio.skills.allow': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { base: 0, rule: 'none', reason: 'Written by B' } }, ids: [A(ctx)] }) },
+  'studio.skills.take': {
+    setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { from: { kind: 'git', repositoryId: Bun.randomUUIDv7() }, ref: { kind: 'default', name: null }, commit: 'a'.repeat(40), skills: [{ folder: 'x', title: 'Taken by B' }] } }, ids: [A(ctx)] }),
+  },
+  'studio.skills.decideAll': {
+    setup: async (ctx) => {
+      const { ids, input } = await studioTextFixture().setup!(ctx)
+      const body = { decision: 'approve', skills: [{ id: input.params!.textId, version: 1 }] }
+      return { input: { params: { orgId: A(ctx) }, body }, ids, mixed: { params: { orgId: B(ctx) }, body } }
+    },
+  },
+  'studio.skills.together': studioTextFixture(),
+  'studio.skills.lookAgain': studioTextFixture(),
+  'studio.skills.newer': studioTextFixture(),
+  'studio.skills.takeNewer': studioTextFixture({ body: () => ({ base: 1, commit: 'a'.repeat(40) }) }),
   // #1775: the app store
   'studio.store.list': {
     setup: async (ctx) => {

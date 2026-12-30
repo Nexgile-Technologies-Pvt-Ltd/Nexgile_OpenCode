@@ -92,11 +92,11 @@ function fileOf(name: string, { title, description, body }: Pick<Written, 'title
   return { title, description: said.description, file: content, sha256, characters: [...said.body].length }
 }
 
-/** Whether it waits for somebody else, and what the look at it has found. */
-async function lookedAt(env: TextsEnv, tx: OrgTx, by: Writer, file: string, files: readonly db.FolderFile[]): Promise<Pick<db.NewVersion, 'state' | 'notices' | 'source' | 'files'>> {
-  if (!env.library({ orgId: tx.orgId, userId: by.userId })) return { state: 'open', notices: [], source: { kind: 'hand' }, files }
+/** Whether it waits for somebody else, and what the look at it has found. `from`: the version that was changed. */
+async function lookedAt(env: TextsEnv, tx: OrgTx, by: Writer, file: string, files: readonly db.FolderFile[], from: number | null): Promise<Pick<db.NewVersion, 'state' | 'notices' | 'source' | 'files' | 'from'>> {
+  if (!env.library({ orgId: tx.orgId, userId: by.userId })) return { state: 'open', notices: [], source: { kind: 'hand' }, files, from }
   const { notices } = await lookAtSkill(new Map([[SKILL_TEXT, bytesOfWords(file)], ...files.map(({ path, content }): [string, Uint8Array] => [path, bytesOfWords(content)])]))
-  return { state: 'waits', notices, source: { kind: 'hand' }, files }
+  return { state: 'waits', notices, source: { kind: 'hand' }, files, from }
 }
 
 export async function createText(env: TextsEnv, tx: OrgTx, by: Writer, { unitId: said, ...input }: Written): Promise<StudioText> {
@@ -107,7 +107,7 @@ export async function createText(env: TextsEnv, tx: OrgTx, by: Writer, { unitId:
   const name = idFrom(input.title, 'text', taken)
   const file = fileOf(name, input)
   const id = Bun.randomUUIDv7()
-  await db.insertText(tx, { id, name, unitId }, { ...file, ...(await lookedAt(env, tx, by, file.file, [])), version: 1, note: input.note, userId: by.userId, at: new Date(env.now()) })
+  await db.insertText(tx, { id, name, unitId }, { ...file, ...(await lookedAt(env, tx, by, file.file, [], null)), version: 1, note: input.note, userId: by.userId, at: new Date(env.now()) })
   await record(env, tx, by, 'studio.text.written', id, { version: 1, characters: file.characters })
   return getText(tx, id)
 }
@@ -123,7 +123,7 @@ export async function writeText(env: TextsEnv, tx: OrgTx, by: Writer, id: string
   if (base !== text.newest) throw conflict('newer_version', 'Somebody wrote a newer version of this text.', { base, currentVersion: text.newest })
   if (text.newest >= L.versionNumber) throw new ApiError('limit_reached', 'This text was changed too often. Make a new one.', { details: { limit: 'studio_text_versions', max: L.versionNumber } })
   const version = text.newest + 1
-  const looked = await lookedAt(env, tx, by, file.file, await db.filesAt(tx, id, text.newest))
+  const looked = await lookedAt(env, tx, by, file.file, await db.filesAt(tx, id, text.newest), text.newest)
   await db.addVersion(tx, id, text.name, { ...file, ...looked, version, note: input.note, userId: by.userId, at: new Date(env.now()) }, L.versions)
   await record(env, tx, by, 'studio.text.written', id, { version, characters: file.characters })
   return getText(tx, id)

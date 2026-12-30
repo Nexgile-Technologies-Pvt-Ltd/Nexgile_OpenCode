@@ -1455,6 +1455,15 @@
   "studio_signing_keys": {
     "optional": true
   },
+  "studio_skill_addresses": {
+    "optional": true
+  },
+  "studio_skill_follows": {
+    "optional": true
+  },
+  "studio_skill_sources": {
+    "optional": true
+  },
   "studio_store_entries": {
     "optional": true
   },

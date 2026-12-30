@@ -123,17 +123,20 @@ export class OpenGit {
 
   /**
    * Files by their ids. Null: this one is larger than `each`. All of them come with one request. When together they are more than their number lets
-   * expect, one of them is too large, and it is searched for by halves.
+   * expect, one of them is too large, and it is searched for by halves. Throws `too_large` when all of them are more than `all` bytes.
    */
   async files(commit: string, ids: readonly string[], { each, all }: { each: number; all: number }): Promise<Map<string, Uint8Array | null>> {
     const wanted = [...new Set(ids)]
     const out = new Map<string, Uint8Array | null>()
+    let left = all
     const take = (found: Objects, some: readonly string[]) => {
       for (const id of some) {
         const content = found.get(id)?.content
         if (!content) throw new GitFetchError('bad_answer', 'The Git server left out a file.')
         out.set(id, content.byteLength > each ? null : content)
+        left -= Math.min(content.byteLength, each)
       }
+      if (left < 0) throw new GitFetchError('too_large', 'These files are too large together.')
     }
     if (this.can?.picks === false) {
       take(await this.wholeOf(commit), wanted)
@@ -146,7 +149,8 @@ export class OpenGit {
         found = await this.objects(some, { maxBytes: Math.min(all, some.length * (each + 65_536)) })
       } catch (err) {
         if (!(err instanceof GitFetchError && err.reason === 'too_large')) throw err
-        if (some.length === 1) return void out.set(some[0]!, null)
+        if (some.length === 1 && all >= each + 65_536) return void out.set(some[0]!, null)
+        if (some.length === 1) throw err
         const half = some.length >> 1
         await read(some.slice(0, half))
         return read(some.slice(half))

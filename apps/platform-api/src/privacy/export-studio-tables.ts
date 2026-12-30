@@ -2,7 +2,7 @@
  * Studio's tables in an organisation's export: every project with all its versions and files (STU-2), its business map with every
  * decision about it (ONT-6), its sets of settled cases (EVL-4), the tests that Runtimes proposed for it (QUA-3), the connected Runtimes with their numbers (STU-12), and a project's folder
  * in a repository with the commits of its versions (STU-11), its releases with the reports of their tests and the public keys (STU-8), and the
- * app store of the organisation with what each project was made from (#1775), its shared texts and skills (#1771, LIB-2), its judges (QUA-1), and what it noted about its agents
+ * app store of the organisation with what each project was made from (#1775), its shared texts and skills with where they came from (#1771, LIB-2, BLD-7), its judges (QUA-1), and what it noted about its agents
  * (LIB-1), as `tables/studio_*.jsonl`. A private key is in none of them, and a signed file is what the files, the report and the statement make.
  *
  * They are read for the person who asked: a project that only some people see (ORG-1) and what hangs on it is left out when they are none of
@@ -485,12 +485,12 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_text_versions: {
-    columns: ['org_id', 'text_id', 'version', 'title', 'description', 'file', 'sha256', 'characters', 'note', 'written_by', 'written_at', 'state', 'folder_sha256', 'files', 'size_bytes', 'programs', 'notices', 'source', 'decided_by', 'decided_at', 'reason'],
+    columns: ['org_id', 'text_id', 'version', 'title', 'description', 'file', 'sha256', 'characters', 'note', 'written_by', 'written_at', 'state', 'folder_sha256', 'files', 'size_bytes', 'programs', 'notices', 'source', 'decided_by', 'decided_at', 'reason', 'origin', 'origin_sum', 'upstream'],
     // the sum beside it is about these very bytes. A text with a password or a key is refused, and every member reads all of them
     exact: ['file'],
     pageRows: 50,
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_text_versions')<Row>`
-      select org_id, text_id, version, title, description, file, sha256, characters, note, written_by, written_at, state, folder_sha256, files, size_bytes, programs, notices, source, decided_by, decided_at, reason
+      select org_id, text_id, version, title, description, file, sha256, characters, note, written_by, written_at, state, folder_sha256, files, size_bytes, programs, notices, source, decided_by, decided_at, reason, origin, origin_sum, upstream
       from studio_text_versions
       where org_id = ${tx.orgId} and (${id(after, 'text_id')}::uuid is null or (text_id, version) > (${id(after, 'text_id')}::uuid, ${number(after, 'version')}::int))
       order by text_id, version limit ${limit}`,
@@ -505,6 +505,25 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_text_files')<Row>`
       select id, org_id, text_id, path, from_version, to_version, content, sha256, size_bytes from studio_text_files
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  // BLD-7: from which addresses skills may come, the repositories that they came from, and what the last look there has seen
+  studio_skill_addresses: {
+    columns: ['org_id', 'rule', 'allowed', 'number', 'reason', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_skill_addresses')<Row>`
+      select org_id, rule, allowed, number, reason, changed_by, changed_at from studio_skill_addresses
+      where org_id = ${tx.orgId} and ${id(after, 'org_id')}::uuid is null limit ${limit}`,
+  },
+  studio_skill_sources: {
+    columns: ['id', 'org_id', 'address', 'name', 'host', 'clone_url', 'abilities', 'repository_id', 'next_at', 'looked_at', 'tries', 'problem', 'problem_since', 'problem_to', 'named_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_skill_sources')<Row>`
+      select id, org_id, address, name, host, clone_url, abilities, repository_id, next_at, looked_at, tries, problem, problem_since, problem_to, named_at from studio_skill_sources
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_skill_follows: {
+    columns: ['org_id', 'text_id', 'source_id', 'ref_kind', 'ref_name', 'folder', 'newest_commit', 'newest_sum', 'newer', 'left_sum', 'problem', 'problem_since'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_skill_follows')<Row>`
+      select org_id, text_id, source_id, ref_kind, ref_name, folder, newest_commit, newest_sum, newer, left_sum, problem, problem_since from studio_skill_follows
+      where org_id = ${tx.orgId} and (${id(after, 'text_id')}::uuid is null or text_id > ${id(after, 'text_id')}::uuid) order by text_id limit ${limit}`,
   },
   studio_text_shares: {
     columns: ['org_id', 'text_id', 'project_id', 'shared_by', 'shared_at'],

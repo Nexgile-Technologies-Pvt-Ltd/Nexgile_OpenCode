@@ -50395,6 +50395,7 @@
   "studio.skills.note.renamed": "{{from}} is called {{to}} here.",
   "studio.skills.notice.address": "Here stands the address of a person or the number of an account.",
   "studio.skills.notice.coded": "Here is a long part in a code that nobody can read.",
+  "studio.skills.notice.commitElsewhere": "This commit is not in the default branch of its repository. Git hosts also show commits of copies there that belong to somebody else.",
   "studio.skills.notice.fileMissing": "The text names the file “{{what}}”, and it is not there.",
   "studio.skills.notice.givesNoTools": "It names tools for a model. That gives no right here: an agent has the tools of its own file.",
   "studio.skills.notice.licenceForbids": "Its licence ({{what}}) does not let a company use it. Ask whoever wrote it.",

@@ -395,6 +395,8 @@ export interface GitHostsConfig {
   azureDevOpsFakeUrl?: string
   /** BITBUCKET_FAKE_URL (RPO-4): the same for Bitbucket Cloud and one Data Center server (`infra/dev/fake-bitbucket.ts`). */
   bitbucketFakeUrl?: string
+  /** OPEN_GIT_FAKE_URL (BLD-7): where made-up repositories that are open to everybody answer for `FAKE_OPEN_GIT_HOSTS` (`infra/dev/fake-open-git.ts`). */
+  openGitFakeUrl?: string
 }
 
 export const BILLING_PROVIDERS = ['none', 'fake'] as const
@@ -1309,6 +1311,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
   'AZURE_DEVOPS_FAKE_URL',
   'BITBUCKET_FAKE_URL',
+  'OPEN_GIT_FAKE_URL',
   'PLATFORM_SSO_DNS_RESOLVER',
   'PLATFORM_SSO_DNS_SERVERS',
   'PLATFORM_SSO_ENFORCEMENT_OFF',
@@ -1624,6 +1627,7 @@ const EnvSchema = z.object({
   PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: z.string().max(4096).optional(),
   AZURE_DEVOPS_FAKE_URL: z.string().max(200).optional(),
   BITBUCKET_FAKE_URL: z.string().max(200).optional(),
+  OPEN_GIT_FAKE_URL: z.string().max(200).optional(),
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
   STUDIO_GIVEN_CHECKERS: z.string().max(4096).optional(),
@@ -2344,7 +2348,7 @@ function parseInboundMail(e: z.infer<typeof EnvSchema>, problems: string[]): Inb
   return domain === null || secret === null ? null : { domain, secrets: Object.freeze([secret, ...(previous === null ? [] : [previous])]) }
 }
 
-/** PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06): a comma list of CIDRs, each checked. AZURE_DEVOPS_FAKE_URL (RPO-3) and BITBUCKET_FAKE_URL (RPO-4). */
+/** PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06): a comma list of CIDRs, each checked. AZURE_DEVOPS_FAKE_URL (RPO-3), BITBUCKET_FAKE_URL (RPO-4) and OPEN_GIT_FAKE_URL (BLD-7). */
 function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHostsConfig {
   const out: string[] = []
   for (const raw of (e.PLATFORM_ALLOW_PRIVATE_GIT_HOSTS ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
@@ -2352,7 +2356,7 @@ function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHos
     if (!p) problems.push(`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: "${raw.slice(0, 60)}" is not a CIDR such as 10.0.0.0/8 or fd00::/8`)
     else out.push(`${p.network}/${p.prefix}`)
   }
-  const fakeOf = (name: 'AZURE_DEVOPS_FAKE_URL' | 'BITBUCKET_FAKE_URL', host: string, port: number): string | null => {
+  const fakeOf = (name: 'AZURE_DEVOPS_FAKE_URL' | 'BITBUCKET_FAKE_URL' | 'OPEN_GIT_FAKE_URL', host: string, port: number): string | null => {
     const fake = e[name]?.trim() || null
     if (fake !== null && e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') problems.push(`${name}: refused in ${e.NEXGILE_ENV} (it is for development and tests: the made-up ${host})`)
     else if (fake !== null && !/^http:\/\/[^\s/@]+\/?$/.test(fake)) problems.push(`${name}: must be an http address without a path, such as http://127.0.0.1:${port}`)
@@ -2360,7 +2364,8 @@ function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHos
   }
   const azure = fakeOf('AZURE_DEVOPS_FAKE_URL', 'Azure DevOps', 4141)
   const bitbucket = fakeOf('BITBUCKET_FAKE_URL', 'Bitbucket', 4142)
-  return { allowPrivateAddresses: Object.freeze(out), ...(azure === null ? {} : { azureDevOpsFakeUrl: azure }), ...(bitbucket === null ? {} : { bitbucketFakeUrl: bitbucket }) }
+  const openGit = fakeOf('OPEN_GIT_FAKE_URL', 'open repositories', 4143)
+  return { allowPrivateAddresses: Object.freeze(out), ...(azure === null ? {} : { azureDevOpsFakeUrl: azure }), ...(bitbucket === null ? {} : { bitbucketFakeUrl: bitbucket }), ...(openGit === null ? {} : { openGitFakeUrl: openGit }) }
 }
 
 /** A DNS server as `Resolver.setServers` takes it: an IP address, `<IPv4>:<port>` or `[<IPv6>]:<port>`. */

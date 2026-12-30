@@ -35,13 +35,15 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   unlock: 'locks.lock locks.unlock tests.updateSet tests.deleteSet tests.decide tests.lock',
   marks: 'judges.mark rounds.judge classes.add classes.mark answers.mark answers.unmark answers.done',
   store: 'store.delete store.withdraw store.bringBack store.decide given.report giving.allow giving.send giving.takeBack',
-  skills: 'skills.decide',
-  runtimes: 'runtimes.create runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack trial.create trial.wake trial.end trial.enter trial.send',
+  skills: 'skills.decide skills.decideAll',
+  runtimes: `
+    runtimes.create runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack trial.create trial.wake trial.end trial.enter trial.send
+    hosted.order hosted.resize hosted.setKey hosted.renewKey hosted.setSignIn hosted.allow hosted.disallow hosted.setDomain hosted.lookAtDomain hosted.useDomain hosted.settings hosted.setSettings hosted.leave hosted.stay hosted.end hosted.export hosted.exportKeys`,
   git: 'git.connect git.disconnect git.decide',
   assistant: `
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
     improve.take improve.refuse improve.allow`,
-  settings: 'registry.settings contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin',
+  settings: 'registry.settings skills.allow parts.stops parts.turn parts.ask judges.severity contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */
 const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.signAgain', 'studio.releases.withdraw']
@@ -64,7 +66,11 @@ beforeAll(async () => {
 })
 afterAll(() => s?.close())
 
-const setUp = (id: string): Promise<FixtureSetup> => (ISOLATION_FIXTURES as Record<string, IsolationFixture>)[id]!.setup!(s.c)
+const setUp = async (id: string): Promise<FixtureSetup> => {
+  // the routes `studio.parts.*` find an organisation that has turned a part off: for all others every part is on
+  if (!id.startsWith('studio.parts.') && ((await s.w.t.admin`delete from org_studio_parts where org_id = ${s.A} returning part`) as unknown[]).length > 0) await s.w.deps.flags.refresh()
+  return (ISOLATION_FIXTURES as Record<string, IsolationFixture>)[id]!.setup!(s.c)
+}
 const ask = (id: string, token: MintedToken, input: FixtureRequest): Promise<Answer> => {
   const { method, path, body } = requestFor(routeOf(id), input)
   s.w.clock.now += 1_000
@@ -156,8 +162,15 @@ const REFUSED_TO_HIM: Record<string, number> = {
   // the request names a project and a Runtime that are not there
   'studio.contentRules.tryInRuntime': 404,
   'studio.classes.measure': 404,
+  // no place for Runtimes for real work is set up here
+  'studio.hosted.get': 403,
   // no repository is connected
   'studio.skills.look': 404,
+  'studio.skills.take': 404,
+  // the skill was written here, and comes from no repository
+  'studio.skills.lookAgain': 409,
+  'studio.skills.newer': 409,
+  'studio.skills.takeNewer': 409,
   // nobody at Nexgile has said yes to it yet: only who sent it, and who may send, see that it waits
   'studio.given.get': 404,
   'studio.given.compare': 404,

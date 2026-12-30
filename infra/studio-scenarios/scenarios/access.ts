@@ -121,6 +121,10 @@ const BODIES: Record<string, unknown> = {
   'studio.skills.write': { base: 1, given: { kind: 'hand', files: [{ path: 'x.md', content: 'x' }] } },
   'studio.skills.change': { audience: 'everybody' },
   'studio.skills.decide': { decision: 'approve' },
+  'studio.skills.allow': { base: 0, rule: 'all', reason: 'Should not be there' },
+  'studio.skills.take': { from: { kind: 'git', repositoryId: NONE }, ref: { kind: 'default', name: null }, commit: 'a'.repeat(40), skills: [{ folder: 'x', title: 'Should not be there' }] },
+  'studio.skills.decideAll': { decision: 'approve', skills: [{ id: NONE, version: 1 }] },
+  'studio.skills.takeNewer': { base: 1, commit: 'a'.repeat(40) },
 }
 const QUERIES: Record<string, string> = {
   'studio.versions.file': '?path=agent-package.yaml',
