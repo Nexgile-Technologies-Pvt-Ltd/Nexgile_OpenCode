@@ -125,12 +125,16 @@ function PastWorkView({ org, project, client }: ViewProps) {
     const taken = await client.call('specs.pastWork.takeOver', { params, body: { tz: browserTimeZone() ?? 'UTC' } })
     store.set(taken.pastWork)
     setChosen(new Set())
-    setSaid({ words: t('specs.pastWork.said.takenOver', { count: taken.items, number: formatNumber(taken.items, { locale }) }), back: true })
+    // in another tab, or by somebody else, it was done just before
+    setSaid({ words: taken.items === 0 ? t('specs.pastWork.said.takenOverBefore') : t('specs.pastWork.said.takenOver', { count: taken.items, number: formatNumber(taken.items, { locale }) }), back: true })
   })
   const takenBack = (taken: PastWorkTaken) => {
     store.set(taken.pastWork)
-    const words = t('specs.pastWork.said.takenBack', { count: taken.items, number: formatNumber(taken.items, { locale }) })
-    say(taken.kept > 0 ? `${words} ${t('specs.pastWork.said.kept', { count: taken.kept })}` : words)
+    const words = [
+      ...(taken.items > 0 ? [t('specs.pastWork.said.takenBack', { count: taken.items, number: formatNumber(taken.items, { locale }) })] : []),
+      ...(taken.kept > 0 ? [t('specs.pastWork.said.kept', { count: taken.kept })] : []),
+    ]
+    say(words.join(' ') || t('specs.pastWork.said.takenBackBefore'))
   }
   const takeBack = () => {
     // what somebody changed since is asked about

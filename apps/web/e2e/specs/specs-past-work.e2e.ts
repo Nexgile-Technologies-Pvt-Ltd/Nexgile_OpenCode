@@ -244,6 +244,20 @@ test('who may only read sees it all, and who can approve it; two people at once;
   await eddie.unroute('**/past-work')
   await again.click()
   await expect(pastPage(eddie)).toBeVisible()
+
+  // both take it over: it happens once, and the second one is not told of "0 items"
+  let letGo = () => {}
+  await eddie.route('**/past-work/take-over', async (route) => {
+    await new Promise<void>((resolve) => { letGo = resolve })
+    await route.continue()
+  })
+  await takeOver(eddie).click()
+  await openPast(mia, team, past)
+  await takeOver(mia).click()
+  await expect(said(mia)).toContainText(en('specs.pastWork.said.takenOver_other', { number: A_SHOP.length }))
+  letGo()
+  await expect(said(eddie)).toContainText(en('specs.pastWork.said.takenOverBefore'))
+  await expect(eddie.locator('[data-past-taken-over]')).toHaveAttribute('data-past-taken-over', String(A_SHOP.length))
 })
 
 test('a thousand items: the page is there at once, a phase is read to its end, and the whole goes over', async ({ browser, specsTeam, fakeGithub }) => {
