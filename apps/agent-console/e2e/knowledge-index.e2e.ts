@@ -69,8 +69,8 @@ test('an index of the company is tested, its fields are matched, and people find
   await expect(stores).toContainText('PostgreSQL of the Runtime')
   await expect(main(page).locator('[data-store]')).toHaveCount(6)
   await expectAccessible(page)
-  await stores.getByRole('button', { name: /^6 more/ }).click()
-  await expect(main(page).locator('[data-store]')).toHaveCount(12)
+  await stores.getByRole('button', { name: /^7 more/ }).click()
+  await expect(main(page).locator('[data-store]')).toHaveCount(13)
   // the keyboard goes on with the first one that has come
   await expect(main(page).locator('[data-store]').nth(6).getByRole('link')).toBeFocused()
   await stores.getByRole('link', { name: /Qdrant/ }).click()
@@ -385,6 +385,7 @@ test('a base with documents gets an index of its own there: it fills while peopl
   expect((await ownOnes(bench)).length).toBe(before.length + 1)
 
   // and once more, the usual way back
+  await main(page).getByRole('button', { name: /^7 more/ }).click()
   await main(page).getByRole('link', { name: /Qdrant/ }).click()
   await typeIndex(page, given, { isOurs: true })
   await tests(page)
@@ -553,7 +554,6 @@ test('with the keyboard alone, and what was typed stays while the person looks a
   await type(KEY, given.key)
   await type('Index', given.index)
   // another system, and back: its secret stays too, because nobody has left the page
-  await page.getByRole('navigation', { name: 'Stores' }).getByRole('button', { name: /more/ }).click()
   await page.getByRole('navigation', { name: 'Stores' }).getByRole('link', { name: /Weaviate/ }).click()
   await expect(fieldOf(page, 'Address')).toHaveValue('')
   await page.goBack()
@@ -615,7 +615,7 @@ for (const [width, height] of [[1440, 900], [1280, 800], [640, 450], [390, 844],
     if (width >= 768) await all.click()
     await fits(page)
     const stores: string[] = width >= 768 ? await main(page).locator('[data-store]').evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.store!)) : await main(page).getByRole('combobox').first().locator('option:not([value=""])').evaluateAll((all) => all.map((one) => (one as HTMLOptionElement).value))
-    expect(stores).toHaveLength(12)
+    expect(stores).toHaveLength(13)
     for (const store of stores) {
       await page.goto(`${bench.address}/areas/${INDEX_AREA}/knowledge-bases/${base}/index?store=${store}`)
       await expect(button(page, 'Testen').or(button(page, 'Ansehen'))).toBeVisible()
