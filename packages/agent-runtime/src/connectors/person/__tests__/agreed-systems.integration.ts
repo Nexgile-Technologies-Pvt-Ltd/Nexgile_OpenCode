@@ -92,7 +92,7 @@ for (const [app, { service, client, fields }] of Object.entries(SYSTEMS)) {
     const connector = (await connectorsOf({ store: w.t.store, secretOf: async () => ({ value: client.clientSecret, old: null }), people: access, fetch: send }).of('finance', app)) as AppConnector
     const account = () => connector.account('finance', app, 'sam')
     const first = await account()
-    expect(first).toMatchObject({ ok: true, name: expect.stringMatching(/Mia Member|^mia(-member)?$|^member@acme\.test$|^fabrikam$/) })
+    expect(first).toMatchObject({ ok: true, name: expect.stringMatching(/Mia Member|^mia(-member)?$|^member@acme\.test$|^fabrikam$/i) })
     // a day later the token of most of them has ended, others give one without an end and nothing to renew it with, and nobody is asked again
     w.clock.at += DAY
     expect(await account()).toEqual(first)

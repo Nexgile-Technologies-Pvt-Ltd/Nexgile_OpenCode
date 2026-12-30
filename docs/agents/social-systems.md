@@ -38,7 +38,6 @@ Reading messages is off until the settings name `read-messages`, because it open
 <!-- rights: written by `bun run catalogue` in packages/agent-connectors -->
 | Right | What it opens | What needs it |
 | --- | --- | --- |
-| `offline.access` | Stay signed in |  |
 | `tweet.read` | Read posts | Find posts, Read a post, Read the posts of an account, Write a post, Delete an own post, Read the numbers of posts, Read who names the account, Read messages, Write a message, Find an account, Read the lists, Put an account on a list, Take an account off a list, Somebody names the account |
 | `users.read` | Read whose account it is, and other accounts | Find posts, Read a post, Read the posts of an account, Write a post, Delete an own post, Read the numbers of posts, Read who names the account, Read messages, Write a message, Find an account, Read the lists, Put an account on a list, Take an account off a list, Somebody names the account |
 | `tweet.write` | Write and delete posts | Write a post, Delete an own post |

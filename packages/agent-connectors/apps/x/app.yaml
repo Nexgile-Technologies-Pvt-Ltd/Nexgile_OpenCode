@@ -23,7 +23,6 @@ sign_in:
     always: [offline.access]
 rights_page: https://console.x.com
 rights:
-  offline.access: { title: { en: Stay signed in, de: Angemeldet bleiben } }
   tweet.read: { title: { en: Read posts, de: Beiträge lesen } }
   users.read: { title: { en: "Read whose account it is, and other accounts", de: "Lesen, wessen Konto es ist, und andere Konten" } }
   tweet.write: { title: { en: Write and delete posts, de: Beiträge schreiben und löschen } }
