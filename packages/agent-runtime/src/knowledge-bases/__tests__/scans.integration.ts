@@ -217,22 +217,51 @@ describe('A long scan', () => {
   })
 })
 
-test('a program that dies again and again gives nothing up while each time some more pages are done', async () => {
-  const dies = new Set([21, 41, 61, 81, 101, 121, 141])
-  onPage = async (page) => {
-    if (!dies.delete(page)) return answers(`Page ${page} speaks of a zeppelin`)
+describe('A program that dies again and again', () => {
+  /** As after `kill -9`: it lets nothing go, and another one takes the document and the page when their time is over. */
+  const dies = async (): Promise<never> => {
     asked.pop()
-    // as after `kill -9`: it lets nothing go, and another one takes it when the time is over
-    await w.sql`update knowledge_items set held_by = 'dead', held_until = ${w.clock.now()} where base_id = ${base}`
+    await w.sql`update knowledge_items set held_by = 'dead', held_until = ${w.clock.now()} where base_id = ${base} and state = 'waiting'`
+    await w.sql`update read_pages set busy_until = ${w.clock.now()} where area_id = ${AREA} and state = 'reading' and file_id in (select id from files where base_id = ${base})`
     throw new Error('The program is dead.')
   }
-  await send('long', 'long.pdf', scan(150))
-  while (dies.size > 0) await read().catch(() => {})
-  w.later(120_000)
-  await read()
-  expect((await document('long')).recognised?.pages).toBe(150)
-  expect(asked.length).toBe(150)
-}, 40_000)
+  /** One program after the other, until nothing waits any more. How many there were. */
+  const untilRead = async (key: string): Promise<number> => {
+    for (let programs = 1; ; programs++) {
+      await read(program()).catch(() => {})
+      if ((await item(key))?.state !== 'waiting' || programs === 60) return programs
+    }
+  }
+
+  test.each([['after 20 pages', 150, 20], ['after three pages, 15 times', 45, 3], ['after each page', 12, 1]])('%s: nothing is given up, and no page is read twice', async (_, pages, every) => {
+    const deadly = new Set(Array.from({ length: Math.floor(pages / every) }, (_, at) => (at + 1) * every))
+    const deaths = deadly.size
+    onPage = (page) => (deadly.delete(page) ? dies() : answers(`Page ${page} speaks of a zeppelin`))
+    await send('long', 'long.pdf', scan(pages))
+    expect(await untilRead('long')).toBeGreaterThan(deaths / 2)
+    expect(await unreadable()).toEqual([])
+    expect((await document('long')).recognised).toMatchObject({ pages })
+    expect(asked.toSorted((a, b) => a - b)).toEqual(Array.from({ length: pages }, (_, at) => at + 1))
+  }, 40_000)
+
+  test.each([['the first one', [1]], ['one in the middle', [3]], ['the last one', [5]], ['three of them', [1, 2, 4]]])('over the same page, %s: the document is there without it, and says so', async (_, deadly) => {
+    onPage = (page) => (deadly.includes(page) ? dies() : answers(`Page ${page} speaks of a zeppelin`))
+    await send('scan', 'scan.pdf', scan(5))
+    await untilRead('scan')
+    expect(await unreadable()).toEqual([])
+    const { recognised, noticed, isInPart, texts } = await document('scan')
+    expect(recognised?.pages).toBe(5 - deadly.length)
+    expect([noticed, isInPart]).toEqual([[{ code: 'recognised', count: 5 - deadly.length }, { code: 'pictures', count: deadly.length }], true])
+    expect(texts?.map(({ place }) => place)).toEqual([1, 2, 3, 4, 5].filter((page) => !deadly.includes(page)).map((page) => `Page ${page}`))
+  }, 40_000)
+
+  test('before it has read any page: the document is given up, and says that it is too much', async () => {
+    const kept = async () => { await dies(); return new Map() }
+    await send('scan', 'scan.pdf', scan(2))
+    for (let programs = 0; programs < 60 && (await item('scan'))?.state === 'waiting'; programs++) await read(program({ pictures: { kept, read: async () => [] } })).catch(() => {})
+    expect(await unreadable()).toEqual([['scan', 'too_much']])
+  }, 40_000)
+})
 
 test('what was read on its pages goes with the file: when it is replaced, taken out, or its base is deleted', async () => {
   await send('scan', 'scan.pdf', scan(2))
