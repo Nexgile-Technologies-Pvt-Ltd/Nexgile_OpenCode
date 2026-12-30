@@ -18,6 +18,7 @@ export const USUAL_MS: Readonly<Record<LineKind, number>> = {
   automation: 4 * MIN,
   session: 6 * MIN,
   studio: 2 * MIN,
+  cloud: 20 * MIN,
   cowork: 45 * MIN,
   reading: 0.5 * MIN,
 }

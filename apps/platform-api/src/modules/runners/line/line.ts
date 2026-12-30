@@ -27,7 +27,8 @@ import type { RunnerQuota } from '../quota.ts'
 import { RECONCILE_JOB } from '../reconciler.ts'
 import { getWorkspace, lockOrgLimits, markWorkspaceActive, tryLockWorkspace, type WorkspaceRow } from '../store.ts'
 import { waitingTimes } from './estimate.ts'
-import { inOrder, JOIN_MS, nextRound, type BlockedBy, type LineKind, type LineRank, type Round } from './order.ts'
+import { workspaceSubject } from './subjects.ts'
+import { inOrder, isOfPerson, JOIN_MS, nextRound, type BlockedBy, type LineKind, type LineRank, type Round } from './order.ts'
 import { restsNow } from './room.ts'
 import {
   askedAgain, atWork, endOfWorkspace, endRows, FORGOTTEN_MS, hadSince, insertWaiting, leaveLine, lineNumbers, linesToLookAt, lookAtLine, machines, markBlocked, markStarted, notBegun, openRow,
@@ -51,6 +52,8 @@ export interface LineRequest {
   since?: Date
   reason: StartReason
   actor: LineActor
+  /** From where a person asked, for the audit row of a start that this request makes at once. */
+  from?: { requestId: string | null; ip: string | null; userAgent: string | null }
 }
 
 /** The request of whoever opens the workspace itself: a person or a wake in Cowork, or a page that reads files in the workspace of an agent. */
@@ -58,7 +61,7 @@ export function plainRequest(ws: Pick<WorkspaceRow, 'id' | 'kind' | 'ownerUserId
   const person = actor.type === 'user' ? actor.id : null
   if (isAgentWorkspace(ws.kind)) return { subject: `reading:${ws.id}`, kind: 'reading', rank: 2, userId: person, reason, actor }
   const rank = reason === 'connect' || reason === 'api_start' ? 1 : reason === 'platform_call' ? 2 : 3
-  return { subject: `workspace:${ws.id}`, kind: 'cowork', rank, userId: person ?? ws.ownerUserId, reason, actor }
+  return { subject: workspaceSubject(ws.id), kind: 'cowork', rank, userId: person ?? ws.ownerUserId, reason, actor }
 }
 
 /** What a caller is told that does not wait in line: the refusal of before, with the same code. */
@@ -79,6 +82,13 @@ export interface LinePlace {
   row: LineRow
   /** 1 is next. */
   place: number
+  aboutSeconds: number
+}
+
+export interface WorkspacePlace {
+  id: string
+  place: number
+  waiting: number
   aboutSeconds: number
 }
 
@@ -139,6 +149,8 @@ export interface Line {
   advance(orgId: string): Promise<void>
   /** Every organisation with something to do, and the numbers. */
   pass(): Promise<{ lines: number; waiting: number }>
+  /** The places of the workspaces that somebody asked for in Cowork, by workspace; empty when nobody waits. */
+  placesOf(tx: OrgTx): Promise<Map<string, WorkspacePlace>>
   /** The whole line of the organisation, for the pages and for the messages. */
   look(tx: OrgTx): Promise<LineLook>
 }
@@ -155,7 +167,7 @@ export function createLine(deps: LineDeps): Line {
   }
 
   /** Who begins now. `self`: the request of the caller, who goes on with it itself. */
-  async function round(tx: OrgTx, self: string | null): Promise<Done> {
+  async function round(tx: OrgTx, self: string | null, from?: LineRequest['from']): Promise<Done> {
     const now = at()
     await lockOrgLimits(tx)
     const done: Done = { started: [], again: false }
@@ -189,7 +201,7 @@ export function createLine(deps: LineDeps): Line {
     const refused = new Set<string>()
     for (const id of next.start) {
       const row = next.begin.find((r) => r.workspaceId === id)!
-      const outcome = locked.size > 0 ? 'locked' : await start(tx, row)
+      const outcome = locked.size > 0 ? 'locked' : await start(tx, row, row.subject === self ? from : undefined)
       if (outcome === 'started') done.started.push(id)
       else if (outcome === 'locked') locked.add(id)
       else refused.add(id)
@@ -204,7 +216,7 @@ export function createLine(deps: LineDeps): Line {
     return done
   }
 
-  async function start(tx: OrgTx, row: LineRow): Promise<'started' | 'locked' | 'refused'> {
+  async function start(tx: OrgTx, row: LineRow, from?: LineRequest['from']): Promise<'started' | 'locked' | 'refused'> {
     if (!(await tryLockWorkspace(tx, row.workspaceId))) return 'locked'
     const ws = await getWorkspace(tx, row.workspaceId, { forUpdate: true })
     if (!ws) return 'refused'
@@ -218,11 +230,20 @@ export function createLine(deps: LineDeps): Line {
     }
     await deps.setRunning(tx, ws, reason)
     await deps.auditSink.record(
-      { action: 'workspace.started', orgId: tx.orgId, actor: { type: row.actorType as AuditActorType, id: row.actorId }, target: { type: 'workspace', id: ws.id }, outcome: 'success', details: { reason, from_state: ws.state } },
+      { action: 'workspace.started', orgId: tx.orgId, actor: { type: row.actorType as AuditActorType, id: row.actorId }, target: { type: 'workspace', id: ws.id }, outcome: 'success', details: { reason, from_state: ws.state }, ...from },
       tx,
     )
     await deps.queue.enqueue({ kind: RECONCILE_JOB, payload: { workspace_id: ws.id }, dedupeKey: `${RECONCILE_JOB}:${ws.id}:line:${Bun.randomUUIDv7()}` }, tx)
     return 'started'
+  }
+
+  /** A new request at the end of the line. */
+  async function enter(tx: OrgTx, ws: WorkspaceRow, request: LineRequest, now: Date): Promise<LineRow> {
+    await insertWaiting(tx, {
+      workspaceId: ws.id, projectId: request.projectId ?? ws.specProjectId, kind: request.kind, rank: request.rank, subject: request.subject, userId: request.userId,
+      resume: request.resume ?? null, startReason: request.reason, actorType: request.actor.type, actorId: request.actor.id, askedAt: request.since && request.since < now ? request.since : now, at: now,
+    })
+    return (await openRow(tx, request.subject))!
   }
 
   async function begin(tx: OrgTx, rows: readonly LineRow[], now: Date, self: string | null): Promise<void> {
@@ -279,6 +300,8 @@ export function createLine(deps: LineDeps): Line {
         // Somebody works in it, and joins no line for that. A page that reads files does not keep an agent's workspace awake while others wait.
         const first = request.kind === 'reading' ? (await waitingRows(tx))[0] : undefined
         if (!first || now.getTime() - first.askedAt.getTime() < JOIN_MS) await isUsed()
+        // One that was made or started without the line: how long people keep one is known from these rows.
+        if (request.kind === 'cowork' && !(await openRow(tx, request.subject))) await begin(tx, [await enter(tx, ws, request, ws.state === 'running' ? ws.stateChangedAt : now)], now, request.subject)
         return { state: 'started', isNew: false }
       }
       const max = await deps.quota.runningMax(tx)
@@ -291,12 +314,14 @@ export function createLine(deps: LineDeps): Line {
       }
       if (open) await askedAgain(tx, open.id, { workspaceId: ws.id, at: now, waitsAgain: open.state === 'started' })
       else {
-        await insertWaiting(tx, {
-          workspaceId: ws.id, projectId: request.projectId ?? ws.specProjectId, kind: request.kind, rank: request.rank, subject: request.subject, userId: request.userId,
-          resume: request.resume ?? null, startReason: request.reason, actorType: request.actor.type, actorId: request.actor.id, askedAt: request.since && request.since < now ? request.since : now, at: now,
-        })
+        const row = await enter(tx, ws, request, now)
+        if (runs && isOfPerson(request.kind)) {
+          await begin(tx, [row], now, request.subject)
+          await isUsed()
+          return { state: 'started', isNew: false }
+        }
       }
-      const done = await round(tx, request.subject)
+      const done = await round(tx, request.subject, request.from)
       await onceMore(tx, done)
       const row = await openRow(tx, request.subject)
       if (row?.state === 'waiting') return { state: 'waiting', blockedBy: row.blockedBy ?? 'turn', max }
@@ -361,6 +386,11 @@ export function createLine(deps: LineDeps): Line {
       deps.metrics?.lineOldestWait.set(numbers.oldest ? Math.max(0, Math.round((deps.now() - numbers.oldest.getTime()) / 1000)) : 0)
       return { lines: due.length, waiting: numbers.waiting }
     },
+    async placesOf(tx) {
+      if (!(await somebodyWaits(tx))) return new Map()
+      const { waiting } = await line.look(tx)
+      return new Map(waiting.filter((p) => p.row.kind === 'cowork').map((p) => [p.row.workspaceId, { id: p.id, place: p.place, waiting: waiting.length, aboutSeconds: p.aboutSeconds }]))
+    },
     async look(tx) {
       const now = at()
       const [all, max, rows, work, took] = [await machines(tx, now), await deps.quota.runningMax(tx, { lock: false }), await waitingRows(tx), await atWork(tx), await tookOf(tx, now)]
@@ -368,7 +398,11 @@ export function createLine(deps: LineDeps): Line {
       const times = waitingTimes({
         running: all.map((w) => ({
           workspaceId: w.id,
-          work: work.filter((x) => x.workspaceId === w.id).map((x) => ({ kind: x.kind, since: x.startedAt })),
+          work: [
+            ...work.filter((x) => x.workspaceId === w.id).map((x) => ({ kind: x.kind, since: x.startedAt })),
+            // a person's workspace is not free when the work in it ends
+            ...(isAgentWorkspace(w.kind) || work.some((x) => x.workspaceId === w.id && x.kind === 'cowork') ? [] : [{ kind: 'cowork' as const, since: w.stateChangedAt }]),
+          ],
           isStopping: w.isDraining,
         })),
         line: ordered,

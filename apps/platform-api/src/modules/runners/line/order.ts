@@ -6,11 +6,15 @@
  * - People take turns. Of two people the one who has had fewer workspaces since the line began is next, so ten requests of one person never hold up
  *   the one of another, and sending the same thing ten times moves nobody up.
  * - A workspace that runs already is no reason to go first: its next piece of work waits as well while somebody whose turn is earlier needs another one.
- *   Else a run that works part by part would keep its workspace for hours. Work of the same rank may still join for `JOIN_MS`.
+ *   Else a run that works part by part would keep its workspace for hours. Work of the same rank may still join for `JOIN_MS`, and work in a person's
+ *   own workspace always (`isOfPerson`).
  */
 
-export const LINE_KINDS = ['chat', 'draft', 'review', 'run', 'test', 'automation', 'session', 'studio', 'cowork', 'reading'] as const
+export const LINE_KINDS = ['chat', 'draft', 'review', 'run', 'test', 'automation', 'session', 'studio', 'cloud', 'cowork', 'reading'] as const
 export type LineKind = (typeof LINE_KINDS)[number]
+/** What goes on in the workspace of a person. It is never put to sleep for somebody else, so once it runs nobody gains when its work waits. */
+const OF_A_PERSON: ReadonlySet<LineKind> = new Set(['cowork', 'cloud'])
+export const isOfPerson = (kind: LineKind): boolean => OF_A_PERSON.has(kind)
 /** 1: a person asked and looks at the answer. 2: somebody waits for it. 3: nobody does. */
 export type LineRank = 1 | 2 | 3
 
@@ -22,6 +26,7 @@ export const JOIN_MS = 2 * 60_000
 export interface Waiting {
   id: string
   workspaceId: string
+  kind?: LineKind
   rank: LineRank
   /** Who asked; null: nobody, then the workspace takes the turn. */
   userId: string | null
@@ -90,7 +95,7 @@ export function nextRound<T extends Waiting>(ordered: readonly T[], room: Room, 
   }
   for (const row of ordered) {
     if (running.has(row.workspaceId)) {
-      const mayJoin = round.wait.every((w) => w.row.workspaceId === row.workspaceId || (rankNow(w.row, now) >= rankNow(row, now) && now - w.row.askedAt.getTime() < JOIN_MS))
+      const mayJoin = (row.kind && isOfPerson(row.kind)) || round.wait.every((w) => w.row.workspaceId === row.workspaceId || (rankNow(w.row, now) >= rankNow(row, now) && now - w.row.askedAt.getTime() < JOIN_MS))
       if (mayJoin) round.begin.push(row)
       else waits(row, 'turn')
       continue
