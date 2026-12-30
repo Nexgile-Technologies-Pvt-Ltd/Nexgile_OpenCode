@@ -5,7 +5,7 @@
  * A change is made in the page at once with the function by which the service makes it (`changeTree`), and `ProductTreeStore`
  * sends it. What the page cannot know is only the id of a new feature: until the answer comes it has one of the page's own.
  */
-import { RECOVERY_LIMITS, RECOVERY_TREE_LIMITS, type RecoveryFeature, type RecoveryFeatureChange, type RecoveryNoFeatureReason, type RecoveryRun, type RecoveryTree, type RecoveryTreeChange, type RecoveryTreeRead, type RecoveryTreeRefusal } from '@nexgile/platform-client'
+import { RECOVERY_LIMITS, RECOVERY_TREE_LIMITS, type RecoveryFeature, type RecoveryFeatureChange, type RecoveryNoFeatureReason, type RecoveryRun, type RecoveryTree, type RecoveryTreeChange, type RecoveryTreeLeftOut, type RecoveryTreeRead, type RecoveryTreeRefusal, type RecoveryUnreadKind } from '@nexgile/platform-client'
 import { branchOf, changeTree, chosenBranches, familiesWithin, partsOf, treeEstimate, type ProductTreeContext, type ProductTreeEstimate, type ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
 import { formatDollars, formatNumber } from '../../format'
 import { reasonOf } from '../../shell/errors'
@@ -422,6 +422,23 @@ const LEFT_KEYS = {
 } as const satisfies Record<RecoveryNoFeatureReason, string>
 export const leftKey = (why: RecoveryNoFeatureReason): string => LEFT_KEYS[why]
 
+/** WHL-1: files that were left out before an agent read them, by what they are. */
+const LEFT_KIND_KEYS = {
+  tests: 'specs.recovery.tree.left.kind.tests',
+  unused: 'specs.recovery.tree.left.kind.unused',
+  dependency: 'specs.recovery.tree.left.kind.dependency',
+  generated: 'specs.recovery.tree.left.kind.generated',
+  tools: 'specs.recovery.tree.left.kind.tools',
+  project_document: 'specs.recovery.tree.left.kind.projectDocument',
+  ignored: 'specs.recovery.tree.left.kind.ignored',
+  hidden: 'specs.recovery.tree.left.kind.hidden',
+  too_large: 'specs.recovery.tree.left.kind.tooLarge',
+  settings: 'specs.recovery.tree.left.kind.settings',
+  other: 'specs.recovery.tree.left.kind.other',
+} as const satisfies Record<RecoveryUnreadKind, string>
+/** What it is that no feature is written of: in the words of the agent, else what the files are. */
+export const leftName = ({ text, kind }: Pick<RecoveryTreeLeftOut, 'text' | 'kind'>, t: T): string => text || t(LEFT_KIND_KEYS[kind ?? 'other'])
+
 const WHY_KEYS = {
   no_access: 'specs.recovery.tree.read.noAccess',
   too_many: 'specs.recovery.tree.read.tooMany',
@@ -432,12 +449,14 @@ const WHY_KEYS = {
 } as const satisfies Record<NonNullable<RecoveryTreeRead['why']>, string>
 
 /** How much of a source was read: "all read", "2023, 24 pages", "700 of 778 read", and why not all of it. */
-export function readWords({ files, read, amount, date, why }: RecoveryTreeRead, t: T): { much: string; why: string | null } {
-  const isAll = read >= files
+export function readWords({ kind, files, read, amount, date, why }: RecoveryTreeRead, t: T): { much: string; why: string | null } {
+  // nobody counted the files of what could not be opened
+  const isAll = files > 0 ? read >= files : why === null
   const year = date?.slice(0, 4)
   const long = amount && t(amount.unit === 'pages' ? 'specs.recovery.tree.read.pages' : 'specs.recovery.tree.read.minutes', { count: amount.count, number: formatNumber(amount.count) })
   const much = isAll ? [year, long].filter(Boolean).join(', ') || t('specs.recovery.tree.read.all') : read === 0 ? t('specs.recovery.tree.read.none') : t('specs.recovery.tree.read.some', { count: files, read: formatNumber(read), files: formatNumber(files) })
-  return { much, why: isAll || why === null ? null : t(WHY_KEYS[why]) }
+  // everybody of the project sees the tree, so a file that only some may open is not read for it
+  return { much, why: isAll || why === null ? null : t(why !== 'no_access' ? WHY_KEYS[why] : kind === 'knowledge' ? 'specs.recovery.tree.read.notForAll' : files === 0 ? 'specs.recovery.tree.read.notOpened' : WHY_KEYS.no_access) }
 }
 
 /** What a run does one after another; `now` waits for a person or goes on. */

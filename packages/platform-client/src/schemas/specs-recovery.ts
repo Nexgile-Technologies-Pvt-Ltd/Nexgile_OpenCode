@@ -74,6 +74,8 @@ export const RECOVERY_LIMITS = {
 export const RECOVERY_RUN_STATES = [
   /** The areas are being listed. */
   'planning',
+  /** WHL-1: helpers read the code and the documents, and one tree of features is made of what they find. */
+  'reading',
   /** The plan is there, and nobody started it. */
   'planned',
   'running',
@@ -137,11 +139,16 @@ export const RECOVERY_REFUSALS = [
   /** Two areas become one only in one repository, and with at most `filesPerAreaMax` files. */
   'recovery_other_repository',
   'recovery_area_too_large',
+  /** WHL-1: its work is cut along its tree: its branches are not divided or put together. */
+  'recovery_tree',
 ] as const
 export type RecoveryRefusal = (typeof RECOVERY_REFUSALS)[number]
 
-/** Why a run failed, or a repository is not in its plan: the reasons of the code coverage, or something that should not happen. */
-export const RECOVERY_ERRORS = [...CODE_COVERAGE_ERRORS, 'internal'] as const
+/**
+ * Why a run failed, or a repository is not in its plan: the reasons of the code coverage, WHL-1's `no_code` (no repository has any code of a
+ * product: a run over documents is another way), or something that should not happen.
+ */
+export const RECOVERY_ERRORS = [...CODE_COVERAGE_ERRORS, 'no_code', 'internal'] as const
 export type RecoveryError = (typeof RECOVERY_ERRORS)[number]
 
 /** What the change of a run was, in the activity and the audit log. */
@@ -273,10 +280,16 @@ export type RecoveryShownMerge = z.infer<typeof RecoveryShownMerge>
 export const RECOVERY_RUN_KINDS = ['write', 'check'] as const
 export type RecoveryRunKind = (typeof RECOVERY_RUN_KINDS)[number]
 
+/** How the work of a run is cut: `areas`, by the folders of the code; `tree`, along one tree of features that is made first (WHL-1). */
+export const RECOVERY_RUN_WAYS = ['areas', 'tree'] as const
+export type RecoveryRunWay = (typeof RECOVERY_RUN_WAYS)[number]
+
 const Head = {
   id: Id,
   /** Absent: `write`. */
   kind: z.enum(RECOVERY_RUN_KINDS).optional(),
+  /** Absent: `areas`. */
+  way: z.enum(RECOVERY_RUN_WAYS).optional(),
   /** OLD-3: its rules by what came of their check; absent while it has none. */
   rules: RuleVerdictCounts.optional(),
   state: z.enum(RECOVERY_RUN_STATES),
@@ -358,6 +371,11 @@ export const RecoveryRun = z.strictObject({
   merges: z.array(RecoveryShownMerge).max(RECOVERY_LIMITS.merges),
   /** DGN-1: with `specs.full_depth`; absent of a run that draws none. */
   map: RecoveryRunMap.optional(),
+  /**
+   * WHL-1: how far the reading for its tree is, until the tree is there: the parts of the code and of the documents that are read, of all;
+   * `tree`: every part is read, and one agent makes the tree.
+   */
+  reading: z.strictObject({ step: z.enum(['parts', 'tree']), parts: Count, read: Count }).optional(),
   /** Another value whenever one of its areas changed, so that a page reads them again only then. */
   areasMark: z.string(),
   /**

@@ -21,6 +21,8 @@ import { buildMap } from '../design-map/build.ts'
 import { answersOf, boxesOfParts } from '../design-map/from-code/propose.ts'
 import { readMap } from '../design-map/read.ts'
 import { FULL_DEPTH_FLAG } from '../full-depth.ts'
+import { branchLines, branchPrompt } from '../recovery/branch-prompt.ts'
+import { keptFeatures } from '../recovery/cut.ts'
 import { AREA_WITHOUT_TOOLS, areaPromptLines, mergePromptLines, type AreaPrompt, type ListedDocument, type MergeCandidate } from '../recovery/prompt.ts'
 import { areaFinder } from '../recovery/plan.ts'
 import { mapFor, mapPromptLines, systemLines } from '../recovery/run-map.ts'
@@ -28,9 +30,11 @@ import { sourcesPromptLines, type SourcesPrompt } from '../recovery/source-lines
 import { leftToRead } from '../recovery/source-state.ts'
 import { sourcesOfArea } from '../recovery/sources.ts'
 import { readAreas, readRunMap } from '../recovery/store.ts'
+import { readFeatures } from '../recovery/tree-store.ts'
 import { readDocuments, type RecoveryTurn } from '../recovery/work-store.ts'
 import { featureTemplateOf, projectWritingStandard } from '../templates.ts'
 import { UNUSED_CODE_FLAG, unusedFiles } from '../unused-code/service.ts'
+import { uuidArray } from '../work-items/rules.ts'
 import type { AgentChatEnv } from './service.ts'
 import { projectSkill, promptChosenSkill } from './skills.ts'
 import type { AgentChatMessageRow } from './store.ts'
@@ -93,6 +97,18 @@ async function technicalOf(env: Pick<AgentChatEnv, 'flagEnabled'>, tx: OrgTx, wo
   if (!area?.repositoryId || !env.flagEnabled(CODE_SORTS_FLAG, { orgId: tx.orgId, userId })) return []
   const [isHere, leftOut] = [areaFinder([area]), new Set(unused)]
   return technicalCode(tx, area.repositoryId, (path) => isHere(path) !== null && !leftOut.has(path))
+}
+
+/** What an answer is told of the branch it writes (WHL-1); undefined: its area is a part of the code. */
+async function linesOfBranch(tx: OrgTx, work: RecoveryTurn): Promise<string[] | undefined> {
+  const branch = work.area?.branch
+  if (!branch) return undefined
+  // what a person left out of the tree is in no word of the prompt, also not as the one above
+  const rows = keptFeatures(await readFeatures(tx, work.runId))
+  const ids = rows.flatMap((r) => r.documentId ?? [])
+  const pages = await tx.named('specs.recovery.branch_pages')<{ id: string; name: string }>`
+    select id, name from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and deleted_at is null`
+  return branchLines(branchPrompt(branch, rows, work.area!.repositoryId, new Map(pages.map((p) => [p.id, p.name]))))
 }
 
 export interface RecoveryPromptInput {
@@ -227,7 +243,8 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   const sources = work.withSources ? { ...on, ...(await sourcesOfArea(tx, env.retriever, who, area.words)) } : undefined
   const map = env.flagEnabled(FULL_DEPTH_FLAG, { orgId: tx.orgId, userId: input.userId }) ? await readRunMap(tx, work.runId) : null
   const system = map ? systemLines(mapFor(map, [...input.repositoryNames, ...input.readingNames]), { repository: area.repositoryName, places: area.paths.map((x) => x.path) }) : []
-  const p: AreaPrompt = { system, area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, unused, technical, list: await commonList(tx, work), ...(sources ? { sources } : {}) }
+  const branch = await linesOfBranch(tx, work)
+  const p: AreaPrompt = { system, area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, unused, technical, list: await commonList(tx, work), ...(sources ? { sources } : {}), ...(branch ? { branch } : {}) }
   const skill = await recoverySkill(tx, work.projectId)
   return {
     skillId: skill.ownId,
@@ -243,6 +260,7 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
     workingDirectory: REPOSITORY_MOUNT_ROOT,
     // the commit it read is reported for this repository, also when it is opened first
     repositories: [name],
-    reads: { repository: name, places: area.paths.map((x) => x.path).slice(0, RECOVERY_LIMITS.filesPerAreaMax) },
+    // a branch of the tree says what it writes; what it needs for that may be anywhere in the repository
+    reads: { repository: name, places: branch ? ['/'] : area.paths.map((x) => x.path).slice(0, RECOVERY_LIMITS.filesPerAreaMax) },
   }
 }

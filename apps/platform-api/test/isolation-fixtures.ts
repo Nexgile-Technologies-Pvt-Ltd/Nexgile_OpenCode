@@ -1824,7 +1824,7 @@ function recoveryFixture(make: (p: { projectId: string; runId: string; areaId: s
       const made = await ctx.world.t.db.withOrg(
         ctx.orgA.id,
         async (tx) => {
-          const run = await createRecoveryRun(ctx.world.t.db, tx, sctx, { userId: owner, source: 'person' }, { enabled: true, mayCheck: true, mayPlan: true, maySetBudget: true }, p.projectId, { budgetUsd: 7 })
+          const run = await createRecoveryRun(ctx.world.t.db, tx, sctx, { userId: owner, source: 'person' }, { enabled: true, mayCheck: true, mayPlan: true, treeOn: false, maySetBudget: true }, p.projectId, { budgetUsd: 7 })
           const area = { repositoryId: p.connectionId!, repositoryName: 'a-secret/repository', files: 2, state: 'waiting' as const, reason: null, commitSha: 'a'.repeat(40) }
           const [areaId, otherId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
           await insertRecoveryAreas(tx, run, [
@@ -1853,7 +1853,7 @@ function recoveryTreeFixture(make: (p: { projectId: string; runId: string; featu
         ctx.orgA.id,
         async (tx) => {
           const at = new Date(sctx.now())
-          const run = await createRecoveryRun(ctx.world.t.db, tx, sctx, { userId: owner, source: 'person' }, { enabled: true, mayCheck: true, mayPlan: true, maySetBudget: true }, p.projectId, { budgetUsd: 7 })
+          const run = await createRecoveryRun(ctx.world.t.db, tx, sctx, { userId: owner, source: 'person' }, { enabled: true, mayCheck: true, mayPlan: true, treeOn: false, maySetBudget: true }, p.projectId, { budgetUsd: 7 })
           const place = { repositoryId: p.connectionId!, repository: 'a-secret/repository', path: 'a-secret-folder/', files: 2 }
           const features = treeOfDraft(
             [{ name: 'A secret feature', sentence: 'A secret sentence', code: 'SECRET', files: 2, places: [place], sources: [{ kind: 'document', fileId: null, title: 'A secret handbook', at: 'a secret page' }], differences: [{ kind: 'differs', short: 'a secret difference', text: 'A secret text' }], parts: [{ name: 'A secret part' }] }],

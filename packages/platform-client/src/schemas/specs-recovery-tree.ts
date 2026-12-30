@@ -71,7 +71,7 @@ const Code = z.string().regex(/^[A-Z][A-Z0-9]{0,9}(?:-[A-Z][A-Z0-9]{0,9}){0,3}$/
 export const RECOVERY_DIFFERENCE_KINDS = ['contradicts', 'missing', 'unclear', 'written_twice', 'differs'] as const
 export type RecoveryDifferenceKind = (typeof RECOVERY_DIFFERENCE_KINDS)[number]
 
-/** A folder with everything below it (`src/orders/`), only its own files (`src/*`), one file, or the whole repository (`/`). */
+/** A folder with everything below it (`src/orders/`), only its own files (`src/*`; `*`: those at the top), one file, or the whole repository (`/`). */
 export const RecoveryTreePlace = z.strictObject({
   /** The connection's id; null once the repository is disconnected. */
   repositoryId: Id.nullable(),
@@ -153,7 +153,7 @@ export const RECOVERY_NOT_READ_REASONS = ['no_access', 'too_many', 'too_large', 
 export type RecoveryNotReadReason = (typeof RECOVERY_NOT_READ_REASONS)[number]
 export const RecoveryTreeRead = z.strictObject({
   kind: z.enum(RECOVERY_READ_KINDS),
-  /** Of a repository its connection, of a file of Knowledge the file. */
+  /** Of a repository, and of the guides in one, its connection; of a file of Knowledge the file; null: several files or tickets together. */
   id: Id.nullable(),
   name: z.string().min(1).max(300),
   /** Its files, documents or tickets, and how many of them were read. */
@@ -171,8 +171,22 @@ export type RecoveryTreeRead = z.infer<typeof RecoveryTreeRead>
 /** Why files are in no feature; `not_sorted`: nobody could say what they are for. */
 export const RECOVERY_NO_FEATURE_REASONS = ['plan_only', 'tools', 'tests', 'generated', 'unused', 'no_code', 'not_sorted'] as const
 export type RecoveryNoFeatureReason = (typeof RECOVERY_NO_FEATURE_REASONS)[number]
+/**
+ * WHL-1: what the files say by themselves, so that nobody had to read them: tests, code that nobody uses, packages of others, generated files,
+ * tools of the work, documents of the project, what the project leaves out of everything, what is kept from agents (`.nexgileignore`), files
+ * that are too large, settings, and pictures, texts and data.
+ */
+export const RECOVERY_UNREAD_KINDS = ['tests', 'unused', 'dependency', 'generated', 'tools', 'project_document', 'ignored', 'hidden', 'too_large', 'settings', 'other'] as const
+export type RecoveryUnreadKind = (typeof RECOVERY_UNREAD_KINDS)[number]
 /** What is no feature of the product: files that nothing is written of, or something that is only planned. */
-export const RecoveryTreeLeftOut = z.strictObject({ why: z.enum(RECOVERY_NO_FEATURE_REASONS), /** What it is, in a few words. */ text: z.string().min(1).max(300), files: Count, places: z.array(RecoveryTreePlace).max(L.places) })
+export const RecoveryTreeLeftOut = z.strictObject({
+  why: z.enum(RECOVERY_NO_FEATURE_REASONS),
+  /** What it is, in the agent's words; empty: the agent did not have to say it (`kind`), or did not. */
+  text: z.string().max(300),
+  kind: z.enum(RECOVERY_UNREAD_KINDS).optional(),
+  files: Count,
+  places: z.array(RecoveryTreePlace).max(L.places),
+})
 export type RecoveryTreeLeftOut = z.infer<typeof RecoveryTreeLeftOut>
 /** A part that several features use, which gets a page of design and none of its own. */
 export const RecoveryTreeShared = z.strictObject({ name: z.string().min(1).max(200), sentence: z.string().max(L.sentenceChars), files: Count, places: z.array(RecoveryTreePlace).max(L.places) })

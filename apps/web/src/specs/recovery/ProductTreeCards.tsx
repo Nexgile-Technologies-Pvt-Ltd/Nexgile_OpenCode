@@ -41,7 +41,7 @@ export function WhatWasRead({ read, closed, addHref }: { read: readonly Recovery
     return (
       <li key={i} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5" data-tree-read={r.kind}>
         <Icon aria-hidden="true" className="size-4 shrink-0 text-secondary" />
-        <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">{r.kind === 'repository' || r.kind === 'tickets' ? t(r.kind === 'tickets' ? 'specs.recovery.tree.read.withTickets' : 'specs.recovery.tree.read.withFiles', { name: r.name, count: r.files, number: formatNumber(r.files) }) : r.name}</span>
+        <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">{r.files > 1 || (r.files === 1 && (r.kind === 'repository' || r.kind === 'tickets')) ? t(r.kind === 'tickets' ? 'specs.recovery.tree.read.withTickets' : 'specs.recovery.tree.read.withFiles', { name: r.name, count: r.files, number: formatNumber(r.files) }) : r.name}</span>
         <span className="shrink-0 text-secondary">{much}</span>
         {why && <span className="w-full ps-6 text-info" data-tree-read-why={r.why ?? undefined}>{why}</span>}
       </li>

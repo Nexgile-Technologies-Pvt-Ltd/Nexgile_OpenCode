@@ -22,6 +22,8 @@
  * - **At the end** one answer reads what people wrote and no area read, where the run reads that too (SOU-1, sources.ts), and one
  *   reads the list of all features and names those that describe the same thing; then the run is done.
  *
+ * WHL-1: a run that makes a tree reads first (reading.ts); nothing of the above happens before the tree is there.
+ *
  * An area is an answer of Ask the agent in a chat of its own, of the person who started the run (agent-chat/service.ts
  * `storeRecoveryTurn`): the agent proposes with that person's rights, as in any chat, and nothing is created before
  * a person does. Nothing here reads a repository or an answer's text but the list of features to put together. Logs hold
@@ -47,9 +49,10 @@ import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { projectRepositories } from '../design-docs/coverage.ts'
 import { FULL_DEPTH_FLAG, fullDepthOf } from '../full-depth.ts'
 import type { RuleVerdictsEnv } from '../rule-verdicts/env.ts'
-import { checksLeft, jobsHaveRoom, workRules } from '../rule-verdicts/work.ts'
+import { checksLeft, jobsHaveRoom, workRules, type RunRules } from '../rule-verdicts/work.ts'
 import { drawRunMap, type RunMapEnv } from './draw-map.ts'
 import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf, SOURCES_CHAT_TITLE, SOURCES_TEXT } from './prompt.ts'
+import { workReading, type ReadingEnv } from './reading.ts'
 import { isAnythingLeft, leftToRead } from './source-state.ts'
 import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
 import { MAP_CHAT_TITLE, MAP_TEXT, mapAnswerOf } from './run-map.ts'
@@ -72,6 +75,8 @@ export interface RecoveryWorkEnv {
   verdicts?: RuleVerdictsEnv
   /** DGN-1. */
   map: RunMapEnv
+  /** WHL-1: without it no run reads for a tree. */
+  reading?: ReadingEnv
 }
 
 /** How often a run that works is looked at when nothing happens. */
@@ -114,11 +119,16 @@ export async function workRun(env: RecoveryWorkEnv, orgId: string, runId: string
   const going = await inOrg('next', async (tx) => {
     const run = await readRun(tx, runId)
     if (!run) return false
-    if (run.state === 'running') await lookAgain(tx, run.id, env.now() + WORK_EVERY_MS)
+    if (run.state === 'running' || run.state === 'reading') await lookAgain(tx, run.id, env.now() + WORK_EVERY_MS)
     else if (run.pause === 'daily_limit') await lookAgain(tx, run.id, Math.min(utcDay(env.now()).end.getTime(), env.now() + WAITING_EVERY_MS))
-    return true
+    return run.way === 'tree' && run.readAt === null ? 'reading' : 'work'
   })
   if (!going) return
+  const rules: RunRules = { pause: async (tx, run, why, at) => void (await pauseFor(env, tx, run, why, at)), day: (tx, run, at) => dayLimitOf(env, tx, run, at) }
+  if (going === 'reading') {
+    if (env.reading) await workReading(env.reading, orgId, runId, rules)
+    return
+  }
   for (const job of await inOrg('lost', (tx) => readJobs(tx, runId, { state: 'running' }))) {
     if (job.leaseUntil.getTime() > env.now()) continue
     // TIM-4: it waits in line for a workspace, or just got one: nobody has to say that they work on it
@@ -139,7 +149,7 @@ export async function workRun(env: RecoveryWorkEnv, orgId: string, runId: string
   // each start hands its turn to the runner and comes back; the answer's end has the run looked at again
   for (const turn of starts) await startStoredTurn(env.chat, turn)
   if (stops.length > 0) await inOrg('settle', async (tx) => void (await look(env, tx, runId)))
-  if (env.verdicts) await workRules(env.verdicts, orgId, runId, { pause: async (tx, run, why, at) => void (await pauseFor(env, tx, run, why, at)), day: (tx, run, at) => dayLimitOf(env, tx, run, at) })
+  if (env.verdicts) await workRules(env.verdicts, orgId, runId, rules)
 }
 
 const lookAgain = (tx: OrgTx, runId: string, at: number) => enqueueWork(tx, runId, `at:${Math.ceil(at / WORK_EVERY_MS)}`, new Date(at))

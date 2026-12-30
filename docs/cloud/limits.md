@@ -2884,6 +2884,15 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | One try of an area of a long recovery run: its model cost, reserved while it is worked on | try | 5.00 USD (`SPECS_RECOVERY_AREA_MAX_COST_USD`) | — | the runner stops the answer; the area waits for its next try, `cost_limit` | RPO-7 |
 | Long recovery runs' cost, all together, apart from the day's agent cost | organisation | 25.00 USD (`SPECS_RECOVERY_ORG_DAILY_COST_USD`) | 1 day (UTC) | the run pauses, `daily_limit`, and goes on the next day by itself | RPO-7 |
 | Areas of a long recovery run that are worked on, each in another repository | run | 2 | at once | the others wait | RPO-7 |
+| Files of the code that the readers of a long recovery run open; characters of its documents that they read | run | 3,000; 1,200,000 | — | the most telling files of each folder are opened, and the others go where the files beside them go; the tree says how many were read | WHL-1 |
+| What one reader of a product gets: characters; files | job | 120,000; 160 | — | another reader gets the next ones | WHL-1 |
+| Agents that read for one long recovery run | run | 6, one less than the organisation may have | at once | the other parts wait | WHL-1 |
+| What the reading of a product may cost while nobody said what the run may | run | 0.005 USD for each file, 2.00 USD to 25.00 USD | — | the run pauses, `budget` | WHL-1 |
+| Rounds in which names, and what is nowhere in the tree, are asked about once more | run | 2 | — | the server names the feature from its sentence, and a file goes where the files beside it are | WHL-1 |
+| Features of a tree that are asked about because they may be several; that only documents describe, and the findings of the code that are looked through for them | question | 60; 60, 400 | — | the others stay as they are, and a person sees them in the tree | WHL-1 |
+| What one agent compares, the documents of features with their code: features; characters | job | 5; 8,000 | — | another agent gets the next ones; one long feature is compared alone | WHL-1 |
+| Differences that a feature of a tree shows; of these, what only one side says | feature | 8; 3 promises without code and 3 rules that no document names | — | what both sides say stands first, and the rest is left out | WHL-1 |
+| Features that one branch of a tree writes | branch | 6 | — | the family is divided into several branches | WHL-1 |
 | Tries of an area of a long recovery run; tries that fail one after another | area; run | 3; 5 | — | the area failed, with the reason; the run pauses, `failures` | RPO-7 |
 | An answer that works on an area; answers of one try | answer; try | 15 min; 6 | — | it goes on in the next answer when it proposed something and money is left; else the try failed, `timeout` | RPO-7 |
 | An answer of a long recovery run that looks for the parts of the system (only with `specs.full_depth`); its model cost; answers for one map | answer; run | 8 min; 2.00 USD; 2 | — | the map is drawn with what the rules found | DGN-1 |

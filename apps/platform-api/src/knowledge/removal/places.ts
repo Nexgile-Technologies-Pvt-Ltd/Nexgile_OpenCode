@@ -467,7 +467,7 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'project',
-    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'release_fixes', 'recovery_areas', 'recovery_runs', 'recovery_features', 'recovery_tree_changes', 'programme_releases', 'programme_release_projects', 'programme_weeks', 'project_topics', 'vendor_risks', 'skill_proposals', 'skill_learning_runs', 'spec_project_phases'],
+    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'release_fixes', 'recovery_areas', 'recovery_runs', 'recovery_features', 'recovery_tree_changes', 'recovery_readings', 'programme_releases', 'programme_release_projects', 'programme_weeks', 'project_topics', 'vendor_risks', 'skill_proposals', 'skill_learning_runs', 'spec_project_phases'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.projects')<ScanRow>`
       select p.id::text as id, p.id::text as object, p.id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name, p.description,
@@ -480,6 +480,7 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(r.tree) from recovery_runs r where r.org_id = p.org_id and r.project_id = p.id and r.tree is not null),
         (select jsonb_agg(jsonb_build_array(f.name, f.sentence, f.sources, f.differences, f.reason)) from recovery_features f where f.org_id = p.org_id and f.project_id = p.id),
         (select jsonb_agg(jsonb_build_array(c.ask, c.answer, c.before)) from recovery_tree_changes c where c.org_id = p.org_id and c.project_id = p.id),
+        (select jsonb_agg(g.answer) from recovery_readings g where g.org_id = p.org_id and g.project_id = p.id and g.answer is not null),
         (select jsonb_agg(jsonb_build_array(e.name, e.note, (select jsonb_agg(x.listed) from programme_release_projects x where x.org_id = e.org_id and x.release_id = e.id)))
           from programme_releases e where e.org_id = p.org_id and e.programme_id = p.id),
         (select jsonb_agg(k.markdown) from programme_weeks k where k.org_id = p.org_id and k.programme_id = p.id),

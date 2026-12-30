@@ -1,8 +1,8 @@
 /** WHL-2: what the page of the product's tree works out for itself: its rows, keys and moves, the branches that somebody ticks, and the numbers. */
 import { describe, expect, test } from 'bun:test'
-import type { RecoveryFeature, RecoveryTreeChange } from '@nexgile/platform-client'
+import { RECOVERY_UNREAD_KINDS, type RecoveryFeature, type RecoveryTreeChange } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { again, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, differencesOf, doneWords, dropOn, isUnsent, leftOutOf, localProblem, markOf, planOf, readWords, refusedBefore, roughly, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
+import { again, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, differencesOf, doneWords, dropOn, isUnsent, leftName, leftOutOf, localProblem, markOf, planOf, readWords, refusedBefore, roughly, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
 import { bigTree, refusedWith, tree, treeRun } from './tree-fixtures'
 
 const shop = tree()
@@ -259,6 +259,15 @@ describe('words', () => {
     expect(words.map((w) => w.much)).toEqual(['All read', '2023, 24 pages', '18 min', 'All read', '7 of 9 read'])
     expect(words.at(-1)!.why).toBe('The rest has no text that can be read.')
     expect(readWords({ kind: 'repository', id: null, name: 'acme/old', files: 40, read: 0, why: 'no_access' }, t)).toEqual({ much: 'Not read', why: 'The connection may not read the rest.' })
+    // what nobody could open has no number of files, and is not "all read"
+    expect(readWords({ kind: 'repository', id: null, name: 'acme/closed', files: 0, read: 0, why: 'no_access' }, t)).toEqual({ much: 'Not read', why: 'It could not be opened with the rights of the person who started the run.' })
+    expect(readWords({ kind: 'knowledge', id: null, name: 'Knowledge', files: 3, read: 0, why: 'no_access' }, t)).toEqual({ much: 'Not read', why: 'Only some people may open them, and everybody of the project sees this tree.' })
+    expect(readWords({ kind: 'repository', id: null, name: 'acme/empty', files: 0, read: 0, why: null }, t)).toEqual({ much: 'All read', why: null })
+  })
+  test('of what is left out: the words of the agent, else what the files are', () => {
+    expect(leftName({ text: 'Gift cards' }, t)).toBe('Gift cards')
+    expect(new Set(RECOVERY_UNREAD_KINDS.map((kind) => leftName({ text: '', kind }, t))).size).toBe(RECOVERY_UNREAD_KINDS.length)
+    for (const kind of [...RECOVERY_UNREAD_KINDS, undefined]) expect(leftName({ text: '', kind }, t)).not.toMatch(/^$|specs\./)
   })
   test('of what somebody changed: one word on the chip, all of it for who asks', () => {
     const list = (words: string[]) => words.join(' and ')

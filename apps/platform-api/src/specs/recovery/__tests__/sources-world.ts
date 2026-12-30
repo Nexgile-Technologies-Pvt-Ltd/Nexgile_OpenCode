@@ -271,7 +271,7 @@ export class SourcesWorld {
     const at = new Date(this.w.clock.now)
     const actor = { userId: this.people[by].userId, source: 'person' as const }
     return this.inOrg(async (tx) => {
-      const run = await createRun(this.app.deps.db, tx, this.sctx, actor, { enabled: true, mayPlan: true, maySetBudget: true, mayCheck: true }, project.projectId, { budgetUsd: 100 })
+      const run = await createRun(this.app.deps.db, tx, this.sctx, actor, { enabled: true, mayPlan: true, maySetBudget: true, mayCheck: true, treeOn: false }, project.projectId, { budgetUsd: 100 })
       await insertAreas(
         tx,
         { id: run.id, projectId: project.projectId },

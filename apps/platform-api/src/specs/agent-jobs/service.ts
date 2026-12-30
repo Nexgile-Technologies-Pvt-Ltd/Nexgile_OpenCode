@@ -190,6 +190,8 @@ export interface CreateAgentJobInput {
   ruleCheck?: { runId: string; rules: number }
   /** WHL-2's `change_feature_tree`: the recovery run whose tree the agent changes, and how many features it has (never taken from a request body). */
   treeAsk?: { runId: string; features: number }
+  /** WHL-1's `read_product` and `product_tree`: how much of the reading of a recovery run, and what the job may cost at most (never taken from a request body). */
+  productReading?: { runId: string; items: number; mostUsd: number }
   /** OLD-6's `check_sentences`, `reword_rules` and `check_new_words`: how many rules of a change of words (never taken from a request body). */
   wordChange?: { changeId: string; texts: number }
   /** SOU-3: the changed value whose places a `same_value` job looks at, and how many they are. */
@@ -493,7 +495,8 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   }
   if (input.instruction !== undefined && input.instruction.length > 4000) throw invalid('body.instruction', 'must be at most 4000 characters')
   const cap = input.maxCostUsd ?? env.config.jobMaxCostUsd
-  if (!(cap > 0) || cap > env.config.jobMaxCostUsd) throw invalid('maxCostUsd', `must be above 0 and at most ${env.config.jobMaxCostUsd}`)
+  const mostUsd = Math.max(env.config.jobMaxCostUsd, input.productReading?.mostUsd ?? 0)
+  if (!(cap > 0) || cap > mostUsd) throw invalid('maxCostUsd', `must be above 0 and at most ${mostUsd}`)
   if (!(await (kind.knowledgeProject ? findLiveDocumentProject : findLiveProject)(tx, input.projectId))) throw new ApiError('not_found')
 
   if (input.sources !== undefined) {
@@ -537,8 +540,8 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   const day = await agentDayLimit(tx, env, ready.hostedModel)
   const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel })
   const spend = dailyCostDecision(today.spentUsd, cap, day.limitUsd, nowMs, today.heldUsd)
-  // OLD-3: a long recovery run has a limit of the day of its own, which its work keeps to
-  if (!spend.allowed && !input.ruleCheck) {
+  // OLD-3, WHL-1: a long recovery run has a limit of the day of its own, which its work keeps to
+  if (!spend.allowed && !input.ruleCheck && !input.productReading) {
     refused(env, tx.orgId, 'daily_cost')
     throw dayCostRefusal("The organisation's agent jobs reached today's cost limit.", spend, day.raisable)
   }

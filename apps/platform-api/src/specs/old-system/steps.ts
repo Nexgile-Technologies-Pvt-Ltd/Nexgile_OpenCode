@@ -132,6 +132,7 @@ export function writeStep({ isOn, rules, features, run, toAccept }: WriteFacts):
       if (run.state === 'planned' && run.areas.all === 0 && !run.hasTree) return rules > 0 ? step('done') : toRunAgain('no_areas')
       // a run for what is left, once there are rules
       return rules > 0 && run.state === 'planned' ? toRunAgain('planned') : step('not_begun', isOn ? run.state : 'switched_off')
+    case 'reading':
     case 'running':
       return step('going')
     case 'paused':

@@ -153,6 +153,7 @@ const STEP_KEYS: Readonly<Record<NonNullable<Of<'cloud_run' | 'automation_run' |
   other: null,
   // a recovery run and a job: that it is at work, the line says already
   planning: 'specs.project.atWork.step.planning',
+  reading: 'specs.project.atWork.step.reading',
   working: null,
 }
 

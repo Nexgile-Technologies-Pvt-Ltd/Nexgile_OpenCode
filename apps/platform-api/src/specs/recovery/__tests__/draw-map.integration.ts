@@ -13,6 +13,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { DesignMap, SuggestionList, type RecoveryRun } from '@nexgile/platform-client'
 import { checkSpecAgentChatRequest, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
+import { treeOfDraft } from '@nexgile/spec-model/product-tree'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
@@ -30,6 +31,8 @@ import { DRAW_LEASE_MS, drawRunMap, type RunMapEnv } from '../draw-map.ts'
 import { planRun } from '../jobs.ts'
 import { recoveryPlanEnv, recoveryWorkEnv, runMapEnv } from '../routes.ts'
 import type { RunMap } from '../run-map.ts'
+import { TREE_LIMITS } from '../tree-service.ts'
+import { writeTree } from '../tree-store.ts'
 import { RECOVERY_WORK_JOB } from '../work-store.ts'
 import { AREA_TIMEOUT_MS, MAP_MAX_USD, MAP_TIMEOUT_MS, workRun, type RecoveryWorkEnv } from '../work.ts'
 
@@ -155,8 +158,11 @@ const workEnv = (map?: Partial<RunMapEnv>): RecoveryWorkEnv => {
   return { ...env, config: { orgDailyCostUsd: 1000, areaMaxCostUsd: 5 }, chat, flagEnabled: chat.flagEnabled as RecoveryWorkEnv['flagEnabled'], map: { ...env.map, ...map } }
 }
 const at = (p: Project) => `/spec-projects/${p.id}/recovery-runs`
-async function planned(p: Project): Promise<string> {
-  const run: RecoveryRun = await x.ok(P.editor, 'POST', at(p), { filesPerArea: 100 })
+/** A run whose areas are cut by folder, unless it is to have a tree (WHL-1): the map is made the same way, and these need no agent before the plan. */
+async function planned(p: Project, way: 'areas' | 'tree' = 'areas'): Promise<string> {
+  const run: RecoveryRun = await x.ok(P.editor, 'POST', at(p), way === 'areas' ? { filesPerArea: 100 } : {})
+  expect(run.way).toBe(x.w.deps.flags.isEnabled('specs.full_depth', { orgId: x.A }) ? 'tree' : undefined)
+  await x.w.t.admin`update recovery_runs set way = ${way} where id = ${run.id}`
   await planRun(planEnv(), x.A, run.id, { attempt: 1, maxAttempts: 60 })
   return run.id
 }
@@ -255,6 +261,33 @@ describe('a long run draws the map of the system (DGN-1)', () => {
     expect(area).toContain('## The map of the system')
     expect(area).toContain('Parcel carrier')
     for (const t of turns) for (const secret of [...SHOP_SECRETS, 'http://catalog-api']) expect([secret, t.req.prompt.includes(secret)]).toEqual([secret, false])
+  })
+
+  test('a run with a tree finds it before its readers begin, and draws it once the tree is approved and before the first branch (WHL-1)', async () => {
+    const p = await x.project()
+    await x.connect(p, 'shop')
+    answers = (t) => (t.kind === 'map' ? fence({ parts: [CARRIER] }) : 'Nothing.')
+    const id = await planned(p, 'tree')
+    expect(await runOf(p, id)).toMatchObject({ state: 'reading', map: { state: 'found', parts: SMALL_SHOP_PARTS.length, document: null } })
+    // what the readers would have made of it (reading.integration.ts)
+    const { repositories } = await runOf(p, id)
+    const place = { repositoryId: repositories[0]!.id!, repository: 'octo-org/shop', path: 'services/ordering-api/', files: 3 }
+    const now = new Date(x.w.clock.now)
+    await x.w.t.db.withOrg(x.A, (tx) => writeTree(tx, { id, projectId: p.id }, { features: treeOfDraft([{ code: 'ORD', name: 'Placing an order', sentence: 'A customer orders.', places: [place], files: 3, documentId: null }], { newId: () => Bun.randomUUIDv7(), limits: TREE_LIMITS }), read: [], leftOut: [], shared: [] }, now), { name: 'test' })
+    await x.w.t.admin`delete from recovery_readings where run_id = ${id}`
+    await x.w.t.admin`update recovery_runs set state = 'planned', planned_at = ${now}, read_at = ${now}, budget_usd = 100 where id = ${id}`
+    expect([(await mapRow(id)).state, await overviews(p)]).toEqual(['found', []])
+
+    await x.ok(P.editor, 'POST', `${at(p)}/${id}/tree/approval`, { version: 1 })
+    await work(p, id)
+    // a branch that writes none of its features is asked again
+    expect(turns.map((t) => t.kind)).toEqual(['map', 'area', 'area', 'area'])
+    expect(await mapRow(id)).toMatchObject({ state: 'drawn', drawn: { isNew: true, parts: SMALL_SHOP_PARTS.length + 1, concluded: 1 } })
+    // the branch is told which part it is in
+    const { prompt } = turns[1]!.req
+    expect(prompt).toContain('1. Placing an order')
+    expect(prompt).toContain('## The map of the system')
+    expect(/<untrusted_system_map>[\s\S]*Parcel carrier/.test(prompt)).toBe(true)
   })
 
   test('somebody confirms a part that the agent concluded: whoever may edit does it at once, for others it waits, and a viewer may not', async () => {

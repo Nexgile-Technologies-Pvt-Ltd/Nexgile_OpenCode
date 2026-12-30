@@ -360,6 +360,7 @@ describe('bun run db:migrate', () => {
       'recovery_features',
       'recovery_jobs',
       'recovery_promises',
+      'recovery_readings',
       'recovery_reads',
       'recovery_runs',
       'recovery_tree_changes',

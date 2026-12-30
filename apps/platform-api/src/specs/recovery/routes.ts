@@ -29,7 +29,9 @@ import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { UNUSED_CODE_FLAG } from '../unused-code/service.ts'
 import type { RunMapEnv } from './draw-map.ts'
+import { codeCheckEnv } from '../rule-evidence/env.ts'
 import type { RecoveryPlanEnv } from './jobs.ts'
+import { readingEnv } from './reading.ts'
 import type { RecoveryNoticeEnv } from './notices.ts'
 import { dayLimitOf, type RecoveryWorkEnv } from './work.ts'
 import { agentChatEnvOf, configuredAgentChatEnv } from '../agent-chat/env.ts'
@@ -73,6 +75,9 @@ export const recoveryPlanEnv = (deps: AppDeps): RecoveryPlanEnv => ({
   unusedEnabled: (orgId) => deps.flags.isEnabled(UNUSED_CODE_FLAG, { orgId }),
   codeOwners: codeOwnersOn(deps),
   map: runMapEnv(deps),
+  hidden: codeCheckEnv(deps).hidden!,
+  personScope: personScopeCheck({ db: deps.db, git: deps.git }),
+  knowledgeOn: (who) => deps.flags.isEnabled('specs.knowledge', who),
 })
 
 export const recoveryWorkEnv = (deps: AppDeps): RecoveryWorkEnv => ({
@@ -86,6 +91,7 @@ export const recoveryWorkEnv = (deps: AppDeps): RecoveryWorkEnv => ({
   notifier: createSpecsNotifier(deps.notifier),
   verdicts: ruleVerdictsEnv(deps),
   map: runMapEnv(deps),
+  reading: readingEnv(deps),
 })
 
 export function recoveryHandlers(deps: AppDeps): Handlers<R> {
@@ -132,7 +138,7 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
       ...edit,
       handle: async (ctx, { params, body }) => {
         const may = await viewer(ctx, params.projectId)
-        return change(ctx, params.projectId, (tx, sctx, actor) => createRun(deps.db, tx, sctx, actor, may, params.projectId, body))
+        return change(ctx, params.projectId, (tx, sctx, actor) => createRun(deps.db, tx, sctx, actor, may, params.projectId, body, ready(ctx, params.projectId)))
       },
     },
     'specs.recovery.get': { ...read, handle: async (ctx, { params }) => run(ctx, params.projectId, await readRun(orgScope(ctx).tx, params.runId, { projectId: params.projectId })) },

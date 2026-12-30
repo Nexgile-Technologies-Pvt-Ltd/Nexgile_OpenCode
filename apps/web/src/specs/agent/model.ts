@@ -172,6 +172,9 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   // OLD-3: the agent reads rules beside their code, and writes those again that are wrong
   check_rules: 'specs.agent.panel.kindCheckRules',
   rewrite_rules: 'specs.agent.panel.kindRewriteRules',
+  // WHL-1: agents read a part of the product each, and one makes a tree of features of what they found
+  read_product: 'specs.agent.panel.kindReadProduct',
+  product_tree: 'specs.agent.panel.kindProductTree',
   // OLD-6: the agent reads the sentences in which a word was exchanged, writes rules again, or reads the new words beside the code
   check_sentences: 'specs.agent.panel.kindCheckSentences',
   // SOU-3: the agent says which places of a value that changed mean the same

@@ -3034,6 +3034,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   transcript with who said it and at which second.
 - **2026-12 (LRN-4):** `read_learning_places`, `note_learning_patterns` and `propose_improvement`, tools of the project agent alone, in the runs of the
   automation **Improve our skills**: where people corrected the agents, and proposals for better skills.
+- **2026-12 (WHL-1):** the `state` of `longRun` in the answer of `get_code_coverage` can be `reading`: agents read the whole product and make one tree of
+  its features, before anything is written ([recovery-runs.md](recovery-runs.md#how-the-tree-is-made)).
 - **2026-12 (SOU-1):** `note_only_on_paper`, a write tool of the project agent alone, in the answers of a long recovery run that reads what
   people wrote: what a file or a ticket promises and no code does. Such an answer has the read tools of Knowledge and of the copied tickets
   too; it gets at most 200,000 characters of them, and `read_knowledge_file` answers `too_large` for a long file without `section`.

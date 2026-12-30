@@ -896,6 +896,9 @@
   "recovery_promises": {
     "optional": true
   },
+  "recovery_readings": {
+    "optional": true
+  },
   "recovery_reads": {
     "optional": true
   },

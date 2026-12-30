@@ -35,6 +35,11 @@ export async function readBeside(tx: OrgTx, runId: string): Promise<TreeBeside> 
   return { read: row?.tree?.read ?? [], leftOut: row?.tree?.leftOut ?? [], shared: row?.tree?.shared ?? [] }
 }
 
+/** What was read and what is left out, as the plan of a reading knows it before anybody made a tree (WHL-1): the run has no version of a tree yet. */
+export async function writeBeside(tx: OrgTx, runId: string, beside: TreeBeside, at: Date): Promise<void> {
+  await tx.named('specs.recovery.tree_beside')`update recovery_runs set tree = ${beside}::jsonb, updated_at = ${at} where org_id = ${tx.orgId} and id = ${runId} and tree_version = 0`
+}
+
 /** Rows of one statement: with the many places of large features it stays a few megabytes. */
 const FEATURES_AT_ONCE = 200
 

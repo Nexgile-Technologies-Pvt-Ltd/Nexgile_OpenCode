@@ -8,7 +8,7 @@ import { areaStateKey, isCheckRun, placeWords, recoveryProblem, RUN_STATE_KEYS, 
 
 const BADGE = 'inline-flex w-fit shrink-0 items-center rounded border px-1.5 py-0.5 text-label-sm'
 const LOOK = { plain: 'border-border text-foreground/80', going: 'border-info/50 bg-info-tint', good: 'border-border bg-accent-tint', bad: 'border-destructive/60 text-destructive' } as const
-const RUN_LOOK = { planning: 'going', planned: 'plain', running: 'going', paused: 'bad', done: 'good', stopped: 'plain', failed: 'bad' } as const satisfies Record<RecoveryRunState, keyof typeof LOOK>
+const RUN_LOOK = { planning: 'going', reading: 'going', planned: 'plain', running: 'going', paused: 'bad', done: 'good', stopped: 'plain', failed: 'bad' } as const satisfies Record<RecoveryRunState, keyof typeof LOOK>
 const AREA_LOOK = { waiting: 'plain', running: 'going', done: 'good', failed: 'bad', left_out: 'plain' } as const satisfies Record<RecoveryAreaState, keyof typeof LOOK>
 
 export function RunBadge({ run }: { run: Pick<RecoveryRun, 'state' | 'startedAt'> }) {

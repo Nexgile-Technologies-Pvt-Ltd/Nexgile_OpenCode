@@ -312,8 +312,8 @@ async function recoveryRuns(q: Question): Promise<Found> {
       q,
       tx.fragment`
         select r.id, r.org_id, r.error, r.kind, r.state as run_state, r.pause, n.in_line,
-          case r.state when 'planning' then 'running' when 'running' then case when n.in_line then 'waits' else 'running' end when 'planned' then 'needs_you' when 'paused' then case r.pause when 'daily_limit' then 'waits' else 'needs_you' end else r.state end as state,
-          case r.state when 'planning' then r.created_at when 'planned' then coalesce(r.planned_at, r.created_at) when 'running' then coalesce(r.started_at, r.created_at) when 'paused' then r.updated_at
+          case r.state when 'planning' then 'running' when 'reading' then 'running' when 'running' then case when n.in_line then 'waits' else 'running' end when 'planned' then 'needs_you' when 'paused' then case r.pause when 'daily_limit' then 'waits' else 'needs_you' end else r.state end as state,
+          case r.state when 'planning' then r.created_at when 'reading' then r.created_at when 'planned' then coalesce(r.planned_at, r.created_at) when 'running' then coalesce(r.started_at, r.created_at) when 'paused' then r.updated_at
             else coalesce(r.ended_at, r.updated_at) end as since
         from recovery_runs r
         -- none of its areas is at work, and at least one waits in line
@@ -323,13 +323,15 @@ async function recoveryRuns(q: Question): Promise<Found> {
     )})
     select f.id, f.state, f.in_line as "inLine", f.since, f.total, f.active, f.error as "errorCode", f.kind as of, f.run_state as "runState", f.pause, n.done, n.areas
     from f cross join lateral (
-      select count(*) filter (where a.state in ('done', 'failed'))::int as done, count(*)::int as areas from recovery_areas a where a.org_id = f.org_id and a.run_id = f.id and a.state <> 'left_out') n
+      select count(*) filter (where a.state in ('done', 'failed'))::int as done, count(*)::int as areas from (
+        select state from recovery_areas a where a.org_id = f.org_id and a.run_id = f.id and a.state <> 'left_out'
+        union all select state from recovery_readings a where a.org_id = f.org_id and a.run_id = f.id and a.kind in ('code', 'documents') and f.run_state = 'reading') a) n
     order by ${rankSql(tx)}, f.since desc, f.id`
   return found(rows, (r) => ({
     ...common('recovery_run', r, reader.mayRun.recovery),
     runId: r.id,
     of: r.of,
-    step: r.state !== 'running' ? null : r.runState === 'planning' ? 'planning' : 'working',
+    step: r.state !== 'running' ? null : r.runState === 'planning' || r.runState === 'reading' ? r.runState : 'working',
     waitsFor: r.runState === 'planned' ? 'start' : r.runState !== 'paused' ? null : r.pause === 'daily_limit' ? 'next_day' : (r.pause ?? 'person'),
     progress: r.areas > 0 && r.runState !== 'planning' ? { done: r.done, total: r.areas } : null,
   }))

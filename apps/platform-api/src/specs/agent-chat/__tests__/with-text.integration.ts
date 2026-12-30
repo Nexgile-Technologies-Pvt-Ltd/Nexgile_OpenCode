@@ -698,7 +698,7 @@ describe('the pages that wait for a person', () => {
     ])
     const theirs = await proposed(projectId, [card({ title: 'Of a colleague', name: 'colleague', summary: secret, markdown: `${TEXT}\n${secret}\n` })], P.other)
     const runId = await inA(async (tx) => {
-      const run = await createRecoveryRun(w.t.db, tx, ctx, by(P.owner), { enabled: true, mayCheck: true, mayPlan: true, maySetBudget: true }, projectId, { budgetUsd: 7 })
+      const run = await createRecoveryRun(w.t.db, tx, ctx, by(P.owner), { enabled: true, treeOn: false, mayCheck: true, mayPlan: true, maySetBudget: true }, projectId, { budgetUsd: 7 })
       await writeRecoveryRun(tx, { ...run, state: 'planned' }, new Date(w.clock.now))
       const area = Bun.randomUUIDv7()
       await insertRecoveryAreas(tx, run, [{ id: area, repositoryId: repository, repositoryName: 'acme/shop', position: 1, name: 'Shop', paths: [{ path: 'src/', files: 1 }], files: 1, state: 'waiting', reason: null, commitSha: 'a'.repeat(40) }], new Date(w.clock.now))

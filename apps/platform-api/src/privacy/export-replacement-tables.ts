@@ -303,13 +303,13 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
     columns: [
       'id', 'org_id', 'project_id', 'state', 'files_per_area', 'with_covered', 'with_tests', 'repository_ids', 'repositories', 'budget_usd',
       'spent_usd', 'created_by', 'started_by', 'created_at', 'planned_at', 'started_at', 'ended_at', 'with_unused', 'kind', 'area_max_usd', 'tree',
-      'model_word', 'with_sources', 'map',
+      'model_word', 'with_sources', 'map', 'way', 'read_at',
     ],
     pageRows: 10,
     page: (tx, after, limit) => tx.named('privacy.export_t_recovery_runs')<Row>`
         select t.id, t.org_id, t.project_id, t.state, t.files_per_area, t.with_covered, t.with_tests, to_json(t.repository_ids) as repository_ids,
         t.repositories, t.budget_usd, t.spent_usd, t.created_by, t.started_by, t.created_at, t.planned_at, t.started_at, t.ended_at, t.with_unused,
-        t.kind, t.area_max_usd, t.tree, t.model_word, t.with_sources, t.map
+        t.kind, t.area_max_usd, t.tree, t.model_word, t.with_sources, t.map, t.way, t.read_at
         from recovery_runs t
         where t.org_id = ${tx.orgId}
           and exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id)
@@ -319,12 +319,12 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
   recovery_areas: {
     columns: [
       'id', 'org_id', 'project_id', 'run_id', 'position', 'repository_id', 'repository_name', 'name', 'paths', 'files', 'state', 'reason',
-      'commit_sha', 'cost_usd', 'documents', 'changed_files', 'started_at', 'finished_at', 'created_at', 'questions',
+      'commit_sha', 'cost_usd', 'documents', 'changed_files', 'started_at', 'finished_at', 'created_at', 'questions', 'branch',
     ],
     pageRows: 50,
     page: (tx, after, limit) => tx.named('privacy.export_t_recovery_areas')<Row>`
         select t.id, t.org_id, t.project_id, t.run_id, t.position, t.repository_id, t.repository_name, t.name, t.paths, t.files, t.state, t.reason,
-        t.commit_sha, t.cost_usd, t.documents, t.changed_files, t.started_at, t.finished_at, t.created_at, t.questions
+        t.commit_sha, t.cost_usd, t.documents, t.changed_files, t.started_at, t.finished_at, t.created_at, t.questions, t.branch
         from recovery_areas t
         where t.org_id = ${tx.orgId}
           and exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id)

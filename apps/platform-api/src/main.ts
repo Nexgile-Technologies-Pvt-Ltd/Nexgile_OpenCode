@@ -99,6 +99,7 @@ import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-reche
 import { registerCodeSortsJobs, startCodeSorts } from './specs/code-sorts/index.ts'
 import { registerPastWorkJobs, startPastWork } from './specs/past-work/index.ts'
 import { ruleVerdictsEnv, startRuleVerdicts } from './specs/rule-verdicts/env.ts'
+import { startReading } from './specs/recovery/reading.ts'
 import { registerRuleVerdictJobs } from './specs/rule-verdicts/take-back.ts'
 import { oldSystemFilesEnv, registerOldSystemFilesJobs } from './specs/old-system-files/env.ts'
 import { registerValueChangesJobs, startValueChanges } from './specs/value-changes/env.ts'
@@ -798,7 +799,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const stopPastWork = startPastWork(deps)
     deps.lifecycle.onShutdown('specs.past_work', async () => stopPastWork())
     const stopRuleVerdicts = startRuleVerdicts(deps)
+    const stopReading = startReading(deps)
     deps.lifecycle.onShutdown('specs.rule_verdicts', async () => stopRuleVerdicts())
+    deps.lifecycle.onShutdown('specs.recovery_reading', async () => stopReading())
     const stopWordChanges = startWordChanges(deps)
     deps.lifecycle.onShutdown('specs.word_changes', async () => stopWordChanges())
     // SOU-3: a page that says another value, name or rule than a moment ago, and an agent that says where else it is meant

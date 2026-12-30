@@ -903,6 +903,9 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
 - **The tree of the product** ([../specs/recovery-runs.md](../specs/recovery-runs.md#the-tree-of-the-product)): a long recovery run shows the whole
   product as one tree that a person changes and approves. Off, nobody changes or approves it (403 `feature_disabled`), and what the agent
   still answers to a change in words changes nothing; the tree can be read. A run that works goes on; [`specs.recovery_runs`](#specsrecovery_runs) pauses it.
+- **A new long recovery run reads the whole product first** ([../specs/recovery-runs.md](../specs/recovery-runs.md#how-the-tree-is-made)): agents read the
+  code and the documents by themselves, as soon as somebody plans a run, and one of them makes that tree. Off, a new run is cut by folders as before. A run
+  that began to read goes on until its tree is there; stop it on its page, or pause all with [`specs.recovery_runs`](#specsrecovery_runs).
 - **Requirements in full depth** on the page of a feature: agents may propose a feature whose requirements have a story and numbered criteria
   ([../specs/features.md](../specs/features.md#a-requirement-in-full-depth)), people insert one from the page's menu, and numbers come by themselves
   (log line `specs.rule_numbers.given`). A finished spec suggests its requirements on its features word for word

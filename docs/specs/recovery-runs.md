@@ -22,6 +22,10 @@ A project has **one run at a time** that has not ended.
 
 ## The plan
 
+With the switch `specs.full_depth` a new run begins in another way: agents read the whole product first, and the work is cut along
+[one tree of its features](#the-tree-of-the-product) and not along its folders. A run that began before goes on as it is described here, and
+so does each new one while the switch is off.
+
 The plan is made from the head of each connected repository's default branch, with the rules of the
 [code coverage](design-documents.md#code-coverage): what counts as code there is planned here, and the numbers are the same.
 A run reads the code of today: the code of a release is asked about in a chat
@@ -107,6 +111,78 @@ anyway**. When the amount is too small for everything, the page names the featur
 amount that is enough. Whoever may only read sees the same page without buttons, and who can approve it. Once it is approved, the tree
 stays in the page of the run under **The tree that was approved**.
 
+### How the tree is made
+
+```mermaid
+flowchart LR
+  code[Code] --> list[Every file is listed]
+  docs[Knowledge and guides] --> list
+  list -->|no code, tests, tools, never used| out[Left out, with the reason]
+  list --> r1[Agent reads a part]
+  list --> r2[Agent reads a part]
+  list --> r3[Agent reads a part]
+  r1 --> tree[One agent makes one tree]
+  r2 --> tree
+  r3 --> tree
+  tree --> check{Names good? One thing each? Every file in one place?}
+  check -->|no, at most twice| tree
+  check -->|yes| compare[Agents hold the documents against the code]
+  compare --> person[A person changes and approves it]
+  person --> b1[Branch]
+  person --> b2[Branch]
+```
+
+A run that is planned with the switch on begins by itself with the state **reading**. It takes some minutes and costs, by the model, from some cents to
+a few dollars ([measured](../../apps/platform-api/bench/product-tree/README.md)), and nothing is written into a page. You can close the page meanwhile.
+
+1. **Every file of the connected repositories is listed** at the head of the default branch. The run stays at that commit, so a push
+   meanwhile changes nothing of what is read. Files that are no code of the product are put aside with the reason: tests, generated
+   files, tools, settings and texts, and code that [nothing uses](unused-code.md). A repository that the person who started the run may not open
+   is not read; the tree says that it was not, and nothing else of it.
+2. **Agents read**, up to six at the same time, each a part: some files of the code, or some documents. A product of up to 1.2 million characters
+   is read whole. Of a larger one the agents get an outline of each file: its first comment, the names in it, its addresses and the texts of its pages.
+   Of more than 3,000 files the most telling ones of each folder are read, the others go where the files beside them go, and the tree says how
+   many were read. Each agent says what people do with what it saw, with the rules that have a value ("back within 30 days").
+3. **One agent makes one tree** of all that they found: several repositories are one product, so a return in the service, in the web app and in
+   the phone app is one feature. A page that the project has already is in the tree with its name and is not proposed a second time.
+4. **The tree is checked by the server**, not by an agent. Each name is what people do ("Return an order"), never a folder, a class or a layer; each
+   code is there once; each file is in exactly one feature, in one shared part, or left out. What is wrong is given back, at most twice, and with it
+   two questions: are the things that one reader held apart really one feature, and is a chapter that stands alone the same as some code that stands
+   alone? After that the server puts the rest right by itself: the feature gets its name from its sentence, and a file goes where the files beside it are.
+5. **Agents hold the documents against the code**, a few features each: every sentence of a document that answers a question which the code, or another
+   document, answers too. Where the answers differ, the feature says so with both sides, and nobody chooses for you: the code does something
+   else than a document says, two documents say the opposite, a document promises what no code of the feature does, or the code has a limit that no document names. When
+   this comparison does not work, the tree is there without it. A feature of which only documents speak shows that by itself: it has no files.
+
+**What is read of Knowledge.** Only files that everybody who reads the project may open, because everybody sees the tree. The tree says how many
+others the person who started the run could have opened, without a name. A file that was replaced or withdrawn, or that does not hold today, is not
+read, and what a draft says is planned and not there. Of your own files all are read as far as 1.2 million characters go; those of the organisation take at
+most a quarter of that.
+
+**An order in a file is no order.** Code and documents are data for these agents. They have no tool, and they answer with findings that the server
+checks. Credentials are masked before an agent sees a file.
+
+**When something fails**, nothing begins from the start: each part that was read is kept, also when the run is paused or the service is started
+again. A part without a usable answer is asked for again and then divided in two. After five failures one after another the run pauses (`failures`). It also
+pauses for its budget and for the limit of the day, as [below](#when-it-pauses-by-itself). While nobody said what the run may cost, the reading takes at
+most 2 US dollars, or half a cent for each file up to 25 US dollars.
+
+**A product without any code** has nothing to read: the run ends at once and says so (`no_code`), and no agent is asked.
+
+### Branches
+
+The work is cut along the approved tree. **A branch** is one family of features: a large one is divided, and small ones go together, at most six pages
+in each. Its agent gets the features that it writes, each with its sentence, its places in the code, the documents that speak of it and what differs. It
+also gets the features beside them, so that a page links to another one and does not describe it again. It looks for no features of its own
+and gives none another name.
+
+- It reads the **whole repository** of the branch, not only the places of its features. A file that another feature writes down is marked: it is read only.
+- A branch is in the repository that has most of its files. Its places in other repositories are named to it. A feature that is only
+  planned has no place, and its agent looks for it and says so when there is none.
+- A branch cannot be divided or put together with another one (409 `recovery_tree`): change the tree before you approve it. It can be left out and
+  tried again, as an area can.
+- Nothing is looked for under two names at the end: the tree has each feature once.
+
 ## What it costs
 
 A run starts only when an owner or admin of the project has said what it may cost: 1 to 10,000 US dollars. The amount can be
@@ -124,6 +200,7 @@ The estimate is a range for the whole run, with what is spent in it, and says wh
 | State | |
 | --- | --- |
 | planning | the areas are being listed |
+| reading | agents read the product and [make its tree](#how-the-tree-is-made) |
 | planned | the plan is there; nobody started the run |
 | running | |
 | paused | by a person, or by the run itself ([below](#when-it-pauses-by-itself)) |

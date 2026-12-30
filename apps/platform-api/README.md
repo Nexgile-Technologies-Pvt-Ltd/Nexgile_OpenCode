@@ -4652,6 +4652,28 @@ in `recovery_documents.document_id` and moves features that were created earlier
 `specs.recovery_run.areas_ready` (at most one an hour), `.budget_low` (once for each budget), `.paused` and `.ended`; what was told
 already is on the run's row, written in the transaction of the change.
 
+**A run begins with one tree of the whole product (WHL-1, #2244; migration `0596_recovery_readings.sql`; guide
+[docs/specs/recovery-runs.md](../../docs/specs/recovery-runs.md#how-the-tree-is-made)).** With `specs.full_depth` on, `createRun` makes a run of the way `tree`.
+`specs.recovery.plan` then writes no areas: `planReading` (`recovery/reading-plan.ts`) puts each file in its place (`read-parts.ts`: to read, or left out and why)
+and divides the rest into `recovery_readings`, and the run is `reading`. Each look of `specs.recovery.work` is `workReading` (`reading.ts`): it settles the parts whose agent job
+ended, pauses for the budget, the day or five failures in a row, and starts the next ones as agent jobs of the kinds `read_product` and `product_tree`
+(`reading-kind.ts`). An answer is kept by the job itself in the transaction that ends it, so nothing is read twice.
+
+- Prompts, parsers and the check of names are pure: `@nexgile/spec-model/product-reading`. The model sees short keys (`F12`), never an id; `KeyMeaning` says what each
+  stands for. `packages/shared/src/codebase-index/file-outline.ts` makes the outline of a file.
+- `reading-tree.ts` says what comes next (`nextStep`: read, make the tree, repair it, compare, write it) and what is asked once more (`toRepair`: names, findings without a
+  place, features that hold what one reader held apart, features that only documents describe). `compare` holds the documents of a few features against their code on the
+  quick model, as `code` does; the tree and the documents are read by the default one. `tree-places.ts` turns files into places and counts them, `stored-tree.ts`
+  writes the tree as WHL-2 keeps it (`tree-store.ts`). The sum of the files of all features, shared parts and files left out is the number of files of the repositories.
+- These jobs ask for `thinking: 'off'` (`SpecAgentJobRequest`): thinking took 85 % of the answer and did not end for a tree of 100 findings. So each prompt has the answer
+  itself hold what is weighed: both sides of a comparison, the code and the documents of each thing side by side.
+- Measure a change of a prompt with a real model before you push it: [`bench/product-tree`](bench/product-tree/README.md).
+- `reading-documents.ts` chooses what of Knowledge is read: only files that everybody who reads the project may open. It is asked again when a job starts and when the tree is written.
+- `approveTree` calls `cutTree` (`cut.ts`), which makes an area of each branch (`branches.ts`, pure); `recovery_areas.branch` holds its features and neighbours, and
+  `branch-prompt.ts` what its agent is told. Such an answer has the whole repository in `reads`.
+- Tests: `packages/spec-model/src/__tests__/product-reading.test.ts`, `recovery/__tests__/` (`reading.integration.ts` with a made-up shop of three repositories in `shop.ts`),
+  `specs/__tests__/recovery-work.integration.ts` ("the branches of a tree").
+
 **Who owns the code (RPO-12, #986; migration `0304_code_owners.sql`; guide
 [docs/specs/code-owners.md](../../docs/specs/code-owners.md)).** `src/specs/code-owners/`: `files.ts` (reads and keeps the CODEOWNERS file),
 `pushes.ts` (after a push that no check of links follows), `service.ts` (who an owner is here, whose code a document links to), `store.ts` (the rows). What the file says is read by

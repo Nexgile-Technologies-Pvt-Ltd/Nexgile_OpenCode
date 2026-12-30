@@ -140,9 +140,10 @@ export const AgentWork = z.discriminatedUnion('kind', [
     runId: Id,
     /** `check`: it checks rules that are there, and writes nothing. */
     of: z.enum(['write', 'check']),
-    step: z.enum(['planning', 'working']).nullable(),
+    /** `reading`: helpers read the code and the documents for one tree of features (WHL-1). */
+    step: z.enum(['planning', 'reading', 'working']).nullable(),
     waitsFor: z.enum(RECOVERY_RUN_WAITS).nullable(),
-    /** The areas of the code that are done, of those that are not left out. */
+    /** The areas of the code that are done, of those that are not left out; while it reads, the parts that are read. */
     progress: Progress.nullable(),
   }),
   z.strictObject({

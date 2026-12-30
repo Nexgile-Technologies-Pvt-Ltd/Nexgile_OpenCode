@@ -62,8 +62,6 @@ export const refused = (reason: RecoveryTreeRefusal | RecoveryRefusal, message: 
 
 export interface TreeViewer extends RecoveryViewer {
   userId: string
-  /** `specs.full_depth` is on for the person. */
-  treeOn: boolean
 }
 
 // ---- answers ----
@@ -315,6 +313,8 @@ export async function approveTree(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
 /** Whether a file belongs to a place of the tree (`RecoveryTreePlace.path`). */
 export function isInPlace(place: string, path: string): boolean {
   if (place === '/') return true
+  // the files at the top of the repository
+  if (place === '*') return !path.includes('/')
   if (place.endsWith('/*')) return path.slice(0, path.lastIndexOf('/') + 1) === place.slice(0, -1)
   return place.endsWith('/') ? path.startsWith(place) : path === place
 }

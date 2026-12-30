@@ -71,6 +71,7 @@ export function recoverySearch(q: Partial<RecoveryQuery>, search = ''): string {
 
 export const RUN_STATE_KEYS = {
   planning: 'specs.recovery.state.planning',
+  reading: 'specs.recovery.state.reading',
   planned: 'specs.recovery.state.planned',
   running: 'specs.recovery.state.running',
   paused: 'specs.recovery.state.paused',
@@ -84,6 +85,9 @@ export const wasDiscarded = (run: Pick<RecoveryRun, 'state' | 'startedAt'>): boo
 
 /** OLD-3: it writes nothing, and checks rules that are there. */
 export const isCheckRun = (run: Pick<RecoveryRun, 'kind'>): boolean => run.kind === 'check'
+
+/** WHL-1: it has no areas and no tree yet: it is planned, or it reads, or it was paused while it did. */
+export const isBeforePlan = (run: Pick<RecoveryRun, 'state' | 'reading'>): boolean => run.state === 'planning' || run.reading !== undefined
 
 /** The run the page opens with, of the newest first: the one that goes on, if one does; a discarded plan hides no run that did something. */
 export const openedRun = (runs: ReadonlyArray<Pick<RecoveryRun, 'id' | 'state' | 'startedAt'>>): string | null => (runs.find((r) => !wasDiscarded(r)) ?? runs[0])?.id ?? null
@@ -175,6 +179,7 @@ export const REPOSITORY_ERROR_KEYS = {
   missing_scope: 'specs.recovery.repository.connection',
   repository_removed: 'specs.recovery.repository.gone',
   reading_files: 'specs.recovery.repository.readingFiles',
+  no_code: 'specs.recovery.repository.noCode',
   internal: 'specs.recovery.repository.internal',
 } as const satisfies Record<RecoveryError, string>
 
@@ -355,9 +360,10 @@ const REFUSAL_KEYS = {
   recovery_other_repository: 'specs.recovery.errors.otherRepository',
   recovery_area_too_large: 'specs.recovery.errors.tooLarge',
   recovery_no_rules: 'specs.recovery.errors.noRules',
+  recovery_tree: 'specs.recovery.errors.tree',
 } as const satisfies Record<RecoveryRefusal, string>
 /** Refusals about what the person sees; every other one means that somebody else was faster. */
-const NOT_STALE: ReadonlySet<string> = new Set(['recovery_no_repository', 'recovery_no_budget', 'recovery_no_areas', 'recovery_other_repository', 'recovery_area_too_large', 'recovery_no_rules'])
+const NOT_STALE: ReadonlySet<string> = new Set(['recovery_no_repository', 'recovery_no_budget', 'recovery_no_areas', 'recovery_other_repository', 'recovery_area_too_large', 'recovery_no_rules', 'recovery_tree'])
 
 /** Why a document could not be created, and so the ones after it. */
 export function createProblem(error: unknown): SpecsProblem {

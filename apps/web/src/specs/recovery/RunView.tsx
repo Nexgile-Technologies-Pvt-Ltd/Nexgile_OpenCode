@@ -33,7 +33,7 @@ import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
 import { CreateAreaDialog } from './CreateArea'
 import { AreaDialog, BudgetDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
-import { areasOf, isCheckingRules, isCheckRun, isComparing, isDrawingMap, isOver, kept, lastStopped, leftOutWords, mapLines, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
+import { areasOf, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, kept, lastStopped, leftOutWords, mapLines, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
 import { asksForTree } from './product-tree'
 import { RulesChecked } from './RulesChecked'
@@ -46,7 +46,7 @@ export const RESTING_REFRESH_MS = 60_000
 
 /** A paused run lets its areas end, and a stopped one ends them within half a minute: that is still to be shown. */
 export const refreshEvery = (run: Pick<RecoveryRun, 'state' | 'areas'> | null): number =>
-  run && (run.state === 'planning' || run.state === 'running' || run.areas.running > 0) ? WORKING_REFRESH_MS : RESTING_REFRESH_MS
+  run && (run.state === 'planning' || run.state === 'reading' || run.state === 'running' || run.areas.running > 0) ? WORKING_REFRESH_MS : RESTING_REFRESH_MS
 
 /** Every area of a run, in its order. */
 export async function readAreas(client: SpecsClient, params: RunParams): Promise<RecoveryArea[]> {
@@ -142,7 +142,9 @@ export function useStateText(userId: string) {
   return (run: RecoveryRun): string => {
     if (isCheckRun(run)) return checkText(run)
     const { state, areas, allowed } = run
-    if (state === 'planning') return t('specs.recovery.now.planning')
+    if (state === 'planning') return t(run.way === 'tree' ? 'specs.recovery.now.planningTree' : 'specs.recovery.now.planning')
+    if (state === 'reading') return [t(run.reading?.step === 'tree' ? 'specs.recovery.now.makingTree' : 'specs.recovery.now.reading'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.readingYours')] : [])].join(' ')
+    if (state === 'paused' && run.reading && run.pause === 'budget' && run.budgetUsd === null) return t('specs.recovery.pause.readingBudget')
     if (state === 'planned') return t(run.budgetUsd !== null ? (allowed.includes('start') ? 'specs.recovery.now.planned' : 'specs.recovery.now.plannedReader') : allowed.includes('budget') ? 'specs.recovery.now.needsBudget' : 'specs.recovery.now.waitsForBudget')
     if (state === 'paused') return [t(PAUSE_KEYS[run.pause ?? 'person']), ...(areas.running > 0 ? [t('specs.recovery.now.finishing', { count: areas.running, areas: formatNumber(areas.running) })] : [])].join(' ')
     if (isDrawingMap(run) && !run.noMachine) return [t(run.map!.state === 'drawing' ? 'specs.recovery.map.drawing' : 'specs.recovery.map.looking'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
@@ -346,7 +348,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const mayStart = run !== null && run.allowed.includes('start') && (run.budgetUsd !== null || run.allowed.includes('budget'))
   useEffect(() => {
     // a plan that was just asked for is ready in a moment
-    if (!isStarting || !run || run.state === 'planning') return
+    if (!isStarting || !run || isBeforePlan(run)) return
     onStarted?.()
     if (mayStart) setOpen({ dialog: 'start' })
   }, [isStarting, run, mayStart, onStarted])
@@ -381,6 +383,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const total = areasOf(run)
   const ended = run.areas.done + run.areas.failed
   const progress = t('specs.recovery.progress', { count: total, done: formatNumber(ended), areas: formatNumber(total) })
+  const readProgress = run.reading ? t('specs.recovery.readProgress', { count: run.reading.parts, read: formatNumber(run.reading.read), parts: formatNumber(run.reading.parts) }) : ''
   const common = { client, params, run, onClose: () => setOpen(null), onStale: readAgain, onSaved: saved }
   const stopped = lastStopped(areas ?? [])
   // the dialog has the area as it is now: after somebody else changed it, the next press sends the new version
@@ -422,6 +425,15 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
         {run.state === 'running' && <ProjectWorkInLine client={client} projectId={projectId} work={{ type: 'recovery', projectId, runId, messageId: runId }} often="seldom" canStop={false} />}
         {stopped && <JobTrouble client={client} projectId={projectId} errorCode={stopped.lastError} at={stopped.startedAt} />}
         <SpecsProblemNotice problem={refused ?? problem} onRetry={refused ? undefined : readAgain} />
+        {run.reading && run.reading.parts > 0 && (
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="text-label-sm" data-recovery-read={`${run.reading.read}/${run.reading.parts}`}>{readProgress}</p>
+            <ProgressBar done={run.reading.read} of={run.reading.parts} label={t('specs.recovery.readProgressLabel')} text={readProgress} />
+          </div>
+        )}
+        {run.state === 'failed' && run.error === 'no_code' && (
+          <p className="text-label-sm" data-recovery-no-code=""><ShellLink href={askPath(org.slug, project.key)} className="underline underline-offset-2 hover:text-accent">{t('specs.recovery.noCode.ask')}</ShellLink></p>
+        )}
         {run.room && !isOver(run) && <NoRoom room={run.room} featuresHref={featuresPath(org.slug, project.key)} />}
         {run.state !== 'planning' && total > 0 && (
           <div className="flex min-w-0 flex-col gap-1">
@@ -429,7 +441,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
             <ProgressBar done={ended} of={total} label={t('specs.recovery.progressLabel')} text={progress} />
           </div>
         )}
-        {run.state !== 'planning' && run.state !== 'failed' && (
+        {run.state !== 'planning' && (run.state !== 'failed' || run.spentUsd > 0) && (
           <RunFacts
             run={run}
             isUnpriced={isUnpriced}
@@ -452,7 +464,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
       {hasTree && !asksTree && <ApprovedTree {...tree} />}
       <Merges merges={run.merges} featuresHref={featuresPath(org.slug, project.key)} />
       <RunOwners state={owners} run={atWork} />
-      {run.state !== 'planning' && run.state !== 'failed' && !isCheck && (
+      {!isBeforePlan(run) && run.state !== 'failed' && !isCheck && (run.way !== 'tree' || total > 0) && (
         <div ref={list} tabIndex={-1} className="min-w-0 outline-none">
           {areas ? (
             <AreaList run={run} areas={areas} owners={owned} peopleOf={peopleOf} query={query} userId={userId} mayCreate={projectAllows(project, 'document.edit')} chatHref={(chatId) => askPath(org.slug, project.key, chatId)} onQuery={onQuery} onAsk={onAsk} />

@@ -553,10 +553,12 @@ describe('what the report reads', () => {
     uncovered_code: 'folder files first_commit',
     // hashes of lines and paths; the reason a person wrote is read
     release_fixes: 'branch also_on commit_sha change_key places answer main_commit outcome on_main_commit',
-    recovery_areas: 'repository_name name paths state commit_sha last_error words',
-    recovery_runs: 'state pause error repositories kind model_word',
+    recovery_areas: 'repository_name name paths state commit_sha last_error words branch',
+    recovery_runs: 'state pause error repositories kind model_word way',
     recovery_features: 'code places state changed changed_by',
     recovery_tree_changes: 'changed_by state error',
+    // names and paths of files and documents; what an agent found in them is read
+    recovery_readings: 'kind commit_sha part state error',
     programme_releases: 'state',
     programme_release_projects: 'project_name project_release_name numbers',
     programme_weeks: 'numbers written_by',

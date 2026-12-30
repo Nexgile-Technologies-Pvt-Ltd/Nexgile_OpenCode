@@ -2204,6 +2204,11 @@ The base tables:
 - `0595_studio_mail_designs.sql` (STP-3, [Design of emails](../agents/mail-designs.md)) adds, on the tenant convention, `studio_mail_designs`,
   `studio_mail_design_versions` and `studio_mail_fronts`: how the emails look in which an organisation asks people, each version with its signed file,
   and the pages that may stand in front of ours. Expand only: the release before does not read them.
+- `0596_recovery_readings.sql` (WHL-1, [the tree of a run](../specs/recovery-runs.md#how-the-tree-is-made)) adds `recovery_readings` on the tenant convention with
+  `area_limit`: the parts of a product that agents read before a long run has its tree, each with its state, its tries, its cost and what the agent found: names,
+  sentences and paths, never a line of a file. `recovery_runs` gets `way` (`areas`: cut by folder, `tree`: cut along one tree of features) and `read_at`, and the state
+  `reading`; `recovery_areas` gets `branch`: the features that a branch writes and the ones beside it. Expand only: the release before never sees a run of the new way,
+  since the switch `specs.full_depth` is off.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

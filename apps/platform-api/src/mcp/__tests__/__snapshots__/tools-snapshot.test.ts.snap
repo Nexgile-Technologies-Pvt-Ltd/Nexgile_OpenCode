@@ -19217,6 +19217,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     {
                       "enum": [
                         "planning",
+                        "reading",
                         "planned",
                         "running",
                         "paused",

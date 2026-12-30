@@ -54,8 +54,9 @@ import { areaName } from './plan.ts'
 import { moveSources } from './source-store.ts'
 import { areaWords, wordsTogether } from './source-words.ts'
 import { countNewPages, hasOpenFeatures } from './tree-store.ts'
+import { readReadingHeads, type ReadingRow } from './reading-store.ts'
 import { answersInLine, countCreated, enqueueWork, featureNames, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readJobs, readMerges, sumDocuments, withoutMachine, type DocumentRow } from './work-store.ts'
-import { countAreas, deleteArea, insertAreas, insertRun, readActiveRun, readArea, readAreas, readCosts, readOrder, readRepositories, readRun, readRunMapHead, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunMapHead, type RunRow } from './store.ts'
+import { countAreas, deleteArea, insertAreas, insertRun, isReading, readActiveRun, readArea, readAreas, readCosts, readOrder, readRepositories, readRun, readRunMapHead, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunMapHead, type RunRow } from './store.ts'
 
 export const RECOVERY_FLAG = 'specs.recovery_runs'
 export const RECOVERY_PLAN_JOB = 'specs.recovery.plan'
@@ -74,6 +75,8 @@ const iso = (at: Date | null) => at?.toISOString() ?? null
 /** What the person who reads may do on the project. */
 export interface RecoveryViewer {
   enabled: boolean
+  /** `specs.full_depth` is on for the person: a new run begins with one tree of the product (WHL-1); else its areas are cut by folder. */
+  treeOn: boolean
   /** OLD-3: rules are checked against the code. */
   mayCheck: boolean
   mayPlan: boolean
@@ -85,10 +88,10 @@ export interface RecoveryViewer {
 const ACTIONS: Record<RecoveryAction, readonly RunRow['state'][]> = {
   plan: ['planned', 'running', 'paused'],
   start: ['planned'],
-  pause: ['running'],
+  pause: ['reading', 'running'],
   continue: ['paused'],
-  stop: ['planning', 'planned', 'running', 'paused'],
-  budget: ['planning', 'planned', 'running', 'paused'],
+  stop: ['planning', 'reading', 'planned', 'running', 'paused'],
+  budget: ['planning', 'reading', 'planned', 'running', 'paused'],
 }
 
 const personJson = (p: { id: string; name: string | null } | null) => (p ? { id: p.id, name: p.name } : null)
@@ -100,6 +103,7 @@ function summaryOf(run: RunRow, counts: Counts, names: Awaited<ReturnType<typeof
   return {
     id: run.id,
     ...(run.kind === 'write' ? {} : { kind: run.kind }),
+    ...(run.way === 'areas' ? {} : { way: run.way }),
     ...(rules ? { rules } : {}),
     state: run.state,
     pause: run.pause,
@@ -173,6 +177,7 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
     ...proposed,
     questions,
     ...(map ? { map: mapJson(map) } : {}),
+    ...(isReading(run) ? { reading: readingJson(await readReadingHeads(tx, run.id)) } : {}),
     areasMark: `${mark}.${proposed.created}`,
     room: checks.only ? null : await runRoom(tx, run.projectId, { areas: (going ? left : 0) + inTree, uncreated }, at.getTime()),
     allowed: !viewer.enabled ? [] : (Object.keys(ACTIONS) as RecoveryAction[]).filter((a) => ACTIONS[a].includes(run.state) && !(a === 'continue' && waitsForTree) && (a === 'budget' ? viewer.maySetBudget : viewer.mayPlan)),
@@ -199,6 +204,13 @@ function mapJson({ state, found, drawn, notRead, hidden, broken }: RunMapHead): 
   }
 }
 
+/** How far the reading is: a part that nobody could read is over as well. */
+export function readingJson(readings: ReadonlyArray<Pick<ReadingRow, 'kind' | 'state'>>): NonNullable<RecoveryRun['reading']> {
+  const parts = readings.filter((r) => r.kind === 'code' || r.kind === 'documents')
+  const read = parts.filter((r) => r.state === 'done' || r.state === 'failed').length
+  return { step: parts.length > 0 && read === parts.length ? 'tree' : 'parts', parts: parts.length, read }
+}
+
 async function shownMerges(tx: OrgTx, runId: string): Promise<RecoveryShownMerge[]> {
   const merges = await readMerges(tx, runId)
   if (merges.length === 0) return []
@@ -210,7 +222,7 @@ export async function areasJson(tx: OrgTx, runId: string, areas: readonly AreaRo
   const chats = await readAreaChats(tx, runId)
   const names = await peopleOf(tx, [...chats.values()].map((c) => c.userId))
   const created = await countCreated(tx, runId)
-  return areas.map(({ repositoryId, repositoryName, startedAt, finishedAt, words: _words, ...rest }) => ({
+  return areas.map(({ repositoryId, repositoryName, startedAt, finishedAt, words: _words, branch: _branch, ...rest }) => ({
     ...rest,
     repository: { id: repositoryId, fullName: repositoryName },
     created: created.get(rest.id) ?? 0,
@@ -283,7 +295,8 @@ export async function said(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChange
   })
 }
 
-export async function createRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, viewer: RecoveryViewer, projectId: string, body: CreateRecoveryRunBody): Promise<RunRow> {
+/** `ready` refuses while the project's agent has no AI connection: a run that makes a tree reads at once. */
+export async function createRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, viewer: RecoveryViewer, projectId: string, body: CreateRecoveryRunBody, ready?: () => Promise<unknown>): Promise<RunRow> {
   if (body.budgetUsd !== undefined && !viewer.maySetBudget) throw new ApiError('forbidden', 'Only an owner or admin of the project says what a run may cost.')
   const checks = body.kind === 'check'
   if (checks && !viewer.mayCheck) throw new ApiError('feature_disabled', undefined, { details: { flag: RULE_VERDICTS_FLAG } })
@@ -291,13 +304,15 @@ export async function createRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: Spe
   const chosen = body.repositoryIds ? [...new Set(body.repositoryIds.map((id) => id.toLowerCase()))] : null
   if (chosen?.some((id) => !connected.some((r) => r.id === id))) throw invalid('body.repositoryIds', 'names a repository that is not connected to this project')
   if (connected.length === 0) throw refused('recovery_no_repository', 'Connect a repository to the project first.')
+  const makesTree = !checks && viewer.treeOn
+  if (makesTree) await ready?.()
   const at = new Date(ctx.now())
   const id = Bun.randomUUIDv7()
   const added = await insertRun(tx, {
     id,
     projectId,
     // there is nothing to plan: its rules are known at once
-    ...(checks ? { kind: 'check', state: 'planned' } : {}),
+    ...(checks ? { kind: 'check', state: 'planned' } : makesTree ? { way: 'tree' } : {}),
     filesPerArea: body.filesPerArea ?? RECOVERY_LIMITS.filesPerArea,
     withCovered: body.withCovered ?? false,
     withSources: !checks && fullDepthOf(tx.orgId),
@@ -393,11 +408,12 @@ export async function continueRun(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
   const run = await openRun(tx, projectId, runId)
   inState(run, 'continue')
   if (await waitsForApproval(tx, run)) throw refused('recovery_no_areas', 'Approve the rest of the tree, or leave it out: then the run goes on.')
-  // with nothing left to do, its next look ends it
-  hasBudget(run)
+  const reads = isReading(run)
+  // with nothing left to do, its next look ends it. A reading goes on without a budget as far as it may cost by itself
+  if (!reads || run.budgetUsd !== null || run.pause === 'budget') hasBudget(run)
   await ready()
   const at = new Date(ctx.now())
-  const next: RunRow = { ...run, state: 'running', pause: null, startedBy: actor.userId, failures: 0 }
+  const next: RunRow = { ...run, state: reads ? 'reading' : 'running', pause: null, startedBy: actor.userId, failures: 0 }
   await writeRun(tx, next, at)
   await enqueueWork(tx, run.id, `continued:${at.getTime()}`, at)
   await said(tx, ctx, actor, run, 'continued')
@@ -475,6 +491,11 @@ export async function updateArea(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   return (await readArea(tx, run.id, area.id))!
 }
 
+/** The branches of a tree follow the tree: a place alone says nothing about which feature it is of. */
+function isNoBranch(run: RunRow): void {
+  if (run.way === 'tree') throw refused('recovery_tree', 'The work of this run is cut along its tree, so its branches are not divided or put together.')
+}
+
 const filesOf = (paths: AreaRow['paths']) => paths.reduce((n, p) => n + p.files, 0)
 /** The name for the places an area has now: a person's own stays. */
 const renamed = (area: AreaRow, paths: AreaRow['paths']) => (area.name === areaName(area.paths, area.repositoryName) ? areaName(paths, area.repositoryName) : area.name)
@@ -485,6 +506,7 @@ const wordsOfPart = (run: RunRow, area: AreaRow, paths: readonly RecoveryPath[])
 export async function splitArea(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string, areaId: string, body: SplitRecoveryAreaBody): Promise<AreaRow> {
   const run = await openRun(tx, projectId, runId)
   inState(run, 'plan')
+  isNoBranch(run)
   const area = await openArea(tx, run, areaId, body.version)
   const taken = area.paths.filter((p) => body.paths.includes(p.path))
   if (taken.length !== body.paths.length) throw invalid('body.paths', 'names a place that the area does not have')
@@ -507,6 +529,7 @@ export async function splitArea(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
 export async function mergeAreas(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string, areaId: string, body: MergeRecoveryAreasBody): Promise<AreaRow> {
   const run = await openRun(tx, projectId, runId)
   inState(run, 'plan')
+  isNoBranch(run)
   if (body.areaId.toLowerCase() === areaId.toLowerCase()) throw invalid('body.areaId', 'is the same area')
   const area = await openArea(tx, run, areaId, body.version)
   const other = await openArea(tx, run, body.areaId, body.areaVersion)

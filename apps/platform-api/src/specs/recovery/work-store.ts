@@ -7,6 +7,7 @@
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { RecoveryMerge, RecoveryPath, RecoveryRunState } from '@nexgile/platform-client'
 import type { TimedArea } from './estimate.ts'
+import type { AreaBranch } from './store.ts'
 import { utcDay } from '../agent-jobs/limits.ts'
 import { AFTER_DOCUMENT_MS, queueGoOn } from '../old-system/queue.ts'
 import { fullDepthOf } from '../full-depth.ts'
@@ -99,15 +100,17 @@ export async function endJob(tx: OrgTx, id: string, end: { state: 'done' | 'fail
 /** An answer never works this long: one that still counts as running was never settled, and holds no money of the day any more. */
 const RESERVED_MS = 3_600_000
 
-/** What the long runs of the organisation cost in the UTC day of `nowMs`, the checks of their rules (OLD-3) with them: what ended that day, and the limits of what runs. */
+/** What the long runs of the organisation cost in the UTC day of `nowMs`, the checks of their rules (OLD-3) and the reading for their trees (WHL-1) with them: what ended that day, and the limits of what runs. */
 export async function recoverySpendToday(tx: OrgTx, nowMs: number): Promise<{ spentUsd: number; reservedUsd: number }> {
   const { start, end } = utcDay(nowMs)
   const [row] = await tx.named('specs.recovery.spend_today')<{ spentUsd: number; reservedUsd: number }>`
     select
       (coalesce((select sum(cost_usd) from recovery_jobs where org_id = ${tx.orgId} and finished_at >= ${start} and finished_at < ${end}), 0)
-        + coalesce((select sum(cost_usd) from rule_verdict_jobs where org_id = ${tx.orgId} and ended_at >= ${start} and ended_at < ${end}), 0))::float8 as "spentUsd",
+        + coalesce((select sum(cost_usd) from rule_verdict_jobs where org_id = ${tx.orgId} and ended_at >= ${start} and ended_at < ${end}), 0)
+        + coalesce((select sum(cost_usd) from recovery_readings where org_id = ${tx.orgId} and ended_at >= ${start} and ended_at < ${end}), 0))::float8 as "spentUsd",
       (coalesce((select sum(max_cost_usd) from recovery_jobs where org_id = ${tx.orgId} and state = 'running' and started_at > ${new Date(nowMs - RESERVED_MS)}), 0)
-        + coalesce((select sum(max_cost_usd) from rule_verdict_jobs where org_id = ${tx.orgId} and ended_at is null and created_at > ${new Date(nowMs - RESERVED_MS)}), 0))::float8 as "reservedUsd"`
+        + coalesce((select sum(max_cost_usd) from rule_verdict_jobs where org_id = ${tx.orgId} and ended_at is null and created_at > ${new Date(nowMs - RESERVED_MS)}), 0)
+        + coalesce((select sum(max_cost_usd) from recovery_readings where org_id = ${tx.orgId} and max_cost_usd is not null), 0))::float8 as "reservedUsd"`
   return row!
 }
 
@@ -155,19 +158,19 @@ export interface RecoveryTurn {
   withSources: boolean
   projectId: string
   /** The area it works on (`kind` area); null when the area is gone. */
-  area: { words: string[]; id: string; name: string; repositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number } | null
+  area: { words: string[]; id: string; name: string; repositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number; branch: AreaBranch | null } | null
 }
 
 /** The work that this answer is; null: any other answer. */
 export async function recoveryTurnOf(tx: OrgTx, messageId: string): Promise<RecoveryTurn | null> {
-  const [row] = await tx.named('specs.recovery.turn')<Omit<RecoveryTurn, 'area'> & { areaId: string | null; name: string; repositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number; words: string[] }>`
-    select j.id as "jobId", j.kind, j.run_id as "runId", r.state as "runState", r.with_unused as "withUnused", r.with_sources as "withSources", j.project_id as "projectId", a.id as "areaId", a.name, a.repository_id as "repositoryId", a.repository_name as "repositoryName", a.paths, a.files, a.words
+  const [row] = await tx.named('specs.recovery.turn')<Omit<RecoveryTurn, 'area'> & { areaId: string | null; name: string; repositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number; words: string[]; branch: AreaBranch | null }>`
+    select j.id as "jobId", j.kind, j.run_id as "runId", r.state as "runState", r.with_unused as "withUnused", r.with_sources as "withSources", j.project_id as "projectId", a.id as "areaId", a.name, a.repository_id as "repositoryId", a.repository_name as "repositoryName", a.paths, a.files, a.words, a.branch
     from recovery_jobs j join recovery_runs r on r.org_id = j.org_id and r.id = j.run_id left join recovery_areas a on a.org_id = j.org_id and a.id = j.area_id
     where j.org_id = ${tx.orgId} and j.message_id = ${messageId}`
   if (!row) return null
-  const { areaId, name, repositoryId, repositoryName, paths, files, words, ...job } = row
+  const { areaId, name, repositoryId, repositoryName, paths, files, words, branch, ...job } = row
   // a run that began with the switch goes on without it once it is off
-  return { ...job, withSources: job.withSources && fullDepthOf(tx.orgId), area: areaId === null ? null : { id: areaId, name, repositoryId, repositoryName, paths, files, words } }
+  return { ...job, withSources: job.withSources && fullDepthOf(tx.orgId), area: areaId === null ? null : { id: areaId, name, repositoryId, repositoryName, paths, files, words, branch } }
 }
 
 /** A document that a chat proposed for a long run, and what became of it: a proposal still, in the project, or deleted from it. */

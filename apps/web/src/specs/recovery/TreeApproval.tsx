@@ -32,7 +32,7 @@ import { knowledgePath } from '../paths'
 import type { RunParams } from './dialogs'
 import { useAmountFault } from './dialogs'
 import { amountOf } from './model'
-import { arrowMove, budgetEnough, budgetFirst, differencesOf, doneWords, dropOn, isUnsent, isWaiting, leftKey, leftOutOf, localProblem, money, planOf, refusedBefore, ticked, ticks, treeProblem, treeRows, treeSize, wantedWords, type Chosen, type DropZone, type ModelChoice } from './product-tree'
+import { arrowMove, budgetEnough, budgetFirst, differencesOf, doneWords, dropOn, isUnsent, isWaiting, leftKey, leftName, leftOutOf, localProblem, money, planOf, refusedBefore, ticked, ticks, treeProblem, treeRows, treeSize, wantedWords, type Chosen, type DropZone, type ModelChoice } from './product-tree'
 import { ProductTreeStore, type Stuck } from './product-tree-store'
 import { HowItWorks, ToDo, TREE_CARD, useWillWords, WhatItWillBe, WhatWasRead, WhereTheyDiffer } from './ProductTreeCards'
 import { TreeDialog, type TreeAsk } from './ProductTreeDialogs'
@@ -544,7 +544,7 @@ function LeftOutAndWhy({ left, tree, features, onTakeBack }: { left: readonly Re
         </li>
       )
     }),
-    ...tree.leftOut.map((l, i) => <li key={`left ${i}`} className="wrap-anywhere" data-tree-left-why={l.why}><b dir="auto" className="font-medium">{l.text}</b>: {t(leftKey(l.why))}{l.files > 0 && ` ${t('specs.recovery.tree.left.files', { count: l.files, number: formatNumber(l.files) })}`}</li>),
+    ...tree.leftOut.map((l, i) => <li key={`left ${i}`} className="wrap-anywhere" data-tree-left-why={l.why}><b dir="auto" className="font-medium">{leftName(l, t)}</b>: {t(leftKey(l.why))}{l.files > 0 && ` ${t('specs.recovery.tree.left.files', { count: l.files, number: formatNumber(l.files) })}`}</li>),
     ...(tree.shared.length > 0 ? [<li key="shared" className="wrap-anywhere" data-tree-shared={tree.shared.length}><b dir="auto" className="font-medium">{formatList(tree.shared.slice(0, LEFT_SHOWN).map((s) => s.name))}{tree.shared.length > LEFT_SHOWN && ` ${t('specs.recovery.tree.left.andMore', { count: tree.shared.length - LEFT_SHOWN, number: formatNumber(tree.shared.length - LEFT_SHOWN) })}`}</b>: {t('specs.recovery.tree.left.shared', { count: tree.shared.length })}</li>] : []),
   ]
   return (
