@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
-import { NOTIFICATION_ROUTES, ROUTES } from '@nexgile/platform-client'
+import { GUEST_ROUTES, NOTIFICATION_ROUTES, ROUTES } from '@nexgile/platform-client'
 import { STUDIO_AREA_ROUTES } from '@nexgile/platform-client/studio-routes'
 import { SHELL_API_ROUTES } from '../api-routes'
 import { createWebPlatformClient } from '../platform'
@@ -71,10 +71,10 @@ describe('the routes the shell starts with', () => {
 
   test('their schemas bring few others: one import between two areas put those of everything a requirement is connected with before every page', () => {
     const groups = [...modules.get('shell/api-routes.ts')!.matchAll(/\b[A-Z_]+_ROUTES\b(?=[^']*from '@nexgile\/platform-client')/g)].map(([name]) => name)
-    expect(groups).toContain('GUEST_ROUTES')
+    expect(groups).toContain('GUEST_ORGS_ROUTES')
     const brought = withTheirs(groups.map((group) => [...code].find(([, text]) => text.includes(`export const ${group} = {`))![0]))
-    // 24 on 29 December 2026, before that 71: 85 KB (compressed) more
-    expect(brought.size, [...brought].sort().join(' ')).toBeLessThanOrEqual(32)
+    // 18 on 30 December 2026: 7 KB (compressed) less than the 24 of the day before, and 92 less than the 71 before that
+    expect(brought.size, [...brought].sort().join(' ')).toBeLessThanOrEqual(24)
   })
 
   test('the bell brings hardly more: it is on every page, and builds addresses and lines of the inbox', () => {
@@ -116,6 +116,15 @@ describe('the routes the shell starts with', () => {
     await client.call('me.notificationPreferences.get', {} as never).catch(() => undefined)
     expect(Object.keys(client.routes).toSorted()).toEqual([...new Set([...Object.keys(SHELL_API_ROUTES), ...Object.keys(NOTIFICATION_ROUTES)])].toSorted())
     expect(Object.keys(ROUTES).filter((id) => id.startsWith('me.notification') && !Object.hasOwn(NOTIFICATION_ROUTES, id))).toEqual([])
+  })
+
+  test("a guest's page loads the routes of guests alone: the shell itself asks only for a guest's organisations", async () => {
+    expect(Object.keys(SHELL_API_ROUTES).filter((id) => /guest/.test(id))).toEqual(['guest.orgs'])
+    const { fetch } = fakeFetch(() => ({ status: 200, body: {} }))
+    const client = createWebPlatformClient({ fetch, onUnauthorized: () => undefined })
+    await client.call('guest.documents.list', { params: { orgId: 'org' } } as never).catch(() => undefined)
+    await client.call('guest.invitations.lookup', { body: { token: 'x' } } as never).catch(() => undefined)
+    expect(Object.keys(client.routes).toSorted()).toEqual([...new Set([...Object.keys(SHELL_API_ROUTES), ...Object.keys(GUEST_ROUTES)])].toSorted())
   })
 
   test("a call of Studio loads Studio's routes alone: the schemas of all of them hold each page back for nearly half a second", async () => {
