@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { judgeCheck } from '../../changes/values'
 import { agreementWords, agreesWords, goodFromWords, judgesProblem, looksWords, resultWords, wrongFields } from '../words'
 
 setupI18n()
@@ -39,6 +40,18 @@ test('what a judge looks at is said by itself when it comes with the program, an
   expect(looksWords(t, ['answer'])).toBe('answer')
   // of a newer service, and of a judge with a strange name
   expect([looksWords(t, ['answer', 'pictures']), looksWords(t, ['answer'], 'constructor')]).toEqual(['answer', 'answer'])
+})
+
+test('each check of a program is a sentence, also the ones that look at how the work went (EVA-1)', () => {
+  const said = (check: object): string => judgeCheck(check as never, { t, titles: {} as never })
+  expect([{ kind: 'failures' }, { kind: 'failures', max: 0 }, { kind: 'failures', max: 2 }, { kind: 'repeats' }, { kind: 'repeats', max: 1 }, { kind: 'steps', max: 12 }].map(said)).toEqual([
+    'no call of a tool fails', 'no call of a tool fails', 'calls of tools that fail: at most 2', 'no call is the same as an earlier one', 'calls that are the same as an earlier one: at most 1', 'calls of tools for one piece of work: at most 12',
+  ])
+  expect([{ kind: 'personal_data' }, { kind: 'personal_data', only: ['iban', 'email'] }, { kind: 'time', max: '30s' }, { kind: 'cost', max: '0.0005' }, { kind: 'json' }].map(said)).toEqual([
+    'no personal data and no key is in it', 'nothing of this is in it: Account numbers (IBAN) and Email addresses', 'the answer is there within 30 seconds', 'the models cost at most USD\u00a00.0005', 'it can be read as JSON',
+  ])
+  // a kind of a newer format, or a value that is none, stays as it is written
+  expect([{ kind: 'personal_data', only: ['aura'] }, { kind: 'cost', max: 'cheap' }, { kind: 'smell' }].map(said)).toEqual(['nothing of this is in it: aura', 'the models cost at most cheap USD', '{"kind":"smell"}'])
 })
 
 describe('a refusal', () => {

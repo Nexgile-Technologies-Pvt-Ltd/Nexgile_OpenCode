@@ -46,6 +46,8 @@ const SAID_ALREADY: Readonly<Record<string, string>> = {
 
 /** What a package asks of texts (SAF-1): the words of the page about the content rules. */
 function contentWord(t: TFunction, path: StepPath, value: string | number): string | null {
+  // what a judge looks for, by a program (EVA-1): the same kinds
+  if (path.at(-2) === 'only' && path.includes('check')) return wordOf(t, `studio.unit.contentKind.${value}`)
   if (path[0] !== 'content_rules') return null
   const isHarm = path[1] === 'harm'
   if (path.at(-1) === 'level') return wordOf(t, `studio.contentRules.harm.level.${value}`)

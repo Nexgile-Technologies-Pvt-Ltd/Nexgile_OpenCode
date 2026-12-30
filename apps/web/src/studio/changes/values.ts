@@ -608,6 +608,12 @@ export const judgeCheck: Phrase = (value, say) => {
     case 'number': return said('number', { count: between(min, max, say) })
     case 'tool': return max === 0 ? said('tool.never', { tool: raw(check.tool) }) : said('tool.used', { tool: raw(check.tool), count: between(has(min) ? min : 1, max, say) })
     case 'order': return said('order', { tools: itemsOf(check.tools).map(raw).join(' → ') || MISSING })
+    case 'failures': case 'repeats': return max === undefined || max === 0 ? said(`${kind}.none`) : said(kind, { count: between(undefined, max, say) })
+    case 'steps': return said('steps', { count: between(undefined, max, say) })
+    case 'personal_data': return has(check.only) ? said('personalData.only', { kinds: formatList(itemsOf(check.only).map((one) => say.t(`studio.unit.contentKind.${raw(one)}`, { defaultValue: raw(one) }))) }) : said('personalData')
+    case 'time': return said('time', { time: duration(max, say) })
+    case 'cost': return said('cost', { money: money({ amount: raw(max), currency: 'USD' }, say) })
+    case 'json': return said('json')
     default: return raw(value)
   }
 }
