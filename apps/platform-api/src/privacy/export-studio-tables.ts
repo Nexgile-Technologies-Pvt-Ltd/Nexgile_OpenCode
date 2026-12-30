@@ -488,12 +488,12 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_judge_versions: {
-    columns: ['org_id', 'judge_id', 'version', 'title', 'about', 'file', 'counts_as', 'least', 'most', 'good_from', 'note', 'written_by', 'written_at'],
+    columns: ['org_id', 'judge_id', 'version', 'title', 'about', 'file', 'counts_as', 'looks_at', 'least', 'most', 'good_from', 'note', 'written_by', 'written_at'],
     // as every project gets it. A judge with a password or a key is refused, and every member reads all of them
     exact: ['file'],
     pageRows: 50,
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_judge_versions')<Row>`
-      select org_id, judge_id, version, title, about, file, counts_as, least, most, good_from, note, written_by, written_at from studio_judge_versions
+      select org_id, judge_id, version, title, about, file, counts_as, looks_at, least, most, good_from, note, written_by, written_at from studio_judge_versions
       where org_id = ${tx.orgId} and (${id(after, 'judge_id')}::uuid is null or (judge_id, version) > (${id(after, 'judge_id')}::uuid, ${number(after, 'version')}::int))
       order by judge_id, version limit ${limit}`,
   },
