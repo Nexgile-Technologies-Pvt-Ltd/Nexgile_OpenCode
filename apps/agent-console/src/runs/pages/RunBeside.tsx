@@ -4,6 +4,7 @@
  */
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import type { Texts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { resultText, scoreIn, worstFirst } from '../../quality/words.ts'
 import { areaPath } from '../../state/address.ts'
@@ -162,7 +163,7 @@ function Inside({ area, run, seesAll, hasScores, timeZone, id, around, onGo, onC
       </div>
       <div data-scrolls tabIndex={0} role="group" aria-labelledby={id} className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 py-3 text-label">
         <KnownPart known={known} isSecond>
-          {known.data && <Values area={area.id} run={known.data} times={times} />}
+          {known.data && <Values area={area.id} run={known.data} times={times} conversation={row?.conversation ?? null} />}
         </KnownPart>
         {row && (
           <dl className="grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-1.5">
@@ -219,25 +220,33 @@ function isTold({ run, numbers, ...row }: Row, fact: (typeof FACTS)[number]): bo
 type Got = Parameters<typeof useWords>[1] & { id: string; package: string; events: number; state: string; endedAt: string | null }
 
 /** What the run began with, and what came out of it: from its first event and its last one. */
-function Values({ area, run, times }: { area: string; run: Got; times: Parameters<typeof useWords>[3] }) {
+function Values({ area, run, times, conversation }: { area: string; run: Got; times: Parameters<typeof useWords>[3]; conversation: Row['conversation'] }) {
+  const texts = useTexts()
   const params = { area, run: run.id }
   const isOver = run.endedAt !== null
   const first = useAnswer('runs.events', { params, query: { limit: 1 } }, { every: NEVER_MS })
   const last = useAnswer('runs.events', { params, query: { after: Math.max(run.events - 1, 0), limit: 1 } }, { every: NEVER_MS, waits: !isOver || run.events < 2 })
   const words = useWords(area, run, { people: {}, keys: {} } as never, times)
   const [began, ended] = [first.data?.events[0], last.data?.events[0]] as Array<RunEventView | undefined>
+  // an answer in a conversation begins with the numbers of its messages, which say nothing to a person
+  const ofTalk = ({ title, agentTitle }: NonNullable<Row['conversation']>): Fact => ({ label: columnName(texts, 'conversation'), values: [{ name: '', value: title ?? agentTitle }] })
+  // whoever may not read a conversation hears that once, not once for the question and once for the answer
+  const isSaid = began?.event.type === 'run.started' && ended !== undefined && notShown(texts, began) !== null && notShown(texts, began) === notShown(texts, ended)
   return (
     <>
-      {began?.event.type === 'run.started' && <Shown view={began} words={words} fact={(event) => words.fact('runs.fact.input', event.input)} isQuote />}
-      {ended?.event.type === 'run.finished' && <Shown view={ended} words={words} fact={(event) => words.fact('runs.fact.output', event.output)} />}
+      {began?.event.type === 'run.started' && <Shown view={began} words={words} fact={(event) => (conversation === null ? words.fact('runs.fact.input', event.input) : ofTalk(conversation))} isQuote />}
+      {ended?.event.type === 'run.finished' && !isSaid && <Shown view={ended} words={words} fact={(event) => words.fact('runs.fact.output', event.output)} />}
     </>
   )
 }
 
+const notShown = ({ t, language }: Texts, { values, bytes }: RunEventView): string | null => (values === 'shown' ? null : t(`runs.values.${values}`, { size: sizeOf(language, bytes ?? 0) }))
+
 function Shown({ view, words, fact: factOf, isQuote = false }: { view: RunEventView; words: Words; fact(event: { input: Json; output: Json }): Fact | null; isQuote?: boolean }) {
-  const { t, language } = useTexts()
+  const texts = useTexts()
   const fact = view.values === 'shown' ? factOf(view.event as never) : null
-  if (view.values !== 'shown') return <p className="text-secondary">{t(`runs.values.${view.values}`, { size: sizeOf(language, view.bytes ?? 0) })}</p>
+  const hidden = notShown(texts, view)
+  if (hidden !== null) return <p className="text-secondary">{hidden}</p>
   if (fact === null) return null
   return (
     <div>

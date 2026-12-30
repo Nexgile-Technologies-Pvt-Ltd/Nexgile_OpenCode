@@ -172,6 +172,11 @@ test('the choice: none and seven are not taken, a second window sees it, and wit
   await expect(page.getByRole('status').filter({ hasText: 'Your choice is kept.' })).toHaveCount(1)
   await expect.poll(() => names(page)).toEqual(['cost'])
   await expect(button).toBeFocused()
+  // one card keeps no room for six, also on a phone, where these would stand in three rows
+  for (const [width, height] of [[390, 800], [900, 800], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(async () => { const [all, one] = [(await cards(page).boundingBox())!, (await card(page, 'cost').boundingBox())!]; return all.y + all.height - one.y - one.height }).toBeLessThan(30)
+  }
   await second.bringToFront()
   await second.reload()
   await expect.poll(() => names(second)).toEqual(['cost'])

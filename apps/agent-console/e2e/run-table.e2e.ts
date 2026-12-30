@@ -219,6 +219,35 @@ test('one run stands beside the list, the arrow keys go through the others, and 
   await expect(page).toHaveURL(`${bench.address}/areas/turnstile/runs/${id}`)
 })
 
+test('an answer in a conversation is called by what its person said, which nobody else reads, and they hear that once', async ({ bench, context, browser }) => {
+  await bench.tell('helpDesk', { area: 'snug' })
+  await bench.signInAs(context, 'Mia', { snug: ['employee', 'builder'] })
+  const words = 'Two lamps <b>flicker</b> 🧾'
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/snug/runs?show=list&rows=conversation`)
+  await expect(list(page)).toBeVisible()
+  const said = await context.request.post(`${bench.address}/api/v1/areas/snug/conversations`, { headers: { ...origin(page), 'idempotency-key': crypto.randomUUID() }, data: { package: 'helpdesk', agent: 'refunds', text: words } })
+  expect(said.status(), await said.text()).toBe(201)
+  const look = (of: Page): Locator => rows(of).first().locator('[data-look]')
+  await expect(rows(page)).toHaveCount(1)
+  await expect(rows(page).first()).toContainText(words)
+  await look(page).click()
+  await expect(beside(page).getByRole('heading', { name: 'Conversation', exact: true })).toBeVisible()
+  await expect(beside(page)).toContainText(words)
+  // the numbers of its messages say nothing to a person
+  await expect(beside(page)).not.toContainText(/\bsaid\b|\bturn\b/)
+  await expectAccessible(page)
+
+  const other = await browser.newContext()
+  const second = await open(bench, other, 'snug', '?show=list&rows=conversation')
+  await expect(rows(second).first()).not.toContainText('lamps')
+  await look(second).click()
+  await expect(beside(second)).toContainText('State')
+  await expect(beside(second).getByText(/^Hidden from you/)).toHaveCount(1)
+  await expect(beside(second)).not.toContainText('lamps')
+  await other.close()
+})
+
 test('several values, all but these, numbers and what must not be there: the list, the number above it, the address and the file say the same', async ({ bench, context }) => {
   await filled(bench, 'scullery', 400, { talks: 12 })
   const page = await open(bench, context, 'scullery', '?show=list')

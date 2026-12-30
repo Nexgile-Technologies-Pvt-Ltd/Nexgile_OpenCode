@@ -109,7 +109,7 @@ export function RunCards({ area, filter, against, time, pathOf, onAgainst, cards
         )}
       </div>
       {/* as high as the cards, so that nothing below them moves away under a finger when they come */}
-      <div className={numbers.error === null ? HEIGHT : undefined}>
+      <div className={numbers.error === null ? heightOf(cards.length) : undefined}>
         <KnownPart known={numbers} isSecond>
           {now && (
             <ul className="grid grid-cols-2 gap-3 @2xl:grid-cols-3 @5xl:grid-cols-6">
@@ -126,7 +126,8 @@ export function RunCards({ area, filter, against, time, pathOf, onAgainst, cards
   )
 }
 
-const HEIGHT = 'min-h-[28rem] @2xl:min-h-[18.5rem] @5xl:min-h-36'
+/** Of the rows that so many cards take: two, three or six beside each other. Somebody may have chosen fewer than six. */
+const heightOf = (cards: number): string => (cards > 4 ? 'min-h-[28rem] @2xl:min-h-[18.5rem] @5xl:min-h-36' : cards > 3 ? 'min-h-[18.5rem] @5xl:min-h-36' : cards > 2 ? 'min-h-[18.5rem] @2xl:min-h-36' : 'min-h-36')
 
 const TONES = {
   better: { text: 'text-success', line: 'text-success-solid' },

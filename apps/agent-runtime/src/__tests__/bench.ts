@@ -632,6 +632,8 @@ const everyKindIn = (area: string): string => {
 const desk = new TalkDesk()
 BOOKING_AREAS.push(...TALK_AREAS, ...WORK_AREAS)
 const WITH_DESK = [...TALK_AREAS, ...SESSION_AREAS, ...WORK_AREAS, ...TOUR_AREAS, ...TURNED_AREAS.filter((area) => area !== NO_MODEL)]
+// and the one in which the table of the runs shows the answers of a real conversation (#2195)
+for (const areas of [BOOKING_AREAS, WITH_DESK, WITH_RUNS]) areas.push('snug')
 // and those where the agent puts something beside the conversation (#2176)
 const sheets = new SheetsDesk()
 BOOKING_AREAS.push(...SHEET_AREAS)

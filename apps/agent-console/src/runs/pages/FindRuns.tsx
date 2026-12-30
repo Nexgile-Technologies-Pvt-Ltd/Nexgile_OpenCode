@@ -308,7 +308,7 @@ function Search({ search, onSearch }: { search: string; onSearch(search: string)
   const { t } = useTexts()
   return (
     <form
-      role="search" className="flex min-w-0 flex-[1_1_14rem] items-center gap-2 sm:max-w-md"
+      role="search" className="flex min-w-0 flex-[1_1_16rem] items-center gap-2 sm:max-w-md"
       onSubmit={(event) => {
         event.preventDefault()
         onSearch(String(new FormData(event.currentTarget).get('search')).trim())
