@@ -18,6 +18,9 @@
  *   the feature says already what the spec decided: the linked rules are live from its finish (`landUnchanged`).
  * - RUL-1: a rule that stays keeps its id (`settledFeatureText`), and a new one gets the next number where the feature's
  *   rules have ids. So what they rest on in the code stays with them.
+ * - DPH-1, with `specs.full_depth`: the spec's requirements are not the agent's to write. They are suggested word for word
+ *   (`suggestFinishedRequirements`; before this job when the server started it), the prompt names them, and what the agent added
+ *   to the rules is taken out of its answer (`withoutNewRules`).
  * - A spec reopened and finished again is read again, so its newest answer takes the place of the suggestions that an
  *   earlier update of this spec left pending on the feature: those are withdrawn (`withdrawEarlier`). Else a person
  *   had to choose between two or three ways to write the same change.
@@ -26,12 +29,14 @@
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_JOB_LIMITS } from '@nexgile/platform-client'
 import { explainSpecAgentDocumentReply, parseWorkflowState } from '@nexgile/spec-model'
+import { withoutNewRules } from '@nexgile/spec-model/change-requirements'
 import { keepUnlinkedRules, type RuleChangeAction } from '@nexgile/spec-model/feature-rules'
 import { buildFeatureUpdatePrompt } from '@nexgile/spec-model/features'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { ApiError } from '../../../http/errors.ts'
 import { authorizeSpecs } from '../../authz.ts'
 import { changesForUpdate, landUnchanged } from '../../feature-rules.ts'
+import { requirementsAdded, suggestFinishedRequirements } from '../../finished-requirements.ts'
 import { settledFeatureText } from '../../rule-ids.ts'
 import { projectWritingStandard } from '../../templates.ts'
 import { planSuggestions } from '../block-diff.ts'
@@ -74,6 +79,8 @@ interface FeatureJobContext {
   specId: string
   /** IMP-3: the rules the spec may change; null when nobody linked any (every rule may change, as before). */
   linked: Array<{ ref: string | null; text: string; action: RuleChangeAction }> | null
+  /** DPH-1: the platform puts the spec's requirements there itself. */
+  addsItself?: boolean
 }
 
 export const featureUpdateKind: AgentJobKind = {
@@ -111,6 +118,7 @@ export const featureUpdateKind: AgentJobKind = {
     const project = (await projectWritingStandard(tx, job.projectId)).language
     const language = writingLanguageOf({ kind: 'feature', markdown: doc.markdown }, [], project)
     const rules = ctx.ruleStates ? await changesForUpdate(tx, spec.id, doc.id, ctx.ruleStates.at) : []
+    const added = ctx.fullDepth ? await requirementsAdded(tx, spec.id, doc.id) : null
     const prompt = buildFeatureUpdatePrompt({
       feature: { name: doc.name ?? 'feature', title: doc.title, markdown: doc.markdown },
       specName: spec.title,
@@ -118,35 +126,40 @@ export const featureUpdateKind: AgentJobKind = {
       flow: state?.flow ?? 'quick',
       documents,
       ...(rules.length > 0 ? { rules } : {}),
+      ...(added ? { added } : {}),
       // LNG-3: the feature stays in its language, whatever the spec is in; nothing is said while all is English
       ...(language === 'en' && project === 'en' ? {} : { language }),
       // DSI-4: the team's words for what the feature and the spec are about
       ...(ctx.terms ? { terms: await ctx.terms({ texts: [doc.markdown, spec.title, ...documents.map((d) => d.markdown)] }) } : {}),
     })
-    const context: FeatureJobContext = { base: doc.markdown, documentId: doc.id, specId: spec.id, linked: rules.length > 0 ? rules.map(({ ref, text, action }) => ({ ref, text, action })) : null }
+    const context: FeatureJobContext = { base: doc.markdown, documentId: doc.id, specId: spec.id, linked: rules.length > 0 ? rules.map(({ ref, text, action }) => ({ ref, text, action })) : null, ...(added ? { addsItself: true } : {}) }
     return { prompt, context, noFiles: true }
   },
 
   async onResult(env, job, result, raw) {
     const context = raw as FeatureJobContext
+    // they do not hang on the agent's answer; those that the finish suggested wait already
+    const { made } = context.addsItself && job.requestedBy ? await suggestFinishedRequirements(env, job.orgId, { specId: context.specId, documentId: context.documentId, userId: job.requestedBy }) : { made: 0 }
     const parsed = explainSpecAgentDocumentReply(result.reply)
-    if (!parsed.ok) return { error: 'no_document', detail: parsed.problem }
+    if (!parsed.ok) return { error: 'no_document', detail: parsed.problem, ...(made > 0 ? { suggestionCount: made } : {}) }
+    const written = context.addsItself ? withoutNewRules(context.base, parsed.markdown).markdown : parsed.markdown
     // RUL-1: a rule that stays keeps its id, whatever the answer made of it, and with it its evidence
     const gone = (context.linked ?? []).filter((l) => l.action !== 'change')
     const answered = env.flagEnabled('specs.rule_evidence', { orgId: job.orgId })
-      ? await settledFeatureText(env.db, job.orgId, context.documentId, context.base, parsed.markdown, gone)
-      : parsed.markdown
+      ? await settledFeatureText(env.db, job.orgId, context.documentId, context.base, written, gone)
+      : written
     const reply = context.linked ? keepUnlinkedRules(context.base, answered, context.linked).markdown : answered
     const plan = planSuggestions({ base: context.base, reply, kind: 'feature' })
     if (plan.suggestions.length === 0) {
       if (context.linked && env.flagEnabled('specs.rule_states', { orgId: job.orgId })) {
         await env.db.withOrg(job.orgId, (tx) => landUnchanged(tx, context.specId, context.documentId, new Date(env.now())), { name: 'specs.feature_rules.land_unchanged' })
       }
-      return { suggestionCount: 0, skippedCount: plan.skipped }
+      return { suggestionCount: made, skippedCount: plan.skipped }
     }
     // first: a block that carries a pending suggestion takes no other one, so the older words would win
     if (job.requestedBy) await withdrawEarlier(env, job, context.documentId, context.specId)
-    return (await writeBlockSuggestions(env, job, result, context.documentId, plan)).outcome
+    const { outcome } = await writeBlockSuggestions(env, job, result, context.documentId, plan)
+    return made > 0 ? { ...outcome, suggestionCount: (outcome.suggestionCount ?? 0) + made } : outcome
   },
 }
 

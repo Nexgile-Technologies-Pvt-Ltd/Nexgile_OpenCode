@@ -137,6 +137,28 @@ feature the spec did not change gets no suggestion.
   AI connection, and counts toward the organisation's daily agent cost and job limits. More in
   [agent-jobs.md](agent-jobs.md#feature-updates-when-a-spec-is-finished).
 
+#### Its requirements come word for word
+
+With the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth) the requirements of a finished spec go into the feature as they
+are written, each with its title, its story and every criterion with its number, and not as one line that an agent made of them. No AI model writes them,
+so they come also without an AI connection.
+
+- Each requirement is a suggestion of its own, from **the finished spec** with its name, that a person accepts or rejects. Changes says how many
+  still wait. The agent suggests only the other edits: the overview, the behaviour, the limits, and the rules that the spec changes or removes.
+- **Its number.** A requirement with a lasting id (`REQ-RET-004`) keeps it if no other requirement of the project ever had it; the others get the next
+  one of the feature. Its criteria keep theirs.
+- **What the feature has already** does not come again. A requirement that it has, by its number or its title, gets only the criteria that
+  are missing, and a criterion with other words is changed where it stands. A criterion that people
+  [linked with a rule](#which-criterion-changes-which-rule) changes that rule; it is not repeated.
+- **Finishing the spec twice adds nothing.** When its words changed in between, the new words take the place of the suggestion that still waits, with
+  the same number. What a person rejected comes again only with other words; what a person took out of the feature stays out.
+- **A spec for several features** puts each requirement into one of them: where it was before, where its criteria are linked with a rule, where its
+  number, its title or the letters of its number are, else where most of its words are. Only then the suggestion says that it may belong to another feature.
+- Below **Not live** nothing is put, a page in another language than the spec is left to the agent, which translates, and a page
+  that is approved and locked gets nothing.
+
+Once a person accepted them, each criterion of the feature is connected with the one of the spec that brought it (**Connections**), and says since when it is live.
+
 An [urgent fix](urgent-fixes.md) has no spec to finish. Once its pull request is merged, the agent suggests the changes
 of the features from the merged code.
 

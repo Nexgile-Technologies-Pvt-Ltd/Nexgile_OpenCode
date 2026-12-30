@@ -120,6 +120,8 @@ export const FeatureChange = z.strictObject({
   finishedAt: Timestamp.nullable(),
   /** DOC-1.2: what the spec's latest finish did to this feature. */
   update: FeatureUpdate,
+  /** DPH-1: how many of its requirements wait on the feature as suggestions, word for word; absent when none does. */
+  requirementsWaiting: z.number().int().min(1).optional(),
   linkedAt: Timestamp,
   linkedBy: Id.nullable(),
 })

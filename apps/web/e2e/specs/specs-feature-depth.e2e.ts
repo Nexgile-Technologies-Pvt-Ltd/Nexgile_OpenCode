@@ -6,6 +6,8 @@
  *   each criterion has its own in the margin, a colleague sees the same, and the rows of the feature say what is what.
  * - Moving, taking out, copying: no number changes, the copy gets one of its own; undo and redo.
  * - The outline goes down to the single requirements, and the button of a criterion says which one of which requirement.
+ * - A finished spec puts its requirements there, word for word: a suggestion for each beside the text, from the spec, that a
+ *   person accepts one by one; no AI connection is needed.
  * - With the switch off the page is what it was: nothing is numbered, and Insert requirement is not there. The numbers that are
  *   written are shown all the same.
  * - A Viewer sees the numbers and their connections, and cannot write.
@@ -18,6 +20,7 @@ import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, p95, pasteHtml, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 import { expectNoDocumentAction, inDocumentMenu, runDocumentAction } from './support/document-actions.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -137,6 +140,55 @@ test('moving, taking out and copying change no number; the copy gets its own, an
 })
 /** Whether the page shows `count` headings with these words. */
 const storedMarkdownHas = async (page: Page, words: string, count: number) => (await editorContent(page).locator('h3').filter({ hasText: words }).count()) === count
+
+test('a finished spec: its requirements wait beside the text, word for word, and go into it one by one', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const at = await feature(team)
+  const page = team.people[EDITOR]!.page
+  const viewer = team.people[VIEWER]!.page
+  const client = clientOf(team, page)
+  await seedDocument(team, at.id, `# Cancel an order\n\n## Requirements\n\n${deep('REQ-ORD-001', 'First', 'One is one.')}\n## Behaviour and rules\n\n- A rule of before.\n`)
+  const spec = await client.call('specs.specs.create', { params: { orgId: team.orgId, projectId: at.projectId }, body: { name: 'Keep the reason', type: 'feature', flow: 'quick', features: [at.id] } })
+  await seedDocument(team, spec.documents.find((d) => d.kind === 'requirements')!.id, `# Requirements: Keep the reason\n\n## Introduction\n\nClerks say why.\n\n## Requirements\n\n${deep('Requirement 1', 'The reason is kept', 'THE order SHALL keep the reason.', 'THE clerk SHALL read it later.')}\n${deep('Requirement 2', 'The customer is told', 'THE shop SHALL write to the customer.')}`)
+  await open(page, at)
+  await open(viewer, at)
+  await openPanel(page, 'feature-changes')
+  const line = page.locator('[data-feature-change="keep-the-reason"]')
+  await expect(line).toHaveAttribute('data-change-state', 'open')
+  await expect(page.getByText('its requirements are suggested here word for word')).toBeVisible()
+
+  const item = await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: at.projectId }, body: { title: 'Keep it', specId: spec.id, status: 'ready' } })
+  await client.call('specs.workItems.update', { params: { orgId: team.orgId, key: item.key }, body: { version: item.version, status: 'done' } })
+  await expect(line.locator('[data-requirements-waiting]')).toHaveText('2 of its requirements wait as suggestions beside the text.', { timeout: 60_000 })
+  // nothing changed yet: a person decides
+  expect(await storedMarkdown(team, at.id)).not.toContain('The reason is kept')
+
+  await openPanel(page, 'suggestions')
+  const waiting = page.locator('[data-suggestions-pending] [data-suggestion-source="automation"]')
+  await expect(waiting).toHaveCount(2)
+  await expect(waiting.first()).toContainText('Keep the reason')
+  await expect(waiting.first()).toContainText('REQ-ORD-002: The reason is kept')
+  await expect(waiting.nth(1)).toContainText('REQ-ORD-003: The customer is told')
+  await expectNoSeriousViolations(page)
+  // a Viewer reads what waits, and cannot decide
+  await openPanel(viewer, 'suggestions')
+  await expect(viewer.locator('[data-suggestions-pending] [data-suggestion-source="automation"]')).toHaveCount(2)
+  await expect(viewer.locator('[data-suggestions-pending]').getByRole('button', { name: /^Accept/ })).toHaveCount(0)
+
+  await waiting.first().getByRole('button', { name: /^Accept/ }).click()
+  await untilStored(team, at.id, (markdown) => markdown.includes(`\n${deep('REQ-ORD-002', 'The reason is kept', 'THE order SHALL keep the reason.', 'THE clerk SHALL read it later.')}`), 'the first one is in the text, as the spec has it')
+  await expect(waiting).toHaveCount(1)
+  await waiting.first().getByRole('button', { name: /^Reject the/ }).click()
+  await expect(waiting).toHaveCount(0)
+  await expect.poll(() => margin(page)).toEqual(['001.1', '002.1', '002.2'])
+  const text = await storedMarkdown(team, at.id)
+  expect(text).not.toContain('The customer is told')
+  expect(text).toContain('- A rule of before.')
+
+  // each criterion knows the one of the spec that it came from, and since when it is live
+  await expect.poll(async () => (await rulesOf(at)).filter((r) => r.kind === 'criterion').map((r) => `${r.ref} ${r.liveSpec?.slug ?? 'nothing'}`)).toEqual(['AC-ORD-001.1 nothing', 'AC-ORD-002.1 keep-the-reason', 'AC-ORD-002.2 keep-the-reason'])
+})
 
 test('with the switch off nothing is numbered or offered, and the numbers that are written are shown', async ({ browser, specsTeam }) => {
   test.setTimeout(120_000)

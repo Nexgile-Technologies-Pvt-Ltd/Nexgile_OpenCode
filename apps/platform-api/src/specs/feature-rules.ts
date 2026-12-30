@@ -47,6 +47,7 @@ import { allowedTestsActions } from '../testing/authz.ts'
 import { RULE_TESTS_FLAG, TEST_CASE_RULES_FLAG, testsOfRules } from '../testing/rule-tests.ts'
 import { criteriaTextOf } from '../testing/store.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
+import { linkBroughtRequirements } from './brought-rules.ts'
 import { priceOfQuestion } from './agent-jobs/token-price.ts'
 import { documentActionsOf, effectiveRole, findLiveProject } from './authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from './collab/materialize.ts'
@@ -383,6 +384,8 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
           next.replaced_by = heir.a.id
           Object.assign(writes.get(heir.a.id)!, liveOf(link))
         }
+        // DPH-1: the criterion came to the page with its requirement, before this line went
+        next.replaced_by ??= links.find((l) => l.action === 'change' && l.specId === link.specId && l.criterionId === link.criterionId && stillThere.has(l.ruleId))?.ruleId ?? null
       }
       for (const l of ends) landed.add(l.id)
     }
@@ -409,6 +412,10 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
   if (landed.size > 0) {
     await tx.named('specs.feature_rules.landed')`
       update spec_rule_changes set landed_at = ${at}, updated_at = ${at} where org_id = ${tx.orgId} and id = any(${uuidArray([...landed])}::uuid[])`
+  }
+  if (added.length + reworded.length > 0) {
+    const read = rowOf.map((id) => writes.get(id)!)
+    await linkBroughtRequirements(tx, doc, read.map((w) => ({ id: w.id, ref: w.ref, text: w.text, kind: w.kind ?? 'rule', requirementId: w.requirement_id })), new Set([...added, ...reworded].map((r) => r.id)), at)
   }
   const cutoff = new Date(at.getTime() - GONE_RULE_DAYS * 86_400_000)
   if (rows.some((r) => r.goneAt !== null && r.retiredAt === null && r.goneAt < cutoff)) {

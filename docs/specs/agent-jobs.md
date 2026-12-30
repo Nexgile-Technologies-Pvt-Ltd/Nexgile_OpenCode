@@ -266,6 +266,9 @@ the run, so **nothing changes until a person accepts**. A feature the spec did n
 - If another agent job still runs on the feature, the update waits and tries again every two minutes, six tries in all.
 - An Editor can also start one from the API: `POST …/agent-jobs` with `{ "kind": "feature_update", "specId", "documentId" }`
   for a feature the spec is linked to.
+- With `specs.full_depth` the platform suggests the requirements of the spec itself, word for word, before the job starts
+  ([features.md](features.md#its-requirements-come-word-for-word)). The job is told which ones, and writes the rest. A requirement or a rule that its
+  answer adds all the same is taken out of it; what it changes or takes out stays.
 
 The feature's **Changes** list says, for each spec, whether the feature was updated, is queued or running, or was
 **not updated automatically**, and why ([features.md](features.md#not-updated-automatically) has every reason as the

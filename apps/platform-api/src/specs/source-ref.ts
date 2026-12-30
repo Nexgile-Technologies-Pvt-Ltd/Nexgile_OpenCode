@@ -21,6 +21,8 @@ export function sourceRefOf(actor: { source: SpecsSource; sourceDetails?: Sugges
   }
   // paths as they are: the next push compares them with the repository's files
   if (actor.source !== 'person' && actor.sourceDetails?.movedPaths?.length) Object.assign(out, { movedPaths: actor.sourceDetails.movedPaths })
+  // DPH-1: the next finish of the change asks which requirements it brought, and with which words
+  if (actor.source === 'automation' && actor.sourceDetails?.requirements?.length) Object.assign(out, { requirements: actor.sourceDetails.requirements })
   // RVW-4: which side of a finding was taken is also said of one that a person wrote; RVW-5: and the question that it answers
   for (const k of ['offer', 'answerTo', 'answer', 'because'] as const) if (actor.sourceDetails?.[k]) out[k] = actor.sourceDetails[k]
   const { word } = actor

@@ -7,7 +7,7 @@
 import type { Node as ProseMirrorNode, Schema } from '@tiptap/pm/model'
 import { EARS_LANGUAGES, englishRequirementHeading, isTranslatedHeading, labelled, translatedHeadingSource, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { idPrefixFromName, isStableRequirementId, nextRequirementId, requirementHeadingText, requirementIdStyleOf, STABLE_REQUIREMENT_ID_SOURCE, type RequirementIdStyle } from '@nexgile/spec-model/requirement-ids'
-import { featureRuleSectionOf } from '@nexgile/spec-model/feature-rules'
+import { featureRuleSectionOf, isNotLiveHeading } from '@nexgile/spec-model/feature-rules'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { serializeSpecDoc } from './codec.ts'
 import { N } from './nodes.ts'
@@ -109,7 +109,7 @@ export function requirementPlace(doc: ProseMirrorNode, standard: RequirementIdSt
 
 /**
  * Where the next requirement in full depth goes on the page of a feature (DPH-1): after the last one of its **Requirements**,
- * else at the end of that section, else in a section of its own above **Behaviour and rules**. It has no ID yet: a number that
+ * else at the end of that section and above what is **Not live** there, else in a section of its own above **Behaviour and rules**. It has no ID yet: a number that
  * was given once never comes back, which only the platform knows, so it writes the next one (`specs/rule-numbers.ts`).
  */
 export function featureRequirementPlace(doc: ProseMirrorNode, language: SpecLanguage = 'en'): RequirementPlace {
@@ -130,7 +130,7 @@ export function featureRequirementPlace(doc: ProseMirrorNode, language: SpecLang
   const inside = next === -1 ? below : below.slice(0, next)
   const endsAt = next === -1 ? doc.content.size : below[next]!.pos
   const last = inside.findLastIndex((h, i) => h.level < 5 && (isStableRequirementId(requirementIdOfHeading(h.text) ?? '') || (inside[i + 1] !== undefined && inside[i + 1]!.level > h.level && isCriteriaHeading(inside[i + 1]!.text))))
-  if (last === -1) return { ...place, level: 3, insertAt: endsAt }
+  if (last === -1) return { ...place, level: 3, insertAt: inside.find((h) => isNotLiveHeading(h.text))?.pos ?? endsAt }
   const { level } = inside[last]!
   return { ...place, level, insertAt: inside.slice(last + 1).find((h) => h.level <= level)?.pos ?? endsAt }
 }

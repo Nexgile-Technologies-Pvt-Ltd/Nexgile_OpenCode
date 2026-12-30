@@ -3,7 +3,7 @@
  * (`specs.features.changes`, newest link first), each linked to its spec, with where it stands (open with its work
  * items, or finished and when) and what its latest finish did to the feature (DOC-1.2): queued, the agent at work, the
  * agent's suggestions on the feature (they wait in the Suggestions tab until someone accepts them), or **not updated
- * automatically** and why.
+ * automatically** and why. DPH-1: and how many of its requirements wait on the feature as suggestions, word for word.
  *
  * The list is read again when SPC-02's project event stream says something changed, and every 15 seconds while an
  * update is queued or running. A read that fails says so with Retry; a later quiet read that fails keeps the list.
@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import type { FeatureChange } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { nameProps } from '../../shell/display'
+import { useFlagOffByDefault } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -45,10 +46,12 @@ export interface ChangesListProps {
   /** Where a spec opens; null when the page's address does not say the project. */
   hrefOf(change: FeatureChange): string | null
   onRetry(): void
+  /** DPH-1: the requirements of a finished spec come here by themselves. */
+  bringsRequirements?: boolean
 }
 
 /** The tab's body, apart from the requests (unit tests render it with `react-dom/server`). */
-export function ChangesList({ projectId, state, locale, hrefOf, onRetry }: ChangesListProps) {
+export function ChangesList({ projectId, state, locale, hrefOf, onRetry, bringsRequirements = false }: ChangesListProps) {
   const { t } = useTranslation()
   if (state.status === 'loading') return <LoadingStatus aria-busy="true">{t('specs.features.changes.loading')}</LoadingStatus>
   if (state.status === 'error') {
@@ -66,7 +69,7 @@ export function ChangesList({ projectId, state, locale, hrefOf, onRetry }: Chang
     .reduce<FeatureChange | null>((last, change) => ((change.update.at ?? '') >= (last?.update.at ?? '') ? change : last), null)
   return (
     <section className="flex flex-col gap-3 text-label-sm" data-feature-changes={state.items.length}>
-      <p className="text-foreground/70">{t('specs.features.changes.intro')}</p>
+      <p className="text-foreground/70">{t(bringsRequirements ? 'specs.features.changes.introWithRequirements' : 'specs.features.changes.intro')}</p>
       {state.items.length === 0 ? (
         <p className="text-foreground/70" data-feature-changes-empty="">{t('specs.features.changes.none')}</p>
       ) : (
@@ -94,6 +97,7 @@ export function ChangesList({ projectId, state, locale, hrefOf, onRetry }: Chang
                     {change.update.state === 'not_updated' && <> {t(updateReasonKey(change.update.reason))}</>}
                   </span>
                 )}
+                {change.requirementsWaiting !== undefined && <span data-requirements-waiting={change.requirementsWaiting}>{t('specs.features.changes.requirementsWaiting', { count: change.requirementsWaiting })}</span>}
                 {change === stopped && <JobTrouble projectId={projectId} errorCode="turn_failed" at={change.update.at} />}
               </li>
             )
@@ -107,6 +111,7 @@ export function ChangesList({ projectId, state, locale, hrefOf, onRetry }: Chang
 export function ChangesPanel({ ctx, client = platform }: { ctx: SpecDocumentContext; client?: Pick<SpecsClient, 'call'> }) {
   const { i18n } = useTranslation()
   const org = useOptionalCurrentOrg()
+  const bringsRequirements = useFlagOffByDefault('specs.full_depth', ctx.orgId) === 'on'
   const [state, setState] = useState<State>({ status: 'loading' })
   const round = useRef(0)
   const mounted = useRef(true)
@@ -150,6 +155,7 @@ export function ChangesPanel({ ctx, client = platform }: { ctx: SpecDocumentCont
       locale={i18n.language || 'en'}
       hrefOf={(change) => (org && key ? specPath(org.slug, key, change.slug) : null)}
       onRetry={() => void load(false)}
+      bringsRequirements={bringsRequirements}
     />
   )
 }

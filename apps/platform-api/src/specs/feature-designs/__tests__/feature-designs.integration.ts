@@ -98,9 +98,10 @@ beforeAll(async () => {
   // a machine for each project of this file
   const config = { ...w.config, runners: { ...w.config.runners, maxRunning: 100, maxWorkspaces: 100, maxRunningRunners: 100 } }
   runners = createRunnerServices({ config, db: w.t.db, logger: w.deps.logger, metrics: w.deps.metrics, auditSink: createAuditSink({ db: w.t.db, env: 'test' }), keys: w.deps.keys, now: () => w.clock.now, provider: new FakeRunnerProvider(), inProcess: false })
-  jobsEnv = { ...agentJobsEnvOf(w.deps), config: cfg, flagEnabled: (key) => (key === 'specs.agent_drafting' ? flags.drafting : key !== 'specs.agent_job_tools'), runnerCalls: runner.deps, runners, waitPollMs: 25, flagPollMs: 100 }
+  // specs.full_depth is off, as it is unless somebody turns it on: with it a finished spec is finished-requirements.integration.ts'
+  jobsEnv = { ...agentJobsEnvOf(w.deps), config: cfg, flagEnabled: (key) => (key === 'specs.agent_drafting' ? flags.drafting : key !== 'specs.agent_job_tools' && key !== 'specs.full_depth'), runnerCalls: runner.deps, runners, waitPollMs: 25, flagPollMs: 100 }
   configureAgentJobs(jobsEnv)
-  fenv = { db: w.t.db, logger: w.deps.logger, flagEnabled: (key) => (key === 'specs.feature_updates' ? flags.updates : flags.drafting), jobs: () => jobsEnv, now: () => w.clock.now }
+  fenv = { db: w.t.db, logger: w.deps.logger, flagEnabled: (key) => (key === 'specs.feature_updates' ? flags.updates : key !== 'specs.full_depth' && flags.drafting), jobs: () => jobsEnv, now: () => w.clock.now }
   stops = [startFeatureUpdates(fenv), startFeatureDesigns()]
   registerSpecsActivityJobs(registry)
   registerFeatureUpdateJobs(registry, () => fenv)

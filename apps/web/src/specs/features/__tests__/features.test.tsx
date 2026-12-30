@@ -255,6 +255,16 @@ describe('the Changes tab of a feature (AC3, AC5)', () => {
     expect(notUpdated('something_new')).toContain(`Not updated automatically. ${en('specs.agent.errors.turnFailed')}`)
   })
 
+  test('DPH-1: how many of its requirements wait here, and that they come by themselves where that is so', () => {
+    const one = change({ state: 'finished', finishedAt: T0, requirementsWaiting: 1 })
+    expect(textOf(changes([one]))).toContain('1 of its requirements waits as a suggestion beside the text.')
+    expect(textOf(changes([{ ...one, requirementsWaiting: 3 }]))).toContain('3 of its requirements wait as suggestions beside the text.')
+    expect(changes([change()])).not.toContain('data-requirements-waiting')
+    const intro = (bringsRequirements: boolean) => textOf(render(createElement(ChangesList, { projectId: 'p', state: { status: 'ready', items: [] }, locale: 'en', hrefOf: () => null, onRetry: noop, bringsRequirements })))
+    expect(intro(true)).toContain('its requirements are suggested here word for word')
+    expect(intro(false)).not.toContain('word for word')
+  })
+
   test('queued and running are a polite status; nothing found to change is said; none says nothing', () => {
     const queued = changes([change({ state: 'finished', finishedAt: T0, update: { state: 'queued', reason: null, jobId: null, suggestionCount: null, at: T0 } })])
     expect(queued).toContain('role="status"')

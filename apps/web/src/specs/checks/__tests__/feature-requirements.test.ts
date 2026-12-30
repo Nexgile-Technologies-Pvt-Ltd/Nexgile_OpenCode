@@ -41,6 +41,10 @@ describe('Insert requirement on the page of a feature', () => {
     expect(made.selected).toBe('<requirement title>')
     expect(insert('# A\n').text).toBe(`# A\n\n## Requirements\n\n${NEW}`)
   })
+  test('never below what is not live', () => {
+    const page = '# A\n\n## Requirements\n\n- A rule.\n\n### Not live\n\n- Another one.\n'
+    expect(insert(page).text).toBe(page.replace('\n### Not live', `\n${NEW}\n### Not live`))
+  })
   test('beside the last one at its level, and between groups', () => {
     const nested = '# A\n\n## Requirements\n\n### Paying\n\n#### REQ-A-001: Pay\n\n##### Acceptance Criteria\n\n1. One.\n\n### Refunds\n\n- A rule.\n'
     expect(insert(nested).text).toBe(nested.replace('\n### Refunds', `\n#${NEW.replace('#### Acc', '##### Acc')}\n### Refunds`))
