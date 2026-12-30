@@ -17,7 +17,7 @@ import { agentJobWaitsIdle, registerAgentJobJobs } from '../../src/specs/agent-j
 import { agentJobsEnvOf } from '../../src/specs/agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB, type AgentJobsEnv } from '../../src/specs/agent-jobs/service.ts'
 import { startCollab } from '../../src/specs/collab/index.ts'
-import { createFakeRunnerCalls } from './fake-runner-calls.ts'
+import { createFakeRunnerCalls, type FakeRunnerCalls } from './fake-runner-calls.ts'
 import type { OrgsWorld } from './two-orgs.ts'
 
 const ENGINE_WS = 'engine-ws-scripted'
@@ -30,6 +30,8 @@ export interface ScriptedJobs {
   requests: SpecAgentJobRequest[]
   /** What the agent answers. */
   script: JobScript
+  /** The runner itself, for a test that answers a call another way. */
+  runner: FakeRunnerCalls
   /** `specs.agent_drafting` is on. */
   isOn: boolean
   /** Runs the jobs until none waits. */
@@ -96,6 +98,7 @@ export async function scriptedJobs(w: OrgsWorld, start: (deps: AppDeps) => () =>
   const jobs: ScriptedJobs = {
     deps,
     requests: [],
+    runner,
     script: () => '',
     isOn: true,
     async settle() {
