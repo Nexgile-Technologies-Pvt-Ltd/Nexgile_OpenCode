@@ -120,7 +120,8 @@ export function checkMergedWorkRequest(raw: unknown): MergedWorkRequest {
 
 /** The numbers that Git hosts write into the text of a commit that brings a pull request in. */
 const REQUESTS = [
-  /^Merge pull request #(\d{1,9})\b/, // GitHub, and Bitbucket on servers of one's own
+  /^Merge pull request #(\d{1,9})\b/, // GitHub, and older Bitbucket servers
+  /^Pull request #(\d{1,9}): /, // Bitbucket on servers of one's own
   /^Merged PR (\d{1,9}): /, // Azure DevOps
   /^Merged in \S+ \(pull request #(\d{1,9})\)/, // Bitbucket Cloud
   /\(#(\d{1,9})\)\s*$/, // GitHub, squashed

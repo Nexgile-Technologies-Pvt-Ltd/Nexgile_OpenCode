@@ -62,7 +62,7 @@ import type { FetchRules } from '../../modules/git/gitlab.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { relayProblemOf } from '../../modules/git/relay-connection.ts'
 import type { GitRelayProblem } from '../../relay/git-errors.ts'
-import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, type ChangedTreeFile, type GitFileAt, type GitCommitText, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef, type TreePage } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, MERGED_REQUESTS_PAGE, pageNumberOf, type ChangedTreeFile, type GitFileAt, type GitCommitText, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type HostMergedRequest, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef, type TreePage } from './git-host.ts'
 import { followedOf, REQUESTS_PAGE, whenOf, type FollowedHost, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 import { folderOf } from './paths.ts'
@@ -271,6 +271,11 @@ interface GitLabText {
   body?: unknown
   web_url?: unknown
   confidential?: unknown
+  merged_at?: unknown
+  updated_at?: unknown
+  merge_commit_sha?: unknown
+  squash_commit_sha?: unknown
+  sha?: unknown
   internal?: unknown
   system?: unknown
   author?: { username?: unknown; name?: unknown } | null
@@ -581,6 +586,17 @@ export class GitLabHostClient implements GitHostClient, FollowedHost {
         return { ...gitlabText('!', r), comments: said.map((n) => changeText(n.body)), people: [r, ...said].flatMap(namesOf) }
       }),
     )
+  }
+
+  async mergedRequests(_repo: RepoRef, since: Date | null, cursor: string | null): Promise<MergedRequestsPage> {
+    const page = pageNumberOf(cursor)
+    const found = listed(await this.call<unknown>({ op: 'merge_requests.list', path: '/merge_requests', query: { state: 'merged', order_by: 'updated_at', sort: 'desc', updated_after: since?.toISOString(), per_page: MERGED_REQUESTS_PAGE, page } }))
+    const requests = found.flatMap((mr): HostMergedRequest[] => {
+      const mergedAt = whenOf(mr.merged_at) ?? whenOf(mr.updated_at)
+      if (!mergedAt || !Number.isSafeInteger(mr.iid) || (since && mergedAt <= since)) return []
+      return [{ ...gitlabText('!', mr), number: mr.iid as number, mergedAt, commit: mergedAs(mr) }]
+    })
+    return { requests, next: found.length < MERGED_REQUESTS_PAGE ? null : String(page + 1) }
   }
 
   async readIssue(_repo: RepoRef, kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null> {

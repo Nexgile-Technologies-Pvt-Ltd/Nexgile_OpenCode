@@ -48,6 +48,7 @@ export class BitbucketConnectionClient extends BitbucketHostClient {
   readPullRequest = this.of('readPullRequest')
   pullRequestsOf = this.of('pullRequestsOf')
   readIssue = this.of('readIssue')
+  mergedRequests = this.of('mergedRequests')
   pullRequest = this.of('pullRequest')
   headOf = this.of('headOf')
   followedRequest = this.of('followedRequest')

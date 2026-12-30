@@ -26,7 +26,7 @@ import type { GitRelayProblem } from '../../relay/git-errors.ts'
 import { entriesOf, fetchObjects, GitFetchError, lsRefs, newestFirst, PACK_MAX_BYTES, parentsOfCommit, pathsBetween, treeOfCommit, wordsOfCommit, type GitObjectRead, type GitRemote } from './git-fetch.ts'
 import { type FollowedHost, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
-import { commitTextOf, type GitCommitText, type GitFileAt, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
+import { commitTextOf, type GitCommitText, type GitFileAt, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import { besideFolders, outermost } from './gitlab-host-client.ts'
 import { TreeParts } from './tree-parts.ts'
 
@@ -570,6 +570,7 @@ export abstract class BitbucketHostClient implements GitHostClient, FollowedHost
   abstract readPullRequest(repo: RepoRef, number: number): Promise<PullRequestState | null>
   abstract pullRequestsOf(repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]>
   abstract readIssue(repo: RepoRef, kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null>
+  abstract mergedRequests(repo: RepoRef, since: Date | null, cursor: string | null): Promise<MergedRequestsPage>
 
   // ── what a drift check reads and shows ───────────────────────────────────
 

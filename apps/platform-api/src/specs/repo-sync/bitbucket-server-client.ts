@@ -21,7 +21,7 @@ import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { followedOf, REQUESTS_PAGE, whenOf, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { fetchObjects, type GitObjectRead } from './git-fetch.ts'
 import { commitOn, pushCommit, type GitPerson, type PushAnswer } from './git-push.ts'
-import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, lastChange, type GitLastChange, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, lastChange, MERGED_REQUESTS_PAGE, pageNumberOf, type GitLastChange, type HostChangeText, type HostMergedRequest, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import {
   ANSWER_MAX_BYTES,
   BITBUCKET_DESCRIPTION_MAX,
@@ -313,6 +313,24 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
     const found = (list?.items ?? []).filter((p) => typeof p.id === 'number').sort((a, b) => Number(b.state === 'MERGED') - Number(a.state === 'MERGED'))
     const changes = await Promise.all(found.slice(0, max).map((p) => this.changeOf(p.id as number, true)))
     return changes.filter((c) => c !== null)
+  }
+
+  async mergedRequests(_repo: RepoRef, since: Date | null, cursor: string | null): Promise<MergedRequestsPage> {
+    const start = pageNumberOf(cursor, 0)
+    const list = await this.find('pull_requests.list', `/pull-requests?state=MERGED&order=NEWEST&limit=${MERGED_REQUESTS_PAGE}&start=${start}`, { scope: READ })
+    const found = Array.isArray(list?.values) ? list.values.map(obj) : []
+    const requests = await Promise.all(
+      found.map(async (item): Promise<HostMergedRequest[]> => {
+        const pr = serverPullRequestOf(item)
+        if (!pr?.mergedAt || (since && pr.mergedAt <= since)) return []
+        const { user } = obj(item.author)
+        return [{ ...(await this.pageOf(pr.number)), name: `#${pr.number}`, title: changeText(pr.title), body: changeText(pr.description), comments: [], people: [obj(user).displayName, obj(user).name].flatMap((name) => text(name) ?? []), mergedAt: pr.mergedAt, commit: wholeSha(pr.mergeCommit) }]
+      }),
+    )
+    // a page may have fewer than were asked for, and an administrator may allow fewer
+    const next = list && list.isLastPage !== true && typeof list.nextPageStart === 'number' && list.nextPageStart > start ? String(list.nextPageStart) : null
+    // a whole page from before: what follows is older
+    return { requests: requests.flat(), next: since && found.length > 0 && found.every((item) => (whenOf(item.closedDate)?.getTime() ?? Infinity) <= since.getTime()) ? null : next }
   }
 
   async readIssue(_repo: RepoRef, kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null> {
