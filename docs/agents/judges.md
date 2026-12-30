@@ -254,6 +254,10 @@ The first time it is worked out from the length of the words, because nobody kno
 `judges: 2` costs a bit more than twice as much. A judge that `sees` the `sources` reads them for each answer. `rests-on-sources` reads them again for every 24 sentences, and asks
 nobody when a program has decided about all of them.
 
+**Beside the run itself.** An agent reads the conversation again before each of its steps, and a judge reads it once. When one model does both, five judges of the work cost about a third of
+a short conversation with two questions and two calls ($0.007 beside $0.021 in the test `judges-of-work.integration.ts`, where the prices and the lengths are made up). With a model at a fifth of the price for the role
+`judge` it is about 6 percent. A longer run makes the share smaller. Of [real work](quality.md) only the sample is judged. The judges by a program cost nothing: all seven together look at a run with 100 calls in less than 20 ms.
+
 ## In the test report
 
 Each run holds what each judge said: its result, from which result on it is good, its reason, and the cost. The text of the report has one line for each judge: how
