@@ -31,7 +31,7 @@ Open **Settings**, **Design of emails** in Studio and press **Make a design**. I
 | `{{address}}` | The address of the page in words, for programs that show no button | yes |
 | `{{logo}}`, `{{header}}`, `{{footer}}` | What stands in the fields of **Simple** | |
 
-A picture that you have added is `<img src="picture:map">`. An HTML for dark screens writes its colours in `@media (prefers-color-scheme: dark)`. Without them, some mail programs turn the colours around, and the preview shows about how.
+A picture that you have added is `<img src="picture:map">`. An HTML for dark screens writes its colours in `@media (prefers-color-scheme: dark)`. Without them, some mail programs turn the colours around, and the preview shows about how. What is wider than a telephone (`<table width="600">`) gets narrower there by itself. Only Outlook on Windows keeps the width as it is written.
 
 ### What is taken out of the HTML
 

@@ -246,6 +246,8 @@ test('an own HTML: what is taken out stands there with its line, and a place tha
   await expect(mail(page).getByText('Pay to another account')).toHaveCount(0)
   await expect(mail(page).locator('script, form, input, img, [onerror]')).toHaveCount(0)
   await expect(page).not.toHaveTitle('mine')
+  // it is written 600 wide, and the telephone cuts nothing
+  await expect.poll(() => mail(page).locator('html').evaluate((html) => html.scrollWidth - html.clientWidth)).toBe(0)
 
   // it can be saved, and not taken into use
   await page.locator('[data-design-save]').click()
@@ -274,8 +276,13 @@ test('an own HTML: what is taken out stands there with its line, and a place tha
   await expect(field).toHaveValue(/class="all"/)
   await page.locator('[data-picture-add]').setInputFiles({ name: 'Map of the Store.png', mimeType: 'image/png', buffer: Buffer.from(LOGO, 'base64') })
   await expect(page.locator('[data-design-picture="map-of-the-store"]')).toBeVisible()
-  await field.fill('<table width="600"><tr><td><img src="picture:map-of-the-store" alt="The way to us">{{text}}{{button}}{{no}}{{who}}{{address}}</td></tr></table>')
+  await field.fill('<table width="600"><tr><td><img src="picture:map-of-the-store" alt="The way to us"><table width="560"><tr><td>{{text}}{{button}}{{no}}{{who}}{{address}}</td></tr></table></td></tr></table>')
   await expect(mail(page).getByRole('img', { name: 'The way to us' })).toBeVisible()
+  // a table in a table gets narrower with it, and is as wide as it is written on a computer
+  await page.locator('[data-segment="telephone"]').click()
+  await expect.poll(() => mail(page).locator('html').evaluate((html) => html.scrollWidth - html.clientWidth)).toBe(0)
+  await page.locator('[data-segment="computer"]').click()
+  await expect.poll(() => mail(page).locator('table').first().evaluate((table: HTMLElement) => table.offsetWidth)).toBe(600)
   await page.locator('[data-picture-add]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('no picture') })
   await expect(page.getByText(en('studio.mailDesigns.picture.none'))).toBeVisible()
   await page.locator('[data-design-use]').click()
