@@ -173,6 +173,7 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "graphql": "16.11.0",
     "husky": "^9.1.7",
+    "jotai-babel": "^0.3.0",
     "js-yaml": "^5.6.1",
     "mermaid": "11.10.0",
     "node-api-headers": "1.9.0",

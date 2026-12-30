@@ -48,8 +48,8 @@ export default defineConfig(({ command }): UserConfig => ({
       babel: {
         plugins: [
           // As the desktop renderer (apps/electron/vite.config.ts): stable atoms across HMR
-          'jotai/babel/plugin-debug-label',
-          ['jotai/babel/plugin-react-refresh', { customAtomNames: ['atomFamily'] }],
+          'jotai-babel/plugin-debug-label',
+          ['jotai-babel/plugin-react-refresh', { customAtomNames: ['atomFamily'] }],
         ],
       },
     }),
