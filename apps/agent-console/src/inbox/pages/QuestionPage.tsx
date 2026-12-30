@@ -65,7 +65,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
           {view.state === 'answered' && view.values === 'shown' && <Answered view={view} fields={words!.fields} times={times} />}
           {view.state === 'open' && view.you.why !== null && view.you.why !== 'closed' && <Notice>{t(`inbox.problem.${view.you.why}`)}</Notice>}
           {view.you.asStandIn && view.you.may && view.role && <p className="text-label break-words">{t('inbox.decide.standIn', { role: roleName(texts, view.role) })}</p>}
-          {view.outside.length > 0 && <OpenPage<AskedOutsideProps> page={ASKED_OUTSIDE} area={place.area.id} outside={view.outside} times={times} refresh={known.refresh} at={known.at} />}
+          {view.outside.length > 0 && <OpenPage<AskedOutsideProps> page={ASKED_OUTSIDE} area={place.area.id} about={{ about: 'question', id }} outside={view.outside} rule={view.outsideRule} fields={words!.fields} times={times} refresh={known.refresh} at={known.at} />}
           <AnswerForm place={place} view={view} title={words!.title} fields={words!.fields} isShown={view.sentences ? isAskedOfSentences : undefined} at={known.at} refresh={known.refresh} />
           <p className="text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>
           <Ways place={place} id={id} />

@@ -57,6 +57,8 @@ export interface OpenAsk {
   standInRole: string | null
   /** How many different people have to answer. Always 1 for a question. */
   peopleNeeded: number
+  /** Several people outside have to say yes (STP-3), so it takes answers until it is settled. */
+  isOfSeveral?: boolean
   askedAt: Date
   /** Null as long as only `role` is asked. */
   standInAskedAt: Date | null

@@ -9,7 +9,7 @@ import { stopIn } from '../../stops/stored-stops.ts'
 import { type PeopleDeps, scopeOf } from '../deps.ts'
 import { MailRefused } from '../mail/mailer.ts'
 import { codeOf, FIRST_WAIT_MS, LEASE_MS, MOST_TRIES, type OutboxOptions, type SendResult, TELL_AT, tellOperators } from '../mail/outbox.ts'
-import { addressesOf, allowsInMail, outsideOf, type Waiting } from './invite.ts'
+import { addressesOf, allowsInMail, outsideOf, personAt, type Waiting } from './invite.ts'
 import { endUnlessAllowed, failOutside, hold, waitingFor } from './steps.ts'
 import { outsideMail, type OutsideMail } from './words.ts'
 
@@ -33,16 +33,17 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
   if (taken === null) return 'nothing'
   const { mail } = taken
   const asked = await outsideOf(deps, areaId, taken.row)
-  const person = asked.people[taken.one.place]!
+  const person = personAt(asked, taken.one)
   const known = (await addressesOf(deps, { areaId, caseId: taken.row.caseId }, [person]))[0]!
 
   /** Ends it, once, and writes down word for word what went out. */
   const note = async (tx: AreaTx, row: Waiting, result: 'sent' | 'unsure', written: OutsideMail): Promise<void> => {
     if (!(await endOutsideMail(tx, mail.id, result, clock.now()))) return
     const { subject, text } = outsideMail(written, null)
+    const said = { type: 'outside.sent', outsideId: mail.outsideId, link: mail.linkNumber, address: person.email, subject, text, ...(result === 'unsure' && { unsure: true as const }) } as const
     await deps.record.appendIn(tx, {
       scope: scopeOf(tx, row), eventKey: `outside.sent:${mail.id}`, actor: { kind: 'system' },
-      event: { type: 'outside.sent', v: 1, outsideId: mail.outsideId, kind: mail.kind, link: mail.linkNumber, address: person.email, subject, text, ...(result === 'unsure' && { unsure: true }) },
+      event: mail.kind === 'settled' ? { ...said, v: 2, kind: mail.kind, design: null } : { ...said, v: 1, kind: mail.kind },
     })
   }
   const ready = await store.inArea(areaId, async (tx): Promise<{ written: OutsideMail; secret: string } | null> => {
@@ -50,7 +51,7 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
     if (held === null) return null
     const { row, one } = held
     const { name, timeZone } = (await getArea(tx))!
-    const words = (await allowsInMail(deps, tx, asked.kinds)) ? { subject: person.subject, text: person.text } : null
+    const words = (await allowsInMail(deps, tx, asked.kinds)) ? { subject: person.subject, text: person.text, ...(person.facts && { facts: person.facts }), ...(person.button !== undefined && { button: person.button }), ...(person.no !== undefined && { no: person.no }) } : null
     const written: OutsideMail = { kind: mail.kind, language: person.language, name: known.name, words, until: one.endsAt, area: { name, timeZone }, from: asked.from }
     // when a program has ended while it sent this one, nobody knows whether it went out
     const drop = async () => (mail.begun ? await note(tx, row, 'unsure', written) : void (await endOutsideMail(tx, mail.id, 'not_needed', now)))
@@ -68,7 +69,7 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
     const others = await listOutsideMails(tx, [one.id])
     // a reminder of an email that has not gone out yet would be the same email twice
     const isFirst = mail.kind === 'remind' && others.some(({ id, linkNumber, endedAt }) => id !== mail.id && linkNumber === mail.linkNumber && endedAt === null)
-    if (isFirst || one.linkNumber !== mail.linkNumber || one.state !== (mail.kind === 'taken_back' ? 'taken_back' : 'asked') || known.to === null) {
+    if (isFirst || one.linkNumber !== mail.linkNumber || one.state !== (mail.kind === 'taken_back' ? 'taken_back' : mail.kind === 'settled' ? 'not_needed' : 'asked') || known.to === null) {
       await drop()
       return null
     }
@@ -76,7 +77,7 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
       await delayOutsideMail(tx, mail.id, new Date(now.getTime() + HELD_BACK_MS), { counts: false })
       return null
     }
-    if (mail.kind !== 'taken_back' && (await endUnlessAllowed(deps, tx, held, known, now)) !== null) {
+    if (mail.kind !== 'taken_back' && mail.kind !== 'settled' && (await endUnlessAllowed(deps, tx, held, known, now)) !== null) {
       await drop()
       return null
     }

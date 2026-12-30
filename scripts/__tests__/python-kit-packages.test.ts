@@ -87,6 +87,8 @@ test.skipIf(!uv).each([
   ['tasks', 'tests/packages/tasks.py'],
   // people outside the company who answer, and emails in the words of the package
   ['offer', 'tests/packages/offer.py'],
+  // many of them, how many have to say yes, and the design of the email
+  ['price-check', 'tests/packages/price_check.py'],
   // a step that puts lists together and reshapes them
   ['orders', 'tests/packages/orders.py'],
   ['bulk-order', 'tests/packages/bulk_order.py'],

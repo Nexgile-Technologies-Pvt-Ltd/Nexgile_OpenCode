@@ -1065,7 +1065,8 @@ class Steps:
         """A person answers a question. The answers are the output of the step.
 
         After the ``deadline`` the ``stand_in`` is asked too, and after ``give_up`` the step fails. ``mail`` is the email in your own words,
-        and ``outside`` are people outside the company who may answer.
+        and ``outside`` are people outside the company who may answer. With ``enough`` there, the output has two fields more: ``reached`` says
+        whether enough have said yes, and ``answers`` what each of them has said.
         """
         return Step(
             self,

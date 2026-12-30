@@ -105,8 +105,13 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('approval.outside step.outside', { as: v.outside }),
   ...all('mail.texts.en mail.texts.de', { as: inside('subject', v.any) }),
   ...all('mail.allow', { as: v.word('inMail') }),
+  ...all('mail.button mail.design mail.no', PLAIN),
+  ...all('mail.facts', { as: v.mailFact }),
   ...all('outside.people', { as: v.outsidePerson }),
   ...all('outside.files', { as: v.any }),
+  ...all('outside.enough', { as: v.enough }),
+  ...all('outside.yes', { as: v.yesAnswer }),
+  ...all('outside.end outside.remind', { as: v.duration }),
   // rules for texts
   ...all('content_rules.data content_rules.harm content_rules.own content_rules.topics', { as: v.textRule }),
   ['content_rules.orders_wait', {}],

@@ -165497,6 +165497,18 @@
                               }
                             ]
                           },
+                          "remindedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "endedAt": {
                             "anyOf": [
                               {
@@ -165515,6 +165527,78 @@
                               "null"
                             ]
                           },
+                          "addedBy": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "insteadOf": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sameAs": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "group": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "said": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "yes",
+                                  "no"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "answer": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "link": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -165531,7 +165615,8 @@
                                     "asked",
                                     "remind",
                                     "again",
-                                    "taken_back"
+                                    "taken_back",
+                                    "settled"
                                   ]
                                 },
                                 "createdAt": {
@@ -165584,6 +165669,25 @@
                           "text": {
                             "type": "string"
                           },
+                          "facts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "label": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "label",
+                                "value"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "page": {
                             "type": "string"
                           },
@@ -165594,6 +165698,9 @@
                             "type": "boolean"
                           },
                           "mayTakeBack": {
+                            "type": "boolean"
+                          },
+                          "mayReplace": {
                             "type": "boolean"
                           }
                         },
@@ -165607,19 +165714,182 @@
                           "askedAt",
                           "until",
                           "openedAt",
+                          "remindedAt",
                           "endedAt",
                           "endedBy",
+                          "addedBy",
+                          "insteadOf",
+                          "sameAs",
+                          "group",
+                          "said",
+                          "reason",
+                          "answer",
                           "link",
                           "mails",
                           "subject",
                           "text",
+                          "facts",
                           "page",
                           "mayAct",
                           "mayRenew",
-                          "mayTakeBack"
+                          "mayTakeBack",
+                          "mayReplace"
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "outsideRule": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "enough": {
+                              "anyOf": [
+                                {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "one",
+                                        "all",
+                                        "each_group"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "stands": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "reached",
+                                "missed"
+                              ]
+                            },
+                            "missing": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "yes": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "no": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "people": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "most": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "groups": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "is": {
+                                    "type": "string",
+                                    "enum": [
+                                      "yes",
+                                      "no",
+                                      "open"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "is"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "isShort": {
+                              "type": "boolean"
+                            },
+                            "remindMs": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "endMs": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "languages": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "en",
+                                  "de"
+                                ]
+                              }
+                            },
+                            "mayAdd": {
+                              "type": "boolean"
+                            },
+                            "mayRemind": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "enough",
+                            "stands",
+                            "missing",
+                            "yes",
+                            "no",
+                            "people",
+                            "most",
+                            "groups",
+                            "isShort",
+                            "remindMs",
+                            "endMs",
+                            "languages",
+                            "mayAdd",
+                            "mayRemind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "run": {
                       "type": "object",
@@ -166004,6 +166274,7 @@
                     "questions",
                     "decisions",
                     "outside",
+                    "outsideRule",
                     "run",
                     "you",
                     "names"
@@ -166400,6 +166671,7 @@
                                 "answer_refused",
                                 "content_refused",
                                 "unknown_field",
+                                "unknown_group",
                                 "file_empty",
                                 "file_too_large",
                                 "file_kind",
@@ -168387,6 +168659,18 @@
                                   }
                                 ]
                               },
+                              "remindedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "endedAt": {
                                 "anyOf": [
                                   {
@@ -168405,6 +168689,78 @@
                                   "null"
                                 ]
                               },
+                              "addedBy": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "insteadOf": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "sameAs": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "group": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "said": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "yes",
+                                      "no"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "answer": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "link": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -168421,7 +168777,8 @@
                                         "asked",
                                         "remind",
                                         "again",
-                                        "taken_back"
+                                        "taken_back",
+                                        "settled"
                                       ]
                                     },
                                     "createdAt": {
@@ -168474,6 +168831,25 @@
                               "text": {
                                 "type": "string"
                               },
+                              "facts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "value"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
                               "page": {
                                 "type": "string"
                               },
@@ -168484,6 +168860,9 @@
                                 "type": "boolean"
                               },
                               "mayTakeBack": {
+                                "type": "boolean"
+                              },
+                              "mayReplace": {
                                 "type": "boolean"
                               }
                             },
@@ -168497,19 +168876,182 @@
                               "askedAt",
                               "until",
                               "openedAt",
+                              "remindedAt",
                               "endedAt",
                               "endedBy",
+                              "addedBy",
+                              "insteadOf",
+                              "sameAs",
+                              "group",
+                              "said",
+                              "reason",
+                              "answer",
                               "link",
                               "mails",
                               "subject",
                               "text",
+                              "facts",
                               "page",
                               "mayAct",
                               "mayRenew",
-                              "mayTakeBack"
+                              "mayTakeBack",
+                              "mayReplace"
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "outsideRule": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "enough": {
+                                  "anyOf": [
+                                    {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "one",
+                                            "all",
+                                            "each_group"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "stands": {
+                                  "type": "string",
+                                  "enum": [
+                                    "open",
+                                    "reached",
+                                    "missed"
+                                  ]
+                                },
+                                "missing": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "yes": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "no": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "people": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "most": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "groups": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "is": {
+                                        "type": "string",
+                                        "enum": [
+                                          "yes",
+                                          "no",
+                                          "open"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "is"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "isShort": {
+                                  "type": "boolean"
+                                },
+                                "remindMs": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "endMs": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "languages": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "en",
+                                      "de"
+                                    ]
+                                  }
+                                },
+                                "mayAdd": {
+                                  "type": "boolean"
+                                },
+                                "mayRemind": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "enough",
+                                "stands",
+                                "missing",
+                                "yes",
+                                "no",
+                                "people",
+                                "most",
+                                "groups",
+                                "isShort",
+                                "remindMs",
+                                "endMs",
+                                "languages",
+                                "mayAdd",
+                                "mayRemind"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "run": {
                           "type": "object",
@@ -168894,6 +169436,7 @@
                         "questions",
                         "decisions",
                         "outside",
+                        "outsideRule",
                         "run",
                         "you",
                         "names"
@@ -169089,6 +169632,7 @@
                                 "answer_refused",
                                 "content_refused",
                                 "unknown_field",
+                                "unknown_group",
                                 "file_empty",
                                 "file_too_large",
                                 "file_kind",
@@ -171076,6 +171620,18 @@
                                   }
                                 ]
                               },
+                              "remindedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "endedAt": {
                                 "anyOf": [
                                   {
@@ -171094,6 +171650,78 @@
                                   "null"
                                 ]
                               },
+                              "addedBy": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "insteadOf": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "sameAs": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "group": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "said": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "yes",
+                                      "no"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "answer": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "link": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -171110,7 +171738,8 @@
                                         "asked",
                                         "remind",
                                         "again",
-                                        "taken_back"
+                                        "taken_back",
+                                        "settled"
                                       ]
                                     },
                                     "createdAt": {
@@ -171163,6 +171792,25 @@
                               "text": {
                                 "type": "string"
                               },
+                              "facts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "value"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
                               "page": {
                                 "type": "string"
                               },
@@ -171173,6 +171821,9 @@
                                 "type": "boolean"
                               },
                               "mayTakeBack": {
+                                "type": "boolean"
+                              },
+                              "mayReplace": {
                                 "type": "boolean"
                               }
                             },
@@ -171186,19 +171837,182 @@
                               "askedAt",
                               "until",
                               "openedAt",
+                              "remindedAt",
                               "endedAt",
                               "endedBy",
+                              "addedBy",
+                              "insteadOf",
+                              "sameAs",
+                              "group",
+                              "said",
+                              "reason",
+                              "answer",
                               "link",
                               "mails",
                               "subject",
                               "text",
+                              "facts",
                               "page",
                               "mayAct",
                               "mayRenew",
-                              "mayTakeBack"
+                              "mayTakeBack",
+                              "mayReplace"
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "outsideRule": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "enough": {
+                                  "anyOf": [
+                                    {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "one",
+                                            "all",
+                                            "each_group"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "stands": {
+                                  "type": "string",
+                                  "enum": [
+                                    "open",
+                                    "reached",
+                                    "missed"
+                                  ]
+                                },
+                                "missing": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "yes": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "no": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "people": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "most": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "groups": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "is": {
+                                        "type": "string",
+                                        "enum": [
+                                          "yes",
+                                          "no",
+                                          "open"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "is"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "isShort": {
+                                  "type": "boolean"
+                                },
+                                "remindMs": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "endMs": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "languages": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "en",
+                                      "de"
+                                    ]
+                                  }
+                                },
+                                "mayAdd": {
+                                  "type": "boolean"
+                                },
+                                "mayRemind": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "enough",
+                                "stands",
+                                "missing",
+                                "yes",
+                                "no",
+                                "people",
+                                "most",
+                                "groups",
+                                "isShort",
+                                "remindMs",
+                                "endMs",
+                                "languages",
+                                "mayAdd",
+                                "mayRemind"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "run": {
                           "type": "object",
@@ -171583,6 +172397,7 @@
                         "questions",
                         "decisions",
                         "outside",
+                        "outsideRule",
                         "run",
                         "you",
                         "names"
@@ -171759,6 +172574,7 @@
                                 "answer_refused",
                                 "content_refused",
                                 "unknown_field",
+                                "unknown_group",
                                 "file_empty",
                                 "file_too_large",
                                 "file_kind",
@@ -173746,6 +174562,18 @@
                                   }
                                 ]
                               },
+                              "remindedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "endedAt": {
                                 "anyOf": [
                                   {
@@ -173764,6 +174592,78 @@
                                   "null"
                                 ]
                               },
+                              "addedBy": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "insteadOf": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "sameAs": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "group": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "said": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "yes",
+                                      "no"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "answer": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "link": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -173780,7 +174680,8 @@
                                         "asked",
                                         "remind",
                                         "again",
-                                        "taken_back"
+                                        "taken_back",
+                                        "settled"
                                       ]
                                     },
                                     "createdAt": {
@@ -173833,6 +174734,25 @@
                               "text": {
                                 "type": "string"
                               },
+                              "facts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "value"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
                               "page": {
                                 "type": "string"
                               },
@@ -173843,6 +174763,9 @@
                                 "type": "boolean"
                               },
                               "mayTakeBack": {
+                                "type": "boolean"
+                              },
+                              "mayReplace": {
                                 "type": "boolean"
                               }
                             },
@@ -173856,19 +174779,182 @@
                               "askedAt",
                               "until",
                               "openedAt",
+                              "remindedAt",
                               "endedAt",
                               "endedBy",
+                              "addedBy",
+                              "insteadOf",
+                              "sameAs",
+                              "group",
+                              "said",
+                              "reason",
+                              "answer",
                               "link",
                               "mails",
                               "subject",
                               "text",
+                              "facts",
                               "page",
                               "mayAct",
                               "mayRenew",
-                              "mayTakeBack"
+                              "mayTakeBack",
+                              "mayReplace"
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "outsideRule": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "enough": {
+                                  "anyOf": [
+                                    {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "one",
+                                            "all",
+                                            "each_group"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "stands": {
+                                  "type": "string",
+                                  "enum": [
+                                    "open",
+                                    "reached",
+                                    "missed"
+                                  ]
+                                },
+                                "missing": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "yes": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "no": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "people": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "most": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "groups": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "is": {
+                                        "type": "string",
+                                        "enum": [
+                                          "yes",
+                                          "no",
+                                          "open"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "is"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "isShort": {
+                                  "type": "boolean"
+                                },
+                                "remindMs": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "endMs": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "languages": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "en",
+                                      "de"
+                                    ]
+                                  }
+                                },
+                                "mayAdd": {
+                                  "type": "boolean"
+                                },
+                                "mayRemind": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "enough",
+                                "stands",
+                                "missing",
+                                "yes",
+                                "no",
+                                "people",
+                                "most",
+                                "groups",
+                                "isShort",
+                                "remindMs",
+                                "endMs",
+                                "languages",
+                                "mayAdd",
+                                "mayRemind"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "run": {
                           "type": "object",
@@ -174253,6 +175339,7 @@
                         "questions",
                         "decisions",
                         "outside",
+                        "outsideRule",
                         "run",
                         "you",
                         "names"
@@ -175237,6 +176324,7 @@
                                       "answer_refused",
                                       "content_refused",
                                       "unknown_field",
+                                      "unknown_group",
                                       "file_empty",
                                       "file_too_large",
                                       "file_kind",
@@ -175705,6 +176793,18 @@
                               }
                             ]
                           },
+                          "remindedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "endedAt": {
                             "anyOf": [
                               {
@@ -175723,6 +176823,78 @@
                               "null"
                             ]
                           },
+                          "addedBy": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "insteadOf": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sameAs": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "group": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "said": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "yes",
+                                  "no"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "answer": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "link": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -175739,7 +176911,8 @@
                                     "asked",
                                     "remind",
                                     "again",
-                                    "taken_back"
+                                    "taken_back",
+                                    "settled"
                                   ]
                                 },
                                 "createdAt": {
@@ -175792,6 +176965,25 @@
                           "text": {
                             "type": "string"
                           },
+                          "facts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "label": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "label",
+                                "value"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "page": {
                             "type": "string"
                           },
@@ -175802,6 +176994,9 @@
                             "type": "boolean"
                           },
                           "mayTakeBack": {
+                            "type": "boolean"
+                          },
+                          "mayReplace": {
                             "type": "boolean"
                           }
                         },
@@ -175815,19 +177010,182 @@
                           "askedAt",
                           "until",
                           "openedAt",
+                          "remindedAt",
                           "endedAt",
                           "endedBy",
+                          "addedBy",
+                          "insteadOf",
+                          "sameAs",
+                          "group",
+                          "said",
+                          "reason",
+                          "answer",
                           "link",
                           "mails",
                           "subject",
                           "text",
+                          "facts",
                           "page",
                           "mayAct",
                           "mayRenew",
-                          "mayTakeBack"
+                          "mayTakeBack",
+                          "mayReplace"
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "outsideRule": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "enough": {
+                              "anyOf": [
+                                {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "one",
+                                        "all",
+                                        "each_group"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "stands": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "reached",
+                                "missed"
+                              ]
+                            },
+                            "missing": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "yes": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "no": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "people": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "most": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "groups": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "is": {
+                                    "type": "string",
+                                    "enum": [
+                                      "yes",
+                                      "no",
+                                      "open"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "is"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "isShort": {
+                              "type": "boolean"
+                            },
+                            "remindMs": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "endMs": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "languages": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "en",
+                                  "de"
+                                ]
+                              }
+                            },
+                            "mayAdd": {
+                              "type": "boolean"
+                            },
+                            "mayRemind": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "enough",
+                            "stands",
+                            "missing",
+                            "yes",
+                            "no",
+                            "people",
+                            "most",
+                            "groups",
+                            "isShort",
+                            "remindMs",
+                            "endMs",
+                            "languages",
+                            "mayAdd",
+                            "mayRemind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "about": {
                       "anyOf": [
@@ -176295,6 +177653,7 @@
                     "standInAskedAt",
                     "to",
                     "outside",
+                    "outsideRule",
                     "about",
                     "connects",
                     "computer",
@@ -176481,6 +177840,7 @@
                                 "answer_refused",
                                 "content_refused",
                                 "unknown_field",
+                                "unknown_group",
                                 "file_empty",
                                 "file_too_large",
                                 "file_kind",
@@ -176809,6 +178169,18 @@
                                   }
                                 ]
                               },
+                              "remindedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "endedAt": {
                                 "anyOf": [
                                   {
@@ -176827,6 +178199,78 @@
                                   "null"
                                 ]
                               },
+                              "addedBy": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "insteadOf": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "sameAs": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "group": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "said": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "yes",
+                                      "no"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "answer": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "link": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -176843,7 +178287,8 @@
                                         "asked",
                                         "remind",
                                         "again",
-                                        "taken_back"
+                                        "taken_back",
+                                        "settled"
                                       ]
                                     },
                                     "createdAt": {
@@ -176896,6 +178341,25 @@
                               "text": {
                                 "type": "string"
                               },
+                              "facts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "value"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
                               "page": {
                                 "type": "string"
                               },
@@ -176906,6 +178370,9 @@
                                 "type": "boolean"
                               },
                               "mayTakeBack": {
+                                "type": "boolean"
+                              },
+                              "mayReplace": {
                                 "type": "boolean"
                               }
                             },
@@ -176919,19 +178386,182 @@
                               "askedAt",
                               "until",
                               "openedAt",
+                              "remindedAt",
                               "endedAt",
                               "endedBy",
+                              "addedBy",
+                              "insteadOf",
+                              "sameAs",
+                              "group",
+                              "said",
+                              "reason",
+                              "answer",
                               "link",
                               "mails",
                               "subject",
                               "text",
+                              "facts",
                               "page",
                               "mayAct",
                               "mayRenew",
-                              "mayTakeBack"
+                              "mayTakeBack",
+                              "mayReplace"
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "outsideRule": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "enough": {
+                                  "anyOf": [
+                                    {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "one",
+                                            "all",
+                                            "each_group"
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "stands": {
+                                  "type": "string",
+                                  "enum": [
+                                    "open",
+                                    "reached",
+                                    "missed"
+                                  ]
+                                },
+                                "missing": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "yes": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "no": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "people": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "most": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "groups": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "is": {
+                                        "type": "string",
+                                        "enum": [
+                                          "yes",
+                                          "no",
+                                          "open"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "is"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "isShort": {
+                                  "type": "boolean"
+                                },
+                                "remindMs": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "endMs": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "languages": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "en",
+                                      "de"
+                                    ]
+                                  }
+                                },
+                                "mayAdd": {
+                                  "type": "boolean"
+                                },
+                                "mayRemind": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "enough",
+                                "stands",
+                                "missing",
+                                "yes",
+                                "no",
+                                "people",
+                                "most",
+                                "groups",
+                                "isShort",
+                                "remindMs",
+                                "endMs",
+                                "languages",
+                                "mayAdd",
+                                "mayRemind"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "about": {
                           "anyOf": [
@@ -177399,6 +179029,7 @@
                         "standInAskedAt",
                         "to",
                         "outside",
+                        "outsideRule",
                         "about",
                         "connects",
                         "computer",
@@ -177620,6 +179251,7 @@
                                 "answer_refused",
                                 "content_refused",
                                 "unknown_field",
+                                "unknown_group",
                                 "file_empty",
                                 "file_too_large",
                                 "file_kind",
@@ -180937,6 +182569,73 @@
                     "text": {
                       "type": "string"
                     },
+                    "facts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "label": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "label",
+                          "value"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "yes": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string"
+                            },
+                            "is": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "is"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "mayDecline": {
+                      "type": "boolean"
+                    },
+                    "words": {
+                      "type": "object",
+                      "properties": {
+                        "yes": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "no": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "yes",
+                        "no"
+                      ],
+                      "additionalProperties": false
+                    },
                     "form": {
                       "anyOf": [
                         {
@@ -181159,6 +182858,10 @@
                     "name",
                     "from",
                     "text",
+                    "facts",
+                    "yes",
+                    "mayDecline",
+                    "words",
                     "form",
                     "files",
                     "given",
@@ -181217,7 +182920,7 @@
     "/api/v1/outside/{place}/{invitation}/answer": {
       "post": {
         "operationId": "outside_page.answer",
-        "summary": "Answers a question with its form, or an approval with yes, or no with a reason. It counts once. `late`: somebody was first, or it is over.",
+        "summary": "Answers a question with its form, or an approval with yes, or no with a reason. A `no` to a question says that this person does not answer it, where `mayDecline` allows that. It counts once. `late`: somebody was first, or it is over.",
         "description": "Needs no sign-in: a link that only one email has, and a code to the same address, open one page for one person.",
         "parameters": [
           {
@@ -181333,6 +183036,7 @@
                                 "answer_refused",
                                 "content_refused",
                                 "unknown_field",
+                                "unknown_group",
                                 "file_empty",
                                 "file_too_large",
                                 "file_kind",
@@ -181456,6 +183160,73 @@
                         },
                         "text": {
                           "type": "string"
+                        },
+                        "facts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "label",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "yes": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string"
+                                },
+                                "is": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "is"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "mayDecline": {
+                          "type": "boolean"
+                        },
+                        "words": {
+                          "type": "object",
+                          "properties": {
+                            "yes": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "no": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "yes",
+                            "no"
+                          ],
+                          "additionalProperties": false
                         },
                         "form": {
                           "anyOf": [
@@ -181679,6 +183450,10 @@
                         "name",
                         "from",
                         "text",
+                        "facts",
+                        "yes",
+                        "mayDecline",
+                        "words",
                         "form",
                         "files",
                         "given",
@@ -181878,6 +183653,7 @@
                                 "answer_refused",
                                 "content_refused",
                                 "unknown_field",
+                                "unknown_group",
                                 "file_empty",
                                 "file_too_large",
                                 "file_kind",
@@ -183559,6 +185335,471 @@
           },
           "415": {
             "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "flows"
+      }
+    },
+    "/api/v1/areas/{area}/outside/asked/{about}/{id}/people": {
+      "post": {
+        "operationId": "outside_people.add",
+        "summary": "Asks one more person outside about a question or an approval, or another address in the place of somebody who was not reached. They read the words of the package in their language. For who decides there; whoever does it for an approval cannot decide it themselves any more. `not_asked`: `why` says what speaks against it. `many`: no more can be asked. `late`: it is over, or somebody was faster.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"flows\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "about",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "approval",
+                "question"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 320
+                  },
+                  "name": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "de"
+                    ]
+                  },
+                  "group": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "insteadOf": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "email",
+                  "language"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "done",
+                        "late",
+                        "many",
+                        "not_asked",
+                        "refused"
+                      ]
+                    },
+                    "why": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "address",
+                            "twice",
+                            "domain",
+                            "account",
+                            "no_mail",
+                            "content"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "problem": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "not_found",
+                                "not_here",
+                                "not_asked",
+                                "not_yet",
+                                "own",
+                                "wanted",
+                                "reason_missing",
+                                "question_missing",
+                                "too_long",
+                                "bad_character",
+                                "wanted_with_yes",
+                                "wanted_unusable",
+                                "said_before",
+                                "too_many_questions",
+                                "no_stand_in",
+                                "answer_refused",
+                                "content_refused",
+                                "unknown_field",
+                                "unknown_group",
+                                "file_empty",
+                                "file_too_large",
+                                "file_kind",
+                                "file_name",
+                                "file_refused",
+                                "file_not_looked_at",
+                                "changed",
+                                "used_before",
+                                "said_no",
+                                "nobody_answered",
+                                "withdrawn",
+                                "stopped"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "say": {
+                              "type": "string"
+                            },
+                            "fields": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "field": {
+                                    "type": "string"
+                                  },
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "field",
+                                  "code",
+                                  "message"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "outcome",
+                    "why",
+                    "problem"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "flows"
+      }
+    },
+    "/api/v1/areas/{area}/outside/asked/{about}/{id}/remind": {
+      "post": {
+        "operationId": "outside_people.remind",
+        "summary": "Sends the reminder now to everybody outside who has not answered and has had none. It is the only one that they get. For who decides there, and for an operator. `people`: to how many.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"flows\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "about",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "approval",
+                "question"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "done",
+                        "late"
+                      ]
+                    },
+                    "people": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "outcome",
+                    "people"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
             "content": {
               "application/json": {
                 "schema": {

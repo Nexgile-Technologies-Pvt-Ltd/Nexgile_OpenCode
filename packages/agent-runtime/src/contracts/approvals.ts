@@ -28,17 +28,27 @@ type MailLanguage = 'en' | 'de'
 /** The email that says it waits, in the words of the package and with the values of this case (FLW-9). People of the area get it. */
 export interface AskedMail {
   subject: string
+  /** With the lines that say what it is about. */
   text: string
   /** Which kinds of values the package lets stand in it. Where the area does not allow one of them, the email says only that something waits. */
   kinds: MailKind[]
 }
 
-/** People outside the company who may answer, without an account (FLW-9). The answer of one of them is enough. */
+/** People outside the company who may answer, without an account (FLW-9). Without `enough`, the answer of one of them is enough. */
 export interface AskedOutside {
   /** The title of the package, for the end of the email. */
   from: string
   kinds: MailKind[]
   people: OutsidePerson[]
+  /** So many of them have to say yes (STP-3). They are counted as one yes, and nobody of them is enough alone. */
+  enough?: 'one' | 'all' | 'each_group' | number
+  /** Which answer of the form is a yes. Without it, every answer is one. */
+  yes?: { field: string; is: string }
+  /** So long after the email, whoever has not answered is reminded, and their link ends. */
+  remindMs?: number
+  endMs?: number
+  /** The design of the organization for the email and the page, by its name. */
+  design?: string
   /** The files of the case that they may open, by their ids. */
   files: string[]
 }
@@ -50,10 +60,29 @@ export interface OutsidePerson {
   language: MailLanguage
   subject: string
   text: string
+  /** What the question is about, one line for each, below the text and on the page. */
+  facts?: Array<{ label: string; value: string }>
+  /** On the button of the email, and on the link below it for whoever says no. */
+  button?: string
+  no?: string
   /** What stands on their page, above the answer. */
   page: string
   /** The words of the form in their language, by the name of the field. */
   fields?: Record<string, { label?: string; help?: string; options?: Record<string, string> }>
+  /** To which group they belong, for one yes of each group. */
+  group?: string
+}
+
+/** What one of several people outside has said to a question (STP-3). */
+export interface SaidOutside {
+  name?: string
+  group?: string
+  yes: boolean
+  at: string
+  /** Of a no without the form. */
+  reason?: string
+  /** The form. */
+  answer?: JsonObject
 }
 
 export interface ApprovalRequest {
@@ -258,6 +287,8 @@ export interface Question {
   answer: Json
   /** As in `ApprovalDecision`. */
   answeredBy: string | null
+  /** With a rule of how many people outside have to say yes, and once it is answered: whether enough have, and what each of them has said. */
+  outside?: { reached: boolean; answers: SaidOutside[] }
   /**
    * The answer was looked at before it was kept (SHP-3): it holds signs in place of what the area hides, and what was found is in the record.
    * Missing: whoever uses the answer has to look at it. A sign in it would then be one that the person wrote, and no value stands behind it.

@@ -76,7 +76,7 @@ async function ofLink(program: Program, deed: string, more = {}) {
   return { path: `${path}/${deed}`, body: { ...link, ...more }, headers: { origin: program.runtime.settings.address.origin } }
 }
 /** Where people outside are not asked, there is nobody, and the route has to say so before it looks for one. */
-const invitedIn = async (program: Program): Promise<string> => (hasFeature(program.runtime.settings, 'finance', 'flows') ? (await inviteOutside(program)).id : crypto.randomUUID())
+const invitedIn = async (program: Program, which: 'id' | 'aboutId' = 'id'): Promise<string> => (hasFeature(program.runtime.settings, 'finance', 'flows') ? (await inviteOutside(program))[which] : crypto.randomUUID())
 async function ofPage(program: Program, deed: string, body?: unknown) {
   const invited = await inviteOutside(program)
   return { path: `${invited.path}${deed}`, body, headers: (await openedBy(program, invited)).headers }
@@ -1053,6 +1053,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'outside_rules.allow_kinds': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/outside/kinds', body: { kinds: ['amount'], seen: null, reason: 'They know the price.' } }) },
   'outside_people.renew': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/people/${await invitedIn(program)}/renew`, body: { link: 1 } }) },
   'outside_people.take_back': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/people/${await invitedIn(program)}/take-back`, body: { link: 1 } }) },
+  'outside_people.add': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/asked/question/${await invitedIn(program, 'aboutId')}/people`, body: { email: 'anna@weber.test', name: 'Anna Weber', language: 'en' } }) },
+  'outside_people.remind': { who: 'any_role', keys: false, status: 200, onlyFor: ['approver', 'operator'], request: async (program) => ({ path: `/api/v1/areas/finance/outside/asked/question/${await invitedIn(program, 'aboutId')}/remind` }) },
   'events.follow': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/events?of=all') },
   'webhooks.list': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/webhooks') },
   'webhooks.add': { who: ['administrator'], keys: false, status: 201, request: async () => ({ path: '/api/v1/areas/finance/webhooks', body: { address: `https://${crypto.randomUUID()}.test/agents`, ...HOOK, secret: null, reason: WHY } }) },

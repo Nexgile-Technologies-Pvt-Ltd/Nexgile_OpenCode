@@ -789,6 +789,11 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `mail.texts.en` |  | fields | In English. |
 | `mail.texts.en.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
 | `mail.texts.en.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.en.facts` |  | list: fields | What the question is about, one line for each: [{ label: Price, value: "${steps.offer.output.total}" }]. They stand below the text of the email, and on the page. |
+| `mail.texts.en.facts[].label` | yes | text | What it is: "Price". |
+| `mail.texts.en.facts[].value` | yes | text | The value: "${steps.offer.output.total}". One that is empty is left out. |
+| `mail.texts.en.button` |  | text | What stands on the button of the email: "Yes, it is right". It opens the page, where the person answers. Without it: "Open and answer". |
+| `mail.texts.en.no` |  | text | The words of the link below the button, for whoever says no: "No, something is wrong". It opens the page too. |
 | `mail.texts.en.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
 | `mail.texts.en.fields` |  | by name: fields | The words of the form in this language, by the name of the field. What is not here stands as in the form. |
 | `mail.texts.en.fields.<name>.label` |  | text | What stands above the field, in this language. |
@@ -797,17 +802,30 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `mail.texts.de` |  | fields | In German. |
 | `mail.texts.de.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
 | `mail.texts.de.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.de.facts` |  | list: fields | What the question is about, one line for each: [{ label: Price, value: "${steps.offer.output.total}" }]. They stand below the text of the email, and on the page. |
+| `mail.texts.de.facts[].label` | yes | text | What it is: "Price". |
+| `mail.texts.de.facts[].value` | yes | text | The value: "${steps.offer.output.total}". One that is empty is left out. |
+| `mail.texts.de.button` |  | text | What stands on the button of the email: "Yes, it is right". It opens the page, where the person answers. Without it: "Open and answer". |
+| `mail.texts.de.no` |  | text | The words of the link below the button, for whoever says no: "No, something is wrong". It opens the page too. |
 | `mail.texts.de.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
 | `mail.texts.de.fields` |  | by name: fields | The words of the form in this language, by the name of the field. What is not here stands as in the form. |
 | `mail.texts.de.fields.<name>.label` |  | text | What stands above the field, in this language. |
 | `mail.texts.de.fields.<name>.help` |  | text | The sentence below the field, in this language. |
 | `mail.texts.de.fields.<name>.options` |  | by name: text | What the person reads for each choice, by its value. |
 | `mail.allow` |  | list: `amount`, `person`, `text` | Kinds of values that may stand in this email: "amount", "person" for what is personal, "text" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word. |
+| `mail.design` |  | text | The design of the organization in which people outside get this email and see the page behind it, by its name. Without it, or where an area has none of this name: the one that the area has chosen. |
 | `outside` |  | fields | People outside the company who may answer, without an account. They need "mail". |
-| `outside.people` | yes | list: fields | Who is asked. The answer of one of them is enough. |
+| `outside.people` | yes | list: fields | Who is asked. Without "enough", the answer of one of them is enough. |
 | `outside.people[].email` | yes | text | The address, from the case or fixed: "${steps.offer.output.contact}". The area says which domains are possible. |
 | `outside.people[].name` |  | text | For the greeting: "${steps.offer.output.contact_name}". |
 | `outside.people[].language` |  | text | "en" or "de", fixed or from the case. Without it, or when there is no text in it: the first language of the email. |
+| `outside.people[].group` |  | text | To which group this person belongs, such as "Purchasing". For "enough: each_group". |
+| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", a number such as 3, "all", or "each_group" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too. |
+| `outside.yes` |  | fields | Which answer is a yes, for "enough": { field: answer, is: "yes" }. Without it, every answer is one. |
+| `outside.yes.field` | yes | text | A field of the form with choices. |
+| `outside.yes.is` | yes | text | The "value" of the choice that is a yes. |
+| `outside.remind` |  | text | So long after the email, whoever has not answered is reminded once. Without it: after half of the time. |
+| `outside.end` |  | text | So long after the email, their link ends, and people of the area are asked. Not longer than the deadline, which holds without it. |
 | `outside.files` |  | list: text | Files of the case that they may open on the page: ["${input.offer}"]. They see no others. |
 
 **`kind: choose`**
@@ -1679,17 +1697,32 @@ reason: The rule decides, and the amount is below 500 euros.
 | `mail.texts.en` |  | fields | In English. |
 | `mail.texts.en.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
 | `mail.texts.en.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.en.facts` |  | list: fields | What the question is about, one line for each: [{ label: Price, value: "${steps.offer.output.total}" }]. They stand below the text of the email, and on the page. |
+| `mail.texts.en.facts[].label` | yes | text | What it is: "Price". |
+| `mail.texts.en.facts[].value` | yes | text | The value: "${steps.offer.output.total}". One that is empty is left out. |
+| `mail.texts.en.button` |  | text | What stands on the button of the email: "Yes, it is right". It opens the page, where the person answers. Without it: "Open and answer". |
+| `mail.texts.en.no` |  | text | The words of the link below the button, for whoever says no: "No, something is wrong". It opens the page too. |
 | `mail.texts.en.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
 | `mail.texts.de` |  | fields | In German. |
 | `mail.texts.de.subject` | yes | text | The subject of the email. It may hold values: "Please look at our offer ${steps.offer.output.number} until ${deadline.day}". |
 | `mail.texts.de.text` | yes | text | The text of the email, without a greeting and without a link: the Runtime writes both. |
+| `mail.texts.de.facts` |  | list: fields | What the question is about, one line for each: [{ label: Price, value: "${steps.offer.output.total}" }]. They stand below the text of the email, and on the page. |
+| `mail.texts.de.facts[].label` | yes | text | What it is: "Price". |
+| `mail.texts.de.facts[].value` | yes | text | The value: "${steps.offer.output.total}". One that is empty is left out. |
+| `mail.texts.de.button` |  | text | What stands on the button of the email: "Yes, it is right". It opens the page, where the person answers. Without it: "Open and answer". |
+| `mail.texts.de.no` |  | text | The words of the link below the button, for whoever says no: "No, something is wrong". It opens the page too. |
 | `mail.texts.de.page` |  | text | What somebody outside reads on the page, above the answer. Every value may stand here, because a code by email opens the page. Without it: the question of the step, or the text of the email for an approval. |
 | `mail.allow` |  | list: `amount`, `person`, `text` | Kinds of values that may stand in this email: "amount", "person" for what is personal, "text" for any other text. The area has to allow them too. Days, whole numbers, choices and the number of a thing need no word. |
+| `mail.design` |  | text | The design of the organization in which people outside get this email and see the page behind it, by its name. Without it, or where an area has none of this name: the one that the area has chosen. |
 | `outside` |  | fields | People outside the company who may answer, without an account. They need "mail". |
-| `outside.people` | yes | list: fields | Who is asked. The answer of one of them is enough. |
+| `outside.people` | yes | list: fields | Who is asked. Without "enough", the answer of one of them is enough. |
 | `outside.people[].email` | yes | text | The address, from the case or fixed: "${steps.offer.output.contact}". The area says which domains are possible. |
 | `outside.people[].name` |  | text | For the greeting: "${steps.offer.output.contact_name}". |
 | `outside.people[].language` |  | text | "en" or "de", fixed or from the case. Without it, or when there is no text in it: the first language of the email. |
+| `outside.people[].group` |  | text | To which group this person belongs, such as "Purchasing". For "enough: each_group". |
+| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", a number such as 3, "all", or "each_group" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too. |
+| `outside.remind` |  | text | So long after the email, whoever has not answered is reminded once. Without it: after half of the time. |
+| `outside.end` |  | text | So long after the email, their link ends, and people of the area are asked. Not longer than the deadline, which holds without it. |
 | `outside.files` |  | list: text | Files of the case that they may open on the page: ["${input.offer}"]. They see no others. |
 
 <!-- end -->

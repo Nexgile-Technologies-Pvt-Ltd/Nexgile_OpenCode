@@ -146,7 +146,7 @@ const COMMON = {
   ...OWNED,
 } as const
 
-export const putPart = action('put-part', { ...COMMON, call: ({ input }) => ({ method: 'PUT', path: '/parts/{partId}', answer: { kind: 'file', name: `Label ${input.partId}.pdf` } }), output: { file: file({ title: 'The label for the box' }) }, approval: { when: 'always', by: LEAD, people: 1, deadline: '1d', standIn: role('store-head') }, source: [FOUND, { kind: 'person', ref: 'The lead of the store' }] })
+export const putPart = action('put-part', { ...COMMON, call: ({ input }) => ({ method: 'PUT', path: '/parts/{partId}', answer: { kind: 'file', name: `Label ${input.partId}.pdf` } }), output: { file: file({ title: 'The label for the box' }) }, approval: { when: 'always', by: LEAD, people: 1, deadline: '1d', mail: { texts: { en: { subject: 'May we store it?', text: 'Please look.' } } }, outside: { people: [{ email: 'store@partner.test' }], enough: 1 }, standIn: role('store-head') }, source: [FOUND, { kind: 'person', ref: 'The lead of the store' }] })
 export const boxPart = action('box-part', { ...COMMON, call: ({ input }) => ({ method: 'PATCH', path: '/boxes', xml: `<Box>${input.partId}</Box>`, answer: { kind: 'xml', namespaces: { stock: 'urn:stock' } } }), approval: { when: 'never', reason: 'It can be put back.' }, source: FOUND })
 export const dropPart = action('drop-part', { ...COMMON, input: { ...PART_ID, by: fromPerson('name'), number: optional(fromPerson('id')) }, call: { method: 'DELETE', path: '/parts/{partId}' }, approval: { when: 'never', reason: 'It can be put back.' }, source: FOUND })
 export const notePart = action('note-part', { ...COMMON, connection: 'desk', call: ({ input }) => ({ table: 'incident', change: 'create', values: { part: input.partId } }), approval: { when: 'never', reason: 'It is only a note.' }, source: FOUND })
@@ -207,6 +207,12 @@ export const store = workflow(
       mail: { texts: { en: { subject: 'Is the part there?', text: 'Please look.', fields: { there: { label: 'Is it there?', help: 'In your store.', options: { yes: 'Yes, it is' } } } } }, allow: ['amount', 'person', 'text'] },
       outside: { people: [{ email: 'store@partner.test' }], files: ['${input.photo}'] },
     })
+    for (const enough of ['one', 'all', 'each_group'] as const) {
+      w.ask(`ask-${enough.replace('_', '-')}`, {
+        to: LEAD, question: 'Is the part there?', form: [{ id: 'there', label: 'There', kind: 'date' }], deadline: '1d', mail: { texts: { en: { subject: 'Is the part there?', text: 'Please look.' } } },
+        outside: { people: [{ email: 'store@partner.test', group: 'Store' }], enough },
+      })
+    }
     w.remember('count', counted, { put: 7 })
     for (const as of ['docx', 'pdf', 'pptx', 'md', 'txt'] as const) w.writeFile(`text-${as}`, { name: 'Part', content: 'The part {{partId}}.', with: with_, as })
     for (const as of ['xlsx', 'csv'] as const) w.writeFile(`table-${as}`, { name: 'Parts', rows: '${steps.find.output}', as })

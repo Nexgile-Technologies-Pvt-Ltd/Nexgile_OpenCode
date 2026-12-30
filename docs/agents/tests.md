@@ -63,6 +63,16 @@ answers:
   - { step: ask-customer, by: outside, value: { answer: "yes", note: The first part has to come by Friday. }, after: 3h }
 ```
 
+**When [enough of several outside](outside-answers.md#how-many-have-to-say-yes) have to say yes,** write one answer for each of them, in the order of the people in the package. The test ends the question with the answer that settles it, and an answer after that one makes the test fail. `answer: "no"` with a `reason` is somebody who does not answer the form. `answer: none` says that nobody else outside answers, and then a person of the area can:
+
+```yaml
+answers:
+  - { step: ask-suppliers, by: outside, value: { answer: "yes" } }
+  - { step: ask-suppliers, by: outside, answer: "no", reason: We do not make this part. }
+  - { step: ask-suppliers, by: outside, answer: none }
+  - { step: ask-suppliers, by: role:buyer, value: { answer: "yes" } }
+```
+
 **When the first one does not answer and the [stand-in](approvals.md#time) does**, write the answer of the stand-in with its role. The time goes on to the deadline by itself, and `after`
 counts from the moment when the stand-in is asked. You may say before it, in the role that was asked first or with `by: outside`, that nobody answers there:
 

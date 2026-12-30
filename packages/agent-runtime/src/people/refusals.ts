@@ -12,7 +12,7 @@ export const LONGEST_REASON = 2_000
 export const INBOX_REFUSALS = [
   'not_found', 'not_here', 'not_asked', 'not_yet', 'own', 'wanted',
   'reason_missing', 'question_missing', 'too_long', 'bad_character', 'wanted_with_yes', 'wanted_unusable', 'said_before', 'too_many_questions', 'no_stand_in',
-  'answer_refused', 'content_refused', 'unknown_field', 'file_empty', 'file_too_large', 'file_kind', 'file_name', 'file_refused', 'file_not_looked_at',
+  'answer_refused', 'content_refused', 'unknown_field', 'unknown_group', 'file_empty', 'file_too_large', 'file_kind', 'file_name', 'file_refused', 'file_not_looked_at',
   'changed', 'used_before', 'said_no', 'nobody_answered', 'withdrawn',
   'stopped',
 ] as const
@@ -26,7 +26,7 @@ export const MAY_NOT: Record<MayNot, string> = {
   not_asked: 'This waits for people with another role.',
   not_yet: 'You stand in for this from the deadline on. Until then the others are asked.',
   own: 'You started this, or it happens in your name. Another person has to decide.',
-  wanted: 'You asked for exactly this change. Another person has to decide.',
+  wanted: 'You asked for exactly this change, or chose somebody outside who answers it. Another person has to decide.',
 }
 export const NOT_FOUND = refused('not_found', 'This does not exist any more.')
 

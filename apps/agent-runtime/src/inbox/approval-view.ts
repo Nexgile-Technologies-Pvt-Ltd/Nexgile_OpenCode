@@ -22,7 +22,7 @@ import { asOpenTo } from './files-of-others.ts'
 import { differences, type Difference } from './changes.ts'
 import { dataBehind, Seen } from './data-behind.ts'
 import { Fields, fieldsOfRequest, inOrder, readable } from './fields.ts'
-import { nameOfOutside, OutsideView, outsideView } from './outside-view.ts'
+import { nameOfOutside, OutsideRuleView, OutsideView, outsideView } from './outside-view.ts'
 import { RunOf, runOf } from './run-of.ts'
 import { mayCare, mayDecideNow, Sight, sightOfApproval } from './sight.ts'
 import { atTheirPlaces, sentencesOfApproval, SentencesView } from './sentences-view.ts'
@@ -131,8 +131,10 @@ export const ApprovalView = z.object({
   hasMoreChanges: z.boolean(),
   questions: z.array(z.object({ id: Id, text: z.string(), askedBy: z.string(), askedAt: Time, state: z.enum(['open', 'answered', 'over', 'withdrawn']), to: z.array(z.string()), role: z.string().nullable(), answer: z.string().nullable(), answeredBy: z.string().nullable(), answeredAt: Time.nullable() })),
   decisions: z.array(Decision),
-  /** People outside the company who were asked too. The answer of one of them is enough, beside the people here whom it needs. Empty while the values are not `shown`. */
+  /** People outside the company who were asked too. All of them together count as one, beside the people here whom it needs. Empty while the values are not `shown`. */
   outside: z.array(OutsideView),
+  /** How many of them have to say yes, and how it stands. Null: nobody outside was asked. */
+  outsideRule: OutsideRuleView.nullable(),
   run: RunOf,
   you: z.object({
     may: z.boolean(),
@@ -212,7 +214,8 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   const before = shows && earlier[0] ? await load(earlier[0].request) : null
   const pack = await packageOf(runtime, area, found.release)
   const action = pack && Object.hasOwn(pack.actions, request?.actionId ?? '') ? pack.actions[request!.actionId] : undefined
-  const outside = await runtime.store.inArea(area, (tx) => outsideView(tx, { kind: 'approval', id, isOpen: row.state === 'open' }, request?.outside, runtime.outside.parts.isOn(area) && (may.may || mayCare(person))), 'inbox.outside')
+  const isOutsideOn = runtime.outside.parts.isOn(area)
+  const { outside, outsideRule } = await outsideView(runtime, area, row, request?.outside, { may: isOutsideOn && (may.may || mayCare(person)), decides: isOutsideOn && may.may && !found.decisions.some((d) => d.person === personId && d.answer === 'yes') })
   const { changes, hasMore: hasMoreChanges } = request && before ? changesOf(before, (await dataBehind(runtime, area, row.runId, before.observationIds, person)).seen, request, seen) : { changes: [], hasMore: false }
 
   const decisionsOf = (rows: readonly DecisionRow[]): z.input<typeof Decision>[] =>
@@ -239,7 +242,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
       answer: shows && q.answer ? textOf(q.answer) : null, answeredBy: q.answeredBy?.name ?? null, answeredAt: q.answeredBy ? q.endedAt : null,
     })),
     decisions: decisionsOf(found.decisions),
-    outside,
+    outside, outsideRule,
     run,
     you: rightsOf(row, may, found.decisions.some((d) => d.person === personId && d.answer === 'yes')),
     names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,

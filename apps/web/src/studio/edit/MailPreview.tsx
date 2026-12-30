@@ -45,14 +45,20 @@ export function MailPreview({ model, file, path }: MailPreviewProps) {
       {mail && (
         <>
           <article className="flex min-w-0 flex-col gap-2.5 rounded-md border border-border bg-raised p-3 text-label wrap-anywhere">
-            <p className="text-label-sm text-secondary">{mail.outside ? t('studio.mail.to', { address: mail.outside.to }) : t('studio.mail.toArea')}</p>
+            <p className="text-label-sm text-secondary">{!mail.outside ? t('studio.mail.toArea') : mail.outside.more > 0 ? t('studio.mail.toMore', { address: mail.outside.to, count: mail.outside.more }) : t('studio.mail.to', { address: mail.outside.to })}</p>
             <div lang={mail.language} dir="ltr" className="flex min-w-0 flex-col gap-2.5" data-mail-drawing="">
               <p className="text-label-lg font-semibold" data-mail-subject="">{mail.subject}</p>
               {mail.outside && <p>{mail.outside.greeting}</p>}
               <p className="whitespace-pre-line" data-mail-text="">{mail.text}</p>
+              {mail.facts.length > 0 && (
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1" data-mail-facts="">
+                  {mail.facts.map(({ label, value }, index) => <div key={index} className="contents"><dt className="text-secondary">{label}</dt><dd className="min-w-0">{value}</dd></div>)}
+                </dl>
+              )}
               {mail.outside && (
                 <>
                   <p><span className="inline-block rounded-lg bg-accent-solid px-3.5 py-1.5 font-medium text-on-accent">{mail.outside.open}</span></p>
+                  {mail.outside.no !== null && <p><span className="text-accent underline" data-mail-no="">{mail.outside.no}</span></p>}
                   <p className="text-label-sm text-secondary">{mail.outside.only}</p>
                   <p className="text-label-sm text-secondary whitespace-pre-line">{[model.manifest?.title, mail.outside.program].filter(Boolean).join('\n')}</p>
                 </>

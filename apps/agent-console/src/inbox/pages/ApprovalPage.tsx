@@ -64,7 +64,7 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
           {view.values === 'shown' && <Basis place={place} view={view} times={times} refresh={known.refresh} />}
           <OpenPage<BeforeProps> page={BEFORE} place={place} view={view} times={times} />
           <SaidBefore view={view} times={times} />
-          {view.outside.length > 0 && <OpenPage<AskedOutsideProps> page={ASKED_OUTSIDE} area={place.area.id} outside={view.outside} times={times} refresh={known.refresh} at={known.at} />}
+          {view.outside.length > 0 && <OpenPage<AskedOutsideProps> page={ASKED_OUTSIDE} area={place.area.id} about={{ about: 'approval', id }} outside={view.outside} rule={view.outsideRule} times={times} refresh={known.refresh} at={known.at} />}
           <Earlier view={view} times={times} />
           <Decide place={place} view={view} at={known.at} refresh={known.refresh} times={times} />
           <p className="text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>

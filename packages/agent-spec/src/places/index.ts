@@ -20,6 +20,7 @@ import type { AppCall } from '../schema/calls.ts'
 import { looseData, withoutLimits } from '../schema/data.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { isFileCall } from '../schema/file-calls.ts'
+import { askShape } from '../schema/asks.ts'
 import { formShape } from '../schema/forms.ts'
 import { filePath } from '../schema/package.ts'
 import { personFieldsOf, withoutPerson } from '../schema/person-fields.ts'
@@ -112,10 +113,13 @@ function placesOfMail({ mail, outside }: { mail?: AskMail; outside?: Outside }, 
   const place = (at: PlacePath, text: string, more?: { types?: ExprTypes; mayLack?: true }): Place => ({ form: 'template', path: [...path, ...at], text, types, result: ONE_VALUE, ...more })
   return [
     ...Object.entries(mail?.texts ?? {}).flatMap(([language, words]) =>
-      (['subject', 'text', 'page'] as const).flatMap((name) => (words?.[name] === undefined ? [] : [place(['mail', 'texts', language, name], words[name], { types: inWords })]))),
+      [
+        ...(['subject', 'text', 'page'] as const).flatMap((name) => (words?.[name] === undefined ? [] : [place(['mail', 'texts', language, name], words[name], { types: inWords })])),
+        ...(words?.facts ?? []).map(({ value }, index) => place(['mail', 'texts', language, 'facts', index, 'value'], value, { types: inWords, mayLack: true })),
+      ]),
     ...(outside?.people ?? []).flatMap((person, index) =>
       (['email', 'name', 'language'] as const).flatMap((name) => (person[name] === undefined ? [] : [place(['outside', 'people', index, name], person[name], name === 'email' ? {} : { mayLack: true })]))),
-    ...(outside?.files ?? []).map((text, index) => place(['outside', 'files', index], text)),
+    ...(outside?.files ?? []).map((text, index) => place(['outside', 'files', index], text, { mayLack: true })),
   ]
 }
 
@@ -348,7 +352,7 @@ class WorkflowPlaces {
       }
       case 'ask':
         this.places.push({ form: 'template', path: [...path, 'question'], text: step.question, types, result: ONE_VALUE }, ...placesOfMail(step, path, types))
-        this.outputs.set(step.id, surely(typeOfData(formShape(step.form))))
+        this.outputs.set(step.id, surely(typeOfData(askShape(step))))
         return
       case 'choose': {
         // the first branch that fits is taken, so at each one those before it were false

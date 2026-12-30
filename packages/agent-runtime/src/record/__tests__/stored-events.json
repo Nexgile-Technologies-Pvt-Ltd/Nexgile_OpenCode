@@ -2834,6 +2834,106 @@
       },
       "private": null,
       "digest": "5b2a2db54f699bc001486d89b33da690aae8d0b0c595c43d09a6ececd9a09a38"
+    },
+    {
+      "number": 106,
+      "key": "example-106",
+      "at": "2026-12-04T10:01:46.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "approval.asked",
+      "v": 4,
+      "previousDigest": "5b2a2db54f699bc001486d89b33da690aae8d0b0c595c43d09a6ececd9a09a38",
+      "details": {
+        "type": "approval.asked",
+        "v": 4,
+        "approvalId": "approval-1",
+        "requestKey": "pay/1",
+        "role": "finance-lead",
+        "deadline": "2026-12-04T10:30:00.000Z",
+        "askedBy": "over-250",
+        "peopleNeeded": 1,
+        "outsideNeeded": 3
+      },
+      "private": "AAEAxaprglWAK9AuX5vMEU4UKtLuJybVIvv52bawzSjJLltYj0dufwi5N++ufS8T5bT9h5ZY6smBTi2wwtdCf3aGUi6WseHKVJPSCEmbqdcPqN0FgL52yLkkna7mOc7sSjK/pD3XoHYb3YBjGHspV3ZDfs2HWdxonM5lEnd6W2NIJsKgbpF8eVwk2nCZnHC7i48FDYs=",
+      "digest": "db65264ec7fffd10e391d56378e3e1af5132c716db881e17d64bb757023f9c8a"
+    },
+    {
+      "number": 107,
+      "key": "example-107",
+      "at": "2026-12-04T10:01:47.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "outside.asked",
+      "v": 2,
+      "previousDigest": "db65264ec7fffd10e391d56378e3e1af5132c716db881e17d64bb757023f9c8a",
+      "details": {
+        "type": "outside.asked",
+        "v": 2,
+        "outsideId": "outside-3",
+        "about": "approval",
+        "askedId": "approval-1",
+        "language": "en",
+        "until": "2026-12-04T10:30:00.000Z",
+        "link": 1,
+        "by": "person-3",
+        "refused": null,
+        "insteadOf": "outside-1"
+      },
+      "private": "AAH0cqktWf8q7HMey6Cu5T8mPrhaavYUqm3MrT+y4AszB44QowAcT0Q04Lf7+zPMNFlcTYbM/z1y2WbBSpqIsljYo88YATrMSpTaKe5rersUTjFpjdmk253sHIV8bwtXXQelgIcedQ==",
+      "digest": "7fa6fb5e403a0ec9fb0e0978143c000fdc0ee04b9beca23149b8b649d62efa1a"
+    },
+    {
+      "number": 108,
+      "key": "example-108",
+      "at": "2026-12-04T10:01:48.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "outside.sent",
+      "v": 2,
+      "previousDigest": "7fa6fb5e403a0ec9fb0e0978143c000fdc0ee04b9beca23149b8b649d62efa1a",
+      "details": {
+        "type": "outside.sent",
+        "v": 2,
+        "outsideId": "outside-3",
+        "kind": "settled",
+        "link": 1,
+        "design": {
+          "name": "customers",
+          "number": 3
+        }
+      },
+      "private": "AAEbZWWccXIi0eywWXHi9gGWj2h8denNZEjddpV9RX4UfmB3jGoR4PGqSBtTxoH7zdT9w+jTUMWi8edCWGXZp8A3NWG9IQt9+5pe2c6bPXWbBpqxOuSnRBDqKDTDdkYtXaQdL+yYKSLkT4F3PIcBIZ3u7eoTyeHzwnNRsVZH/1RJYjf9PSCxl+10psssQKHXTCT2TAmA7NLoEA==",
+      "digest": "7eadc27255fe1e77c57214b592b217a34757f58f0f3e0eea89a84aee90eb6fa4"
+    },
+    {
+      "number": 109,
+      "key": "example-109",
+      "at": "2026-12-04T10:01:49.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "outside.answered",
+      "v": 2,
+      "previousDigest": "7eadc27255fe1e77c57214b592b217a34757f58f0f3e0eea89a84aee90eb6fa4",
+      "details": {
+        "type": "outside.answered",
+        "v": 2,
+        "outsideId": "outside-3",
+        "openedAt": "2026-12-04T10:30:00.000Z",
+        "about": "approval",
+        "askedId": "approval-1",
+        "said": "no"
+      },
+      "private": "AAHvVEFLQ2DueLH92EHlkgS2341coQ32Y6DEafkpUe2/ihKd5z9n4lSb+e3MSmkVha5N8fvOgPwJNh1xOjLKpgyeJi+8HwfI57IGNqRxUR70jMCwiT8A24KtHq0KpKGwKk8mzGS0KKs6y+j1CywJBV/hWl1nQ+cbi/mn7Z2+Jzfpb/GBmvtJUmWKGrPTmkiiFFBbfZ2ZCb7CwlaFUl7a",
+      "digest": "c13e0adbc555ddd41e24d18f8d9854187bc246540d75950f6450dfe94a70a09a"
     }
   ]
 }

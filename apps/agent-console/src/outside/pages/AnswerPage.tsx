@@ -3,7 +3,7 @@
  * account. The link alone shows nothing of the case: they ask for a code, which comes by email, and it opens the page in this browser.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { fieldsOf, type FormField } from '@nexgile/agent-spec/answers'
+import { fieldsOf, type FormField, type Written } from '@nexgile/agent-spec/answers'
 import { addressOf, ApiError } from '../../api/client.ts'
 import { QuestionForm } from '../../inbox/pages/AnswerForm.tsx'
 import { FileName } from '../../inbox/pages/GivenFiles.tsx'
@@ -20,6 +20,7 @@ import { clockIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { linkIn, type AnswerLink, type AskedPage, type Door, type Standing } from '../link.ts'
 import { AskForCode } from './AskForCode.tsx'
+import { Decline } from './Decline.tsx'
 import { YesOrNo } from './YesOrNo.tsx'
 
 /** Somebody else can answer meanwhile, and the time can end. */
@@ -39,7 +40,7 @@ function nameAmong(files: AskedPage['files'], id: string): ReactNode {
 }
 
 function Behind({ area, link, onNone }: { area: string; link: AnswerLink; onNone(): void }) {
-  const { invitation, ...body } = link
+  const { invitation, wants, ...body } = link
   const params = { place: area, invitation }
   const door = useAnswer('outside_page.look', { params, body }, { every: EVERY_MS })
   // each question with a wrong link counts as a try, so nobody asks a second time
@@ -54,12 +55,14 @@ function Behind({ area, link, onNone }: { area: string; link: AnswerLink; onNone
     await door.refresh()
   }
   if (!door.data) return door.error && !isNone ? <Alone><ErrorNotice error={door.error} /></Alone> : <Alone><Starting /></Alone>
-  return <InLanguage language={door.data.language}>{door.data.isOpen || door.data.standing === 'open' ? <Asked params={params} link={body} door={door.data} at={door.at} look={goOn} /> : <Ending standing={door.data.standing} area={door.data.area.name} />}</InLanguage>
+  return <InLanguage language={door.data.language}>{door.data.isOpen || door.data.standing === 'open' ? <Asked params={params} link={body} wants={wants} door={door.data} at={door.at} look={goOn} /> : <Ending standing={door.data.standing} area={door.data.area.name} />}</InLanguage>
 }
 
 interface PartProps {
   params: { place: string; invitation: string }
   link: { number: number; secret: string }
+  /** Which link of the email they pressed. */
+  wants: AnswerLink['wants']
   door: Door
   /** When `door` came. */
   at: number | null
@@ -75,7 +78,7 @@ function Asked(props: PartProps) {
   return hasOpened ? <Opened {...props} /> : <Closed {...props} />
 }
 
-function Closed({ params, link, door, at, look }: PartProps) {
+function Closed({ params, link, door, at, look }: Omit<PartProps, 'wants'>) {
   const { t } = useTexts()
   return (
     <Alone of={door.area.name}>
@@ -95,7 +98,7 @@ function Until({ until, zone }: { until: string | null; zone: string }) {
   return until && <p className="text-label text-secondary">{t('answer.until', { at: times.moment(until) })} {t('runs.head.zone', { zone: times.timeZone })}</p>
 }
 
-function Opened({ params, link, door, at, look }: PartProps) {
+function Opened({ params, link, wants, door, at, look }: PartProps) {
   const { client, address } = useConsole()
   const isClosed = !door.isOpen
   const known = useAnswer('outside_page.get', { params }, { every: isClosed ? 60 * EVERY_MS : EVERY_MS / 4 })
@@ -133,23 +136,38 @@ function Opened({ params, link, door, at, look }: PartProps) {
         <div hidden={isClosed} className={isClosed ? '' : 'space-y-6'}>
           <div className="space-y-3">
             <LongText text={page.text} nameFile={(id) => nameAmong(page.files, id)} />
+            {page.facts.length > 0 && (
+              <dl className="divide-y divide-subtle border-y border-subtle">
+                {page.facts.map(({ label, value }, index) => (
+                  <div key={index} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-4 py-2">
+                    <dt className="break-words text-secondary">{visible(label)}</dt>
+                    <dd className="break-words">{visible(value)}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
             {page.files.length > 0 && <Files params={params} files={page.files} />}
           </div>
           {page.form ? (
-            <QuestionForm
-              title={t('inbox.question.form')}
-              fields={inTheirWords(fieldsOf(page.form.form, page.form.details), page.form.words)}
-              given={page.given}
-              is="open"
-              mayAnswer
-              at={known.at}
-              refresh={refresh}
-              answer={(form) => whileOpen(client('outside_page.answer', { params, body: { form } }))}
-              give={(file, field, timeoutMs) => whileOpen(client('outside_page.add_file', { params, query: { field, name: file.name, type: file.type }, body: file }, { timeoutMs }))}
-              onTaken={() => void (address.hasMoved = true)}
-            />
+            <>
+              <QuestionForm
+                title={t('inbox.question.form')}
+                fields={inTheirWords(fieldsOf(page.form.form, page.form.details), page.form.words)}
+                begins={answerWanted(page, wants)}
+                given={page.given}
+                is="open"
+                mayAnswer
+                forGood={t('answer.forGood')}
+                at={known.at}
+                refresh={refresh}
+                answer={(form) => whileOpen(client('outside_page.answer', { params, body: { form } }))}
+                give={(file, field, timeoutMs) => whileOpen(client('outside_page.add_file', { params, query: { field, name: file.name, type: file.type }, body: file }, { timeoutMs }))}
+                onTaken={() => void (address.hasMoved = true)}
+              />
+              {page.mayDecline && <Decline words={page.words.no} isOpen={wants === 'no'} onTaken={() => void (address.hasMoved = true)} at={known.at} refresh={refresh} send={(reason) => whileOpen(client('outside_page.answer', { params, body: { answer: 'no', reason } }))} />}
+            </>
           ) : (
-            <YesOrNo onTaken={() => void (address.hasMoved = true)} at={known.at} refresh={refresh} send={(answer, reason) => whileOpen(client('outside_page.answer', { params, body: { answer, reason } }))} />
+            <YesOrNo begins={wants} words={page.words} onTaken={() => void (address.hasMoved = true)} at={known.at} refresh={refresh} send={(answer, reason) => whileOpen(client('outside_page.answer', { params, body: { answer, reason } }))} />
           )}
           <div className="border-t border-subtle pt-3 text-label text-secondary">
             <p className="break-words">{`${visible(page.from)} · ${visible(page.area.name)}`}</p>
@@ -166,6 +184,14 @@ const whileOpen = <T,>(sent: Promise<T>): Promise<T> =>
   sent.catch((error: unknown) => {
     throw error instanceof ApiError && error.code === 'not_signed_in' ? new ApiError(401, 'page_closed', error.message, [], null) : error
   })
+
+/** The answer of the link that they pressed, chosen in the form: the yes that the package names, or the other one when there are two. */
+function answerWanted({ yes, form }: AskedPage, wants: AnswerLink['wants']): Written {
+  if (yes === null || form === null || wants === null) return {}
+  const others = fieldsOf(form.form, form.details).find(({ name }) => name === yes.field)?.options.filter((one) => one !== yes.is) ?? []
+  const value = wants === 'yes' ? yes.is : others.length === 1 ? others[0]! : null
+  return value === null ? {} : { [yes.field]: value }
+}
 
 /** The words of the package in the language of the person, where it has some. */
 const inTheirWords = (fields: FormField[], words: NonNullable<AskedPage['form']>['words']): FormField[] =>

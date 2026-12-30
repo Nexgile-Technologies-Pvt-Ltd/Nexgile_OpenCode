@@ -335,7 +335,7 @@ export async function listAttemptsOfOtherRuns(tx: AreaTx, runId: string, attempt
 /** What the record of a run says about an approval in one event. A field that this kind of event does not have is null, or empty. */
 export interface ApprovalWord {
   number: number
-  type: 'approval.asked' | 'approval.said' | 'approval.decided'
+  type: 'approval.asked' | 'approval.said' | 'approval.decided' | 'outside.answered'
   v: number
   approvalId: string
   peopleNeeded: number | null
@@ -343,17 +343,19 @@ export interface ApprovalWord {
   answer: string | null
   result: string | null
   people: string[]
+  /** So many outside the company have to say yes before one of them counts. */
+  outsideNeeded: number | null
 }
 
-/** The events of a run about these approvals, in their order. */
+/** The events of a run about these approvals, in their order. `outside.answered` says what one of several outside has said. */
 export async function listApprovalWords(tx: AreaTx, runId: string, approvalIds: readonly string[]): Promise<ApprovalWord[]> {
   return all(
     await sqlOf(tx)<ApprovalWord>`
-      select number, type, v, details->>'approvalId' as "approvalId", (details->>'peopleNeeded')::int as "peopleNeeded", details->>'person' as person, details->>'answer' as answer,
-        details->>'result' as result, coalesce(details->'people', '[]') as people
+      select number, type, v, coalesce(details->>'approvalId', details->>'askedId') as "approvalId", (details->>'peopleNeeded')::int as "peopleNeeded", coalesce(details->>'person', 'outside:' || (details->>'outsideId')) as person,
+        case when type = 'outside.answered' then details->>'said' else details->>'answer' end as answer, details->>'result' as result, coalesce(details->'people', '[]') as people, (details->>'outsideNeeded')::int as "outsideNeeded"
       from run_events
-      where area_id = ${tx.area} and run_id = ${runId} and type in ('approval.asked', 'approval.said', 'approval.decided')
-        and details->>'approvalId' in (select jsonb_array_elements_text(${JSON.stringify(approvalIds)}::text::jsonb))
+      where area_id = ${tx.area} and run_id = ${runId} and type in ('approval.asked', 'approval.said', 'approval.decided', 'outside.answered')
+        and coalesce(details->>'approvalId', details->>'askedId') in (select jsonb_array_elements_text(${JSON.stringify(approvalIds)}::text::jsonb))
       order by number`,
   )
 }

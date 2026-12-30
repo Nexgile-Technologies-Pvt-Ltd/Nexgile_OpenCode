@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
-import { ApprovalSchema, COMPUTER_SIGN_INS, filePath, isScriptLanguage, LimitSchema, needsApproval, KEEPING_WAYS, nameOfHelper, OutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, USUAL_PLANS, USUAL_WORKBENCH, wayOfWriting, WRITING_WAYS, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
+import { ApprovalSchema, COMPUTER_SIGN_INS, filePath, isScriptLanguage, LimitSchema, needsApproval, KEEPING_WAYS, nameOfHelper, QuestionOutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, USUAL_PLANS, USUAL_WORKBENCH, wayOfWriting, WRITING_WAYS, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { factsOf, isError, isFields, textOf, type FactName, type Fields, type Picture, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
 import { formatLanguageName, formatList, formatNumber } from '../../format'
 import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, numberWords, outsideFiles, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
@@ -319,7 +319,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
   if (Array.isArray(value.form)) say('form', t('studio.canvas.row.form'), value.form.filter(isFields).map((field) => formLine(field as Json, saying)))
   const mail = QuestionMailSchema.safeParse(value.mail).data
   if (mail) say('mail', t('studio.canvas.row.mail'), mailWords(t, mail, titles))
-  const outside = OutsideSchema.safeParse(value.outside).data
+  const outside = QuestionOutsideSchema.safeParse(value.outside).data
   if (outside) say('outside', t('studio.canvas.row.outside'), [...outsideWords(t, outside, titles), ...outsideFiles(t, outside, titles)])
   if (value.give_up) say('give_up', t('studio.canvas.row.giveUp'), durationWords(t, textOf(value.give_up)))
   say('when', t('studio.canvas.row.when'), step.when && whenWords(context, step.when))

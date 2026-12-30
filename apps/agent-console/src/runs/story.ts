@@ -102,8 +102,10 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
     // how far somebody outside has come stands on the page of what they were asked; what they said is told by the approval or the question
     case 'outside.sent':
     case 'outside.opened':
-    case 'outside.answered':
       return false
+    // the word of one of several stands nowhere else
+    case 'outside.answered':
+      return event.v === 2
     // the page about its computer has every act. Here stands what a person had a hand in, and what did not go well
     case 'computer.opened':
       return event.times > 1

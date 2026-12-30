@@ -20585,22 +20585,54 @@ export interface ApiRoutes {
         askedAt: string
         until: string
         openedAt: string | null
+        remindedAt: string | null
         endedAt: string | null
         endedBy: string | null
+        addedBy: string | null
+        insteadOf: string | null
+        sameAs: string | null
+        group: string | null
+        said: "yes" | "no" | null
+        reason: string | null
+        answer: Record<string, unknown> | null
         link: number
         mails: Array<{
-          kind: "asked" | "remind" | "again" | "taken_back"
+          kind: "asked" | "remind" | "again" | "taken_back" | "settled"
           createdAt: string
           endedAt: string | null
           result: "sent" | "unsure" | "not_needed" | "refused" | "given_up" | null
         }>
         subject: string
         text: string
+        facts: Array<{
+          label: string
+          value: string
+        }>
         page: string
         mayAct: boolean
         mayRenew: boolean
         mayTakeBack: boolean
+        mayReplace: boolean
       }>
+      outsideRule: {
+        enough: number | "one" | "all" | "each_group" | null
+        stands: "open" | "reached" | "missed"
+        missing: number
+        yes: number
+        no: number
+        people: number
+        most: number
+        groups: Array<{
+          name: string
+          is: "yes" | "no" | "open"
+        }>
+        isShort: boolean
+        remindMs: number | null
+        endMs: number | null
+        languages: Array<"en" | "de">
+        mayAdd: boolean
+        mayRemind: boolean
+      } | null
       run: {
         id: string
         caseKey: string
@@ -20698,7 +20730,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         say?: string
         fields?: Array<{
@@ -21000,22 +21032,54 @@ export interface ApiRoutes {
           askedAt: string
           until: string
           openedAt: string | null
+          remindedAt: string | null
           endedAt: string | null
           endedBy: string | null
+          addedBy: string | null
+          insteadOf: string | null
+          sameAs: string | null
+          group: string | null
+          said: "yes" | "no" | null
+          reason: string | null
+          answer: Record<string, unknown> | null
           link: number
           mails: Array<{
-            kind: "asked" | "remind" | "again" | "taken_back"
+            kind: "asked" | "remind" | "again" | "taken_back" | "settled"
             createdAt: string
             endedAt: string | null
             result: "sent" | "unsure" | "not_needed" | "refused" | "given_up" | null
           }>
           subject: string
           text: string
+          facts: Array<{
+            label: string
+            value: string
+          }>
           page: string
           mayAct: boolean
           mayRenew: boolean
           mayTakeBack: boolean
+          mayReplace: boolean
         }>
+        outsideRule: {
+          enough: number | "one" | "all" | "each_group" | null
+          stands: "open" | "reached" | "missed"
+          missing: number
+          yes: number
+          no: number
+          people: number
+          most: number
+          groups: Array<{
+            name: string
+            is: "yes" | "no" | "open"
+          }>
+          isShort: boolean
+          remindMs: number | null
+          endMs: number | null
+          languages: Array<"en" | "de">
+          mayAdd: boolean
+          mayRemind: boolean
+        } | null
         run: {
           id: string
           caseKey: string
@@ -21088,7 +21152,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         say?: string
         fields?: Array<{
@@ -21390,22 +21454,54 @@ export interface ApiRoutes {
           askedAt: string
           until: string
           openedAt: string | null
+          remindedAt: string | null
           endedAt: string | null
           endedBy: string | null
+          addedBy: string | null
+          insteadOf: string | null
+          sameAs: string | null
+          group: string | null
+          said: "yes" | "no" | null
+          reason: string | null
+          answer: Record<string, unknown> | null
           link: number
           mails: Array<{
-            kind: "asked" | "remind" | "again" | "taken_back"
+            kind: "asked" | "remind" | "again" | "taken_back" | "settled"
             createdAt: string
             endedAt: string | null
             result: "sent" | "unsure" | "not_needed" | "refused" | "given_up" | null
           }>
           subject: string
           text: string
+          facts: Array<{
+            label: string
+            value: string
+          }>
           page: string
           mayAct: boolean
           mayRenew: boolean
           mayTakeBack: boolean
+          mayReplace: boolean
         }>
+        outsideRule: {
+          enough: number | "one" | "all" | "each_group" | null
+          stands: "open" | "reached" | "missed"
+          missing: number
+          yes: number
+          no: number
+          people: number
+          most: number
+          groups: Array<{
+            name: string
+            is: "yes" | "no" | "open"
+          }>
+          isShort: boolean
+          remindMs: number | null
+          endMs: number | null
+          languages: Array<"en" | "de">
+          mayAdd: boolean
+          mayRemind: boolean
+        } | null
         run: {
           id: string
           caseKey: string
@@ -21476,7 +21572,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         say?: string
         fields?: Array<{
@@ -21778,22 +21874,54 @@ export interface ApiRoutes {
           askedAt: string
           until: string
           openedAt: string | null
+          remindedAt: string | null
           endedAt: string | null
           endedBy: string | null
+          addedBy: string | null
+          insteadOf: string | null
+          sameAs: string | null
+          group: string | null
+          said: "yes" | "no" | null
+          reason: string | null
+          answer: Record<string, unknown> | null
           link: number
           mails: Array<{
-            kind: "asked" | "remind" | "again" | "taken_back"
+            kind: "asked" | "remind" | "again" | "taken_back" | "settled"
             createdAt: string
             endedAt: string | null
             result: "sent" | "unsure" | "not_needed" | "refused" | "given_up" | null
           }>
           subject: string
           text: string
+          facts: Array<{
+            label: string
+            value: string
+          }>
           page: string
           mayAct: boolean
           mayRenew: boolean
           mayTakeBack: boolean
+          mayReplace: boolean
         }>
+        outsideRule: {
+          enough: number | "one" | "all" | "each_group" | null
+          stands: "open" | "reached" | "missed"
+          missing: number
+          yes: number
+          no: number
+          people: number
+          most: number
+          groups: Array<{
+            name: string
+            is: "yes" | "no" | "open"
+          }>
+          isShort: boolean
+          remindMs: number | null
+          endMs: number | null
+          languages: Array<"en" | "de">
+          mayAdd: boolean
+          mayRemind: boolean
+        } | null
         run: {
           id: string
           caseKey: string
@@ -21977,7 +22105,7 @@ export interface ApiRoutes {
         id: string
         outcome: "taken" | "late" | "refused" | "not_together"
         problem: {
-          code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+          code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
           message: string
           say?: string
           fields?: Array<{
@@ -22037,22 +22165,54 @@ export interface ApiRoutes {
         askedAt: string
         until: string
         openedAt: string | null
+        remindedAt: string | null
         endedAt: string | null
         endedBy: string | null
+        addedBy: string | null
+        insteadOf: string | null
+        sameAs: string | null
+        group: string | null
+        said: "yes" | "no" | null
+        reason: string | null
+        answer: Record<string, unknown> | null
         link: number
         mails: Array<{
-          kind: "asked" | "remind" | "again" | "taken_back"
+          kind: "asked" | "remind" | "again" | "taken_back" | "settled"
           createdAt: string
           endedAt: string | null
           result: "sent" | "unsure" | "not_needed" | "refused" | "given_up" | null
         }>
         subject: string
         text: string
+        facts: Array<{
+          label: string
+          value: string
+        }>
         page: string
         mayAct: boolean
         mayRenew: boolean
         mayTakeBack: boolean
+        mayReplace: boolean
       }>
+      outsideRule: {
+        enough: number | "one" | "all" | "each_group" | null
+        stands: "open" | "reached" | "missed"
+        missing: number
+        yes: number
+        no: number
+        people: number
+        most: number
+        groups: Array<{
+          name: string
+          is: "yes" | "no" | "open"
+        }>
+        isShort: boolean
+        remindMs: number | null
+        endMs: number | null
+        languages: Array<"en" | "de">
+        mayAdd: boolean
+        mayRemind: boolean
+      } | null
       about: {
         approval: string
         title: string
@@ -22141,7 +22301,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         say?: string
         fields?: Array<{
@@ -22190,22 +22350,54 @@ export interface ApiRoutes {
           askedAt: string
           until: string
           openedAt: string | null
+          remindedAt: string | null
           endedAt: string | null
           endedBy: string | null
+          addedBy: string | null
+          insteadOf: string | null
+          sameAs: string | null
+          group: string | null
+          said: "yes" | "no" | null
+          reason: string | null
+          answer: Record<string, unknown> | null
           link: number
           mails: Array<{
-            kind: "asked" | "remind" | "again" | "taken_back"
+            kind: "asked" | "remind" | "again" | "taken_back" | "settled"
             createdAt: string
             endedAt: string | null
             result: "sent" | "unsure" | "not_needed" | "refused" | "given_up" | null
           }>
           subject: string
           text: string
+          facts: Array<{
+            label: string
+            value: string
+          }>
           page: string
           mayAct: boolean
           mayRenew: boolean
           mayTakeBack: boolean
+          mayReplace: boolean
         }>
+        outsideRule: {
+          enough: number | "one" | "all" | "each_group" | null
+          stands: "open" | "reached" | "missed"
+          missing: number
+          yes: number
+          no: number
+          people: number
+          most: number
+          groups: Array<{
+            name: string
+            is: "yes" | "no" | "open"
+          }>
+          isShort: boolean
+          remindMs: number | null
+          endMs: number | null
+          languages: Array<"en" | "de">
+          mayAdd: boolean
+          mayRemind: boolean
+        } | null
         about: {
           approval: string
           title: string
@@ -22297,7 +22489,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         say?: string
         fields?: Array<{
@@ -22756,6 +22948,19 @@ export interface ApiRoutes {
       name: string | null
       from: string
       text: string
+      facts: Array<{
+        label: string
+        value: string
+      }>
+      yes: {
+        field: string
+        is: string
+      } | null
+      mayDecline: boolean
+      words: {
+        yes: string | null
+        no: string | null
+      }
       form: {
         form: Record<string, unknown>
         details: Record<string, {
@@ -22793,7 +22998,7 @@ export interface ApiRoutes {
       } | null
     }
   }
-  /** Answers a question with its form, or an approval with yes, or no with a reason. It counts once. `late`: somebody was first, or it is over. */
+  /** Answers a question with its form, or an approval with yes, or no with a reason. A `no` to a question says that this person does not answer it, where `mayDecline` allows that. It counts once. `late`: somebody was first, or it is over. */
   'outside_page.answer': {
     params: {
       place: string
@@ -22809,7 +23014,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         say?: string
         fields?: Array<{
@@ -22830,6 +23035,19 @@ export interface ApiRoutes {
         name: string | null
         from: string
         text: string
+        facts: Array<{
+          label: string
+          value: string
+        }>
+        yes: {
+          field: string
+          is: string
+        } | null
+        mayDecline: boolean
+        words: {
+          yes: string | null
+          no: string | null
+        }
         form: {
           form: Record<string, unknown>
           details: Record<string, {
@@ -22883,7 +23101,7 @@ export interface ApiRoutes {
     answer: {
       outcome: "taken" | "late" | "refused"
       problem: {
-        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
         message: string
         say?: string
         fields?: Array<{
@@ -23061,6 +23279,50 @@ export interface ApiRoutes {
     }
     answer: {
       outcome: "done" | "late"
+    }
+  }
+  /** Asks one more person outside about a question or an approval, or another address in the place of somebody who was not reached. They read the words of the package in their language. For who decides there; whoever does it for an approval cannot decide it themselves any more. `not_asked`: `why` says what speaks against it. `many`: no more can be asked. `late`: it is over, or somebody was faster. */
+  'outside_people.add': {
+    params: {
+      area: string
+      about: "approval" | "question"
+      id: string
+    }
+    query: undefined
+    body: {
+      email: string
+      name?: string | null
+      language: "en" | "de"
+      group?: string | null
+      insteadOf?: string | null
+    }
+    answer: {
+      outcome: "done" | "late" | "many" | "not_asked" | "refused"
+      why: "address" | "twice" | "domain" | "account" | "no_mail" | "content" | null
+      problem: {
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "content_refused" | "unknown_field" | "unknown_group" | "file_empty" | "file_too_large" | "file_kind" | "file_name" | "file_refused" | "file_not_looked_at" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        message: string
+        say?: string
+        fields?: Array<{
+          field: string
+          code: string
+          message: string
+        }>
+      } | null
+    }
+  }
+  /** Sends the reminder now to everybody outside who has not answered and has had none. It is the only one that they get. For who decides there, and for an operator. `people`: to how many. */
+  'outside_people.remind': {
+    params: {
+      area: string
+      about: "approval" | "question"
+      id: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      outcome: "done" | "late"
+      people: number
     }
   }
   /** The addresses that the Runtime calls when a run waits for a person or is over, the hosts at which the start of a run may name one, and how the last call to each went. */
@@ -23939,6 +24201,8 @@ outside_rules.forbid_domain POST ~/outside/domains/{domain}/forbid administrator
 outside_rules.allow_kinds PUT ~/outside/kinds administrator
 outside_people.renew POST ~/outside/people/{invitation}/renew *
 outside_people.take_back POST ~/outside/people/{invitation}/take-back *
+outside_people.add POST ~/outside/asked/{about}/{id}/people *
+outside_people.remind POST ~/outside/asked/{about}/{id}/remind *
 webhooks.list GET ~/webhooks administrator,operator,auditor
 webhooks.add POST ~/webhooks administrator
 webhooks.allow_host POST ~/webhooks/hosts administrator

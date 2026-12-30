@@ -6,9 +6,9 @@
  * So `if` and a loop of JavaScript decide when the package is built, not in a run. A loop that makes ten steps is fine. A decision about
  * a value of the case is the step `choose`.
  */
-import { formShape, type DataSchema, type FormField } from '@nexgile/agent-spec/schema'
+import { askShape, type DataSchema, type Outside, type FormField } from '@nexgile/agent-spec/schema'
 import { type AgentEntry, type AnswerSourcesSpec, sourcesOf } from './agent.ts'
-import { askingOf, type MailSpec, type OutsideSpec, type QuestionMailWords } from './asks.ts'
+import { askingOf, type MailSpec, type QuestionMailWords, type QuestionOutsideSpec } from './asks.ts'
 import { dataOf, list, objectOf, optional, type DecimalText, type Day, type Described, type Duration, type Field, type Fields, type FieldSpec, type HoldsOf, type OptionalNames, type PersonNames, type Shape } from './data.ts'
 import { DescriptionError, inWords, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Money, type Ref, type Role } from './entry.ts'
 import { conditionText, describing, expressionText, isExpr, itemsOf, namedValue, passedOn, pathOf, root, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type Language, type ListExpr, type NamedExpr, type ObjectExpr, type RunExpr, type SpecOf, type TextExpr, type UnknownExpr, type ValueFor } from './expr.ts'
@@ -293,12 +293,13 @@ export interface StepBuilder<I extends Shape = Shape> {
   action<AI extends Shape, AO extends Shape>(id: string, action: Ref<ActionEntry<AI, AO>>, input: With<AI>, options?: WorkOptions<I>): Step<ObjectExpr<AO>>
   /**
    * Asks a person. The answers are the output of the step, each under the id of its field. "mail" holds the words of the email, and
-   * "outside" people outside the company who may answer.
+   * "outside" people outside the company who may answer. With "enough" there, the output has two fields more: `reached` says whether enough have
+   * said yes, and `answers` what each of them has said.
    *
    * @example
    * const answer = w.ask('ask-finance', { to: role('finance-lead'), question: `What happens with ${facts.output.invoiceId}?`, form: [{ id: 'note', label: 'What now?', kind: 'text', required: true }], deadline: '48h' })
    */
-  ask(id: string, question: { to: Role; question: string | AnyExpr; form: readonly FormFieldSpec[]; deadline: Duration; standIn?: Role; giveUp?: Duration; mail?: MailSpec<QuestionMailWords>; outside?: OutsideSpec } & StepOptions<I>): Step
+  ask(id: string, question: { to: Role; question: string | AnyExpr; form: readonly FormFieldSpec[]; deadline: Duration; standIn?: Role; giveUp?: Duration; mail?: MailSpec<QuestionMailWords>; outside?: QuestionOutsideSpec } & StepOptions<I>): Step
   /**
    * Decides which way the case goes, with one condition: "yes" when it is true, "no" when it is not.
    * What the function of a branch gives back is there afterwards under the name of the branch: so the code after it can use a step of a branch.
@@ -827,7 +828,7 @@ class Builder {
     return this.add(id, 'ask', options, () => said({ to, question: templateText(words, `"question" of the step "${id}"`), form: fields, deadline, stand_in: standIn, give_up: giveUp, ...askingOf({ mail, outside }, true) }), () => {
       let shape: unknown
       try {
-        shape = formShape(fields as unknown as FormField[])
+        shape = askShape({ form: fields as unknown as FormField[], outside: isGroup(outside) ? (outside as Pick<Outside, 'enough' | 'yes'>) : undefined })
       } catch {
         shape = undefined
       }

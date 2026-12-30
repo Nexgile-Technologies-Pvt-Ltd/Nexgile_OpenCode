@@ -2677,6 +2677,38 @@ exports[`every event has a sentence in every language en 1`] = `
     Text: Dear Jonas Weber"
 ,
   
+"outside.sent: Somebody outside the company: an email was sent that it is settled.
+    (plain)
+    Address: jonas@weber.test
+    Subject: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.asked: Somebody outside the company was asked too, by Eddie Editor, and can answer until 6 Dec 2026, 10:00.
+    (waiting)
+    Address: eva@weber.test
+    Group: Quality"
+,
+  
+"outside.answered: Somebody outside the company said yes.
+    (good)
+    Answer: fits yes
+    What stood on the page: Is our offer right for you?"
+,
+  
+"outside.answered: Somebody outside the company said no.
+    (bad)
+    Reason: We do not sell it any more.
+    What stood on the page: Is our offer right for you?"
+,
+  
+"approval.asked: An action needed an approval, because “over-250” asks for one. “finance lead” had until 6 Dec 2026, 10:00 to answer.
+    (waiting)
+    Request: Pay back 300 EUR
+    People outside who have to say yes: 3
+    Version: refund 1.4.0"
+,
+  
 "outside.sent: An email to Somebody outside the company may have been sent: the program ended while it sent it.
     (plain)
     Address: jonas@weber.test
@@ -5726,6 +5758,38 @@ exports[`every event has a sentence in every language de 1`] = `
     Adresse: jonas@weber.test
     Betreff: Our offer 4711
     Text: Dear Jonas Weber"
+,
+  
+"outside.sent: Jemand außerhalb der Firma: Eine E-Mail wurde gesendet, dass es erledigt ist.
+    (plain)
+    Adresse: jonas@weber.test
+    Betreff: Our offer 4711
+    Text: Dear Jonas Weber"
+,
+  
+"outside.asked: Jemand außerhalb der Firma wurde von Eddie Editor zusätzlich gefragt und kann bis 6. Dez. 2026, 10:00 antworten.
+    (waiting)
+    Adresse: eva@weber.test
+    Gruppe: Quality"
+,
+  
+"outside.answered: Jemand außerhalb der Firma hat Ja gesagt.
+    (good)
+    Antwort: fits yes
+    Was auf der Seite stand: Is our offer right for you?"
+,
+  
+"outside.answered: Jemand außerhalb der Firma hat Nein gesagt.
+    (bad)
+    Begründung: We do not sell it any more.
+    Was auf der Seite stand: Is our offer right for you?"
+,
+  
+"approval.asked: Eine Aktion brauchte eine Freigabe, weil „over-250“ das verlangt. „finance lead“ hatte bis 6. Dez. 2026, 10:00 Zeit für eine Antwort.
+    (waiting)
+    Anfrage: Pay back 300 EUR
+    Personen außerhalb, die Ja sagen müssen: 3
+    Version: refund 1.4.0"
 ,
   
 "outside.sent: Eine E-Mail an Jemand außerhalb der Firma wurde vielleicht gesendet: Das Programm endete, während es sie sendete.

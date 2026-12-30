@@ -290,7 +290,14 @@ const ACTION_CALL: Shape = {
 
 /** What a person outside reads before they answer, and what stands in a mailbox. */
 const mailText: Field = { as: 'text', risk: unclear }
-const MAIL_WORDS: Shape = { name: 'mail', fields: { subject: mailText, text: mailText, page: { ...mailText, optional: true } } }
+const maybeText: Field = { ...mailText, optional: true }
+const MAIL_WORDS: Shape = {
+  name: 'mail',
+  fields: {
+    subject: mailText, text: mailText, page: maybeText, button: maybeText, no: maybeText,
+    facts: { as: 'items', covers: ['label', 'value'], like: (fact) => String(fact.label), one: unclear, optional: true },
+  },
+}
 const QUESTION_WORDS: Shape = {
   name: 'mail',
   and: MAIL_WORDS,
@@ -299,15 +306,31 @@ const QUESTION_WORDS: Shape = {
 }
 const mailWith = (words: Shape): Field => {
   const language: Field = { as: 'group', shape: words, risk: unclear, optional: true }
-  return { as: 'group', shape: { name: 'mail', fields: { texts: { as: 'group', shape: { name: 'mail.texts', fields: { en: language, de: language } } }, allow: { as: 'set', one: gives(), optional: true } } }, risk: unclear, optional: true }
+  return { as: 'group', shape: { name: 'mail', fields: { texts: { as: 'group', shape: { name: 'mail.texts', fields: { en: language, de: language } } }, allow: { as: 'set', one: gives(), optional: true }, design: value(neutral, optional) } }, risk: unclear, optional: true }
 }
-/** More people outside who can answer, and more that they can open. */
-const outside: Field = {
+/** So many of them have to say yes. Null: with one of each group, nobody can say it from the word. */
+const yesNeeded = (enough: Json | undefined): number | null => (enough === undefined ? 0 : enough === 'one' ? 1 : enough === 'all' ? Infinity : typeof enough === 'number' ? enough : null)
+const compareEnough: Compare = (a, b) => {
+  const [before, after] = [yesNeeded(a), yesNeeded(b)]
+  return before === null || after === null ? null : before === after ? 0 : after > before ? 1 : -1
+}
+/** More people outside who can answer, fewer of them who have to say yes, more time for it, and more that they can open. */
+const outsideWith = (own: Readonly<Record<string, Field>>): Field => ({
   as: 'group',
-  shape: { name: 'outside', fields: { people: { as: 'items', covers: ['email', 'name', 'language'], like: (person) => String(person.email), one: gives() }, files: { as: 'set', one: gives(), optional: true } } },
+  shape: {
+    name: 'outside',
+    fields: {
+      people: { as: 'items', covers: ['email', 'name', 'language', 'group'], like: (person) => String(person.email), one: gives() },
+      enough: value(less(compareEnough), optional),
+      ...own,
+      remind: time(neutral, optional),
+      end: time(more(duration), optional),
+      files: { as: 'set', one: gives(), optional: true },
+    },
+  },
   risk: gives(),
   optional: true,
-}
+})
 
 const twice = (length: Json): string => `${Number((length as string).slice(0, -1)) * 2}${(length as string).slice(-1)}`
 const giveUp = time(more(duration), { absent: (parent) => twice(parent.deadline!) })
@@ -341,7 +364,7 @@ const APPROVAL: Shape = {
             { ...optional, covers: ['max_amount', 'max_amount.amount', 'max_amount.currency', 'reason'] },
           ),
           mail: mailWith(MAIL_WORDS),
-          outside,
+          outside: outsideWith({}),
         },
       },
     },
@@ -791,7 +814,7 @@ export const STEP: Shape = {
         stand_in: value(guards(), optional),
         give_up: giveUp,
         mail: mailWith(QUESTION_WORDS),
-        outside,
+        outside: outsideWith({ yes: value(unclear, { ...optional, covers: ['field', 'is'] }) }),
         on_failure,
       }),
       choose: step({

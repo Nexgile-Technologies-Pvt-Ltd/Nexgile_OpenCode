@@ -1277,7 +1277,13 @@ interface ApprovalAsked3 extends Omit<ApprovalAsked2, 'v'> {
   peopleNeeded: number
 }
 
-type ApprovalAsked = ApprovalAsked1 | ApprovalAsked2 | ApprovalAsked3
+/** So many people outside the company have to say yes before all of them together count as one (STP-3). Each of them has an `outside.answered`. */
+interface ApprovalAsked4 extends Omit<ApprovalAsked3, 'v'> {
+  v: 4
+  outsideNeeded: number
+}
+
+type ApprovalAsked = ApprovalAsked1 | ApprovalAsked2 | ApprovalAsked3 | ApprovalAsked4
 
 /**
  * One person said yes or no, written at that moment. Of two people the first one ends nothing, so without this event nothing but a row of
@@ -1363,7 +1369,7 @@ export const NOT_ASKED = ['address', 'twice', 'domain', 'account', 'no_mail', 'c
 export type NotAsked = (typeof NOT_ASKED)[number]
 
 /** Somebody outside the company is asked (FLW-9), or gets a new link. `question.answered` and `approval.said` name them as `outside:<outsideId>`. */
-interface OutsideAsked {
+interface OutsideAsked1 {
   type: 'outside.asked'
   v: 1
   outsideId: string
@@ -1382,11 +1388,21 @@ interface OutsideAsked {
   refused: NotAsked | null
 }
 
+/** Of several, of whom so many have to say yes, or of somebody whom a person of the area has added (STP-3): `by` with the first link says who it was. */
+interface OutsideAsked2 extends Omit<OutsideAsked1, 'v'> {
+  v: 2
+  group: string | null
+  /** The one whose place they take. */
+  insteadOf: string | null
+}
+
+type OutsideAsked = OutsideAsked1 | OutsideAsked2
+
 /**
  * An email to them went out. The text is word for word what they got, without the link. `unsure`: a program ended while it sent it, and then
  * nobody needed it any more, so nobody knows whether it arrived.
  */
-interface OutsideSent {
+interface OutsideSent1 {
   type: 'outside.sent'
   v: 1
   outsideId: string
@@ -1398,6 +1414,15 @@ interface OutsideSent {
   unsure?: true
 }
 
+/** `design`: of the organization, in which it was sent (STP-3). `settled`: so many have answered that nobody waits for this one. */
+interface OutsideSent2 extends Omit<OutsideSent1, 'v' | 'kind'> {
+  v: 2
+  kind: OutsideSent1['kind'] | 'settled'
+  design: { name: string; number: number } | null
+}
+
+type OutsideSent = OutsideSent1 | OutsideSent2
+
 /** The code from the email was right, and the page opened. */
 interface OutsideOpened {
   type: 'outside.opened'
@@ -1407,7 +1432,7 @@ interface OutsideOpened {
 }
 
 /** They answered. What they said is in `question.answered` or in `approval.said`. */
-interface OutsideAnswered {
+interface OutsideAnswered1 {
   type: 'outside.answered'
   v: 1
   outsideId: string
@@ -1417,6 +1442,22 @@ interface OutsideAnswered {
   /** What stood on the page, word for word. */
   saw: string
 }
+
+/**
+ * One of several has said this, or somebody does not answer the question (STP-3). `question.answered` and `approval.said` have only the word that
+ * settled it.
+ */
+interface OutsideAnswered2 extends Omit<OutsideAnswered1, 'v'> {
+  v: 2
+  about: 'approval' | 'question'
+  askedId: string
+  said: 'yes' | 'no'
+  /** The form. Null: there was none, or they said no without it. */
+  answer: Json
+  reason: string | null
+}
+
+type OutsideAnswered = OutsideAnswered1 | OutsideAnswered2
 
 /** They can answer no more, and have not. */
 interface OutsideEnded {
@@ -1679,15 +1720,15 @@ export const RUN_EVENTS = {
   'action.failed': [1, 2],
   'action.unknown': [1, 2],
   'action.looked_for': [1],
-  'approval.asked': [1, 2, 3],
+  'approval.asked': [1, 2, 3, 4],
   'approval.said': [1, 2],
   'approval.decided': [1, 2],
   'question.asked': [1],
   'question.answered': [1, 2],
-  'outside.asked': [1],
-  'outside.sent': [1],
+  'outside.asked': [1, 2],
+  'outside.sent': [1, 2],
   'outside.opened': [1],
-  'outside.answered': [1],
+  'outside.answered': [1, 2],
   'outside.ended': [1],
   'content.checked': [1],
   'database.asked': [1],

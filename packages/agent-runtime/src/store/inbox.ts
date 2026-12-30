@@ -469,6 +469,12 @@ export async function moveQuestion(tx: AreaTx, id: string, times: InboxTimes & {
 
 /** Ends a question. The run hears of it, unless it took the question back itself, or an approver had asked. `isHeard`: a person took it back, and the run goes on. */
 /** An `answer` holds signs in place of what the area hides. */
+/** This person has chosen somebody outside who answers it, so they cannot decide it themselves any more, whatever the package allows them. */
+export async function excludeFromApproval(tx: AreaTx, id: string, personId: string): Promise<void> {
+  await sqlOf(tx)`update approvals set wanted_by = array_append(coalesce(wanted_by, '{}'), ${personId}) where area_id = ${tx.area} and id = ${id} and not (${personId} = any(coalesce(wanted_by, '{}')))`
+  await touchCards(tx, [id])
+}
+
 export async function endQuestion(tx: AreaTx, q: Pick<QuestionRow, 'id' | 'runId' | 'about'>, end: { state: 'answered' | 'over' | 'withdrawn'; reason: string | null; answer?: Kept; at: Date; isHeard?: boolean }): Promise<void> {
   const answer = toColumns(end.answer, `runs/${q.runId}`)
   await sqlOf(tx)`

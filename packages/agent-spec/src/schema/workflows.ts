@@ -16,7 +16,7 @@ import { z } from 'zod'
 import { CONTENT_SHAPES, type ContentShape } from '../content-rules/words.ts'
 import { FIELD_LIMITS } from '../documents/fields.ts'
 import { LANGUAGE_NAMES } from '../expr/languages.ts'
-import { type AskMail, mailForOutside, type Outside, OutsideSchema, QuestionMailSchema } from './asks.ts'
+import { type AskMail, endBeforeDeadline, mailForOutside, type Outside, QuestionMailSchema, QuestionOutsideSchema, yesInForm } from './asks.ts'
 import { checkData } from './data-check.ts'
 import { ObjectDataSchema, DataSchemaSchema, type DataSchema, type ObjectData } from './data.ts'
 import { type Calculate, CalculateSchema, ToolRefSchema } from './agents.ts'
@@ -572,13 +572,15 @@ const STEP_SCHEMAS = [
       stand_in: RoleSchema.describe('Who is asked when nobody answered before the deadline.').optional(),
       give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written.').optional(),
       mail: QuestionMailSchema.optional(),
-      outside: OutsideSchema.optional(),
+      outside: QuestionOutsideSchema.optional(),
       on_failure,
     })
     .superRefine((value, ctx) => {
       giveUpAfterDeadline(value, ctx)
       mailForOutside(value, ctx)
+      endBeforeDeadline(value, ctx)
       wordsOfTheForm(value, ctx)
+      yesInForm(value, ctx)
     }),
   z.strictObject({
     ...head('choose'),

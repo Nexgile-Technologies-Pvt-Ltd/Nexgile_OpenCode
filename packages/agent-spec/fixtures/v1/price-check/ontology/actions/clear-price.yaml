@@ -1,0 +1,21 @@
+id: clear-price
+title: Take a price out of an order
+object: order
+connection: purchasing
+call: { method: DELETE, path: "/orders/{number}/price" }
+input:
+  type: object
+  properties:
+    number: { type: string, minLength: 1, maxLength: 40 }
+  required: [number]
+effect: reversible
+undo: set-price
+key: ["${input.number}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: get-order, with: { number: "${input.number}" }, expect: "${output.state} == 'open'" }
+limit: { count_of: actions, max: 50, per: day, for: area }
+approval: { when: never, reason: It only takes back what this package has written. }
+state: approved
+source: { kind: person, ref: "role:buyer", quote: A wrong price is taken out again. }
+owner: role:buyer
+valid: { from: 2026-01-01, until: null }

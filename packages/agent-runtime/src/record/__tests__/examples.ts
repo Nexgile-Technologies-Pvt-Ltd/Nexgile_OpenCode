@@ -199,6 +199,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'approval.asked', v: 1, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250' },
   { type: 'approval.asked', v: 2, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250' },
   { type: 'approval.asked', v: 3, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250', peopleNeeded: 2 },
+  { type: 'approval.asked', v: 4, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250', peopleNeeded: 1, outsideNeeded: 3 },
   { type: 'approval.said', v: 1, approvalId: 'approval-1', requestKey: 'pay/1', person: 'person-3', answer: 'yes', role: 'finance-lead', moreNeeded: 1, reason: 'Ada Example sent the order back', saw: 'Pay back 300 EUR to Ada Example\nOrder 4711' },
   { type: 'approval.said', v: 2, approvalId: 'approval-1', requestKey: 'pay/1', person: 'person-3', answer: 'yes', role: 'finance-lead', moreNeeded: 1, reason: 'Ada Example sent the order back', saw: 'Pay back 300 EUR to Ada Example\nOrder 4711', channel: 'teams' },
   {
@@ -232,9 +233,12 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'question.answered', v: 1, questionId: 'question-1', result: 'answered', answer: { address: '1 Example Street' }, person: 'person-3' },
   { type: 'question.answered', v: 2, questionId: 'question-1', result: 'answered', answer: { address: '1 Example Street' }, person: 'person-3', channel: 'slack' },
   { type: 'outside.asked', v: 1, outsideId: 'outside-1', about: 'question', askedId: 'question-1', address: 'ada@example.test', name: 'Ada Example', language: 'en', until: at, link: 1, by: null, refused: null },
+  { type: 'outside.asked', v: 2, outsideId: 'outside-3', about: 'approval', askedId: 'approval-1', address: 'ada@example.test', name: 'Ada Example', language: 'en', until: at, link: 1, by: 'person-3', refused: null, group: 'Ada Example', insteadOf: 'outside-1' },
   { type: 'outside.sent', v: 1, outsideId: 'outside-1', kind: 'asked', link: 1, address: 'ada@example.test', subject: 'A question to Ada Example', text: 'Dear Ada Example,\n\nwhich address is right?' },
+  { type: 'outside.sent', v: 2, outsideId: 'outside-3', kind: 'settled', link: 1, address: 'ada@example.test', subject: 'Settled: A question to Ada Example', text: 'Dear Ada Example,\n\nthis is settled.', design: { name: 'customers', number: 3 } },
   { type: 'outside.opened', v: 1, outsideId: 'outside-1', codeSentAt: at },
   { type: 'outside.answered', v: 1, outsideId: 'outside-1', address: 'ada@example.test', openedAt: at, saw: 'Which address of Ada Example is right?' },
+  { type: 'outside.answered', v: 2, outsideId: 'outside-3', address: 'ada@example.test', openedAt: at, saw: 'Which address of Ada Example is right?', about: 'approval', askedId: 'approval-1', said: 'no', answer: null, reason: 'Ada Example does not agree' },
   { type: 'outside.ended', v: 1, outsideId: 'outside-2', result: 'taken_back', by: 'person-3' },
   {
     type: 'content.checked',

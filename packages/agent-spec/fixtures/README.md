@@ -12,6 +12,7 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/new-offer` | A package that uses them: a step calls the flow, and an agent has the other one as its helper. What it expects of both stands in its own files, and its tests say what they answer |
 | `v1/helpdesk` | An agent that people talk with |
 | `v1/offer` | People outside the company answer: a customer a question, and an auditor an approval. With emails in its own words, in two languages |
+| `v1/price-check` | Many people outside answer: three of eight suppliers have to say yes to a price, and one of each group at the customer to a drawing. The emails have a design, lines with what it is about, and their own button |
 | `v1/tasks` | Ready connections: what a system of [the catalogue](../../../docs/agents/ready-connections.md) reads and does |
 | `v1/orders` | Steps that [reshape data](../../../docs/agents/reshape-data.md): two lists as one, sums for groups, dates and numbers of another country. No agent and no model |
 | `v1/bulk-order` | A step that takes [the rows of an Excel file](../../../docs/agents/reshape-data.md#the-rows-of-an-excel-or-csv-file) as data: two sheets, a day, a number that is written as text. No agent and no model |

@@ -5,6 +5,7 @@ import {
 } from '@nexgile/agent-spec/schema'
 import { behindResult, calculateResults, resultPlaces, resultsOfFiles, type Calculated, type Calculation, type ResultPath, type RowsRead, type RowsWanted } from '@nexgile/agent-spec/data-step'
 import { hashKeysIn, opensText, sizeOf } from '@nexgile/agent-spec/expr'
+import { isYes } from '@nexgile/agent-spec/mails'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
 import { type AgentStepRequest, type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, personalReadsOf, proposeAfter, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
@@ -547,7 +548,7 @@ function ask(run: WorkflowRun, work: Work<AskStep>): Promise<Done> {
   const words = 'problem' in question ? null : run.asking(step, frame, question.value)
   const text = 'problem' in question || words === null ? question : 'problem' in words ? words : { value: question.value, rests: together(question.rests, words.rests) }
   return askPerson(run, work, {
-    text, words: words !== null && 'value' in words ? words.value : undefined, form: formShape(step.form), details: formDetails(step.form), to: step.to, standIn: step.stand_in ?? null, deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up),
+    text, words: words !== null && 'value' in words ? words.value : undefined, ...(step.outside?.enough !== undefined && { counted: { yes: step.outside.yes } }), form: formShape(step.form), details: formDetails(step.form), to: step.to, standIn: step.stand_in ?? null, deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up),
   })
 }
 
@@ -666,7 +667,7 @@ async function ruleDecided(run: WorkflowRun, { name }: Work<RuleStep>, event: Ex
 async function askPerson(
   run: WorkflowRun,
   work: Work,
-  asks: { text: Read<string>; words?: (deadline: Date) => AskedWords; form: ObjectData; details?: Record<string, QuestionFieldDetails>; to: string; standIn: string | null; deadlineMs: number; endMs: number },
+  asks: { text: Read<string>; words?: (deadline: Date) => AskedWords; form: ObjectData; details?: Record<string, QuestionFieldDetails>; /** So many people outside have to say yes, and the output says whether they have. */ counted?: { yes?: { field: string; is: string } }; to: string; standIn: string | null; deadlineMs: number; endMs: number },
   { mayAsk, decided }: { mayAsk?: () => Promise<void>; decided?: (output: Json, person: string | null) => Promise<void> } = {},
 ): Promise<Done> {
   const { name, frame, step } = work
@@ -692,12 +693,14 @@ async function askPerson(
     const { questionId, retries } = begun.value
     const signal = await ctx.waitFor(questionSignal(questionId), untilOf(frame.deadline))
     if (signal.kind === 'deadline') return OVERDUE
-    const { state, answer, answeredBy, isLookedAt } = signal.value as unknown as Pick<Question, 'state' | 'answer' | 'answeredBy' | 'isLookedAt'>
+    const { state, answer, answeredBy, isLookedAt, outside } = signal.value as unknown as Pick<Question, 'state' | 'answer' | 'answeredBy' | 'isLookedAt' | 'outside'>
     const kept = await run.lastOrAnew(retries, `${round === 1 ? name.key : again}@end`, async stopped => {
       if (state !== 'answered') throw new StepProblem('no_answer', 'Nobody answered in time.')
       const output = isLookedAt ? answer : await run.looked(work, 'input', answer, stopped)
       await decided?.(output, answeredBy)
-      return run.writeDone(work, output, restsOf(asks.text))
+      // where nobody outside may be asked, whoever answers here answers for all of them
+      const counted = asks.counted && (outside ?? { reached: isYes(asks.counted.yes, answer), answers: [] })
+      return run.writeDone(work, counted ? { ...(output as JsonObject), ...(counted as unknown as JsonObject) } : output, restsOf(asks.text))
     })
     if (kept !== null) return { kind: 'done', ...kept }
   }

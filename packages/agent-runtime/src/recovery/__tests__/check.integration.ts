@@ -10,7 +10,7 @@ import { PostgresLedger } from '../../ledger/index.ts'
 import { finished, type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
 import { deletePersonalData } from '../../record/index.ts'
 import {
-  addApproval, addConversation, addObservation, addQuestion, addQuestionFile, addSheetVersion, addStart, addTurn, endQuestion, endStep, hideValues, type InboxTimes, type Kept, moveRun, putPerson, putPersonAccess, putConnection, putSecret, putTrigger, sha256, startStep,
+  addApproval, addConversation, addObservation, addOutside, addQuestion, addQuestionFile, addSheetVersion, addStart, addTurn, endQuestion, endStep, hideValues, type InboxTimes, type Kept, moveRun, noteOutsideWord, putPerson, putPersonAccess, putConnection, putSecret, putTrigger, sha256, startStep,
 } from '../../store/index.ts'
 import { until } from '../../testing/cases.ts'
 import { checkRestored, isWhole } from '../index.ts'
@@ -61,7 +61,7 @@ beforeAll(async () => {
   await store.objects.put(`finance/releases/${release.id}/${sha256(seen)}`, seen)
   await w.sql`update releases set archive_digest = ${sha256(seen)}, archive_size = ${seen.length} where area_id = 'finance'`
   await store.asAdministrator((tx) => putPerson(tx, { id: 'sam', issuer: 'https://id.example.com', subject: 's-1', email: 'sam@example.com', name: 'Sam', at }))
-  const kept = Object.fromEntries(await Promise.all(['input', 'output', 'approval', 'question', 'answer', 'result'].map(async (name) => [name, await keep(name)]))) as Record<string, Kept>
+  const kept = Object.fromEntries(await Promise.all(['input', 'output', 'approval', 'question', 'answer', 'result', 'outside'].map(async (name) => [name, await keep(name)]))) as Record<string, Kept>
   await store.inArea('finance', async (tx) => {
     await putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at })
     await addStart(tx, { runId: inLine.runId, triggerId: 'form', forPerson: null, accessKey: 'key', content: null, at, waits: true })
@@ -71,6 +71,8 @@ beforeAll(async () => {
     await hideValues(tx, { caseId: over.caseId, tag: 'abcde', values: [{ kind: 'email', digests: ['d'], ciphertext: new Uint8Array([1]), keyId: 'older' }], at })
     await addApproval(tx, { ...times, id: 'approval', runId: over.runId, requestKey: 'a', digest: 'd', rule: 'r', title: 't', effect: 'final', amount: null, request: kept.approval!, role: 'operator', standIn: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0 })
     await addQuestion(tx, { ...times, id: 'question', runId: over.runId, requestKey: 'q', title: 't', request: kept.question!, role: 'operator', toPeople: null, standIn: null, about: null })
+    await addOutside(tx, { id: 'outside', about: 'question', aboutId: 'question', place: 0, at, endsAt: at, is: { why: 'twice' }, enough: 1 })
+    await noteOutsideWord(tx, { id: 'outside', runId: over.runId }, { said: 'yes', answer: kept.outside! })
     await addQuestionFile(tx, { id: 'file', questionId: 'question', personId: 'sam', field: 'photo', name: 'a.txt', type: 'text/plain', digest: sha256(file), size: file.length, addedAt: at })
     await endQuestion(tx, { id: 'question', runId: over.runId, about: null }, { state: 'answered', answer: kept.answer!, reason: null, at })
     await putSecret(tx, { name: 'desk-key', source: 'stored', ciphertext: new Uint8Array([1]), keyId: 'old', by: 'p', at })
@@ -110,12 +112,12 @@ test('every object that somebody deletes is named, and one with other bytes too'
   const all = objects()
   // the input, the answer of a step and a signal that nobody took are with the engine
   expect(all.filter((name) => name.startsWith('_engine/'))).toHaveLength(3)
-  expect(all).toHaveLength(3 + 11 + 2)
+  expect(all).toHaveLength(3 + 12 + 2)
   await lose(all)
   const found = await look()
   expect(found.objects.lost.toSorted()).toEqual(all)
   // the one file in two parts is named once, as people know it. It is of no case yet
-  expect(found.objects).toMatchObject({ lostCount: all.length, named: 13, files: [{ name: 'a.txt', caseKey: null }] })
+  expect(found.objects).toMatchObject({ lostCount: all.length, named: 14, files: [{ name: 'a.txt', caseKey: null }] })
   // of many, only the first are named
   expect((await look(undefined, { most: 2 })).objects).toMatchObject({ lost: [expect.any(String), expect.any(String)], lostCount: all.length })
   expect(isWhole(found)).toBe(false)
@@ -150,7 +152,7 @@ test('every column that can name an object is asked for', async () => {
     'conversation_sheets.digest',
     // of the whole file. The digest of each of its parts stands in "parts"
     'files.digest',
-    'observations.kept_digest', 'question_files.digest', 'questions.answer_digest', 'questions.request_digest', 'releases.archive_digest',
+    'observations.kept_digest', 'outside_people.answer_digest', 'question_files.digest', 'questions.answer_digest', 'questions.request_digest', 'releases.archive_digest',
     // the check of the record reads this one
     'run_events.details_digest',
     'run_steps.input_digest', 'run_steps.output_digest', 'runs.input_digest', 'runs.output_digest',

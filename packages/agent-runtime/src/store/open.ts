@@ -35,7 +35,7 @@ export const ACQUIRE_TIMEOUT_MS = 5000
 const PING_SILENCE_MS = 3000
 
 const WRITES =
-  /\b(?:insert|update|delete|merge|truncate|share|lock|call|do|nextval|setval|set_config|pg_notify|pg_cancel_backend|pg_(?:try_)?advisory\w*|delete_run_records|forget_case|forget_runs|empty_run_values|count_old_run|count_run_use|hold_budget_days|begin_budget_runs|count_budget_days|count_budget_times|hold_usage|begin_usage|count_old_usage|count_usage|move_usage|forget_usage_person|set_usage_rules)\b/i
+  /\b(?:insert|update|delete|merge|truncate|share|lock|call|do|nextval|setval|set_config|pg_notify|pg_cancel_backend|pg_(?:try_)?advisory\w*|delete_run_records|forget_case|forget_runs|empty_run_values|count_old_run|count_run_use|hold_budget_days|begin_budget_runs|count_budget_days|count_budget_times|hold_usage|begin_usage|count_old_usage|count_usage|move_usage|forget_usage_person|set_usage_rules|count_sums|let_results_leave)\b/i
 const isRead = new WeakMap<TemplateStringsArray, boolean>()
 
 /**

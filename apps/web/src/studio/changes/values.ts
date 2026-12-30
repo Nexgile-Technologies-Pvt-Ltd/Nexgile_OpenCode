@@ -146,6 +146,18 @@ export const outsidePerson: Phrase = (value, say) => {
   return has(name) ? say.t('studio.changes.value.outsidePerson', { name: any(name, say), email: any(email, say) }) : any(email, say)
 }
 export const outside: Phrase = (value, say) => formatList(itemsOf(fieldsOf(value).people).map((one) => outsidePerson(one, say))) || MISSING
+/** How many of those outside have to say yes: "3 of them", "one of each group". */
+export const enough: Phrase = (value, say) => (typeof value === 'number' ? say.t('studio.changes.value.enough', { number: numberWords(value) }) : wordOf('enough', raw(value), say))
+/** Which answer of a form is a yes. */
+export const yesAnswer: Phrase = (value, say) => {
+  const { field, is } = fieldsOf(value)
+  return say.t('studio.changes.value.yesAnswer', { field: any(field, say), answer: any(is, say) })
+}
+/** One line of an email that says what the question is about. */
+export const mailFact: Phrase = (value, say) => {
+  const { label, value: own } = fieldsOf(value)
+  return `${any(label, say)}: ${any(own, say)}`
+}
 /** The subject of an email in the first of its languages. */
 export const mail: Phrase = (value, say) => {
   const texts = fieldsOf(fieldsOf(value).texts)

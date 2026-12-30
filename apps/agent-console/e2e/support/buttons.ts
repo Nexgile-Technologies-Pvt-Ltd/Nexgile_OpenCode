@@ -53,8 +53,11 @@ export interface PressedButton {
   open(bench: Bench, context: BrowserContext): Promise<Opened>
 }
 
+/** Somebody outside of whom one has to say yes, and more people can be asked. */
+const SEVERAL = { enough: 'one' }
+
 /** The page of somebody outside the company, in the browser of a phone that has never been in the Console. `isOpen`: the code is typed. */
-async function stranger(bench: Bench, context: BrowserContext, { isOpen = false, ...more }: { isOpen?: boolean; about?: string } = {}) {
+async function stranger(bench: Bench, context: BrowserContext, { isOpen = false, ...more }: { isOpen?: boolean; about?: string; rule?: object } = {}) {
   const email = `${unique('jonas')}@weber.test`
   const asked = await bench.tell('outsider', { area: AREA, person: { email }, ...more })
   const page = await context.newPage()
@@ -3378,6 +3381,30 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => main(page).getByRole('button', { name: 'Send a new link to Jonas Weber' }), shows: says(page, /^A new link is on its way\./), count: async () => (await bench.tell('outsideIs', { area: AREA, invitation })).link }
     },
   },
+  'one more person outside': {
+    route: 'outside_people.add',
+    hears: /^An email with a link is on its way\./,
+    async open(bench, context) {
+      const { id } = await bench.tell('outsider', { area: AREA, person: { email: `${unique('jonas')}@weber.test` }, rule: SEVERAL })
+      const { page } = await at(bench, context, AREA, `inbox/${id}`, ['approver'])
+      await settled(page)
+      await main(page).getByRole('button', { name: '+ Person' }).click()
+      const written = (): Locator => dialog(page).getByLabel('Email address')
+      const email = `${unique('anna')}@weber.test`
+      await written().fill(email)
+      return { page, written, words: email, button: () => dialog(page).getByRole('button', { name: 'Ask this person' }), shows: says(page, email), count: async () => (await bench.tell('outsiders', { area: AREA, id })).links.length - 1 }
+    },
+  },
+  'the reminder of people outside at once': {
+    route: 'outside_people.remind',
+    hears: /^(A reminder is on its way to 1 person|The reminders are on their way)\./,
+    async open(bench, context) {
+      const { id, invitation } = await bench.tell('outsider', { area: AREA, person: { email: `${unique('jonas')}@weber.test` }, rule: SEVERAL })
+      const { page } = await at(bench, context, AREA, `inbox/${id}`, ['approver'])
+      await settled(page)
+      return { page, button: () => main(page).getByRole('button', { name: 'Remind now' }), shows: says(page, 'Reminded once'), count: async () => ((await bench.tell('outsideIs', { area: AREA, invitation })).remindedAt === null ? 0 : 1) }
+    },
+  },
   'a question to somebody outside that is taken back': {
     route: 'outside_people.take_back',
     hears: /^It was taken back\./,
@@ -3431,6 +3458,18 @@ export const BUTTONS: Record<string, PressedButton> = {
       const written = (): Locator => main(page).getByRole('textbox')
       await written().fill('It fits.')
       return { page, written, words: 'It fits.', button: button('Send the answer'), shows: says(page, 'You said yes, and it has arrived.'), count: async () => ((await seen()).state === 'answered' ? 1 : 0) }
+    },
+  },
+  'the no of somebody outside who does not answer the form': {
+    route: 'outside_page.answer',
+    hears: /^You said no, and it has arrived\./,
+    isOfStranger: true,
+    async open(bench, context) {
+      const { page, button, seen } = await stranger(bench, context, { isOpen: true, rule: SEVERAL })
+      await main(page).getByText('I do not answer this').click()
+      const written = (): Locator => page.getByLabel('Why not?')
+      await written().fill('We do not make this part.')
+      return { page, written, words: 'We do not make this part.', button: button('Send this no'), shows: says(page, 'You said no, and it has arrived.'), count: async () => ((await seen()).state === 'answered' ? 1 : 0) }
     },
   },
   'a file of somebody outside': {

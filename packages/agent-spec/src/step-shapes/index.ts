@@ -7,7 +7,7 @@ import { outputOfComputer } from '../computers/output.ts'
 import { outputOfWorkbench } from '../workbenches/output.ts'
 import { outputOfPlan } from '../plans/output.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
-import { formShape } from '../schema/forms.ts'
+import { askShape } from '../schema/asks.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import type { Step } from '../schema/workflows.ts'
 import { outputOfClassify, outputOfImprove } from '../scores/output.ts'
@@ -67,7 +67,7 @@ export function outputOfStep(pkg: Parts, step: Step): DataSchema | null {
     case 'rule':
       return own(pkg.rules, step.rule)?.output ?? null
     case 'ask':
-      return formShape(step.form)
+      return askShape(step)
     case 'script':
     case 'code':
       return step.output

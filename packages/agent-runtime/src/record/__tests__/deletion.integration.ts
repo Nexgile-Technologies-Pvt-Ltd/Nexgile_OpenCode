@@ -22,6 +22,7 @@ import {
   setTaskAnswers,
   beginTalk,
   addObservation,
+  addOutside,
   addQuestion,
   addQuestionFile,
   addRun,
@@ -51,6 +52,7 @@ import {
   keepTriggerEvent,
   listCleanUps,
   markRecordsDeleted,
+  noteOutsideWord,
   moveRun,
   openStore,
   putFileLink,
@@ -255,6 +257,10 @@ async function fullRun(): Promise<RunScope> {
     await endApproval(tx, `approval-${runId}`, { state: 'refused', reason: `${ADA} has it already`, at })
     await addQuestion(tx, { ...times, id: `question-${runId}`, runId, requestKey: 'ask', title: `Who is ${ADA}?`, request: letter, role: 'operator', toPeople: null, standIn: null, about: null })
     await addQuestionFile(tx, { id: `file-${runId}`, questionId: `question-${runId}`, personId: 'sam', field: 'photo', name: `${ADA}.jpg`, type: 'image/jpeg', digest: sha256(file), size: file.length, addedAt: at })
+    // somebody outside whom Sam has added, and who has said no in their own row
+    const added = { given: { email: `${ADA}@weber.test`, name: ADA, language: 'en', group: ADA, like: 0 }, by: 'sam', insteadOf: null } as const
+    await addOutside(tx, { id: `outside-${runId}`, about: 'question', aboutId: `question-${runId}`, place: 0, at, endsAt: until, is: { link: { ciphertext: new Uint8Array(40), keyId: 'k' }, remindAt: until }, enough: 1, group: ADA, added })
+    await noteOutsideWord(tx, { id: `outside-${runId}`, runId }, { said: 'no', answer: letter })
     await endQuestion(tx, { id: `question-${runId}`, runId, about: null }, { state: 'answered', answer: letter, reason: null, at })
     await addNotices(tx, { about: 'approval', id: `approval-${runId}` }, 'asked', ['sam'], at)
     const asked = { id: `call-${runId}`, runId, question: 'tax', step: 'tax', connection: 'prices', name: 'computeTax', version: '1', kind: 'read', input: { ciphertext: new TextEncoder().encode(ADA), keyId: 'k' }, outputSchema: null, endsWithRun: true, files: null, at } as const
@@ -508,7 +514,19 @@ const NOT_PERSONAL: Record<string, string> = {
   'record_list_runs.*': 'names of runs, and digests',
   'kept_entries.*': 'which entries a workflow has seen, as digests: the next run needs them after this one is deleted, and they go when their time is over (docs/agents/kept-values.md)',
   'notices.*': 'who was told, and when',
-  'outside_people.*': 'whom it is about stands only in the request, which goes. Here are the place in its list, times, words of ours, and digests and an encrypted secret of random numbers',
+  'outside_people.id': 'a number',
+  'outside_people.same_as': 'as id',
+  'outside_people.instead_of': 'as id',
+  'outside_people.state': 'a word of ours',
+  'outside_people.why': 'a word of ours',
+  'outside_people.enough': 'a word of ours, or a number',
+  'outside_people.said': 'yes or no',
+  'outside_people.added_by': 'who did something',
+  'outside_people.ended_by': 'who did something',
+  'outside_people.key_id': 'which key of the installation',
+  'outside_people.link': 'the encrypted secret of a link: random numbers',
+  'outside_people.code_hash': 'a digest of random numbers',
+  'outside_people.session_hash': 'a digest of random numbers',
   'limit_reservations.*': 'how much of a limit was used',
   'write_rights.*': 'names of agents, of steps and of an object of the business map, all of the package',
   'budgets.*': 'how much of a budget was used',

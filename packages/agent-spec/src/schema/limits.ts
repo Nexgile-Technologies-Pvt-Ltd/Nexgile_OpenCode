@@ -178,7 +178,9 @@ export const PACKAGE_LIMITS = {
   tokens: 100_000_000,
 
   /** People outside the company whom one approval or one question asks, and the files that they may open. */
-  outsidePeople: 5,
+  outsidePeople: 20,
+  /** Lines of an email that say what the question is about. */
+  mailFacts: 10,
   outsideFiles: 20,
 
   /** Fields of one object, one input or one output. */

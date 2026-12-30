@@ -28,7 +28,8 @@ function askingAt(known: Known, file: string, path: ProblemPath): Asking | null 
 /** Takes each place of the package, as `checkExpressions` finds them. */
 export function checkMail(known: Known, { file, path, ...place }: Place & { file: string }, { checked, references }: PlaceCheck, add: Add): void {
   const [last, before, third] = [path.at(-1), path.at(-2), path.at(-3)]
-  const isInMail = path.at(-4) === 'mail' && third === 'texts' && (last === 'subject' || last === 'text')
+  const isFact = path.at(-6) === 'mail' && third === 'facts'
+  const isInMail = isFact || (path.at(-4) === 'mail' && third === 'texts' && (last === 'subject' || last === 'text'))
   const isOutside = path.includes('outside') && (third === 'people' || before === 'files')
   const isPage = path.at(-4) === 'mail' && third === 'texts' && last === 'page'
   const isQuestion = last === 'question' && file.startsWith('workflows/')

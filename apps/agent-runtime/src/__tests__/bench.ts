@@ -42,7 +42,7 @@ import { type MadeUpName, startWarehouses } from '../../../../infra/dev/fake-war
 import { CONSOLE_FOLDER } from '../console.ts'
 import { partsOf, type Program } from '../program.ts'
 import { endRuns, forgetRuns, releaseForRuns } from './alerts-world.ts'
-import { allowDomain, askedOutside, invitedTo, JONAS } from './asked-outside.ts'
+import { allowDomain, askedOutside, everybodyInvitedTo, JONAS } from './asked-outside.ts'
 import { approvedPage, document, documents, HANDBOOK, refusedTo, sourceAnswer } from './approved-page.ts'
 import { activeBookings, bookingFiles, startOutsideOfBookings } from './agent-things.ts'
 import { readStopsCommand, stopsCommand } from '../stops-command.ts'
@@ -1280,16 +1280,26 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return { run: id, id: await askQuestion(program!, { ...options, run: id }) }
   },
   /**
-   * Somebody outside the company is asked, for an answer or for a yes: `{ area, about, person, files }`, and else as `ask` and `question` have it. The
+   * Somebody outside the company is asked, for an answer or for a yes: `{ area, about, person, others, files, rule }`, and else as `ask` and `question` have it. The
    * address of the page, as it stands in their email, and what the area sees of it.
    */
-  async outsider({ area, about = 'question', person = {}, others = [], files = [], from = 'Offers', ...options }) {
+  async outsider({ area, about = 'question', person = {}, others = [], files = [], from = 'Offers', rule = {}, ...options }) {
     await allowDomain(program!, area)
-    const outside = { ...askedOutside(...[person, ...others].map((one) => ({ ...JONAS, ...one }))), from, files }
+    const outside = { ...askedOutside(...[person, ...others].map((one) => ({ ...JONAS, ...one }))), from, files, ...rule }
     const run = options.run ?? (await openRun(program!, { area }))
     const id = await (about === 'question' ? askQuestion : askApproval)(program!, { ...options, area, run, outside })
-    const { id: invitation, link } = await invitedTo(program!, about, id, area)
-    return { run, id, invitation, page: `${address}/answer/${area}#${invitation}.${link.number}.${link.secret}` }
+    const { links } = (await DEEDS.outsiders!({ area, about, id })) as { links: Array<{ invitation: string; page: string }> }
+    return { run, id, invitation: links[0]!.invitation, page: links[0]!.page }
+  },
+  /** The links of everybody who was asked about this until now, in the order in which they were asked: `{ area, about, id }`. */
+  async outsiders({ area, about = 'question', id }) {
+    const all = await everybodyInvitedTo(program!, about, id, area)
+    return { links: all.map(({ id: invitation, link }) => ({ invitation, page: `${address}/answer/${area}#${invitation}.${link.number}.${link.secret}` })) }
+  },
+  /** The mail server of this person has said that it takes no email for them. */
+  async mailRefused({ area, invitation }) {
+    await installation.owner`update outside_people set state = 'not_delivered', ended_at = now(), next_at = null where area_id = ${area} and id = ${invitation}`
+    await installation.owner`update outside_mails set result = 'refused', ended_at = now(), next_at = null where area_id = ${area} and outside_id = ${invitation}`
   },
   /** The question of `outsider` so many times more, each to somebody of their own, and as many domains that are allowed. */
   async outsideCrowd({ area, id, count }) {
@@ -1312,7 +1322,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async outsideIs({ area, invitation }) {
     const one = (await program!.runtime.store.inArea(area, (tx) => getOutside(tx, invitation)))!
     const files = one.about === 'question' ? await program!.runtime.store.inArea(area, (tx) => listQuestionFiles(tx, one.aboutId)) : []
-    return { state: one.state, link: one.linkNumber, openedAt: one.openedAt, files: files.length }
+    return { state: one.state, link: one.linkNumber, openedAt: one.openedAt, remindedAt: one.remindedAt, files: files.length }
   },
   /** Nobody has decided yet what an email may say. */
   async noKinds({ area }) {
