@@ -1,11 +1,11 @@
 /** Judges in code: who says whether what an agent wrote is good, where no business system can show it (docs/agents/judges.md). */
-import type { JudgeCheck, JudgeLanguage, JudgePersonal, JudgeSees, ReadyJudgeId, Severity } from '@nexgile/agent-spec/schema'
+import type { JudgeCheck, JudgeLanguage, JudgePersonal, JudgeSees, ReadyJudgeId, Severity, WorkKind } from '@nexgile/agent-spec/schema'
 import { dataOf, type DecimalText, type FieldSpec } from './data.ts'
 import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type EntryPart, type Ref } from './entry.ts'
 import { describing, expressionText, passedOn, root, touch, type AnyExpr, type ReferenceText, type UnknownExpr } from './expr.ts'
 import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
 
-export const JUDGE_FIELDS = ['title', 'description', 'version', 'ready', 'question', 'check', 'sees', 'scale', 'goodFrom', 'severity', 'model', 'judges', 'ownModel', 'examples', 'of', 'for'] as const
+export const JUDGE_FIELDS = ['title', 'description', 'version', 'ready', 'question', 'check', 'sees', 'realWork', 'scale', 'goodFrom', 'severity', 'model', 'judges', 'ownModel', 'examples', 'of', 'for'] as const
 export const JUDGE_PARTS = { scale: ['points', 'levels'], severity: ['critical', 'high', 'medium', 'low'], example: ['answer', 'result', 'because'] } as const
 /** The fields of each check by a program. */
 export const JUDGE_CHECK_FIELDS = {
@@ -76,6 +76,11 @@ interface JudgeBase {
    * not right. A critical finding holds a release back until a second person says why it goes out all the same.
    */
   severity?: { readonly [word in Severity]?: number }
+  /**
+   * Which real work of an agent it judges: a run of a workflow (`run`), one answer in a conversation (`answer`), a whole conversation that is over (`talk`), or one call of a tool (`call`).
+   * The settings of an area say how many of each are judged. Without it: runs and answers, conversations when it sees "talk", and calls when it sees "calls".
+   */
+  realWork?: readonly WorkKind[]
   /** What is judged. The whole output when nothing is written. */
   of?: Judged
   /** "every_test": every test in which an agent works. "named": only the tests that name this judge, as when nothing is written. */
@@ -139,7 +144,7 @@ export function judge(id: string, spec: JudgeSpec): JudgeEntry {
   return makeEntry('judges', id, {}, (compiler: Compiler) => {
     needs(spec)
     only(spec, 'A judge', JUDGE_FIELDS)
-    const { title, description, version, ready, question, check, sees, scale, goodFrom, severity, model, judges, ownModel, examples } = spec as JudgeSpec & Partial<Extract<JudgeSpec, { question: string }>>
+    const { title, description, version, ready, question, check, sees, realWork, scale, goodFrom, severity, model, judges, ownModel, examples } = spec as JudgeSpec & Partial<Extract<JudgeSpec, { question: string }>>
     if (isGroup(scale)) only(scale, '"scale"', JUDGE_PARTS.scale)
     if (severity !== undefined) only(severity, '"severity"', JUDGE_PARTS.severity)
     return said({
@@ -151,6 +156,7 @@ export function judge(id: string, spec: JudgeSpec): JudgeEntry {
       question,
       check: check === undefined ? undefined : checkOf(compiler, check, 'check'),
       sees: sees && [...sees],
+      real_work: realWork && [...realWork],
       scale: isGroup(scale) ? said({ points: scale.points && [...scale.points], levels: scale.levels && [...scale.levels] }) : scale,
       good_from: goodFrom,
       severity: severity && said({ ...severity }),

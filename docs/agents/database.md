@@ -137,6 +137,10 @@ An area is a part of the company with its own agents, people, connections and li
 | `quality_runs`, `quality_scores` | The runs that judges look at after their end, what each judge said, and how bad it is (`severity`). Why it said so is encrypted with the key of the case | Program | With the records of the run, or until the personal data of the case is deleted |
 | `quality_days`, `quality_day_scores` | How many runs of a day were judged, their scores, how many have something critical, and the marks of people, for each agent, release and judge. No content | Program, in the transaction that ends a judgement | Always |
 | `quality_costs` | What the judges of an agent cost on a day | Program | Always |
+| `quality_lots` | Up to which day single answers, whole conversations and calls of tools of an agent are chosen, where they have [a sample of their own](quality.md#whole-conversations-single-answers-and-calls-of-tools), and after how long a quiet conversation counted as over | Program | Always |
+| `quality_pieces`, `quality_piece_scores` | The conversations and the calls of tools that judges look at, what each judge said, and how bad it is. A conversation that went on and was judged again has a second row. Why a judge said so is encrypted with the key of the case | Program | As `quality_runs`, or until the conversation is deleted |
+| `quality_kind_days`, `quality_kind_day_scores` | The numbers of a day as in `quality_days`, for each kind of work, and of calls for each tool, with how many failed, how many were refused and how long they took. No content | As `quality_days` | Always |
+| `quality_kind_costs` | What the judges of an agent cost on a day, for each kind of work | Program | Always |
 | `run_marks` | Whether a person found a run good, what was wrong about an answer out of tables, and one line why, encrypted with the key of the case | People who see the run | As `quality_runs`, or until the person takes it back |
 | `answers_not_right` | For each number and table of the business map behind an answer that somebody found wrong: its name and owner, what was wrong (`number`, `time` or `rows`), who said it, and who has looked at it. No question and no value | Everybody with a role in the area, without who said it | As the mark in `run_marks` |
 | `case_tests` | Tests that people [make of real cases](case-tests.md): how far each one is, who made it and who agreed. What it says is encrypted with the key of the case | Operators | With the records of the run. When the personal data of the case is deleted, a draft goes, and of one that is in Studio stays who gave it out |
@@ -386,6 +390,8 @@ Two transactions that hold a row each, and then want the row of the other one, w
 5. The area (`areas`), because each event of its record changes this row. Who has to decide alone about the people or the releases of an area takes it first instead, before every other row. So does who changes what [starts runs](starts.md) (`triggers`): a release that becomes active, a setting of a schedule or of an address for events, a pause, a new secret.
 
 Who puts what went wrong into groups holds the groups first, by their names in small letters, and then the cases by their ids (`putInGroups`). Such a transaction takes none of the rows above either.
+
+Who has work [judged](quality.md) holds the work first (`quality_runs`, `quality_pieces`), then the money of the day (`quality_costs`, and after it `quality_kind_costs`), then the numbers of the day (`quality_days`, `quality_day_scores`, and after them `quality_kind_days`, `quality_kind_day_scores`). PostgreSQL does the parts of one statement that change something in whatever order, so a part of `with` that comes later reads what the one before it gives back.
 
 Who changes more than one approved page holds all pages of the area first, by their titles (`listApprovedPages` with `holds`). Such a transaction takes none of the rows above.
 

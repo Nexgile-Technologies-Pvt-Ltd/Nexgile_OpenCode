@@ -48,6 +48,8 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 
 `runs_failed`, `run_slow`, `cost`, `score` and `finding` can ask about one package (`package`), or about one of its agents (`package` and `agent`). Test runs never count.
 
+`score` and `finding` can ask about one kind of [real work](quality.md#whole-conversations-single-answers-and-calls-of-tools) with `work`: `run`, `answer`, `talk` for whole conversations, or `call` for calls of tools. Without it `score` asks about runs and answers, as it always did, and `finding` about every kind. Of calls, each tool has its own average, and the alert names the tool.
+
 `forMinutes` says how long the cause has to last. For `connection_away`, `model_away`, `approval_waits`, `schedule_late` and `action_unknown` it is the question itself: "waits for longer than a day".
 
 The Runtime asks every 15 seconds, and a connection once a minute. So somebody hears of it within two minutes, or two minutes after the time in `forMinutes`. It asks no model for an alert, because that costs money: what counts is what the calls of the runs find out. So one that was away for a single call and was never asked again tells nobody, and one that nobody has asked for two hours counts as over. A person who has [stopped](stops.md) the whole area knows that runs wait, so `queue_long` says nothing then.

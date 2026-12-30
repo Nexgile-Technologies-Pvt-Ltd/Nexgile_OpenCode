@@ -334,7 +334,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['judge.of', { as: v.any }],
   ['judge.ready', { as: v.word('readyJudge') }],
   ['judge.scale', { as: v.judgeScale }], ['judge.severity', { as: v.judgeSeverity }],
-  ['judge.sees', { as: v.word('judgeSees') }],
+  ['judge.sees', { as: v.word('judgeSees') }], ['judge.real_work', { as: v.word('realWork') }],
 ])
 /** What they say of a value is not all of it, so there is a sentence for the rest of it too. */
 const PARTS: ReadonlySet<string> = new Set(['entry.approved', 'entry.source'])

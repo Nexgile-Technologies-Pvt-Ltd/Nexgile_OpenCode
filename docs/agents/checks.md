@@ -1813,6 +1813,21 @@ A judge says how bad a result is that it never gives, or that is good. Nobody wo
 - **The check says:** No result of this judge is "critical": up to 1 is written, and from 1 on an answer is good.
 - **Repair:** Write 0, the only result that is not good, in line 7 of judges/polite.yaml, or take the line out.
 
+### JUDGE_REAL_WORK
+
+A judge says that it is for real work of a kind that it cannot judge. It would never have a result there, and whoever chooses it believes that the work is judged.
+
+`judges/polite.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ version: 1
+-real_work: [answer, call]
++real_work: [answer, talk]
+```
+
+- **The check says:** This judge cannot look at one call of a tool.
+- **Repair:** Take "call" out in line 5 of judges/polite.yaml. It can look at "run", "answer" and "talk".
+
 <!-- end -->
 
 ## Tests that compare groups of people

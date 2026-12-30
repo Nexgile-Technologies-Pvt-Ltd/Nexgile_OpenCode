@@ -1,5 +1,6 @@
 /** What the pages say about alerts, in the words of the reader (docs/agents/alerts.md). The messages of the Runtime say the same in English. */
 import { SEVERITIES, type Severity } from '@nexgile/agent-spec/severity'
+import { WORK_KINDS, type WorkKind } from '@nexgile/agent-spec/work-kinds'
 import { dollarsIn } from '../agents/words.ts'
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
@@ -34,6 +35,8 @@ export interface When {
   days?: number
   /** Of what judges find: from this severity on. */
   from?: Severity
+  /** Of the scores and of what judges find: of this kind of work alone (EVA-3). */
+  work?: WorkKind
 }
 export type Way =
   | { by: 'email'; roles?: string[]; people?: string[]; owner?: boolean; group?: boolean; onlyIfFailed?: boolean }
@@ -102,6 +105,12 @@ function whose({ t }: Pick<Texts, 't'>, { package: name, agent }: { package?: st
   return agent === undefined ? t('alerts.of.package', { package: title }) : t('alerts.of.agent', { agent: visible(titles.agent ?? agent), package: title })
 }
 
+/** `Conversations`, and of calls the tool when it is about one: `Calls of “Book a refund”`. Null: of all of its work. */
+function workWords(texts: Texts, { work, tool }: { work?: string | undefined; tool?: string | undefined }, titles: Names = {}): string | null {
+  const known = WORK_KINDS.find((one) => one === work)
+  return known === undefined ? null : tool === undefined ? texts.t(`alerts.work.${known}`) : texts.t('alerts.work.tool', { tool: quoted(texts, titles.tool ?? tool.slice(tool.indexOf(':') + 1)) })
+}
+
 /** What it asks, in one sentence without its end: `More than 5 % of runs fail`. */
 export function whenTitle(texts: Texts, when: When): string {
   const { t, language } = texts
@@ -130,6 +139,7 @@ export function whenMore(texts: Texts, { when, forMinutes, quiet }: Pick<Rule, '
   const of = whose(texts, when, titles)
   return [
     ...(of === null ? [] : [of]),
+    ...(when.work === undefined ? [] : [workWords(texts, when) ?? '']),
     ...(when.kind === 'runs_failed' ? [t('alerts.within', { time: minutesIn(texts, when.withinMinutes!) }), ...(when.atLeast! > 1 ? [t('alerts.atLeast', { count: when.atLeast! })] : [])] : []),
     ...(when.kind === 'finding' ? [t(when.from === 'critical' ? 'alerts.finding.atOnce' : 'alerts.finding.daily')] : []),
     ...(when.kind === 'ends_soon' ? [t('alerts.before', { time: minutesIn(texts, when.days! * 1440) })] : []),
@@ -187,7 +197,8 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
   const when = told.asked.when as unknown as When
   const number = (name: string): number => Number(found[name])
   const text = (name: string): string => visible(about[name] ?? '')
-  const of = whose(texts, about, titles)
+  const [whom, work] = [whose(texts, about, titles), workWords(texts, about, titles)]
+  const of = whom === null || work === null ? (whom ?? work) : t('alerts.of.work', { whose: whom, work })
   switch (when.kind) {
     case 'runs_failed': return of === null ? t('alerts.found.runs_failed', { percent: number('percent') }) : t('alerts.found.runs_failed.of', { percent: number('percent'), whose: of })
     case 'run_slow': return t('alerts.found.run_slow', { count: number('runs'), workflow: visible(titles.workflow ?? about.workflow ?? ''), time: lasting(texts, when.seconds!) })
@@ -246,7 +257,7 @@ export function foundMore(texts: Texts, { about, asked, found, titles }: Pick<To
       const end = (['slow', 'wait', 'refuse', 'warn'] as const).find((one) => one === found.atEnd)
       return [...(end === undefined ? [] : [{ name: 'budgets.column.end' as const, text: t(`budgets.end.${end}`) }]), ...(found.until === undefined ? [] : [{ name: 'alerts.fact.until' as const, text: moment('until') }])]
     }
-    case 'score': return [{ name: 'alerts.fact.judged', text: String(found.judged) }]
+    case 'score': return [{ name: about.work === undefined ? 'alerts.fact.judged' : 'alerts.fact.judged.work', text: String(found.judged) }]
     case 'finding': {
       if (!isOfDay({ about })) return [{ name: 'alerts.fact.findings', text: Number(found.findings).toLocaleString(texts.language) }, { name: 'alerts.fact.last', text: moment('last') }]
       const worst = (found.worst as FoundOnDay[]).map((one) => t('alerts.fact.worst.one', { count: one.findings, judge: quoted(texts, one.title), severity: t(`severity.${one.severity}`), whose: whose(texts, one, {}) ?? '' }))
@@ -325,7 +336,10 @@ export function placeOf({ about, asked }: Pick<Told, 'about' | 'asked'>): { part
     case 'cost': return { parts: ['cost'], text: 'alerts.to.cost' }
     case 'budget': return { parts: ['limits'], ...(known && about.budget && { query: new URLSearchParams({ open: about.budget }).toString() }), text: 'alerts.to.budgets' }
     case 'finding':
-    case 'score': return { parts: ['quality', ...(known && about.package && about.agent ? [about.package, about.agent] : [])], text: 'alerts.to.quality' }
+    case 'score': {
+      const work = new URLSearchParams({ ...(known && about.work !== undefined && { kind: about.work }), ...(known && about.tool !== undefined && { tool: about.tool }) }).toString()
+      return { parts: ['quality', ...(known && about.package && about.agent ? [about.package, about.agent] : [])], ...(work !== '' && { query: work }), text: 'alerts.to.quality' }
+    }
     case 'connection_away': return { parts: ['connections', ...(known && about.connection ? ['all', about.connection] : [])], text: 'alerts.to.connection' }
     case 'approval_waits':
     case 'action_unknown': return { parts: ['inbox'], text: 'alerts.to.inbox' }

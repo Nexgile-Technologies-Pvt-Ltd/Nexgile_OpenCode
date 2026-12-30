@@ -24,7 +24,7 @@ const AFTER_A_RESTORE = {
   /** Work of the Runtime itself: it goes on from where the copy has it. It reads, asks models and writes here. What it sends or does goes through a line above. */
   'goes on': words(`
     runs run_steps run_releases starts stopped_runs event_waits connection_waits write_rights triggers trigger_events app_starts schedule_starts run_series run_tries budgets budget_calls budget_runs budget_turns budget_rests
-    conversations conversation_turns conversation_events conversation_summaries conversation_sheets channel_talks files read_pages asked_tests case_tests quality_agents quality_runs run_questions
+    conversations conversation_turns conversation_events conversation_summaries conversation_sheets channel_talks files read_pages asked_tests case_tests quality_agents quality_lots quality_runs quality_pieces run_questions
     search_shelves search_documents search_parts search_models search_vectors search_work agent_memory_search agent_memory_state agent_memory_deletions
     knowledge_changes knowledge_items knowledge_from_runs knowledge_rebuilds knowledge_rereads knowledge_drafting knowledge_measurements knowledge_sources knowledge_readings knowledge_source_pages
     knowledge_source_nodes knowledge_fact_readings knowledge_fact_documents knowledge_fact_compared unsent_events studio_days studio_agent_days studio_agents proof_days
@@ -42,7 +42,7 @@ const AFTER_A_RESTORE = {
   'says what was': words(`
     run_events area_events record_lists record_list_runs decisions observations case_signs hidden_values run_facts run_uses model_calls kept_changes troubles tool_versions connection_uses
     event_messages event_arrivals event_counts usage_areas usage_lines usage_days usage_runs usage_gone budget_areas budget_days budget_times budget_marks model_levels quality_scores quality_days
-    quality_day_scores quality_costs run_question_costs knowledge_measured knowledge_draft_costs schema_migrations program_versions`),
+    quality_day_scores quality_costs quality_piece_scores quality_kind_days quality_kind_day_scores quality_kind_costs run_question_costs knowledge_measured knowledge_draft_costs schema_migrations program_versions`),
 }
 
 let t: TestStore

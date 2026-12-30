@@ -87,6 +87,10 @@ export * from './outside-indexes.ts'
 export * from './pages.ts'
 export { isSaveable, madeSaveable, unsaveableIn } from './saveable.ts'
 export * from './quality.ts'
+export {
+  type AgentOfPackage, type CallsLookedAt, endJudging, holdJudgingMoney, type JudgedBecause, type JudgeScore, judgingMoneySpent, letJudgingWait, type LotOfWork, type NewScore, payForJudging, putScore, RUNS_AND_ANSWERS, type SaidOfWorkBefore, type SampleSize,
+  takeCalls, type TakenSample, takeSample, takeTalks, takeWorkToJudge, takeWrongRuns, type WorkToJudge,
+} from './quality-work.ts'
 export * from './read-pages.ts'
 export * from './source-answers.ts'
 export * from './source-listings.ts'
@@ -105,7 +109,7 @@ export { cardsOf, chooseCards, MORE_NUMBERS, type MoreNumber, type MoreNumbers, 
 export {
   addRunView, ANY_MODEL, BAD_RUN_STATES, changeRunTags, changeRunView, countedSince, countOldRuns, deleteRunView, factsOfRuns, findRuns, getRunView,
   type KnownOfRun, listRunChoices, listRunsToCount, listRunsToSum, listRunTags, listRunViews, LONGEST_TAG, MOST_TAGS, MOST_VIEWS, noteCounted,
-  noteSummed, numbersOfRuns, oldestRunAt, roughMs, RUN_HAS, RUN_SUMS, type RunChoices, type RunFinder, type RunHas, type RunNumbers, type RunSum, type RunSums, type RunTag, type RunUse,
+  noteSummed, numbersOfRuns, oldestRunAt, roughMs, timeOfPart, RUN_HAS, RUN_SUMS, type RunChoices, type RunFinder, type RunHas, type RunNumbers, type RunSum, type RunSums, type RunTag, type RunUse,
   type KeptColumn, type RunView, summedSince, sumOldRuns, sumRunUses, type UseNumbers, type ViewLook,
 } from './run-facts.ts'
 export type { PartOfPackage, RunAsk, RunOwner } from './run-asks.ts'

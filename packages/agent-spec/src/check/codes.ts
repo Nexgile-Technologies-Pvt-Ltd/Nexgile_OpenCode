@@ -759,6 +759,11 @@ export const CODES = codes({
     says: 'A rule that scores answers gives no number in the field that is named, or a person decides it.',
     why: 'Nobody could say which answer is the best one.',
   },
+  JUDGE_REAL_WORK: {
+    group: 'judges', severity: 'error',
+    says: 'A judge says that it is for real work of a kind that it cannot judge.',
+    why: 'It would never have a result there, and whoever chooses it believes that the work is judged.',
+  },
   JUDGE_NOT_FOR_ANSWERS: {
     group: 'scores', severity: 'error',
     says: 'A judge that scores the answers of a step needs something that is only there in a test, or looks at how the work went.',

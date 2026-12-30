@@ -39,6 +39,8 @@ test('an alert that is saved comes back the same, whatever is in it', () => {
     { when: { kind: 'cost', usd: '12.345', per: 'month' }, tell: [{ by: 'webhook', address: 'https://a.test/1' }, { by: 'webhook', address: 'https://a.test/2' }] },
     { when: { kind: 'budget', budget: 'area-day', percent: 80 }, tell: [{ by: 'webhook', address: 'https://a.test/1' }, { by: 'email', roles: ['operator'], onlyIfFailed: true }] },
     { when: { kind: 'score', under: 3.5 }, tell: [{ by: 'email', owner: true }] },
+    { when: { kind: 'score', package: 'refunds', agent: 'clerk', work: 'call', under: 4 }, tell: [{ by: 'email', owner: true }] },
+    { when: { kind: 'finding', work: 'talk', from: 'low' }, tell: [{ by: 'email', owner: true }] },
     { when: { kind: 'finding', package: 'refunds', from: 'high' }, tell: [{ by: 'email', owner: true }] },
     { when: { kind: 'connection_away', connection: 'orders' }, forMinutes: 2880, tell: [{ by: 'email', roles: ['operator'] }], quiet: { weekends: true } },
     { when: { kind: 'approval_waits', role: 'finance-lead' }, forMinutes: 90, tell: [{ by: 'email', group: true }], quiet: { from: '22:00', to: '07:00' } },

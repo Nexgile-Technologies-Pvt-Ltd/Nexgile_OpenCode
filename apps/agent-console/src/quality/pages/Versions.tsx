@@ -5,13 +5,14 @@ import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { SeverityMark } from '../../ui/SeverityMark.tsx'
-import { newlyCritical, type ScoreDays, scoreIn } from '../words.ts'
+import { nounsOf, type WorkKind } from '../kinds.ts'
+import { countOf, newlyCritical, type ScoreDays, scoreIn } from '../words.ts'
 
 /** Before somebody asks for the others. */
 const FIRST = 4
 const CELL = 'px-3 py-2 align-top'
 
-export function Versions({ data }: { data: ScoreDays }) {
+export function Versions({ data, kind }: { data: ScoreDays; kind: WorkKind }) {
   const texts = useTexts()
   const { t, language } = texts
   const [isAll, setAll] = useState(false)
@@ -26,7 +27,7 @@ export function Versions({ data }: { data: ScoreDays }) {
         <Notice kind="bad" title={t('quality.versions.new', { version: visible(isNew.version), before: visible(isNew.before) })} data-newly-critical>
           <ul>
             {isNew.found.map(({ id, title, critical }) => (
-              <li key={id}>{t('quality.versions.found', { judge: quoted(title), count: critical })}</li>
+              <li key={id}>{t('quality.versions.found', { ...nounsOf(texts, kind, critical), judge: quoted(title), count: critical })}</li>
             ))}
           </ul>
         </Notice>
@@ -59,7 +60,7 @@ export function Versions({ data }: { data: ScoreDays }) {
                   )}
                 </td>
                 <td className={`${CELL} text-end`}>{average === null ? '–' : scoreIn(language, average)}</td>
-                <td className={CELL}>{t('quality.day.judged', { count: judged, runs })}</td>
+                <td className={CELL}>{countOf(texts, 'quality.day.judged', kind, { judged, runs })}</td>
               </tr>
             ))}
           </tbody>

@@ -89,9 +89,10 @@ export interface RunFacts {
   output: Json
   /**
    * What went in and came out, with the signs of what the area hides. A model gets no other. For whoever asks what a sentence rests on: `given` is the input without what the
-   * agent said itself before, and `said` what the agent alone said, where the output is a whole conversation.
+   * agent said itself before, and `said` what the agent alone said, where the output is a whole conversation. Of real work (EVA-3), `checked` is what a program looks at where that is not
+   * the output, and `call` the number of the one call that is judged, beginning with 1.
    */
-  shown: { input: Json; output: Json; given?: Json; said?: Json }
+  shown: { input: Json; output: Json; given?: Json; said?: Json; checked?: Json; call?: number }
   problem: Problem | null
   /** The steps that failed, the first one first. */
   failedSteps: Array<{ step: string; problem: Problem | null }>
@@ -235,6 +236,8 @@ export interface ToRate {
   answer: Json
   /** The answer is a whole conversation, with what everybody in it said: a list of `JudgedMessage`. */
   talk?: true
+  /** The answer is one call of a tool, in words. The others stand among what the judge sees, where it sees them. */
+  call?: true
   /** What the judge sees of the work: the calls, the searches, the conversation, the facts of the case. */
   seen?: readonly SeenText[]
   /** What the program had to work with. */

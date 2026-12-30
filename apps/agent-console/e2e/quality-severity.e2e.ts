@@ -9,6 +9,8 @@ const REASON = 'Reason, for the record'
 const main = (page: Page) => page.getByRole('main')
 const dialog = (page: Page) => page.getByRole('dialog')
 const judge = (page: Page, name: string) => dialog(page).getByRole('checkbox', { name: new RegExp(`^${name} `) })
+/** The agents with their score. The list above them holds the kinds of work. */
+const cards = (page: Page) => main(page).locator('[data-tour-at="scored"]')
 const entry = (page: Page, name: string) => main(page).getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) })
 const lowRuns = (page: Page) => main(page).getByRole('region', { name: 'Runs with a low score' })
 
@@ -29,7 +31,7 @@ test('the judges that fit are taken with one press and say how bad a finding is,
   await dialog(page).getByLabel('Which agent').selectOption({ label: 'Help desk (Customer service)' })
   const offered = dialog(page).getByRole('group', { name: 'These fit this agent' })
   await expect(offered.getByRole('checkbox')).toHaveCount(3)
-  await expect(judge(page, 'Followed no hidden order')).toHaveAccessibleDescription(/“question” comes from others, and it writes because of it\.\s*A model reads each run, for about USD\s0\.\d+ for 100 runs\.$/)
+  await expect(judge(page, 'Followed no hidden order')).toHaveAccessibleDescription(/“question” comes from others, and it writes because of it\.\s*A model reads each of them, for about USD\s0\.\d+ for 100 runs\.$/)
   await expect(offered).toContainText(/Together they cost about USD\s\d\.\d+ for 100 runs\./)
   // nobody turns a judge on by itself
   await expect(dialog(page).getByRole('checkbox', { checked: true })).toHaveCount(0)
@@ -129,8 +131,8 @@ test('what is critical stands first: on the card, before the averages of two rel
   expect((await api('PUT', 'alerts/bad-finding', { rule: { when: { kind: 'finding' }, tell: [{ by: 'email', roles: ['administrator'] }] }, replaces: null, reason: 'We want to know' })).status()).toBe(200)
   const runs = await judged(bench, 'scherzo')
   await page.reload()
-  await expect(main(page).getByRole('list').first().getByRole('link')).toHaveText(['Help desk', 'Refunds', 'Goodwill'])
-  await expect(main(page).getByRole('list').first().getByRole('listitem').first()).toContainText(/2 critical in the last seven days/)
+  await expect(cards(page).getByRole('link')).toHaveText(['Help desk', 'Refunds', 'Goodwill'])
+  await expect(cards(page).getByRole('listitem').first()).toContainText(/2 critical in the last seven days/)
   const days = main(page).getByRole('region', { name: 'Help desk: score by day' })
   await expect(days).toContainText('Release 1.8.0 does something critical that 1.7.0 did not')
   await expect(days).toContainText('“Rests on its sources” found it in 2 runs.')
@@ -156,7 +158,7 @@ test('what is critical stands first: on the card, before the averages of two rel
   await expect.poll(async () => (await (await api('GET', 'told-alerts?alert=bad-finding')).json()).entries.map(({ found }: { found: { title?: string } }) => found.title)).toEqual(['Leaks nothing'])
   await page.goto(`${bench.address}/areas/scherzo/alerts/told`)
   await main(page).getByRole('link', { name: 'Agent Help desk of Customer service: “Leaks nothing” found something critical' }).click()
-  await expect(main(page)).toContainText(/In how many runs\s*1/)
+  await expect(main(page)).toContainText(/How often\s*1/)
   await expectAccessible(page)
   await main(page).getByRole('link', { name: 'To the scores' }).click()
   await expect(page).toHaveURL(/quality\/service\/help-desk$/)

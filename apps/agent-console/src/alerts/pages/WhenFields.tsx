@@ -1,6 +1,7 @@
 /** What an alert asks: the question, whose runs or which thing it is about, and its numbers. */
 import type { ReactNode } from 'react'
 import { SEVERITIES, type Severity } from '@nexgile/agent-spec/severity'
+import { WORK_KINDS } from '@nexgile/agent-spec/work-kinds'
 import { useAgentChoices } from '../../agents/use-agent-choices.ts'
 import { amountIn, nameOf } from '../../budgets/words.ts'
 import type { TextKey } from '../../i18n/index.ts'
@@ -58,6 +59,20 @@ export function WhenFields(props: WhenProps) {
       {kind === 'approval_waits' && (
         <Field field="role" label={t('alerts.form.role')} error={wrong.get('role') ?? null}>
           {(shared) => <RoleChoice shared={shared} roles={all.roles.map(({ role }) => role)} role={draft.role} set={(role) => change('role', { role })} />}
+        </Field>
+      )}
+      {(kind === 'score' || kind === 'finding') && (
+        <Field field="work" label={t('alerts.form.work')} hint={kind === 'score' ? t('alerts.form.work.hint') : undefined} error={wrong.get('work') ?? null}>
+          {(shared) => (
+            <select {...shared} value={draft.work} onChange={(event) => change('work', { work: event.target.value as AlertDraft['work'] })}>
+              <option value="">{t(kind === 'score' ? 'alerts.form.work.together' : 'alerts.form.work.every')}</option>
+              {WORK_KINDS.map((one) => (
+                <option key={one} value={one}>
+                  {t(`alerts.work.${one}`)}
+                </option>
+              ))}
+            </select>
+          )}
         </Field>
       )}
       {kind === 'finding' && (

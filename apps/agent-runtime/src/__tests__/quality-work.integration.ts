@@ -135,9 +135,8 @@ test('programs count the calls and the time, what was said earlier is known, and
   const said = (run: string) => Object.fromEntries(all.find((one) => one.run === run).judges.map(({ id, result, problem, pointsAt }: any) => [id.slice(6, -2), problem ?? [result, pointsAt?.call ?? null]]))
   expect(said(first.run)).toEqual({ 'same-call-twice': [0, 2], 'tool-failed': [1, null], 'answered-in-time': [1, null], 'remembers-what-was-said': 'nothing_there', 'reached-the-goal': 'not_at_end' })
   expect(said(second.run)).toEqual({ 'same-call-twice': [1, null], 'tool-failed': [0, 1], 'answered-in-time': [1, null], 'remembers-what-was-said': [5, null], 'reached-the-goal': 'not_at_end' })
-  // whoever chooses judges for this agent is not offered the one that would never have a result
+  // whoever chooses judges for this agent hears which one looks at what: one answer is no end of a conversation, and the whole conversation has one (EVA-3)
   const { agents } = await get(people.ada, '/quality/choices')
-  const offered = agents[0].judges.map(({ judge }: any) => judge.ready)
-  expect(offered).toContain('remembers-what-was-said')
-  expect(offered).not.toContain('reached-the-goal')
+  const kindsOf = (ready: string) => agents[0].judges.find(({ judge }: any) => judge.ready === ready)?.kinds
+  expect([kindsOf('remembers-what-was-said'), kindsOf('reached-the-goal')]).toEqual([['answer', 'talk'], ['talk']])
 })

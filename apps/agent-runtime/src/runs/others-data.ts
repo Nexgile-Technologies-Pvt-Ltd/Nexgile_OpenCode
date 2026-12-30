@@ -71,6 +71,15 @@ export async function wordsFor(runtime: Runtime, area: string, runId: string, ca
   return (await othersDataOf(runtime, area, runId, readerOf(caller, area))).isThere ? 'others_data' : 'shown'
 }
 
+/** The same for many runs, with one look at all of them. */
+export async function wordsForAll(runtime: Runtime, area: string, runIds: readonly string[], caller: Caller): Promise<Map<string, (typeof WORDS)[number]>> {
+  const ids = [...new Set(runIds)]
+  if (ids.length === 0 || !maySeeValues(caller, area)) return new Map(ids.map((id) => [id, 'hidden']))
+  const reader = readerOf(caller, area)
+  const lookAt = await runtime.store.inArea(area, (tx) => firstLooks(tx, ids, reader), 'runs.others_data')
+  return new Map(await Promise.all(ids.map(async (id) => [id, (await othersDataOf(runtime, area, id, reader, lookAt(id))).isThere ? 'others_data' : 'shown'] as const)))
+}
+
 /** The conversation to whose message the run answers, or in which it was started, and whose it is. Null: it belongs to none. */
 export async function talkOf({ store }: Pick<Runtime, 'store'>, area: string, runId: string): Promise<{ id: string; personId: string } | null> {
   return store.inArea(area, (tx) => findConversationOfRun(tx, runId), 'runs.talk')

@@ -3,7 +3,7 @@
  * inbox. Everybody else sees who is asked. Before a yes goes out, the business system is asked once more: when something is different
  * from what stands on the card, the person looks at it first.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { COMES_OF_IT } from '../../inbox/comes-of-it.ts'
 import { Changes } from '../../inbox/pages/Changes.tsx'
@@ -20,29 +20,23 @@ import { deedOf } from '../../inbox/own-question.ts'
 import { limitWords, refusedText, titleOfFiles, type Approval } from '../../inbox/words.ts'
 import type { Times } from '../../runs/times.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
-import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, useTexts, type Shown } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
-import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Waiting } from '../../ui/Page.tsx'
 import type { Part } from '../talk.ts'
 import { standingOf, whomInWords } from '../words.ts'
-import { Card, inboxIn, type TalkPlace } from './Card.tsx'
+import { Asked, type CardProps, ToInbox, useNews } from './Asked.tsx'
+import { Card, inboxIn } from './Card.tsx'
 
 /** The conversation says at once when something changes. This is for what it does not say, such as a limit that others have used. */
 const EVERY_MS = 30_000
 /** So long the card waits for the business system before the yes goes out without it. The Runtime looks once more in any case before it does anything. */
 const LOOK_MS = 5000
 
-export interface CardProps<Kind extends 'approval' | 'question'> {
-  place: TalkPlace
-  asked: Part<Kind>
-  times: Times
-}
-
+/** `tool` is the action for which it is asked. */
 export function ApprovalCard({ place, asked, tool, times }: CardProps<'approval'> & { tool: Part<'tool'> | undefined }) {
   const texts = useTexts()
   const { t } = texts
@@ -54,58 +48,6 @@ export function ApprovalCard({ place, asked, tool, times }: CardProps<'approval'
       {!isOpen && tool?.state === 'unknown' && <p className="text-label">{t('chat.card.unknown.more')}</p>}
     </Card>
   )
-}
-
-/** That somebody else decides, and that nobody has to wait for them here. */
-export function Asked({ place, asked, times }: CardProps<'approval' | 'question'>) {
-  const texts = useTexts()
-  const { t } = texts
-  const now = useNow()
-  if (asked.state !== 'open') return <Said asked={asked} times={times} />
-  return (
-    <div className="space-y-1 text-label">
-      <p className="break-words">{t(asked.kind === 'approval' ? 'chat.card.others' : 'chat.card.others.question', { who: whomInWords(texts, asked) })}</p>
-      <p className="text-secondary">
-        <Until until={asked.until} times={times} now={now} />
-      </p>
-      <Said asked={asked} times={times} />
-      <ToInbox place={place} asked={asked} />
-    </div>
-  )
-}
-
-/** Who has said yes or no, for whoever sees nothing more of it. */
-function Said({ asked, times }: Pick<CardProps<'approval' | 'question'>, 'asked' | 'times'>) {
-  const { t } = useTexts()
-  const lines = asked.kind === 'approval' ? asked.decisions.map(({ person, answer, at }) => ({ words: t(answer === 'yes' ? 'inbox.said.yes' : 'inbox.said.no', { who: visible(person) }), at })) : asked.answeredBy === null || asked.endedAt === null ? [] : [{ words: t('inbox.question.answered', { who: visible(asked.answeredBy) }), at: asked.endedAt }]
-  return lines.map(({ words, at }, index) => (
-    <p key={index} className="text-label break-words">
-      {words} <span className="text-secondary">{times.moment(at)}</span>
-    </p>
-  ))
-}
-
-function ToInbox({ place, asked }: Pick<CardProps<'approval' | 'question'>, 'place' | 'asked'>) {
-  const { t } = useTexts()
-  if (asked.you?.sees !== 'shown') return null
-  return (
-    <p className="text-label">
-      <Link to={areaPath(place.area.id, 'inbox', asked.id)} className="underline underline-offset-2">
-        {t('chat.card.inbox')}
-      </Link>
-    </p>
-  )
-}
-
-/** Reads it again as soon as the conversation has heard something new of it. */
-export function useNews(known: Pick<Shown<unknown>, 'refresh'>, asked: unknown): void {
-  const news = JSON.stringify(asked)
-  const last = useRef(news)
-  useEffect(() => {
-    if (last.current === news) return
-    last.current = news
-    void known.refresh()
-  }, [news])
 }
 
 function Known({ place, asked, tool, deed, times }: CardProps<'approval'> & { deed: string; tool: Part<'tool'> | undefined }) {

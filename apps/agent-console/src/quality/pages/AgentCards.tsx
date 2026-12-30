@@ -1,7 +1,8 @@
-/** One card for each agent whose work is judged: its score, by how much it changed, and of how many runs that is. A press shows its days and runs below. */
+/** One card for each agent whose work is judged: its score, by how much it changed, and of how many runs, answers, conversations or calls that is. A press shows its days and runs below. */
 import { Link } from '../../ui/Link.tsx'
 import { useTexts } from '../../state/console.tsx'
-import { type AgentScore, agentName, type Badge, badgesOf, HIGHEST, keyOf, scoreIn } from '../words.ts'
+import { nounsOf, type WorkKind } from '../kinds.ts'
+import { type AgentScore, agentName, type Badge, badgesOf, countOf, HIGHEST, keyOf, scoreIn } from '../words.ts'
 
 const TONES: Record<Badge['tone'], string> = { bad: 'bg-destructive-tint text-destructive', good: 'bg-success-tint text-success', waiting: 'bg-info-tint text-info', plain: 'bg-fill-selected text-secondary' }
 
@@ -18,13 +19,14 @@ export interface AgentCardsProps {
   /** All of the area, by which a name is told from another one. */
   all: readonly AgentScore[]
   today: string
+  kind: WorkKind
   shown: AgentScore | undefined
   pathOf(agent: AgentScore): string
   /** Somebody pressed a card, which can be the one that is shown. */
   onOpen(): void
 }
 
-export function AgentCards({ agents, all, today, shown, pathOf, onOpen }: AgentCardsProps) {
+export function AgentCards({ agents, all, today, kind, shown, pathOf, onOpen }: AgentCardsProps) {
   const texts = useTexts()
   const { t, language } = texts
   return (
@@ -53,7 +55,7 @@ export function AgentCards({ agents, all, today, shown, pathOf, onOpen }: AgentC
                 <span className="text-3xl font-semibold tabular-nums">{scoreIn(language, one.average)}</span> <span className="text-label font-medium text-secondary">{t('quality.card.of', { most: HIGHEST })}</span>
               </p>
             )}
-            <p className="mt-1 text-label text-secondary">{countText(texts, one)}</p>
+            <p className="mt-1 text-label text-secondary">{countText(texts, one, kind)}</p>
           </li>
         )
       })}
@@ -61,10 +63,12 @@ export function AgentCards({ agents, all, today, shown, pathOf, onOpen }: AgentC
   )
 }
 
-function countText({ t }: ReturnType<typeof useTexts>, { setting, runs, judged, newest, average, isUnsure }: AgentScore): string {
-  const count = t('quality.card.judged', { count: judged, runs })
-  if (setting === null) return `${count}. ${t('quality.card.over')}`
-  if (isUnsure) return `${count}. ${t('quality.card.unsure')}`
+function countText(texts: ReturnType<typeof useTexts>, { id, setting, runs, judged, newest, average, isUnsure }: AgentScore, kind: WorkKind): string {
+  const { t } = texts
+  const count = countOf(texts, 'quality.card.judged', kind, { judged, runs })
+  // it is judged, and this kind of its work is not
+  if (setting === null) return id !== null && judged === 0 ? t('quality.card.notJudged', nounsOf(texts, kind)) : `${count}. ${t('quality.card.over')}`
+  if (isUnsure) return `${count}. ${t('quality.card.unsure', nounsOf(texts, kind))}`
   if (average !== null) return count
-  return newest === null ? t('quality.card.first') : runs === 0 ? t('quality.card.noRuns') : count
+  return newest === null ? t('quality.card.first', nounsOf(texts, kind)) : runs === 0 ? t(`quality.card.noRuns.${kind}`) : count
 }

@@ -88,6 +88,21 @@
           },
           "description": "What the model sees beside the answer: the input, what the agent was told (\"instructions\"), what it has read (\"sources\"), its calls of tools with their values and results (\"calls\"), what its searches found (\"searches\"), the whole conversation (\"talk\"), and what is known of the case (\"facts\"). The input when nothing is written."
         },
+        "real_work": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "run",
+              "answer",
+              "talk",
+              "call"
+            ]
+          },
+          "description": "Which real work of an agent it judges: a run of a workflow (\"run\"), one answer in a conversation (\"answer\"), a whole conversation that is over (\"talk\"), or one call of a tool (\"call\"). The settings of an area say how many of each are judged. Without this field: runs and answers, conversations when it sees \"talk\", and calls when it sees \"calls\"."
+        },
         "scale": {
           "anyOf": [
             {

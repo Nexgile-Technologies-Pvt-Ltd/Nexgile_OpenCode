@@ -42,7 +42,7 @@ const Told = z.object({
   alert: z.string(),
   /** What it is about: `connection`, `package`, `agent`, `workflow`, `budget`, `role`, `schedule`, `run`. With `several`, about many things together. */
   about: Names,
-  /** The titles of `package`, `agent` and `workflow`, where a release in use has them. */
+  /** The titles of `package`, `agent`, `workflow` and `tool`, where a release in use has them. */
   titles: Names,
   /** The question of the alert when it was told, as the settings file writes it. */
   asked: z.object({ when: Rule, forMinutes: z.number() }),
@@ -80,8 +80,8 @@ const Told = z.object({
 const NotNow = z.object({ id: Id, /** When it began, before somebody was told. */ since: Time, openedAt: Time, overAt: Time.nullable(), about: Names, isTaken: z.boolean() })
 
 type Titles = ReturnType<typeof titlesIn>
-function titlesOf(titles: Titles, { package: name, agent, workflow }: { package?: string | undefined; agent?: string | undefined; workflow?: string | undefined }): Record<string, string> {
-  const title = { package: name && titles.package(name), agent: name && agent && titles.agent(name, agent), workflow: name && workflow && titles.workflow(name, workflow) }
+function titlesOf(titles: Titles, { package: name, agent, workflow, tool }: { package?: string | undefined; agent?: string | undefined; workflow?: string | undefined; tool?: string | undefined }): Record<string, string> {
+  const title = { package: name && titles.package(name), agent: name && agent && titles.agent(name, agent), workflow: name && workflow && titles.workflow(name, workflow), tool: name && tool && titles.tool(name, tool.slice(tool.indexOf(':') + 1)) }
   return Object.fromEntries(Object.entries(title).filter((one): one is [string, string] => Boolean(one[1])))
 }
 function shownTold(row: ToldAlertRow, titles: Titles): z.input<typeof Told> {

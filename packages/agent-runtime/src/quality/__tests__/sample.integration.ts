@@ -3,8 +3,8 @@ import { severityOf } from '@nexgile/agent-spec/judges'
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import {
-  type AreaTx, compareMarks, endJudging, forgetScores, holdJudgingMoney, type JudgedRunRow, judgingMoneySpent, letJudgingWait, listFoundByJudges, listJudgedRuns, listJudgesOfDays, listJudgingCosts, listMarks, listQualityDays, noteWarned, payForJudging, putMark, putPerson, putScore, type RunToJudgeRow, takeRunToJudge, takeSample,
-  takeWrongRuns,
+  type AreaTx, compareMarks, endJudging, forgetScores, holdJudgingMoney, type JudgedRunRow, judgingMoneySpent, letJudgingWait, listFoundByJudges, listJudgedRuns, listJudgesOfDays, listJudgingCosts, listMarks, listQualityDays, noteWarned, payForJudging, putMark, putPerson, putScore, takeSample, takeWorkToJudge,
+  takeWrongRuns, type WorkToJudge,
 } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 
@@ -48,11 +48,11 @@ const size = (percent: number, atLeast = 0, atMost = 1_000) => ({ percent, atLea
 const sample = (percent: number, atLeast?: number, atMost?: number, day = DAY) => inArea((tx) => takeSample(tx, of, day, size(percent, atLeast, atMost), at))
 const chosen = async (): Promise<string[]> => ((await owner`select run_id as id from quality_runs order by place`) as Array<{ id: string }>).map(({ id }) => id)
 const PROGRAM = { program: 'one', today: '2026-12-11', at, until: new Date(at.getTime() + 60_000) }
-const take = (more: Partial<typeof PROGRAM> = {}, whose = of) => inArea((tx) => takeRunToJudge(tx, whose, { ...PROGRAM, ...more }))
+const take = (more: Partial<typeof PROGRAM> = {}, whose = of) => inArea((tx) => takeWorkToJudge(tx, whose, { ...PROGRAM, ...more }))
 /** 1 is critical, 2 is high, and 3 is low. */
 const HOW_BAD = { critical: 1, high: 2 }
 const score = (result: number | null, judge = 'judge:polite') => ({ judge, title: 'Polite', result, least: 1, most: 5, goodFrom: 4, severity: severityOf(HOW_BAD, result, 4), problem: result === null ? 'judge_unclear' : null, model: 'large', reason: null, costUsd: '0.01' })
-async function judged(run: RunToJudgeRow, result: number | null): Promise<void> {
+async function judged(run: WorkToJudge, result: number | null): Promise<void> {
   await inArea(async (tx) => {
     expect(await putScore(tx, run, score(result), PROGRAM)).toBe(true)
     expect(await endJudging(tx, run, { program: 'one', score: result === null ? null : String(result), scores: result === null ? [] : [{ judge: 'judge:polite', title: 'Polite', score: String(result), isLow: result < 4, severity: severityOf(HOW_BAD, result, 4) }], problem: result === null ? 'judge_unclear' : null, at })).toBe(true)
@@ -267,10 +267,10 @@ describe('the numbers of a day', () => {
 })
 
 describe('the money of a day', () => {
-  const hold = (run: RunToJudgeRow, most: string, limit = '1') => inArea((tx) => holdJudgingMoney(tx, run, { program: 'one', today: PROGRAM.today, most, limit, at }))
+  const hold = (run: WorkToJudge, most: string, limit = '1') => inArea((tx) => holdJudgingMoney(tx, run, { program: 'one', today: PROGRAM.today, most, limit }))
   test('is never more than its limit, also when ten ask at the same moment', async () => {
     await sample(0, 10)
-    const runs: RunToJudgeRow[] = []
+    const runs: WorkToJudge[] = []
     for (let number = 0; number < 10; number++) runs.push((await take())!)
     const held = await Promise.all(runs.map((run) => hold(run, '0.3')))
     expect(held.filter(Boolean)).toHaveLength(3)

@@ -146,6 +146,24 @@ export function tookOf({ events, lines }: Pick<SeenRun, 'events' | 'lines'>, ste
   return Math.max(0, to - from - waited)
 }
 
+const ENDS: ReadonlySet<string> = new Set(['action.done', 'action.refused', 'action.failed', 'action.unknown'])
+/**
+ * How long the system took for one call, in milliseconds: each try from the last thing before it, so the wait for a person is not in it, and nothing of what somebody found out later about a call
+ * that nobody knew the end of. The numbers of a day are counted in the same way (`takeCalls`). Undefined: the record does not say it.
+ */
+export function tookOfCall({ events, lines }: Pick<SeenRun, 'events' | 'lines'>, requestKey: string): number | undefined {
+  let [took, last] = [0, NaN]
+  for (const event of events) {
+    if (!('requestKey' in event) || event.requestKey !== requestKey) continue
+    const at = Date.parse(lines?.get(event)?.at ?? '')
+    if (Number.isNaN(at)) return undefined
+    if (ENDS.has(event.type) && !Number.isNaN(last)) took += Math.max(0, at - last)
+    if (event.type === 'action.unknown') return took
+    last = at
+  }
+  return Number.isNaN(last) ? undefined : took
+}
+
 /** What the models of the agents cost in these runs, in US dollars. Undefined: one of them has no price, so nobody knows it. */
 export function costOf(runs: ReadonlyArray<Pick<SeenRun, 'events'>>): string | undefined {
   const called = runs.flatMap(({ events }) => events.flatMap((event) => (event.type === 'model.called' ? [event] : [])))

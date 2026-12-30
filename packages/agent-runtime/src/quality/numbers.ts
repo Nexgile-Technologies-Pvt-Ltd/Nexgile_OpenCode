@@ -2,7 +2,9 @@
  * What the scores of a sample say about an agent (QUA-2, #2042), without a database and without a model. A few runs that were judged badly can be
  * chance, so somebody is warned only when that cannot be the reason. docs/agents/quality.md says it in words.
  */
-import type { QualityDayRow } from '../store/index.ts'
+import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
+import type { KindDayRow, QualityDayRow } from '../store/index.ts'
+import type { LotOfSetting } from './setting.ts'
 
 /** All judges are brought to this scale, so that an agent can have several of them, and have others next month. */
 export const LOWEST = 1
@@ -30,6 +32,23 @@ export function averageOf(rows: readonly Counted[]): Average | null {
   const mean = sum / judged
   const spread = judged < 2 ? LEAST_SPREAD : Math.sqrt(Math.max(0, (squares - judged * mean * mean) / (judged - 1)))
   return { judged, mean, error: Math.max(spread, LEAST_SPREAD) / Math.sqrt(judged) }
+}
+
+/**
+ * The calls of all tools of a day as one number. Of a tool that is used rarely nearly every call is judged, and of a frequent one a few in a hundred, so each tool counts by how often it was called.
+ * What is left is how good an average call was.
+ */
+export function acrossTools(rows: readonly KindDayRow[]): QualityDayRow[] {
+  return [...Map.groupBy(rows, ({ day, package: name, agent, version }) => JSON.stringify([day, name, agent, version])).values()].map((its) => {
+    const sum = (of: (row: KindDayRow) => number, some: readonly KindDayRow[] = its): number => some.reduce((all, row) => all + of(row), 0)
+    const seen = its.filter(({ judged }) => judged > 0)
+    const [judged, there] = [sum((row) => row.judged), sum((row) => row.runs, seen)]
+    const share = (of: (row: KindDayRow) => number): number => (there === 0 ? 0 : (judged * sum((row) => (of(row) / row.judged) * row.runs, seen)) / there)
+    return {
+      ...its[0]!, runs: sum((row) => row.runs), chosen: sum((row) => row.chosen), judged, waits: sum((row) => row.waits), leftOut: sum((row) => row.leftOut), noResult: sum((row) => row.noResult), low: sum((row) => row.low), critical: sum((row) => row.critical),
+      sum: share((row) => row.sum), squares: share((row) => row.squares), marksGood: 0, marksBad: 0, problem: its.findLast(({ problem }) => problem !== null)?.problem ?? null, warned: its.find(({ warned }) => warned !== null)?.warned ?? null,
+    }
+  })
 }
 
 /** Fewer runs say nothing about an agent. */
@@ -118,6 +137,23 @@ export function fellAfterRelease(rows: readonly DayOfAgent[]): QualityWarning | 
 export function warningsOf(rows: readonly DayOfAgent[], { warnUnder }: { warnUnder?: number | undefined }): QualityWarning[] {
   const done = finishedDays(rows)
   return [warnUnder === undefined ? null : isUnder(done, warnUnder), fellAfterRelease(done)].filter((one) => one !== null)
+}
+
+/** Runs and answers are in one lot, and so are their numbers, as they were before there were kinds. */
+export const isTogether = ({ covers }: Pick<LotOfSetting, 'covers'>): boolean => covers.length > 1
+export interface WarningOfLot {
+  /** Empty: about runs and answers together. */
+  about: { kind?: WorkKind; tool?: string }
+  warning: QualityWarning
+}
+/** What somebody has to know about the work of one lot. `together`: the days of runs and answers; `apart`: those of each kind and tool. Both of one agent, and without today. */
+export function warningsOfLot(lot: Pick<LotOfSetting, 'kind' | 'covers' | 'warnUnder'>, { together, apart }: { together: readonly DayOfAgent[]; apart: readonly KindDayRow[] }): WarningOfLot[] {
+  const { kind, warnUnder } = lot
+  const inThese = (rows: readonly DayOfAgent[], about: WarningOfLot['about']) => warningsOf(rows, { warnUnder }).map((warning) => ({ about, warning }))
+  if (isTogether(lot)) return inThese(together, {})
+  const its = apart.filter((row) => row.kind === kind)
+  // each tool stands for itself: one that is used rarely would be lost among the others
+  return kind === 'call' ? [...Map.groupBy(its, ({ tool }) => tool)].flatMap(([tool, rows]) => inThese(rows, { kind, tool })) : inThese(its, { kind })
 }
 
 export interface WeekOfAgent {

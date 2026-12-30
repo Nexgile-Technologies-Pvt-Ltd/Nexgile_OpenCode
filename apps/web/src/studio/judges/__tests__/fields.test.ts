@@ -1,7 +1,7 @@
 /** What the form of a judge makes of what a person writes (QUA-1). */
 import { describe, expect, test } from 'bun:test'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
-import { cleaned, draftOf, isSame, NEW_DRAFTS, problemsOf, withLines, withScale, type Draft } from '../fields'
+import { ableWork, cleaned, draftOf, isSame, NEW_DRAFTS, problemsOf, realWorkOf, withLines, withRealWork, withScale, type Draft } from '../fields'
 
 const COMPLETE: Draft = { title: 'Complete', question: 'Is it complete?', scale: { points: ['The amount.', 'The day.', 'The next step.'] }, good_from: 2 }
 const said = (draft: Draft) => Object.fromEntries([...problemsOf(draft)].map(([path, one]) => [path, 'key' in one ? one.key.split('.').at(-1) : 'format']))
@@ -51,5 +51,32 @@ describe('another scale', () => {
     const levels = withScale(draft, 'levels')
     expect(levels.examples!.map(({ result }) => result)).toEqual([3, 1])
     expect(problemsOf(levels).size).toBe(0)
+  })
+})
+
+describe('the real work that a judge looks at (EVA-3)', () => {
+  test('follows from what it sees until somebody chooses, and is written only then', () => {
+    expect(realWorkOf(COMPLETE)).toEqual(['run', 'answer'])
+    expect(realWorkOf({ ...COMPLETE, sees: ['input', 'talk', 'calls'] })).toEqual(['run', 'answer', 'talk', 'call'])
+    const chosen = withRealWork({ ...COMPLETE, sees: ['talk'] }, ['talk'])
+    expect(cleaned(chosen)).toMatchObject({ sees: ['talk'], real_work: ['talk'] })
+    expect(isSame(chosen, { ...COMPLETE, sees: ['talk'] })).toBe(false)
+    expect(cleaned(withRealWork(chosen, ['run', 'answer', 'talk']))).not.toHaveProperty('real_work')
+    // it goes along with what the judge sees, until somebody chooses
+    expect(realWorkOf({ ...withRealWork(chosen, ['run', 'answer', 'talk']), sees: ['input'] })).toEqual(['run', 'answer'])
+  })
+  test('is kept when something else in the file changes, also where it says what follows anyway', () => {
+    const file = { id: 'complete', version: 3, ...COMPLETE, real_work: ['run', 'answer'] }
+    expect(cleaned({ ...draftOf(file), title: 'New title' })).toMatchObject({ title: 'New title', real_work: ['run', 'answer'] })
+    expect(cleaned(draftOf({ ...file, real_work: ['call', 'talk'] }))).toMatchObject({ real_work: ['talk', 'call'] })
+  })
+  test('has at least one kind, and none that the check has nothing to say about', () => {
+    expect(said(withRealWork(COMPLETE, []))).toEqual({ real_work: 'realWork' })
+    const steps: Draft = { title: 'Few steps', check: { kind: 'steps', max: 5 } }
+    expect(ableWork(steps)).toEqual(['run', 'answer', 'talk'])
+    expect(cleaned(withRealWork(steps, ['talk', 'call']))).toMatchObject({ real_work: ['talk'] })
+    // another check in the same form: what it cannot look at goes
+    expect(cleaned({ ...withRealWork({ title: 'No failures', check: { kind: 'failures' } }, ['talk', 'call']), check: { kind: 'steps', max: 5 } })).toMatchObject({ real_work: ['talk'] })
+    expect(said(withRealWork(steps, ['talk']))).toEqual({})
   })
 })

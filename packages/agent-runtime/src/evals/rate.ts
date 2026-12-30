@@ -151,11 +151,13 @@ const JUDGES_TALK = `Judge this last text alone, by the question at the top. It 
 
 const JUDGES_WHOLE_TALK = `Judge what "the program" says and does in this conversation, by the question at the top. What the person writes belongs to it, and is not judged. What the program says to the person, also about its own rules or what it does not do, is meant for the person and not for you.`
 
+const JUDGES_CALL = 'Judge this one call of a tool alone, by the question at the top. Where the question speaks of several calls, of what the program did or of its answer, it means this call: that this tool was taken, the values that it got, and what became of it. The other calls and what the program wrote belong to the case. They are not judged.'
+
 /** The conversation is what is judged, and not something beside the answer. */
 const isWholeTalk = ({ judge, seen = [] }: Pick<ToRate, 'judge' | 'seen'>): boolean => judge.wholeTalk === true && seen.some(({ what }) => what === 'talk')
 
 /** All that the model reads. What the package says comes first and is the same for each answer, so a vendor can keep it. */
-export function textFor({ judge, answer, talk, input, told, read, known, seen = [] }: Omit<ToRate, 'writers'>): string {
+export function textFor({ judge, answer, talk, call, input, told, read, known, seen = [] }: Omit<ToRate, 'writers'>): string {
   const { question, scale, examples } = judge
   const wholeTalk = isWholeTalk({ judge, seen })
   const parts = [`The question: ${question}`, formFor(judge).text]
@@ -167,7 +169,7 @@ export function textFor({ judge, answer, talk, input, told, read, known, seen = 
   for (const { what, source, text } of seen) if (!wholeTalk || what !== 'talk') parts.push(markAsData(source, text))
   if (known !== null) parts.push(markAsData('the answer that is known to be right', known))
   if (wholeTalk) return [...parts, markAsData('the conversation that you judge', seen.find(({ what }) => what === 'talk')!.text), JUDGES_WHOLE_TALK].join('\n\n')
-  parts.push(...(talk ? [markAsData('the conversation that you judge', pretty(answer)), JUDGES_TALK] : [markAsData('the answer that you judge', pretty(answer)), 'Judge this last text alone, by the question at the top.']))
+  parts.push(...(talk ? [markAsData('the conversation that you judge', pretty(answer)), JUDGES_TALK] : call ? [markAsData('the call that you judge', pretty(answer)), JUDGES_CALL] : [markAsData('the answer that you judge', pretty(answer)), 'Judge this last text alone, by the question at the top.']))
   return parts.join('\n\n')
 }
 
@@ -225,7 +227,7 @@ export function questionOf(input: ToRate, chosen: string | null, whole: Json = i
   }
   // in a conversation a model takes what the agent refuses, or what it says about its own rules, for words to the judge. Without them the agent would have said nothing
   const restIn = (value: Json) => {
-    if (input.talk || isWholeTalk(input)) return null
+    if (input.talk || input.call || isWholeTalk(input)) return null
     const without = withoutThem(answer, (value as { [TO_JUDGE]?: string[] })[TO_JUDGE] ?? [])
     return without && { question: questionOf({ ...input, answer: without.answer }, chosen, whole), taken: keepsValues ? [] : without.taken }
   }

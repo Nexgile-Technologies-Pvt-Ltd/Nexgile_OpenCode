@@ -111,6 +111,13 @@ export async function daysOf(sql: SQL, area: string, days: readonly DayOfScene[]
         on conflict do nothing`
     }
   }
+  // all of it are runs, and their tab reads the numbers of its kind
+  await sql`insert into quality_kind_days (area_id, day, package, agent, version, kind, there, chosen, judged, low, critical, score_sum, score_squares, no_result, left_out, problem, marks_good, marks_bad, warned)
+    select area_id, day, package, agent, version, 'run', runs, chosen, judged, low, critical, score_sum, score_squares, no_result, left_out, problem, marks_good, marks_bad, warned from quality_days where area_id = ${area}
+    on conflict (area_id, day, package, agent, version, kind, tool) do update set there = excluded.there, chosen = excluded.chosen, judged = excluded.judged, low = excluded.low, critical = excluded.critical, score_sum = excluded.score_sum, score_squares = excluded.score_squares,
+      no_result = excluded.no_result, left_out = excluded.left_out, problem = excluded.problem, marks_good = excluded.marks_good, marks_bad = excluded.marks_bad, warned = excluded.warned`
+  await sql`insert into quality_kind_day_scores (area_id, day, package, agent, version, kind, tool, judge, title, judged, low, critical, score_sum)
+    select area_id, day, package, agent, version, 'run', '', judge, title, judged, low, critical, score_sum from quality_day_scores where area_id = ${area} on conflict do nothing`
 }
 
 export interface RunOfScene {
