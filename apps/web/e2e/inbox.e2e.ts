@@ -117,7 +117,7 @@ function recordStreams(context: BrowserContext): Array<{ page: Page | null; at: 
   return streams
 }
 
-test('who goes from a toast to a field stays in it, and gets back to the field before when the toast is closed (#1530)', async ({ page, org }) => {
+test('who goes from a toast to a field stays in it, and gets back to the field before when the toast is closed (#1530)', async ({ page, org, browserName }) => {
   await gotoReady(page, '/orgs/new', () => expect(page.locator('h1').first()).toBeVisible())
   const [name, slug] = [page.getByLabel(en('web.orgs.create.name'), { exact: true }), page.getByLabel(en('web.orgs.create.slug'), { exact: true })]
   await name.fill('Example')
@@ -161,9 +161,17 @@ test('who goes from a toast to a field stays in it, and gets back to the field b
 
   // Tab leaves the last toast, which is the end of the page, for the start of the page: no circle between the toast and the field of before
   await intoToast('Fourth')
-  for (let press = 0; press < 12 && !(await before()); press++) await page.keyboard.press('Tab')
-  expect(await before()).toBe(true)
+  const stops = page.locator('[data-sonner-toaster] :is(li[tabindex="0"], a, button)')
+  const presses = (await stops.count()) + 3
+  for (let press = 0; press < presses && !(await before()); press++) await page.keyboard.press('Tab')
   await expect(slug).not.toBeFocused()
+  if (browserName === 'firefox') {
+    // From the end of a page Firefox goes to its own bar, where nothing here can press a key. Playwright's Firefox does not tell the page, whose
+    // last stop then keeps the focus whatever is pressed: in a circle it would be the first one again, or the field of before
+    if (!(await before())) await expect(stops.last()).toBeFocused()
+    return
+  }
+  expect(await before()).toBe(true)
   await page.keyboard.press('Tab')
   expect(await page.evaluate(() => (document.activeElement as HTMLElement).getBoundingClientRect().top)).toBeLessThan(80)
 })
