@@ -55,6 +55,7 @@ import { countVerdicts, openRulesOf, openVerdicts, verdictCosts } from '../rule-
 import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { estimateOf, timeLeftOf, withChecks, withPages } from './estimate.ts'
 import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
+import { newProducts } from './new-product.ts'
 import { designIdsOf } from './page-docs.ts'
 import { areaName } from './plan.ts'
 import { writeRunReport } from './report-store.ts'
@@ -127,6 +128,7 @@ function summaryOf(run: RunRow, counts: Counts, names: Awaited<ReturnType<typeof
     id: run.id,
     ...(run.kind === 'write' ? {} : { kind: run.kind }),
     ...(run.way === 'areas' ? {} : { way: run.way }),
+    ...(run.isNew ? { isNew: true as const } : {}),
     ...(rules ? { rules } : {}),
     state: run.state,
     pause: run.pause,
@@ -356,8 +358,9 @@ export async function createRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: Spe
   const connected = await projectRepositories(tx, projectId)
   const chosen = body.repositoryIds ? [...new Set(body.repositoryIds.map((id) => id.toLowerCase()))] : null
   if (chosen?.some((id) => !connected.some((r) => r.id === id))) throw invalid('body.repositoryIds', 'names a repository that is not connected to this project')
-  if (connected.length === 0) throw refused('recovery_no_repository', 'Connect a repository to the project first.')
   const makesTree = !checks && viewer.treeOn
+  // WHL-7: without one the tree is made of what people wrote for the product, and the plan says when that is nothing
+  if (connected.length === 0 && !(makesTree && newProducts.isOn)) throw refused('recovery_no_repository', 'Connect a repository to the project first.')
   if (makesTree) await ready?.()
   const at = new Date(ctx.now())
   const id = Bun.randomUUIDv7()

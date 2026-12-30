@@ -847,7 +847,9 @@ describe('who may what (WHL-5)', () => {
     expect(titles(part)).toEqual(['The shop keeps a basket for 30 days.'])
     expect(titles(part, 'nobody')).toEqual([CHOICE.text])
     expect(part.lines.flatMap((l) => l.sides.map((s) => s.who))).toEqual(['page'])
-    for (const word of ['partner', 'Prices', prices.id, HANDBOOK.says, 'handbook', 'basket.ts', '90', 'Scripts', 'acme/shop', later.runId]) expect(answer.text).not.toContain(word)
+    for (const word of ['partner', 'Prices', prices.id, HANDBOOK.says, 'handbook', 'basket.ts', 'Scripts', 'acme/shop', later.runId]) expect(answer.text).not.toContain(word)
+    // a whole number, for an id or a time can hold these two digits
+    expect(answer.text).not.toMatch(/\b90\b/)
     // what somebody decides about it stands there too
     ok(await decide(ids, 'Who may cancel', { choice: 'other', text: 'Kim only' }))
     expect(named(ok(await call(supplier, 'specs.recovery.report.get', ids)), 'Who may cancel')).toMatchObject({ state: 'decided', point: null, decision: { text: 'Kim only', by: { id: P.editor.userId } } })

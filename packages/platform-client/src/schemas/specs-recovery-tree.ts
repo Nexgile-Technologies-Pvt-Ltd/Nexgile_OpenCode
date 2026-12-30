@@ -7,6 +7,7 @@
  * POST   /changes    specs.recovery.tree.change    specs.document.edit: one or more changes, all of them or none
  * POST   /undo       specs.recovery.tree.undo      specs.document.edit: takes the last change back
  * POST   /asks       specs.recovery.tree.ask       specs.document.edit: a change in words, which the agent makes
+ * POST   /answers    specs.recovery.tree.answer    specs.document.edit: an answer to one of the questions beside the tree of a product without code (WHL-7)
  * POST   /approval   specs.recovery.tree.approve   specs.document.edit: writes everything, or some of its features first
  * GET    /place      specs.recovery.tree.place     specs.document.read: the files of a place of a feature, or the text of one
  *
@@ -29,6 +30,14 @@ export const RECOVERY_TREE_LIMITS = {
   sentenceChars: 300,
   codeChars: 43,
   reasonChars: 500,
+  /** WHL-7: why people will expect what no document asks for; the questions beside a tree, their answers, and what nobody wrote. */
+  ideaChars: 300,
+  questions: 5,
+  questionChars: 200,
+  answers: 4,
+  answerSayChars: 120,
+  answerTextChars: 1_000,
+  needs: 8,
   /** Folders and files, sources and differences of one feature. */
   places: 300,
   sources: 50,
@@ -84,13 +93,18 @@ export const RecoveryTreePlace = z.strictObject({
 })
 export type RecoveryTreePlace = z.infer<typeof RecoveryTreePlace>
 
-export const RECOVERY_SOURCE_KINDS = ['repository', 'document', 'recording', 'tickets', 'message', 'other'] as const
+/** `page`, `description` and `answers`: of a product without code, a page of the project, its description, and what somebody answered in Get started (WHL-7). */
+export const RECOVERY_SOURCE_KINDS = ['repository', 'document', 'recording', 'tickets', 'message', 'page', 'description', 'answers', 'other'] as const
 export type RecoverySourceKind = (typeof RECOVERY_SOURCE_KINDS)[number]
 /** A document, a recording or a ticket that speaks of a feature. */
 export const RecoveryTreeSource = z.strictObject({
   kind: z.enum(RECOVERY_SOURCE_KINDS),
   /** Of a file of Knowledge: its id. */
   fileId: Id.nullable(),
+  /** Of a page: its id. */
+  documentId: Id.optional(),
+  /** Of a page: its name as it is now, the last part of its address; absent: the page is gone. */
+  documentName: z.string().min(1).max(200).optional(),
   title: z.string().min(1).max(300),
   /** Where in it: a page, a heading, a minute. */
   at: z.string().min(1).max(200).nullable(),
@@ -108,7 +122,7 @@ export type RecoveryTreeDifference = z.infer<typeof RecoveryTreeDifference>
 
 export const RECOVERY_FEATURE_STATES = ['in', 'left_out'] as const
 /** What somebody changed of a feature since the agent made the tree. */
-export const RECOVERY_FEATURE_CHANGES = ['added', 'name', 'sentence', 'code', 'moved', 'joined', 'divided', 'left_out', 'taken_back'] as const
+export const RECOVERY_FEATURE_CHANGES = ['added', 'name', 'sentence', 'code', 'moved', 'joined', 'divided', 'left_out', 'taken_back', 'release'] as const
 export type RecoveryFeatureChange = (typeof RECOVERY_FEATURE_CHANGES)[number]
 export const RECOVERY_CHANGED_BY = ['person', 'agent'] as const
 export type RecoveryChangedBy = (typeof RECOVERY_CHANGED_BY)[number]
@@ -130,6 +144,10 @@ export const RecoveryFeature = z.strictObject({
   files: Count,
   /** Requirements that the agent expects of it; null: they are guessed from its files. */
   requirements: Count.nullable(),
+  /** WHL-7: it comes after the first release: its page says what it is for, and has no requirement. */
+  later: z.literal(true).optional(),
+  /** WHL-7: no document asks for it: why the agent thinks that people will expect it; empty: it did not say. Absent: somebody asks for it. */
+  idea: z.string().max(L.ideaChars).optional(),
   state: z.enum(RECOVERY_FEATURE_STATES),
   /** Why it is left out, in the words of who left it out. */
   reason: z.string().max(L.reasonChars).nullable(),
@@ -146,14 +164,14 @@ export const RecoveryFeature = z.strictObject({
 export type RecoveryFeature = z.infer<typeof RecoveryFeature>
 
 /** What was read to make the tree. */
-export const RECOVERY_READ_KINDS = ['repository', 'documents', 'knowledge', 'tickets'] as const
+export const RECOVERY_READ_KINDS = ['repository', 'documents', 'knowledge', 'tickets', 'page', 'description', 'answers'] as const
 export type RecoveryReadKind = (typeof RECOVERY_READ_KINDS)[number]
 export const RECOVERY_AMOUNT_UNITS = ['pages', 'minutes'] as const
 export const RECOVERY_NOT_READ_REASONS = ['no_access', 'too_many', 'too_large', 'failed', 'no_text', 'stopped'] as const
 export type RecoveryNotReadReason = (typeof RECOVERY_NOT_READ_REASONS)[number]
 export const RecoveryTreeRead = z.strictObject({
   kind: z.enum(RECOVERY_READ_KINDS),
-  /** Of a repository, and of the guides in one, its connection; of a file of Knowledge the file; null: several files or tickets together. */
+  /** Of a repository, and of the guides in one, its connection; of a file of Knowledge the file; of a page the page; null: several files or tickets together, the description, and the answers in Get started. */
   id: Id.nullable(),
   name: z.string().min(1).max(300),
   /** Its files, documents or tickets, and how many of them were read. */
@@ -168,8 +186,8 @@ export const RecoveryTreeRead = z.strictObject({
 })
 export type RecoveryTreeRead = z.infer<typeof RecoveryTreeRead>
 
-/** Why files are in no feature; `not_sorted`: nobody could say what they are for. */
-export const RECOVERY_NO_FEATURE_REASONS = ['plan_only', 'tools', 'tests', 'generated', 'unused', 'no_code', 'not_sorted'] as const
+/** Why files are in no feature; `not_sorted`: nobody could say what they are for. `not_wanted`: a document says that a new product shall not do it (WHL-7). */
+export const RECOVERY_NO_FEATURE_REASONS = ['plan_only', 'not_wanted', 'tools', 'tests', 'generated', 'unused', 'no_code', 'not_sorted'] as const
 export type RecoveryNoFeatureReason = (typeof RECOVERY_NO_FEATURE_REASONS)[number]
 /**
  * WHL-1: what the files say by themselves, so that nobody had to read them: tests, code that nobody uses, packages of others, generated files,
@@ -236,8 +254,23 @@ export const RecoveryTreeAsk = z.strictObject({
 })
 export type RecoveryTreeAsk = z.infer<typeof RecoveryTreeAsk>
 
+/** WHL-7: a question whose answer adds a feature, takes one away or moves one between the first release and later. The tree is made as if the recommended answer was given. */
+export const RecoveryTreeQuestion = z.strictObject({
+  id: z.string().min(1).max(10),
+  text: z.string().min(1).max(L.questionChars),
+  /** What the answer changes. */
+  why: z.string().max(L.sentenceChars),
+  options: z.array(z.strictObject({ label: z.string().min(1).max(L.answerSayChars), pro: z.string().max(L.sentenceChars), con: z.string().max(L.sentenceChars) })).min(2).max(L.answers),
+  /** The place of the answer that the agent would take, from 0. */
+  recommended: Count,
+  /** Null: nobody answered. `option` null: in own words. */
+  answer: z.strictObject({ option: Count.nullable(), text: z.string().max(L.answerTextChars), person: z.strictObject({ id: Id, name: z.string().nullable() }).nullable(), at: Timestamp }).nullable(),
+})
+export type RecoveryTreeQuestion = z.infer<typeof RecoveryTreeQuestion>
+
 /** What a person may do with the tree now. */
-export const RECOVERY_TREE_ACTIONS = ['change', 'undo', 'ask', 'approve', 'budget'] as const
+/** `answer`: a question of `questions`, also one that was answered. */
+export const RECOVERY_TREE_ACTIONS = ['change', 'undo', 'ask', 'answer', 'approve', 'budget'] as const
 export type RecoveryTreeAction = (typeof RECOVERY_TREE_ACTIONS)[number]
 
 export const RecoveryTree = z.strictObject({
@@ -249,6 +282,10 @@ export const RecoveryTree = z.strictObject({
   closed: Count,
   leftOut: z.array(RecoveryTreeLeftOut).max(L.leftOut),
   shared: z.array(RecoveryTreeShared).max(L.shared),
+  /** WHL-7: the product has no code: the tree was made of what people wrote for it. With it, the questions that change the tree, and what nobody wrote. */
+  isNew: z.literal(true).optional(),
+  questions: z.array(RecoveryTreeQuestion).max(L.questions).optional(),
+  needs: z.array(z.string().min(1).max(L.questionChars)).max(L.needs).optional(),
   count: RecoveryTreeCount,
   rates: RecoveryTreeRates,
   factors: RecoveryTreeFactors,
@@ -289,6 +326,8 @@ export const RecoveryTreeChange = z.discriminatedUnion('do', [
   }),
   z.strictObject({ do: z.literal('leave_out'), ...Of, reason: line(L.reasonChars).min(1).optional() }),
   z.strictObject({ do: z.literal('take_back'), ...Of }),
+  /** WHL-7: after the first release, with everything under it, or into it, with the ones above it. */
+  z.strictObject({ do: z.literal('release'), ...Of, later: z.boolean() }),
   z.strictObject({ do: z.literal('add'), ...Under, name: Name, sentence: Sentence }),
 ])
 export type RecoveryTreeChange = z.infer<typeof RecoveryTreeChange>
@@ -309,6 +348,22 @@ export const AskRecoveryTreeBody = z.strictObject({
     .refine((v) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v), { message: 'must be text' }),
 })
 export type AskRecoveryTreeBody = z.infer<typeof AskRecoveryTreeBody>
+
+/** Either one of the options, by its place from 0, or an answer in own words. */
+export const AnswerRecoveryTreeBody = z
+  .strictObject({
+    questionId: z.string().min(1).max(10),
+    option: z.number().int().min(0).max(L.answers - 1).optional(),
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .max(L.answerTextChars)
+      .refine((v) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v), { message: 'must be text' })
+      .optional(),
+  })
+  .refine((b) => (b.option === undefined) !== (b.text === undefined), { message: 'needs an option or a text, and not both' })
+export type AnswerRecoveryTreeBody = z.infer<typeof AnswerRecoveryTreeBody>
 
 export const ApproveRecoveryTreeBody = z.strictObject({
   /** The tree that the person saw. */
@@ -348,6 +403,8 @@ export const RECOVERY_TREE_REFUSALS = [
   'tree_no_change',
   /** The agent changes the tree already. */
   'tree_asked',
+  /** The tree has no such question, or the question no such answer. */
+  'tree_question_gone',
 ] as const
 export type RecoveryTreeRefusal = (typeof RECOVERY_TREE_REFUSALS)[number]
 
@@ -379,6 +436,7 @@ export const SPECS_RECOVERY_TREE_ROUTES = {
   'specs.recovery.tree.change': defineRoute({ id: 'specs.recovery.tree.change', method: 'POST', path: `${TREE}/changes`, body: ChangeRecoveryTreeBody, response: RecoveryTree, idempotency: 'supported', ...session }),
   'specs.recovery.tree.undo': defineRoute({ id: 'specs.recovery.tree.undo', method: 'POST', path: `${TREE}/undo`, body: UndoRecoveryTreeBody, response: RecoveryTree, ...session }),
   'specs.recovery.tree.ask': defineRoute({ id: 'specs.recovery.tree.ask', method: 'POST', path: `${TREE}/asks`, body: AskRecoveryTreeBody, response: RecoveryTree, status: 202, idempotency: 'supported', ...session }),
+  'specs.recovery.tree.answer': defineRoute({ id: 'specs.recovery.tree.answer', method: 'POST', path: `${TREE}/answers`, body: AnswerRecoveryTreeBody, response: RecoveryTree, status: 202, idempotency: 'supported', ...session }),
   'specs.recovery.tree.approve': defineRoute({ id: 'specs.recovery.tree.approve', method: 'POST', path: `${TREE}/approval`, body: ApproveRecoveryTreeBody, response: RecoveryRun, ...session }),
   'specs.recovery.tree.place': defineRoute({ id: 'specs.recovery.tree.place', method: 'GET', path: `${TREE}/place`, query: RecoveryTreePlaceQuery, response: RecoveryTreePlaceView, ...session }),
 } as const

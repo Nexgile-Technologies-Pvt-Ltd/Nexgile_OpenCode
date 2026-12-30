@@ -1,6 +1,6 @@
 /**
  * Browser fixture of ../tree-approval.browser.test.ts, and the page with the made-up tree to look at: the run view with a service in memory.
- * `?plan`: the dialog that plans a run, `?plan=areas` with `specs.full_depth` off, `?plan=check` the one of a check; `?words`: a strong and a quick model to choose from; `?model`: the dialog that changes the word of a run; `?features=400`: a tree of that size; `?as=viewer|editor`; `?rest`: a part is written; `?budget=2`. `window.service` is the service.
+ * `?plan`: the dialog that plans a run, `?plan=areas` with `specs.full_depth` off, `?plan=check` the one of a check; `?words`: a strong and a quick model to choose from; `?model`: the dialog that changes the word of a run; `?new`: of a product without code; `?features=400`: a tree of that size; `?as=viewer|editor`; `?rest`: a part is written; `?budget=2`. `window.service` is the service.
  */
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -13,7 +13,7 @@ import { FirstWeekSaid, type FirstWeekAnswer } from '../../../automations/FirstW
 import { SideSheetHost } from '../../../components/SideSheet'
 import { CheckDialog, ModelDialog, PlanDialog } from '../../dialogs'
 import { TreeApproval } from '../../TreeApproval'
-import { bigTree, tree, treeId, treeRun, TreeService, TWO_MODELS } from '../tree-fixtures'
+import { bigTree, newTree, tree, treeId, treeRun, TreeService, TWO_MODELS } from '../tree-fixtures'
 
 setupI18n([initReactI18next])
 flagsStore.isOn = () => true
@@ -24,7 +24,7 @@ const size = Number(query.get('features') ?? 0)
 const as = query.get('as')
 const budget = query.get('budget')
 const first = {
-  ...(size > 0 ? bigTree(size) : tree()),
+  ...(size > 0 ? bigTree(size) : query.has('new') ? newTree() : tree()),
   ...(budget === null ? {} : { budgetUsd: budget === '' ? null : Number(budget) }),
   ...(as === 'viewer' ? { allowed: [], approvers: ['Eddie Editor', 'Olivia Owner'] } : as === 'editor' ? { allowed: ['change', 'ask', 'approve'] as never, approvers: ['Olivia Owner'] } : {}),
 }

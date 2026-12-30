@@ -15,6 +15,7 @@ import {
   RECOVERY_TREE_LIMITS,
   type ApproveRecoveryTreeBody,
   type ChangeRecoveryTreeBody,
+  type RecoveryFeature,
   type RecoveryPlaceError,
   type RecoveryRefusal,
   type RecoveryTree,
@@ -23,7 +24,9 @@ import {
   type RecoveryTreeChange,
   type RecoveryTreePlaceQuery,
   type RecoveryTreePlaceView,
+  type RecoveryTreeQuestion,
   type RecoveryTreeRefusal,
+  type RecoveryTreeSource,
 } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { ASSUMED_TREE_RATES, changeTree, chosenBranches, TREE_MODEL_FACTORS, treeCount, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
@@ -48,7 +51,7 @@ import type { CutTree } from './cut.ts'
 import { ratesOfRun, treeRates } from './run-estimate.ts'
 import { areasToWorkOn, budgetIsEnough, hasBudget, said, type RecoveryViewer } from './service.ts'
 import { readRun, writeRun, type RunRow } from './store.ts'
-import { approveFeatures, dropFeatures, insertChange, nextTreeVersion, putFeatures, readBeside, readFeatures, readNewestAsk, readNewestChange, readUndoable, takeBackChange, type TreeBefore, type TreeChangeRow } from './tree-store.ts'
+import { approveFeatures, dropFeatures, insertChange, nextTreeVersion, putFeatures, readBeside, readFeatures, readNewestAsk, readNewestChange, readUndoable, takeBackChange, writeQuestions, type TreeBefore, type TreeChangeRow, type TreeQuestionRow } from './tree-store.ts'
 import { enqueueWork } from './work-store.ts'
 
 const L = RECOVERY_TREE_LIMITS
@@ -110,6 +113,27 @@ async function asTold(tx: OrgTx, userId: string, projectId: string, features: re
   }
 }
 
+async function questionsJson(tx: OrgTx, questions: readonly TreeQuestionRow[]): Promise<RecoveryTreeQuestion[]> {
+  const names = await peopleOf(tx, questions.flatMap((q) => q.answer?.userId ?? []))
+  return questions.map(({ answer, ...q }) => {
+    const person = names(answer?.userId ?? null)
+    return { ...q, answer: answer && { option: answer.option, text: answer.text, person: person && { id: person.id, name: person.name }, at: answer.at } }
+  })
+}
+
+/** WHL-7: a page that asks for a feature, with the name that its address is made of. */
+async function withPageNames(tx: OrgTx, features: readonly RecoveryFeature[]): Promise<RecoveryFeature[]> {
+  const ids = [...new Set(features.flatMap((f) => f.sources.flatMap((s) => s.documentId ?? [])))]
+  if (ids.length === 0) return [...features]
+  const pages = await tx.named('specs.recovery.tree_page_names')<{ id: string; name: string | null }>`select id, name from spec_documents where org_id = ${tx.orgId} and id = any(${ids}::uuid[]) and deleted_at is null`
+  const names = new Map(pages.map((p) => [p.id, p.name]))
+  const named = (s: RecoveryTreeSource): RecoveryTreeSource => {
+    const name = s.documentId === undefined ? null : names.get(s.documentId)
+    return name ? { ...s, documentName: name } : s
+  }
+  return features.map((f) => (f.sources.some((s) => s.documentId !== undefined) ? { ...f, sources: f.sources.map(named) } : f))
+}
+
 export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: Date): Promise<RecoveryTree> {
   if (run.treeVersion === 0) throw refused('tree_missing', 'The run has no tree (yet).', { state: run.state })
   const all = await withConnections(tx, run.projectId, await readFeatures(tx, run.id))
@@ -122,13 +146,18 @@ export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: D
     change: mayChange,
     undo: undo !== null && !undo.featureIds.some((id) => approved.has(id)),
     ask: mayChange && ask?.state !== 'working' && approved.size < features.length,
+    // also once all of it is approved: the pages to come are written with the answers
+    answer: mayChange && ask?.state !== 'working' && (beside.questions?.length ?? 0) > 0,
     approve: mayChange && features.some((f) => f.state === 'in' && f.approvedAt === null),
     budget: viewer.treeOn && viewer.maySetBudget && OPEN.includes(run.state),
   }
   return {
     version: run.treeVersion,
-    features,
-    ...beside,
+    features: run.isNew ? await withPageNames(tx, features) : features,
+    read: beside.read,
+    leftOut: beside.leftOut,
+    shared: beside.shared,
+    ...(run.isNew ? { isNew: true as const, questions: await questionsJson(tx, beside.questions ?? []), needs: beside.needs ?? [] } : {}),
     closed,
     count: treeCount(features, beside),
     ...(viewer.hasWords ? treeRates((await ratesOfRun(tx, run, at)).rates) : { rates: ASSUMED_TREE_RATES, factors: TREE_MODEL_FACTORS }),
@@ -144,8 +173,13 @@ export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: D
 
 // ---- changes ----
 
+export interface OpenTree {
+  run: RunRow
+  features: ProductFeature[]
+}
+
 /** The run with its tree, locked for a change. */
-export async function openTree(tx: OrgTx, projectId: string, runId: string): Promise<{ run: RunRow; features: ProductFeature[] }> {
+export async function openTree(tx: OrgTx, projectId: string, runId: string): Promise<OpenTree> {
   const run = await readRun(tx, runId, { projectId, lock: true })
   if (!run) throw new ApiError('not_found')
   if (run.treeVersion === 0) throw refused('tree_missing', 'The run has no tree (yet).', { state: run.state })
@@ -269,6 +303,9 @@ export async function undoTree(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeA
   )
   await dropFeatures(tx, run.id, change.before.added)
   await takeBackChange(tx, change.id)
+  // an answer whose change is taken back was not given
+  const { questions } = await readBeside(tx, run.id)
+  if (questions?.some((q) => q.answer?.askId === change.id)) await writeQuestions(tx, run.id, questions.map((q) => (q.answer?.askId === change.id ? { ...q, answer: null } : q)), at)
   const treeVersion = await nextTreeVersion(tx, run.id, at)
   await said(tx, ctx, actor, run, 'tree_undone', { features: touched.size })
   return { ...run, treeVersion }

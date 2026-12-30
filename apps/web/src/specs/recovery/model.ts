@@ -198,6 +198,7 @@ export const REPOSITORY_ERROR_KEYS = {
   repository_removed: 'specs.recovery.repository.gone',
   reading_files: 'specs.recovery.repository.readingFiles',
   no_code: 'specs.recovery.repository.noCode',
+  no_source: 'specs.recovery.repository.noSource',
   internal: 'specs.recovery.repository.internal',
 } as const satisfies Record<RecoveryError, string>
 

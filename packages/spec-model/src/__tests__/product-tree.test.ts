@@ -240,6 +240,72 @@ test('5,000 changes in any order: no file is lost, no code is there twice, nothi
   for (const kind of ['rename', 'move', 'join', 'divide', 'leave_out', 'take_back', 'add']) expect(made[kind]).toBeGreaterThan(20)
 })
 
+describe('the first release and what comes later', () => {
+  const NEW: DraftFeature[] = [
+    { name: 'Invoices', code: 'INV', requirements: 2, parts: [{ name: 'Receive one', requirements: 6 }, { name: 'Approve one', requirements: 8, parts: [{ name: 'While away', requirements: 3 }] }] },
+    { name: 'Exports', code: 'EXP', requirements: 4, later: true, parts: [{ name: 'For the tax adviser', requirements: 5, later: true }] },
+    { name: 'Seeing who did what', code: 'LOG', requirements: 3, idea: 'An auditor asks for it' },
+  ]
+  const later = (tree: readonly ProductFeature[]) => inOrder(tree).filter(({ feature }) => feature.later).map(({ feature }) => feature.name)
+  const estimate = (tree: readonly ProductFeature[]) => treeEstimate(tree, { rates: ASSUMED_TREE_RATES, shared: 0, model: 'recommended' })
+
+  test('what the agents said of a feature stays with it', () => {
+    const tree = shop(NEW)
+    expect(later(tree)).toEqual(['Exports', 'For the tax adviser'])
+    expect(named(tree, 'Seeing who did what').idea).toBe('An auditor asks for it')
+    expect('later' in named(tree, 'Invoices') || 'idea' in named(tree, 'Invoices')).toBe(false)
+  })
+  test('putting one later takes everything under it along; bringing one back brings the ones above it', () => {
+    const tree = shop(NEW)
+    const out = make(tree, { do: 'release', ...of(tree, 'Approve one'), later: true })
+    expect(later(out)).toEqual(['Approve one', 'While away', 'Exports', 'For the tax adviser'])
+    expect(named(out, 'Approve one')).toMatchObject({ later: true, changed: ['release'], changedBy: 'person', version: 2 })
+    const back = make(out, { do: 'release', ...of(out, 'While away'), later: false }, { do: 'release', ...of(out, 'For the tax adviser'), later: false })
+    expect(later(back)).toEqual([])
+  })
+  test('one that is there already is no change, and one that somebody else changed is refused', () => {
+    const tree = shop(NEW)
+    const same = changeTree(tree, { do: 'release', ...of(tree, 'Exports'), later: true }, ctx)
+    expect(same.ok && same.touched.length).toBe(0)
+    expect(refusal(changeTree(tree, { do: 'release', id: named(tree, 'Exports').id, version: 9, later: false }, ctx))).toBe('version')
+  })
+  test('what is put or added under a later feature is later', () => {
+    const tree = shop(NEW)
+    const now = make(tree, { do: 'move', ...of(tree, 'Approve one'), parentId: named(tree, 'Exports').id }, { do: 'add', parentId: named(tree, 'Exports').id, name: 'For the bank', sentence: '' })
+    expect(later(now)).toEqual(['Exports', 'For the tax adviser', 'Approve one', 'While away', 'For the bank'])
+  })
+  test('joined: the first release holds, and what a source asks for is no idea', () => {
+    const tree = shop(NEW)
+    const joined = make(tree, { do: 'join', ...of(tree, 'Receive one'), into: named(tree, 'Exports').id, intoVersion: 1 })
+    expect(later(joined)).toEqual(['For the tax adviser'])
+    const asked = make(tree, { do: 'join', ...of(tree, 'Receive one'), into: named(tree, 'Seeing who did what').id, intoVersion: 1 })
+    expect('idea' in named(asked, 'Seeing who did what')).toBe(false)
+    // an idea that goes into a feature of a source makes it none
+    const other = make(tree, { do: 'join', ...of(tree, 'Seeing who did what'), into: named(tree, 'Receive one').id, intoVersion: 1 })
+    expect('idea' in named(other, 'Receive one')).toBe(false)
+  })
+  test('divided: the parts are what the whole was', () => {
+    const tree = shop(NEW)
+    const now = make(tree, { do: 'divide', ...of(tree, 'Seeing who did what'), where: 'under', parts: [{ name: 'By invoice', sentence: '' }] }, { do: 'divide', ...of(tree, 'For the tax adviser'), where: 'beside', parts: [{ name: 'For the bank', sentence: '' }] })
+    expect(named(now, 'By invoice').idea).toBe('An auditor asks for it')
+    expect(named(now, 'For the bank').later).toBe(true)
+  })
+  test('a later feature is a short page without a requirement', () => {
+    const tree = shop(NEW)
+    expect(requirementsOf(named(tree, 'Exports'))).toBe(0)
+    const now = estimate(tree)
+    const all = estimate(make(tree, { do: 'release', ...of(tree, 'For the tax adviser'), later: false }))
+    expect(now.pages).toBe(all.pages)
+    expect(all.requirements).toBe(now.requirements + 9)
+    expect(now.lowUsd).toBeLessThan(all.lowUsd)
+    // only what comes later is left: it is written all the same
+    const only = estimate(make(tree, { do: 'leave_out', ...of(tree, 'Invoices') }, { do: 'leave_out', ...of(tree, 'Seeing who did what') }))
+    expect(only).toMatchObject({ pages: 2, requirements: 0, criteria: 0 })
+    expect(only.minutes).toBeGreaterThan(0)
+    expect(only.highUsd).toBeGreaterThan(0)
+  })
+})
+
 describe('every file counts once', () => {
   const beside = { leftOut: [{ files: 100 }, { files: 7 }], shared: [{ files: 40 }] }
   test('in a feature, in a part that several use, or left out, whoever left it out', () => {

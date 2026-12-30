@@ -17,6 +17,7 @@
 import { throughOutage, type OrgTx } from '@nexgile/db'
 import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { buildComparePrompt, buildReadPartPrompt, buildTreePrompt, buildTreeRepairPrompt, parseCompareReply, parsePartReply, parseTreeReply, repairTree, type ComparedFeature, type PartItem } from '@nexgile/spec-model/product-reading'
+import { buildNewTreePrompt, buildReadPlanPrompt, parseNewTreeReply } from '@nexgile/spec-model/product-reading-new'
 import type { ToldSource } from '@nexgile/spec-model/source-trust'
 import { fileOutline } from '@nexgile/shared/codebase-index/file-outline'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
@@ -34,15 +35,17 @@ import { CODE_FILE_MAX_BYTES, codeRepositories, READS_AT_ONCE, type CodeReposito
 import { codeFileText } from '../rule-evidence/file-text.ts'
 import { projectWritingStandard } from '../templates.ts'
 import type { ReadingEnv } from './reading.ts'
+import { writtenForProduct } from './new-product.ts'
 import { READ_LIMITS, type DocumentPiece } from './read-parts.ts'
 import { openSources } from './reading-documents.ts'
 import { readingOfJob, readReadings, writeReading, type ReadingAnswer, type ReadingRow } from './reading-store.ts'
 import { countsAs } from './source-lines.ts'
+import { writtenDay } from './source-words.ts'
 import { toldOfFiles } from './sources.ts'
 import { comparedOf, lastTree, readProduct, toRepair, type ReadProduct, type ToRepair } from './reading-tree.ts'
 import { givenModel } from './step-models.ts'
 import { readRepositories, readRun } from './store.ts'
-import { keptAnswer, type KeyMeaning, type NamedSource } from './tree-findings.ts'
+import { keptAnswer, sourceKey, type KeyMeaning, type NamedSource } from './tree-findings.ts'
 
 export const READING_KINDS = { part: 'read_product', tree: 'product_tree' } as const
 export type ReadingStep = keyof typeof READING_KINDS
@@ -105,19 +108,23 @@ export function readingKind(step: ReadingStep, envOf: () => ReadingEnv): AgentJo
           const tree = lastTree(readings)
           context.repair = toRepair(readings, product, readings.filter((r) => r.kind === 'repair' && r.position <= mine.position).length)
           if (!tree || !context.repair) throw new AgentJobTargetGone('nothing_to_ask')
-          return { prompt: buildTreeRepairPrompt({ tree, ...context.repair, language: name }), context, noFiles: true, thinking: THINKING }
+          return { prompt: buildTreeRepairPrompt({ tree, ...context.repair, isNew: product.isNew, language: name }), context, noFiles: true, thinking: THINKING }
         }
         const pages = mine.part.pages ?? []
         context.pages = pages.map((p) => p.key)
-        return { prompt: buildTreePrompt({ findings: product.findings, pages, folders: product.folders, repositories: product.repositories.map((r) => names.get(r.repositoryId) ?? ''), language: name }), context, noFiles: true, thinking: THINKING }
+        const prompt = product.isNew
+          ? buildNewTreePrompt({ findings: product.findings, pages, language: name })
+          : buildTreePrompt({ findings: product.findings, pages, folders: product.folders, repositories: product.repositories.map((r) => names.get(r.repositoryId) ?? ''), language: name })
+        return { prompt, context, noFiles: true, thinking: THINKING }
       }
 
       if (mine.kind === 'compare') {
         const tree = lastTree(readings)
-        context.compared = tree ? comparedOf(tree, readProduct(readings, names), mine.part.features ?? []) : []
+        const product = readProduct(readings, names)
+        context.compared = tree ? comparedOf(tree, product, mine.part.features ?? []) : []
         if (context.compared.length === 0) throw new AgentJobTargetGone('nothing_to_ask')
         const model = mine.model ? null : await quickModelOf(tx, projectId, modelWords)
-        return { prompt: buildComparePrompt({ features: context.compared, language: name }), context, noFiles: true, thinking: THINKING, ...(model ? { model } : {}) }
+        return { prompt: buildComparePrompt({ features: context.compared, isNew: product.isNew, language: name }), context, noFiles: true, thinking: THINKING, ...(model ? { model } : {}) }
       }
 
       const parts = readings.filter((r) => r.kind === 'code' || r.kind === 'documents')
@@ -126,7 +133,9 @@ export function readingKind(step: ReadingStep, envOf: () => ReadingEnv): AgentJo
       if (mine.kind === 'documents') {
         const pieces = mine.part.pieces ?? []
         // read in the name of the person, and for the model of the job: the dispatcher says both
-        const knowledge = await knowledgeTexts(tx, pieces)
+        const texts = await knowledgeTexts(tx, pieces)
+        const isNew = parts.every((r) => r.kind === 'documents')
+        if (isNew) for (const w of await writtenForProduct(tx, { userId: requestedBy, projectId }, pieces)) texts.set(sourceKey(w.source), { text: w.text, counts: '', date: w.date })
         const commits = new Map((await readRepositories(tx, run.id)).map((r) => [r.id, r.commitSha]))
         return {
           prompt: '',
@@ -135,16 +144,14 @@ export function readingKind(step: ReadingStep, envOf: () => ReadingEnv): AgentJo
           thinking: THINKING,
           prepare: () => fromHosts(env, async () => {
             const files = new PartFiles(env, orgId, repositories, await readable(env, orgId, projectId, requestedBy))
-            const guides = new Map<string, string>()
             for (const p of pieces) {
-              const key = `${p.id}:${p.title}`
-              if (p.kind !== 'repository' || guides.has(key)) continue
-              guides.set(key, (await files.textOf(p.id, commits.get(p.id) ?? null, p.title)) ?? '')
+              const key = sourceKey(p)
+              if (p.kind === 'repository' && !texts.has(key)) texts.set(key, { text: (await files.textOf(p.id, commits.get(p.id) ?? null, p.title)) ?? '', counts: '', date: null })
             }
-            const items = documentItems(pieces, (p) => (p.kind === 'knowledge' ? knowledge.get(p.id)?.text : guides.get(`${p.id}:${p.title}`)) ?? '', context.meaning, (p) => (p.kind === 'knowledge' ? knowledge.get(p.id)?.counts : undefined))
+            const items = documentItems(pieces, texts, context.meaning, { withDays: isNew })
             // every document was deleted or closed meanwhile
             if (items.length === 0) throw new AgentJobTargetGone('documents_gone')
-            return buildReadPartPrompt({ ...place, kind: 'documents', items })
+            return isNew ? buildReadPlanPrompt({ ...place, items }) : buildReadPartPrompt({ ...place, kind: 'documents', items })
           }),
         }
       }
@@ -202,7 +209,8 @@ async function answerOf(tx: OrgTx, mine: ReadingRow, asked: Asked, reply: string
     return said && { findings: keptAnswer(said, asked.meaning) }
   }
   if (mine.kind === 'tree') {
-    const tree = parseTreeReply(reply, { findings: asked.product!.findings, pages: asked.pages })
+    const known = { findings: asked.product!.findings, pages: asked.pages }
+    const tree = asked.product!.isNew ? parseNewTreeReply(reply, known) : parseTreeReply(reply, known)
     return tree && { tree }
   }
   if (mine.kind === 'compare') {
@@ -230,30 +238,46 @@ const readable = async (env: ReadingEnv, orgId: string, projectId: string, userI
 /** A file of which nobody said how far it counts. */
 const NOTHING_SAID: ToldSource = { kind: 'file' }
 
+/** A document as a reader gets it. */
+export interface DocumentText {
+  text: string
+  /** How far it counts, where somebody said so. */
+  counts: string
+  /** The day it is from, as far as it says it. */
+  date: string | null
+}
+/** Of a text, enough to find the day that it says. */
+const BEGIN_CHARS = 600
+
 /** The texts of the files of Knowledge in these pieces, those that the person, everybody else and the model may still have, and how far each counts (SOU-1). */
-async function knowledgeTexts(tx: OrgTx, pieces: readonly DocumentPiece[]): Promise<Map<string, { text: string; counts: string }>> {
-  const out = new Map<string, { text: string; counts: string }>()
+async function knowledgeTexts(tx: OrgTx, pieces: readonly DocumentPiece[]): Promise<Map<string, DocumentText>> {
+  const out = new Map<string, DocumentText>()
   const open = await openSources(tx, [...new Set(pieces.flatMap((p) => (p.kind === 'knowledge' ? [p.id] : [])))])
   const told = await toldOfFiles(tx, [...open.keys()])
-  for (const id of open.keys()) {
+  const today = new Date().toISOString().slice(0, 10)
+  for (const [id, { title }] of open) {
     const counts = countsAs(told.get(id)?.told ?? NOTHING_SAID)
-    out.set(id, { text: (await knowledgeFileText(tx, id))?.markdown ?? '', counts: counts === countsAs(NOTHING_SAID) ? '' : counts })
+    const text = redactSecretsInText((await knowledgeFileText(tx, id))?.markdown ?? '')
+    out.set(id, { text, counts: counts === countsAs(NOTHING_SAID) ? '' : counts, date: writtenDay(title, text.slice(0, BEGIN_CHARS), today) })
   }
   return out
 }
 
-/** The pieces as the prompt shows them, each with how far it counts where somebody said so. One that has no text any more is not shown. */
-export function documentItems(pieces: readonly DocumentPiece[], textOf: (p: DocumentPiece) => string, meaning: Map<string, KeyMeaning>, countsOf: (p: DocumentPiece) => string | undefined = () => undefined): PartItem[] {
+/**
+ * The pieces as the prompt shows them, each with how far it counts where somebody said so, and `withDays` with the day it is from. One that has
+ * no text any more is not shown. `texts`: by `sourceKey`.
+ */
+export function documentItems(pieces: readonly DocumentPiece[], texts: ReadonlyMap<string, DocumentText>, meaning: Map<string, KeyMeaning>, { withDays = false }: { withDays?: boolean } = {}): PartItem[] {
   const items: PartItem[] = []
   for (const p of pieces) {
-    const whole = textOf(p)
+    const { text: whole, counts, date } = texts.get(sourceKey(p)) ?? { text: '', counts: '', date: null }
     const text = whole.slice(p.from, p.isLast ? undefined : p.to)
     if (text.trim() === '') continue
     const key = `D${items.length + 1}`
-    meaning.set(key, { kind: p.kind, id: p.id, title: p.title } satisfies NamedSource)
-    const counts = countsOf(p)
+    const day = withDays ? date : null
+    meaning.set(key, { kind: p.kind, id: p.id, title: p.title, ...(day ? { date: day } : {}) } satisfies NamedSource)
     const name = p.from > 0 ? `${p.title}, from character ${p.from + 1}` : text.length < whole.length ? `${p.title}, its beginning` : p.title
-    items.push({ key, name: counts ? `${name} (${counts})` : name, text })
+    items.push({ key, name: [name, ...[counts, day].filter(Boolean).map((x) => `(${x})`)].join(' '), text })
   }
   return items
 }

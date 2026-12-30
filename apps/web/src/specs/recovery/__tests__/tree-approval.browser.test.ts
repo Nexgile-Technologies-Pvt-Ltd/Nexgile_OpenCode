@@ -573,6 +573,117 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     })
   }, 60_000)
 
+  test('a product without code: who asks for each feature, what is only an idea, and what comes later', async () => {
+    await open('/?new', async (page) => {
+      expect(await codes(page)).toEqual(['INV', '>INV-R', '>INV-C', '>INV-A', '>INV-D', 'SUP', 'LOG', '>LOG-E', 'EXP'])
+      expect(await page.locator('[data-tree-read]').evaluateAll((all) => all.map((one) => [...one.querySelectorAll('span')].map((word) => word.textContent).join(' ')))).toEqual(['Description of the project All read', 'Page “Users and journeys” Dec 1, 2026', 'Answers in Get started Dec 20, 2026', 'Brief.md Nov 24, 2026', 'Minutes.vtt Dec 10, 2026, 30 min'])
+      expect(await row(page, 'INV-A').locator('[data-tree-asked-by] .sr-only').textContent()).toBe('Asked for in Description of the project, Brief.md, Minutes.vtt, and Answers in Get started')
+      expect(await row(page, 'INV').locator('[data-tree-asked-by], [data-tree-idea]').count()).toBe(0)
+      expect(await page.locator('[data-tree-releases]').textContent()).toBe('8 in the first release, 1 later')
+      expect(await page.locator('[data-tree-will="pages"]').textContent()).toBe('9')
+      const left = await page.locator('[data-tree-card="left"]').innerText()
+      expect(left).toContain('Paying the invoices: a source says that it is not wanted.')
+      expect(left).not.toContain('0 files')
+      expect(await page.locator('[data-tree-card="needs"]').innerText()).toContain('How long the invoices are kept')
+      expect(await page.locator('[data-tree-todo="check"]').innerText()).toContain('against its source')
+
+      // one press leaves all ideas out, and one takes that back
+      await page.locator('[data-tree-leave-ideas]').click()
+      await isStored(page)
+      expect(await codes(page)).toEqual(['INV', '>INV-R', '>INV-C', '>INV-A', '>INV-D', 'SUP', 'EXP'])
+      expect(await calls(page, 'change')).toEqual([{ changes: [{ do: 'leave_out', id: (await featureOf(page, 'LOG')).id, version: 1 }] }])
+      await said(page, /2 ideas are left out/)
+      expect(await page.locator('[data-tree-ideas]').count()).toBe(0)
+      await page.locator('[data-tree-undo]').click()
+      await row(page, 'LOG-E').waitFor()
+
+      // later, and into the first release
+      await act(page, 'SUP', 'later')
+      await isStored(page)
+      await row(page, 'SUP').locator('[data-tree-later]').waitFor()
+      expect((await calls(page, 'change')).at(-1)).toEqual({ changes: [{ do: 'release', id: (await featureOf(page, 'SUP')).id, version: expect.any(Number), later: true }] })
+      await said(page, /comes later now/)
+      await act(page, 'EXP', 'into_first')
+      await isStored(page)
+      expect(await row(page, 'EXP').locator('[data-tree-later]').count()).toBe(0)
+
+      // what it is made of: the sources with the address of a page, and no word of code
+      await row(page, 'INV-C').focus()
+      await page.keyboard.press('Enter')
+      const sheet = page.locator('[data-tree-sheet]')
+      await sheet.waitFor()
+      expect(await sheet.innerText()).toContain('Who asks for it')
+      expect(await sheet.innerText()).not.toContain('In the code')
+      expect(await sheet.locator('[data-tree-source-of="page"] a').getAttribute('href')).toBe('/o/acme-dev/specs/SHOP/product/users')
+    })
+  }, 60_000)
+
+  test('its questions: one at a time, by keys; the recommended answer changes nothing, another one has the agent change the tree', async () => {
+    await open('/?new', async (page) => {
+      const card = page.locator('[data-tree-card="questions"]')
+      const asked = () => card.locator('[data-tree-question]').getAttribute('data-tree-question')
+      // the page does not begin with the focus in it
+      expect(await page.evaluate(() => document.activeElement?.closest('[data-tree-card="questions"]') ?? null)).toBeNull()
+      expect([await asked(), await card.innerText()]).toEqual(['q1', expect.stringContaining('Question 1 of 3')])
+      expect(await card.locator('input:checked').getAttribute('value')).toBe('0')
+      await card.locator('input[value="0"]').focus()
+      await page.keyboard.press('Enter')
+      await card.locator('[data-tree-question="q2"]').waitFor()
+      expect(await calls(page, 'answer')).toEqual([{ questionId: 'q1', option: 0 }])
+      expect(await page.locator('[data-tree-answer]').count()).toBe(0)
+      await hasFocus(page, '[data-tree-card="questions"] h3')
+
+      // own words count as soon as somebody types them, and a radio button takes over again
+      await card.locator('[data-tree-question-own]').fill('Only the big suppliers')
+      expect(await card.locator('input:checked').count()).toBe(0)
+      await card.locator('input[value="1"]').check()
+      expect(await card.locator('[data-tree-question-own]').inputValue()).toBe('Only the big suppliers')
+      await card.locator('[data-tree-question-own]').fill('Only the big suppliers, once a week')
+      await page.keyboard.press('Enter')
+      await page.locator('[data-tree-answer="working"]').waitFor()
+      expect((await calls(page, 'answer')).at(-1)).toEqual({ questionId: 'q2', text: 'Only the big suppliers, once a week' })
+      expect(await card.locator('[data-tree-question]').count()).toBe(0)
+      // nobody approves meanwhile, and what is decided can be looked at but not sent
+      expect(await page.locator('[data-tree-approve]').getAttribute('aria-disabled')).toBe('true')
+      await card.locator('[data-tree-question-open="q3"]').click()
+      await card.locator('[data-tree-question-take]').click({ force: true })
+      expect(await calls(page, 'answer')).toHaveLength(2)
+
+      await put(page, { ask: null, allowed: ['change', 'ask', 'answer', 'approve', 'budget'] })
+      await page.waitForFunction(() => document.querySelector('[data-tree-question-take]')?.getAttribute('aria-disabled') === null)
+      await card.locator('input[value="0"]').check()
+      await card.locator('[data-tree-question-take]').click()
+      await waitForCalls(page, 'answer', 3)
+      expect((await calls(page, 'answer')).at(-1)).toEqual({ questionId: 'q3', option: 0 })
+    })
+  }, 60_000)
+
+  test('a question that is passed over keeps the recommended answer; an answer that does not arrive stays in its field, and a reader answers nothing', async () => {
+    await open('/?new', async (page) => {
+      const card = page.locator('[data-tree-card="questions"]')
+      await card.locator('[data-tree-question-pass]').click()
+      await card.locator('[data-tree-question="q2"]').waitFor()
+      expect(await card.locator('[data-tree-question-of="q1"]').innerText()).toContain('Not answered: the tree is made as if it were “No, email only”')
+      await line(page, 'answer', 'broken')
+      await card.locator('[data-tree-question-own]').fill('Perhaps')
+      await card.locator('[data-tree-question-take]').click()
+      await card.locator('[data-specs-problem]').waitFor()
+      expect(await card.locator('[data-tree-question-own]').inputValue()).toBe('Perhaps')
+      await line(page, 'answer', 'whole')
+      await card.locator('[data-specs-problem] button').click()
+      await page.locator('[data-tree-answer="working"]').waitFor()
+      // approving is not hindered by a question that is open
+      await put(page, { ask: null })
+      await page.waitForFunction(() => document.querySelector('[data-tree-approve]')?.getAttribute('aria-disabled') === null)
+    })
+    await open('/?new&as=viewer', async (page) => {
+      const card = page.locator('[data-tree-card="questions"]')
+      expect(await card.locator('button, input, textarea').count()).toBe(0)
+      expect(await card.innerText()).toContain('Whoever ordered')
+      expect(await page.locator('[data-tree-leave-ideas]').count()).toBe(0)
+    })
+  }, 60_000)
+
   test('the dialog before it says that the product is read, what that may cost and that nothing is written before the tree is approved; without the switch it is as it was', async () => {
     const dialogOf = async (query: string) => {
       let said = ''

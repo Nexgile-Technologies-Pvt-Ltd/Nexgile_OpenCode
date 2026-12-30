@@ -1,0 +1,69 @@
+/**
+ * WHL-7: what people wrote for a product that has no code yet, beside Knowledge: its description, its first pages, and what
+ * somebody answered in Get started (docs/specs/recovery-runs.md, "A product without code").
+ *
+ * - A page counts once somebody wrote in it: the hints that a new page begins with say nothing about the product.
+ * - A chat belongs to one person, so only the chats of the one who started the run are read. The tree says that their answers were
+ *   read, and names no chat.
+ * - Who reads the tree reads the project's pages and its description, so nothing in it is closed to them.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { RecoveryTreeRead } from '@nexgile/platform-client'
+import { hasOwnText } from '@nexgile/spec-model/starter-text'
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import { PRODUCT_STARTER_LINES } from '../where-to-begin.ts'
+import type { DocumentToRead } from './read-parts.ts'
+
+/** Until helpers can write pages without code (WHL-3, #2246) nobody starts such a run: its tree could not be approved. The tests switch it on; it goes with the last part of WHL-7. */
+export const newProducts = { isOn: false }
+
+/** Names for the agent: the page has its own words for them. */
+const DESCRIPTION = 'Description of the project'
+const ANSWERS = 'Answers in Get started'
+const GET_STARTED = 'builtin/get-started'
+const PAGES = 40
+/** Messages of a person in Get started, the newest of them. */
+const MESSAGES = 200
+
+export interface Written {
+  source: Pick<DocumentToRead, 'kind' | 'id' | 'title'>
+  text: string
+  /** The day it is from. */
+  date: string | null
+}
+
+const dayOf = (at: Date): string => at.toISOString().slice(0, 10)
+
+/** What there is, in the order in which it is read. `only`: of these sources; one that is gone meanwhile is not there. */
+export async function writtenForProduct(tx: OrgTx, who: { userId: string; projectId: string }, only?: ReadonlyArray<Pick<DocumentToRead, 'kind'>>): Promise<Written[]> {
+  const wants = (kind: DocumentToRead['kind']): boolean => only === undefined || only.some((s) => s.kind === kind)
+  const out: Written[] = []
+  if (wants('description')) {
+    const [project] = await tx.named('specs.recovery.new_description')<{ description: string | null }>`select description from spec_projects where org_id = ${tx.orgId} and id = ${who.projectId}`
+    if (project?.description?.trim()) out.push({ source: { kind: 'description', id: who.projectId, title: DESCRIPTION }, text: project.description, date: null })
+  }
+  if (wants('page')) {
+    const pages = await tx.named('specs.recovery.new_pages')<{ id: string; title: string; markdown: string; at: Date }>`
+      select d.id, left(d.title, 200) as title, d.markdown, d.updated_at as at from spec_documents d
+      where d.org_id = ${tx.orgId} and d.project_id = ${who.projectId} and d.spec_id is null and d.deleted_at is null and (d.kind = 'product' or (d.kind = 'steering' and d.name = 'product'))
+      order by d.kind = 'product', array_position(array['problem', 'users', 'measures', 'constraints'], d.name) nulls last, d.name, d.id limit ${PAGES}`
+    for (const p of pages) if (hasOwnText(p.markdown, PRODUCT_STARTER_LINES)) out.push({ source: { kind: 'page', id: p.id, title: p.title || 'Page' }, text: p.markdown, date: dayOf(p.at) })
+  }
+  if (wants('answers')) {
+    // a question that chose the skill and an answer that read it both name it, so that a chat that came to it later counts as well
+    const said = await tx.named('specs.recovery.new_answers')<{ text: string; at: Date }>`
+      select m.text, m.created_at as at from spec_agent_chat_messages m join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
+      where m.org_id = ${tx.orgId} and c.project_id = ${who.projectId} and c.user_id = ${who.userId} and c.deleted_at is null and m.role = 'person' and btrim(m.text) <> ''
+        and exists (select 1 from spec_agent_chat_messages s join spec_documents d on d.org_id = s.org_id and d.id = any(s.skill_ids)
+          where s.org_id = c.org_id and s.chat_id = c.id and d.project_id = ${who.projectId} and d.skill_source = ${GET_STARTED})
+      order by m.created_at desc, m.id desc limit ${MESSAGES}`
+    if (said.length > 0) out.push({ source: { kind: 'answers', id: who.projectId, title: ANSWERS }, text: said.map((s) => s.text.trim()).reverse().join('\n\n'), date: dayOf(said[0]!.at) })
+  }
+  return out.map((w) => ({ ...w, text: redactSecretsInText(w.text) }))
+}
+
+export const documentsOf = (written: readonly Written[]): DocumentToRead[] => written.map((w) => ({ ...w.source, chars: w.text.length }))
+
+/** What the tree says of them. */
+export const writtenRead = (written: readonly Written[]): RecoveryTreeRead[] =>
+  written.map(({ source, date }) => ({ kind: source.kind as 'page' | 'description' | 'answers', id: source.kind === 'page' ? source.id : null, name: source.title, files: 1, read: 1, why: null, ...(date ? { date } : {}) }))

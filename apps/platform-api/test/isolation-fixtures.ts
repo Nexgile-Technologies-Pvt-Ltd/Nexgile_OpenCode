@@ -6340,6 +6340,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.recovery.tree.get': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
   'specs.recovery.tree.change': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { changes: [{ do: 'rename', id: p.featureId, version: 1, name: 'B was here' }] } })),
   'specs.recovery.tree.ask': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { text: 'Put them together' } })),
+  'specs.recovery.tree.answer': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { questionId: 'q1', option: 0 } })),
   'specs.recovery.tree.undo': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { version: 1 } })),
   'specs.recovery.tree.approve': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { version: 1 } })),
   'specs.recovery.tree.place': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, query: { repositoryId: p.repositoryId, path: 'a-secret-folder/' } })),

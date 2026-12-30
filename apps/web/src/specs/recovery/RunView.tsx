@@ -148,8 +148,10 @@ export function useStateText(userId: string) {
   return (run: RecoveryRun): string => {
     if (isCheckRun(run)) return checkText(run)
     const { state, areas, allowed, pages } = run
-    if (state === 'planning') return t(run.way === 'tree' ? 'specs.recovery.now.planningTree' : 'specs.recovery.now.planning')
-    if (state === 'reading') return [t(run.reading?.step === 'tree' ? 'specs.recovery.now.makingTree' : 'specs.recovery.now.reading'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.readingYours')] : [])].join(' ')
+    // WHL-7: a product without code; while it is planned only the missing repositories say it
+    const isNew = run.isNew === true || run.repositories.length === 0
+    if (state === 'planning') return t(run.way !== 'tree' ? 'specs.recovery.now.planning' : isNew ? 'specs.recovery.now.planningNew' : 'specs.recovery.now.planningTree')
+    if (state === 'reading') return [t(run.reading?.step === 'tree' ? 'specs.recovery.now.makingTree' : isNew ? 'specs.recovery.now.readingNew' : 'specs.recovery.now.reading'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.readingYours')] : [])].join(' ')
     if (state === 'paused' && run.reading && run.pause === 'budget' && run.budgetUsd === null) return t('specs.recovery.pause.readingBudget')
     if (state === 'planned') return t(run.budgetUsd !== null ? (allowed.includes('start') ? 'specs.recovery.now.planned' : 'specs.recovery.now.plannedReader') : allowed.includes('budget') ? 'specs.recovery.now.needsBudget' : 'specs.recovery.now.waitsForBudget')
     if (state === 'paused') return [t(PAUSE_KEYS[run.pause ?? 'person']), ...(pages && pages.running > 0 ? [t('specs.recovery.pages.finishing', { count: pages.running, number: formatNumber(pages.running) })] : []), ...(areas.running > 0 ? [t('specs.recovery.now.finishing', { count: areas.running, areas: formatNumber(areas.running) })] : [])].join(' ')

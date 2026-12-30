@@ -2,8 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { RECOVERY_UNREAD_KINDS, type RecoveryFeature, type RecoveryTreeChange } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { again, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, differencesOf, doneWords, dropOn, isUnsent, leftName, leftOutOf, localProblem, markOf, planOf, readWords, refusedBefore, roughly, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
-import { bigTree, refusedWith, tree, treeRun } from './tree-fixtures'
+import { again, answerWords, arrowMove, asksForTree, budgetEnough, budgetFirst, changed, costRange, differencesOf, doneWords, dropOn, ideasOf, isUnsent, leftName, leftOutOf, localProblem, markOf, planOf, questionShown, readWords, refusedBefore, releasesOf, roughly, ticked, ticks, timeRoughly, todoOf, toWrite, treeKey, treeProblem, treeRows, treeSize, wantedWords, withChanges, type Chosen } from '../product-tree'
+import { bigTree, newTree, refusedWith, tree, treeRun } from './tree-fixtures'
 
 const shop = tree()
 const { features } = shop
@@ -17,7 +17,7 @@ const under = (list: readonly RecoveryFeature[], code: string | null) => {
   return list.filter((f) => f.parentId === parent).sort((a, b) => a.position - b.position).map((f) => f.name)
 }
 const make = (list: readonly RecoveryFeature[], change: RecoveryTreeChange): RecoveryFeature[] => {
-  const made = changed(list, { key: 'k', change })
+  const made = changed(list, { key: 'k', changes: [change] })
   if (!made.ok) throw new Error(made.reason)
   return made.features
 }
@@ -199,15 +199,47 @@ describe('what it will be', () => {
   })
 })
 
+describe('a product without code', () => {
+  const list = newTree().features
+  const of = (code: string) => list.find((f) => f.code === code)!
+  test('ideas are left out by their top, and never with something that somebody asked for', () => {
+    expect(ideasOf(list).map((f) => f.code)).toEqual(['LOG'])
+    // a person put an asked for feature under the idea
+    const moved = make(list, { do: 'move', id: of('SUP').id, version: 1, parentId: of('LOG').id })
+    expect(ideasOf(moved).map((f) => f.code)).toEqual(['LOG-E'])
+    expect(ideasOf(make(list, { do: 'leave_out', id: of('LOG').id, version: 1 }))).toEqual([])
+    expect(ideasOf(tree().features)).toEqual([])
+    expect(releasesOf(list)).toEqual({ first: 8, later: 1, ideas: 2 })
+  })
+  test('the question that shows is the chosen one, else the first that is open and was not passed over', () => {
+    const questions = newTree().questions!
+    expect(questionShown(questions, null, new Set())!.id).toBe('q1')
+    expect(questionShown(questions, null, new Set(['q1']))!.id).toBe('q2')
+    expect(questionShown(questions, 'q3', new Set())!.id).toBe('q3')
+    expect(questionShown(questions, null, new Set(['q1', 'q2']))).toBeNull()
+    expect(questions.map(answerWords)).toEqual([null, null, 'Whoever ordered'])
+  })
+  test('the day of a document is said as exactly as the document says it', () => {
+    const much = (date: string, kind: 'knowledge' | 'page' = 'knowledge') => readWords({ kind, id: null, name: 'x', files: 1, read: 1, why: null, date }, t, true).much
+    expect([much('2026-11-24'), much('2025-03-01'), much('2025-03'), much('2019-01-01'), much('2019'), much('2026-12-01', 'page')]).toEqual(['Nov 24, 2026', 'March 2025', 'March 2025', '2019', '2019', 'Dec 1, 2026'])
+  })
+  test('every change is said, and what one press changes is made whole or not at all', () => {
+    const later: RecoveryTreeChange = { do: 'release', id: of('SUP').id, version: 1, later: true }
+    expect([doneWords(later, list, list, t), wantedWords(later, list, t), doneWords({ ...later, later: false }, list, list, t)]).toEqual(['“Keeping the suppliers” comes later now.', 'Put “Keeping the suppliers” off to later', '“Keeping the suppliers” is in the first release now.'])
+    const both = changed(list, { key: 'k', changes: [later, { do: 'leave_out', id: of('LOG').id, version: 7 }] })
+    expect(both).toMatchObject({ ok: false, reason: 'version' })
+  })
+})
+
 describe('changes on their way', () => {
   const add: RecoveryTreeChange = { do: 'add', parentId: null, name: 'Gift cards', sentence: 'Buy and redeem' }
   test('show at once, and one that does not fit any more shows no more', () => {
     const rename: RecoveryTreeChange = { do: 'rename', id: by('CAT').id, version: 1, name: 'Find a product' }
-    const now = withChanges(features, [{ key: 'a', change: rename }, { key: 'b', change: add }])
+    const now = withChanges(features, [{ key: 'a', changes: [rename] }, { key: 'b', changes: [add] }])
     expect([now.find((f) => f.code === 'CAT')!.name, now.at(-1)!.name, isUnsent(now.at(-1)!.id)]).toEqual(['Find a product', 'Gift cards', true])
     // somebody else changed the same feature
     const theirs = make(features, { do: 'rename', id: by('CAT').id, version: 1, name: 'Theirs' })
-    expect(withChanges(theirs, [{ key: 'a', change: rename }]).find((f) => f.code === 'CAT')!.name).toBe('Theirs')
+    expect(withChanges(theirs, [{ key: 'a', changes: [rename] }]).find((f) => f.code === 'CAT')!.name).toBe('Theirs')
     expect(make(theirs, again(rename, theirs)).find((f) => f.code === 'CAT')!.name).toBe('Find a product')
     const join: RecoveryTreeChange = { do: 'join', id: by('AST').id, version: 1, into: by('CAT').id, intoVersion: 1 }
     expect(again(join, theirs)).toEqual({ ...join, intoVersion: 2 })

@@ -128,7 +128,7 @@ export type RecoveryLeftOutReason = (typeof RECOVERY_LEFT_OUT_REASONS)[number]
 export const RECOVERY_REFUSALS = [
   /** The project has a run that has not ended (`details.runId`, `details.state`). */
   'recovery_active',
-  /** No repository is connected. */
+  /** No repository is connected. With `specs.full_depth` a run reads what people wrote for the product instead (WHL-7). */
   'recovery_no_repository',
   /** An admin of the project has not said yet what the run may cost. */
   'recovery_no_budget',
@@ -159,14 +159,14 @@ export const RECOVERY_REFUSALS = [
 export type RecoveryRefusal = (typeof RECOVERY_REFUSALS)[number]
 
 /**
- * Why a run failed, or a repository is not in its plan: the reasons of the code coverage, WHL-1's `no_code` (no repository has any code of a
- * product: a run over documents is another way), or something that should not happen.
+ * Why a run failed, or a repository is not in its plan: the reasons of the code coverage; WHL-1's `no_code`: no repository has any code of a
+ * product, and nobody wrote anything for it; WHL-7's `no_source`: there is no repository, and nobody wrote anything; or something that should not happen.
  */
-export const RECOVERY_ERRORS = [...CODE_COVERAGE_ERRORS, 'no_code', 'internal'] as const
+export const RECOVERY_ERRORS = [...CODE_COVERAGE_ERRORS, 'no_code', 'no_source', 'internal'] as const
 export type RecoveryError = (typeof RECOVERY_ERRORS)[number]
 
 /** What the change of a run was, in the activity and the audit log. */
-export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_split', 'areas_merged', 'rule_decided', 'map_drawn', 'tree_changed', 'tree_undone', 'tree_asked', 'tree_answered', 'tree_approved', 'model', 'report_weighed', 'report_ordered', 'report_decided', 'report_taken_back', 'report_asked'] as const
+export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_split', 'areas_merged', 'rule_decided', 'map_drawn', 'tree_changed', 'tree_undone', 'tree_asked', 'tree_answered', 'tree_question_answered', 'tree_approved', 'model', 'report_weighed', 'report_ordered', 'report_decided', 'report_taken_back', 'report_asked'] as const
 export type RecoveryChange = (typeof RECOVERY_CHANGES)[number]
 
 const Count = z.number().int().min(0)
@@ -353,6 +353,8 @@ const Head = {
   kind: z.enum(RECOVERY_RUN_KINDS).optional(),
   /** Absent: `areas`. */
   way: z.enum(RECOVERY_RUN_WAYS).optional(),
+  /** WHL-7: the product has no code: the run reads what people wrote for it. */
+  isNew: z.literal(true).optional(),
   /** OLD-3: its rules by what came of their check; absent while it has none. */
   rules: RuleVerdictCounts.optional(),
   state: z.enum(RECOVERY_RUN_STATES),

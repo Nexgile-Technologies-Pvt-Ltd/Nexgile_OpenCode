@@ -17,6 +17,8 @@ export interface RunRow {
   kind: RecoveryRunKind
   /** WHL-1: `tree`: its work is cut along one tree of features, which is made first. */
   way: RecoveryRunWay
+  /** WHL-7: nothing of the product is built, and its tree is made of what people wrote for it. */
+  isNew: boolean
   state: RecoveryRunState
   pause: RecoveryPause | null
   error: RecoveryError | null
@@ -111,7 +113,7 @@ export interface AreaRow {
 }
 
 const RUN = (tx: OrgTx) => tx.fragment`
-  id, project_id as "projectId", kind, way, state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", with_unused as "withUnused", with_sources as "withSources", repository_ids::text[] as "repositoryIds",
+  id, project_id as "projectId", kind, way, is_new as "isNew", state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", with_unused as "withUnused", with_sources as "withSources", repository_ids::text[] as "repositoryIds",
   budget_usd::float8 as "budgetUsd", area_max_usd::float8 as "areaMaxUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, ready_told_at as "readyToldAt", budget_told_usd::float8 as "budgetToldUsd", day_told as "dayTold", tree_version as "treeVersion", model_word as "modelWord", models, away, may_be_weaker as "mayBeWeaker", map ->> 'state' as "mapState", (map ->> 'pages') is not null as "hasPages", coalesce((map ->> 'toWrite')::int, 0) as "pagesToWrite", created_at as "createdAt", read_at as "readAt", started_at as "startedAt", ended_at as "endedAt"`
 
 /** The runs of a project, the newest first. */
@@ -153,10 +155,10 @@ export async function writeRun(tx: OrgTx, run: RunRow, at: Date): Promise<void> 
     where org_id = ${tx.orgId} and id = ${run.id}`
 }
 
-/** What the plan found in each repository, and when. */
-export async function writePlanned(tx: OrgTx, runId: string, repositories: readonly RecoveryRepository[], at: Date): Promise<void> {
+/** What the plan found in each repository, whether there is any code at all, and when. */
+export async function writePlanned(tx: OrgTx, runId: string, repositories: readonly RecoveryRepository[], at: Date, isNew = false): Promise<void> {
   await tx.named('specs.recovery.planned')`
-    update recovery_runs set repositories = (${{ v: repositories }}::jsonb) -> 'v', planned_at = ${at}, updated_at = ${at} where org_id = ${tx.orgId} and id = ${runId}`
+    update recovery_runs set is_new = ${isNew}, repositories = (${{ v: repositories }}::jsonb) -> 'v', planned_at = ${at}, updated_at = ${at} where org_id = ${tx.orgId} and id = ${runId}`
 }
 
 /** DGN-1: what the run knows of the system; null: a run without a map. */

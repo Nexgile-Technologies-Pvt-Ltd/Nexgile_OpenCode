@@ -89,6 +89,11 @@ describe('the end of a tree', () => {
     expect(withoutPlace(tree({}), findings).map((f) => f.id)).toEqual(['a1'])
     expect(withoutPlace(tree({ features: [feature({ from: ['a1'] })] }), findings)).toEqual([])
   })
+  test('of a product without code what a document asks for has a place too', () => {
+    const { findings } = findingsOf([{ position: 1, repositoryId: null, files: [], findings: [kept({ sources: [handbook] }), kept({ kind: 'left_out', why: 'not_wanted', sources: [handbook] })] }], new Map())
+    expect(withoutPlace(tree({}), findings, true).map((f) => f.kind)).toEqual(['feature'])
+    expect(withoutPlace(tree({ leftOut: [{ why: 'not_wanted', text: 'Paying', from: [findings[0]!.id] }] }), findings, true)).toEqual([])
+  })
   test('a name that is still a folder is taken from the sentence; one that may be right stays', () => {
     const { features } = finishedTree(
       tree({

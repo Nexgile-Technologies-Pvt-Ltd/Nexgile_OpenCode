@@ -1322,6 +1322,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.recovery.splitArea` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas/:areaId/split) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/start) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.tree.answer` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/tree/answers) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.tree.approve` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/tree/approval) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.tree.ask` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/tree/asks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.recovery.tree.change` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/tree/changes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |

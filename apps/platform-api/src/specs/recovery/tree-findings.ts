@@ -10,10 +10,12 @@ import { placesByOwner, type FoundThing } from './tree-places.ts'
 
 /** A document as a finding names it. */
 export interface NamedSource {
-  kind: 'knowledge' | 'repository'
-  /** The file of Knowledge; for a document of a repository its connection, with the path in `title`. */
+  kind: 'knowledge' | 'repository' | 'page' | 'description' | 'answers'
+  /** The file of Knowledge or the page; for a document of a repository its connection, with the path in `title`; else the project. */
   id: string
   title: string
+  /** WHL-7: the day it is from, of a product without code: there the newer of two holds. */
+  date?: string
 }
 
 export interface KeptFinding {
@@ -54,7 +56,7 @@ export function keptAnswer(answer: PartAnswer, meaning: ReadonlyMap<string, KeyM
   ]
 }
 
-export const sourceKey = (s: Pick<NamedSource, 'kind' | 'id' | 'title'>): string => (s.kind === 'knowledge' ? s.id : `${s.id}:${s.title}`)
+export const sourceKey = (s: Pick<NamedSource, 'kind' | 'id' | 'title'>): string => (s.kind === 'knowledge' || s.kind === 'page' ? s.id : `${s.id}:${s.title}`)
 
 /** A part that is over. */
 export interface ReadPart {
@@ -112,7 +114,7 @@ export function findingsOf(parts: readonly ReadPart[], names: ReadonlyMap<string
         says: f.says,
         // what only uses others' files names these
         code: isCode ? { files: f.files.length, places: f.files.length > 0 ? [] : shownPlaces(f.alsoReads.map((path) => ({ path, files: 1 }))), repository } : null,
-        document: isCode ? null : f.sources.map((s) => s.title).join('", "'),
+        document: isCode ? null : f.sources.map((s) => (s.date ? `${s.title} (${s.date})` : s.title)).join('", "'),
         ...(f.isPlan ? { isPlan: true } : {}),
         ...(f.why ? { why: f.why } : {}),
       })
@@ -155,10 +157,13 @@ export function folderNames(files: Iterable<string>): string[] {
   return [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([name]) => name)
 }
 
-/** The findings that have no place in a tree. One of a document may be nowhere: what it says may be no feature of this product. */
-export function withoutPlace(tree: TreeAnswer, findings: readonly TreeFinding[]): TreeFinding[] {
+/**
+ * The findings that have no place in a tree. One of a document may be nowhere: what it says may be no feature of this product. Of a product
+ * without code (`isNew`) the documents are all that there is: what they ask for is in the tree, or left out with a reason.
+ */
+export function withoutPlace(tree: TreeAnswer, findings: readonly TreeFinding[], isNew = false): TreeFinding[] {
   const placed = new Set([...tree.features, ...tree.shared, ...tree.leftOut].flatMap((e) => e.from))
-  return findings.filter((f) => f.code !== null && f.code.files > 0 && !placed.has(f.id))
+  return findings.filter((f) => (isNew ? f.kind === 'feature' : f.code !== null && f.code.files > 0) && !placed.has(f.id))
 }
 
 /**

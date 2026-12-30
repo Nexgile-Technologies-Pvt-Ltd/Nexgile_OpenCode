@@ -169,6 +169,26 @@ most 2 US dollars, or half a cent for each file up to 25 US dollars.
 
 **A product without any code** has nothing to read: the run ends at once and says so (`no_code`), and no agent is asked.
 
+### A product without code
+
+*In work ([#2250](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2250)): nobody can start such a run yet, because the
+pages are not written yet.* For a product that nobody built, the same tree is made of **what people wrote for it**: the description of the
+project, its product pages with text of their own (Problem, Users, Measures, Constraints), what the person who started the run answered in Get
+started, and Knowledge, by the same rules as above. Nothing of a page that only has its starter text is read, and nothing of somebody else's chats.
+Such a run needs no repository. One that is connected and holds no code yet is no hindrance, and its guides are read; one that cannot be read
+is: it may hold all of the product. Without a single text the run ends with `no_source`, and no agent is asked.
+
+- **Each feature says who asks for it.** One that no source asks for is an **idea** of the agent, with the reason why people will expect it. "Leave
+  out all ideas" leaves out every idea in one step; a feature under one that somebody did ask for stays, and so does the idea that holds it.
+- **The first release and later.** What the sources put off is marked **Later**. Anybody who may change the tree moves a feature between the two.
+- **Not wanted.** What a source rules out ("the product never pays an invoice") is left out with that reason, and is no idea either.
+- **Where two documents disagree** the feature says both sides. Each document is held against the others with the day that it says of itself
+  (in its name, or in its first lines), so the agents know the newer one, and still nobody chooses for you.
+- **Up to five questions** stand above the tree, one at a time: only such whose answer would change the tree. Each has its answers with what
+  speaks for and against them, and one that is recommended. The tree is made as if that one was given, so nobody has to answer before the
+  approval. Another answer, also in own words, has the agent change the tree as [in words](#the-tree-of-the-product); taking that change back takes the answer back.
+- **What nobody wrote** and the pages would need is listed beside the tree, and nobody makes it up.
+
 ### Branches
 
 The work is cut along the approved tree. **A branch** is one family of features: a large one is divided, and small ones go together, at most six pages
@@ -638,6 +658,7 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | | a [page of the design](#the-pages-of-the-design) is an area with `page` (`kind`: `overview`, `part` or `piece`, `name`, `documentId`, `suggested`); only `leftOut` can change there, else 409 `recovery_page` |
 | `GET /:runId/tree` | [the tree of the product](#the-tree-of-the-product); 409 `tree_missing` while the run has none |
 | `POST /:runId/tree/changes` (`Idempotency-Key`), `/undo`, `/asks` (202, `Idempotency-Key`) | up to 50 changes, all of them or none; take the last one back; say it in words. Each answers the tree |
+| `POST /:runId/tree/answers` (202) | answer one of the `questions` of [a product without code](#a-product-without-code): `questionId` with `option`, its place from 0, or `text`. Answers the tree; 409 `tree_question_gone` |
 | `POST /:runId/tree/approval` | approve all of it, or `only` some features; `version` is that of the tree |
 | `GET /:runId/tree/place?repositoryId=&path=&file=` | the files of a place that the tree names, or the text of one |
 | `GET …/recovery-reports` (beside `recovery-runs`) | the newest 50 runs that left a report, of which you may open a page |

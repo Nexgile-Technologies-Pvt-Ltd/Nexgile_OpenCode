@@ -87,7 +87,7 @@ export function planFiles(tree: Pick<RepositoryTree, 'files'>, targets: Readonly
 }
 
 /** Waits for a host that may answer later; else says why the repository is not read (also of `feature-rechecks/look.ts`). */
-export function errorOrWait(env: Pick<CoverageEnv, 'now' | 'logger'>, repo: Pick<ProjectRepository, 'id'>, err: unknown, job: Pick<JobContext, 'attempt' | 'maxAttempts'>, event = 'specs.recovery.repository_failed'): Exclude<RecoveryError, 'no_code'> {
+export function errorOrWait(env: Pick<CoverageEnv, 'now' | 'logger'>, repo: Pick<ProjectRepository, 'id'>, err: unknown, job: Pick<JobContext, 'attempt' | 'maxAttempts'>, event = 'specs.recovery.repository_failed'): Exclude<RecoveryError, 'no_code' | 'no_source'> {
   if (err instanceof RetryJobAt) throw err
   const now = env.now()
   const f = failureOf(err, now)
@@ -112,7 +112,7 @@ export async function planRun(env: RecoveryPlanEnv, orgId: string, runId: string
   const { run, project } = read
   if (run.way === 'tree') {
     const plan = await planReading(env, orgId, run, project, job)
-    return endReadingPlan(env, orgId, runId, { ...plan, map: plan.error ? null : await mapOrNone(env, orgId, run, job) })
+    return endReadingPlan(env, orgId, runId, { ...plan, map: plan.error || plan.isNew ? null : await mapOrNone(env, orgId, run, job) })
   }
   const leavesUnused = !run.withUnused && env.unusedEnabled(orgId)
   const chosen = run.repositoryIds ? project.repositories.filter((r) => run.repositoryIds!.includes(r.id)) : project.repositories.filter((r) => !r.forkOf)
@@ -196,7 +196,7 @@ async function endReadingPlan(env: RecoveryPlanEnv, orgId: string, runId: string
     async (tx) => {
       const run = await readRun(tx, runId, { lock: true })
       if (run?.state !== 'planning') return
-      await writePlanned(tx, run.id, plan.repositories, at)
+      await writePlanned(tx, run.id, plan.repositories, at, plan.isNew)
       await writeBeside(tx, run.id, { read: plan.read, leftOut: storedLeftOut(plan.leftOut, new Map(plan.repositories.map((r) => [r.id, r.fullName]))), shared: [] }, at)
       await insertReadings(tx, run, plan.readings, at)
       if (plan.map) await writeRunMap(tx, run.id, plan.map, at)

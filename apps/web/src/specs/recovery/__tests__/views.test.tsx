@@ -44,6 +44,11 @@ describe('where a run is', () => {
   test('in one sentence, with what the reader can do about it', () => {
     const waiting = { waiting: 6, running: 0, done: 0, failed: 0, left_out: 0 }
     expect(said({ state: 'planning' })).toBe(en('specs.recovery.now.planning'))
+    // WHL-7: with nothing but what people wrote, nobody lists or reads code
+    expect(said({ state: 'planning', way: 'tree' })).toBe(en('specs.recovery.now.planningTree'))
+    expect(said({ state: 'planning', way: 'tree', repositories: [] })).toBe(en('specs.recovery.now.planningNew'))
+    expect(said({ state: 'reading', way: 'tree', isNew: true })).toContain(en('specs.recovery.now.readingNew'))
+    expect(said({ state: 'failed', error: 'no_source' })).toBe(en('specs.recovery.repository.noSource'))
     expect(said({ state: 'planned', allowed: ['plan', 'start', 'stop'] })).toContain('then start the run')
     expect(said({ state: 'planned', allowed: [] })).toContain('nobody started the run yet')
     expect(said({ state: 'stopped' })).toContain('Somebody stopped the run')

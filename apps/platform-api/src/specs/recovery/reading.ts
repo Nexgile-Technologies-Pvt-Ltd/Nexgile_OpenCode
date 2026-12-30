@@ -155,7 +155,8 @@ async function goOn(env: ReadingEnv, tx: OrgTx, runId: string, rules: RunRules):
     return 'more'
   }
   if (step.do === 'add') {
-    if (step.kind === 'tree' && readProduct(readings, names).repositories.length === 0) {
+    const product = readProduct(readings, names)
+    if (step.kind === 'tree' && !product.isNew && product.repositories.length === 0) {
       // the person may open none of the repositories any more
       await end(env, tx, run, readings, at)
       return 'over'

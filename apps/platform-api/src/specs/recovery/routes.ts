@@ -47,7 +47,7 @@ import { partOfReport, runsWithReport } from './report-part.ts'
 import { sourcesOfRun } from './source-view.ts'
 import { readArea, readRun, readRuns, type AreaRow, type RunRow } from './store.ts'
 import { cutTree } from './cut.ts'
-import { askTree, treeAskEnv } from './tree-ask.ts'
+import { answerTree, askTree, treeAskEnv } from './tree-ask.ts'
 import { approveTree, changeRunTree, treeJson, treePlace, undoTree, type TreeViewer } from './tree-service.ts'
 
 type R = typeof SPECS_RECOVERY_ROUTES & typeof SPECS_RECOVERY_TREE_ROUTES & typeof SPECS_RECOVERY_REPORT_ROUTES
@@ -215,6 +215,7 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     'specs.recovery.tree.change': { ...edit, handle: (ctx, { params, body }) => changeTreeOf(ctx, params.projectId, (tx, sctx, actor) => changeRunTree(tx, sctx, actor, params.projectId, params.runId, body)) },
     'specs.recovery.tree.undo': { ...edit, handle: (ctx, { params, body }) => changeTreeOf(ctx, params.projectId, (tx, sctx, actor) => undoTree(tx, sctx, actor, params.projectId, params.runId, body.version)) },
     'specs.recovery.tree.ask': { ...edit, handle: (ctx, { params, body }) => changeTreeOf(ctx, params.projectId, (tx, sctx, actor) => askTree(treeAskEnv(deps), tx, sctx, actor, params.projectId, params.runId, body.text)) },
+    'specs.recovery.tree.answer': { ...edit, handle: (ctx, { params, body }) => changeTreeOf(ctx, params.projectId, (tx, sctx, actor) => answerTree(treeAskEnv(deps), tx, sctx, actor, params.projectId, params.runId, body)) },
     'specs.recovery.tree.approve': {
       ...edit,
       handle: async (ctx, { params, body }) => {

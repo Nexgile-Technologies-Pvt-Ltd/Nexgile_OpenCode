@@ -10,6 +10,7 @@ import { RECOVERY_TREE_LIMITS, type RecoverySourceKind, type RecoveryTreeLeftOut
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { treeOfDraft, type DraftFeature, type ProductDifference, type ProductFeature, type ProductSource } from '@nexgile/spec-model/product-tree'
 import type { WrittenTree } from './reading-tree.ts'
+import type { TreeQuestionRow } from './tree-store.ts'
 import type { PlacedFeature, PlacedLeftOut, PlacedPath } from './tree-places.ts'
 
 const L = RECOVERY_TREE_LIMITS
@@ -20,6 +21,8 @@ export interface StoredTree {
   read: RecoveryTreeRead[]
   leftOut: RecoveryTreeLeftOut[]
   shared: RecoveryTreeShared[]
+  questions?: TreeQuestionRow[]
+  needs?: string[]
 }
 
 export interface StoredTreeContext {
@@ -50,7 +53,7 @@ export const placedLeftOut = (rows: readonly RecoveryTreeLeftOut[]): PlacedLeftO
 export function storedTree(tree: WrittenTree & { pageOf: ReadonlyMap<string, string> }, ctx: StoredTreeContext): StoredTree {
   const placesOf = (places: readonly PlacedPath[]) => storedPlaces(places, ctx.names)
   const sourcesOf = (f: PlacedFeature): ProductSource[] => f.sources.flatMap((s): ProductSource[] => {
-    if (s.kind === 'repository') return [{ kind: 'repository', fileId: null, title: cut(s.title, 300), at: null }]
+    if (s.kind !== 'knowledge') return [{ kind: s.kind, fileId: null, ...(s.kind === 'page' ? { documentId: s.id } : {}), title: cut(s.title, 300), at: null }]
     const file = ctx.sources.get(s.id)
     return file ? [{ kind: file.kind, fileId: s.id, title: cut(file.title, 300), at: null }] : []
   }).slice(0, L.sources)
@@ -68,6 +71,9 @@ export function storedTree(tree: WrittenTree & { pageOf: ReadonlyMap<string, str
     differences: f.differs.slice(0, L.differences).map(differenceOf),
     files: f.files,
     documentId: f.page === null ? null : (tree.pageOf.get(f.page) ?? null),
+    ...(f.later ? { later: true as const } : {}),
+    ...(f.idea === undefined ? {} : { idea: cut(f.idea, L.ideaChars) }),
+    ...(f.requirements === undefined ? {} : { requirements: f.requirements }),
     parts: (below.get(f.code) ?? []).map(draftOf),
   })
   return {
@@ -75,5 +81,9 @@ export function storedTree(tree: WrittenTree & { pageOf: ReadonlyMap<string, str
     read: tree.read.slice(0, L.read),
     leftOut: storedLeftOut(tree.leftOut, ctx.names),
     shared: tree.shared.slice(0, L.shared).map((s) => ({ name: s.name, sentence: s.sentence, files: s.files, places: placesOf(s.places) })),
+    ...(tree.questions?.length
+      ? { questions: tree.questions.slice(0, L.questions).map((q, i): TreeQuestionRow => ({ id: `q${i + 1}`, text: cut(q.ask, L.questionChars), why: cut(q.why, L.sentenceChars), options: q.answers.slice(0, L.answers).map((a) => ({ label: cut(a.say, L.answerSayChars), pro: cut(a.pro, L.sentenceChars), con: cut(a.con, L.sentenceChars) })), recommended: q.recommended, answer: null })) }
+      : {}),
+    ...(tree.needs?.length ? { needs: tree.needs.slice(0, L.needs).map((n) => cut(n, L.questionChars)) } : {}),
   }
 }
