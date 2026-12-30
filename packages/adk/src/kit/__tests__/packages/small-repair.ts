@@ -194,7 +194,13 @@ test('nothing costs nothing', () => assert.equal(priceOf(0), 0))
       }],
     },
   },
-  expect: { result: 'ready', output: [({ output }) => output.is_repaired.is(true), ({ output }) => output.repositories.length().is(1)] },
+  answers: [{ step: 'repair', by: TEAM, answer: 'yes', after: '20m' }],
+  expect: {
+    result: 'ready',
+    actions: [{ action: openPullRequest, times: 1 }, { action: pushRepair, times: 1 }],
+    systems: [{ read: getBranch, with: { repository: 'acme/shop', branch: 'agent/issue-214' }, expect: '${output.is_there}' }],
+    output: [({ output }) => output.is_repaired.is(true), ({ output }) => output.repositories.length().is(1)],
+  },
 })
 
 export default agentPackage({

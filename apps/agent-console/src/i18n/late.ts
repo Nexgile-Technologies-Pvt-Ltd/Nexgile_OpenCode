@@ -70,6 +70,7 @@ export const LATE = [
   'figures',
   'help',
   'identities',
+  'inbox.change',
   'inbox.comes',
   'inbox.comes.rights',
   'inbox.comes.versions',

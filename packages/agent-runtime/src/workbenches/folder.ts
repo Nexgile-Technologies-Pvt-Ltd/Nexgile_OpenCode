@@ -26,7 +26,7 @@ const MOST_PARTS = 40
 const MOST_TIMES = 3
 const SMALL = 32 * 1024 * 1024
 /** A box that answers "no" to this is not the one that we know. */
-class BoxLost extends Error {
+export class BoxLost extends Error {
   override readonly name = 'BoxLost'
   constructor(readonly answer: Exclude<BenchAnswer, BenchSaid> | { kind: 'no'; why: string }) {
     super(answer.why)
@@ -35,7 +35,7 @@ class BoxLost extends Error {
 export type FolderLost = BoxLost
 export const isFolderLost = (error: unknown): error is BoxLost => error instanceof BoxLost
 
-const folderOf = ({ areaId, runId, step }: FolderPlace): string => `${areaId}/runs/${runId}/workbench-${new Bun.CryptoHasher('sha256').update(step).digest('hex').slice(0, 32)}/`
+export const folderOf = ({ areaId, runId, step }: FolderPlace): string => `${areaId}/runs/${runId}/workbench-${new Bun.CryptoHasher('sha256').update(step).digest('hex').slice(0, 32)}/`
 const placeOf = ({ areaId, runId, step }: FolderPlace, name: string): string => `workbench-folder ${canonicalJson([areaId, runId, step, name])}`
 
 export class BenchFolder {

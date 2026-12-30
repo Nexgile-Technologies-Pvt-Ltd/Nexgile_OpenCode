@@ -15,7 +15,7 @@ import { type AppConnector, type AppConnectorOptions, asksNobodyIn, createAppCon
 import type { AreaAccess } from './area/index.ts'
 import type { PersonAccess } from './person/index.ts'
 import { CallFailure } from './failure.ts'
-import { createGitConnector, type GitConnectorOptions, type GitSettings, USUALLY_NOT_IN_CODE } from './git/index.ts'
+import { createGitConnector, createGitRepositories, type GitConnectorOptions, type GitRepositories, type GivenInTests, type GitSettings, USUALLY_NOT_IN_CODE } from './git/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions, notAllowed } from './mcp/index.ts'
 import { baseOfAccount } from './knowledge/account.ts'
 import { createServiceNowConnector } from './servicenow/index.ts'
@@ -51,7 +51,7 @@ export interface ConnectorsParts {
   /** How the program reaches the internet. Without it, by the names that this machine knows and by the proxy of its environment. */
   web?: Pick<WebConnectorOptions, 'browserFor' | 'fetch' | 'lookUp' | 'pagesFor' | 'reach'>
   /** What workbenches have prepared for a push (TOL-5). Without it, nothing is pushed. `fetch`: in the tests of a package, the server that stands in the test. */
-  git?: Pick<GitConnectorOptions, 'changes' | 'serverFor'>
+  git?: Pick<GitConnectorOptions, 'changes' | 'serverFor'> & GivenInTests
   /** Whether the new parts of MCP are on in this area: texts, prompts, and what a server asks back. */
   hasNewMcp?(areaId: string): boolean
   /** The area reads Excel, PowerPoint, emails and more in documents that it finds (FIL-3). */
@@ -141,6 +141,8 @@ export interface Connectors {
   fetchFile(file: { areaId: string; from: readonly string[]; address: string; signal?: AbortSignal }, take: (file: ComingFile) => Promise<void>): Promise<FetchedFile | null>
   /** What goes along when a knowledge base reads a website with this connection. Null: the area has no such one, or it signs in in a way that fits no site, or its secret is not there. Rejects while the place of the secret is away. */
   signInOfSite(areaId: string, connection: string): Promise<HeadersOfSite | null>
+  /** For the workbenches: the way to the repositories of a Git server, for the service of the boxes. */
+  repositories: GitRepositories
   /** Reads that run end first. */
   close(): Promise<void>
 }
@@ -327,6 +329,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
       const best = urls.toSorted((a, b) => b.url.length - a.url.length)[0]
       return best ? fileFetcher({ areaId, connection: best.name, address, signal }, take) : null
     },
+    repositories: createGitRepositories({ connectionOf: connectionsOf('git'), fetch, now, ...(ofGit?.serverFor && { serverFor: ofGit.serverFor }), ...(ofGit?.givenFor && { givenFor: ofGit.givenFor }) }),
     async signInOfSite(areaId, name) {
       try {
         const connection = await httpOf(areaId, name, null)

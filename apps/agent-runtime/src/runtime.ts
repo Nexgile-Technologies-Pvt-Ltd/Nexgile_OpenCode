@@ -150,7 +150,7 @@ export interface Runtime {
   /** The computers on which agents work, for the people who watch, stop and take over. */
   readonly computers: Pick<StoredComputers, 'look' | 'picture' | 'take' | 'giveBack' | 'hand'>
   /** The same for their workbenches, and the folders of those. */
-  readonly workbenches: Pick<StoredWorkbenches, 'look' | 'take' | 'giveBack' | 'hand' | 'mayWatch' | 'folder' | 'file' | 'cleanUp'>
+  readonly workbenches: Pick<StoredWorkbenches, 'changeOf' | 'pictureOfChange' | 'look' | 'take' | 'giveBack' | 'hand' | 'mayWatch' | 'folder' | 'file' | 'cleanUp'>
   /** Whether a page of the web can be opened in a browser, which runs in such a box (CNX-10). */
   hasBrowser?(): Promise<boolean>
   /** The accounts of people in these systems, for what is done in their name. */

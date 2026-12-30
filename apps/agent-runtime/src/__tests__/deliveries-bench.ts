@@ -27,9 +27,13 @@ export class DeliveriesBench {
   /** After so many answers the model waits. Null: it does not. */
   private waitsFrom: number | null = null
   private does: DeliveryPlay = 'usual'
+  /** What another example says on the same workbenches. Null: it is not asked. */
+  private others: (heard: Heard) => Says | null = () => null
 
   private constructor(private readonly desk: DeliveryDesk) {
     desk.world.script = async (heard) => {
+      const other = this.others(heard)
+      if (other !== null) return other
       if (isCounter(heard)) return dataTeam(heard) as Says
       const { does } = this
       while (this.waitsFrom !== null && heard.answers.length >= this.waitsFrom) await Bun.sleep(40)
@@ -49,6 +53,12 @@ export class DeliveriesBench {
   systems(area: string): string {
     if (!DELIVERY_AREAS.includes(area) || area === BY_PAGE) return ''
     return `      computers: { kind: web, settings: { sites: [files.example.test], programs: true, packages: { pypi: { address: "${MIRROR}" } } } }\n`
+  }
+
+  /** Another example with a server of its own, on the same workbenches. */
+  beside(server: DeliveryDesk['beyond'], says: (heard: Heard) => Says | null): void {
+    this.desk.beyond = server
+    this.others = says
   }
 
   play(does: DeliveryPlay, waitsFrom: number | null): void {
