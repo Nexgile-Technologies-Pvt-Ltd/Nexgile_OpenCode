@@ -27,8 +27,10 @@ describe('how many places somebody changed', () => {
     expect(isNoText(was)).toBe(true)
     expect(placesChanged(of({ 'a.bin': was }), of({ 'a.bin': is }))).toBe(1)
     expect(placesChanged(of({ 'a.bin': was }), of({ 'a.bin': was }))).toBe(0)
-    const long = Array.from({ length: 30_000 }, (_, at) => `line ${at}`).join('\n')
-    expect(placesChanged(of({ 'a.md': long }), of({ 'a.md': long.replaceAll('9', 'nine') }))).toBe(1)
+    const lines = (count: number) => Array.from({ length: count }, (_, at) => `line ${at}`).join('\n')
+    // two places, that are counted in a short one only
+    const less = (text: string) => text.replace('line 9\n', '').replace('line 99\n', '')
+    expect([300, 30_000].map((count) => placesChanged(of({ 'a.md': lines(count) }), of({ 'a.md': less(lines(count)) })))).toEqual([2, 1])
   })
 })
 
