@@ -1,0 +1,7 @@
+version: "1.0"
+areas: [it]
+en: { title: Test plans, line: "What can break, step by step", when: "Something new has to be tried before people work with it" }
+de: { title: Testpläne, line: "Was brechen kann, Schritt für Schritt", when: "Etwas Neues soll geprüft werden, bevor Menschen damit arbeiten" }
+words: test plan cases qa acceptance checklist release bug software testplan testfälle abnahme prüfen qualität freigabe fehler szenarien
+changes:
+  - { version: "1.0", what: The first version }

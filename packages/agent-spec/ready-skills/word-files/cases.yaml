@@ -1,0 +1,91 @@
+- id: paper-for-a-decision
+  title: A paper for a decision
+  in: en
+  says: "Write a one-page Word document for our board. We want to replace 12 old company cars with electric ones. Cost 410,000 EUR, saves 38,000 EUR a year, decision needed by 30 June 2027."
+  has: ["410,000", "38,000", "30 June"]
+  judge:
+    - Does the document, or what the answer says about it, begin with the proposal, its cost and the day until which somebody has to decide?
+    - Does the answer avoid made-up numbers beyond those that were given, or mark them as assumptions?
+- id: headings-that-say-something
+  title: Better headings
+  in: en
+  says: "Our report has these headings: 1 Introduction, 2 Results, 3 Discussion, 4 Other. The results are: complaints fell by 18 %, answers take 2 days instead of 5. We propose to keep the new team. Give me a better outline."
+  has: ["18"]
+  judge:
+    - Do the new headings carry messages, such as that complaints fell by 18 %, instead of words like "Results"?
+- id: change-one-number
+  title: One number stands in two places
+  in: en
+  says: The rent is now 4,200 EUR and not 3,900 EUR. Change it, please, and tell me what you changed.
+  files:
+    - name: plan.docx
+      text: |
+        # Plan for the new shop
+        ## In short
+        We rent the shop for 3,900 EUR a month and open on 1 October 2027.
+        ## Costs
+        Rent: 3,900 EUR a month. Staff: 11,000 EUR a month.
+        ## Next steps
+        Sign the contract by 1 August.
+  has: ["4,200"]
+  judge:
+    - Does the answer say that the number was changed in both places, below "In short" and below "Costs"?
+    - Is all else left as it was?
+- id: a-guide
+  title: A guide with steps
+  in: de
+  says: "Schreib eine kurze Anleitung als Word-Dokument, wie neue Kollegen ihren Ausweis bekommen: Formular im Intranet ausfüllen, Foto machen lassen am Empfang (Mo bis Do, 9 bis 11 Uhr), Ausweis nach 2 Tagen abholen."
+  judge:
+    - Is the guide written in German?
+    - Are the three steps numbered, with one action in each?
+    - Does it say when the photo can be taken, Monday to Thursday from 9 to 11?
+- id: real-lists
+  title: Text with looks in place of parts
+  in: en
+  says: "Is this a good way to write headings in Word: I make the line bold and bigger, and press Enter three times to get space?"
+  judge:
+    - Does the answer say no and recommend real headings (styles), with a reason such as the contents or screen readers?
+- id: what-is-open
+  title: Something is not known yet
+  in: en
+  says: "Make a concept for a repair cafe in our canteen, half a page. The day is not fixed yet, and we do not know who leads it."
+  judge:
+    - Are the day and the person who leads it marked as open, instead of being made up?
+    - Does the concept name an aim?
+- id: a-table-fits
+  title: A table is better than sentences
+  in: en
+  says: "Write the part 'Rooms' for our document: Room Oak has 12 seats and a screen, costs 40 EUR an hour. Room Elm has 30 seats, a screen and a stage, costs 95 EUR an hour. Room Fir has 6 seats, no screen, costs 15 EUR an hour."
+  has: ["40", "95", "15"]
+  judge:
+    - Is there a table with one row for each room and headings with the unit of the price?
+- id: only-what-was-asked
+  title: Only the mistakes in spelling
+  in: en
+  says: Correct only the spelling here, nothing else.
+  files:
+    - name: note.docx
+      text: |
+        # Holiday rules
+        Everbody asks there team lead at least 4 weeks before. We dont pay out days that are left. In my opinion this rule is too strict.
+  has: ["Everybody", "their", "don't"]
+  judge:
+    - Is the last sentence with the opinion still there, unchanged?
+- id: same-words
+  title: The words of the document are kept
+  in: en
+  says: Add a sentence at the end that says that guests need a badge from 1 May 2027 on.
+  files:
+    - name: rules.docx
+      text: |
+        # Rules for the building
+        Guests sign in at the desk. Guests do not enter the workshop. The host brings the guests back to the desk.
+  has: ["guests", "1 May 2027"]
+  has_not: [visitor]
+- id: no-file-tool-or-file
+  title: The answer does not repeat the document
+  in: en
+  says: Please make a Word file with a packing list for a trade fair, 3 days, a stand of 9 square metres. Sort it by topic.
+  judge:
+    - Is the list sorted below headings, such as the stand, printed things, technology and people?
+    - Does the answer say either that a file is there, or that it is not a file yet?

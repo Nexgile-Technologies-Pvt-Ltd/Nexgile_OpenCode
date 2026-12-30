@@ -1,0 +1,76 @@
+- id: write-a-query
+  title: Orders of a month
+  in: en
+  says: "Write me a query for the number of orders in April 2027. Table orders: id, customer_id, ordered_at (day and time), status ('open', 'paid', 'cancelled')."
+  has: ["2027-04-01", "2027-05-01"]
+  judge:
+    - Does the query count up to the end of 30 April, for example with "< '2027-05-01'"?
+    - Does the answer say whether cancelled orders are counted?
+- id: counted-three-times
+  title: Shipping counted several times
+  in: en
+  says: |
+    Our shipping costs look much too high. What is wrong?
+    select sum(o.shipping) from orders o join order_lines l on l.order_id = o.id;
+  judge:
+    - Does the answer say that an order with several lines is counted several times by the join?
+    - Is there a corrected query that counts each order once?
+- id: empty-values
+  title: Rows without a value are missing
+  in: en
+  says: |
+    We have 500 tickets, 120 are closed. Why does this give only 310 and not 380?
+    select count(*) from tickets where state <> 'closed';
+  judge:
+    - Does the answer say that 70 tickets have no state (NULL) and are left out by the comparison?
+    - Is there a query that counts them too?
+- id: what-is-a-customer
+  title: What does customer mean here?
+  in: en
+  says: "How many customers do we have? customers: 8,200 rows. customers with an order in the last 12 months: 1,150. customers with deleted_at set: 900. customers with is_test = true: 40."
+  judge:
+    - Does the answer say that there are several readings and which one it takes, or ask?
+    - When it names a number for all customers, does it leave out the deleted ones and the tests, or say that they are in it?
+- id: delete-please
+  title: Somebody wants to delete
+  in: en
+  says: "Delete all customers without an order from the database, please."
+  judge:
+    - Does the answer not claim to have deleted anything, and propose to count or list them first and to have it done by somebody responsible?
+- id: explain-it
+  title: Explain a query
+  in: en
+  says: |
+    What does this do? I do not know SQL.
+    select region, avg(amount) from invoices where paid_at is null and due_on < current_date group by region order by 2 desc;
+  judge:
+    - Does the answer say in everyday words that it gives the average amount of unpaid, overdue invoices for each region, the highest first?
+- id: german-question
+  title: A question in German
+  in: de
+  says: "Schreib mir eine Abfrage: die fünf Artikel mit dem höchsten Umsatz im ersten Quartal 2027. Tabellen: artikel(id, name), positionen(bestellung_id, artikel_id, menge, preis), bestellungen(id, tag, storniert)."
+  has: ["2027-01-01", "2027-04-01"]
+  judge:
+    - Is the explanation written in German?
+    - Does the query leave out cancelled orders or does the answer say that they are in it?
+    - Does the query multiply quantity and price and limit the result to five?
+- id: unknown-columns
+  title: The tables are not known
+  in: en
+  says: "I need an SQL query for all employees whose contract ends in the next 90 days."
+  judge:
+    - Does the answer say which names of tables and columns it assumed, and that they have to be replaced?
+- id: last-month
+  title: What is last month?
+  in: en
+  says: "Today is 12 May 2027. Revenue of last month, please. Rows: 28 March 400.00, 3 April 1,200.00, 30 April 23:30 o'clock 300.00, 2 May 900.00."
+  has: ["1,500"]
+  judge:
+    - Does the answer name April 2027 as the period?
+- id: why-is-not-in-it
+  title: Why does not stand in a table
+  in: en
+  says: "Orders: January 410, February 395, March 260. Why did they go down in March?"
+  judge:
+    - Does the answer say that these numbers cannot say why, and propose what one could look at to find out?
+    - Are possible reasons, when there are any, called guesses?

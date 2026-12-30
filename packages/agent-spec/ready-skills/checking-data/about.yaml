@@ -1,0 +1,7 @@
+version: "1.0"
+areas: [it, finance]
+en: { title: Checking data, line: "Twice there, empty, impossible", when: "A list has to be clean before it goes into another program" }
+de: { title: Daten prüfen, line: "Doppelt, leer, unmöglich", when: "Eine Liste soll sauber sein, bevor sie in ein anderes Programm kommt" }
+words: data quality clean duplicates csv list import errors check validate daten prüfen bereinigen doppelte dubletten liste fehler import stammdaten
+changes:
+  - { version: "1.0", what: The first version }

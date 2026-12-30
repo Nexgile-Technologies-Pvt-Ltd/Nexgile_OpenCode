@@ -1,0 +1,7 @@
+version: "1.0"
+areas: [people]
+en: { title: Onboarding new colleagues, line: "First day, first week, first month", when: "Somebody new begins and should find their way quickly" }
+de: { title: Neue Kollegen einarbeiten, line: "Erster Tag, erste Woche, erster Monat", when: "Jemand Neues fängt an und soll sich schnell zurechtfinden" }
+words: onboarding new employee first day induction training buddy plan einarbeitung neue mitarbeiter erster tag willkommen patin einarbeiten
+changes:
+  - { version: "1.0", what: The first version }

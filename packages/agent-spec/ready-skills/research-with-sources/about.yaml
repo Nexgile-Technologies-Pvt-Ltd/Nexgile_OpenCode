@@ -1,0 +1,8 @@
+version: "1.0"
+areas: [research]
+needs: { sources: true }
+en: { title: Research with sources, line: "Every sentence has one", when: "A question needs an answer that others can check" }
+de: { title: Recherche mit Quellen, line: "Jeder Satz hat eine", when: "Eine Frage braucht eine Antwort, die andere prüfen können" }
+words: research source sources evidence facts find out look up market study citation reference web recherche quelle quellen belege nachweis fakten herausfinden studie
+changes:
+  - { version: "1.0", what: The first version }

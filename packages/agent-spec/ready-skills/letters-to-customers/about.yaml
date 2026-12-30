@@ -1,0 +1,7 @@
+version: "1.0"
+areas: [letters]
+en: { title: Letters to customers, line: "Friendly, short, in your tone", when: "A customer needs a letter or a mail: an answer, news, a request" }
+de: { title: Briefe an Kunden, line: "Freundlich, kurz, in eurem Ton", when: "Ein Kunde braucht einen Brief oder eine E-Mail: Antwort, Nachricht, Bitte" }
+words: letter mail email customer reply answer tone write client message apology brief kunde kundin schreiben antwort anschreiben tonfall
+changes:
+  - { version: "1.0", what: The first version }

@@ -1,0 +1,14 @@
+version: "1.0"
+areas: [finance, files]
+needs: { sees: true }
+en:
+  title: Reading invoices
+  line: Fields, sums, what is missing
+  when: An invoice as PDF, scan or mail has to become fields
+de:
+  title: Rechnungen lesen
+  line: Felder, Summen, was fehlt
+  when: Aus einer Rechnung als PDF, Scan oder E-Mail sollen Felder werden
+words: bill supplier vendor vat tax amount total due payment credit note scan receipt accounting rechnung lieferant betrag umsatzsteuer mwst fällig gutschrift beleg buchhaltung
+changes:
+  - { version: "1.0", what: The first version }

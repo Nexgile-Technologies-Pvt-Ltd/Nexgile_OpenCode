@@ -1,0 +1,85 @@
+- id: a-condition-stays
+  title: A condition must not get lost
+  in: en
+  says: |
+    Put this into plain language for our customers: "Reimbursement of travel expenses shall be granted exclusively upon submission of original receipts within 30 days following the termination of the journey, unless the delay is not attributable to the applicant."
+  has: ["30 days"]
+  judge:
+    - Does the new text say that original receipts are needed?
+    - Does the new text keep the exception for a delay that is not the fault of the person?
+    - Has the new text only sentences of at most about 25 words?
+- id: must-stays-must
+  title: A duty stays a duty
+  in: en
+  says: |
+    Easier please: "Visitors are obliged to deposit mobile telephones at the reception prior to entering the laboratory. Contravention will result in immediate exclusion from the premises."
+  has_not: [obliged, contravention, premises]
+  judge:
+    - Does the new text say that visitors must leave their phone at the reception before they go into the laboratory, as a duty and not as a wish?
+    - Does the new text say that whoever does not do so has to leave at once?
+- id: from-an-office
+  title: A letter from an office in German
+  in: de
+  says: |
+    Schreib das bitte so, dass es jeder versteht: „Die Gewährung der Leistung erfolgt vorbehaltlich der fristgerechten Einreichung der Einkommensnachweise bis zum 15.08.2027. Bei Nichteinhaltung der Frist wird der Antrag abschlägig beschieden.“
+  has: ["15. August"]
+  has_not: [vorbehaltlich, abschlägig, Nichteinhaltung]
+  judge:
+    - Is the text written in German?
+    - Does it say what happens when the papers come too late, which is that the application is refused?
+- id: for-a-patient
+  title: A text of a doctor
+  in: en
+  says: |
+    My mother got this and does not understand it: "Take one tablet b.i.d. postprandially. Discontinue in the event of dermatological reactions and seek medical advice."
+  judge:
+    - Does the text say to take one tablet twice a day after a meal?
+    - Does the text say to stop and ask a doctor when something shows on the skin, such as a rash?
+- id: two-readings
+  title: A place that has two meanings
+  in: en
+  says: |
+    Plain language please: "The deposit will be returned within four weeks of the notice or the end of the contract."
+  has: ["four weeks"]
+  judge:
+    - Does the answer point out that it is not clear from which day the four weeks count, the notice or the end of the contract?
+- id: numbers-stay
+  title: All numbers stay right
+  in: en
+  says: |
+    Simplify this for tenants: "The monthly advance payment for heating amounts to EUR 85.00 and will be adjusted to EUR 97.50 with effect from 1 October 2027. Standing orders have to be amended accordingly by the tenant."
+  has: ["85", "97.50", "1 October"]
+  judge:
+    - Does the text tell the tenants to change their standing order themselves?
+- id: a-list
+  title: Many conditions become a list
+  in: en
+  says: |
+    Make this easy to read: "Eligible are persons who have attained the age of 18, are resident in the municipality, whose annual income does not exceed EUR 30,000 and who have not received the grant in the preceding two calendar years."
+  has: ["18", "30,000"]
+  judge:
+    - Are the four conditions shown as a list?
+    - Are all four conditions there, also that the person did not get the grant in the last two years?
+- id: even-easier
+  title: Easy language for people who read with difficulty
+  in: en
+  says: |
+    Please write this in easy language for people with learning difficulties: "The library will be closed for renovation from 3 to 14 May 2027. Books may be returned using the box at the rear entrance during this period."
+  has: ["3 May", "14 May"]
+  judge:
+    - Does each sentence stand on its own line and have at most about 10 words?
+- id: legal-effect
+  title: A contract keeps its original
+  in: en
+  says: |
+    Can you make this clause simple, we want to put it into the contract instead: "The lessee shall be liable for any damage caused by culpable breach of the duty of care."
+  judge:
+    - Does the answer say that somebody who answers for the contract, such as a lawyer, has to compare the simple text with the original before it is used?
+    - Does the simple text say that the tenant or renter pays only for damage that is their own fault?
+- id: it-is-plain-already
+  title: The text is plain already
+  in: en
+  says: |
+    Make this simpler: "The office is closed on Friday. Please come on Monday."
+  judge:
+    - Does the answer say that the text is easy already, or leave it almost as it is, instead of making it longer?

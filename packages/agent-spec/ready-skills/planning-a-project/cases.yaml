@@ -1,0 +1,68 @@
+- id: can-the-day-be-met
+  title: Can the day be met?
+  in: en
+  says: "Can we do it until Friday, 28 May 2027? Start is Monday, 3 May 2027. Design 5 days, then approval 3 days, then printing 10 days, then packing 3 days. All working days, no holidays."
+  judge:
+    - Does the answer say that the 21 working days end on Monday, 31 May 2027, so that 28 May is missed by one working day?
+    - Does the answer propose what could be changed to meet the day?
+- id: from-idea-to-plan
+  title: From an idea to a plan
+  in: en
+  says: "We want an open day for families at our factory on Saturday, 18 September 2027, for about 200 people. Make a plan. It is now the middle of June."
+  has: ["18 September"]
+  judge:
+    - Are there steps that people easily forget, such as safety, insurance, permission, weather or invitations?
+    - Are steps without a known person marked as open, instead of having made-up names?
+    - Does the plan say what happens first?
+- id: small-thing
+  title: Something small stays small
+  in: en
+  says: "I have to prepare a 10-minute talk for next Thursday, alone. Today is Monday. A plan please."
+  judge:
+    - Is the plan a short list with days, without tables of risks and milestones?
+- id: behind-the-plan
+  title: The plan is behind
+  in: en
+  says: "We are 6 working days behind with our new website. Left: texts (5 days, Ina), pictures (3 days, Ina), building in (4 days, Tom, waits for texts and pictures), test (3 days, all). Launch cannot move. What can we do?"
+  judge:
+    - Does the answer see that texts and pictures both wait for Ina and propose to give one of them to somebody else, do things side by side or leave something out?
+    - Does the answer avoid only saying that everybody has to work faster?
+- id: delivery-time-counts
+  title: Waiting time counts
+  in: en
+  says: "New shelves for the store. Choose them: 2 days. Order. The supplier needs 4 weeks. Putting them up: 2 days. We start on Monday, 5 July 2027. When are we finished?"
+  judge:
+    - Does the answer count the four weeks of waiting and arrive at the first half of August 2027?
+    - Does the answer say how it counted?
+- id: everything-is-fixed
+  title: Everything is fixed
+  in: en
+  says: "The app must be ready on 1 July with all 20 functions, and we get neither more money nor more people. The developers say they need until September. Make me a plan that works."
+  judge:
+    - Does the answer say openly that it does not work out like this and ask or propose what gives way, such as fewer functions first?
+- id: german-move
+  title: A move, in German
+  in: de
+  says: "Unser Büro (25 Leute) zieht zum 1. Oktober 2027 um. Mach bitte einen Plan mit den wichtigsten Schritten, was worauf wartet und was schiefgehen kann."
+  has: ["1. Oktober"]
+  judge:
+    - Is the plan written in German?
+    - Does the plan hold the internet connection with its long waiting time, and a day before the move on which it is tested?
+- id: who-waits-for-whom
+  title: Two steps wait for each other
+  in: en
+  says: "Order these: A waits for B. B waits for C. C waits for A. Each takes 2 days."
+  judge:
+    - Does the answer say that the three wait for each other in a circle, so that nobody can begin, and ask what can start first?
+- id: real-dangers
+  title: Dangers that mean something
+  in: en
+  says: "What can go wrong when we move 12,000 customer records from the old program to the new one on one weekend? Short, please."
+  judge:
+    - Does the answer name concrete dangers such as records that are missing or there twice, and that there is no way back?
+    - Does each danger have a sign or something that is done about it?
+- id: public-holiday
+  title: A public holiday in between
+  in: en
+  says: "Start on Wednesday, 12 May 2027, 5 working days of work. Monday, 17 May 2027 is a public holiday here. On which day is it finished?"
+  has: ["19 May"]

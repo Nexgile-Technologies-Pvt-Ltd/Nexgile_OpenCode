@@ -1,0 +1,8 @@
+version: "1.0"
+areas: [finance, people]
+needs: { sees: true }
+en: { title: Checking travel costs, line: "Receipts, limits, what is missing", when: "A trip has to be paid back by the rules of the company" }
+de: { title: Reisekosten prüfen, line: "Belege, Grenzen, was fehlt", when: "Eine Reise soll nach den Regeln des Unternehmens erstattet werden" }
+words: travel expenses costs trip receipt hotel meals mileage reimbursement reisekosten spesen beleg hotel verpflegung kilometer erstattung dienstreise
+changes:
+  - { version: "1.0", what: The first version }

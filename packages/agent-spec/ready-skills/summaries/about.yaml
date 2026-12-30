@@ -1,0 +1,7 @@
+version: "1.0"
+areas: [research, people]
+en: { title: Summaries for a head, line: "Half a page to decide with", when: "Somebody with little time has to know what a long text means" }
+de: { title: Zusammenfassungen für Chefs, line: "Eine halbe Seite zum Entscheiden", when: "Jemand mit wenig Zeit muss wissen, was ein langer Text bedeutet" }
+words: summary summarise executive short brief digest key points decision board zusammenfassung kurzfassung überblick vorstand chefin wichtigste punkte entscheidung
+changes:
+  - { version: "1.0", what: The first version }

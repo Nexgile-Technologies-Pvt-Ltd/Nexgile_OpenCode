@@ -1,0 +1,7 @@
+version: "1.0"
+areas: [finance, research]
+en: { title: Reading contracts, line: "Days, money, what is unusual", when: "Somebody has to know what a contract demands and until when" }
+de: { title: Verträge lesen, line: "Fristen, Geld, Ungewöhnliches", when: "Jemand muss wissen, was ein Vertrag verlangt und bis wann" }
+words: contract agreement clause terms lease licence notice period termination liability nda vertrag klausel kündigung frist laufzeit haftung mietvertrag geheimhaltung
+changes:
+  - { version: "1.0", what: The first version }
