@@ -100,20 +100,21 @@ export interface CostsToExpect {
   modelOf(role: string): string | null
   load(digest: string): Promise<AgentPackage | null>
   /** A few of the chosen pieces, as a judge would see them. */
-  samples: ReadonlyArray<{ work: WorkInRun; pkg: AgentPackage; seen: WorkOfAgent }>
+  samples: ReadonlyArray<{ work: WorkInRun; pkg: AgentPackage; /** Null: the agent wrote nothing there, so no judge is asked. */ seen: WorkOfAgent | null }>
 }
 
-/** What this judge costs for all of the work at which it looks, one after the other. `usd` null: nobody knows the price of its model. */
-export async function expectedOf(one: JudgeOfWork, { known, pricesOf, modelOf, load, samples }: CostsToExpect, signal: AbortSignal): Promise<{ usd: number | null; ms: number; works: number }> {
+/** What this judge costs for all of the work at which it looks, one after the other. `usd` null: nobody can say it, for want of a price or because no piece of the work could be read now. */
+export async function expectedOf(one: JudgeOfWork, { known, pricesOf, modelOf, load, samples }: CostsToExpect, signal: AbortSignal): Promise<{ usd: number | null; hasPrice: boolean; ms: number; works: number }> {
   const works = one.looksAt.reduce((sum, { works: count }) => sum + count, 0)
-  if (one.role === null) return { usd: 0, ms: 0, works }
+  if (one.role === null) return { usd: 0, hasPrice: true, ms: 0, works }
   const { role } = one
   const model = modelOf(role)
   const price = model === null ? null : await pricesOf(role)
-  if (price === null) return { usd: null, ms: works * GUESSED_MS, works }
+  if (price === null) return { usd: null, hasPrice: false, ms: works * GUESSED_MS, works }
   const { prices, thinks } = price
   /** One question of this judge about one piece, as it would go to the model. */
   const ask = async ({ work, pkg, seen }: CostsToExpect['samples'][number]): Promise<number | null> => {
+    if (!seen) return 0
     const own = await withJudgeOf(pkg, one.judge, load)
     if (!own) return null
     const { models, usd } = countingModels((length) => Number(costOf(prices, usageOf(length, thinks))))
@@ -132,8 +133,8 @@ export async function expectedOf(one: JudgeOfWork, { known, pricesOf, modelOf, l
   })
   // of an agent of which no run was looked at, what the others say
   const [usual, usualMs] = [average(each.flatMap(({ usd }) => (usd === null ? [] : [usd]))), average(each.flatMap(({ ms }) => (ms === null ? [] : [ms]))) ?? GUESSED_MS]
-  if (usual === null) return { usd: null, ms: works * usualMs, works }
-  return { usd: each.reduce((sum, { works: count, usd }) => sum + count * (usd ?? usual), 0), ms: each.reduce((sum, { works: count, ms }) => sum + count * (ms ?? usualMs), 0), works }
+  if (usual === null) return { usd: null, hasPrice: true, ms: works * usualMs, works }
+  return { usd: each.reduce((sum, { works: count, usd }) => sum + count * (usd ?? usual), 0), hasPrice: true, ms: each.reduce((sum, { works: count, ms }) => sum + count * (ms ?? usualMs), 0), works }
 }
 
 const usageOf = (characters: number, thinks: boolean): ModelUsage => ({ input: Math.ceil(characters / CHARACTERS_OF_TOKEN), output: thinks ? TOKENS_SAID.afterThinking : TOKENS_SAID.atOnce, cacheRead: 0, cacheWrite: 0, estimated: true })

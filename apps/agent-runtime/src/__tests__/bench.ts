@@ -398,6 +398,8 @@ const QUALITY_AREAS: Record<string, string> = {
   toccata: ALL_JUDGED, fugue: ALL_JUDGED, rhapsody: ALL_JUDGED, prelude: ALL_JUDGED, nocturne: `    testsFromCases: false\n${ALL_JUDGED}`,
   // and how bad a finding is (EVA-2): one that begins without any, and three with what judges found, one of them with alerts
   etude: '', scherzo: ALL_JUDGED, gavotte: ALL_JUDGED, minuet: ALL_JUDGED,
+  // rounds of judging that somebody asks for (EVA-4): of the target picture, with little money, with strange names, what the buttons do, a thousand of them, and without the filter of the runs
+  aubade: '', serenade: '    qualityRounds: { money: "0.001" }\n', madrigal: '', motet: '', capriccio: '', partita: '',
   ballad: '    twoPeople: [quality]\n', opera: `    locked: [quality]\n${ALL_JUDGED}`,
   symphony: `    quality: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`agent-${i + 1}`, judgedBy(`agent-${String(i + 1).padStart(4, '0')}`)])))}\n`,
 }
@@ -442,6 +444,8 @@ const WITHOUT_SETTINGS = ['loom', 'sonata', 'colander']
 const TIMED_AREAS = ['equinox', 'solstice', 'zenith']
 for (const area of TIMED_AREAS) MODEL_AREAS[area] = { roles: `{ ${MAIN_LIST} }` }
 WITH_RUNS.push(...TIMED_AREAS)
+// and most of those with rounds of judging, which begin in the list of the runs
+WITH_RUNS.push('aubade', 'serenade', 'madrigal', 'motet', 'capriccio')
 BOOKING_AREAS.push(...Object.keys(MODEL_AREAS))
 /** Who draws for agents (FIL-6). */
 const drawing = startPictureVendors()
@@ -2511,6 +2515,21 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** What the made-up judge says from now on: `{ level: 1 to 5, reason }`. Without it: 5 for a friendly answer. */
   async judgeSays({ level, reason }) {
     quality.says = () => ({ level, reason })
+  },
+  /** What it says of an answer in which these words stand, the first that fit, and 5 of every other one. It takes so long for each: `{ findings: [{ has, level, reason }], ms }`. */
+  async judgeFinds({ findings = [], ms = 0 }) {
+    quality.says = (text) => {
+      const found = findings.find(({ has }: { has: string }) => text.includes(has))
+      return found ? { level: found.level, reason: found.reason } : { level: 5, reason: 'It thanks for the letter' }
+    }
+    quality.before = () => Bun.sleep(ms)
+  },
+  /** So many copies of the newest round of an area, `Round 1` the newest, one an hour. */
+  async manyRounds({ area, count }) {
+    await installation.owner`insert into quality_rounds (area_id, id, name, made_by_kind, made_by, asked_at, chosen, found, runs, works, left_out, agents, state, judged, score_sum, ended_at)
+      select area_id, gen_random_uuid(), 'Round ' || n, made_by_kind, made_by, asked_at - n * interval '1 hour', chosen, found, runs, works, left_out, agents, 'done', works, works * 4, asked_at
+      from (select * from quality_rounds where area_id = ${area} order by asked_at desc limit 1) q, generate_series(1, ${count}::int) n`
+    await installation.owner`vacuum analyze quality_rounds`
   },
   /** The services of clouds answer so from now on. Null: as they do. */
   async clouds({ status, slowMs = 0 }) {

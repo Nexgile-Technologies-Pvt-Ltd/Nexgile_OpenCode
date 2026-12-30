@@ -116,6 +116,7 @@ export const LATE = [
   'quality',
   'repeat',
   'restore',
+  'rounds',
   'rules',
   'runs.again',
   'runs.agents',

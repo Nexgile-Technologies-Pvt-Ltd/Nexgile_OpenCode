@@ -1110,6 +1110,20 @@ async function caseTest(bench: Bench, context: BrowserContext, is: 'draft' | 'mi
   return { ...opened, area, run, id, revision, now, view: (): Promise<any> => opened.get(`case-tests/${id}`), button: (name: string) => () => main(opened.page).getByRole('button', { name, exact: true }) }
 }
 
+/** A round of judging that this person has asked for (EVA-4), over or, with `waits`, one for which the money of today is not enough. */
+async function roundOfJudging(bench: Bench, context: BrowserContext, { waits = false } = {}) {
+  const [area, name, id] = [waits ? 'serenade' : 'capriccio', unique('desk'), crypto.randomUUID()]
+  await bench.tell('service', { area, name, agents: { [name]: name } })
+  const { runs } = await bench.tell('judged', { area, runs: Array.from({ length: waits ? 5 : 1 }, () => ({ agent: name, number: unique('ticket') })) })
+  const opened = await at(bench, context, area, `quality/rounds/${id}`, ['operator'], { first: (send) => send('POST', 'quality/rounds', { id, runs, name, judges: [{ package: name, judge: waits ? 'polite' : 'short' }] }) })
+  const round = async (): Promise<any> => (await opened.get(`quality/rounds/${id}`)).round
+  await expect.poll(async () => { const { state, problem } = await round(); return waits ? problem : state }, { timeout: 20_000 }).toBe(waits ? 'no_money' : 'done')
+  await expect(main(opened.page).locator('[data-state]')).toHaveText(waits ? /, waits$/ : '1 judged')
+  await settled(opened.page)
+  const named = async (words: string): Promise<number> => (await opened.get(`quality/rounds?search=${encodeURIComponent(words)}`)).rounds.length
+  return { ...opened, name, round, named, press: (words: string) => () => main(opened.page).getByRole('button', { name: words, exact: true }) }
+}
+
 /** The page "New parts" of an area, with the chat on or off. `asked`: whether somebody waits for a second administrator to turn it on: this person, or another one. */
 async function partToTurn(bench: Bench, context: BrowserContext, { isOn = false, asked }: { isOn?: boolean; asked?: 'me' | 'another' } = {}) {
   const area = asked ? 'interlock' : 'marshalling'
@@ -1132,6 +1146,49 @@ async function partToTurn(bench: Bench, context: BrowserContext, { isOn = false,
 }
 
 export const BUTTONS: Record<string, PressedButton> = {
+  'runs that judges are to look at now': {
+    route: 'quality_rounds.start',
+    hears: /^The judges have begun\./,
+    async open(bench, context) {
+      const [area, name, words] = ['capriccio', unique('desk'), unique('Round')]
+      await bench.tell('service', { area, name, agents: { [name]: name } })
+      const { runs } = await bench.tell('judged', { area, runs: [{ agent: name, number: unique('ticket') }] })
+      const { page, get } = await at(bench, context, area, `quality/judge-runs?runs=${runs[0]}`, ['operator'])
+      await main(page).getByRole('switch', { name: 'Is short' }).click()
+      const written = (): Locator => main(page).getByLabel('Name of this round')
+      await written().fill(words)
+      return { page, written, words, button: () => main(page).getByRole('button', { name: 'Judge them' }), shows: () => expect(page.getByRole('heading', { level: 1, name: words })).toBeFocused(), count: async () => (await get(`quality/rounds?search=${encodeURIComponent(words)}`)).rounds.length }
+    },
+  },
+  'a round of judging that is stopped': {
+    route: 'quality_rounds.stop',
+    hears: /^It stops\./,
+    async open(bench, context) {
+      const { page, round, press } = await roundOfJudging(bench, context, { waits: true })
+      return { page, button: press('Stop'), shows: () => expect(main(page).locator('[data-state]')).toHaveText(/^Stopped after \d of 5$/), count: async () => ((await round()).state === 'stopped' ? 1 : 0) }
+    },
+  },
+  'the name of a round of judging': {
+    route: 'quality_rounds.change',
+    hears: /^It has its new name\./,
+    async open(bench, context) {
+      const { page, press, named } = await roundOfJudging(bench, context)
+      await press('Rename')().click()
+      const words = unique('Named')
+      const written = (): Locator => main(page).getByLabel('Name of this round')
+      await written().fill(words)
+      return { page, written, words, button: press('Save the name'), shows: () => expect(page.getByRole('heading', { level: 1, name: words })).toBeVisible(), count: () => named(words) }
+    },
+  },
+  'a round of judging that is deleted': {
+    route: 'quality_rounds.delete',
+    hears: /^“.+” is deleted\./,
+    async open(bench, context) {
+      const { page, press, named, name } = await roundOfJudging(bench, context)
+      await press('Delete')().click()
+      return { page, button: press('Delete this round'), shows: () => expect(page.getByRole('heading', { level: 1, name: 'Rounds of judging' })).toBeVisible(), count: async () => 1 - (await named(name)) }
+    },
+  },
   'a part of the area that goes on': {
     route: 'new_parts.turn',
     hears: /^“Chat” is on\./,

@@ -166,6 +166,10 @@ With fewer than three cases the page says that a change can look better by chanc
 - **A [lock](project-locks.md)** on the file of the agent refuses to take a change over. Looking and trying goes on.
 - What people do here stands in the [audit log](../cloud/audit-log.md): `studio.runtime.ordered`, `studio.improvement.taken`, `studio.improvement.refused`, `studio.improvement.allowed`.
 
+### From a round of judging
+
+Somebody [had runs judged](quality.md#judge-the-runs-that-you-choose) and marks were low. **Start the improvement with them** on the page of the round opens this step for the project of the package. The look there finds the low marks of the round beside everything else that went wrong. Without a connected Studio, or when the area does not let its work be used, the page of the round says which of the two is missing. A person without a project of the package is told so by Studio.
+
 ## What you may run into
 
 | You see | What helps |

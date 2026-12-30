@@ -5623,6 +5623,13 @@ export interface ApiRoutes {
         spentToday: string
         left: string
       }
+      improve: {
+        studio: {
+          address: string
+          runtime: string
+        } | null
+        whyNot: "none" | "not_taken" | "not_connected" | "not_allowed" | null
+      }
     }
   }
   /** Gives a round of judging another name. `was`: the name that the caller has seen. When somebody else has changed it since, nothing is overwritten. */
@@ -5815,6 +5822,13 @@ export interface ApiRoutes {
         most: number
         goodFrom: number
         severity: "critical" | "high" | "medium" | "low" | null
+        runs: Array<{
+          run: string
+          caseKey: string
+          subject: string | null
+          isAnswer: boolean
+          endedAt: string
+        }>
       }>
       others: number
       isCut: boolean

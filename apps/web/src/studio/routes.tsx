@@ -23,7 +23,8 @@ import { useKeptPlaces } from './kept-place'
 import { matchStudioRoute, studioNewSkillPath, studioSkillPath, studioSkillsPath, type StudioRoute } from './paths'
 import StudioHomePage from './StudioHomePage'
 
-/** It stands at an address of its own and needs the strings of this area. */
+/** They stand at addresses of their own and need the strings of this area. */
+export { ImproveLinkPage } from './improve/ImproveLinkPage'
 export { TryLinkPage } from './try/TryLinkPage'
 
 const ProjectPage = lazy(() => import('./project/ProjectPage'))

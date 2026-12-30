@@ -1,9 +1,10 @@
 /**
- * Where a person can talk with an agent of a package (MDL-4, `STUDIO_TRY_PLACE_ROUTES`; docs/agents/try-a-draft.md, "From the models of a Runtime"). The Console of
- * a Runtime knows its own number and the package, and nothing of organisations and projects. Only what this person sees is looked at, so everything
- * else is the same 404: a Runtime of somebody else, a project that is shut to them, and an organisation in which this part is off.
+ * Where a person can talk with an agent of a package (MDL-4, `STUDIO_TRY_PLACE_ROUTES`; docs/agents/try-a-draft.md, "From the models of a Runtime"), or improve it
+ * from what went wrong (EVA-4, docs/agents/improve.md). The Console of a Runtime knows its own number and the package, and nothing of organisations and
+ * projects. Only what this person sees is looked at, so everything else is the same 404: a Runtime of somebody else, a project that is shut to them, and an
+ * organisation in which this part is off.
  */
-import type { STUDIO_TRY_PLACE_ROUTES, StudioTryPlace } from '@nexgile/platform-client'
+import type { STUDIO_PLACES_FOR, STUDIO_TRY_PLACE_ROUTES, StudioTryPlace } from '@nexgile/platform-client'
 import type { Tx } from '@nexgile/db'
 import { allowsInProject, type ProjectStanding, studioProjectGrant } from '../../authz/studio-project.ts'
 import type { FlagKey } from '../../flags/registry.ts'
@@ -14,8 +15,8 @@ import { projectOf } from '../case-tests/store.ts'
 import { actorOf } from '../projects/routes.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
-/** The page to which the link leads needs all three. */
-const PARTS: readonly FlagKey[] = ['studio.enabled', 'studio.gaps.cht', 'studio.gaps.mdl']
+/** The page to which the link leads needs all of them. */
+const PARTS: Readonly<Record<(typeof STUDIO_PLACES_FOR)[number], readonly FlagKey[]>> = { try: ['studio.enabled', 'studio.gaps.cht', 'studio.gaps.mdl'], improve: ['studio.enabled', 'studio.gaps.qua'] }
 
 type Mine = Omit<ProjectStanding, 'studioProject'> & { id: string; slug: string }
 /** The organisations of this person. */
@@ -32,7 +33,7 @@ export function studioTryPlaceHandlers(deps: AppDeps): Handlers<typeof STUDIO_TR
       async handle(ctx, { query }): Promise<StudioTryPlace> {
         const { userId } = actorOf(ctx)
         for (const { id: orgId, slug, ...standing } of await deps.db.withUser(userId, (tx) => mine(tx, userId), { name: 'studio.try_place.mine' })) {
-          if (deps.flags.firstDisabled(PARTS, { orgId, userId }) !== null) continue
+          if (deps.flags.firstDisabled(PARTS[query.for], { orgId, userId }) !== null) continue
           const projectId = await deps.db.withOrg(
             orgId,
             async (tx) => {

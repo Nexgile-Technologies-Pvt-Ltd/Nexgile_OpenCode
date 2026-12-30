@@ -19,6 +19,7 @@ import { HttpError } from '../http/errors.ts'
 import { Id, Name, RunNames, runNames, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
+import { placeToImprove } from '../where-to-try.ts'
 import { caseTestsOf, OfCaseTest } from '../runs/case-tests-of.ts'
 import { FINDER, SentFilter } from '../runs/finder.ts'
 import { rolesOf, runsOf } from '../runs/may-see.ts'
@@ -39,6 +40,8 @@ const RUNS_ON_A_PAGE = 50
 const ROUNDS_ON_A_PAGE = 50
 /** So many reasons are compared with each other, the lowest marks first. */
 const MOST_REASONS = 1_000
+/** So many runs stand beside a reason with their names. */
+const NAMED = 2
 
 const Score = z.number().min(LOWEST).max(HIGHEST)
 const Usd = z.string()
@@ -304,13 +307,17 @@ const RoundReason = z.object({
   /** The lowest result among them, on the scale of the judge, and the worst that was found. */
   lowest: z.number(), least: z.number(), most: z.number(), goodFrom: z.number(),
   severity: Severity,
+  /** The two runs with the lowest results. */
+  runs: z.array(z.object({ run: Id, ...RunNames, /** It answered in a conversation, and nobody has given the case of one a name. */ isAnswer: z.boolean(), /** When it was over. */ endedAt: Time })),
 })
 /** The reasons that are like no other one. */
 const OTHERS = 'others'
 interface GroupOfReasons {
-  shown: z.input<typeof RoundReason>
-  works: Array<{ runId: string; agent: string }>
+  shown: Omit<z.input<typeof RoundReason>, 'runs'>
+  /** The lowest first. */
+  works: Array<{ runId: string; agent: string; isAnswer: boolean; endedAt: Date }>
 }
+const workOf = ({ runId, agent, kind, endedAt }: Pick<RoundWorkRow, 'runId' | 'agent' | 'kind' | 'endedAt'>): GroupOfReasons['works'][number] => ({ runId, agent, isAnswer: kind === 'answer', endedAt })
 const ANY_WORK = /^[^~]{1,300}~[^~]{1,200}~[^~]{1,100}$/
 
 /**
@@ -329,14 +336,14 @@ async function reasonsFor(runtime: Runtime, area: string, round: string, caller:
       const worst = SEVERITIES.find((severity) => all.some(({ score }) => score.severity === severity)) ?? null
       groups.push({
         shown: { id: [judge, first.work.runId, first.work.agent].join('~'), judge: { id: judge, title }, text, means, pieces: all.length, lowest: Math.min(...all.map(({ score }) => score.result!)), least, most, goodFrom, severity: worst },
-        works: all.map(({ work }) => ({ runId: work.runId, agent: work.agent })),
+        works: all.toSorted((a, b) => a.score.result! - b.score.result!).map(({ work }) => workOf(work)),
       })
     }
     const read = its.filter(({ score }) => score.reason !== null)
     const { groups: alike, alone } = groupAlike(read.map(({ score }) => score.reason!))
     for (const { first, all } of alike) add(read[first]!, all.map((at) => read[at]!), read[first]!.score.reason, null)
     // one of its kind is best seen in the list below, unless there are only a few
-    for (const at of alone) others.push({ runId: read[at]!.work.runId, agent: read[at]!.work.agent })
+    for (const at of alone) others.push(workOf(read[at]!.work))
     const release = (asked as unknown as JudgeOfRound).release
     const pkg = release === undefined ? null : await runtime.releases.load(area, release)
     const meaning = (result: number): string | null => meaningOf(pkg ?? { judges: {} }, judgeOfKey(inSample(asked as unknown as JudgeOfRound).judge), result)
@@ -464,10 +471,14 @@ export const qualityRoundRoutes = [
     summary: `One round of judging: how far it is, the average and the spread of its marks for each judge, and beside them what the daily sample gave the same agents in the ${DAYS_BESIDE} days before. \`with\`: another round, to compare both.`,
     params: RoundPath,
     query: z.object({ with: z.uuid().optional() }),
-    answer: z.object({ round: Round, beside: RoundBeside, money: Money }),
+    answer: z.object({
+      round: Round, beside: RoundBeside, money: Money,
+      /** Where Studio goes on with what was low (docs/agents/improve.md). `none`, `not_taken`, `not_connected`: there is no Studio for it. `not_allowed`: the area does not let its work be used (`improvesIn`). */
+      improve: z.object({ studio: z.object({ address: z.string(), /** What Studio calls this Runtime. */ runtime: z.string() }).nullable(), whyNot: z.enum(['none', 'not_taken', 'not_connected', 'not_allowed']).nullable() }),
+    }),
     async handle({ runtime, area, caller, params: { round: id }, query: { with: other } }) {
       await runtime.areaSettings.look()
-      const [row, titles, against] = await Promise.all([runtime.qualityRounds.get(area, id), titlesOf(runtime, area), other === undefined ? null : runtime.qualityRounds.get(area, other)])
+      const [row, titles, against, improve] = await Promise.all([runtime.qualityRounds.get(area, id), titlesOf(runtime, area), other === undefined ? null : runtime.qualityRounds.get(area, other), placeToImprove(runtime, area)])
       if (!row) throw noSuchRound()
       if (other !== undefined && !against) throw new HttpError('not_found', 'The round to compare it with is not there any more.', { reason: 'no_other_round' })
       const { sample, both, spent } = await runtime.store.inArea(area, async (tx) => {
@@ -486,7 +497,7 @@ export const qualityRoundRoutes = [
         return judged === 0 ? [] : [{ id: key, judged, average: averageOf({ judged, sum: its.reduce((all, one) => all + one.sum, 0) }) }]
       })
       return {
-        round: shown!, money: moneyOf({ limit: runtime.qualityRounds.limitOf(area), spent }),
+        round: shown!, money: moneyOf({ limit: runtime.qualityRounds.limitOf(area), spent }), improve,
         beside: {
           sample: { days: DAYS_BESIDE, judged: sample.judged, average: averageOf(sample), judges: ofSample },
           round: shownOther ? {
@@ -549,7 +560,10 @@ export const qualityRoundRoutes = [
     async handle({ runtime, area, caller, params: { round } }) {
       if (!(await runtime.qualityRounds.get(area, round))) throw noSuchRound()
       const { groups, others, isCut } = await reasonsFor(runtime, area, round, caller)
-      return { reasons: groups.map(({ shown }) => shown), others: others.length, isCut }
+      const lowest = groups.map(({ works }) => [...new Map(works.map((work) => [work.runId, work])).values()].slice(0, NAMED))
+      const ids = [...new Set(lowest.flat().map(({ runId }) => runId))]
+      const runs = new Map((ids.length === 0 ? [] : await runtime.store.inArea(area, (tx) => listRuns(tx, { ids, limit: ids.length }), 'quality_rounds.reasons_named')).map((run) => [run.id, run]))
+      return { reasons: groups.map(({ shown }, index) => ({ ...shown, runs: lowest[index]!.map(({ runId, isAnswer, endedAt }) => ({ run: runId, ...runNames(runs.get(runId)), isAnswer, endedAt })) })), others: others.length, isCut }
     },
   }),
   route({
