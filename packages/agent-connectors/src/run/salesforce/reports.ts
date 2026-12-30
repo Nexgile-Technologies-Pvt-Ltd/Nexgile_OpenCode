@@ -178,7 +178,7 @@ const runReport: AppFunction = async (parts): Promise<JsonObject> => {
 }
 
 /** Salesforce adds with floating points: 10083.333333333333939663134515285. Behind the sixth place is only what this leaves. */
-const plain = (value: number): string => (Number.isInteger(value) ? value.toFixed(0) : value.toFixed(6).replace(/\.?0+$/, ''))
+export const plain = (value: number): string => (Number.isInteger(value) ? value.toFixed(0) : value.toFixed(6).replace(/\.?0+$/, ''))
 interface Amount { amount: number | null; currency: string | null }
 const isAmount = (value: Json): value is Json & Amount => typeof value === 'object' && value !== null && !Array.isArray(value) && 'amount' in value
 /** A cell as people and programs read it: an amount with its currency, a day as 2027-03-31, and nothing as null. */

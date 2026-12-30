@@ -27,6 +27,7 @@ import * as leads from './salesforce/leads.ts'
 import * as offers from './salesforce/offers.ts'
 import * as owners from './salesforce/owners.ts'
 import * as reports from './salesforce/reports.ts'
+import * as ask from './salesforce/ask.ts'
 import * as search from './salesforce/search.ts'
 import * as work from './salesforce/work.ts'
 
@@ -195,7 +196,7 @@ const objects: AppFunction = async ({ ask }) => ({ objects: (await objectsOf(ask
 const each = <T>(prefix: string, make: (kind: Kind) => T): Record<string, T> => Object.fromEntries(KINDS.map((kind) => [`${prefix}${kind.one}`, make(kind)]))
 
 export const PREPARE: Readonly<Record<string, Prepare>> = {
-  ...reports.PREPARE, ...campaigns.PREPARE, ...emails.PREPARE, ...offers.PREPARE, ...work.PREPARE,
+  ...reports.PREPARE, ...campaigns.PREPARE, ...emails.PREPARE, ...offers.PREPARE, ...leads.PREPARE, ...work.PREPARE,
   ...each('find-', question), ...each('make-', made),
   ...each('change-', (kind): Prepare => async (parts) => ({ ...(await changes(kind, parts)) })),
   comment, 'list-files': caseFiles, 'make-task': task, 'find-colleagues': colleagues,
@@ -203,7 +204,7 @@ export const PREPARE: Readonly<Record<string, Prepare>> = {
   ...Object.fromEntries(KINDS.flatMap((kind) => [[`${kind.one}-made`, news(kind, false)], [`${kind.one}-changed`, news(kind, true)]])),
 }
 export const RUN: Readonly<Record<string, AppFunction>> = {
-  ...reports.RUN, ...campaigns.RUN, ...emails.RUN, ...offers.RUN, ...leads.RUN, ...owners.RUN, ...search.RUN, ...work.RUN,
+  ...reports.RUN, ...campaigns.RUN, ...emails.RUN, ...offers.RUN, ...leads.RUN, ...owners.RUN, ...ask.RUN, ...search.RUN, ...work.RUN,
   ...each('read-', read), ...each('changed-', changed), ...each('deleted-', ({ object, one }) => deleted(object, one)), 'deleted-task': deleted('Task', 'task'),
   'read-case-messages': readMessages, 'answer-case': answerCase, answered, noted: commented(false), 'commented-publicly': commented(true),
   'read-file': readFile, 'add-file': addFile, 'list-forms': forms, 'list-objects': objects,
@@ -224,6 +225,8 @@ interface Described {
   picklistValues?: Array<{ value: string; label: string | null; active: boolean }>
   /** The kinds of records that it may name. */
   referenceTo?: string[]
+  /** How SOQL goes on to the record that it names. */
+  relationshipName?: string | null
   inlineHelpText?: string | null
 }
 const TYPES: Readonly<Record<string, FieldType>> = {
@@ -247,7 +250,7 @@ export const FIELDS: FieldReader = {
     return { kind, title: label, fields: [...all.filter(isOwn), ...all.filter((one) => !isOwn(one))].map(fieldOf) }
   },
 }
-function fieldOf({ name, label, type, length = 0, nillable, createable, updateable, defaultedOnCreate, picklistValues = [], referenceTo = [], inlineHelpText }: Described): RecordField {
+function fieldOf({ name, label, type, length = 0, nillable, createable, updateable, defaultedOnCreate, picklistValues = [], referenceTo = [], relationshipName, inlineHelpText }: Described): RecordField {
   const choices = picklistValues.filter(({ active }) => active).map(({ value, label: title }) => ({ value, title: title ?? value }))
   const known = TYPES[type] ?? 'other'
   // a field for choices without any takes every text
@@ -259,6 +262,8 @@ function fieldOf({ name, label, type, length = 0, nillable, createable, updateab
     ...(kind === 'text' && length > 0 && { most: length }),
     ...(createable === true && nillable === false && defaultedOnCreate !== true && type !== 'boolean' && { isNeeded: true as const }),
     ...(createable !== true && updateable !== true && { isFixed: true as const }),
+    ...(typeof relationshipName === 'string' && { way: relationshipName }),
+    ...(type === 'currency' && { isAmount: true as const }),
     ...(typeof inlineHelpText === 'string' && inlineHelpText !== '' && { about: inlineHelpText }),
   }
 }

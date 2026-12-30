@@ -1132,6 +1132,58 @@ actions:
     code: find-by-words
     answer: { list: found, fields: { record: record, kind: kind, kindTitle: kindTitle, name: name, link: { text: "https://${settings.site}.lightning.force.com/lightning/r/{kind}/{record}/view" } } }
 
+  ask-in-soql:
+    version: "1"
+    part: records
+    added: 2026-12-30
+    title: { en: "Ask in SOQL", de: "Eine Frage in SOQL stellen" }
+    about:
+      en: "It only reads. It is off until the connection says in \"only\" which kinds of records may be asked for. Each field is compared with what the account may see before the question goes out."
+      de: "Es wird nur gelesen. Aus, bis die Verbindung unter „only“ sagt, nach welchen Arten von Datensätzen gefragt werden darf. Vorher wird jedes Feld mit dem verglichen, was das Konto sehen darf."
+    words:
+      en: [soql query, own question to salesforce, count records, sums by month, group records, records without others, select from]
+      de: [SOQL-Abfrage, eigene Frage an Salesforce, Datensätze zählen, Summen je Monat, Datensätze gruppieren, Datensätze ohne andere, select from]
+    docs: https://developer.salesforce.com/docs/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select.htm
+    changes: false
+    right: api
+    input:
+      type: object
+      properties:
+        kinds: { type: array, title: "Every kind of record that the question reads, as Salesforce calls it. \"Name\" stands for the name of a person or a queue, such as Owner.Name of a case", minItems: 1, maxItems: 20, items: { type: string, maxLength: 80 } }
+        question: { type: string, title: "The question, such as: SELECT Name, Account.Name FROM Contact WHERE CreatedDate = LAST_WEEK AND Account.Name = :company", minLength: 1, maxLength: 20000 }
+        values:
+          type: array
+          title: "Values for the names behind a colon. Whatever is in one stays a value. Behind LIKE it is looked for anywhere in the text"
+          maxItems: 50
+          items:
+            type: object
+            properties:
+              name: { type: string, title: "Its name in the question, without the colon", minLength: 1, maxLength: 80 }
+              value: { type: string, title: "A text, a number such as 12.50, a day, a time with its zone, true or false", maxLength: 4000 }
+              values: { type: array, title: "Several values, for IN", minItems: 1, maxItems: 500, items: { type: string, maxLength: 1000 } }
+            required: [name]
+        rows: { type: integer, title: "The most rows. Without it, 200", minimum: 1, maximum: 2000 }
+      required: [kinds, question]
+    output:
+      type: object
+      properties:
+        kind: { type: string, title: Kind of record that was asked for }
+        columns: { type: array, title: "Its columns, in the order of the cells", items: { type: object, properties: { column: { type: string, title: Its name in the question }, title: { type: string, title: As people see it }, type: { type: string, title: "Kind of value, such as amount or date" } }, required: [column, title, type] } }
+        rows:
+          type: array
+          title: Its rows
+          items:
+            type: object
+            properties:
+              record: { type: string, title: "Number of the record. Empty for a group", nullable: true }
+              cells: { type: array, title: "Its values in the order of the columns. An amount has its currency: 49.90 EUR", items: { type: string, nullable: true } }
+            required: [record, cells]
+        count: { type: integer, title: "For SELECT COUNT(): how many there are", nullable: true }
+        isCut: { type: boolean, title: "There are more rows than these" }
+      required: [kind, columns, rows, isCut]
+    bounds: { kinds: { of: values, needed: true } }
+    code: ask-in-soql
+
   find-records:
     version: "1"
     part: records
@@ -3728,6 +3780,58 @@ starts:
     output: { type: object, properties: *lead_fields, required: *lead_there }
     fields: *from_lead
     ask: { every: 5m, prepare: lead-made, open_end: true, id: "{lead}", time: madeAt, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }
+
+  lead-became-customer:
+    version: "1"
+    title: { en: "A lead became a customer", de: "Ein Lead wurde zum Kunden" }
+    words:
+      en: [lead converted, prospect became a customer, conversion of a lead]
+      de: [Lead konvertiert, aus einem Interessenten wurde ein Kunde, Umwandlung eines Leads]
+    docs: *convert_docs
+    right: api
+    input:
+      type: object
+      properties:
+        source: { type: string, title: "Only with this: Where it came from", maxLength: 255 }
+        owner: { type: string, title: "Only with this: Number of the person who has the lead", maxLength: 18 }
+    output:
+      type: object
+      properties:
+        lead: { type: string, title: Number of the lead }
+        name: { type: string, title: Name of the lead, nullable: true }
+        mail: { type: string, title: Mail address, nullable: true }
+        phone: { type: string, title: Phone, nullable: true }
+        source: { type: string, title: "Where it came from", nullable: true }
+        company: { type: string, title: "Number of the company that it became, or was joined with", nullable: true }
+        companyName: { type: string, title: Name of the company, nullable: true }
+        contact: { type: string, title: Number of the contact, nullable: true }
+        contactName: { type: string, title: Name of the contact, nullable: true }
+        opportunity: { type: string, title: "Number of the deal. Nothing here: none was made", nullable: true }
+        opportunityName: { type: string, title: Name of the deal, nullable: true }
+        convertedOn: { type: string, title: "The day of it", format: date }
+        owner: { type: string, title: Number of the person who has the lead, nullable: true }
+        ownerName: { type: string, title: Name of this person, nullable: true }
+        link: { type: string, title: Page of the contact, nullable: true }
+        changedAt: { type: string, title: Last changed, format: date-time }
+      required: [lead, convertedOn, changedAt]
+    fields:
+      lead: Id
+      name: Name
+      mail: Email
+      phone: Phone
+      source: LeadSource
+      company: ConvertedAccountId
+      companyName: { linked: ConvertedAccount.Name }
+      contact: ConvertedContactId
+      contactName: { linked: ConvertedContact.Name }
+      opportunity: ConvertedOpportunityId
+      opportunityName: { linked: ConvertedOpportunity.Name }
+      convertedOn: ConvertedDate
+      owner: OwnerId
+      ownerName: { linked: Owner.Name }
+      link: { text: "https://${settings.site}.lightning.force.com/lightning/r/Contact/{ConvertedContactId}/view" }
+      changedAt: { time: LastModifiedDate }
+    ask: { every: 5m, prepare: lead-became-customer, open_end: true, id: "{lead}", time: changedAt, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }
 
   opportunity-made:
     version: "1"

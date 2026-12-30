@@ -21,6 +21,10 @@ export interface RecordField {
   choices?: Array<{ value: string; title: string; goesWith?: string }>
   /** For `record`: the kinds that it may name. `key`: what a change calls it then. `says`: how an answer names this kind, when it does so in another way. */
   to?: Array<{ kind: string; key: string; says?: string }>
+  /** For `record`: how a question goes on from here to a field of the record that it names, such as `Account` for `AccountId`. */
+  way?: string
+  /** It is an amount of money, so it has a currency. */
+  isAmount?: true
   /** The most signs of a text. */
   most?: number
   /** A new record needs it. */

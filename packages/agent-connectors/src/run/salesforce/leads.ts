@@ -8,10 +8,10 @@
 import { BadInput, ChangedThere, NotAllowed, NotDone, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { CLOCKS_MS, isText } from '../common.ts'
-import type { AppFunction, PrepareParts } from '../index.ts'
+import type { AppFunction, Prepare, PrepareParts } from '../index.ts'
 import type { Show, ShownBefore } from '../shown.ts'
 import { seenOf } from './letters.ts'
-import { among, asked, idOf, isSameId, like, quoted, rowsOf } from './records.ts'
+import { among, asked, BEFORE_MS, fieldIn, idOf, isSameId, type Kind, like, news, quoted, rowsOf, TIMES } from './records.ts'
 
 type Parts = Pick<PrepareParts, 'ask' | 'fields' | 'input'>
 const textOf = (value: Json | undefined): string => (isText(value) ? value.trim() : '')
@@ -194,5 +194,21 @@ const turnLead: AppFunction = async (parts) => {
 }
 const turnIn = ({ parts }: ShownBefore): Turn => parts[0]!.raw as unknown as Turn
 
+/** A lead that has become a customer, and what became of it. */
+const CONVERTED: Kind = {
+  one: 'lead', object: 'Lead', words: 'Name', fixed: [],
+  fields: { name: 'Name', mail: 'Email', phone: 'Phone', source: 'LeadSource', company: 'ConvertedAccountId', contact: 'ConvertedContactId', opportunity: 'ConvertedOpportunityId', convertedOn: 'ConvertedDate', owner: 'OwnerId', changedAt: TIMES.changedAt },
+  linked: {
+    companyName: { by: 'ConvertedAccountId', path: 'ConvertedAccount.Name', object: 'Account' }, contactName: { by: 'ConvertedContactId', path: 'ConvertedContact.Name', object: 'Contact' }, opportunityName: { by: 'ConvertedOpportunityId', path: 'ConvertedOpportunity.Name', object: 'Opportunity' },
+    ownerName: { by: 'OwnerId', path: 'Owner.Name' },
+  },
+}
+/**
+ * Salesforce keeps only the day, and "changed" is said of an old customer too. So both have to be new. The day goes by the zone of the company, which can be
+ * a day before ours.
+ */
+const becameCustomer: Prepare = news(CONVERTED, true, (there, { run }) => [`${fieldIn(there, 'IsConverted', 'isConverted').name} = true`, `${fieldIn(there, 'ConvertedDate', 'convertedOn').name} >= ${new Date(Date.parse(run.since!) - BEFORE_MS - 86_400_000).toISOString().slice(0, 10)}`])
+
+export const PREPARE: Readonly<Record<string, Prepare>> = { 'lead-became-customer': becameCustomer }
 export const RUN: Readonly<Record<string, AppFunction>> = { 'find-customer-for-lead': findCustomer, 'turn-lead-into-customer': turnLead }
 export const SHOW: Readonly<Record<string, Show>> = { 'lead-into-customer': showTurn }

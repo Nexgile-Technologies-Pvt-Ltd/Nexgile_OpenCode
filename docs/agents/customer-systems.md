@@ -201,9 +201,16 @@ With the policies that Salesforce asks for since Winter '27, an agreement ends w
 - **Notes** are those of the list "Notes" at a record. An administrator turns them on under "Notes Settings". `make-note` writes one at a record, where colleagues with a sign-in of the company can read it, and customers in a portal cannot. When it may not stand there, it is deleted again. `change-note` gives back what stood there before, and `put-note-back` writes that with its looks.
 - **A contact with several companies** needs the setting "Contacts to Multiple Accounts" under "Account Settings". `join-contact-and-company` adds another company with the roles of the contact there. The first company stands at the contact itself, and `change-contact` changes it.
 - **The search by words**, `find-by-words`, looks through companies, contacts, leads, opportunities and cases at once, or through the kinds that you name. Every word has to be there. `Print*` stands for each word that begins like this, and all other signs count as spaces, so a name can be taken as it is written. Salesforce learns of a new record some minutes later, so do not look with it for what was made in the step before.
+- **Questions in SOQL.** `ask-in-soql` takes a question in Salesforce's own language, also with sums (`SUM`, `GROUP BY`), records without others (`NOT IN (SELECT …)`) and days such as `LAST_N_DAYS:30`. It only reads, and it is off until the connection says which kinds of records it may read:
+
+  ```yaml
+      only: { ask-in-soql: { kinds: [Account, Contact, Opportunity] } }
+  ```
+
+  Before a question goes out, the Runtime reads it word by word. Each kind in it has to stand under `kinds`, also behind a dot (`Account.Owner.Name` reads `User`) and in an inner question. Each field has to be one that the account may see. Values of the run belong into `values`, with a colon in the question (`WHERE Name = :company`): there a value stays a value, whatever is in it. The answer has at most 2,000 rows, and `isCut` says that there are more. Where records have several currencies, each amount has its own, and sums are in that of the company.
 - **A dashboard** shows its last numbers, each part with the time when it was counted. It is seen with the eyes of the one whom the dashboard names, which the answer says.
 - **A deleted record** lies in the recycle bin for 15 days. What belongs to it goes with it.
-- **Starts** ask every five minutes, and see only what the account may see.
+- **Starts** ask every five minutes, and see only what the account may see. `lead-became-customer` tells once of each lead, with the company, the contact and the deal that came of it. Salesforce keeps only the day of this, so a lead that became a customer earlier on the day on which the start begins to ask can be told of too, when it is changed once more.
 - **All programs of your company share the calls of a day.** How many there are goes by your edition and your licences, and stands in "Setup", "Company Information". When they are used up, the runs wait, and the operators hear it once. A start asks 288 times a day, and each action needs one to four calls.
 
 ## Dynamics 365

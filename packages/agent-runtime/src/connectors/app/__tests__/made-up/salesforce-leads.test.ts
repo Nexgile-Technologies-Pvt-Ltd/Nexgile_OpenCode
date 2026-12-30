@@ -142,6 +142,31 @@ describe('a lead becomes a customer', () => {
     expect(await world.write('turn-lead-into-customer', { lead: free }, { agreed: theirs })).toMatchObject({ kind: 'refused', code: 'not_allowed' })
     expect(find('leads', free).IsConverted).toBeFalse()
   })
+  test('starts a run once, with what became of the lead, and an old customer who is changed starts none', async () => {
+    world.as('olivia')
+    const [old, mine, other] = [await lead({ LastName: 'Old', Company: 'Old KG', Email: 'old@old.test' }), await lead({ LeadSource: 'Web' }), await lead({ LastName: 'Other', Company: 'Other KG', Email: 'o@other.test' })]
+    const turn = (id: string, more: JsonObject = {}) => world.sure('turn-lead-into-customer', { lead: id, ...more })
+    await turn(old)
+    world.later(3 * 24 * 60 * MINUTE)
+    const since = world.now()
+    expect(await world.happened('lead-became-customer', {}, since)).toEqual([])
+    world.later(MINUTE)
+    // the lead is changed over there by a program, days after it became a customer
+    await change(old, { Phone: '+49 30 1' })
+    await change(other, { Phone: '+49 30 2' })
+    const made = await turn(mine, { opportunityName: 'Ten chairs' })
+    world.later(MINUTE)
+    const found = await world.happened('lead-became-customer', {}, since)
+    expect(found.map(({ output }) => output)).toEqual([expect.objectContaining({
+      lead: mine, name: 'Nora Neu', source: 'Web', company: made.company, companyName: 'Neu AG', contact: made.contact, contactName: 'Nora Neu', opportunity: made.opportunity, opportunityName: 'Ten chairs', convertedOn: '2027-04-03', ownerName: 'Eddie Editor',
+    })])
+    // a change on the same day has the same name, so it starts no second run
+    await change(mine, { Phone: '+49 30 3' })
+    expect((await world.happened('lead-became-customer', {}, since)).map(({ name }) => name)).toEqual(found.map(({ name }) => name))
+    expect(await world.happened('lead-became-customer', { source: 'Partner Referral' }, since)).toEqual([])
+    await turn(other, { withoutOpportunity: true })
+    expect((await world.happened('lead-became-customer', { owner: user('eddie') }, since)).map(({ output }) => [output.lead, output.opportunity])).toEqual([[mine, made.opportunity], [other, null]])
+  })
   test('always waits for a person, unless the settings of the connection say otherwise', () => {
     for (const action of ['turn-lead-into-customer', 'hand-over-records']) {
       expect(asksFirstOf(APPS.salesforce!.actions[action]!, {})).toHaveLength(1)

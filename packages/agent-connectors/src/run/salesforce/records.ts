@@ -233,11 +233,12 @@ export const question = (kind: Kind): Prepare => async (parts) => {
 /** Somebody who works long on a record can finish it with an older time, so what is just before is asked for once more. What came already is known by its name. */
 export const BEFORE_MS = 2 * 60_000
 export const since = ({ run }: Pick<PrepareParts, 'run'>): string => moment(new Date(Date.parse(run.since!) - BEFORE_MS).toISOString(), 'since')
-export const news = (kind: Kind, isChange: boolean): Prepare => async (parts) => {
+/** `also`: what else has to be true of a record that counts. */
+export const news = (kind: Kind, isChange: boolean, also: (there: RecordKind, parts: PrepareParts) => string[] = () => []): Prepare => async (parts) => {
   const object = objectOf(kind, parts.input)
   const there = await parts.fields(object, parts.own)
   const at = isChange ? TIMES.changedAt : TIMES.madeAt
-  const where = [`${at} >= ${since(parts)}`]
+  const where = [`${at} >= ${since(parts)}`, ...also(there, parts)]
   for (const name of Object.keys(kind.fields)) {
     const value = parts.input[name]
     if (isText(value)) where.push(name === 'form' ? await formIs(parts, object, value) : condition(fieldIn(there, kind.fields[name]!, name), { field: name, is: 'same', value }))
@@ -249,16 +250,17 @@ export const news = (kind: Kind, isChange: boolean): Prepare => async (parts) =>
 
 /** Without it, 2,000 records come at once, and one of them can have 32,000 signs in a single field. 200 is the smallest number it takes. */
 export const IN_PARTS = { 'Sforce-Query-Options': 'batchSize=200' }
+const inParts = (size: number): Record<string, string> => (size === 200 ? IN_PARTS : { 'Sforce-Query-Options': `batchSize=${size}` })
 /** All that a question finds. A question for more than one record says itself how many are enough. */
-export async function rowsOf({ ask }: Pick<PrepareParts, 'ask'>, question: string): Promise<JsonObject[]> {
+export async function rowsOf({ ask }: Pick<PrepareParts, 'ask'>, question: string, size = 200): Promise<JsonObject[]> {
   const found: JsonObject[] = []
-  let { value } = await ask({ method: 'GET', path: '/query', query: { q: '${input.question}' }, headers: IN_PARTS }, { question })
+  let { value } = await ask({ method: 'GET', path: '/query', query: { q: '${input.question}' }, headers: inParts(size) }, { question })
   for (;;) {
     const { records, nextRecordsUrl: next } = value as { records: JsonObject[]; nextRecordsUrl?: string }
     if (!Array.isArray(records)) throw new TypeError('no records')
     found.push(...records)
     if (!isText(next) || records.length === 0) return found
-    ;({ value } = await ask({ method: 'GET', path: '/query/{part}', headers: IN_PARTS }, { part: next.slice(next.lastIndexOf('/') + 1) }))
+    ;({ value } = await ask({ method: 'GET', path: '/query/{part}', headers: inParts(size) }, { part: next.slice(next.lastIndexOf('/') + 1) }))
   }
 }
 

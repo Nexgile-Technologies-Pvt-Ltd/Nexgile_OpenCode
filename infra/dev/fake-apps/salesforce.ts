@@ -344,7 +344,10 @@ export function createSalesforce(around: Around): AppService {
 
   const shown = (type: Field['type'], value: Value): Value => (type === 'datetime' && typeof value === 'string' ? shownTime(value) : value)
   const worldOf = (person: Person) => ({
+    now, rates: () => currencies,
     at(name: string): AskedObject | null {
+      // "This object is for multicurrency organizations only", and only questions find it
+      if (name.toLowerCase() === 'currencytype') return Object.keys(currencies).length < 2 ? null : { name: 'CurrencyType', fields: [{ name: 'Id', type: 'id' }, { name: 'IsoCode', type: 'picklist' }, { name: 'ConversionRate', type: 'double' }, { name: 'IsActive', type: 'boolean' }, { name: 'IsCorporate', type: 'boolean' }], rows: Object.entries(currencies).map(([code, rate], index) => new Map<string, Value>([['Id', wholeId('01L', index + 1)], ['IsoCode', code], ['ConversionRate', rate], ['IsActive', true], ['IsCorporate', index === 0]])) }
       const kind = kindSeen(name)
       return kind && { name: kind.name, fields: fieldsOf(kind, person), rows: [...rowsOf(kind).values()] }
     },
@@ -361,7 +364,9 @@ export function createSalesforce(around: Around): AppService {
     // "You can only filter on ContentDocument fields if you're filtering by LinkedEntityId"
     if (/\bFROM\s+ContentDocumentLink\b.*\bWHERE\b.*\bContentDocument\./is.test(text) && !/\bLinkedEntityId\s*(?:=\s*'|IN\s*\()/i.test(text)) throw new No(400, 'MALFORMED_QUERY', "Implementation restriction: ContentDocumentLink can't be filtered by fields of ContentDocument without LinkedEntityId.")
     try {
-      const { records } = ask(text, worldOf(person), (kind, row) => ({ type: kind, url: addressOf(kind, String(row.get('Id'))) }))
+      const { records, count, isGrouped } = ask(text, worldOf(person), (kind, row) => ({ type: kind, url: addressOf(kind, String(row.get('Id'))) }))
+      if (count !== null) return json(200, { totalSize: count, done: true, records: [] })
+      if (isGrouped && records.length > most) throw new SoqlError('EXCEEDED_ID_LIMIT', 'Aggregate query does not support queryMore(), use LIMIT to restrict the results to a single batch')
       const locator = `01g${sum(`${text}/${around.next()}`).slice(0, 15).toUpperCase()}`
       locators.set(locator, records)
       return part(locator, 0, most)
@@ -785,7 +790,7 @@ export function createSalesforce(around: Around): AppService {
     guide: {
       follows: [`${DOCS}/platform/api-rest/guide/errorcodes.html`, `${DOCS}/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select.htm`, `${DOCS}/platform/api-rest/guide/resources-sobject-describe.html`, `${DOCS}/platform/api-rest/guide/resources-sobject-retrieve-patch.html`, `${DOCS}/platform/user-interface/references/user-interface`, `${DOCS}/atlas.en-us.api_action.meta/api_action/actions_obj_email_simple.htm`, `${DOCS}/platform/object-reference/references/standard-objects/object-case.html`, `${DOCS}/atlas.en-us.api_analytics.meta/api_analytics/sforce_analytics_rest_api_get_reportmetadata.htm`, `${DOCS}/atlas.en-us.api_analytics.meta/api_analytics/sforce_analytics_rest_api_limits_limitations.htm`, `${DOCS}/atlas.en-us.api_analytics.meta/api_analytics/analytics_api_dashboard_get_results.htm`, `${DOCS}/atlas.en-us.chatterapi.meta/chatterapi/connect_responses_features.htm`, 'https://help.salesforce.com/s/articleView?id=sf.remoteaccess_oauth_jwt_flow.htm'],
       read: '2026-12-30',
-      notPlayed: ['login.salesforce.com as the place of the data: every company has its own address', 'SOSL as a language, functions, groups and questions inside of a question', 'who may see which record: everybody sees all of them, and a field can be hidden', 'approvals themselves (a record can be locked by one), knowledge, orders, quotes', 'reports that join several blocks (their run is refused), reports of kinds that somebody made, buckets and formulas in a report', 'messages that Salesforce sends by itself: whoever wants news asks for them', 'a sandbox'],
+      notPlayed: ['login.salesforce.com as the place of the data: every company has its own address', 'SOSL as a language; of SOQL questions in the list of columns, TYPEOF, FIELDS(), distances, WITH and FOR; its days go by UTC, and its years begin in January', 'who may see which record: everybody sees all of them, and a field can be hidden', 'approvals themselves (a record can be locked by one), knowledge, orders, quotes', 'reports that join several blocks (their run is refused), reports of kinds that somebody made, buckets and formulas in a report', 'messages that Salesforce sends by itself: whoever wants news asks for them', 'a sandbox'],
       refusals: [
         { what: 'A session that ended, or a token without the right "api"', answer: '401 or 403 INVALID_SESSION_ID', document: `${DOCS}/platform/api-rest/guide/errorcodes.html` },
         { what: 'A field that nobody has made, or that this account may not see', answer: '400 INVALID_FIELD, with its name', document: `${DOCS}/platform/api/guide/sforce-api-calls-concepts-core-data-objects.html` },
