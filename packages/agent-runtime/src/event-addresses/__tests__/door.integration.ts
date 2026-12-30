@@ -2,7 +2,8 @@
 import { createHmac } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { spending } from '../../budgets/testing/index.ts'
-import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
+import { type ContentPolicy, DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
+import { CONTENT_PLACES } from '../../contracts/index.ts'
 import { deleteEndedEventSecrets, deleteOldEventArrivals, deleteOldEventMessages, forgetEventMessages, getTrigger, holdEventAddresses, holdSettings, listAreaEvents } from '../../store/index.ts'
 import { StartsWorld, type TestArea, type TestProgram, workflow } from '../../triggers/__tests__/world.ts'
 import type { Arrived, EventAnswer, EventResultOfOne } from '../door.ts'
@@ -543,8 +544,9 @@ describe('"Take again"', () => {
     // the others are, and so is one with another kind
     await taken(sent({ type: 'order.returned', id: 'A-5', note: 'DE89 3704 0044 0532 0130 00' }))
     expect(await kept()).toBe(2)
-    // where the area lets cards through, nothing of them is hidden, and the message is as good as any
-    area.policy = { ...DEFAULT_CONTENT_POLICY, notKept: ['card'], places: { ...DEFAULT_CONTENT_POLICY.places, input: { ...DEFAULT_CONTENT_POLICY.places.input, card: 'let_through' }, from_outside: { ...DEFAULT_CONTENT_POLICY.places.from_outside, card: 'note' } } }
+    // where the area lets cards through in every place, nothing of them is hidden, and the message is as good as any
+    const through = Object.fromEntries(CONTENT_PLACES.map((place) => [place, { ...DEFAULT_CONTENT_POLICY.places[place], card: place === 'from_outside' ? 'note' : 'let_through' }])) as ContentPolicy['places']
+    area.policy = { ...DEFAULT_CONTENT_POLICY, notKept: ['card'], places: through }
     await taken(sent({ type: 'order.returned', id: 'A-6', note: CARD }))
     expect(await kept()).toBe(3)
   })
