@@ -11,6 +11,7 @@
 import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { CrossfadeAvatar } from './avatar'
+import { firstLetter } from '@/lib/first-letter'
 import { cn } from '@/lib/utils'
 import { workspaceAvatarColorsAtom } from '@/atoms/workspace-avatar-colors'
 
@@ -32,7 +33,7 @@ export function WorkspaceAvatar({
   fallbackClassName,
 }: WorkspaceAvatarProps) {
   const colorOverrides = useAtomValue(workspaceAvatarColorsAtom)
-  const initial = (workspaceName?.trim().charAt(0) || 'W').toUpperCase()
+  const initial = firstLetter(workspaceName)
   const hasId = !!workspaceId
   const override = hasId ? colorOverrides[workspaceId!] : undefined
 

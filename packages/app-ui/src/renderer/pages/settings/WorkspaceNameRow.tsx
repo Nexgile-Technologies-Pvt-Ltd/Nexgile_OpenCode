@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { RenameDialog } from '@/components/ui/rename-dialog'
 import { SettingsRow } from '@/components/settings'
 import { peekAppHost, type HostWorkspaceMenu } from '@/host'
+import { firstLetter } from '@/lib/first-letter'
 
 interface NameRowProps {
   name: string
@@ -23,6 +24,17 @@ export function WorkspaceNameRow(engine: NameRowProps) {
 function HostNameRow({ menu, engine }: { menu: HostWorkspaceMenu; engine: NameRowProps }) {
   const { items, rename } = menu.useItems()
   return <NameRow name={items.find(item => item.current)?.name ?? engine.name} onRename={rename ?? null} />
+}
+
+/** The letter in place of a workspace's picture, of the name that the row above it shows. */
+export function WorkspaceLetter({ name }: { name: string }) {
+  const menu = peekAppHost()?.workspaceMenu
+  return menu ? <HostLetter menu={menu} name={name} /> : firstLetter(name)
+}
+
+function HostLetter({ menu, name }: { menu: HostWorkspaceMenu; name: string }) {
+  const { items } = menu.useItems()
+  return firstLetter(items.find(item => item.current)?.name ?? name)
 }
 
 function NameRow({ name, onRename }: NameRowProps) {
