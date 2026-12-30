@@ -88,8 +88,9 @@ export interface GithubIssueView {
   comments: string[]
 }
 export interface GithubWrite {
+  /** `acme/shop#2`, `acme/shop:docs/start.md` or `acme/shop@agent/new-price`. */
   issue: string
-  what: 'create' | 'edit' | 'comment' | 'field' | 'nest' | 'uncomment' | 'file'
+  what: 'create' | 'edit' | 'comment' | 'field' | 'nest' | 'uncomment' | 'file' | 'branch' | 'commit'
   said: string
   by: string
 }
@@ -189,6 +190,8 @@ export interface FakeGithubIssues extends SourceFake {
   /** `owner/name`; answers its id. */
   repository(path: string, people: Record<string, GithubRole>, options?: { issues?: boolean }): string
   has(path: string): boolean
+  /** Somebody gives it another name. GitHub leads from the old one to the new one. */
+  rename(path: string, name: string): void
   role(path: string, login: string, role: GithubRole | null): void
   token(value: string, token: { person: string; issues?: 'read' | 'write' | 'none'; contents?: 'read' | 'write' | 'none'; pulls?: 'read' | 'none'; checks?: 'read' | 'none'; scopes?: string[]; repositories?: string[]; sso?: boolean; isInstalled?: boolean }): void
   revoke(value: string): void
@@ -239,6 +242,8 @@ export interface GithubInside {
   now(): number
   people: ReadonlyMap<string, GithubPerson>
   repos: ReadonlyMap<string, GithubRepo>
+  /** Also under a name that it had before. */
+  found(path: string): GithubRepo | undefined
   person(login: string): GithubPerson
   repoAt(path: string): GithubRepo
   pathOf(repo: GithubRepo): string
@@ -290,8 +295,11 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
       doer = before
     }
   }
+  /** By the names that they had before. */
+  const renamed = new Map<string, GithubRepo>()
+  const found = (path: string): GithubRepo | undefined => repos.get(path.toLowerCase()) ?? renamed.get(path.toLowerCase())
   const repoAt = (path: string): GithubRepo => {
-    const repo = repos.get(path.toLowerCase())
+    const repo = found(path)
     if (!repo) throw new Error(`there is no repository ${path}`)
     return repo
   }
@@ -489,7 +497,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
       return repo.issues.filter((i) => !i.pull)
     }
     return {
-      __typename: 'Repository', id: repo.id, name: repo.name, nameWithOwner: pathOf(repo), description: repo.code.about, isPrivate: repo.code.isPrivate, defaultBranchRef: { id: 'REF_1', name: repo.code.branch }, hasIssuesEnabled: repo.hasIssues,
+      __typename: 'Repository', id: repo.id, name: repo.name, nameWithOwner: pathOf(repo), description: repo.code.about, isPrivate: repo.code.isPrivate, hasIssuesEnabled: repo.hasIssues, ...more.nodes(repo, token),
       // "Will return null if authenticated as an GitHub App."
       viewerPermission: token.isInstalled ? null : roleOf(repo, token.person),
       labels: (a: object) => pageOf([...repo.labels].map((name) => ({ id: `LA_${name}`, name })), a),
@@ -514,7 +522,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
   }
   const rootFor = (token: GithubToken): Resolvers => {
     const named = (path: string) => {
-      const repo = repos.get(path.toLowerCase())
+      const repo = found(path)
       return repo && ofToken(repo, token) ? repo : null
     }
     return {
@@ -650,7 +658,7 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
   }
 
   const inside: GithubInside = {
-    address, api, now, people, repos, person: (login) => person(login), repoAt, pathOf, roleOf, mayTriage, ofToken, issueBody, commentBody, problem, searchBehindMs: options.searchBehindMs ?? 0,
+    address, api, now, people, repos, found, person: (login) => person(login), repoAt, pathOf, roleOf, mayTriage, ofToken, issueBody, commentBody, problem, searchBehindMs: options.searchBehindMs ?? 0,
     change: (issue, change, by) => doneBy(by, () => {
       set(issue, change)
       changed(issue, 'edited')
@@ -669,7 +677,17 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
     if (token.sso) return { ...problem(403, 'Resource protected by organization SAML enforcement. You must grant your Personal Access token access to this organization.'), headers: { ...headers, 'x-github-sso': `required; url=${address}/orgs/contoso/sso` } }
     const path = request.url.pathname
     if (path === (cloud ? '/graphql' : '/api/graphql')) return { ...(await answerGraphql(schema, request.body, rootFor(token))), headers }
-    const below = path.startsWith(before) ? path.slice(before.length) : ''
+    let below = path.startsWith(before) ? path.slice(before.length) : ''
+    // "If the resource has moved": https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#follow-redirects
+    const [, named = '', part = ''] = /^\/repos\/([^/]+\/[^/]+)(.*)$/.exec(below) ?? []
+    const moved = repos.has(named.toLowerCase()) ? undefined : renamed.get(named.toLowerCase())
+    if (moved && ofToken(moved, token)) {
+      const isRead = request.method === 'GET'
+      return { ...problem(isRead ? 301 : 307, isRead ? 'Moved Permanently' : 'Temporary Redirect'), headers: { ...headers, location: `${api}/repositories/${moved.id.replace(/\D/g, '')}${part}${request.url.search}` } }
+    }
+    const [, id, behind = ''] = /^\/repositories\/(\d+)(.*)$/.exec(below) ?? []
+    const byId = id === undefined ? undefined : [...repos.values()].find((repo) => repo.id.replace(/\D/g, '') === id)
+    if (byId) below = `/repos/${pathOf(byId)}${behind}`
     if (below === '/rate_limit') return { status: 200, headers, body: { resources: {}, rate: { limit: 5000, remaining: 4999, reset: 0, used: 1 } } }
     // "Resource not accessible by integration": an installed app is nobody
     if (below === '/user' && token.isInstalled) return { ...problem(403, 'Resource not accessible by integration'), headers }
@@ -703,6 +721,14 @@ export function createFakeGithubIssues(options: GithubOptions = {}): FakeGithubI
       return id
     },
     has: (path) => repos.has(path.toLowerCase()),
+    rename(path, name) {
+      const repo = repoAt(path)
+      repos.delete(pathOf(repo).toLowerCase())
+      renamed.set(pathOf(repo).toLowerCase(), repo)
+      repo.name = name
+      renamed.delete(pathOf(repo).toLowerCase())
+      repos.set(pathOf(repo).toLowerCase(), repo)
+    },
     role(path, login, role) {
       if (role === null) repoAt(path).people.delete(login.toLowerCase())
       else repoAt(path).people.set(person(login).login.toLowerCase(), role)

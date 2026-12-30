@@ -2,12 +2,28 @@
 id: github
 name: GitHub
 group: tickets
-short: { en: "Issues, comments, labels, files, pull requests", de: "Issues, Kommentare, Labels, Dateien, Pull Requests" }
+short: { en: "Issues, comments, labels, files, branches, pull requests", de: "Issues, Kommentare, Labels, Dateien, Branches, Pull Requests" }
 words:
   en: [repository, code, bug tracker, issue tracker, git, commit, review, open source, software development]
   de: [Repository, Code, Fehlerverfolgung, Git, Commit, Review, Open Source, Softwareentwicklung]
-docs: { url: "https://docs.github.com/en/rest", read: 2026-12-28 }
+docs: { url: "https://docs.github.com/en/rest", read: 2026-12-30 }
 tried_with: made_up_service
+# where agents may write (src/run/github/guard.ts). Without an entry, only below "agent/", and in no file that starts a workflow
+settings:
+  branches:
+    title:
+      en: 'Branches in which agents may write, with spaces between them. "agent/" is every one that begins like this, and holds without an entry too. The main branch counts only with its whole name'
+      de: 'Branches, in denen Agenten schreiben dürfen, mit Leerzeichen dazwischen. „agent/“ ist jeder, der so beginnt, und gilt auch ohne Eintrag. Der Hauptbranch zählt nur mit seinem ganzen Namen'
+    example: agent/ docs/
+    pattern: "^([^\\s,~^:?*\\[\\\\]+\\*?|\\*)([ ,]+([^\\s,~^:?*\\[\\\\]+\\*?|\\*))*$"
+    optional: true
+  workflows:
+    title:
+      en: "Files below .github/workflows that agents may change, with spaces between them. Without an entry, none: such a file runs by itself and gets the secrets of the repository"
+      de: "Dateien unter .github/workflows, die Agenten ändern dürfen, mit Leerzeichen dazwischen. Ohne Eintrag keine: Eine solche Datei läuft von selbst und bekommt die Geheimnisse des Repositorys"
+    example: .github/workflows/docs.yml
+    pattern: "^\\.github/workflows/[^\\s,]+([ ,]+\\.github/workflows/[^\\s,]+)*$"
+    optional: true
 addresses: { api: "https://api.github.com" }
 headers: { Accept: application/vnd.github+json, X-GitHub-Api-Version: "2026-03-10" }
 # "no more than 80 content-generating requests per minute", and 900 points in all: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
@@ -40,7 +56,7 @@ rights:
   "issues:read": { title: { en: Read issues, de: Issues lesen } }
   "issues:write": { title: { en: Make and change issues, de: Issues anlegen und ändern }, includes: ["issues:read"] }
   "contents:read": { title: { en: Read files, de: Dateien lesen } }
-  "contents:write": { title: { en: Change files, de: Dateien ändern }, includes: ["contents:read"] }
+  "contents:write": { title: { en: Change files and branches, de: Dateien und Branches ändern }, includes: ["contents:read"] }
   "pull_requests:read": { title: { en: Read pull requests, de: Pull Requests lesen } }
   "checks:read": { title: { en: Read the results of checks, de: Ergebnisse von Prüfungen lesen } }
   "statuses:read": { title: { en: Read the states of commits, de: Status von Commits lesen } }
@@ -60,6 +76,8 @@ refusals:
     - { status: 403, says: rate limit, means: too_many_calls }
     - { status: 409, says: does not match, means: version_changed }
     - { status: 422, says: "wasn't supplied", means: version_changed }
+    # somebody has written to the branch since we have looked
+    - { status: 422, says: not a fast forward, means: version_changed }
     - { status: 404, says: Not Found, means: not_allowed, only_changes: true }
   # the way of asking with GraphQL answers 200 to everything
   says_no: { at: [errors, 0], code: type, codes: { NOT_FOUND: not_found, FORBIDDEN: not_allowed, INSUFFICIENT_SCOPES: not_allowed, RATE_LIMITED: too_many_calls }, words: message }
@@ -79,9 +97,18 @@ choices:
   label: { title: { en: Label, de: Label }, docs: "https://docs.github.com/en/graphql/reference/objects#repository", right: "issues:read", within: { repo: needed } }
   milestone: { title: { en: Milestone, de: Meilenstein }, docs: "https://docs.github.com/en/graphql/reference/objects#repository", right: "issues:read", within: { repo: needed } }
 
+# the headings on the page of the system
+parts:
+  issues: { en: Issues, de: Issues }
+  files: { en: Files, de: Dateien }
+  branches: { en: Branches and commits, de: Branches und Commits }
+  pulls: { en: Pull requests, de: Pull Requests }
+  repositories: { en: Repositories and people, de: Repositorys und Personen }
+
 actions:
   find-issues:
     version: "1"
+    part: issues
     title: { en: Find issues, de: Issues finden }
     about:
       en: 'The one that was changed last comes first. Say where to look: "repos", or all of an "owner". "query" takes a question in the search language of GitHub, beside the other fields.'
@@ -141,6 +168,7 @@ actions:
 
   read-issue:
     version: "1"
+    part: issues
     title: { en: Read an issue, de: Ein Issue lesen }
     about: { en: "Its comments have an action of their own.", de: "Seine Kommentare haben eine eigene Aktion." }
     words:
@@ -159,6 +187,7 @@ actions:
 
   read-comments:
     version: "1"
+    part: issues
     title: { en: Read the comments of an issue, de: Die Kommentare eines Issues lesen }
     about: { en: "The oldest first. A pull request has comments too, under its own number. Remarks to single lines are among its reviews.", de: "Die ältesten zuerst. Auch ein Pull Request hat Kommentare, unter seiner Nummer. Anmerkungen zu einzelnen Zeilen stehen bei seinen Reviews." }
     words:
@@ -187,6 +216,7 @@ actions:
 
   find-repositories:
     version: "1"
+    part: repositories
     title: { en: Find repositories, de: Repositorys finden }
     about: { en: "Those that the account has been given. The one with the newest code comes first.", de: "Die, die das Konto bekommen hat. Das mit dem neuesten Code zuerst." }
     words:
@@ -214,6 +244,7 @@ actions:
 
   read-repository:
     version: "1"
+    part: repositories
     title: { en: "See the labels, types and states of a repository", de: "Die Labels, Typen und Status eines Repositorys sehen" }
     about: { en: "What an issue there can have: labels, milestones, types, states and the fields of your own.", de: "Was ein Issue dort haben kann: Labels, Meilensteine, Typen, Status und eigene Felder." }
     words:
@@ -242,6 +273,7 @@ actions:
 
   find-people:
     version: "1"
+    part: repositories
     title: { en: Find people, de: Personen finden }
     about: { en: "Those who can have an issue of this repository.", de: "Die, die ein Issue dieses Repositorys haben können." }
     words:
@@ -258,6 +290,7 @@ actions:
 
   find-files:
     version: "1"
+    part: files
     title: { en: Find files, de: Dateien finden }
     about: { en: 'What stands in a folder. With "words", the files whose path has these words, in all folders below it.', de: 'Was in einem Ordner steht. Mit „words“ die Dateien, deren Pfad diese Wörter hat, in allen Ordnern darunter.' }
     words:
@@ -289,6 +322,7 @@ actions:
 
   read-file:
     version: "1"
+    part: files
     title: { en: Read a file, de: Eine Datei lesen }
     about: { en: "It comes into the case, at most 50 MB. A text also stands in the answer, when it is not too long.", de: "Sie kommt in den Fall, höchstens 50 MB. Ein Text steht auch in der Antwort, wenn er nicht zu lang ist." }
     words:
@@ -315,6 +349,7 @@ actions:
 
   find-pull-requests:
     version: "1"
+    part: pulls
     title: { en: Find pull requests, de: Pull Requests finden }
     about:
       en: 'The one that was changed last comes first. Say where to look: "repos", or all of an "owner".'
@@ -367,6 +402,7 @@ actions:
 
   read-pull-request:
     version: "1"
+    part: pulls
     title: { en: Read a pull request, de: Einen Pull Request lesen }
     about: { en: "What it changes, its reviews and its checks have actions of their own.", de: "Was er ändert, seine Reviews und seine Prüfungen haben eigene Aktionen." }
     words:
@@ -398,6 +434,7 @@ actions:
 
   read-changes:
     version: "1"
+    part: pulls
     title: { en: See what a pull request changes, de: "Sehen, was ein Pull Request ändert" }
     about: { en: "File by file, with the changed lines. GitHub leaves the lines out for a picture and for a very large file, and gives at most 3,000 files.", de: "Datei für Datei, mit den geänderten Zeilen. Bei Bildern und sehr großen Dateien lässt GitHub die Zeilen weg; es gibt höchstens 3.000 Dateien." }
     words:
@@ -425,6 +462,7 @@ actions:
 
   read-reviews:
     version: "1"
+    part: pulls
     title: { en: Read the reviews of a pull request, de: Die Reviews eines Pull Requests lesen }
     about: { en: "Also the remarks to single lines. The oldest first.", de: "Auch die Anmerkungen zu einzelnen Zeilen. Die ältesten zuerst." }
     words:
@@ -453,6 +491,7 @@ actions:
 
   read-checks:
     version: "1"
+    part: pulls
     title: { en: See whether the checks of a pull request pass, de: "Sehen, ob die Prüfungen eines Pull Requests bestehen" }
     about: { en: "Those of its newest commit.", de: "Die seines neuesten Commits." }
     words:
@@ -485,6 +524,7 @@ actions:
 
   make-issue:
     version: "1"
+    part: issues
     title: { en: Make an issue, de: Ein Issue anlegen }
     about:
       en: 'The text is Markdown. "[@Name](mention:<name on GitHub>)" names somebody. When a label or another choice is not there, the answer says which ones are, and nothing is made.'
@@ -520,6 +560,7 @@ actions:
 
   change-issue:
     version: "1"
+    part: issues
     title: { en: Change an issue, de: Ein Issue ändern }
     about:
       en: '"text" replaces the whole text, and "addText" only adds something at the end. Whoever has made the issue may change its title and text; the rest takes a role in the repository.'
@@ -558,6 +599,7 @@ actions:
 
   label-issue:
     version: "1"
+    part: issues
     title: { en: Add or remove labels, de: Labels hinzufügen oder entfernen }
     about: { en: "The other labels stay. A pull request has labels too, under its own number.", de: "Die anderen Labels bleiben. Auch ein Pull Request hat Labels, unter seiner Nummer." }
     words:
@@ -584,6 +626,7 @@ actions:
 
   close-issue:
     version: "1"
+    part: issues
     title: { en: Close an issue, de: Ein Issue schließen }
     words:
       en: [finish an issue, it is done, will not be done, mark as duplicate, resolve a bug]
@@ -610,6 +653,7 @@ actions:
 
   reopen-issue:
     version: "1"
+    part: issues
     title: { en: Open an issue again, de: Ein Issue wieder öffnen }
     words:
       en: [reopen an issue, it is not done, the bug is back]
@@ -629,6 +673,7 @@ actions:
 
   write-comment:
     version: "1"
+    part: issues
     title: { en: Write a comment, de: Einen Kommentar schreiben }
     about: { en: "To an issue or a pull request. In a public repository, everybody can read it.", de: "Zu einem Issue oder einem Pull Request. In einem öffentlichen Repository kann ihn jeder lesen." }
     words:
@@ -649,6 +694,7 @@ actions:
 
   delete-comment:
     version: "1"
+    part: issues
     title: { en: Delete a comment, de: Einen Kommentar löschen }
     words:
       en: [remove a comment, take a comment back]
@@ -666,9 +712,10 @@ actions:
     look: { code: gone-comment, answer: { list: found } }
 
   write-file:
-    version: "1"
+    version: "2"
+    part: files
     title: { en: Write a file, de: Eine Datei schreiben }
-    about: { en: "A new one, or in place of the one that is there, as a commit in the branch. A branch that asks for a review first refuses it.", de: "Eine neue, oder anstelle der vorhandenen, als Commit im Branch. Ein Branch, der vorher ein Review verlangt, lehnt es ab." }
+    about: { en: "A new one, or in place of the one that is there, as a commit in a branch that agents may write to. A key or a password in it stops it. Several files belong into one commit.", de: "Eine neue, oder anstelle der vorhandenen, als Commit in einem Branch, in den Agenten schreiben dürfen. Ein Schlüssel oder ein Passwort darin hält sie auf. Mehrere Dateien gehören in einen Commit." }
     words:
       en: [change a file, commit a file, update the documentation, new file in the repository, upload a file]
       de: [Datei ändern, Datei committen, Dokumentation aktualisieren, neue Datei im Repository, Datei hochladen]
@@ -685,20 +732,21 @@ actions:
         path: *way
         text: { type: string, title: The whole text of the file, maxLength: 200000 }
         file: { type: string, title: "The file itself, in place of a text", format: file }
-        branch: &inbranch { type: string, title: "Branch. Without it, the main one", maxLength: 250 }
+        branch: &ownbranch { type: string, title: "Branch of the agent, such as agent/new-price", minLength: 1, maxLength: 244 }
         message: &message { type: string, title: "What was changed, in a few words (commit message)", minLength: 1, maxLength: 2000 }
-      required: [repo, path, message]
+      required: [repo, path, branch, message]
     output: &committed { type: object, properties: { path: *path, isNew: { type: boolean, title: It was not there before }, commit: &commit { type: string, title: Commit }, link: *link }, required: [path, commit, link] }
     bounds: { repo: { of: values }, branch: { of: values } }
     record: file/{repo}/{path}
     holds_version: true
-    code: write-file
+    code: write-own-file
     look: { code: written-file, answer: { list: found } }
 
   delete-file:
-    version: "1"
+    version: "2"
+    part: files
     title: { en: Delete a file, de: Eine Datei löschen }
-    about: { en: "As a commit in the branch. The versions before stay in its history.", de: "Als Commit im Branch. Die Versionen davor bleiben in seiner Geschichte." }
+    about: { en: "As a commit in a branch that agents may write to. The versions before stay in its history.", de: "Als Commit in einem Branch, in den Agenten schreiben dürfen. Die Versionen davor bleiben in seiner Geschichte." }
     words:
       en: [remove a file, take a file out of the repository]
       de: [Datei entfernen, Datei aus dem Repository nehmen]
@@ -708,13 +756,318 @@ actions:
     repeat: look
     right: *codes
     choices: { repo: repo }
-    input: { type: object, properties: { repo: *repo, path: *way, branch: *inbranch, message: *message }, required: [repo, path, message] }
+    input: { type: object, properties: { repo: *repo, path: *way, branch: *ownbranch, message: *message }, required: [repo, path, branch, message] }
     output: { type: object, properties: { commit: *commit, link: *link }, required: [commit, link] }
     bounds: { repo: { of: values }, branch: { of: values } }
     record: file/{repo}/{path}
     holds_version: true
-    code: delete-file
+    code: delete-own-file
     look: { code: gone-file, answer: { list: found } }
+  list-branches:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: List branches, de: Branches auflisten }
+    about: { en: "By their names, and in which of them an agent may write.", de: "Nach ihren Namen, und in welche davon ein Agent schreiben darf." }
+    words:
+      en: [which branches are there, find a branch, does the branch exist, main branch, last commit of a branch]
+      de: [welche Branches gibt es, Branch finden, gibt es den Branch schon, Hauptbranch, letzter Commit eines Branches]
+    docs: https://docs.github.com/en/rest/branches/branches#list-branches
+    changes: false
+    right: *files
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, words: { type: string, title: "Parts of the name, all of them", maxLength: 200 } }, required: [repo] }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          branch: &isbranch { type: string, title: Branch }
+          commit: &last { type: string, title: Its last commit }
+          isMain: { type: boolean, title: It is the main one }
+          isProtected: { type: boolean, title: "GitHub protects it, for example with a review before each change" }
+          mayWrite: { type: boolean, title: An agent may write in it }
+          link: *link
+        required: [branch, commit, isMain, isProtected, mayWrite, link]
+    code: list-branches
+    answer: { list: branches }
+
+  make-branch:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: Make a branch, de: Einen Branch anlegen }
+    about: { en: 'Its name begins with "agent/", unless the settings of the connection say something else. It begins at the last commit of the main branch, or where "from" says.', de: 'Sein Name beginnt mit „agent/“, wenn die Einstellungen der Verbindung nichts anderes sagen. Er beginnt beim letzten Commit des Hauptbranches oder dort, wo „from“ es sagt.' }
+    words:
+      en: [create a branch, new branch, start a repair, prepare a change, branch off, work on a copy of the code]
+      de: [Branch erstellen, neuer Branch, Reparatur beginnen, Änderung vorbereiten, abzweigen, an einer Kopie des Codes arbeiten]
+    docs: https://docs.github.com/en/rest/git/refs#create-a-reference
+    changes: true
+    undo: delete-own-branch
+    repeat: look
+    right: *codes
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, branch: *ownbranch, from: { type: string, title: "Branch, tag or commit where it begins. Without it, the main branch", maxLength: 250 } }, required: [repo, branch] }
+    output: { type: object, properties: { repo: *inrepo, branch: *isbranch, commit: { type: string, title: Commit where it begins }, link: *link }, required: [repo, branch, commit, link] }
+    bounds: { repo: { of: values }, branch: { of: values } }
+    record: branch/{repo}/{branch}
+    code: make-branch
+    look: { code: made-branch, answer: { list: found } }
+
+  delete-own-branch:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: Delete a branch of the agent, de: Einen Branch des Agenten löschen }
+    about: { en: "Only one that this account has made, and that no open pull request needs. The answer has its last commit: with it, the branch can be made again.", de: "Nur einen, den dieses Konto angelegt hat und den kein offener Pull Request braucht. Die Antwort nennt seinen letzten Commit: Damit lässt er sich wieder anlegen." }
+    words:
+      en: [remove a branch, clean up after a merge, take a branch back]
+      de: [Branch entfernen, nach dem Merge aufräumen, Branch zurücknehmen]
+    docs: https://docs.github.com/en/rest/git/refs#delete-a-reference
+    changes: true
+    undo: make-branch
+    repeat: look
+    right: ["contents:write", "pull_requests:read", *meta]
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, branch: *ownbranch, lastCommit: &lastCommit { type: string, title: "The commit that you have seen last there. When somebody has written since, nothing is changed", maxLength: 40 } }, required: [repo, branch] }
+    output: { type: object, properties: { from: { type: string, title: "Its last commit, from which it can be made again" } }, required: [from] }
+    bounds: { repo: { of: values }, branch: { of: values } }
+    record: branch/{repo}/{branch}
+    code: delete-branch
+    look: { code: gone-branch, answer: { list: found } }
+
+  make-commit:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: Make a commit with several files, de: Einen Commit mit mehreren Dateien machen }
+    about:
+      en: 'All files, or none. "gone" takes a file away. Each is written byte for byte as it is given. A key or a password in one stops it, with its line. Taken back by another commit with the files of before.'
+      de: 'Alle Dateien oder keine. „gone“ nimmt eine weg. Jede wird Byte für Byte so geschrieben. Ein Schlüssel oder Passwort darin hält alles auf. Zurück geht es nur mit einem neuen Commit.'
+    words:
+      en: [commit files, change several files, push a change, write code, repair a bug in the code, save the repair, rename a file]
+      de: [Dateien committen, mehrere Dateien ändern, Änderung pushen, Code schreiben, Fehler im Code beheben, Reparatur speichern, Datei umbenennen]
+    docs: https://docs.github.com/en/rest/git/commits#create-a-commit
+    changes: true
+    undo: null
+    repeat: look
+    right: *codes
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        branch: *ownbranch
+        message: *message
+        files:
+          type: array
+          title: Files
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            properties:
+              path: *way
+              text: { type: string, title: The whole text of the file, maxLength: 1000000 }
+              file: { type: string, title: "The file itself, in place of a text", format: file }
+              gone: { type: boolean, title: "The file goes away, and has no content here" }
+            required: [path]
+        lastCommit: *lastCommit
+      required: [repo, branch, message, files]
+    output:
+      type: object
+      properties:
+        repo: *inrepo
+        branch: *isbranch
+        commit: *commit
+        before: { type: string, title: The commit before it }
+        files: { type: integer, title: How many files }
+        link: *link
+      required: [repo, branch, commit, before, files, link]
+    bounds: { repo: { of: values }, branch: { of: values } }
+    record: branch/{repo}/{branch}
+    code: make-commit
+    look: { code: made-commit, answer: { list: found } }
+
+  list-commits:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: List commits, de: Commits auflisten }
+    about: { en: 'The newest first. "path" gives only those that have touched this file or folder.', de: 'Die neuesten zuerst. „path“ gibt nur die, die diese Datei oder diesen Ordner berührt haben.' }
+    words:
+      en: [history of a file, who has changed this, what is new in the code, last changes, git log, blame]
+      de: [Geschichte einer Datei, wer hat das geändert, was ist neu im Code, letzte Änderungen, Git-Log, Blame]
+    docs: https://docs.github.com/en/rest/commits/commits#list-commits
+    changes: false
+    right: *files
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        branch: *branch
+        path: { type: string, title: "File or folder, such as docs/start.md", maxLength: 1000 }
+        author: { type: string, title: "Who has written them: their name on GitHub", maxLength: 100 }
+        from: { type: string, title: Not before, format: date-time }
+        until: { type: string, title: Not after, format: date-time }
+      required: [repo]
+    output:
+      type: array
+      items:
+        type: object
+        properties: &oneCommit
+          commit: *commit
+          message: { type: string, title: What it says }
+          by: { type: string, title: "Who has written it: their name on GitHub, or the one in the commit", nullable: true }
+          at: { type: string, title: When, format: date-time }
+          link: *link
+        required: &commit_there [commit, message, at, link]
+    code: list-commits
+    answer: { list: commits, fields: &commit_from { at: { time: at } } }
+
+  read-commit:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: See what a commit changes, de: "Sehen, was ein Commit ändert" }
+    about: { en: "File by file, with the changed lines. GitHub leaves the lines out for a picture and for a very large file.", de: "Datei für Datei, mit den geänderten Zeilen. Bei Bildern und sehr großen Dateien lässt GitHub die Zeilen weg." }
+    words:
+      en: [open a commit, diff of a commit, what was changed in this commit, changed files]
+      de: [Commit öffnen, Diff eines Commits, was wurde in diesem Commit geändert, geänderte Dateien]
+    docs: https://docs.github.com/en/rest/commits/commits#get-a-commit
+    changes: false
+    right: *files
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, commit: { type: string, title: "Its number. A branch or a tag gives its last commit", minLength: 1, maxLength: 250 } }, required: [repo, commit] }
+    output:
+      type: object
+      properties:
+        <<: *oneCommit
+        before: { type: array, title: "The commits before it. A merge has two", items: { type: string } }
+        added: { type: integer, title: Lines added }
+        removed: { type: integer, title: Lines removed }
+        files: &changed
+          type: array
+          title: Files
+          items:
+            type: object
+            properties:
+              path: *path
+              was: { type: string, title: Path before, nullable: true }
+              change: { type: string, title: What happened to it, enum: [added, changed, renamed, removed, unchanged] }
+              added: { type: integer, title: Lines added }
+              removed: { type: integer, title: Lines removed }
+              lines: { type: string, title: "The changed lines, as a patch", nullable: true }
+            required: [path, change, added, removed]
+      required: [commit, message, at, link, before, added, removed, files]
+    code: read-commit
+    answer: { fields: *commit_from }
+
+  compare:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: Compare two branches or tags, de: Zwei Branches oder Tags vergleichen }
+    about: { en: 'What "to" has and "from" has not, since both were the same for the last time. This is what a pull request from "to" into "from" would show.', de: 'Was „to“ hat und „from“ nicht, seit beide zuletzt gleich waren. Das würde ein Pull Request von „to“ nach „from“ zeigen.' }
+    words:
+      en: [difference between two branches, what has changed since the last release, diff of two versions, is the branch behind, how far ahead]
+      de: [Unterschied zwischen zwei Branches, was hat sich seit dem letzten Release geändert, Diff zweier Versionen, ist der Branch zurück, wie weit voraus]
+    docs: https://docs.github.com/en/rest/commits/commits#compare-two-commits
+    changes: false
+    right: *files
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        from: { type: string, title: "Branch, tag or commit to begin with, such as main", minLength: 1, maxLength: 250 }
+        to: { type: string, title: "Branch, tag or commit that is compared with it", minLength: 1, maxLength: 250 }
+      required: [repo, from, to]
+    output:
+      type: object
+      properties:
+        isSame: { type: boolean, title: Both are at the same commit }
+        ahead: { type: integer, title: "How many commits \"to\" has and \"from\" has not" }
+        behind: { type: integer, title: "How many commits \"from\" has and \"to\" has not" }
+        common: { type: string, title: The commit that both have for the last time }
+        commits: { type: array, title: "Commits, the oldest first", items: { type: object, properties: *oneCommit, required: *commit_there } }
+        files: *changed
+        link: *link
+      required: [isSame, ahead, behind, common, commits, files, link]
+    code: compare
+    answer: { fields: { commits: { each: commits, fields: { commit: commit, message: message, by: by, at: { time: at }, link: link } } } }
+
+  list-tags:
+    version: "1"
+    part: branches
+    added: 2026-12-30
+    title: { en: List tags, de: Tags auflisten }
+    words:
+      en: [which versions are there, version tags, last version, name of a version]
+      de: [welche Versionen gibt es, Versions-Tags, letzte Version, Name einer Version]
+    docs: https://docs.github.com/en/rest/repos/repos#list-repository-tags
+    changes: false
+    right: *files
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, words: { type: string, title: "Part of the name", maxLength: 200 } }, required: [repo] }
+    output: { type: array, items: { type: object, properties: { tag: { type: string, title: Tag }, commit: *commit }, required: [tag, commit] } }
+    code: list-tags
+    answer: { list: tags }
+
+older:
+  # these wrote to any branch, also to the main one, when nobody named another one
+  write-file:
+    - version: "1"
+      part: files
+      title: { en: Write a file, de: Eine Datei schreiben }
+      about: { en: "A new one, or in place of the one that is there, as a commit in the branch. A branch that asks for a review first refuses it.", de: "Eine neue, oder anstelle der vorhandenen, als Commit im Branch. Ein Branch, der vorher ein Review verlangt, lehnt es ab." }
+      words:
+        en: [change a file, commit a file, update the documentation, new file in the repository, upload a file]
+        de: [Datei ändern, Datei committen, Dokumentation aktualisieren, neue Datei im Repository, Datei hochladen]
+      docs: https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents
+      changes: true
+      undo: null
+      repeat: look
+      right: *codes
+      choices: { repo: repo }
+      input:
+        type: object
+        properties:
+          repo: *repo
+          path: *way
+          text: { type: string, title: The whole text of the file, maxLength: 200000 }
+          file: { type: string, title: "The file itself, in place of a text", format: file }
+          branch: &inbranch { type: string, title: "Branch. Without it, the main one", maxLength: 250 }
+          message: *message
+        required: [repo, path, message]
+      output: *committed
+      bounds: { repo: { of: values }, branch: { of: values } }
+      record: file/{repo}/{path}
+      holds_version: true
+      code: write-file
+      look: { code: written-file, answer: { list: found } }
+  delete-file:
+    - version: "1"
+      part: files
+      title: { en: Delete a file, de: Eine Datei löschen }
+      about: { en: "As a commit in the branch. The versions before stay in its history.", de: "Als Commit im Branch. Die Versionen davor bleiben in seiner Geschichte." }
+      words:
+        en: [remove a file, take a file out of the repository]
+        de: [Datei entfernen, Datei aus dem Repository nehmen]
+      docs: https://docs.github.com/en/rest/repos/contents#delete-a-file
+      changes: true
+      undo: null
+      repeat: look
+      right: *codes
+      choices: { repo: repo }
+      input: { type: object, properties: { repo: *repo, path: *way, branch: *inbranch, message: *message }, required: [repo, path, message] }
+      output: { type: object, properties: { commit: *commit, link: *link }, required: [commit, link] }
+      bounds: { repo: { of: values }, branch: { of: values } }
+      record: file/{repo}/{path}
+      holds_version: true
+      code: delete-file
+      look: { code: gone-file, answer: { list: found } }
 
 starts:
   issue-made:

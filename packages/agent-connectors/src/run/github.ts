@@ -14,10 +14,12 @@
  */
 import type { AppFunction } from './index.ts'
 import { FILES } from './github/files.ts'
+import { BRANCHES } from './github/branches.ts'
+import { COMMITS } from './github/commit.ts'
 import { ISSUES } from './github/issues.ts'
 import { PULLS } from './github/pulls.ts'
 import { STARTS } from './github/starts.ts'
 
 export { CHOICES, FIELDS } from './github/issues.ts'
 
-export const RUN: Readonly<Record<string, AppFunction>> = { ...ISSUES, ...FILES, ...PULLS, ...STARTS }
+export const RUN: Readonly<Record<string, AppFunction>> = { ...ISSUES, ...FILES, ...BRANCHES, ...COMMITS, ...PULLS, ...STARTS }

@@ -12,16 +12,21 @@
  */
 import { createHash } from 'node:crypto'
 import type { GithubInside, GithubIssue, GithubPerson, GithubRepo, GithubToken } from './fake-github-issues.ts'
+import { codeOfGithub, commonOf, type GithubGit, historyOf, newGit } from './fake-github-code.ts'
 import { SearchRefused, searchOf, type Searched } from './fake-github-search.ts'
 import type { SourceAnswer, SourceRequest } from './source-server.ts'
 
-interface File {
+export interface File {
   sha: string
   bytes: Uint8Array
   /** Where a link leads. */
   target?: string
+  /** Of a program that somebody can start. */
+  mode?: '100755'
+  /** Another repository stands here, at this commit. */
+  isRepository?: true
 }
-interface Commit {
+export interface Commit {
   sha: string
   message: string
   by: GithubPerson
@@ -30,9 +35,11 @@ interface Commit {
   touched: string[]
   files: ReadonlyMap<string, File>
   before: Commit | null
+  /** The last commit of the branch that it has brought in. */
+  also?: Commit | null
 }
 export type GithubVerdict = 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED' | 'PENDING'
-interface Pull {
+export interface Pull {
   from: string
   /** With the owner of the copy that it comes from. */
   label: string
@@ -59,6 +66,7 @@ export interface GithubCode {
   branches: Map<string, Commit>
   /** Branches that take a change by a pull request only. */
   guarded: Set<string>
+  git: GithubGit
   pulls: Map<number, Pull>
   checks: Map<string, Array<{ name: string; conclusion: string | null; at: number }>>
   statuses: Map<string, Array<{ context: string; state: string; at: number }>>
@@ -67,10 +75,24 @@ export interface GithubCode {
 
 export interface GithubMore {
   codeFor(path: string): GithubCode
+  /** What a question in GraphQL can ask of a repository beside its issues. */
+  nodes(repo: GithubRepo, token: GithubToken): Record<string, unknown>
   answer(request: SourceRequest, path: string, token: GithubToken): SourceAnswer | null
   /** Writes and deletes (`null`) files as one commit, and makes the branch when there is none. Answers its number. */
   commit(path: string, change: { files: Record<string, string | Uint8Array | null>; message?: string; branch?: string; by?: string; at?: number }): string
   link(path: string, name: string, target: string): void
+  /** Another repository inside of this one, at one of its commits. */
+  repositoryAt(path: string, name: string): void
+  /** This file is a program that somebody can start. */
+  program(path: string, name: string): void
+  tag(path: string, name: string, branch?: string): void
+  /** Nobody can write there any more. */
+  archive(path: string, on: boolean): void
+  /** Answers the commit at which it begins. */
+  makeBranch(path: string, branch: string, from: string, by?: string): string
+  deleteBranch(path: string, branch: string, by?: string): void
+  /** The last commit of each branch. */
+  branches(path: string): Record<string, string>
   /** This branch takes a change by a pull request only. */
   guard(path: string, branch: string, on: boolean): void
   /** What stands there now, by its path. */
@@ -154,25 +176,19 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
 
   // ── files ────────────────────────────────────────────────────────────────────
 
-  const commitBody = (repo: GithubRepo, { sha, message, by, at }: Commit) => ({ sha, html_url: `${address}/${pathOf(repo)}/commit/${sha}`, message, author: { name: by.login, date: stamp(at) } })
-  /** A branch, or a commit by its number. */
-  function commitAt({ code }: GithubRepo, ref: string | null): Commit | undefined {
-    if (ref === null) return code.branches.get(code.branch)
-    const branch = code.branches.get(ref)
-    if (branch) return branch
-    for (const head of [...code.branches.values(), ...[...code.pulls.values()].map((pull) => pull.head)]) for (let one: Commit | null = head; one; one = one.before) if (one.sha === ref) return one
-    return undefined
-  }
-  function put(repo: GithubRepo, branch: string, change: ReadonlyMap<string, File | null>, message: string, by: GithubPerson, at: number): Commit {
+  function put(repo: GithubRepo, branch: string, change: ReadonlyMap<string, File | null>, message: string, by: GithubPerson, at: number, also: Commit | null = null): Commit {
     const before = repo.code.branches.get(branch) ?? repo.code.branches.get(repo.code.branch) ?? null
     const files = new Map(before?.files)
     for (const [path, file] of change) if (file === null) files.delete(path); else files.set(path, file)
-    const commit: Commit = { sha: sha1(String(++ids), message), message, by, at, touched: [...change.keys()], files, before }
-    repo.code.branches.set(branch, commit)
+    const commit = code.made(repo, { files, message, by, at, before, also })
+    commit.touched = [...change.keys()]
+    // whoever makes a branch with a commit makes the branch first
+    if (before && !repo.code.branches.has(branch)) code.moved(repo, branch, before, by, at)
+    code.moved(repo, branch, commit, by, at)
     return commit
   }
   const entryOf = (repo: GithubRepo, path: string, file: File, ref: string) => ({
-    type: file.target === undefined ? 'file' : 'symlink', name: path.split('/').at(-1)!, path, sha: file.sha, size: file.bytes.length, url: `${api}/repos/${pathOf(repo)}/contents/${path}?ref=${ref}`, html_url: `${address}/${pathOf(repo)}/blob/${ref}/${path}`,
+    type: file.isRepository ? 'submodule' : file.target === undefined ? 'file' : 'symlink', name: path.split('/').at(-1)!, path, sha: file.sha, size: file.bytes.length, url: `${api}/repos/${pathOf(repo)}/contents/${path}?ref=${ref}`, html_url: `${address}/${pathOf(repo)}/blob/${ref}/${path}`,
     download_url: null, git_url: null, _links: {}, ...(file.target !== undefined && { target: file.target }),
   })
   function contents(repo: GithubRepo, request: SourceRequest, path: string, token: GithubToken): SourceAnswer {
@@ -180,7 +196,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     if (method === 'GET') {
       if (!mayRead(token, 'contents')) return notFor(token)
       const ref = url.searchParams.get('ref')
-      const commit = commitAt(repo, ref)
+      const commit = code.commitAt(repo, ref)
       if (!commit) return ref === null ? problem(404, 'This repository is empty.') : problem(404, `No commit found for the ref ${ref}`)
       const branch = ref ?? repo.code.branch
       const file = commit.files.get(path)
@@ -213,7 +229,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     if (typeof body.message !== 'string' || body.message === '') return missing('message')
     if (method === 'PUT' && typeof body.content !== 'string') return missing('content')
     if (method === 'PUT' && !isBase64(String(body.content))) return problem(422, 'content is not valid Base64')
-    const branch = body.branch ?? repo.code.branch
+    const branch = (body.branch ?? repo.code.branch).replace(/^(?:refs\/)?heads\//, '')
     if (!repo.code.branches.has(branch)) return problem(404, `Branch ${branch} not found`)
     if (repo.code.guarded.has(branch)) return problem(409, 'Repository rule violations found\n\nChanges must be made through a pull request.\n\n')
     const there = repo.code.branches.get(branch)!.files.get(path)
@@ -225,7 +241,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     const commit = put(repo, branch, new Map([[path, file]]), body.message, who, now())
     inside.wrote(`${pathOf(repo)}:${path}`, 'file', `${file ? (there ? 'changed' : 'made') : 'deleted'} in ${branch}: ${body.message}`, who.login)
     inside.tell('push', repo, { ref: `refs/heads/${branch}`, after: commit.sha }, who)
-    return { status: file && !there ? 201 : 200, body: { content: file && entryOf(repo, path, file, branch), commit: commitBody(repo, commit) } }
+    return { status: file && !there ? 201 : 200, body: { content: file && entryOf(repo, path, file, branch), commit: { ...code.commitBody(repo, commit).commit, sha: commit.sha, html_url: code.commitBody(repo, commit).html_url } } }
   }
 
   // ── pull requests ────────────────────────────────────────────────────────────
@@ -238,8 +254,8 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
       requested_reviewers: pull.reviewers.map(person), requested_teams: pull.teams.map((slug) => ({ slug })),
     }
   }
-  const changesOf = ({ base, head }: Pull) => [...new Set([...base.files.keys(), ...head.files.keys()])].sort().flatMap((path) => {
-    const [was, is] = [base.files.get(path), head.files.get(path)]
+  const changesIn = (base: ReadonlyMap<string, File>, head: ReadonlyMap<string, File>) => [...new Set([...base.keys(), ...head.keys()])].sort().flatMap((path) => {
+    const [was, is] = [base.get(path), head.get(path)]
     if (was?.sha === is?.sha) return []
     const lines = (file: File | undefined) => (file === undefined || file.bytes.length === 0 ? [] : Buffer.from(file.bytes).toString().replace(/\n$/, '').split('\n'))
     const [before, after] = [lines(was), lines(is)]
@@ -249,6 +265,8 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
       sha: (is ?? was)!.sha, filename: path, status: was ? (is ? 'modified' : 'removed') : 'added', additions: isPicture ? 0 : after.filter((line) => !before.includes(line)).length, deletions: isPicture ? 0 : before.filter((line) => !after.includes(line)).length, changes: 0, ...(!isPicture && { patch }),
     }]
   })
+  const changesOf = ({ base, head }: Pull) => changesIn(base.files, head.files)
+  const code = codeOfGithub(inside, { stamp, sha1, fileOf, person, paged, notFound, notFor, mayRead, mayWrite, writes, changesOf: changesIn })
   function pulls(repo: GithubRepo, { method, url }: SourceRequest, rest: string, token: GithubToken): SourceAnswer | null {
     if (method !== 'GET') return null
     if (!mayRead(token, 'pulls')) return notFor(token)
@@ -269,8 +287,8 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
       case 'comments': return paged(pull.remarks, url, (page) => page.map(({ id, by, path, line, body, at }) => ({ id, user: person(by), path, line, original_line: line, body, created_at: stamp(at), updated_at: stamp(at), html_url: `${link}#discussion_r${id}` })))
     }
     const changes = changesOf(pull)
-    let commits = 0
-    for (let one: Commit | null = pull.head; one && one !== pull.base; one = one.before) commits++
+    const known = historyOf(pull.base)
+    const commits = [...historyOf(pull.head)].filter((one) => !known.has(one)).length
     return { status: 200, body: { ...pullBody(issue, pull), merged: pull.mergedAt !== null, mergeable: pull.canMerge, merged_by: pull.mergedBy && person(pull.mergedBy), comments: issue.comments.length, commits, additions: sum(changes.map((one) => one.additions)), deletions: sum(changes.map((one) => one.deletions)), changed_files: changes.length } }
   }
   const sum = (all: number[]) => all.reduce((a, b) => a + b, 0)
@@ -298,32 +316,28 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     if (rest === '') return method === 'GET' ? { status: 200, body: repoBody(repo, token) } : null
     const [, where, below = ''] = /^\/([a-z-]+)(\/.*)?$/.exec(rest) ?? []
     const text = decodeURIComponent(below).replace(/^\//, '')
+    const said = code.answer(repo, request, where ?? '', below, token)
+    if (said) return said
     if (where === 'contents') return contents(repo, request, text, token)
     if (where === 'pulls') return pulls(repo, request, below, token)
     if (where === 'git' && below.startsWith('/trees/') && method === 'GET') {
       if (!mayRead(token, 'contents')) return notFor(token)
-      const commit = commitAt(repo, text.slice('trees/'.length))
+      const commit = code.commitAt(repo, text.slice('trees/'.length))
       if (!commit) return notFound()
       const folders = new Set([...commit.files.keys()].flatMap((one) => one.split('/').slice(0, -1).map((_, n, all) => all.slice(0, n + 1).join('/'))))
-      const tree = [...[...folders].map((one) => ({ path: one, mode: '040000', type: 'tree', sha: sha1(one) })), ...[...commit.files].map(([one, file]) => ({ path: one, mode: file.target === undefined ? '100644' : '120000', type: 'blob', sha: file.sha, size: file.bytes.length }))].sort((a, b) => (a.path < b.path ? -1 : 1))
+      const tree = [...[...folders].map((one) => ({ path: one, mode: '040000', type: 'tree', sha: sha1(one) })), ...[...commit.files].map(([one, file]) => ({ path: one, mode: file.isRepository ? '160000' : file.target === undefined ? (file.mode ?? '100644') : '120000', type: file.isRepository ? 'commit' : 'blob', sha: file.sha, ...(!file.isRepository && { size: file.bytes.length }) }))].sort((a, b) => (a.path < b.path ? -1 : 1))
       return { status: 200, body: { sha: commit.sha, tree: url.searchParams.has('recursive') ? tree : tree.filter((one) => !one.path.includes('/')), truncated: false } }
     }
     if (where === 'commits' && method === 'GET') {
       const [, sha, part] = /^\/([^/]+)\/(check-runs|status)$/.exec(below) ?? []
       if (part !== undefined) {
         if (!mayRead(token, 'checks')) return notFor(token)
-        if (!commitAt(repo, decodeURIComponent(sha!))) return problem(422, `No commit found for SHA: ${sha}`)
+        if (!code.commitAt(repo, decodeURIComponent(sha!))) return problem(422, `No commit found for SHA: ${sha}`)
         const link = `${address}/${pathOf(repo)}/runs/`
         if (part === 'check-runs') return paged(repo.code.checks.get(sha!) ?? [], url, (page) => ({ total_count: (repo.code.checks.get(sha!) ?? []).length, check_runs: page.map(({ name, conclusion, at }, n) => ({ id: n + 1, name, status: conclusion === null ? 'in_progress' : 'completed', conclusion, started_at: stamp(at), completed_at: conclusion === null ? null : stamp(at), html_url: link + String(n + 1) })) }))
         const statuses = repo.code.statuses.get(sha!) ?? []
         return { status: 200, body: { state: statuses.some(({ state }) => state === 'failure') ? 'failure' : statuses.length === 0 || statuses.some(({ state }) => state === 'pending') ? 'pending' : 'success', sha, total_count: statuses.length, statuses: statuses.map(({ context, state, at }) => ({ context, state, target_url: null, updated_at: stamp(at) })) } }
       }
-      if (below !== '') return notFound()
-      if (!mayRead(token, 'contents')) return notFor(token)
-      const [ref, way] = [url.searchParams.get('sha'), url.searchParams.get('path')]
-      const all: Commit[] = []
-      for (let one = commitAt(repo, ref) ?? null; one; one = one.before) if (way === null || one.touched.some((path) => path === way || path.startsWith(`${way}/`))) all.push(one)
-      return commitAt(repo, ref) ? paged(all, url, (page) => page.map((one) => { const { sha, html_url, ...commit } = commitBody(repo, one); return { sha, html_url, commit } })) : notFound()
     }
     if (where === 'assignees' && method === 'GET' && text !== '') {
       const who = inside.people.get(text.toLowerCase())
@@ -375,6 +389,10 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     return { status: 204 }
   }
 
+  const alone = (path: string, name: string, file: File, message: string): void => {
+    const repo = repoAt(path)
+    put(repo, repo.code.branch, new Map([[name, file]]), message, inside.person('octavia'), now())
+  }
   const pullOf = (path: string, number: number): { repo: GithubRepo; issue: GithubIssue; pull: Pull } => {
     const repo = repoAt(path)
     const [issue, pull] = [repo.issues.find((i) => i.number === number), repo.code.pulls.get(number)]
@@ -383,15 +401,36 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
   }
   return {
     answer,
+    nodes: (repo, token) => code.nodes(repo, token),
     codeFor: () => {
       const code: GithubCode = {
-        about: null, isPrivate: true, isArchived: false, language: null, branch: 'main', branches: new Map(), guarded: new Set(), pulls: new Map(), checks: new Map(), statuses: new Map(),
+        about: null, isPrivate: true, isArchived: false, language: null, branch: 'main', branches: new Map(), guarded: new Set(), git: newGit(), pulls: new Map(), checks: new Map(), statuses: new Map(),
         asIssue: ({ number }) => { const pull = code.pulls.get(number); return { pull_request: { url: null, merged_at: pull && pull.mergedAt !== null ? stamp(pull.mergedAt) : null }, draft: pull?.isDraft ?? false } },
       }
       return code
     },
     commit: (path, { files, message = 'A change', branch, by = 'octavia', at = now() }) => { const repo = repoAt(path); return put(repo, branch ?? repo.code.branch, new Map(Object.entries(files).map(([name, value]) => [name, value === null ? null : fileOf(typeof value === 'string' ? Buffer.from(value) : value)])), message, inside.person(by), at).sha },
-    link: (path, name, target) => { const repo = repoAt(path); put(repo, repo.code.branch, new Map([[name, { ...fileOf(Buffer.from(target)), target }]]), `Link ${name}`, inside.person('octavia'), now()) },
+    link: (path, name, target) => alone(path, name, { ...fileOf(Buffer.from(target)), target }, `Link ${name}`),
+    repositoryAt: (path, name) => alone(path, name, { sha: sha1('another repository', name), bytes: new Uint8Array(), isRepository: true }, `Add ${name}`),
+    program(path, name) {
+      const there = code.commitAt(repoAt(path), null)!.files.get(name)
+      if (!there) throw new Error(`${path} has no file ${name}`)
+      alone(path, name, { ...there, mode: '100755' }, `${name} is a program`)
+    },
+    tag(path, name, branch) {
+      const repo = repoAt(path)
+      repo.code.git.tags.set(name, repo.code.branches.get(branch ?? repo.code.branch)!)
+    },
+    archive: (path, on) => void (repoAt(path).code.isArchived = on),
+    makeBranch(path, branch, from, by = 'octavia') {
+      const repo = repoAt(path)
+      const commit = code.commitAt(repo, from)
+      if (!commit) throw new Error(`${path} has no ${from}`)
+      code.moved(repo, branch, commit, inside.person(by), now())
+      return commit.sha
+    },
+    branches: (path) => Object.fromEntries([...repoAt(path).code.branches].map(([name, { sha }]) => [name, sha])),
+    deleteBranch: (path, branch, by = 'octavia') => code.moved(repoAt(path), branch, null, inside.person(by), now()),
     guard: (path, branch, on) => { const { guarded } = repoAt(path).code; if (on) guarded.add(branch); else guarded.delete(branch) },
     files: (path, branch) => { const { code } = repoAt(path); return Object.fromEntries([...(code.branches.get(branch ?? code.branch)?.files ?? [])].map(([name, { bytes }]) => [name, Buffer.from(bytes).toString()])) },
     commits: (path, branch) => {
@@ -405,10 +444,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
       const base = into ?? repo.code.branch
       const head = repo.code.branches.get(from)
       if (!head || !repo.code.branches.has(base)) throw new Error(`${path} has no branch ${head ? base : from}`)
-      let common = repo.code.branches.get(base)!
-      const known = new Set<Commit>()
-      for (let one: Commit | null = head; one; one = one.before) known.add(one)
-      while (!known.has(common) && common.before) common = common.before
+      const common = commonOf(repo.code.branches.get(base)!, head) ?? repo.code.branches.get(base)!
       const issue = inside.makePull(repo, inside.person(by), at)
       Object.assign(issue, { title, body, isMade: true, ...(labels && { labels }) })
       repo.code.pulls.set(issue.number, { from, label: `${repo.owner.login}:${from}`, into: base, base: common, head, isDraft, mergedAt: null, mergedBy: null, canMerge, reviewers: reviewers.map(inside.person), teams, reviews: [], remarks: [] })
@@ -420,7 +456,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
       Object.assign(pull, { mergedAt: now(), mergedBy: inside.person(by) })
       inside.change(issue, { closed: 'completed' }, inside.person(by))
       issue.reason = null
-      put(repo, pull.into, new Map([...new Set([...pull.base.files.keys(), ...pull.head.files.keys()])].filter((name) => pull.base.files.get(name)?.sha !== pull.head.files.get(name)?.sha).map((name) => [name, pull.head.files.get(name) ?? null])), `Merge pull request #${number}`, inside.person(by), now())
+      put(repo, pull.into, new Map([...new Set([...pull.base.files.keys(), ...pull.head.files.keys()])].filter((name) => pull.base.files.get(name)?.sha !== pull.head.files.get(name)?.sha).map((name) => [name, pull.head.files.get(name) ?? null])), `Merge pull request #${number}`, inside.person(by), now(), pull.head)
     },
     review: (path, number, { by, verdict, body = '', at = now() }) => void pullOf(path, number).pull.reviews.push({ id: ++ids, by: inside.person(by), verdict, body, at }),
     remark: (path, number, { by, path: file, line, body, at = now() }) => void pullOf(path, number).pull.remarks.push({ id: ++ids, by: inside.person(by), path: file, line, body, at }),

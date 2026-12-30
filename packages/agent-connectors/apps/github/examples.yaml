@@ -2347,146 +2347,736 @@ actions:
       output: {}
       look: { request: { method: GET, path: /repos/acme/shop/issues/comments/70001030 }, status: 404, answer: { message: Not Found, status: "404" }, output: {} }
   write-file:
-    - input: { repo: acme/shop, path: docs/holidays 2027.md, text: "# Holidays\n", message: The holidays }
-      request: { method: GET, path: /repos/acme/shop/contents/docs/holidays%202027.md }
-      status: 404
-      answer: { message: Not Found, status: "404" }
-      takes: [ 404 ]
-      output: { path: docs/holidays 2027.md, isNew: true, commit: 3367a0572f72691c2133f2668122470a48a64dbe, link: https://github.com/acme/shop/commit/3367a0572f72691c2133f2668122470a48a64dbe }
-      then:
-        - request: { method: PUT, path: /repos/acme/shop/contents/docs/holidays%202027.md, body: { message: The holidays, content: IyBIb2xpZGF5cwo= } }
-          status: 201
-          answer:
-            content:
-              type: file
-              name: holidays 2027.md
-              path: docs/holidays 2027.md
-              sha: 81557d47da152f2ab0b6b74d94d545dbae47f5a1
-              size: 11
-              url: https://api.github.com/repos/acme/shop/contents/docs/holidays 2027.md?ref=main
-              html_url: https://github.com/acme/shop/blob/main/docs/holidays 2027.md
-            commit:
-              sha: 3367a0572f72691c2133f2668122470a48a64dbe
-              html_url: https://github.com/acme/shop/commit/3367a0572f72691c2133f2668122470a48a64dbe
-              message: The holidays
-              author: { name: eddie, date: 2027-03-30T11:00:01Z }
-      look:
-        request: { method: GET, path: /repos/acme/shop/contents/docs/holidays%202027.md }
-        answer:
-          type: file
-          name: holidays 2027.md
-          path: docs/holidays 2027.md
-          sha: 81557d47da152f2ab0b6b74d94d545dbae47f5a1
-          size: 11
-          url: https://api.github.com/repos/acme/shop/contents/docs/holidays 2027.md?ref=main
-          html_url: https://github.com/acme/shop/blob/main/docs/holidays 2027.md
-          encoding: base64
-          content: IyBIb2xpZGF5cwo=
-        then:
-          - request: { method: GET, path: /repos/acme/shop/commits, query: { path: docs/holidays 2027.md, per_page: "2" } }
-            answer:
-              - sha: 3367a0572f72691c2133f2668122470a48a64dbe
-                html_url: https://github.com/acme/shop/commit/3367a0572f72691c2133f2668122470a48a64dbe
-                commit: { message: The holidays, author: { name: eddie, date: 2027-03-30T11:00:01Z } }
-        output: { path: docs/holidays 2027.md, isNew: true, commit: 3367a0572f72691c2133f2668122470a48a64dbe, link: https://github.com/acme/shop/commit/3367a0572f72691c2133f2668122470a48a64dbe }
+    - input:
+        repo: acme/shop
+        path: docs/start here.md
+        branch: agent/price
+        text: "# Start\n\nOpen the shop.\n"
+        message: How to start
       version: null
-    - title: A file of the case takes the place of one that is there
-      input: { repo: acme/shop, path: docs/prices.csv, file: prices.csv, branch: main, message: New prices }
-      files: { prices.csv: { type: text/csv, text: "name;price\nLaser 300;1100\n" } }
-      request: { method: GET, path: /repos/acme/shop/contents/docs/prices.csv, query: { ref: main } }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $ref: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } ref(qualifiedName: $ref) { target { oid } } } }"
+          variables: { owner: acme, name: shop, ref: refs/heads/agent/price }
       answer:
-        type: file
-        name: prices.csv
-        path: docs/prices.csv
-        sha: e1905618182dc94855a8dd9148a2851c80045791
-        size: 26
-        url: https://api.github.com/repos/acme/shop/contents/docs/prices.csv?ref=main
-        html_url: https://github.com/acme/shop/blob/main/docs/prices.csv
-        encoding: base64
-        content: bmFtZTtwcmljZQpMYXNlciAzMDA7MTIwMAo=
-      takes: [ 404 ]
-      output: { path: docs/prices.csv, isNew: false, commit: 57a688af91b5498f5cee7d1c5a9cda33c5cd2e26, link: https://github.com/acme/shop/commit/57a688af91b5498f5cee7d1c5a9cda33c5cd2e26 }
+        data:
+          viewer: { login: eddie }
+          repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main }, ref: {} }
+      prepares: true
+      repeats: true
+      output:
+        path: docs/start here.md
+        isNew: true
+        commit: "75cb84a6e16aa9e6c3c25154cb67d54d85edeed4"
+        link: https://github.com/acme/shop/commit/75cb84a6e16aa9e6c3c25154cb67d54d85edeed4
       then:
+        - { request: { method: GET, path: /repos/acme/shop/contents/docs/start%20here.md, query: { ref: agent/price } }, status: 404, answer: {}, takes: [ 404 ] }
         - request:
             method: PUT
-            path: /repos/acme/shop/contents/docs/prices.csv
-            body: { message: New prices, content: bmFtZTtwcmljZQpMYXNlciAzMDA7MTEwMAo=, sha: e1905618182dc94855a8dd9148a2851c80045791, branch: main }
-          answer:
-            content:
-              type: file
-              name: prices.csv
-              path: docs/prices.csv
-              sha: fcf3bba19972eb0399e8ff78477a1d7f6056679f
-              size: 26
-              url: https://api.github.com/repos/acme/shop/contents/docs/prices.csv?ref=main
-              html_url: https://github.com/acme/shop/blob/main/docs/prices.csv
-            commit:
-              sha: 57a688af91b5498f5cee7d1c5a9cda33c5cd2e26
-              html_url: https://github.com/acme/shop/commit/57a688af91b5498f5cee7d1c5a9cda33c5cd2e26
-              message: New prices
-              author: { name: eddie, date: 2027-03-30T11:00:01Z }
+            path: /repos/acme/shop/contents/docs/start%20here.md
+            body: { message: How to start, content: IyBTdGFydAoKT3BlbiB0aGUgc2hvcC4K, branch: agent/price }
+          status: 201
+          answer: { commit: { sha: "75cb84a6e16aa9e6c3c25154cb67d54d85edeed4", html_url: https://github.com/acme/shop/commit/75cb84a6e16aa9e6c3c25154cb67d54d85edeed4 } }
       look:
-        request: { method: GET, path: /repos/acme/shop/contents/docs/prices.csv, query: { ref: main } }
-        answer:
-          type: file
-          name: prices.csv
-          path: docs/prices.csv
-          sha: fcf3bba19972eb0399e8ff78477a1d7f6056679f
-          size: 26
-          url: https://api.github.com/repos/acme/shop/contents/docs/prices.csv?ref=main
-          html_url: https://github.com/acme/shop/blob/main/docs/prices.csv
-          encoding: base64
-          content: bmFtZTtwcmljZQpMYXNlciAzMDA7MTEwMAo=
+        request: { method: GET, path: /repos/acme/shop/contents/docs/start%20here.md, query: { ref: agent/price } }
+        answer: { type: file, sha: ca337de0539aa82cd74ac2c84a6d384deaaefa77 }
         then:
-          - request: { method: GET, path: /repos/acme/shop/commits, query: { path: docs/prices.csv, sha: main, per_page: "2" } }
-            answer:
-              - sha: 57a688af91b5498f5cee7d1c5a9cda33c5cd2e26
-                html_url: https://github.com/acme/shop/commit/57a688af91b5498f5cee7d1c5a9cda33c5cd2e26
-                commit: { message: New prices, author: { name: eddie, date: 2027-03-30T11:00:01Z } }
-              - sha: 3faf0fd10d2b7e6fca7ff0c1d2cd4fadcc2af5d8
-                html_url: https://github.com/acme/shop/commit/3faf0fd10d2b7e6fca7ff0c1d2cd4fadcc2af5d8
-                commit: { message: The shop as it was, author: { name: olivia, date: 2026-06-03T11:00:01Z } }
-        output: { path: docs/prices.csv, isNew: false, commit: 57a688af91b5498f5cee7d1c5a9cda33c5cd2e26, link: https://github.com/acme/shop/commit/57a688af91b5498f5cee7d1c5a9cda33c5cd2e26 }
-      version: e1905618182dc94855a8dd9148a2851c80045791
-  delete-file:
-    - input: { repo: acme/shop, path: docs/a page (draft).md, message: Not needed any more }
-      request: { method: GET, path: /repos/acme/shop/contents/docs/a%20page%20(draft).md }
+          - request: { method: GET, path: /repos/acme/shop/commits, query: { path: docs/start here.md, sha: agent/price, per_page: "2" } }
+            answer: [ { sha: "75cb84a6e16aa9e6c3c25154cb67d54d85edeed4", html_url: https://github.com/acme/shop/commit/75cb84a6e16aa9e6c3c25154cb67d54d85edeed4 } ]
+        output:
+          path: docs/start here.md
+          isNew: true
+          commit: "75cb84a6e16aa9e6c3c25154cb67d54d85edeed4"
+          link: https://github.com/acme/shop/commit/75cb84a6e16aa9e6c3c25154cb67d54d85edeed4
+    - title: In place of the one that was read
+      input:
+        repo: acme/shop
+        path: README.md
+        branch: agent/price
+        text: "# Shop\n"
+        message: Shorter
+      version: da5c23fb1970e37c39931a836ee58f7d1f2c7dfb
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $ref: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } ref(qualifiedName: $ref) { target { oid } } } }"
+          variables: { owner: acme, name: shop, ref: refs/heads/agent/price }
       answer:
-        type: file
-        name: a page (draft).md
-        path: docs/a page (draft).md
-        sha: a22af2d9cc4de3be30b2bad6ff1acfaaed5508b2
-        size: 13
-        url: https://api.github.com/repos/acme/shop/contents/docs/a page (draft).md?ref=main
-        html_url: https://github.com/acme/shop/blob/main/docs/a page (draft).md
-        encoding: base64
-        content: Tm90aGluZyB5ZXQuCg==
-      takes: [ 404 ]
-      output: { commit: 878d266aa82b9b555efc9d05f9133f09166132e8, link: https://github.com/acme/shop/commit/878d266aa82b9b555efc9d05f9133f09166132e8 }
+        data:
+          viewer: { login: eddie }
+          repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main }, ref: {} }
+      prepares: true
+      repeats: true
+      output:
+        path: README.md
+        isNew: false
+        commit: "31eac28980760d3eb384020472611b84f26ddda6"
+        link: https://github.com/acme/shop/commit/31eac28980760d3eb384020472611b84f26ddda6
       then:
-        - request: { method: DELETE, path: /repos/acme/shop/contents/docs/a%20page%20(draft).md, body: { message: Not needed any more, sha: a22af2d9cc4de3be30b2bad6ff1acfaaed5508b2 } }
-          answer:
-            content: null
-            commit:
-              sha: 878d266aa82b9b555efc9d05f9133f09166132e8
-              html_url: https://github.com/acme/shop/commit/878d266aa82b9b555efc9d05f9133f09166132e8
-              message: Not needed any more
-              author: { name: eddie, date: 2027-03-30T11:00:01Z }
+        - request: { method: GET, path: /repos/acme/shop/contents/README.md, query: { ref: agent/price } }
+          answer: { type: file, sha: da5c23fb1970e37c39931a836ee58f7d1f2c7dfb }
+          takes: [ 404 ]
+        - request:
+            method: PUT
+            path: /repos/acme/shop/contents/README.md
+            body: { message: Shorter, content: IyBTaG9wCg==, sha: da5c23fb1970e37c39931a836ee58f7d1f2c7dfb, branch: agent/price }
+          answer: { commit: { sha: "31eac28980760d3eb384020472611b84f26ddda6", html_url: https://github.com/acme/shop/commit/31eac28980760d3eb384020472611b84f26ddda6 } }
       look:
-        request: { method: GET, path: /repos/acme/shop/contents/docs/a%20page%20(draft).md }
-        status: 404
-        answer: { message: Not Found, status: "404" }
+        request: { method: GET, path: /repos/acme/shop/contents/README.md, query: { ref: agent/price } }
+        answer: { type: file, sha: a00621bb3a9b990ee018f8d04c2d3140800d6ca6 }
         then:
-          - request: { method: GET, path: /repos/acme/shop/commits, query: { path: docs/a page (draft).md, per_page: "2" } }
-            answer:
-              - sha: 878d266aa82b9b555efc9d05f9133f09166132e8
-                html_url: https://github.com/acme/shop/commit/878d266aa82b9b555efc9d05f9133f09166132e8
-                commit: { message: Not needed any more, author: { name: eddie, date: 2027-03-30T11:00:01Z } }
-              - sha: 3faf0fd10d2b7e6fca7ff0c1d2cd4fadcc2af5d8
-                html_url: https://github.com/acme/shop/commit/3faf0fd10d2b7e6fca7ff0c1d2cd4fadcc2af5d8
-                commit: { message: The shop as it was, author: { name: olivia, date: 2026-06-03T11:00:01Z } }
-        output: { commit: 878d266aa82b9b555efc9d05f9133f09166132e8, link: https://github.com/acme/shop/commit/878d266aa82b9b555efc9d05f9133f09166132e8 }
-      version: a22af2d9cc4de3be30b2bad6ff1acfaaed5508b2
+          - request: { method: GET, path: /repos/acme/shop/commits, query: { path: README.md, sha: agent/price, per_page: "2" } }
+            answer: [ { sha: "31eac28980760d3eb384020472611b84f26ddda6", html_url: https://github.com/acme/shop/commit/31eac28980760d3eb384020472611b84f26ddda6 }, {} ]
+        output:
+          path: README.md
+          isNew: false
+          commit: "31eac28980760d3eb384020472611b84f26ddda6"
+          link: https://github.com/acme/shop/commit/31eac28980760d3eb384020472611b84f26ddda6
+  delete-file:
+    - input: { repo: acme/shop, path: README.md, branch: agent/price, message: Not needed any more }
+      version: da5c23fb1970e37c39931a836ee58f7d1f2c7dfb
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $ref: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } ref(qualifiedName: $ref) { target { oid } } } }"
+          variables: { owner: acme, name: shop, ref: refs/heads/agent/price }
+      answer:
+        data:
+          viewer: { login: eddie }
+          repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main }, ref: {} }
+      prepares: true
+      repeats: true
+      output: { commit: "0802929cfa87d1fb2ef1bb3c5930648dc93ca8b5", link: https://github.com/acme/shop/commit/0802929cfa87d1fb2ef1bb3c5930648dc93ca8b5 }
+      then:
+        - request: { method: GET, path: /repos/acme/shop/contents/README.md, query: { ref: agent/price } }
+          answer: { type: file, sha: da5c23fb1970e37c39931a836ee58f7d1f2c7dfb }
+          takes: [ 404 ]
+        - request:
+            method: DELETE
+            path: /repos/acme/shop/contents/README.md
+            body: { message: Not needed any more, sha: da5c23fb1970e37c39931a836ee58f7d1f2c7dfb, branch: agent/price }
+          answer: { commit: { sha: "0802929cfa87d1fb2ef1bb3c5930648dc93ca8b5", html_url: https://github.com/acme/shop/commit/0802929cfa87d1fb2ef1bb3c5930648dc93ca8b5 } }
+      look:
+        request: { method: GET, path: /repos/acme/shop/contents/README.md, query: { ref: agent/price } }
+        status: 404
+        answer: {}
+        then:
+          - request: { method: GET, path: /repos/acme/shop/commits, query: { path: README.md, sha: agent/price, per_page: "2" } }
+            answer: [ { sha: "0802929cfa87d1fb2ef1bb3c5930648dc93ca8b5", html_url: https://github.com/acme/shop/commit/0802929cfa87d1fb2ef1bb3c5930648dc93ca8b5 }, {} ]
+        output: { commit: "0802929cfa87d1fb2ef1bb3c5930648dc93ca8b5", link: https://github.com/acme/shop/commit/0802929cfa87d1fb2ef1bb3c5930648dc93ca8b5 }
+  list-branches:
+    - input: { repo: acme/shop }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+          variables: { owner: acme, name: shop }
+      answer:
+        data: { viewer: { login: eddie }, repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } } }
+      prepares: true
+      repeats: true
+      output:
+        - branch: agent/price
+          commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+          isMain: false
+          isProtected: false
+          mayWrite: true
+          link: https://github.com/acme/shop/tree/agent/price
+        - branch: main
+          commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+          isMain: true
+          isProtected: false
+          mayWrite: false
+          link: https://github.com/acme/shop/tree/main
+        - branch: round
+          commit: "781d70791feaa0044b2182cc77e62e16ec68ef79"
+          isMain: false
+          isProtected: false
+          mayWrite: false
+          link: https://github.com/acme/shop/tree/round
+      then:
+        - request: { method: GET, path: /repos/acme/shop/branches, query: { per_page: "100", page: "1" } }
+          answer:
+            - { name: agent/price, commit: { sha: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }, protected: false }
+            - { name: main, commit: { sha: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }, protected: false }
+            - { name: round, commit: { sha: "781d70791feaa0044b2182cc77e62e16ec68ef79" }, protected: false }
+    - title: No branch is called like this
+      input: { repo: acme/shop, words: zebra }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+          variables: { owner: acme, name: shop }
+      answer:
+        data: { viewer: { login: eddie }, repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } } }
+      prepares: true
+      repeats: true
+      output: []
+      then: [ { request: { method: GET, path: /repos/acme/shop/branches, query: { per_page: "100", page: "1" } }, answer: [ { name: main }, { name: round } ] } ]
+  make-branch:
+    - title: Once more, because the try before has not arrived
+      input: { repo: acme/shop, branch: agent/price }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $ref: String!, $from: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } ref(qualifiedName: $ref) { target { oid } } from: object(expression: $from) { __typename oid ... on Tag { target { __typename oid ... on Tag { target { __typename oid } } } } } } }"
+          variables: { owner: acme, name: shop, ref: refs/heads/agent/price, from: HEAD }
+      answer:
+        data:
+          viewer: { login: eddie }
+          repository:
+            nameWithOwner: acme/shop
+            url: https://github.com/acme/shop
+            isArchived: false
+            defaultBranchRef: { name: main }
+            ref: null
+            from: { __typename: Commit, oid: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }
+      prepares: true
+      repeats: true
+      output: { repo: acme/shop, branch: agent/price, commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7", link: https://github.com/acme/shop/tree/agent/price }
+      then:
+        - request: { method: POST, path: /repos/acme/shop/git/refs, body: { ref: refs/heads/agent/price, sha: "3d1738f68283bf380462bef659c4bc214ff2ebc7" } }
+          status: 201
+          answer: {}
+      known: { commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }
+      written: { commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: shop }
+        answer:
+          data:
+            viewer: { login: eddie }
+            repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request: { method: GET, path: /repos/acme/shop/git/ref/heads/agent%2Fprice }
+            answer: { object: { sha: "3d1738f68283bf380462bef659c4bc214ff2ebc7" } }
+            takes: [ 404 ]
+        output: { repo: acme/shop, branch: agent/price, commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7", link: https://github.com/acme/shop/tree/agent/price }
+    - title: For the first time
+      input: { repo: acme/shop, branch: agent/price }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $ref: String!, $from: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } ref(qualifiedName: $ref) { target { oid } } from: object(expression: $from) { __typename oid ... on Tag { target { __typename oid ... on Tag { target { __typename oid } } } } } } }"
+          variables: { owner: acme, name: shop, ref: refs/heads/agent/price, from: HEAD }
+      answer:
+        data:
+          viewer: { login: eddie }
+          repository:
+            nameWithOwner: acme/shop
+            url: https://github.com/acme/shop
+            isArchived: false
+            defaultBranchRef: { name: main }
+            ref: null
+            from: { __typename: Commit, oid: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }
+      prepares: true
+      repeats: true
+      output: { repo: acme/shop, branch: agent/price, commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7", link: https://github.com/acme/shop/tree/agent/price }
+      then:
+        - request: { method: POST, path: /repos/acme/shop/git/refs, body: { ref: refs/heads/agent/price, sha: "3d1738f68283bf380462bef659c4bc214ff2ebc7" } }
+          status: 201
+          answer: {}
+      written: { commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: shop }
+        answer:
+          data:
+            viewer: { login: eddie }
+            repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request: { method: GET, path: /repos/acme/shop/git/ref/heads/agent%2Fprice }
+            answer: { object: { sha: "3d1738f68283bf380462bef659c4bc214ff2ebc7" } }
+            takes: [ 404 ]
+        output: { repo: acme/shop, branch: agent/price, commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7", link: https://github.com/acme/shop/tree/agent/price }
+    - title: From another branch
+      input: { repo: acme/shop, branch: agent/price, from: round }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $ref: String!, $from: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } ref(qualifiedName: $ref) { target { oid } } from: object(expression: $from) { __typename oid ... on Tag { target { __typename oid ... on Tag { target { __typename oid } } } } } } }"
+          variables: { owner: acme, name: shop, ref: refs/heads/agent/price, from: round }
+      answer:
+        data:
+          viewer: { login: eddie }
+          repository:
+            nameWithOwner: acme/shop
+            url: https://github.com/acme/shop
+            isArchived: false
+            defaultBranchRef: { name: main }
+            ref: null
+            from: { __typename: Commit, oid: "781d70791feaa0044b2182cc77e62e16ec68ef79" }
+      prepares: true
+      repeats: true
+      output: { repo: acme/shop, branch: agent/price, commit: "781d70791feaa0044b2182cc77e62e16ec68ef79", link: https://github.com/acme/shop/tree/agent/price }
+      then:
+        - request: { method: POST, path: /repos/acme/shop/git/refs, body: { ref: refs/heads/agent/price, sha: "781d70791feaa0044b2182cc77e62e16ec68ef79" } }
+          status: 201
+          answer: {}
+      written: { commit: "781d70791feaa0044b2182cc77e62e16ec68ef79" }
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: shop }
+        answer:
+          data:
+            viewer: { login: eddie }
+            repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request: { method: GET, path: /repos/acme/shop/git/ref/heads/agent%2Fprice }
+            answer: { object: { sha: "781d70791feaa0044b2182cc77e62e16ec68ef79" } }
+            takes: [ 404 ]
+        output: { repo: acme/shop, branch: agent/price, commit: "781d70791feaa0044b2182cc77e62e16ec68ef79", link: https://github.com/acme/shop/tree/agent/price }
+  delete-own-branch:
+    - title: Once more, because the try before has not arrived
+      input: { repo: acme/shop, branch: agent/price }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $ref: String!, $branch: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } ref(qualifiedName: $ref) { target { oid } associatedPullRequests(states: [OPEN], first: 5) { nodes { number } } } pullRequests(states: [OPEN], baseRefName: $branch, first: 5) { nodes { number } } } }"
+          variables: { owner: acme, name: shop, ref: refs/heads/agent/price, branch: agent/price }
+      answer:
+        data:
+          viewer: { login: eddie }
+          repository:
+            nameWithOwner: acme/shop
+            url: https://github.com/acme/shop
+            isArchived: false
+            defaultBranchRef: { name: main }
+            ref: { target: { oid: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }, associatedPullRequests: { nodes: [] } }
+            pullRequests: { nodes: [] }
+      prepares: true
+      repeats: true
+      output: { from: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }
+      then:
+        - request: { method: GET, path: /repos/acme/shop/activity, query: { ref: refs/heads/agent/price, activity_type: branch_creation, per_page: "1" } }
+          answer: [ { actor: { login: eddie } } ]
+          takes: [ 404 ]
+        - { request: { method: DELETE, path: /repos/acme/shop/git/refs/heads/agent%2Fprice }, status: 204 }
+      known: { commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }
+      written: { commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }
+      look:
+        request: { method: GET, path: /repos/acme/shop/git/ref/heads/agent%2Fprice }
+        status: 404
+        answer: {}
+        output: { from: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }
+    - title: For the first time
+      input: { repo: acme/shop, branch: agent/price }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $ref: String!, $branch: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } ref(qualifiedName: $ref) { target { oid } associatedPullRequests(states: [OPEN], first: 5) { nodes { number } } } pullRequests(states: [OPEN], baseRefName: $branch, first: 5) { nodes { number } } } }"
+          variables: { owner: acme, name: shop, ref: refs/heads/agent/price, branch: agent/price }
+      answer:
+        data:
+          viewer: { login: eddie }
+          repository:
+            nameWithOwner: acme/shop
+            url: https://github.com/acme/shop
+            isArchived: false
+            defaultBranchRef: { name: main }
+            ref: { target: { oid: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }, associatedPullRequests: { nodes: [] } }
+            pullRequests: { nodes: [] }
+      prepares: true
+      repeats: true
+      output: { from: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }
+      then:
+        - request: { method: GET, path: /repos/acme/shop/activity, query: { ref: refs/heads/agent/price, activity_type: branch_creation, per_page: "1" } }
+          answer: [ { actor: { login: eddie } } ]
+          takes: [ 404 ]
+        - { request: { method: DELETE, path: /repos/acme/shop/git/refs/heads/agent%2Fprice }, status: 204 }
+      written: { commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }
+      look:
+        request: { method: GET, path: /repos/acme/shop/git/ref/heads/agent%2Fprice }
+        status: 404
+        answer: {}
+        output: { from: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }
+  make-commit:
+    - title: Once more, because the try before has not arrived
+      input:
+        repo: acme/shop
+        branch: agent/price
+        message: How a price is made
+        files:
+          - path: docs/how.md
+            text: "# How a price is made\n"
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $ref: String!, $f0: String!, $f1: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } ref(qualifiedName: $ref) { target { oid ... on Commit { tree { oid } } } } f0: object(expression: $f0) { ... on Tree { entries { name type mode oid } } } f1: object(expression: $f1) { ... on Tree { entries { name type mode oid } } } } }"
+          variables: { owner: acme, name: shop, ref: refs/heads/agent/price, f0: "refs/heads/agent/price:", f1: refs/heads/agent/price:docs }
+      answer:
+        data:
+          viewer: { login: eddie }
+          repository:
+            nameWithOwner: acme/shop
+            url: https://github.com/acme/shop
+            isArchived: false
+            defaultBranchRef: { name: main }
+            ref: { target: { oid: "3d1738f68283bf380462bef659c4bc214ff2ebc7", tree: { oid: "796d43a2455cbd37c2435525d458c4b70b80c737" } } }
+            f0: { entries: [ { name: README.md }, { name: docs, type: tree }, { name: src } ] }
+            f1: { entries: [ { name: a page (draft).md }, { name: logo.png }, { name: prices.csv } ] }
+      prepares: true
+      repeats: true
+      output:
+        repo: acme/shop
+        branch: agent/price
+        commit: "0c30a2965a092843c20f9c141c6c0de7dea54902"
+        before: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+        files: 1
+        link: https://github.com/acme/shop/commit/0c30a2965a092843c20f9c141c6c0de7dea54902
+      then:
+        - request:
+            method: POST
+            path: /repos/acme/shop/git/trees
+            body:
+              base_tree: "796d43a2455cbd37c2435525d458c4b70b80c737"
+              tree:
+                - path: docs/how.md
+                  type: blob
+                  mode: "100644"
+                  content: "# How a price is made\n"
+          status: 201
+          answer: { sha: "1318519ab196da29e34c6ee222a3f39182928fb9" }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /repos/acme/shop/git/commits
+            body: { message: How a price is made, tree: "1318519ab196da29e34c6ee222a3f39182928fb9", parents: [ "3d1738f68283bf380462bef659c4bc214ff2ebc7" ] }
+          status: 201
+          answer: { sha: "0c30a2965a092843c20f9c141c6c0de7dea54902", html_url: https://github.com/acme/shop/commit/0c30a2965a092843c20f9c141c6c0de7dea54902 }
+          prepares: true
+          repeats: true
+        - request: { method: PATCH, path: /repos/acme/shop/git/refs/heads/agent%2Fprice, body: { sha: "0c30a2965a092843c20f9c141c6c0de7dea54902", force: false } }
+          answer: {}
+      known:
+        commit: "0c30a2965a092843c20f9c141c6c0de7dea54902"
+        before: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+        link: https://github.com/acme/shop/commit/0c30a2965a092843c20f9c141c6c0de7dea54902
+      written:
+        commit: "0c30a2965a092843c20f9c141c6c0de7dea54902"
+        before: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+        link: https://github.com/acme/shop/commit/0c30a2965a092843c20f9c141c6c0de7dea54902
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: shop }
+        answer:
+          data:
+            viewer: { login: eddie }
+            repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request: { method: GET, path: /repos/acme/shop/compare/0c30a2965a092843c20f9c141c6c0de7dea54902...agent%2Fprice, query: { per_page: "1" } }
+            answer: { status: identical }
+            takes: [ 404 ]
+        output:
+          repo: acme/shop
+          branch: agent/price
+          commit: "0c30a2965a092843c20f9c141c6c0de7dea54902"
+          before: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+          files: 1
+          link: https://github.com/acme/shop/commit/0c30a2965a092843c20f9c141c6c0de7dea54902
+    - title: Three files at once
+      input:
+        repo: acme/shop
+        branch: agent/price
+        message: "Round the total\n\nSee #2."
+        files:
+          - path: src/checkout.ts
+            text: "export const total = (prices: number[]) => Math.round(prices.reduce((a, b) => a + b, 0) * 100) / 100\n"
+          - path: docs/prices/how.md
+            text: "# How a price is made\r\n"
+          - { path: docs/prices.csv, gone: true }
+      request:
+        method: POST
+        path: /graphql
+        body:
+          query: "query ($owner: String!, $name: String!, $ref: String!, $f0: String!, $f1: String!, $f2: String!, $f3: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } ref(qualifiedName: $ref) { target { oid ... on Commit { tree { oid } } } } f0: object(expression: $f0) { ... on Tree { entries { name type mode oid } } } f1: object(expression: $f1) { ... on Tree { entries { name type mode oid } } } f2: object(expression: $f2) { ... on Tree { entries { name type mode oid } } } f3: object(expression: $f3) { ... on Tree { entries { name type mode oid } } } } }"
+          variables:
+            owner: acme
+            name: shop
+            ref: refs/heads/agent/price
+            f0: "refs/heads/agent/price:"
+            f1: refs/heads/agent/price:src
+            f2: refs/heads/agent/price:docs
+            f3: refs/heads/agent/price:docs/prices
+      answer:
+        data:
+          viewer: { login: eddie }
+          repository:
+            nameWithOwner: acme/shop
+            url: https://github.com/acme/shop
+            isArchived: false
+            defaultBranchRef: { name: main }
+            ref: { target: { oid: "3d1738f68283bf380462bef659c4bc214ff2ebc7", tree: { oid: "796d43a2455cbd37c2435525d458c4b70b80c737" } } }
+            f0: { entries: [ { name: README.md }, { name: docs, type: tree }, { name: src, type: tree } ] }
+            f1: { entries: [ { name: checkout.ts, type: blob, mode: 33188, oid: "91842e9eb853946a433db9eb9d65759dacc2fed8" }, { name: index.ts } ] }
+            f2: { entries: [ { name: a page (draft).md }, { name: logo.png }, { name: prices.csv, type: blob, mode: 33188 } ] }
+            f3: null
+      prepares: true
+      repeats: true
+      output:
+        repo: acme/shop
+        branch: agent/price
+        commit: f303c4c40224d250ec1e80f3b4baaac0e1734091
+        before: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+        files: 3
+        link: https://github.com/acme/shop/commit/f303c4c40224d250ec1e80f3b4baaac0e1734091
+      then:
+        - request:
+            method: POST
+            path: /repos/acme/shop/git/trees
+            body:
+              base_tree: "796d43a2455cbd37c2435525d458c4b70b80c737"
+              tree:
+                - path: src/checkout.ts
+                  type: blob
+                  mode: "100644"
+                  content: "export const total = (prices: number[]) => Math.round(prices.reduce((a, b) => a + b, 0) * 100) / 100\n"
+                - path: docs/prices/how.md
+                  type: blob
+                  mode: "100644"
+                  content: "# How a price is made\r\n"
+                - { path: docs/prices.csv, type: blob, mode: "100644", sha: null }
+          status: 201
+          answer: { sha: cb8b0c10b0daf79912e7aea1d855e19a87fb5cdd }
+          prepares: true
+          repeats: true
+        - request:
+            method: POST
+            path: /repos/acme/shop/git/commits
+            body:
+              message: "Round the total\n\nSee #2."
+              tree: cb8b0c10b0daf79912e7aea1d855e19a87fb5cdd
+              parents: [ "3d1738f68283bf380462bef659c4bc214ff2ebc7" ]
+          status: 201
+          answer: { sha: f303c4c40224d250ec1e80f3b4baaac0e1734091, html_url: https://github.com/acme/shop/commit/f303c4c40224d250ec1e80f3b4baaac0e1734091 }
+          prepares: true
+          repeats: true
+        - request: { method: PATCH, path: /repos/acme/shop/git/refs/heads/agent%2Fprice, body: { sha: f303c4c40224d250ec1e80f3b4baaac0e1734091, force: false } }
+          answer: {}
+      written:
+        commit: f303c4c40224d250ec1e80f3b4baaac0e1734091
+        before: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+        link: https://github.com/acme/shop/commit/f303c4c40224d250ec1e80f3b4baaac0e1734091
+      look:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+            variables: { owner: acme, name: shop }
+        answer:
+          data:
+            viewer: { login: eddie }
+            repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } }
+        then:
+          - request: { method: GET, path: /repos/acme/shop/compare/f303c4c40224d250ec1e80f3b4baaac0e1734091...agent%2Fprice, query: { per_page: "1" } }
+            answer: { status: identical }
+            takes: [ 404 ]
+        output:
+          repo: acme/shop
+          branch: agent/price
+          commit: f303c4c40224d250ec1e80f3b4baaac0e1734091
+          before: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+          files: 3
+          link: https://github.com/acme/shop/commit/f303c4c40224d250ec1e80f3b4baaac0e1734091
+  list-commits:
+    - input: { repo: acme/shop }
+      request: { method: GET, path: /repos/acme/shop/commits, query: { per_page: "100", page: "1" } }
+      answer:
+        - sha: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+          html_url: https://github.com/acme/shop/commit/3d1738f68283bf380462bef659c4bc214ff2ebc7
+          commit: { message: A logo, author: {}, committer: { date: "2026-11-30T11:00:01Z" } }
+          author: { login: mia }
+        - sha: "85f8a6aad314121559ec0ebb7b40ddfe37456d72"
+          html_url: https://github.com/acme/shop/commit/85f8a6aad314121559ec0ebb7b40ddfe37456d72
+          commit: { message: The shop as it was, author: {}, committer: { date: "2026-06-03T11:00:01Z" } }
+          author: { login: olivia }
+      output:
+        - commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+          message: A logo
+          by: mia
+          at: "2026-11-30T11:00:01Z"
+          link: https://github.com/acme/shop/commit/3d1738f68283bf380462bef659c4bc214ff2ebc7
+        - commit: "85f8a6aad314121559ec0ebb7b40ddfe37456d72"
+          message: The shop as it was
+          by: olivia
+          at: "2026-06-03T11:00:01Z"
+          link: https://github.com/acme/shop/commit/85f8a6aad314121559ec0ebb7b40ddfe37456d72
+    - title: Of one file, by one person
+      input: { repo: acme/shop, branch: round, path: src/checkout.ts, author: eddie, from: "2027-01-01T00:00:00Z" }
+      request:
+        method: GET
+        path: /repos/acme/shop/commits
+        query: { sha: round, path: src/checkout.ts, author: eddie, since: "2027-01-01T00:00:00Z", per_page: "100", page: "1" }
+      answer:
+        - sha: "781d70791feaa0044b2182cc77e62e16ec68ef79"
+          html_url: https://github.com/acme/shop/commit/781d70791feaa0044b2182cc77e62e16ec68ef79
+          commit: { message: Round the total, author: {}, committer: { date: "2027-03-24T11:00:01Z" } }
+          author: { login: eddie }
+      output:
+        - commit: "781d70791feaa0044b2182cc77e62e16ec68ef79"
+          message: Round the total
+          by: eddie
+          at: "2027-03-24T11:00:01Z"
+          link: https://github.com/acme/shop/commit/781d70791feaa0044b2182cc77e62e16ec68ef79
+    - title: Nobody has written since
+      input: { repo: acme/shop, from: "2027-03-29T00:00:00Z" }
+      request: { method: GET, path: /repos/acme/shop/commits, query: { since: "2027-03-29T00:00:00Z", per_page: "100", page: "1" } }
+      answer: []
+      output: []
+  read-commit:
+    - input: { repo: acme/shop, commit: round }
+      request: { method: GET, path: /repos/acme/shop/commits/round, query: { per_page: "100", page: "1" } }
+      answer:
+        sha: "781d70791feaa0044b2182cc77e62e16ec68ef79"
+        html_url: https://github.com/acme/shop/commit/781d70791feaa0044b2182cc77e62e16ec68ef79
+        commit: { message: Round the total, author: {}, committer: { date: "2027-03-24T11:00:01Z" } }
+        author: { login: eddie }
+        parents: [ { sha: "3d1738f68283bf380462bef659c4bc214ff2ebc7" } ]
+        stats: { additions: 2, deletions: 1 }
+        files:
+          - filename: src/checkout.test.ts
+            status: added
+            additions: 1
+            deletions: 0
+            patch: "@@ -0,0 +1,1 @@\n+import { total } from './checkout.ts'"
+          - filename: src/checkout.ts
+            status: modified
+            additions: 1
+            deletions: 1
+            patch: "@@ -1,1 +1,1 @@\n-export const total = (prices: number[]) => prices.reduce((a, b) => a + b, 0)\n+export const total = (prices: number[]) => Math.round(prices.reduce((a, b) => a + b, 0) * 100) / 100"
+      output:
+        commit: "781d70791feaa0044b2182cc77e62e16ec68ef79"
+        message: Round the total
+        by: eddie
+        at: "2027-03-24T11:00:01Z"
+        link: https://github.com/acme/shop/commit/781d70791feaa0044b2182cc77e62e16ec68ef79
+        before: [ "3d1738f68283bf380462bef659c4bc214ff2ebc7" ]
+        added: 2
+        removed: 1
+        files:
+          - path: src/checkout.test.ts
+            was: null
+            change: added
+            added: 1
+            removed: 0
+            lines: "@@ -0,0 +1,1 @@\n+import { total } from './checkout.ts'"
+          - path: src/checkout.ts
+            was: null
+            change: changed
+            added: 1
+            removed: 1
+            lines: "@@ -1,1 +1,1 @@\n-export const total = (prices: number[]) => prices.reduce((a, b) => a + b, 0)\n+export const total = (prices: number[]) => Math.round(prices.reduce((a, b) => a + b, 0) * 100) / 100"
+  compare:
+    - input: { repo: acme/shop, from: main, to: round }
+      request: { method: GET, path: /repos/acme/shop/compare/main...round, query: { per_page: "100" } }
+      answer:
+        html_url: https://github.com/acme/shop/compare/main...round
+        merge_base_commit: { sha: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }
+        status: ahead
+        ahead_by: 1
+        behind_by: 0
+        total_commits: 1
+        commits:
+          - sha: "781d70791feaa0044b2182cc77e62e16ec68ef79"
+            html_url: https://github.com/acme/shop/commit/781d70791feaa0044b2182cc77e62e16ec68ef79
+            commit: { message: Round the total, author: {}, committer: { date: "2027-03-24T11:00:01Z" } }
+            author: { login: eddie }
+        files:
+          - filename: src/checkout.test.ts
+            status: added
+            additions: 1
+            deletions: 0
+            patch: "@@ -0,0 +1,1 @@\n+import { total } from './checkout.ts'"
+          - filename: src/checkout.ts
+            status: modified
+            additions: 1
+            deletions: 1
+            patch: "@@ -1,1 +1,1 @@\n-export const total = (prices: number[]) => prices.reduce((a, b) => a + b, 0)\n+export const total = (prices: number[]) => Math.round(prices.reduce((a, b) => a + b, 0) * 100) / 100"
+      output:
+        isSame: false
+        ahead: 1
+        behind: 0
+        common: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+        commits:
+          - commit: "781d70791feaa0044b2182cc77e62e16ec68ef79"
+            message: Round the total
+            by: eddie
+            at: "2027-03-24T11:00:01Z"
+            link: https://github.com/acme/shop/commit/781d70791feaa0044b2182cc77e62e16ec68ef79
+        files:
+          - path: src/checkout.test.ts
+            was: null
+            change: added
+            added: 1
+            removed: 0
+            lines: "@@ -0,0 +1,1 @@\n+import { total } from './checkout.ts'"
+          - path: src/checkout.ts
+            was: null
+            change: changed
+            added: 1
+            removed: 1
+            lines: "@@ -1,1 +1,1 @@\n-export const total = (prices: number[]) => prices.reduce((a, b) => a + b, 0)\n+export const total = (prices: number[]) => Math.round(prices.reduce((a, b) => a + b, 0) * 100) / 100"
+        link: https://github.com/acme/shop/compare/main...round
+    - title: Both are at the same commit
+      input: { repo: acme/shop, from: main, to: agent/price }
+      request: { method: GET, path: /repos/acme/shop/compare/main...agent%2Fprice, query: { per_page: "100" } }
+      answer:
+        html_url: https://github.com/acme/shop/compare/main...agent%2Fprice
+        merge_base_commit: { sha: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }
+        status: identical
+        ahead_by: 0
+        behind_by: 0
+        total_commits: 0
+        commits: []
+        files: []
+      output:
+        isSame: true
+        ahead: 0
+        behind: 0
+        common: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+        commits: []
+        files: []
+        link: https://github.com/acme/shop/compare/main...agent%2Fprice
+  list-tags:
+    - input: { repo: acme/shop }
+      request: { method: GET, path: /repos/acme/shop/tags, query: { per_page: "100", page: "1" } }
+      answer: [ { name: v1.1, commit: { sha: "3d1738f68283bf380462bef659c4bc214ff2ebc7" } }, { name: v1.0, commit: { sha: "3d1738f68283bf380462bef659c4bc214ff2ebc7" } } ]
+      output: [ { tag: v1.1, commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7" }, { tag: v1.0, commit: "3d1738f68283bf380462bef659c4bc214ff2ebc7" } ]
+    - title: There are none
+      input: { repo: acme/shop }
+      request: { method: GET, path: /repos/acme/shop/tags, query: { per_page: "100", page: "1" } }
+      answer: []
+      output: []
 starts:
   issue-made:
     - input: { repo: acme/shop }
@@ -3038,3 +3628,18 @@ tasks:
   - { language: de, text: Schreibe einen Kommentar zum Issue, finds: write-comment }
   - { language: de, text: Hänge das Label dringend an, finds: label-issue }
   - { language: de, text: Lies die Datei README, finds: read-file }
+  - { language: en, text: Make a branch for the repair, finds: make-branch }
+  - { language: en, text: Change three files of the code in one commit, finds: make-commit }
+  - { language: en, text: What has changed since the last version?, finds: compare }
+  - { language: en, text: Who has changed this file last?, finds: list-commits }
+  - { language: en, text: Which branches are there?, finds: list-branches }
+  - { language: en, text: Clean up the branch after the merge, finds: delete-own-branch }
+  - { language: en, text: What was changed in this commit?, finds: read-commit }
+  - { language: en, text: Which version tags are there?, finds: list-tags }
+  - { language: de, text: Lege einen Branch für die Reparatur an, finds: make-branch }
+  - { language: de, text: Speichere die Reparatur in mehreren Dateien, finds: make-commit }
+  - { language: de, text: Vergleiche den Branch mit dem Hauptbranch, finds: compare }
+  - { language: de, text: Zeige die letzten Commits, finds: list-commits }
+  - { language: de, text: Welche Branches gibt es?, finds: list-branches }
+  - { language: de, text: Lösche den Branch wieder, finds: delete-own-branch }
+  - { language: de, text: Welche Versionen gibt es?, finds: list-tags }

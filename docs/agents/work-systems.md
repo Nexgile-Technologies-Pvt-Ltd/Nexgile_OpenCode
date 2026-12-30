@@ -183,11 +183,34 @@ code:
 | Finds repositories and people | "Metadata": read. Every token has it |
 | Reads issues and comments | "Issues": read |
 | Makes and changes issues, writes comments | "Issues": read and write |
-| Reads files, or writes them | "Contents": read, or read and write |
+| Reads files, branches and commits, or writes them | "Contents": read, or read and write |
 | Reads pull requests, their changes and reviews | "Pull requests": read, and "Issues": read |
 | Sees whether the checks pass | also "Checks" and "Commit statuses": read |
 
 GitHub does not tell the Runtime which rights a token has. A missing one shows when an action needs it, and the step then says which one it is.
+
+### Where agents may write
+
+A program that can write into a repository could write into its main branch, or into a file that GitHub runs by itself. The rights of a token do not tell these apart, so the connection does:
+
+- **Branches.** Agents write only into branches whose name begins with `agent/`. The main branch, and every branch of a person, is refused.
+- **Workflows.** Files in `.github/workflows` are closed, in every branch, because GitHub runs them with secrets of the repository.
+- **Secrets.** A file that holds something that looks like a key or a token is not written, and the step names its line.
+- **To merge a pull request and to approve one** stays with people. There is no action for it, and no setting that opens it.
+
+The step is refused before GitHub is asked. Two fields of the connection open more:
+
+```yaml
+settings:
+  app: github
+  fields:
+    branches: agent/ docs/ next                            # what ends with "/" or "*" is the beginning of a name
+    workflows: .github/workflows/docs.yml                  # each file by its whole name
+```
+
+`branches` stands in place of `agent/`, so name that one too when it should go on. The main branch is open only when its whole name stands there: `*` and `ma*` do not open it. For a workflow file GitHub also wants a right of its own, "Workflows": read and write.
+
+A package from before 30 December 2026 uses version 1 of "Write a file" and "Delete a file", which may write into the main branch. It goes on as before while `branches` is empty, except that workflow files are closed for it as well. As soon as something stands in `branches`, it holds for these packages too.
 
 ### What to know
 
@@ -198,7 +221,9 @@ GitHub does not tell the Runtime which rights a token has. A missing one shows w
 - **Mentions** are `[Mia](mention:<name>)`, with the name with which somebody signs in, and `[the team](mention:<organisation>/<team>)`. GitHub gives them back as `@mia`.
 - **GitHub keeps no mark of ours.** Before a new issue or comment the Runtime writes down what the newest one is. When the answer gets lost, it looks for one that is newer, by its own account, with the same words. Everything else that it changes is found by what is there afterwards.
 - **A comment counts as a change of its issue** at GitHub. So a change that rests on an older read is refused when somebody has only commented.
-- **Files.** Each write is a commit in the branch that the step names, or in the main one. When the branch takes changes by pull request only, GitHub refuses it. A read gives the text of a file, and the file itself up to 50 MB.
+- **Files.** Each write is a commit in the branch that the step names. When the branch takes changes by pull request only, GitHub refuses it. A read gives the text of a file, and the file itself up to 50 MB.
+- **A commit with several files** takes up to 100 of them, new ones, changed ones and those that go away, and the branch gets all of them or none. When somebody else has written into the branch in the meantime, the step is refused and says so, and nothing is laid over the work of others.
+- **A repository that got another name** is still found by its old one. The answer of the step then names the new one. When the old name leads to another owner, the step is refused.
 - **Pull requests are to read.** To merge or to approve stays with people.
 - **Starts** ask every five minutes: a new issue, a changed one, one that was closed or opened again, a new comment, a new pull request. When GitHub should tell at once, open "Settings", "Webhooks" of the repository, enter the address that the Console shows, choose **`application/json`** as "Content type", the same secret as in `events` with at least 24 characters, and "Issues", "Issue comments" and "Pull requests" as events. A new value of a status alone starts nothing: GitHub writes it into no history, so nobody could ask for one that was missed.
 
@@ -209,6 +234,8 @@ GitHub does not tell the Runtime which rights a token has. A missing one shows w
 | The sign-in is needed | The token is over, or somebody has taken it away. For an app: another key, or a clock that goes wrong | Make a new one and enter it on the page of the connection |
 | It needs the right "Make and change issues" | The token or the app does not have it. GitHub says "Not Found" for a file or an issue that the account may see and not change | Add the right. For an app, an owner of the organisation has to accept it on the page of the installation |
 | The account may not set "labels" in … | It may only read this repository | Give it the role "Triage" there, or leave the field out |
+| The settings let an agent write only to these branches: … | The branch is not one of those that this connection opens | Let the package work in a branch below `agent/`. Or name the branch in `branches` of the connection |
+| … belongs to the workflows that GitHub runs by itself | Such a file gets the secrets of the repository | Let a person change it. Or name the file in `workflows` of the connection |
 | The system does not have this | There is no such repository, issue or file, or the token was not given this repository | Look at the repositories of the token or of the installation |
 | Somebody has changed this issue since it was read | A colleague was faster, or has commented | Nothing. The step can read it again and decide anew |
 | The app is not installed there any more | Somebody has removed the installation, or its number is wrong | Install it again, and write down the new number |

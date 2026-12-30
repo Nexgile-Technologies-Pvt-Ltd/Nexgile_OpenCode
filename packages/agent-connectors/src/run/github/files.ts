@@ -1,14 +1,16 @@
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
-import type { Json, JsonObject } from '../../json.ts'
+import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { isText } from '../common.ts'
 import type { AppFunction, AskedAnswer, FunctionParts } from '../index.ts'
-import { type Asks, list, MOST_BYTES, REPO_PATH, repoOf } from './common.ts'
+import { type Asks, list, MOST_BYTES, nameOf, REPO_PATH, repoOf } from './common.ts'
+import { noSecretIn, notMain, ownBranch, ownFile } from './guard.ts'
 import { MOST_FOUND } from './issues.ts'
+import { canBeChanged, placeOf } from './place.ts'
 
 // ── The files of a repository ────────────────────────────────────────────────
 
 /** The way to a file with each of its folders by itself, so that a slash stays one. */
-function wayTo(value: Json | undefined, isNeeded = true): { path: string; values: JsonObject; way: string } {
+export function wayTo(value: Json | undefined, isNeeded = true): { path: string; values: JsonObject; way: string } {
   const way = String(value ?? '').replaceAll(/^\/+|(?<!\/)\/+$/g, '')
   const parts = way === '' ? [] : way.split('/')
   if ((isNeeded && parts.length === 0) || parts.some((one) => one === '' || one === '.' || one === '..')) throw new BadInput('"path" has to be the way to a file in the repository, such as "docs/start.md".')
@@ -37,13 +39,13 @@ const findFiles: AppFunction = async ({ input, ask, note, limit }) => {
 }
 
 const bytesOf = (base64: string): Uint8Array => Uint8Array.from(atob(base64.replaceAll(/\s/g, '')), (sign) => sign.charCodeAt(0))
-function base64Of(bytes: Uint8Array): string {
+export function base64Of(bytes: Uint8Array): string {
   let text = ''
   for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
   return btoa(text)
 }
 /** Null: it is no text, or too long to stand in an answer. */
-function plainText(bytes: Uint8Array): string | null {
+export function plainText(bytes: Uint8Array): string | null {
   if (bytes.length > 200_000 || bytes.includes(0)) return null
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
@@ -73,7 +75,7 @@ const readFile: AppFunction = async ({ input, ask, keep }) => {
   return { path: one.path!, name: one.name!, bytes: bytes.length, text, content: keep({ name: String(one.name), type: text === null ? null : 'text/plain', bytes }), link: one.html_url ?? null, version: one.sha! }
 }
 
-async function newBytes({ input, file }: Pick<FunctionParts, 'input' | 'file'>): Promise<Uint8Array> {
+export async function newBytes({ input, file }: Pick<FunctionParts, 'input' | 'file'>): Promise<Uint8Array> {
   if ((input.text === undefined) === (input.file === undefined)) throw new BadInput('Give the content as "text", or as a "file": one of the two.')
   if (typeof input.text === 'string') return new TextEncoder().encode(input.text)
   const from = file(input.file)
@@ -87,7 +89,7 @@ async function newBytes({ input, file }: Pick<FunctionParts, 'input' | 'file'>):
   return all
 }
 /** The name that Git gives to this content. */
-async function gitName(bytes: Uint8Array): Promise<string> {
+export async function gitName(bytes: Uint8Array): Promise<string> {
   const head = new TextEncoder().encode(`blob ${bytes.length}\0`)
   const all = new Uint8Array(head.length + bytes.length)
   all.set(head)
@@ -141,6 +143,32 @@ const goneFile: AppFunction = async ({ input, ask }) => {
   return { found: [await lastCommit({ ask }, input)] }
 }
 
+/** Only in a branch and at a file that the area leaves to agents. What stands in it was looked at before, so that nobody hears from GitHub of a key that we have sent. */
+const onOwnBranch = (change: AppFunction): AppFunction => async (parts) => {
+  const { input, settings, ask, note } = parts
+  const branch = ownBranch(settings, input.branch)
+  const { way } = wayTo(input.path)
+  ownFile(settings, way)
+  if (change === writeFile) await newBytes(parts).then((bytes) => noSecretIn(way, bytes, plainText(bytes)))
+  const { place, found } = await placeOf({ ask, note }, repoOf(input.repo), { fields: 'ref(qualifiedName: $ref) { target { oid } }', takes: '$ref: String!', values: { ref: `refs/heads/${branch}` } })
+  notMain(settings, branch, place.main)
+  canBeChanged(place)
+  if (!isObject(found.ref)) throw new BadInput(`${nameOf(place.repo)} has no branch "${branch}". Make it first.`)
+  return change({ ...parts, input: { ...input, repo: nameOf(place.repo) } })
+}
+/**
+ * The first version of these actions knew no branches of an agent, and packages of that time write to the main one. They may go on, until an administrator
+ * says in the settings of the connection where agents write. A workflow was never meant with it.
+ */
+const asBefore = (change: AppFunction): AppFunction => async (parts) => {
+  const { input, settings, ask } = parts
+  ownFile(settings, wayTo(input.path).way)
+  if (settings.branches === undefined) return change(parts)
+  const branch = isText(input.branch) ? input.branch : (await placeOf({ ask }, repoOf(input.repo))).place.main ?? 'main'
+  return onOwnBranch(change)({ ...parts, input: { ...input, branch } })
+}
+
 export const FILES: Readonly<Record<string, AppFunction>> = {
-  'find-files': findFiles, 'read-file': readFile, 'write-file': writeFile, 'written-file': writtenFile, 'delete-file': deleteFile, 'gone-file': goneFile,
+  'find-files': findFiles, 'read-file': readFile, 'written-file': writtenFile, 'gone-file': goneFile,
+  'write-own-file': onOwnBranch(writeFile), 'delete-own-file': onOwnBranch(deleteFile), 'write-file': asBefore(writeFile), 'delete-file': asBefore(deleteFile),
 }

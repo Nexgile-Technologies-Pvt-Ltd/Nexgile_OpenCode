@@ -20,7 +20,13 @@ type Repository implements Node {
   nameWithOwner: String!
   description: String
   isPrivate: Boolean!
+  isArchived: Boolean!
+  isEmpty: Boolean!
+  url: URI!
   defaultBranchRef: Ref
+  ref(qualifiedName: String!): Ref
+  object(expression: String, oid: GitObjectID): GitObject
+  pullRequests(after: String, baseRefName: String, first: Int, headRefName: String, states: [PullRequestState!]): PullRequestConnection!
   hasIssuesEnabled: Boolean!
   owner: RepositoryOwner!
   issues(after: String, filterBy: IssueFilters, first: Int, orderBy: IssueOrder): IssueConnection!
@@ -37,6 +43,73 @@ type Repository implements Node {
 type Ref implements Node {
   id: ID!
   name: String!
+  target: GitObject
+  associatedPullRequests(after: String, baseRefName: String, first: Int, headRefName: String, states: [PullRequestState!]): PullRequestConnection!
+}
+
+scalar GitObjectID
+
+interface GitObject {
+  id: ID!
+  oid: GitObjectID!
+}
+
+type Commit implements GitObject & Node {
+  id: ID!
+  oid: GitObjectID!
+  message: String!
+  committedDate: DateTime!
+  tree: Tree!
+}
+
+type Tree implements GitObject & Node {
+  id: ID!
+  oid: GitObjectID!
+  entries: [TreeEntry!]
+}
+
+type TreeEntry {
+  name: String!
+  path: String
+  type: String!
+  mode: Int!
+  oid: GitObjectID!
+}
+
+type Blob implements GitObject & Node {
+  id: ID!
+  oid: GitObjectID!
+  byteSize: Int!
+}
+
+type Tag implements GitObject & Node {
+  id: ID!
+  oid: GitObjectID!
+  name: String!
+  target: GitObject!
+}
+
+enum PullRequestState {
+  CLOSED
+  MERGED
+  OPEN
+}
+
+type PullRequestConnection {
+  nodes: [PullRequest]
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type PullRequest implements Node {
+  id: ID!
+  number: Int!
+  title: String!
+  isDraft: Boolean!
+  state: PullRequestState!
+  url: URI!
+  headRefName: String!
+  baseRefName: String!
 }
 
 enum MilestoneState {

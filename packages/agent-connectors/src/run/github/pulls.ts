@@ -16,7 +16,7 @@ const readPull: AppFunction = async ({ input, ask }) => {
     commits: one.commits!, files: one.changed_files!, added: one.additions!, removed: one.deletions!, askedForReview: [...list<JsonObject>(one.requested_reviewers).map((person) => loginOf(person)!), ...list<JsonObject>(one.requested_teams).map((team) => String(team.slug))],
   }
 }
-const CHANGES: Readonly<Record<string, string>> = { added: 'added', removed: 'removed', renamed: 'renamed', copied: 'added', modified: 'changed', changed: 'changed', unchanged: 'unchanged' }
+export const CHANGES: Readonly<Record<string, string>> = { added: 'added', removed: 'removed', renamed: 'renamed', copied: 'added', modified: 'changed', changed: 'changed', unchanged: 'unchanged' }
 const readChanges: AppFunction = async ({ input, ask, limit }) => {
   const all = await pagesOf((page) => ask({ method: 'GET', path: `${PULL_PATH}/files`, query: { per_page: PAGE, page } }, { ...repoOf(input.repo), pull: numberIn(input, 'pull') }), { most: limit + 1 })
   return { files: all.slice(0, limit + 1).map((one) => ({ path: one.filename!, was: one.previous_filename ?? null, change: CHANGES[String(one.status)] ?? 'changed', added: one.additions!, removed: one.deletions!, lines: one.patch ?? null })) }
