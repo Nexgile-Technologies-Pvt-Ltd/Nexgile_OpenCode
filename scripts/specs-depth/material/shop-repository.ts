@@ -66,7 +66,7 @@ function stream(history: History, states: ReadonlyArray<ReadonlyMap<string, stri
   return Buffer.concat(parts)
 }
 
-function git(dir: string, args: string[], input?: Buffer): string {
+export function git(dir: string, args: string[], input?: Buffer): string {
   const run = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'maintenance.auto=false', '-c', 'core.autocrlf=false', ...args], { cwd: dir, encoding: 'utf8', input, maxBuffer: 64 * 1024 * 1024 })
   if (run.status !== 0) throw new Error(`git ${args[0]} failed in ${dir}: ${(run.stderr || run.error?.message || '').slice(0, 600)}`)
   return run.stdout.trim()

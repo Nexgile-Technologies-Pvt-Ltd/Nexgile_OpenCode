@@ -6,7 +6,7 @@ The desk has its own address (page 1). Sign in with your name and the code of th
 | --- | --- |
 | Find an order | Enter an order number or the email address of a customer |
 | The page of an order | See everything that happened, and press **The parcel is here** when a return arrived |
-| Stock | Enter how many pieces of a product are in the hall, after counting |
+| Stock | Enter how many pieces of a product are in the hall, after counting, without the ones that are set aside for an order |
 | Messages | Read what the shop wrote to a customer, the newest first |
 
 Please sign in with your own name.
@@ -15,4 +15,4 @@ You cannot cancel an order for a customer or change its address. Only the custom
 
 ## Nurseries
 
-Some plants grow at nurseries that we work with, such as Dellbrook Nursery. Their computer is told how many of their plants were sold or cancelled, but nothing about the customer. If it does not answer three times, the desk gets a message at desk@quillfern.test. Then please call the nursery.
+Some plants grow at nurseries that we work with, such as Dellbrook Nursery. Their computer is told how many of their plants were sold, but nothing about the customer. If it does not answer three times, the desk gets a message at desk@quillfern.test. Then please call the nursery.

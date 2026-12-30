@@ -2,8 +2,8 @@ import { newId } from '../../../packages/common/src/ids.ts'
 import { need, notFound } from '../../../packages/common/src/refused.ts'
 import { bodyOf, Router } from '../../../packages/common/src/router.ts'
 import { checkedCard, type TypedCard } from './card-check.ts'
-import type { PaymentDeps } from './charge-order.ts'
-import { MOST_TRIES, payAgain } from './pay-again.ts'
+import { MOST_TRIES, type PaymentDeps } from './charge-order.ts'
+import { payAgain } from './pay-again.ts'
 import type { Card } from './payment.ts'
 
 function customerOf(request: Request): string {

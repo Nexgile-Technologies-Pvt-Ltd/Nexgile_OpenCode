@@ -8,5 +8,5 @@ export function writeToCustomers(queue: Queue, outbox: Outbox): void {
   queue.listen('order.cancelled', 'messages', ({ email, orderId, reason }) => outbox.send(email, cancelledMessage(orderId, reason)))
   queue.listen('order.refused', 'messages', ({ email, orderId, reason }) => outbox.send(email, refusedMessage(orderId, reason)))
   queue.listen('order.shipped', 'messages', ({ email, orderId }) => outbox.send(email, shippedMessage(orderId)))
-  queue.listen('return.refunded', 'messages', ({ email, amount }) => outbox.send(email, refundedMessage(amount)))
+  queue.listen('return.refunded', 'messages', ({ email, orderId, amount }) => outbox.send(email, refundedMessage(orderId, amount)))
 }

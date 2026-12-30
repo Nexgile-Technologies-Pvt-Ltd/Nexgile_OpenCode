@@ -21,6 +21,7 @@ export function signedInCookie(name: string, code: string): string {
 }
 
 export function colleagueOf(request: Request): string | null {
-  const [name, sign] = (cookiesOf(request)[COOKIE] ?? '').split('.')
+  const value = cookiesOf(request)[COOKIE] ?? ''
+  const [name, sign] = [value.slice(0, value.lastIndexOf('.')), value.slice(value.lastIndexOf('.') + 1)]
   return name && sign && same(sign, signed(name, setting('DESK_CODE'))) ? decodeURIComponent(name) : null
 }

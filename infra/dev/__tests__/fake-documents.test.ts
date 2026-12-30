@@ -535,6 +535,25 @@ describe('Jira', () => {
     }
   })
 
+  it('a project with tickets of a list, their epic, their person and what was said; the list is added once', async () => {
+    const [ada, ben] = [{ name: 'Ada List', email: 'ada@list.test' }, { name: 'Ben List', email: 'ben@list.test' }]
+    const list = [
+      { title: 'Paying', type: 'Epic', by: ada, at: '2025-02-03' },
+      { title: 'Pay by card', type: 'Story', status: 'Done', by: ben, at: '2025-02-04', text: ['First words.', 'Second words.'], epic: 'LST-1', labels: ['card'], comments: [{ by: ada, at: '2025-02-05', text: 'Only once.' }] },
+    ]
+    const make = () => own('/_dev/jira', { product: 'cloud', project: 'LST', name: 'List', types: ['Epic', 'Story'], list })
+    // two at the same time, and once more
+    for (const { body } of [...(await Promise.all([make(), make()])), await make()]) expect(body).toMatchObject({ key: 'LST', tickets: 2 })
+    const { body } = await jira('cloud', '/search/jql', { jql: 'project = LST ORDER BY id ASC', maxResults: 50, fields: ['summary', 'status', 'parent', 'reporter', 'created', 'labels', 'description', 'comment'] })
+    expect(body.issues.map((i: any) => i.key)).toEqual(['LST-1', 'LST-2'])
+    const { fields } = body.issues[1]
+    expect(fields).toMatchObject({ summary: 'Pay by card', status: { name: 'Done' }, parent: { key: 'LST-1' }, reporter: { displayName: 'Ben List' }, labels: ['card'] })
+    expect(new Date(fields.created).toISOString()).toStartWith('2025-02-04')
+    expect(JSON.stringify(fields.description)).toContain('Second words.')
+    expect(fields.comment.comments).toHaveLength(1)
+    expect(fields.comment.comments[0].author.displayName).toBe('Ada List')
+  })
+
   it('an account that may write, with a token of its own; what a project refuses is said in its words, there alone', async () => {
     const { body } = await own('/_dev')
     const fields = (project: string) => ({ fields: { project: { key: project }, issuetype: { name: 'Story' }, summary: 'Made by a call' } })

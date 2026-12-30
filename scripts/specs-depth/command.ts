@@ -36,15 +36,16 @@ export interface Arguments {
   options: Record<string, string>
 }
 
-const OPTIONS = new Set(['out', 'sheet', 'judge', 'budget', 'no-judge', 'all'])
+const OPTIONS = ['out', 'sheet', 'judge', 'budget', 'no-judge', 'all']
 
-export function parseArguments(argv: readonly string[]): Arguments {
+/** The words and the `--name=value` options of a command; `known` are the options that it has. */
+export function parseArguments(argv: readonly string[], known: readonly string[] = OPTIONS): Arguments {
   const words: string[] = []
   const options: Record<string, string> = {}
   for (const arg of argv) {
     const option = /^--([a-z-]+)(?:=(.+))?$/s.exec(arg)
     if (!option) words.push(arg)
-    else if (!OPTIONS.has(option[1]!)) throw new UsageError(`unknown option ${arg}`)
+    else if (!known.includes(option[1]!)) throw new UsageError(`unknown option ${arg}`)
     else options[option[1]!] = option[2] ?? ''
   }
   return { words, options }

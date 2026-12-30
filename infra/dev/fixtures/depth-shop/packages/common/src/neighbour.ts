@@ -15,7 +15,7 @@ export function neighbour(name: string, address: string, call: typeof fetch = fe
         headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(LONGEST_WAIT_MS),
-      }).catch(() => { throw new Refused('no_answer', `The ${name} does not answer at the moment. Please try again in a minute.`, 503) })
+      }).catch(() => { throw new Refused('no_answer', `A part of the shop (${name}) does not answer at the moment. Please try again in a minute.`, 503) })
       const said = await answer.json() as { code: string; message: string }
       if (!answer.ok) throw new Refused(said.code, said.message, answer.status)
       return said as T

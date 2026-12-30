@@ -48,7 +48,7 @@ export function orderRoutes(deps: OrderDeps): Router {
     })
     .on('POST', '/orders/:id/cancel', async ({ request, params }) => {
       const { id } = await ownOrder(orders, request, params.id!)
-      return cancelOrder(deps, id, 'You cancelled it')
+      return cancelOrder(deps, id, 'Cancelled by the customer')
     })
     .on('PUT', '/orders/:id/address', async ({ request, params }) => {
       const { id } = await ownOrder(orders, request, params.id!)

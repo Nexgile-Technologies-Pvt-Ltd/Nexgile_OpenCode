@@ -9,7 +9,7 @@
 | Your card is being charged | Brackenpay is asked |
 | Your card was refused | the customer can pay again (page 9) |
 | Paid, we pack your parcel | |
-| On its way | the parcel is with Dapplepost |
+| On its way | the parcel has left our hall; this stays the last state |
 | Cancelled | with the reason |
 
 Nobody sees the order of somebody else. Who types another number is told that we do not know this order.

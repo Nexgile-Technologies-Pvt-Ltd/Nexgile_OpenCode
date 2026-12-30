@@ -9,9 +9,9 @@ process.env.DESK_CODE = 'greenhouse'
 /** A browser that follows where it is sent and keeps its cookies. */
 function browser(handle: (request: Request) => Promise<Response>) {
   const cookies = new Map<string, string>()
-  return async function open(path: string, form?: Record<string, string>, from = '/'): Promise<{ status: number; text: string }> {
+  return async function open(path: string, form?: Record<string, string> | FormData, from = '/'): Promise<{ status: number; text: string }> {
     const headers = { cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; '), referer: `http://shop.test${from}` }
-    const answer = await handle(new Request(`http://shop.test${path}`, form ? { method: 'POST', headers, body: new URLSearchParams(form).toString() } : { headers }))
+    const answer = await handle(new Request(`http://shop.test${path}`, form ? { method: 'POST', headers, body: form instanceof FormData ? form : new URLSearchParams(form).toString() } : { headers }))
     for (const line of answer.headers.getSetCookie()) {
       const [name, value] = line.split(';')[0]!.split('=')
       cookies.set(name!, value ?? '')
@@ -31,8 +31,8 @@ test('from the first page to the order, and what the desk sees of it', async () 
   expect((await open('/?search=zz')).text).toContain('Nothing fits')
   expect((await open('/products/rake', { quantity: '2' })).text).toContain('It is in your basket.')
   expect((await open('/checkout')).text).toContain('Please sign in first.')
-  const after = await open('/register', { name: 'Nela Brook', email: 'nela@quillfern.test', password: 'garden-path-1' })
-  expect(after.status).toBe(200)
+  expect((await open('/register?back=%2Fcheckout')).text).toContain('name="back" value="/checkout"')
+  expect((await open('/register', { name: 'Nela Brook', email: 'nela@quillfern.test', password: 'garden-path-1', back: '/checkout' })).text).toContain('<h1>Checkout</h1>')
   const checkout = (await open('/checkout')).text
   const field = (name: string) => new RegExp(`name="${name}" value="([^"]*)"`).exec(checkout)![1]!
   const wrongCard = await open('/checkout', { request: 'a', total: field('total'), name: 'Nela', street: 'Mill Lane 4', postcode: '20417', town: 'Aldern', number: '1234', expires: '08/29', code: '123' }, '/checkout')
@@ -45,9 +45,42 @@ test('from the first page to the order, and what the desk sees of it', async () 
   const desk = browser(request => deskRoutes(shop.services).handle(request))
   expect((await desk('/')).status).toBe(401)
   expect((await desk('/sign-in', { name: 'Kim', code: 'wrong' })).text).toContain('not the code')
-  await desk('/sign-in', { name: 'Kim', code: 'greenhouse' })
-  expect((await desk('/?find=qf-2026-000001')).text).toContain('You cancelled it')
+  await desk('/sign-in', { name: 'K. Sorrel', code: 'greenhouse' })
+  expect((await desk('/?find=qf-2026-000001')).text).toContain('Cancelled by the customer')
   expect((await desk('/?find=nela@quillfern.test')).text).toContain('QF-2026-000001')
   expect((await desk('/stock/rake', { pieces: '3', page: '1' })).text).toContain('Saved.')
   expect((await shop.stock.get('rake'))?.pieces).toBe(3)
+})
+
+test('the desk sees the picture of the damage, and every order of a customer', async () => {
+  const shop = shopInMemory()
+  const open = browser(request => shopRoutes(shop.services).handle(request))
+  await open('/register', { name: 'Nela Brook', email: 'nela@quillfern.test', password: 'garden-path-1' })
+  const ids: string[] = []
+  for (let i = 0; i < 11; i++) {
+    await open('/products/carrot', { quantity: '1' })
+    const checkout = (await open('/checkout')).text
+    const field = (name: string) => new RegExp(`name="${name}" value="([^"]*)"`).exec(checkout)![1]!
+    const { text } = await open('/checkout', { request: field('request'), total: field('total'), name: 'Nela', street: 'Mill Lane 4', postcode: '20417', town: 'Aldern', number: '4242424242424242', expires: '08/29', code: '123' }, '/checkout')
+    ids.push(/QF-\d{4}-\d{6}/.exec(text)![0])
+    shop.clock.forward(1_000)
+  }
+  await shop.goOn()
+  await shop.asColleague(`/orders/${ids[0]}/shipped`)
+  const form = new FormData()
+  for (const [name, value] of Object.entries({ 'line-carrot': '1', damaged: 'yes' })) form.set(name, value)
+  form.set('picture', new File([new Uint8Array([137, 80, 78, 71])], 'leaf.png', { type: 'image/png' }))
+  expect((await open(`/orders/${ids[0]}/return`, form, `/orders/${ids[0]}`)).text).toContain('Please write R-')
+
+  const desk = browser(request => deskRoutes(shop.services).handle(request))
+  await desk('/sign-in', { name: 'Kim', code: 'greenhouse' })
+  expect((await desk(`/orders/${ids[0]}`)).text).toContain('<img src="data:image/png;base64,iVBORw==" alt="The damage"')
+  expect((await desk('/?find=nela@quillfern.test')).text).not.toContain(ids[0]!)
+  expect((await desk('/?find=nela%40quillfern.test&page=2')).text).toContain(ids[0]!)
+})
+
+test('whose session ended comes back to the order, not to its form', async () => {
+  const shop = shopInMemory()
+  const open = browser(request => shopRoutes(shop.services).handle(request))
+  for (const does of ['cancel', 'address', 'pay', 'return']) expect((await open(`/orders/QF-2026-000001/${does}`, {})).text).toContain('name="back" value="/orders/QF-2026-000001"')
 })

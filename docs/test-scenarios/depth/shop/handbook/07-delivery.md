@@ -6,7 +6,7 @@ A parcel is there 2 to 4 working days after we packed it.
 
 ## Raised beds and cold frames
 
-They come on a truck and cost 19 euros more, also when the parcel is free. Several of them in one order cost these 19 euros once. We make them when they are ordered, so they arrive after about 3 weeks. The page of the product says so.
+They come on a truck and cost 19 euros more, also when the parcel is free. Several of them in one order cost these 19 euros once. We make them when they are ordered, so they arrive after about 3 weeks. The stock says for how many we have the wood. The page of the product says so.
 
 ## Where we deliver
 

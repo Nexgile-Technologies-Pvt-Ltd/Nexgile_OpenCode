@@ -9,10 +9,10 @@ const password = (words: string, use: string) => html`<label>${words} <input nam
 
 export const signInPage: PageOf = ({ url }, visitor) => show(url, visitor, 'Sign in', html`
   <form method="post" action="/sign-in"><input type="hidden" name="back" value="${url.searchParams.get('back') ?? '/'}">${EMAIL}${password('Password', 'current-password')}<button>Sign in</button></form>
-  <p><a href="/register">New here? Make an account</a> · <a href="/password">I forgot my password</a></p>`)
+  <p><a href="/register?back=${encodeURIComponent(url.searchParams.get('back') ?? '/')}">New here? Make an account</a> · <a href="/password">I forgot my password</a></p>`)
 
 export const registerPage: PageOf = ({ url }, visitor) => show(url, visitor, 'Make an account', html`
-  <form method="post" action="/register"><label>Name <input name="name" autocomplete="name" required></label>${EMAIL}${password('Password, at least 10 characters', 'new-password')}<button>Make the account</button></form>`)
+  <form method="post" action="/register"><input type="hidden" name="back" value="${url.searchParams.get('back') ?? '/'}"><label>Name <input name="name" autocomplete="name" required></label>${EMAIL}${password('Password, at least 10 characters', 'new-password')}<button>Make the account</button></form>`)
 
 /** Signs in or registers, and takes the basket of the visitor along. */
 const enter = (path: '/sessions' | '/accounts'): PageOf => async ({ request }, visitor, { accounts, basket }) => {
@@ -25,11 +25,11 @@ export const signIn = enter('/sessions')
 export const register = enter('/accounts')
 
 export const accountPage: PageOf = ({ url }, visitor) => {
-  if (!visitor.customer) return toSignIn(url)
+  if (!visitor.customer) return toSignIn(url.pathname)
   return show(url, visitor, 'My account', html`
     <p>${visitor.customer.name}, ${visitor.customer.email}</p>
     <form method="post" action="/sign-out"><button class="quiet">Sign out</button></form>
-    <h2>Delete my account</h2><p>Your name, your address and your password are deleted. This cannot be taken back.</p>
+    <h2>Delete my account</h2><p>Your name, your address and your password are deleted. Your orders stay with us, for the tax office. This cannot be taken back.</p>
     <form method="post" action="/account/delete">${password('Password', 'current-password')}<button class="quiet">Delete my account</button></form>`)
 }
 
@@ -38,8 +38,8 @@ export const signOut: PageOf = async (_, visitor, { accounts }) => {
   return goTo('/', undefined, sessionCookie(''))
 }
 
-export const removeAccount: PageOf = async ({ request, url }, visitor, { accounts }) => {
-  if (!visitor.session) return toSignIn(url)
+export const removeAccount: PageOf = async ({ request }, visitor, { accounts }) => {
+  if (!visitor.session) return toSignIn('/account')
   await accounts.ask('POST', '/me/delete', { password: (await typed(request)).password }, { 'x-session': visitor.session })
   return goTo('/', 'Your account is deleted.', sessionCookie(''))
 }

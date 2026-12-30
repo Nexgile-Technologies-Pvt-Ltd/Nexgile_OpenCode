@@ -6,7 +6,7 @@ import { isRight } from './passwords.ts'
 export const MOST_WRONG_TRIES = 5
 export const BLOCKED_MINUTES = 10
 
-/** The same words for an unknown address and a wrong password: nobody learns here who has an account. */
+/** The same words for an unknown address and a wrong password. */
 const wrong = (): Refused => new Refused('wrong_sign_in', 'The email address or the password is not right.', 401)
 
 export async function signIn(tables: AccountTables, clock: Clock, email: string, password: string): Promise<Account> {

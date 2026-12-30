@@ -28,11 +28,15 @@ test('a refused card can be followed by another one, and the customer is charged
   expect([...shop.bank.charged]).toEqual([[`${id}/2`, total]])
 })
 
-test('after three tries nobody can try again', async () => {
-  const { again } = await refusedOrder()
+test('after three tries the order is cancelled, and its pieces are back on the shelf', async () => {
+  const { shop, id, again } = await refusedOrder()
   expect((await again(REFUSED_CARD)).triesLeft).toBe(1)
   expect((await again(REFUSED_CARD)).triesLeft).toBe(0)
-  expect(await refusal(again(GOOD_CARD))).toBe('too_many_tries')
+  expect(await refusal(again(GOOD_CARD))).toBe('order_cancelled')
+  const order = await shop.see(id)
+  expect([order.status, order.history.at(-1)?.why]).toEqual(['cancelled', 'The card was refused three times'])
+  expect((await shop.stock.get('rake'))?.pieces).toBe(10)
+  expect((await shop.subjects()).filter(s => s.startsWith('Please pay'))).toHaveLength(2)
 })
 
 test('a cancelled order is not paid any more', async () => {

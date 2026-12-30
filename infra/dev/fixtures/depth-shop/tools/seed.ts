@@ -18,7 +18,7 @@ import { BULBS, SEEDS } from './seed/seeds-and-bulbs.ts'
 import { RAISED_BEDS, TOOLS } from './seed/tools-and-beds.ts'
 
 const PRODUCTS: readonly Product[] = [...PLANTS, ...SEEDS, ...BULBS, ...TOOLS, ...RAISED_BEDS]
-/** Pieces in the hall: many of most, few of some, none of one. */
+/** Pieces in the hall: many of most, few of some, none of three. */
 const pieces = (i: number): number => (i % 13 === 5 ? 0 : i % 7 === 3 ? 3 : 40 + i)
 
 /** An order that arrived a few days ago, to try a return with. */

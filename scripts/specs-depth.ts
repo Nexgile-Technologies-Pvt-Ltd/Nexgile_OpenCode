@@ -9,14 +9,25 @@ import { resolve } from 'node:path'
 import { ANSWERS_FILE, isTrap, problemsOf, readAnswers, withLinesOfToday, writeAnswers } from './specs-depth/answers.ts'
 import { COUNT_COMMANDS, COUNT_HELP, parseArguments, UsageError } from './specs-depth/command.ts'
 import { makeFiles } from './specs-depth/material/files.ts'
+import { PRODUCT_IDS } from './specs-depth/material/places.ts'
 import { buildShopRepository } from './specs-depth/material/shop-repository.ts'
 
 export const HELP = `Usage: bun run specs:depth <command>
 
+  load <product>      puts it into a project of the local stack: files into Knowledge, the repository into the made-up Git host,
+                      tickets into the made-up Jira. Once more adds only what is missing.
+      --org=acme-dev  the organisation, by its slug
+      --project=INV   the key of the project, which is made when it is not there (INV, SHOP)
+      --name=...      its name, when it is made
+      --as=owner@acme.test
+      --host=github   or bitbucket, which local:dev has too
+      --without=meeting-10-december.vtt,...   files that come later
   check               opens every place of the answer sheet and compares the words
   lines               writes the lines of today into the answer sheet, after an edit of the material
   make-files          makes limits.xlsx and sketch.png again, from limits.json and sketch.html
   shop-code <folder>  the shop's repository with its 60 commits, in a new folder
+
+  <product>  invoice (new, without code) or shop (with code, history, a handbook, an interview and tickets)
 
 ${COUNT_HELP}`
 
@@ -31,10 +42,33 @@ function check(): number {
   return problems.length === 0 ? 0 : 1
 }
 
+const LOAD_OPTIONS = ['org', 'project', 'name', 'as', 'host', 'without'] as const
+
+async function load(args: readonly string[]): Promise<number> {
+  const { words, options } = parseArguments(args, LOAD_OPTIONS)
+  for (const [name, value] of Object.entries(options)) if (!value) throw new UsageError(`--${name} needs a value`)
+  const product = PRODUCT_IDS.find((id) => id === words[0])
+  if (!product || words.length > 1) throw new UsageError(`load takes ${PRODUCT_IDS.join(' or ')}`)
+  // It brings Playwright along, which the other commands do not need
+  const { GIT_HOSTS, loadProduct } = await import('./specs-depth/material/load.ts')
+  const host = GIT_HOSTS.find((h) => h === options.host)
+  if (options.host && !host) throw new UsageError(`--host is ${GIT_HOSTS.join(' or ')}`)
+  const { org, project, name, as, without } = options
+  const loaded = await loadProduct({ product, org, project, name, as, host, without: without?.split(',') ?? [], say: (line) => console.log(`+ ${line}`) })
+  for (const line of loaded.leftAlone) console.log(`left alone: ${line}`)
+  if (loaded.added.length === 0) console.log('everything was there already')
+  console.log(`${loaded.orgSlug}/${loaded.projectKey}: ${loaded.files} files, ${loaded.folders} folders, ${loaded.tickets} tickets${loaded.repository ? `, ${loaded.repository}` : ''}, in ${loaded.seconds} seconds`)
+  if (typeof loaded.codeRead === 'string') console.log(`the agent has not read the code yet: ${loaded.codeRead}`)
+  console.log(loaded.url)
+  return 0
+}
+
 async function run([command, ...words]: readonly string[]): Promise<number> {
   const counts = command !== undefined && Object.hasOwn(COUNT_COMMANDS, command) ? COUNT_COMMANDS[command] : undefined
   if (counts) return counts(parseArguments(words))
   switch (command) {
+    case 'load':
+      return load(words)
     case 'check':
       return check()
     case 'lines':

@@ -37,4 +37,6 @@ test('words for the stock and for the time to plant', () => {
   expect(plantingWords({ plantingMonths: [10, 11, 12] })).toBe('October to December')
   expect(plantingWords({ plantingMonths: [11, 12, 1] })).toBe('November to January')
   expect(plantingWords({ plantingMonths: [6] })).toBe('June')
+  expect(plantingWords({ plantingMonths: [3, 4, 5, 9, 10] })).toBe('March to May, September to October')
+  expect(['', 'All year']).toEqual([[], Array.from({ length: 12 }, (_, i) => i + 1)].map(plantingMonths => plantingWords({ plantingMonths })))
 })

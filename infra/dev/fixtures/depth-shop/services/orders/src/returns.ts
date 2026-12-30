@@ -18,7 +18,7 @@ export interface Return {
   madeAt: string
   status: 'announced' | 'arrived' | 'refunded'
   isDamaged: boolean
-  /** The name of the picture that shows the damage. */
+  /** The picture of the damage, as an address that holds it. */
   picture: string | null
   lines: OrderLine[]
   amount: Cents
@@ -35,7 +35,7 @@ function checkMayComeBack(order: Order, wanted: WantedReturn, clock: Clock): voi
   if (!order.shippedAt) throw new Refused('not_shipped', 'This order has not left our hall yet.')
   if (wanted.isDamaged) {
     if (daysSince(order.shippedAt, clock) > DAMAGE_DAYS) throw new Refused('too_late', `Please tell us about damage within ${DAMAGE_DAYS} days.`)
-    if (!wanted.picture?.trim()) throw wrongInput('Please add a picture of the damage.')
+    if (!wanted.picture?.startsWith('data:image/')) throw wrongInput('Please add a picture of the damage.')
   } else if (daysSince(order.shippedAt, clock) > RETURN_DAYS) throw new Refused('too_late', `An order can be sent back within ${RETURN_DAYS} days.`)
 }
 
@@ -50,7 +50,7 @@ export async function announceReturn({ returns, clock }: { returns: Table<Return
     return { ...ordered, quantity }
   })
   if (lines.length === 0) throw wrongInput('Please choose what you send back.')
-  const made: Return = { id: `R-${newId().slice(0, 8)}`, orderId: order.id, customerId: order.customerId, email: order.email, madeAt: clock.now().toISOString(), status: 'announced', isDamaged: wanted.isDamaged, picture: wanted.picture?.trim() || null, lines, amount: refundFor(order, lines) }
+  const made: Return = { id: `R-${newId().slice(0, 8)}`, orderId: order.id, customerId: order.customerId, email: order.email, madeAt: clock.now().toISOString(), status: 'announced', isDamaged: wanted.isDamaged, picture: wanted.picture || null, lines, amount: refundFor(order, lines) }
   await returns.put(made)
   return made
 }
@@ -62,7 +62,7 @@ export async function returnArrived(returns: Table<Return>, queue: Queue, return
     isNew = r.status === 'announced'
     return isNew ? { ...r, status: 'arrived' } : r
   }), 'return')
-  if (isNew) await queue.send('return.arrived', { returnId, orderId: arrived.orderId, amount: arrived.amount, lines: arrived.lines, email: arrived.email })
+  if (isNew) await queue.send('return.arrived', { returnId, orderId: arrived.orderId, amount: arrived.amount, lines: arrived.lines, isDamaged: arrived.isDamaged, email: arrived.email })
   return arrived
 }
 

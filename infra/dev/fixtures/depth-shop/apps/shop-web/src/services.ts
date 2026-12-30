@@ -13,7 +13,7 @@ export interface Services {
 export const realServices = (): Services => ({
   catalogue: neighbour('catalogue', setting('CATALOGUE_URL')),
   basket: neighbour('basket', setting('BASKET_URL')),
-  orders: neighbour('order desk', setting('ORDERS_URL')),
-  payments: neighbour('card desk', setting('PAYMENTS_URL')),
-  accounts: neighbour('account desk', setting('ACCOUNTS_URL')),
+  orders: neighbour('orders', setting('ORDERS_URL')),
+  payments: neighbour('cards', setting('PAYMENTS_URL')),
+  accounts: neighbour('accounts', setting('ACCOUNTS_URL')),
 })

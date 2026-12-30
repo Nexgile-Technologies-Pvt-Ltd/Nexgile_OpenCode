@@ -14,6 +14,8 @@ card number is a published test number. Nothing of it reaches a customer.
 ## Use it
 
 ```sh
+bun run specs:depth load invoice        # puts a product into a project of the local stack
+bun run specs:depth load shop
 bun run specs:depth check               # opens every place of the answer sheet and compares the words
 bun run specs:depth shop-code <folder>  # the shop as a Git repository of 60 commits, in a new folder
 bun run specs:depth                     # all commands
@@ -23,6 +25,35 @@ What is counted of a specification that an agent wrote from this, and how: [numb
 
 The shop runs on its own: `docker compose up` in [`infra/dev/fixtures/depth-shop`](../../../infra/dev/fixtures/depth-shop/README.md),
 then http://localhost:8800 and http://localhost:8801. What to do there stands on the first page of the handbook.
+
+### Load a product into a project
+
+```sh
+bun run oss:harness up          # or: bun run local:dev --detach --local-db
+bun run specs:depth load shop
+```
+
+`load` makes the project when it is not there, puts the files into Knowledge, and prints the address. For the shop it also
+puts the code into the made-up GitHub, has the agent read it, and the 40 tickets into the made-up Jira. All of it is connected
+to the project as people would connect it. It takes about ten seconds.
+
+| Option | What it does |
+| --- | --- |
+| `--project=SHC` | Another project than `INV` or `SHOP`, by its key. |
+| `--name="Quillfern again"` | The name of a project that it makes. |
+| `--org=globex-dev` | Another organisation than `acme-dev`, by its slug. |
+| `--as=admin@acme.test` | Who does it: somebody who may connect repositories. Without it, the owner. |
+| `--host=bitbucket` | The code goes to the made-up Bitbucket. Without it, GitHub where it runs, else Bitbucket. |
+| `--without=meeting-10-december.vtt` | Leaves files out, separated by commas. The next load without this option adds them: a meeting that comes later. |
+
+- **Loading again adds only what is missing.** A file that somebody changed in Knowledge and a repository with other commits
+  stay as they are, and `load` says so (`left alone: ...`). For the material of today, take a new project. An organisation has one
+  repository `quillfern-<organisation>/quillfern-shop`, which all its projects share.
+- **It works on this machine only.** It asks every host first. When one does not answer it says which, and loads nothing.
+- **Sometimes the agent cannot read the code yet**, and `load` says why: `local:dev` has no runners, they do not reach the made-up
+  Bitbucket, or as many run already as the plan of the organisation allows. Everything else is there all the same.
+- In a program: `loadProduct({ product: 'shop', project: 'SHC' })` of
+  [`scripts/specs-depth/material/load.ts`](../../../scripts/specs-depth/material/load.ts) does the same and returns the ids.
 
 **Never give the answer sheet or this page to an agent that writes a specification.** It then finds everything.
 

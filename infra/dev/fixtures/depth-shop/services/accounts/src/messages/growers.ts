@@ -24,8 +24,8 @@ export interface GrowerDeps {
   waitMs: number
 }
 
-async function tell({ outbox, call, waitMs }: GrowerDeps, grower: Grower, what: 'paid' | 'cancelled', orderId: string, lines: readonly OrderedLine[]): Promise<void> {
-  const body = JSON.stringify({ what, order: orderId, lines: lines.map(({ productId, quantity }) => ({ productId, quantity })) })
+async function tell({ outbox, call, waitMs }: GrowerDeps, grower: Grower, orderId: string, lines: readonly OrderedLine[]): Promise<void> {
+  const body = JSON.stringify({ what: 'paid', order: orderId, lines: lines.map(({ productId, quantity }) => ({ productId, quantity })) })
   for (let tried = 0; tried < TRIES; tried++) {
     if (tried > 0) await Bun.sleep(waitMs)
     const answer = await call(grower.address, { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(10_000) }).catch(() => null)
@@ -36,12 +36,10 @@ async function tell({ outbox, call, waitMs }: GrowerDeps, grower: Grower, what: 
 
 /** Growers hear only about their own plants, and nothing about the customer. */
 export function tellGrowers(deps: GrowerDeps): void {
-  const about = (what: 'paid' | 'cancelled') => async ({ orderId, lines }: { orderId: string; lines: OrderedLine[] }): Promise<void> => {
+  deps.queue.listen('order.paid', 'growers', async ({ orderId, lines }) => {
     for (const grower of await deps.growers.all()) {
       const theirs = lines.filter(l => grower.productIds.includes(l.productId))
-      if (theirs.length > 0) await tell(deps, grower, what, orderId, theirs)
+      if (theirs.length > 0) await tell(deps, grower, orderId, theirs)
     }
-  }
-  deps.queue.listen('order.paid', 'growers', about('paid'))
-  deps.queue.listen('order.cancelled', 'growers', about('cancelled'))
+  })
 }
