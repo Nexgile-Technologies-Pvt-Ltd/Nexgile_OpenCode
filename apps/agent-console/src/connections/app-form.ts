@@ -102,14 +102,14 @@ export interface Bound {
   field: string
   /** Nothing goes there without a list. */
   isNeeded: boolean
-  isMailDomain: boolean
+  of: 'values' | 'mail_domains' | 'paths'
 }
 export function boundsOf({ actions, starts = {} }: AppDescription, rules: Rules): Bound[] {
   return [
     ...Object.entries(actions).flatMap(([id, { title, bounds = {} }]) =>
-      rules.actions === null || rules.actions.has(id) ? Object.entries(bounds).map(([field, { needed = false, of }]) => ({ id, title, field, isNeeded: needed, isMailDomain: of === 'mail_domains' })) : [],
+      rules.actions === null || rules.actions.has(id) ? Object.entries(bounds).map(([field, { needed = false, of }]) => ({ id, title, field, isNeeded: needed, of })) : [],
     ),
-    ...Object.entries(starts).flatMap(([id, { title, only = {} }]) => (rules.starts === null || rules.starts.has(id) ? Object.keys(only).map((field) => ({ id, title, field, isNeeded: false, isMailDomain: false })) : [])),
+    ...Object.entries(starts).flatMap(([id, { title, only = {} }]) => (rules.starts === null || rules.starts.has(id) ? Object.keys(only).map((field) => ({ id, title, field, isNeeded: false, of: 'values' as const })) : [])),
   ]
 }
 export const listOf = (draft: Draft, { id, field }: Pick<Bound, 'id' | 'field'>): readonly string[] => onlyOf(draft)[id]?.[field] ?? []

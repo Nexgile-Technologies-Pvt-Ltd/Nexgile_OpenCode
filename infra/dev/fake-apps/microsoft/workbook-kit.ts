@@ -4,10 +4,10 @@
  */
 import { isRecord, type Answer } from '../core.ts'
 import { GraphError, type GraphBase, type GraphCall } from './graph.ts'
-import { typedIn, textOf, type Language } from './workbook-math.ts'
+import { calculate, typedIn, textOf, type Language } from './workbook-math.ts'
 import { at as placeOfKey, crosses, isSame, tableNamed } from './workbook-moves.ts'
 import { withSheet } from './xlsx-chart.ts'
-import { addressOf, bodyOf, cellKey, columnsOf, hiddenRows, placeOf, STYLE, type Cell, type Look, type Place, type Sheet, type Table, type Value, type Workbook } from './xlsx.ts'
+import { addressOf, addressShown, bodyOf, isWhole, cellKey, columnsOf, hiddenRows, placeOf, STYLE, type Cell, type Look, type Place, type Sheet, type Table, type Value, type Workbook } from './xlsx.ts'
 
 /** The words of https://learn.microsoft.com/en-us/graph/workbook-error-codes: a code, and a second one that says what to do. */
 export const excel = (status: number, code: string, inner: string, message: string, headers: Record<string, string> = {}) => new GraphError(status, code, message, { code: inner, message }, headers)
@@ -59,7 +59,7 @@ export function kitOf(base: GraphBase, language: () => Language, now: () => numb
     return put(read.value, null, format ?? read.format)
   }
   function formulaIn(formula: string): string {
-    const bare = formula.replace(/"(?:[^"]|"")*"/g, '').replace(/'(?:[^']|'')+'!/g, '')
+    const bare = formula.replace(/"(?:[^"]|"")*"/g, '0').replace(/'(?:[^']|'')+'!/g, '')
     if (formula.length > 8192 || bare.includes('"') || bare.split('(').length !== bare.split(')').length || /[-+*/^&,(]\s*$/.test(bare) || /^=\s*$/.test(bare)) throw wrong('The argument is invalid or missing or has an incorrect format: this is no formula of Excel.')
     return formula
   }
@@ -96,10 +96,11 @@ export function kitOf(base: GraphBase, language: () => Language, now: () => numb
     const count = (place.bottom - place.top + 1) * (place.right - place.left + 1)
     const wanted = select?.split(',').map(name => name.trim()) ?? null
     const grids = Object.entries(TYPES).filter(([name]) => !wanted || wanted.includes(name) || (name === 'formulas' && wanted.includes('formulasLocal')))
-    if (count > 5_000_000 && grids.length > 0) throw excel(400, 'badRequest', 'rangeExceedsLimit', 'The cell count in range has exceeded the maximum supported number.')
-    const address = withSheet(sheet.name, addressOf(place))
+    if (count > 5_000_000 && grids.length > 0 && !isWhole(place)) throw excel(400, 'badRequest', 'rangeExceedsLimit', 'The cell count in range has exceeded the maximum supported number.')
+    const address = withSheet(sheet.name, addressShown(place))
     const hidden = new Set(book.tables.filter(one => one.sheet === sheet).flatMap(hiddenRows).filter(row => row >= place.top && row <= place.bottom))
-    const held = Object.fromEntries(grids.map(([name, read]) => [name, read(sheet, place)]))
+    // "the response returned contains null for cell-level properties such as values, text, numberFormat, or formula"
+    const held = Object.fromEntries(grids.map(([name, read]) => [name, isWhole(place) ? null : read(sheet, place)]))
     return {
       '@odata.type': '#microsoft.graph.workbookRange', address, addressLocal: address, cellCount: count, columnCount: place.right - place.left + 1, columnHidden: false, columnIndex: place.left, ...held, ...(held.formulas !== undefined && { formulasLocal: held.formulas }),
       hidden: hidden.size === place.bottom - place.top + 1, rowCount: place.bottom - place.top + 1, rowHidden: hidden.size === 0 ? false : hidden.size === place.bottom - place.top + 1 ? true : null, rowIndex: place.top,
@@ -145,6 +146,8 @@ export function kitOf(base: GraphBase, language: () => Language, now: () => numb
       const { sheet, place } = find(book, at)
       const { values, formulas, numberFormat } = c.body
       if (values === undefined && formulas === undefined && numberFormat === undefined) throw wrong('values, formulas or numberFormat is what can be changed here.')
+      // "Setting cell level properties (such as values, numberFormat, etc.) on unbounded Range is not allowed"
+      if (isWhole(place)) throw wrong('Values and formats of numbers cannot be set for whole columns or rows.')
       open(sheet, values === undefined && formulas === undefined ? 'formatCells' : undefined)
       const grids = [numberFormat, values, formulas].map(value => (value === undefined ? null : gridIn(value, place, addressOf(place))))
       const heads = book.tables.filter(one => one.sheet === sheet && one.header && crosses(place, { ...one.place, bottom: one.place.top })).map(one => ({ table: one, before: columnsOf(one) }))
@@ -154,6 +157,7 @@ export function kitOf(base: GraphBase, language: () => Language, now: () => numb
         else if (value !== null) set(sheet, y, x, { format: formatIn(value) })
       }
       for (const { table, before } of heads) headed(book, table, before)
+      calculate(book, now)
       return base.one(c, rangeShown(book, sheet, place, c.query.get('$select')))
     },
   ]

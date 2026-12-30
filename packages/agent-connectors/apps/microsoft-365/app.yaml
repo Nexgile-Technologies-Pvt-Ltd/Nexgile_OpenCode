@@ -148,6 +148,7 @@ parts:
   mail: { en: Mail, de: E-Mail }
   calendar: { en: Calendar and people, de: Kalender und Personen }
   files: { en: Files in OneDrive and SharePoint, de: Dateien in OneDrive und SharePoint }
+  cells: { en: "Excel: cells", de: "Excel: Zellen" }
   tables: { en: "Excel: sheets and tables", de: "Excel: Blätter und Tabellen" }
   lists: { en: Lists in SharePoint, de: Listen in SharePoint }
   tasks: { en: Tasks in Planner and To Do, de: Aufgaben in Planner und To Do }
@@ -1113,8 +1114,381 @@ actions:
         library: *library
       required: [file, rows]
     output: { type: object, properties: { rows: { type: integer, title: New rows }, table: { type: string, title: Name of the table }, sheet: { type: string, title: Name of the sheet } }, required: [rows, table, sheet] }
-    bounds: *bound_library
+    bounds: &bound_book { library: { of: values }, file: { of: paths } }
     code: add-rows
+
+  # Cells: https://learn.microsoft.com/en-us/graph/api/resources/range
+  read-cells:
+    version: "1"
+    part: cells
+    added: 2026-12-30
+    title: { en: Read cells of a workbook, de: Zellen einer Arbeitsmappe lesen }
+    about:
+      en: 'Each cell as what it is: a text, a number, a day, a percentage, a formula. A place is "April!C5:F20", a sheet alone for all that is in use there, or a named range. Empty cells are left out.'
+      de: 'Jede Zelle als das, was sie ist: Text, Zahl, Tag, Prozentwert, Formel. Eine Stelle ist „April!C5:F20“, ein Blatt allein für alles, was darin steht, oder ein benannter Bereich. Leere Zellen fehlen.'
+    words:
+      en: [look at a budget in excel, get the formulas of a sheet, value of one cell, range of a workbook, what stands in a cell]
+      de: [ein Budget in Excel ansehen, Formeln eines Blattes holen, Wert einer Zelle, Bereich einer Arbeitsmappe, was in einer Zelle steht]
+    docs: https://learn.microsoft.com/en-us/graph/api/worksheet-range
+    changes: false
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        range: &range { type: string, title: 'Sheet and range, such as "April!C5:F20". A sheet alone, or a named range, works too', maxLength: 300 }
+        show: { type: string, title: 'Beside the values: the formulas behind them, or the text as Excel shows it', enum: [values, formulas, shown] }
+        zone: &cell_zone { type: string, title: 'Time zone, by whose clock a day with a time is meant, such as "Europe/Berlin". Without it, UTC', maxLength: 60 }
+        library: *library
+      required: [file]
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          sheet: { type: string, title: Name of the sheet }
+          row: { type: integer, title: Number of the row }
+          cells:
+            type: array
+            title: Its cells
+            items:
+              type: object
+              properties:
+                cell: { type: string, title: 'Its name, such as "C5"' }
+                text: { type: string, title: Text }
+                number: { type: string, title: 'Number, such as "1234.5"' }
+                date: { type: string, format: date, title: Day }
+                moment: { type: string, format: date-time, title: Day and time }
+                time: { type: string, title: 'Time or length, such as "09:30:00"' }
+                percent: { type: string, title: 'Percentage: "19" is 19 %' }
+                yesNo: { type: boolean, title: Yes or no }
+                error: { type: string, title: 'What Excel shows in place of a value, such as "#DIV/0!"' }
+                formula: { type: string, title: Formula behind it }
+                shown: { type: string, title: As Excel shows it }
+              required: [cell]
+        required: [sheet, row, cells]
+    code: read-cells
+    answer: { list: rows }
+
+  calculate:
+    version: "1"
+    part: cells
+    added: 2026-12-30
+    title: { en: Calculate with cells of a workbook, de: Mit Zellen einer Arbeitsmappe rechnen }
+    about:
+      en: "Excel does the sum, and nothing is written. It counts what is in the cells now, also behind a filter."
+      de: "Excel rechnet, und nichts wird geschrieben. Es zählt, was jetzt in den Zellen steht, auch hinter einem Filter."
+    words:
+      en: [sum of a column in excel, average in a workbook, how many rows are open, highest value of a column, total without a formula, interest rate of payments]
+      de: [Summe einer Spalte in Excel, Durchschnitt in einer Arbeitsmappe, wie viele Zeilen sind offen, höchster Wert einer Spalte, Summe ohne Formel, Zinssatz von Zahlungen]
+    docs: https://learn.microsoft.com/en-us/graph/api/resources/excel#functions
+    changes: false
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        function:
+          type: string
+          title: What is calculated
+          enum: [sum, average, median, smallest, largest, product, spread, count_numbers, count_filled, count_empty, count_if, sum_if, average_if, nth_smallest, nth_largest, percentile, net_present_value, rate_of_return]
+        range: *range
+        condition: { type: string, title: 'For "count_if", "sum_if" and "average_if": what a cell has to be, such as ">100" or "Open"', maxLength: 255 }
+        valuesIn: { type: string, title: 'For "sum_if" and "average_if": the cells that are added up, when they are other ones, such as "April!D2:D90"', maxLength: 300 }
+        number: { type: string, format: decimal, title: 'For "nth_largest" which one, for "percentile" from 0 to 1, for "net_present_value" the interest of one period' }
+        library: *library
+      required: [file, function, range]
+    output:
+      type: object
+      properties:
+        range: { type: string, title: Over which cells }
+        number: { type: string, title: 'Result, such as "1234.5"' }
+        error: { type: string, title: 'What Excel says in place of a result, such as "#DIV/0!"' }
+      required: [range]
+    code: calculate
+
+  change-cells:
+    version: "1"
+    part: cells
+    added: 2026-12-30
+    title: { en: Change cells of a workbook, de: Zellen einer Arbeitsmappe ändern }
+    about:
+      en: 'All other cells stay. A text stays a text, also "007" and "=A1". Say in "was" what you have read: then a cell that somebody has changed since is not overwritten.'
+      de: 'Alle anderen Zellen bleiben. Ein Text bleibt ein Text, auch „007“ und „=A1“. Sag in „was“, was du gelesen hast: Dann wird nichts überschrieben, was inzwischen jemand geändert hat.'
+    words:
+      en: [fill in a budget, write into excel, set a cell, enter a formula, update numbers in a spreadsheet, fill a template in excel]
+      de: [ein Budget ausfüllen, in Excel schreiben, eine Zelle setzen, eine Formel eintragen, Zahlen in einer Tabelle aktualisieren, eine Vorlage in Excel ausfüllen]
+    docs: https://learn.microsoft.com/en-us/graph/api/range-update
+    changes: true
+    undo: put-cells-back
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        sheet: &sheet { type: string, title: "Name of the sheet. Without it, the only one", maxLength: 100 }
+        cells:
+          type: array
+          title: Cells
+          minItems: 1
+          maxItems: 10000
+          items:
+            type: object
+            properties:
+              cell: { type: string, title: 'Its name, such as "C5"', maxLength: 120 }
+              text: { type: string, title: 'Text. An empty one makes the cell empty' }
+              number: { type: string, title: 'Number, such as "1234.5"' }
+              date: { type: string, format: date, title: Day }
+              moment: { type: string, format: date-time, title: Day and time }
+              time: { type: string, title: 'Time or length, such as "09:30" or "37:15"', maxLength: 10 }
+              percent: { type: string, title: 'Percentage: "19" is 19 %' }
+              yesNo: { type: boolean, title: Yes or no }
+              formula: { type: string, title: 'Formula as in an English Excel, such as "=SUM(C5:C9)"', maxLength: 8192 }
+              was: { type: string, title: What stood there when it was read. An empty text means an empty cell }
+            required: [cell]
+        formulas: { type: boolean, title: 'Whether formulas may be written. Without it, no' }
+        zone: *cell_zone
+        library: *library
+      required: [file, cells]
+    output:
+      type: object
+      properties:
+        sheet: { type: string, title: Name of the sheet }
+        cells: &changed_cells
+          type: array
+          title: What stood there before and what stands there now
+          maxItems: 10000
+          items:
+            type: object
+            properties:
+              cell: { type: string, title: Cell, maxLength: 120 }
+              before: { type: string, title: Before }
+              beforeKind: { type: string, title: What it was, enum: [empty, text, number, date, moment, time, percent, yesNo, error, formula] }
+              format: { type: string, title: 'Format that it had, when that is another one now', maxLength: 255 }
+              now: { type: string, title: Now }
+              nowKind: { type: string, title: What it is now, enum: [empty, text, number, date, moment, time, percent, yesNo, error, formula] }
+              result: { type: string, title: What the formula comes to }
+            required: [cell, before, beforeKind, now, nowKind]
+      required: [sheet, cells]
+    bounds: *bound_book
+    code: change-cells
+
+  put-cells-back:
+    version: "1"
+    part: cells
+    added: 2026-12-30
+    title: { en: Put back what stood in cells, de: Zurückschreiben was in Zellen stand }
+    about:
+      en: "Takes back a change of cells, with the list that this change has given. When somebody has changed one of these cells since, nothing is put back."
+      de: "Nimmt eine Änderung von Zellen zurück, mit der Liste, die diese Änderung ergeben hat. Hat seither jemand eine der Zellen geändert, wird nichts zurückgeschrieben."
+    words:
+      en: [undo a change in excel, restore the old values of cells, take back what was written]
+      de: [Änderung in Excel rückgängig machen, alte Werte von Zellen wiederherstellen, Geschriebenes zurücknehmen]
+    docs: https://learn.microsoft.com/en-us/graph/api/range-update
+    changes: true
+    undo: null
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, sheet: *sheet, cells: *changed_cells, library: *library }, required: [file, cells] }
+    output:
+      type: object
+      properties:
+        sheet: { type: string, title: Name of the sheet }
+        cells: { type: array, title: What stands there again, items: { type: object, properties: { cell: { type: string, title: Cell }, now: { type: string, title: Now } }, required: [cell, now] } }
+      required: [sheet, cells]
+    bounds: *bound_book
+    code: put-cells-back
+
+  clear-cells:
+    version: "1"
+    part: cells
+    added: 2026-12-30
+    title: { en: Empty cells of a workbook, de: Zellen einer Arbeitsmappe leeren }
+    about:
+      en: "Takes out what stands in the cells. Their looks stay, and no other cell moves."
+      de: "Nimmt heraus, was in den Zellen steht. Ihr Aussehen bleibt, und keine andere Zelle rückt nach."
+    words:
+      en: [clear a range in excel, remove values from cells, blank out a sheet, delete the content of cells]
+      de: [Bereich in Excel leeren, Werte aus Zellen entfernen, Blatt leeren, Inhalt von Zellen löschen]
+    docs: https://learn.microsoft.com/en-us/graph/api/range-clear
+    changes: true
+    undo: put-cells-back
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, range: *range, library: *library }, required: [file, range] }
+    output: &changed_range { type: object, properties: { sheet: { type: string, title: Name of the sheet }, range: { type: string, title: Which cells }, cells: *changed_cells }, required: [sheet, range, cells] }
+    bounds: *bound_book
+    code: clear-cells
+
+  insert-cells:
+    version: "1"
+    part: cells
+    added: 2026-12-30
+    title: { en: Make room for cells in a sheet, de: Platz für Zellen in einem Blatt schaffen }
+    about:
+      en: 'Puts empty cells there, and what stood there moves down or to the right. "April!5:7" makes room for three whole rows, "April!C:C" for a column.'
+      de: 'Fügt dort leere Zellen ein, und was dort stand, rückt nach unten oder nach rechts. „April!5:7“ schafft Platz für drei ganze Zeilen, „April!C:C“ für eine Spalte.'
+    words:
+      en: [insert rows in excel, insert a column in a sheet, new empty line between others, shift cells down]
+      de: [Zeilen in Excel einfügen, Spalte in ein Blatt einfügen, neue leere Zeile dazwischen, Zellen nach unten verschieben]
+    docs: https://learn.microsoft.com/en-us/graph/api/range-insert
+    changes: true
+    undo: delete-cells
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, range: *range, move: { type: string, title: "Where the cells go that stood there. Without it, down", enum: [down, right] }, library: *library }, required: [file, range] }
+    output: &moved_range { type: object, properties: { range: { type: string, title: Which cells }, close: { type: string, title: From where the other cells move when these are deleted, enum: [up, left] } }, required: [range, close] }
+    bounds: *bound_book
+    code: insert-cells
+
+  delete-cells:
+    version: "1"
+    part: cells
+    added: 2026-12-30
+    title: { en: Delete cells and close the gap, de: Zellen löschen und die Lücke schließen }
+    about:
+      en: "The other cells move up or to the left. Cells with something in them go only when that is said, because nothing brings them back."
+      de: "Die anderen Zellen rücken nach oben oder nach links. Zellen, in denen etwas steht, gehen nur, wenn das gesagt wird, denn nichts bringt sie zurück."
+    words:
+      en: [delete rows in excel, remove a column from a sheet, take out empty lines, shift cells up]
+      de: [Zeilen in Excel löschen, Spalte aus einem Blatt entfernen, leere Zeilen herausnehmen, Zellen nach oben verschieben]
+    docs: https://learn.microsoft.com/en-us/graph/api/range-delete
+    changes: true
+    undo: null
+    repeat: key
+    asks_first: [{ because: deletes }]
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, range: *range, close: { type: string, title: "From where the other cells move. Without it, up", enum: [up, left] }, mayHaveValues: { type: boolean, title: Also when something stands in them }, library: *library }, required: [file, range] }
+    output: *moved_range
+    bounds: *bound_book
+    code: delete-cells
+
+  merge-cells:
+    version: "1"
+    part: cells
+    added: 2026-12-30
+    title: { en: Merge cells into one, de: Zellen zu einer verbinden }
+    about:
+      en: "For a heading over several columns. Only the first cell may hold something, because Excel throws the others away."
+      de: "Für eine Überschrift über mehrere Spalten. Nur in der ersten Zelle darf etwas stehen, denn die anderen wirft Excel weg."
+    words:
+      en: [join cells in excel, heading across columns, combine cells]
+      de: [Zellen in Excel zusammenführen, Überschrift über Spalten, Zellen kombinieren]
+    docs: https://learn.microsoft.com/en-us/graph/api/range-merge
+    changes: true
+    undo: split-cells
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, range: *range, eachRow: { type: boolean, title: Each row for itself }, library: *library }, required: [file, range] }
+    output: &which_range { type: object, properties: { range: { type: string, title: Which cells } }, required: [range] }
+    bounds: *bound_book
+    code: merge-cells
+
+  split-cells:
+    version: "1"
+    part: cells
+    added: 2026-12-30
+    title: { en: Split merged cells, de: Verbundene Zellen trennen }
+    about:
+      en: "What the merged cell holds stays in its first one."
+      de: "Was in der verbundenen Zelle steht, bleibt in der ersten."
+    words:
+      en: [unmerge cells in excel, separate joined cells]
+      de: [Verbindung von Zellen aufheben, zusammengeführte Zellen teilen]
+    docs: https://learn.microsoft.com/en-us/graph/api/range-unmerge
+    changes: true
+    undo: merge-cells
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, range: *range, library: *library }, required: [file, range] }
+    output: *which_range
+    bounds: *bound_book
+    code: split-cells
+
+  sort-cells:
+    version: "1"
+    part: cells
+    added: 2026-12-30
+    title: { en: Sort cells of a workbook, de: Zellen einer Arbeitsmappe sortieren }
+    about:
+      en: "Puts the rows of a range in another order. A list that is a table is sorted with the action for tables."
+      de: "Bringt die Zeilen eines Bereichs in eine andere Reihenfolge. Eine Liste, die eine Tabelle ist, sortiert die Aktion für Tabellen."
+    words:
+      en: [order a list in excel, sort rows by amount, highest first, alphabetical order in a sheet]
+      de: [Liste in Excel ordnen, Zeilen nach Betrag sortieren, höchster zuerst, alphabetisch in einem Blatt]
+    docs: https://learn.microsoft.com/en-us/graph/api/rangesort-apply
+    changes: true
+    undo: put-cells-back
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        range: *range
+        by: &sort_by
+          type: array
+          title: By which columns, the most important one first
+          minItems: 1
+          maxItems: 10
+          items: { type: object, properties: { column: { type: string, title: "Column, by its head or its letter", maxLength: 500 }, down: { type: boolean, title: Highest or latest first } }, required: [column] }
+        hasHead: { type: boolean, title: 'Whether the first row has the names of the columns and stays where it is. Without it, yes' }
+        library: *library
+      required: [file, range, by]
+    output: *changed_range
+    bounds: *bound_book
+    code: sort-cells
+
+  format-cells:
+    version: "1"
+    part: cells
+    added: 2026-12-30
+    title: { en: Format cells of a workbook, de: Zellen einer Arbeitsmappe formatieren }
+    about:
+      en: "How numbers are shown, the letters, the colour, the width of the columns. What the cells hold stays. Excel does not tell how each cell looked before, so nothing brings that back."
+      de: "Wie Zahlen aussehen, die Schrift, die Farbe, die Breite der Spalten. Was in den Zellen steht, bleibt. Excel sagt nicht, wie jede Zelle vorher aussah, also bringt nichts das zurück."
+    words:
+      en: [make a heading bold in excel, show as currency, number format, colour a row, column width, wrap text]
+      de: [Überschrift in Excel fett machen, als Währung anzeigen, Zahlenformat, Zeile einfärben, Spaltenbreite, Text umbrechen]
+    docs: https://learn.microsoft.com/en-us/graph/api/rangeformat-update
+    changes: true
+    undo: null
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input:
+      type: object
+      properties:
+        file: *book
+        range: *range
+        format: { type: string, title: 'Format of the numbers as in an English Excel, such as "#,##0.00 [$€-407]", "0.0%" or "dd.mm.yyyy"', maxLength: 255 }
+        bold: { type: boolean, title: Bold }
+        italic: { type: boolean, title: Italic }
+        underline: { type: boolean, title: Underlined }
+        size: { type: string, format: decimal, title: 'Size of the letters, such as "11"' }
+        color: { type: string, title: 'Colour of the letters, such as "#1F4E79"', maxLength: 7 }
+        fill: { type: string, title: 'Colour behind them, such as "#DDEBF7", or "none"', maxLength: 7 }
+        align: { type: string, title: Where the text stands, enum: [left, center, right] }
+        wrap: { type: boolean, title: Long texts go on in the next line }
+        width: { type: string, format: decimal, title: 'Width of the columns in points: 48 is the usual one' }
+        height: { type: string, format: decimal, title: 'Height of the rows in points: 15 is the usual one' }
+        fitWidth: { type: boolean, title: As wide as what is in them }
+        library: *library
+      required: [file, range]
+    output: *which_range
+    bounds: *bound_book
+    code: format-cells
 
   # ── Lists of SharePoint ───────────────────────────────────────────────────────────────
   find-lists:

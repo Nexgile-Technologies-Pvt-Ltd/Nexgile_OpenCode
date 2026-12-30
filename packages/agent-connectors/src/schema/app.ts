@@ -218,7 +218,7 @@ export type AppAnswer = z.infer<typeof AnswerSchema>
 const CodesSchema = z.record(FieldNameSchema, z.record(line(200), z.union([line(200), z.int()])).refine((value) => new Set(Object.values(value)).size === Object.keys(value).length, { error: 'Two words mean the same sign, so nobody can go back.' }))
 
 const BoundSchema = z.strictObject({
-  of: z.enum(['values', 'mail_domains']).describe('"values": only the listed ones. "mail_domains": only addresses of the listed domains.'),
+  of: z.enum(['values', 'mail_domains', 'paths']).describe('"values": only the listed ones. "mail_domains": only addresses of the listed domains. "paths": only the listed files and folders, and everything in those folders.'),
   needed: z.literal(true).describe('Without a list in the settings of the area, nothing goes.').optional(),
 })
 

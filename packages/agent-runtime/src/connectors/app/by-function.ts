@@ -54,6 +54,8 @@ export function appFileOf(files: ToolCall['files'], id: Json | undefined, signal
 
 /** What it writes down are numbers of what it has made, and no more. */
 const MOST_WRITTEN = 4_000
+/** Or what stood there before the change, which nobody could say afterwards. */
+const MOST_BEFORE = 2_000_000
 
 /** A mistake in a function of the catalogue. */
 export class WrongFunction extends Error {}
@@ -88,8 +90,10 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
       file: (id) => appFileOf(files, id, signal, notSent('bad_input')),
       // "Invoice 11/2026" is a name over there and no way into a folder, and nothing of it may be lost
       keep: ({ name, type, bytes }) => placeOfFile(came.push({ name: name?.replaceAll(/[/\\]/g, '-') ?? null, mediaType: type ?? (name === null ? null : mediaTypeOf(name)), bytes }) - 1),
-      async writeDown(noted) {
-        if (kind === 'read' || JSON.stringify(noted).length > MOST_WRITTEN) throw new WrongFunction(`The function "${action.code}" for ${what} writes down what nobody can keep.`)
+      async writeDown(noted, holds) {
+        const size = JSON.stringify(noted).length
+        if (kind !== 'read' && holds === 'before' && size > MOST_BEFORE) throw notSent('bad_input')('What stands there now is too long to be kept, and nobody could put it back. Change less of it at once.')
+        if (kind === 'read' || (holds === undefined && size > MOST_WRITTEN)) throw new WrongFunction(`The function "${action.code}" for ${what} writes down what nobody can keep.`)
         await memory?.write(noted).catch(() => {
           throw notSent('not_written')('What the next try needs could not be written down, so nothing more was asked of the system.')
         })

@@ -105,6 +105,17 @@ describe('a function of the catalogue', () => {
     expect(run(({ writeDown }) => writeDown({ a: 'x'.repeat(4_000) }).then(() => ({})))).rejects.toThrow('writes down what nobody can keep')
     expect(got).toEqual([])
   })
+  test('that keeps what stood there before may keep more, and says it when that is too much', async () => {
+    let kept: JsonObject | null = null
+    const memory = { known: null, write: async (value: JsonObject) => { kept = value } }
+    const keeps = (size: number): AppFunction => async ({ writeDown, ask }) => { await writeDown({ a: 'x'.repeat(size) }, 'before'); await ask(change); return {} }
+    answers = [{ body: '{"id":"d-1"}' }]
+    await run(keeps(1_900_000), { memory })
+    expect([JSON.stringify(kept).length, got.length]).toEqual([1_900_008, 1])
+    expect(await run(keeps(2_000_000), { memory })).toEqual({ kind: 'not_sent', code: 'bad_input', message: 'What stands there now is too long to be kept, and nobody could put it back. Change less of it at once.' })
+    expect(got).toEqual([])
+    expect(run(({ writeDown }) => writeDown({ a: 1 }, 'before').then(() => ({})), { action: 'read-paper' })).rejects.toThrow('writes down what nobody can keep')
+  })
   test('whose note cannot be kept sends nothing more', async () => {
     const memory = { known: null, write: () => Promise.reject(new Error('The database is away.')) }
     const work = (first: object): AppFunction => async ({ ask, writeDown }) => {

@@ -1,0 +1,65 @@
+# Work in Excel
+
+This page says what the actions of agents and workflows do in the workbooks of [Microsoft 365](microsoft-365.md): in OneDrive, and in the libraries of SharePoint. That page says how an administrator connects them. Facts checked on 30 December 2026.
+
+| What an action needs | Where it stands |
+| --- | --- |
+| A person who has signed in | Microsoft gives the right for Excel [only for a person](https://learn.microsoft.com/en-us/graph/api/resources/excel). A program that signs in by itself cannot open a workbook |
+| The right `Files.ReadWrite`, also to read | The same page. For a library, `Sites.Selected` and the yes of the site beside it |
+| A workbook `.xlsx` | An old `.xls`, a `.xlsb`, a `.csv` and a template cannot be asked: the refusal says how to save it. A workbook with macros (`.xlsm`) can be read, and nothing is written into it |
+
+`file` is the path of a workbook, such as `Finance/Budget.xlsx`, or its number from `find-files`. `library` names a library of SharePoint, and without it the workbook lies in the OneDrive of the person. Hold agents to some folders with `only`:
+
+```yaml
+only:
+  change-cells: { file: [Finance/Budgets, Finance/Prices.xlsx] }
+```
+
+A folder in this list opens everything in it. A path with `..` in it never fits, and a number fits only when it is listed itself.
+
+## Places in a workbook
+
+`range` takes a place as Excel writes it:
+
+| Written | What it is |
+| --- | --- |
+| `April!C5:F20` | Cells of a sheet. A name with a blank or a sign in it stands in `'…'`: `'Year 2027'!A1` |
+| `April` | All of a sheet that is in use |
+| `April!C:D`, `April!3:9` | Whole columns, whole rows |
+| `Total` | A range to which the workbook has given a name |
+| `C5:F20` | Cells of the only sheet. When there are several, a change wants to know which one |
+
+A hidden sheet is found by its name. Without a name, an action takes one that can be seen.
+
+## Read and calculate
+
+**`read-cells`** gives each cell as what it is: a text, a number, a day, a day with a time, a time, a percentage, yes or no, or an error of Excel. A number and a day are written the same in every language: `1234.5`, `2027-03-30`. `show: formulas` adds the formula behind a value, and `show: shown` the text as Excel shows it. Empty cells are left out. A long sheet comes part by part, and the note says from which row to read on.
+
+**`calculate`** lets Excel do a sum, an average, a count with a condition or an interest rate, and writes nothing. What a filter hides is counted too.
+
+## Change cells
+
+**`change-cells`** writes only the cells that are listed. All others stay, also those between them.
+
+- Each value says what it is: `text`, `number`, `date`, `moment`, `time`, `percent`, `yesNo` or `formula`. A text stays a text, also `007`, `3/4` and `=A1`.
+- Say in `was` what you have read. When somebody has changed the cell since, nothing is written, and the refusal names the cell.
+- A formula needs `formulas: true`, and is written as in an English Excel. A formula that fetches something from the internet, from another workbook or from a program on the computer is always refused, because it could send what stands in the workbook to somebody.
+- The answer says for each cell what stood there before and what stands there now, and what a formula comes to.
+- Up to 10,000 cells go at once.
+
+**Taking it back.** `put-cells-back` takes this answer and writes the old values again. When somebody has changed one of these cells since, it puts nothing back. So a person can press **Undo** at the action, and nobody loses work.
+
+| Action | What it does | Taken back by |
+| --- | --- | --- |
+| `clear-cells` | Takes out what stands in cells. Their looks stay, and no other cell moves | `put-cells-back` |
+| `sort-cells` | Puts the rows of a range in another order, by up to ten columns | `put-cells-back` |
+| `insert-cells` | Makes room for cells, whole rows or whole columns | `delete-cells` |
+| `delete-cells` | Deletes cells and closes the gap. With something in them, only with `mayHaveValues: true` | Nothing. A person is asked first |
+| `merge-cells`, `split-cells` | Merges cells into one, and splits them again. It merges nothing when a value would be lost | Each other |
+| `format-cells` | Changes how numbers, letters, colours and columns look | Nothing: Excel does not tell how each cell looked before |
+
+## Once, and never half
+
+All changes of one action go through one [session of Excel](https://learn.microsoft.com/en-us/graph/workbook-best-practice). When the line breaks or Excel ends the session, the next try with the same key looks what is there already, and does the rest. For that, what stood in the cells before is kept with the action, and is deleted with the values of its run.
+
+Two actions can work in the same workbook at the same moment: each one writes only its own cells. A workbook that somebody has open alone, or has checked out, cannot be changed: the refusal says so. A protected sheet stays protected, and an action that cannot write there says it.

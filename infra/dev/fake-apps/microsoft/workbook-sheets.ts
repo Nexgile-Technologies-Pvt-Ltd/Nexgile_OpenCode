@@ -13,7 +13,7 @@ import { resultOf } from './workbook-math.ts'
 import { closeUp, crosses, holds, isSame, makeRoom, sheetNamed } from './workbook-moves.ts'
 import { EMPTY, excel, hindered, missing, notPlayed, taken, wrong, type Do, type Kit } from './workbook-kit.ts'
 import { sortRows } from './workbook-sort.ts'
-import { addressOf, cellKey, hiddenRows, placeOf, PROTECTED, type Cell, type Look, type Place, type Sheet, type Workbook } from './xlsx.ts'
+import { addressOf, cellKey, hiddenRows, isWhole, placeOf, PROTECTED, type Cell, type Look, type Place, type Sheet, type Workbook } from './xlsx.ts'
 import type { Answer } from '../core.ts'
 import type { GraphCall } from './graph.ts'
 
@@ -35,8 +35,15 @@ export function sheetsOf(kit: Kit): Record<string, Do> {
   const ON = "/worksheets/{sheet}/range(address='{+address}')"
   const [readRange, writeRange] = range((book, at) => rangeIn(book, at.address!, sheetIn(book, at.sheet!)))
   const used = (valuesOnly: boolean): Do => range((book, at) => ({ sheet: sheetIn(book, at.sheet!), place: usedIn(sheetIn(book, at.sheet!), valuesOnly) }))[0]
-  const cellsIn = (sheet: Sheet, at: Place): Cell[] => grid(at, (row, column) => sheet.cells.get(cellKey(row, column)) ?? EMPTY).flat()
-  const looks = (sheet: Sheet, at: Place, change: (look: Look) => Look) => {
+  /** A look of a whole column is kept for the cells that are in use: nobody sees the others. */
+  const inUse = (sheet: Sheet, at: Place): Place => {
+    if (!isWhole(at)) return at
+    const used = usedIn(sheet, false)
+    return { top: at.top, left: at.left, bottom: Math.max(at.top, Math.min(at.bottom, used.bottom)), right: Math.max(at.left, Math.min(at.right, used.right)) }
+  }
+  const cellsIn = (sheet: Sheet, whole: Place): Cell[] => grid(inUse(sheet, whole), (row, column) => sheet.cells.get(cellKey(row, column)) ?? EMPTY).flat()
+  const looks = (sheet: Sheet, whole: Place, change: (look: Look) => Look) => {
+    const at = inUse(sheet, whole)
     for (let row = at.top; row <= at.bottom; row++) for (let column = at.left; column <= at.right; column++) set(sheet, row, column, { look: change(sheet.cells.get(cellKey(row, column))?.look ?? {}) })
   }
   const oneOf = (value: unknown, all: readonly string[], what: string): string => {
@@ -51,7 +58,7 @@ export function sheetsOf(kit: Kit): Record<string, Do> {
   const formatShown = (sheet: Sheet, at: Place) => {
     const cells = cellsIn(sheet, at)
     return {
-      columnWidth: common(lines(at.left, at.right).map(column => sheet.widths?.get(column) ?? WIDE)), rowHeight: common(lines(at.top, at.bottom).map(row => sheet.heights?.get(row) ?? HIGH)),
+      columnWidth: common(lines(at.left, at.right).map(column => sheet.widths?.get(column) ?? WIDE)), rowHeight: common(lines(at.top, inUse(sheet, at).bottom).map(row => sheet.heights?.get(row) ?? HIGH)),
       horizontalAlignment: common(cells.map(({ look }) => look?.horizontal ?? 'General')), verticalAlignment: common(cells.map(({ look }) => look?.vertical ?? 'Bottom')), wrapText: common(cells.map(({ look }) => look?.wrap ?? false)),
     }
   }
@@ -129,7 +136,7 @@ export function sheetsOf(kit: Kit): Record<string, Do> {
       }
       if (rowHeight !== undefined) {
         open(sheet, 'formatRows')
-        for (const row of lines(at.top, at.bottom)) (sheet.heights ??= new Map()).set(row, sizeIn(rowHeight, 409, 'rowHeight'))
+        for (const row of lines(at.top, inUse(sheet, at).bottom)) (sheet.heights ??= new Map()).set(row, sizeIn(rowHeight, 409, 'rowHeight'))
       }
       if ([horizontalAlignment, verticalAlignment, wrapText].some(one => one !== undefined)) {
         open(sheet, 'formatCells')

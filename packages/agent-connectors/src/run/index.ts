@@ -134,8 +134,11 @@ export interface FunctionParts {
   agreed?: ShownBefore
   /** What this action has written down with the same key before. Null: nothing. */
   known: JsonObject | null
-  /** For a change: stays until the action has its end. A later one takes the place of the one before. */
-  writeDown(value: JsonObject): Promise<void>
+  /**
+   * For a change: stays until the action has its end. A later one takes the place of the one before. `before`: it holds what stood there before the
+   * change, because nobody could say it afterwards. Then it may be longer.
+   */
+  writeDown(value: JsonObject, holds?: 'before'): Promise<void>
   /** For a system that takes an order and does it later: some moments until it is asked how far it is. Never more than a few seconds in all. */
   wait(ms: number): Promise<void>
 }

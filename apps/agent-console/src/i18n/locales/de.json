@@ -4913,6 +4913,7 @@
   "connect.app.only.hint": "Eine Angabe in jeder Zeile. Ohne Zeile sind es alle.",
   "connect.app.only.more": "Weitere Felder auf eine Liste begrenzen",
   "connect.app.only.needed": "Eine Angabe in jeder Zeile. Ohne Zeile geht hier nichts.",
+  "connect.app.only.paths": "„{{action}}“: nur diese Dateien und was in diesen Ordnern liegt für „{{field}}“",
   "connect.app.page": "Aktionen, Rechte und Tests",
   "connect.app.second": "Es würde für mehr Personen oder in mehr Postfächern arbeiten als bisher, also muss zuerst ein anderer Administrator zustimmen. Der Schlüssel bleibt.",
   "connect.app.some": "Nur was angekreuzt ist",

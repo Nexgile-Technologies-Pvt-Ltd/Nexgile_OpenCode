@@ -1,6 +1,7 @@
 /** Microsoft 365. Each part of it has a file of its own in ./microsoft. */
 import { RUN as calendar } from './microsoft/calendar.ts'
 import { RUN as excel } from './microsoft/excel.ts'
+import { RUN as cells } from './microsoft/excel-cells.ts'
 import { RUN as files } from './microsoft/files.ts'
 import { RUN as lists } from './microsoft/lists.ts'
 import { RUN as mail } from './microsoft/mail.ts'
@@ -10,7 +11,7 @@ import { RUN as talk } from './microsoft/talk.ts'
 import { RUN as todo } from './microsoft/todo.ts'
 import type { AppFunction } from './index.ts'
 
-export const RUN: Readonly<Record<string, AppFunction>> = { ...mail, ...mailCame, ...calendar, ...files, ...excel, ...lists, ...planner, ...todo, ...talk }
+export const RUN: Readonly<Record<string, AppFunction>> = { ...mail, ...mailCame, ...calendar, ...files, ...excel, ...cells, ...lists, ...planner, ...todo, ...talk }
 
 /** Every list of SharePoint has columns of its own. */
 export { FIELDS } from './microsoft/lists.ts'

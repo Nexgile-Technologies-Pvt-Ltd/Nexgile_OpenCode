@@ -119,13 +119,14 @@ function Lists({ bounds, draft, set }: { bounds: readonly Bound[]; draft: Draft;
 }
 const keyOf = ({ id, field }: Bound): string => `${id}/${field}`
 
-function ListOf({ bound: { id, field, isNeeded, isMailDomain }, title, values, set }: { bound: Bound; title: string; values: readonly string[]; set(values: string[]): void }) {
+const ONLY = { values: 'connect.app.only', mail_domains: 'connect.app.only.domains', paths: 'connect.app.only.paths' } as const
+function ListOf({ bound: { id, field, isNeeded, of }, title, values, set }: { bound: Bound; title: string; values: readonly string[]; set(values: string[]): void }) {
   const { t } = useTexts()
   // an empty line at the end is the beginning of the next one
   const [text, setText] = useState(values.join('\n'))
   const shown = linesOf(text).join('\n') === values.join('\n') ? text : values.join('\n')
   return (
-    <Field field={`only.${id}.${field}`} label={t(isMailDomain ? 'connect.app.only.domains' : 'connect.app.only', { action: title, field })} hint={t(isNeeded ? 'connect.app.only.needed' : 'connect.app.only.hint')} error={null}>
+    <Field field={`only.${id}.${field}`} label={t(ONLY[of], { action: title, field })} hint={t(isNeeded ? 'connect.app.only.needed' : 'connect.app.only.hint')} error={null}>
       {(shared) => (
         <LongText
           given={shared}

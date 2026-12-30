@@ -22,7 +22,7 @@ test('the lists stand in the settings in the order of the alphabet, and "everyth
 
 test('a field that can be held to a list stands there while its action is allowed, and loses the list with it', () => {
   const [adds] = boundsOf(todoist, { actions: null, starts: set() }).filter(({ field }) => field === 'project')
-  expect(adds).toMatchObject({ field: 'project', isNeeded: false, isMailDomain: false })
+  expect(adds).toMatchObject({ field: 'project', isNeeded: false, of: 'values' })
   const held = withList(draft(), adds!, ['7', '9'])
   expect([listOf(held, adds!), held.more]).toEqual([['7', '9'], { app: 'todoist', only: { [adds!.id]: { project: ['7', '9'] } } }])
   expect(boundsOf(todoist, { actions: set('find-tasks'), starts: set() }).map(({ id }) => id)).not.toContain(adds!.id)

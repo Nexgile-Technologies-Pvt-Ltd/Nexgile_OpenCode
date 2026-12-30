@@ -4913,6 +4913,7 @@
   "connect.app.only.hint": "One on each line. Without a line, all of them.",
   "connect.app.only.more": "Hold more fields to a list",
   "connect.app.only.needed": "One on each line. Nothing goes there before a line stands here.",
+  "connect.app.only.paths": "“{{action}}”: only these files, and what lies in these folders, for “{{field}}”",
   "connect.app.page": "Its actions, rights and tests",
   "connect.app.second": "It would work for more people or in more mailboxes than before, so another administrator has to agree first. Its key stays.",
   "connect.app.some": "Only what is ticked",

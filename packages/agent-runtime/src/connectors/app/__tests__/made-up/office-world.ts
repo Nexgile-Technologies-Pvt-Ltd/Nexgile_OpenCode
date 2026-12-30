@@ -125,6 +125,11 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
           if (!isBroken) break
           runs++
           const where = `${action}, request ${at + 1}, ${isDone ? 'its answer is lost' : 'it never arrives'}`
+          // whether a session over there has ended says nothing about the work in it
+          if (first.kind === 'done' && asked.at(-1)!.endsWith('/closeSession')) {
+            await check(first.output, where)
+            continue
+          }
           if (first.kind === 'refused' || first.kind === 'done') throw new Error(`${where}: ${JSON.stringify(first)}`)
           const second = await connector.write({ ...call, memory: { ...call.memory!, known: written() } })
           if (second.kind !== 'done') throw new Error(`${where}: ${JSON.stringify(second)}`)

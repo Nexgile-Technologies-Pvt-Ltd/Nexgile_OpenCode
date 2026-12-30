@@ -625,6 +625,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         for (const [at, one] of all.entries()) {
           if (at === 0) continue
           const isBegun = all.slice(0, at).some(isChange)
+          if (one.tidies) {
+            for (const reply of [{ status: 401 }, { status: 403 }, { status: 500 }, { lost: true }, { body: '<html>Sign in</html>' }] satisfies Reply[]) expect({ at, reply, output: outputOf(await wrongAt(at, reply))?.output }).toEqual({ at, reply, output: example.output as Json })
+            continue
+          }
           if (!one.takes?.includes(403)) expect({ at, kind: (await wrongAt(at, { status: 403 })).kind }).toEqual({ at, kind: isBegun ? 'not_known' : 'refused' })
           expect({ at, kind: (await wrongAt(at, { lost: true })).kind }).toEqual({ at, kind: isBegun || !action.changes || isChange(one) ? 'not_known' : 'not_sent' })
           if (goesAgain(one)) expect({ at, output: outputOf(await wrongAt(at, { status: 503 }, true))?.output }).toEqual({ at, output: example.output as Json })

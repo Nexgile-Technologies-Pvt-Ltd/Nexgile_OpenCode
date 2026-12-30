@@ -56,8 +56,17 @@ export const addressOf = (place: Place): string => {
   const [first, last] = [`${columnName(place.left)}${place.top + 1}`, `${columnName(place.right)}${place.bottom + 1}`]
   return first === last ? first : `${first}:${last}`
 }
-/** `A1:C3`, `$A$1` or `C3`; null for anything else. */
+/** Whole columns or whole rows: "Unbounded Range" of https://learn.microsoft.com/en-us/graph/api/resources/excel#unbounded-range */
+export const isWhole = ({ top, left, bottom, right }: Place) => (top === 0 && bottom === 1_048_575) || (left === 0 && right === 16_383)
+/** As Excel writes it: `A:F`, `2:2` or `A1:C3`. */
+export const addressShown = (place: Place): string => (place.top === 0 && place.bottom === 1_048_575 ? `${columnName(place.left)}:${columnName(place.right)}` : place.left === 0 && place.right === 16_383 ? `${place.top + 1}:${place.bottom + 1}` : addressOf(place))
+/** `A1:C3`, `$A$1`, `C3`, `A:F` or `2:2`; null for anything else. */
 export function placeOf(address: string): Place | null {
+  // "C:C", "A:F" and "2:2": whole columns and whole rows
+  const [, from, to] = /^\$?([A-Z]{1,3}):\$?([A-Z]{1,3})$/i.exec(address.trim()) ?? []
+  const [, first, last] = /^\$?(\d{1,7}):\$?(\d{1,7})$/.exec(address.trim()) ?? []
+  if (from !== undefined) return placeOf(`${from}1:${to}1048576`)
+  if (first !== undefined) return placeOf(`A${first}:XFD${last}`)
   const found = /^\$?([A-Z]{1,3})\$?(\d{1,7})(?::\$?([A-Z]{1,3})\$?(\d{1,7}))?$/i.exec(address.trim())
   if (!found) return null
   const [a, b] = [{ column: columnOf(found[1]!), row: Number(found[2]) - 1 }, { column: columnOf(found[3] ?? found[1]!), row: Number(found[4] ?? found[2]) - 1 }]

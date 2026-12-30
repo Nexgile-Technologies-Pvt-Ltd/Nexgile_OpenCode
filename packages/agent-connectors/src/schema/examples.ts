@@ -45,6 +45,8 @@ const EXCHANGE = {
   repeats: z.literal(true).optional(),
   /** Refusals that are an answer to it (`takes`). */
   takes: z.array(z.int().min(300).max(499)).min(1).optional(),
+  /** It only tidies up after the work, such as the end of a session: whatever comes of it, the action is done. */
+  tidies: z.literal(true).optional(),
 }
 const ExchangeSchema = z.strictObject(EXCHANGE)
 export type ExchangeExample = z.infer<typeof ExchangeSchema>

@@ -19,7 +19,7 @@ export function microsoftWorld(app: AppDescription = APPS[APP]!, code: Pick<AppC
   const world = officeWorld(app, async () => {
     Object.assign(world.settings, { fields: { tenant: DEV_ENTRA.tenantId } })
     return asPerson('mia', [INVOICES], ...everything)
-  }, code)
+  }, code, ([method, { pathname }]) => method !== 'GET' && !/\/(create|close)Session$/.test(pathname))
   const graph = graphOf(() => world.apps)
   const asPerson = async (key: string, mailboxes: readonly string[], ...rights: string[]) => {
     // to some of them a person can only agree after an administrator has done it for the whole company
