@@ -709,7 +709,8 @@ export function createYouTube(base: Base): Api {
       youtube: {
         videos: videos.filter(({ isGone }) => !isGone).map(({ id, by, title, description, tags, category, language, privacy, publishAt, forChildren, isSynthetic, hasThumbnail, bytes, isEmbeddable, showsNumbers }) => ({ video: id, by, title, description, tags, category, language: language ?? null, who: privacy, public_at: publishAt ?? null, for_children: forChildren, is_synthetic: isSynthetic, has_thumbnail: hasThumbnail, bytes, is_embeddable: isEmbeddable, shows_numbers: showsNumbers })),
         captions: captions.map(({ id, video, language, name, lines }) => ({ caption: id, video, language, name, lines: lines?.length ?? null })),
-        comments: comments.filter(({ isGone }) => !isGone).map(({ id, video, by, text: words, parent, state }) => ({ comment: id, video, by, text: words, answers: parent, state })),
+        // they go with their video
+        comments: comments.filter(({ isGone, video }) => !isGone && videos.some((each) => each.id === video && !each.isGone)).map(({ id, video, by, text: words, parent, state }) => ({ comment: id, video, by, text: words, answers: parent, state })),
       },
     }),
     gone(_account: Account) {
