@@ -2,12 +2,12 @@
 import { describe, expect, test } from 'bun:test'
 import type { SpecProjectListItem } from '@nexgile/platform-client'
 import { ALLOWED, en } from '../../__tests__/fixtures'
-import { MENU_GROUPS, menuPlaceOf, PLACES, placesFor, TOOL_GROUPS, type PlaceAccess, type PlaceId } from '../../components/project-places'
-import { placeOf } from '../../components/SpecsPageBoundary'
+import { FEATURE_TOOLS, MENU_GROUPS, menuPlaceOf, PLACES, placesFor, TOOL_GROUPS, type PlaceAccess, type PlaceId } from '../../components/project-places'
+import { featureToolOf, placeOf } from '../../components/SpecsPageBoundary'
 import { placesFound } from '../../pages/AllToolsPage'
 import { matchSpecsRoute } from '../../paths'
 import { letterOf } from '../letter-keys'
-import { MAX_PINS, pinsIn, pinsOf } from '../menu-choices'
+import { MAX_NEAR, MAX_PINS, nearOf, openedIn, pinsIn, pinsOf } from '../menu-choices'
 import { menuGroups } from '../ProjectMenu'
 import { projectsFound } from '../ProjectSwitcher'
 import { atMostEvery } from '../use-menu-counts'
@@ -108,8 +108,13 @@ describe('the place of a page', () => {
 
   test('is one of the places, for the page that each place leads to', () => {
     for (const place of PLACES) {
-      const rest = place.path('acme-dev', project).replace('/o/acme-dev/specs/', '')
-      expect([place.id, placeOf(matchSpecsRoute(rest))]).toEqual([place.id, place.id])
+      const route = matchSpecsRoute(place.path('acme-dev', project).replace('/o/acme-dev/specs/', '').replace(/\?.*$/, ''))
+      const isTool = (FEATURE_TOOLS as readonly PlaceId[]).includes(place.id)
+      // to compare two systems is a page of the organisation, without the project's menu
+      if (place.id === 'compareSystems') expect([route.page, placeOf(route), featureToolOf(route)]).toEqual(['compareSystems', null, null])
+      else expect([place.id, isTool ? featureToolOf(route) : placeOf(route)]).toEqual([place.id, place.id])
+      // EAS-1: without `specs.full_depth` those pages belong to the features, as before
+      if (isTool && place.id !== 'compareSystems') expect(placeOf(route)).toBe('features')
     }
     expect([...MENU_GROUPS, ...TOOL_GROUPS].flatMap(group => group.places).filter(id => !PLACES.some(place => place.id === id))).toEqual([])
   })

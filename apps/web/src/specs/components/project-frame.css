@@ -514,7 +514,8 @@
 }
 
 [data-features-list] [role=treeitem] {
-  min-height: 2.75rem;
+  /* the calm list has heights of its own (features/in-depth/in-depth.css) */
+  &:not(.in-depth-row) { min-height: 2.75rem; }
   padding-inline-end: .75rem;
 
   &[data-feature-row] > a { font-weight: 500; }

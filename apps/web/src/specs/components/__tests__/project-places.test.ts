@@ -9,7 +9,7 @@ import { ALLOWED, en } from '../../__tests__/fixtures'
 import { GUEST_PAGES, PART_PAGES } from '../../areas/places'
 import * as paths from '../../paths'
 import { seesLess, visibleSettingsTabs } from '../../permissions'
-import { groupsOf, MENU_GROUPS, menuPlaceOf, PLACES, placesFor, REQUIREMENT_PLACES, TOOL_GROUPS, type PlaceAccess, type PlaceId } from '../project-places'
+import { FEATURE_TOOLS, groupsOf, MENU_GROUPS, menuPlaceOf, PLACES, placesFor, REQUIREMENT_PLACES, TOOL_GROUPS, type PlaceAccess, type PlaceId } from '../project-places'
 
 type Project = PlaceAccess['project']
 /** Tens of thousands of lists are compared: each word is looked up once. */
@@ -138,6 +138,26 @@ describe('the places of a project', () => {
     for (const access of ['part', 'guest']) expect(editor([...FLAG_KEYS], ACCESS[access]).filter(id => news.includes(id))).toEqual(['home'])
   })
 
+  test('EAS-1: with `specs.full_depth` each page that was a tile below the features is a tool, for everybody who had the tile; without it none is', () => {
+    const TILES: Record<(typeof FEATURE_TOOLS)[number], [FlagKey, (project: Project) => boolean]> = {
+      cutover: ['specs.cutover', () => true], merge: ['specs.product_merge', () => true], places: ['specs.places', () => true], measurements: ['specs.measurements', () => true],
+      sharedRequirements: ['specs.shared_requirements', () => true], lostPrograms: ['specs.lost_programs', () => true], upgrades: ['specs.platform_upgrades', () => true], whatChanged: ['specs.feature_rechecks', () => true],
+      forks: ['specs.product_forks', () => true], compareSystems: ['specs.compare_systems', () => true],
+      ruleChecks: ['specs.rule_checks', (p) => p.allowed.includes('document.suggest')], ruleCheckProgress: ['specs.rule_checks', (p) => p.allowed.includes('document.edit')],
+    }
+    const wrong: string[] = []
+    for (const { who, at } of everybody()) {
+      const now = placesFor(at).map(({ id }) => id).filter((id) => (FEATURE_TOOLS as readonly PlaceId[]).includes(id))
+      const had = seesLess(at.project) || !at.isOn('specs.full_depth') ? [] : FEATURE_TOOLS.filter((id) => at.isOn(TILES[id][0]) && TILES[id][1](at.project))
+      if (JSON.stringify([...now].sort()) !== JSON.stringify([...had].sort())) wrong.push(who)
+    }
+    expect(wrong).toEqual([])
+    // the thirteenth, old and new compared, was a tool before
+    expect(FEATURE_TOOLS).toHaveLength(12)
+    const tools = TOOL_GROUPS.flatMap((group) => group.places)
+    expect([...FEATURE_TOOLS, 'parity' as const].filter((id) => !tools.includes(id))).toEqual([])
+  })
+
   test('have one entry each, and stand in one group at most', () => {
     const ids = PLACES.map(place => place.id)
     expect(new Set(ids).size).toBe(ids.length)
@@ -164,7 +184,7 @@ describe('the places of a project', () => {
       const pages = at.project.guest ? GUEST_PAGES : at.project.areas ? PART_PAGES : null
       for (const place of placesFor(at)) {
         const href = place.path(ORG, at.project)
-        const { page } = paths.matchSpecsRoute(href.replace(`/o/${ORG}/specs/`, ''))
+        const { page } = paths.matchSpecsRoute(href.replace(`/o/${ORG}/specs/`, '').replace(/\?.*$/, ''))
         expect({ who, href, page, opens: page !== 'notFound' && (pages === null || pages.has(page)) }).toEqual({ who, href, page, opens: true })
       }
     }

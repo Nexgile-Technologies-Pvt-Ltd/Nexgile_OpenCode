@@ -51,7 +51,7 @@ const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffe
 const PARTS_OF_TAB = {
   agent: ['agent'],
   comments: ['comments'],
-  connections: ['connected', 'work', 'connections', 'about'],
+  connections: ['facts', 'connected', 'work', 'connections', 'about'],
   history: ['steps', 'aside', 'history', 'published'],
 } as const satisfies Record<SideTab, readonly string[]>
 const FRAME_SLOTS = ['tree', 'outline', 'bar', 'phases', 'margin', 'foot', 'said', ...Object.values(PARTS_OF_TAB).flat()] as const

@@ -54,6 +54,33 @@ With the switch `specs.full_depth`, a new feature starts with the project's own 
 Select a line of guidance and write over it, or press Enter at its end: what you write is
 [plain text](editing.md#lines-of-guidance), not in italics. A line that is all in italics counts as guidance and is no rule.
 
+### What there is and what is open
+
+With the switch `specs.full_depth` the Features page is a calm list (EAS-1, `apps/web/src/specs/features/in-depth/`). Without it, the page is as described above.
+
+![The Features page of a made-up shop: the sentence "26 features, 20 complete, 7 flags to decide", the views, the button Only with something open and the menus Filter and Show; below them one line for each feature with its letters, name, sentence, requirements and criteria, how far the work is, its flags, how complete it is and when it changed last](assets/features-in-depth.webp)
+
+- **One line for each feature:** the letters of its numbers, its name, what it is about (the first sentence of its page), how many requirements and
+  criteria, how far the work is, its flags, how complete it is ([How complete a page is](#how-complete-a-page-is)) and when it changed last. A feature
+  with others below it stands for all of them, so a closed branch says what is in it. Its work is **being built** as soon as one of them is, **built**
+  when all are, and **partly built** in between; a page without a requirement that only holds others together has no work of its own.
+- **The sentence above the list** says how many features there are, how many are complete and how many flags wait for a decision. Each part is a filter.
+- **Only with something open** shows the pages that have a case without an answer. **Filter** has: with flags to decide, not complete, not built yet,
+  without a test, mine (the ones you look after). "Something open", "flags", "built" and "test" ask the page itself, "complete" what its row says. A
+  feature that only stands above a hit stays in sight, grey. **Find a feature** also takes the letters of its numbers (`BAS`, `REQ-BAS`).
+- **Views:** Tree, A to Z, Last changed, and **Open first**, the tree with the most open cases and flags first. View, words and filters are in the address.
+- **Details** of a feature (its button at the end of the line, or **Space**) opens beside the list: how complete its own page is and how complete it is
+  with its sub-features, flags, work, whether a test checks it, its places in the code, its file in the repository, the changes of it, and the
+  buttons to rename, move and delete it. J and K go to the next and the previous one.
+- **Show** adds to the list what somebody wants to see there: when it changed last (at first the only one), the places in the code, the file in the
+  repository, the changes below each feature. It is kept in the browser for each person, for all of their projects.
+- **The tools** that stood as tiles below the list are in **All tools**, each with a line that says what it is for. The ones that you opened in the
+  last month, three at most, stand above the list as well.
+- **The numbers come on their own.** While they are read, and when they cannot be read, the list is there without them, with one sentence and **Try again**.
+- **On a phone** a line has the name, the flags and how complete it is; the rest is under Details.
+- **The page of a feature begins with its text.** What stood in the line under its name (where it is live, the changes, the releases, who looks after
+  it, its code, its rules) stands open at the top of **Connections** beside the text. Only that a feature leaves the product is still said above it.
+
 ## A feature's page
 
 A feature's page (`/o/<org>/specs/<KEY>/features/<name>`) is the editor every project document has: editing together,
