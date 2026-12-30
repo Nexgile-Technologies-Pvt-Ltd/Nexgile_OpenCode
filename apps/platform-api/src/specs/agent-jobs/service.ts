@@ -203,6 +203,8 @@ export interface CreateAgentJobInput {
   valueChange?: { changeId: string; places: number }
   /** RPO-15's `fork_difference`: the feature or the folder of a fork that the agent reads (never taken from a request body). */
   forkCellId?: string
+  /** DPH-5's `check_depth`: the check it is the work of, its document when it is not about an answer, and how many requirements (never taken from a request body). */
+  depthCheck?: { checkId: string; documentId: string | null; requirements: number }
   /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */
   openPoint?: number
   /** DFT-4's `difference_changes`: the differences whose answers say that a text is wrong (never taken from a request body). */

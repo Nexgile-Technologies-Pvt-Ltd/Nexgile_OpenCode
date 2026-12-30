@@ -65,6 +65,8 @@ const ROUTES = [
   // which goals it serves: the product documents that have them are not of a part, so there are none to name
   'specs.goals.document',
   'specs.caseStates.get',
+  // DPH-5: how complete a page of theirs is; nobody looks at it for them (specs/depth/check-start.ts)
+  'specs.depthCheck.ofDocument',
   'specs.designDocs.links',
   'specs.designDocs.backlinks',
   'specs.designDocs.mentions',

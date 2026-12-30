@@ -714,7 +714,16 @@ export const ValueChangeJobReport = z.object({
 })
 export type ValueChangeJobReport = z.infer<typeof ValueChangeJobReport>
 
-export const AgentJobReport = z.union([DesignUpdateJobReport, RequirementFormJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, CommentChecksJobReport, FeatureTreeJobReport, RunReportJobReport, ReportChangeJobReport, WordChangeJobReport, ValueChangeJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, PastWorkJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, ProductReadingJobReport, DifferenceChangesJobReport])
+/** DPH-5's `check_depth` report (is a page complete): which check, and how many requirements it looks at. What it found is in `specs.depthCheck.get`. */
+export const DepthCheckJobReport = z.object({
+  kind: z.literal('check_depth'),
+  checkId: Id,
+  documentId: Id.optional(),
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type DepthCheckJobReport = z.infer<typeof DepthCheckJobReport>
+
+export const AgentJobReport = z.union([DepthCheckJobReport, DesignUpdateJobReport, RequirementFormJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, CommentChecksJobReport, FeatureTreeJobReport, RunReportJobReport, ReportChangeJobReport, WordChangeJobReport, ValueChangeJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, PastWorkJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, ProductReadingJobReport, DifferenceChangesJobReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

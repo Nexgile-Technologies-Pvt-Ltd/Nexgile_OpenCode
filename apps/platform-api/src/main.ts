@@ -102,6 +102,9 @@ import { registerPastWorkJobs, startPastWork } from './specs/past-work/index.ts'
 import { ruleVerdictsEnv, startRuleVerdicts } from './specs/rule-verdicts/env.ts'
 import { startReading } from './specs/recovery/reading.ts'
 import { registerRuleVerdictJobs } from './specs/rule-verdicts/take-back.ts'
+import { depthCheckEnv, startDepthChecks } from './specs/depth/check-env.ts'
+import { registerDepthCheckResolver } from './specs/depth/check-routes.ts'
+import { registerDepthCheckJobs } from './specs/depth/check-watch.ts'
 import { oldSystemFilesEnv, registerOldSystemFilesJobs } from './specs/old-system-files/env.ts'
 import { registerValueChangesJobs, startValueChanges } from './specs/value-changes/env.ts'
 import { registerWordChangesJobs, startWordChanges } from './specs/word-changes/env.ts'
@@ -518,6 +521,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerDriftResolver()
   // SPC-05: a comment thread and a comment resolve to their document's project (idempotent)
   registerCommentResolvers()
+  // DPH-5: a check of depth resolves to its project (idempotent)
+  registerDepthCheckResolver()
   // SPC-10: a work item (by key or id) resolves to its project, and SPC-11's phase too (idempotent)
   registerWorkItemResolver()
   // SPC-11: a person who leaves the organisation loses their personal saved views (idempotent)
@@ -828,6 +833,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const stopRuleVerdicts = startRuleVerdicts(deps)
     const stopReading = startReading(deps)
     deps.lifecycle.onShutdown('specs.rule_verdicts', async () => stopRuleVerdicts())
+    // DPH-5: a second agent looks whether a page is complete
+    const stopDepthChecks = startDepthChecks(deps)
+    deps.lifecycle.onShutdown('specs.depth_checks', async () => stopDepthChecks())
     deps.lifecycle.onShutdown('specs.recovery_reading', async () => stopReading())
     const stopWordChanges = startWordChanges(deps)
     deps.lifecycle.onShutdown('specs.word_changes', async () => stopWordChanges())
@@ -1396,6 +1404,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SOU-2: the flags of a page that Create could not finish
     registerFlagsJob(registry, () => configuredAgentChatEnv() ?? agentChatEnvOf(deps))
     registerRuleVerdictJobs(registry, () => ruleVerdictsEnv(deps))
+    registerDepthCheckJobs(registry, () => depthCheckEnv(deps))
     // RUL-7: what changed in the code since the rules of the features were read, and the agent's reading of it
     registerFeatureRecheckJobs(registry, deps)
     registerOldSpecsJobs(registry, deps)

@@ -410,6 +410,8 @@ describe('what the report reads', () => {
     spec_rule_changes: 'criterion_id action status source source_ref',
     spec_agent_chats: 'context model_connection model_id',
     spec_agent_chat_messages: 'role status model',
+    depth_checks: 'began state reason counts sources_sha',
+    depth_check_requirements: 'page_key anchor text_sha',
     spec_agent_chat_helpers: 'state reason',
     spec_agent_chat_attachments: 'name content_type sha256 status reason reading_report',
     automation_pending_calls: 'tool status',

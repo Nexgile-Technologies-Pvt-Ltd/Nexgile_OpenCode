@@ -28,6 +28,7 @@ import { checkGuardedValues, describeGuard, guardText } from './secret-guard.ts'
 import { buildTestApp, type TestApp } from './test-app.ts'
 import { authorizeSpecs, registerSpecsResolvers } from '../../src/specs/authz.ts'
 import { registerCommentResolvers } from '../../src/specs/comments.ts'
+import { registerDepthCheckResolver } from '../../src/specs/depth/check-routes.ts'
 import { registerSuggestionResolver } from '../../src/specs/suggestions.ts'
 import { registerAgentJobResolver } from '../../src/specs/agent-jobs/handlers.ts'
 import { registerAgentChatResolver } from '../../src/specs/agent-chat/handlers.ts'
@@ -149,6 +150,7 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig>; /**
   registerReleasesResolvers(workspaces.grants)
   // SPC-05: the spec_comment_thread and spec_comment resolvers
   registerCommentResolvers(workspaces.grants)
+  registerDepthCheckResolver(workspaces.grants)
   // SPC-10: the spec_work_item resolver
   registerWorkItemResolver(workspaces.grants)
   // SPC-06: the spec_document_version resolver

@@ -52,6 +52,7 @@ import { projectRepositories } from '../design-docs/coverage.ts'
 import { FULL_DEPTH_FLAG, fullDepthOf } from '../full-depth.ts'
 import type { RuleVerdictsEnv } from '../rule-verdicts/env.ts'
 import { checksLeft, jobsHaveRoom, workRules, type RunRules } from '../rule-verdicts/work.ts'
+import { checksOfRun, takeCostOfRun } from '../depth/check-store.ts'
 import { drawRunMap, type RunMapEnv } from './draw-map.ts'
 import { headingsOfPage, leftOfPage, suggestedBy } from './page-docs.ts'
 import { PAGE_GOES_ON_TEXT, PAGE_TEXT } from './page-prompt.ts'
@@ -177,6 +178,12 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   let run = await readRun(tx, runId, { lock: true })
   if (!run) return plan
   await lockOrgRecovery(tx)
+  // DPH-5: what the checks of its answers cost, also those that ended after the run did
+  const checked = await takeCostOfRun(tx, run.id)
+  if (checked > 0) {
+    run = { ...run, spentUsd: usd(run.spentUsd + checked) }
+    await writeRun(tx, run, at)
+  }
   const running: JobRow[] = []
   for (const job of await readJobs(tx, run.id, { state: 'running' })) {
     const message = await readMessage(tx, job.messageId)
@@ -212,7 +219,10 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   // a run that began with the switch ends without them once it is off
   const pages = isDeep ? all.filter((a) => a.page !== null) : []
   const waiting = areas.filter((a) => a.state === 'waiting')
-  const checks = env.verdicts ? await checksLeft(env.verdicts, tx, run, at) : { left: false, reservedUsd: 0, running: 0 }
+  const rules = env.verdicts ? await checksLeft(env.verdicts, tx, run, at) : { left: false, reservedUsd: 0, running: 0 }
+  // DPH-5: a second agent looks at what its answers wrote
+  const depth = await checksOfRun(tx, run.id)
+  const checks = { left: rules.left || depth.running > 0, reservedUsd: rules.reservedUsd + depth.reservedUsd, running: rules.running + depth.running }
   // it costs nothing, so no budget and no limit of the day holds it up
   if (map === 'draw') return { ...plan, draws: true }
   const isWritten = !map && waiting.length === 0 && running.length === 0

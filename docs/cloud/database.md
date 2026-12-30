@@ -2261,6 +2261,11 @@ The base tables:
   `0614_a_hundred_files_indexes.sql` builds the index over the files that are being read while people write.
 - `0615_large_files_in_parts.sql` (EAS-4, [large files in parts](object-storage.md#large-files-in-parts)) adds `objects.upload_id` and `objects.parts`: with which upload in parts the
   bytes of a `pending` object come, and which of its parts have arrived, so that a large file goes on where it stopped. Expand only: two columns that may be empty.
+- `0616_depth_checks.sql` (DPH-5, [is it complete?](../specs/checks.md#is-it-complete)) adds two tables on the tenant convention with `area_limit`.
+  `depth_checks`: a second agent looks whether pages are complete, those of an answer (`message_id`) or one document (`document_id`), one at a time of each;
+  `notes` is what one reading of the sources found, kept so that nobody reads the same ones twice (`sources_sha`). `depth_check_requirements`: how far it is
+  with each requirement, whose words it knows again by a digest (`text_sha`). `spec_agent_chat_messages` gets `depth_check`: how the check of an answer
+  stands. All go with the answer, the document and the project. Expand only: new tables, and a column that is empty.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

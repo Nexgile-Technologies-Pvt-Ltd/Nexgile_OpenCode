@@ -289,6 +289,46 @@ The same alerts stand in **[Waits for you](getting-started.md#waits-for-you)** o
 once the requirements are approved again, or were left alone for ten minutes, and not for items that the person builds themselves: those are lines of their own. The API is
 `GET /api/v1/orgs/:orgId/documents/:documentId/alerts`, with `PUT …/:kind` for **Not now** and **Show again**, and `POST …/:kind/tell`.
 
+## Is it complete?
+
+When an agent has written requirements, a second agent looks whether something is missing, and the gaps are filled before a person reads the page (DPH-5).
+It is behind the switch `specs.full_depth`. While that is off nothing is looked at, and a check that is at work ends.
+
+**When.** By itself after an answer of the agent that made a new page with requirements, after each area of a long run, and after everything else that an
+agent suggested in a page of requirements: a draft, a change from the chat, what a meeting decided. What comes together is looked at together. A person can
+have a page looked at with **Fill the gaps** under "Is it complete?" in the Agent panel. An answer that somebody stopped is not looked at.
+
+**What.** Two readers go over the page, beside each other:
+
+1. The first goes through each requirement with the [cases of the project](templates.md) and says of each case where it is answered, that it is not
+   needed and why, or that nothing answers it. It never sees what the writing agent thought.
+2. The second holds the page beside what it was made from (the files, the pages, the code and the chat that the answer read), and says what a source
+   says and the page leaves out, what the two say differently, what stands twice, and what is so unclear that nobody can test it.
+
+The writing agent then closes what they found, with a new criterion or with the reason why none is needed, and the first reader looks again at what is new.
+That happens three times at most.
+
+**What becomes of it.**
+
+- On a card of the chat the new criteria stand in the text of the page. In a document they are suggestions; nothing that a person wrote is changed.
+- What no source answers is an **open question** under its requirement, with up to three ready answers and who might know. An answer writes its criterion
+  as a suggestion. Nobody is told of a question until a person asks somebody.
+- When the two agents do not agree, the question says what each of them thinks.
+- What only a person can settle (a sentence that contradicts its source, a rule that stands twice) is a comment with the words of both.
+- The cases of the requirement are kept in its [list of cases](templates.md). What a person decided there stays, and is never asked again.
+
+**How long and how much.** It is one agent job on the project's quick model. It has the limits of all agent jobs, and one of its own: 60 % of what the
+writing cost, or US$0.10 for each requirement where that is not known, but at least US$0.30. In a long run it is paid from the budget of the run. The answer says what it
+did and what it cost, and has a **Stop**. What was filled until then stays; the pages are always whole. A check that ended early, for example because the day's
+limit was reached, says why, and what it did not look at can be looked at later.
+
+**Who.** A page is looked at for the person whose agent wrote it. Somebody who has only a part of the project, or a guest, gets no check: a second reader would
+need sources that they may not see. They see what a check of somebody else found in the pages that they may open.
+
+`GET` and `POST /api/v1/orgs/:orgId/spec-documents/:documentId/depth-check` read how complete a page is and begin a check;
+`GET /api/v1/orgs/:orgId/spec-depth-checks/:checkId` reads one with its questions, and `…/stop` and `…/again` (signed in, not with a token) end it and go on
+with it. The tables are `depth_checks` and `depth_check_requirements`.
+
 ## The API
 
 `GET /api/v1/orgs/:orgId/specs/:specId/checks` (`specs.checks.get`) checks a spec's documents;

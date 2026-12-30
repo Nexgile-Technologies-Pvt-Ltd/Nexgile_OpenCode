@@ -655,6 +655,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.demands.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demands.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demands.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands/:demandId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.depthCheck.again` (POST /api/v1/orgs/:orgId/spec-depth-checks/:checkId/again) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.depthCheck.get` (GET /api/v1/orgs/:orgId/spec-depth-checks/:checkId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.depthCheck.ofDocument` (GET /api/v1/orgs/:orgId/spec-documents/:documentId/depth-check) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.depthCheck.start` (POST /api/v1/orgs/:orgId/spec-documents/:documentId/depth-check) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.depthCheck.stop` (POST /api/v1/orgs/:orgId/spec-depth-checks/:checkId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.deputies.change` (PATCH /api/v1/orgs/:orgId/spec-deputies/:deputyId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-8 |
 | `specs.deputies.end` (DELETE /api/v1/orgs/:orgId/spec-deputies/:deputyId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-8 |
 | `specs.deputies.list` (GET /api/v1/orgs/:orgId/spec-deputies) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-8 |

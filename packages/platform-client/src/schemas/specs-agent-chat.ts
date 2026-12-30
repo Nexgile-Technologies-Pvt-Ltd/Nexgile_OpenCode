@@ -133,6 +133,7 @@ import { AcceptRestricted } from './specs-restricted.ts'
 import { AGENT_CHAT_HELPER_LIMITS, AgentChatHelper, AgentChatHelperId, SharedAgentChatHelper, StoppedAgentChatHelper } from './specs-agent-chat-helpers.ts'
 import { AGENT_CHAT_STEP_LIMITS, AgentChatStep, AgentChatStepsQuery, AgentChatTodo } from './specs-agent-chat-steps.ts'
 import { AgentChatWork } from './specs-agent-work.ts'
+import { DepthCheck } from './specs-depth.ts'
 import { SPEC_CONTENTS_LIMITS } from './specs-contents.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
 import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
@@ -1220,6 +1221,8 @@ export const AgentChatMessage = z.strictObject({
   helpers: z.array(AgentChatHelper).max(AGENT_CHAT_HELPER_LIMITS.perAnswer).optional(),
   /** TIM-1: an answer that writes, over several parts when it needs them: how far it is, or how it ended. Absent for any other answer. */
   work: AgentChatWork.optional(),
+  /** DPH-5: how the second agent's look at the requirements of the answer stands. Absent for an answer that wrote none. */
+  depth: DepthCheck.optional(),
   /** TRC-8: the knowledge files of which the answer read some chapters and not others. Absent when there is none (and on questions). */
   knowledgeRead: z.array(KnowledgeRead).max(KNOWLEDGE_READ_FILES_MAX).optional(),
   /** SRC-15: how many knowledge files the answer did not get because of their labels. */

@@ -22,7 +22,7 @@ import type {
   AgentChatQuestions,
   AgentChatTurnChange,
 } from '@nexgile/platform-client'
-import { AGENT_CHAT_TASKS, AgentChatCodeRead, AgentChatTodo, RepositoryNotRead, type AgentChatTask, type KnowledgeRead } from '@nexgile/platform-client'
+import { AGENT_CHAT_TASKS, AgentChatCodeRead, AgentChatTodo, RepositoryNotRead, type AgentChatTask, type DepthCheck, type KnowledgeRead } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
@@ -143,6 +143,8 @@ export interface AgentChatMessageRow {
   helpersSeq: number | null
   /** TIM-1: how the work of an answer stands that goes on over several parts (work.ts; null: it has one turn), and the pages that it writes (written-pages.ts). */
   work: StoredWork | null
+  /** DPH-5: how the check of the requirements that it wrote stands (specs/depth/check-store.ts); null: none began. */
+  depth: DepthCheck | null
   pages: StoredPage[]
   /** The long tool that a question's button asked for (workflow-caps.ts); null for an answer. */
   task: AgentChatTask | null
@@ -224,7 +226,7 @@ const messageColumns = (tx: OrgTx) =>
               from spec_documents d
               where d.org_id = spec_agent_chat_messages.org_id and d.kind = 'skill' and d.id = any(spec_agent_chat_messages.skill_ids)), '[]'::jsonb) as skills,
     delivery, steered_into as "steeredInto", queued_at as "queuedAt", plan_only as "planOnly", ${taskColumn(tx)},
-    work, written_pages as "pages", todo, todo_seq as "todoSeq", step_count as "stepCount", steps_seq as "stepsSeq",
+    work, depth_check as "depth", written_pages as "pages", todo, todo_seq as "todoSeq", step_count as "stepCount", steps_seq as "stepsSeq",
     case when step_count > 0 then (select count(*)::int from spec_agent_chat_steps s
       where s.org_id = spec_agent_chat_messages.org_id and s.message_id = spec_agent_chat_messages.id and s.state = 'failed') else 0 end as "failedSteps",
     case when work is not null and step_count > 0 then (select count(*)::int from spec_agent_chat_steps s
@@ -547,6 +549,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.role === 'agent' && m.lastWritesFailed > 0 ? { lastWritesFailed: m.lastWritesFailed } : {}),
     ...(m.role === 'agent' && m.helpers.length > 0 ? { helpers: m.helpers.map(helperJson) } : {}),
     ...(m.role === 'agent' && m.work ? { work: workJson(m.work, m) } : {}),
+    ...(m.role === 'agent' && m.depth ? { depth: m.depth } : {}),
     ...(m.role === 'person' && m.delivery ? { delivery: m.delivery } : {}),
     ...(m.role === 'person' && m.task ? { task: m.task } : {}),
     ...(m.role === 'person' && m.steeredInto ? { steeredInto: m.steeredInto } : {}),

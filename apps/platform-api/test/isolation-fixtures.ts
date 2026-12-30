@@ -1702,6 +1702,35 @@ function caseFixture(make: (p: ASpecProject & { documentId: string }, ctx: TwoOr
   }
 }
 
+/** DPH-5: a check of a page of A, with a question that it leaves to A's people. */
+function depthCheckFixture(make: (p: ASpecProject & { documentId: string; checkId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const checkId = Bun.randomUUIDv7()
+      const userId = ctx.members.A.owner.userId
+      const documentId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const [page] = await tx.named('test.depth_page')<{ id: string }>`select id from spec_documents where org_id = ${tx.orgId} and spec_id = ${p.specId} and kind = 'requirements'`
+          const question = { question: 'What of the secret voucher?', why: 'A secret reason', answers: [{ title: 'A secret answer', text: 'THE SYSTEM SHALL keep the secret voucher.' }], who: userId, key: 'limits', reasons: null }
+          const pages = JSON.stringify([{ key: page!.id, documentId: page!.id, title: 'A secret page', look: null }])
+          await tx.named('test.depth_check')`
+            insert into depth_checks (id, org_id, project_id, document_id, began, requested_by, state, pages, max_cost_usd, ended_at)
+            values (${checkId}, ${tx.orgId}, ${p.projectId}, ${page!.id}, 'person', ${userId}, 'done', ${pages}::text::jsonb, 0.3, now())`
+          await tx.named('test.depth_check_requirement')`
+            insert into depth_check_requirements (id, org_id, project_id, check_id, document_id, page_key, position, anchor, title, text_sha, course, is_done)
+            values (${crypto.randomUUID()}, ${tx.orgId}, ${p.projectId}, ${checkId}, ${page!.id}, ${page!.id}, 0, '1', 'A secret requirement', ${'0'.repeat(64)}, ${JSON.stringify({ step: 'done', rounds: 1, tries: 0, cases: { limits: { is: 'question', at: null, why: '', source: null, wrote: [], said: '', doubt: false, question } }, findings: [] })}::text::jsonb, true)`
+          return page!.id
+        },
+        { userId },
+      )
+      const input = make({ ...p, documentId, checkId }, ctx)
+      return { input, ids: [...p.ids, checkId, 'What of the secret voucher?', 'A secret page', 'A secret answer'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** SCP-14: a goal of A's project, why it changed, and the requirement of A that serves it. */
 function goalFixture(make: (p: ASpecProject & { documentId: string; goalId: string; changeId: string; linkId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -6883,6 +6912,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.scope.setSettings': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { days: { S: 1, M: 2, L: 3 }, mustShare: 10 } })),
   'specs.scope.document': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId } })),
   // DPH-3: A's list of cases (B's caller is not A's member), its project's, and what A said about a requirement (B gets 404 for them)
+  'specs.depthCheck.ofDocument': depthCheckFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId } })),
+  'specs.depthCheck.start': depthCheckFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId }, body: {} })),
+  'specs.depthCheck.get': depthCheckFixture((p, ctx) => ({ params: { orgId: A(ctx), checkId: p.checkId } })),
+  'specs.depthCheck.stop': depthCheckFixture((p, ctx) => ({ params: { orgId: A(ctx), checkId: p.checkId }, body: {} })),
+  'specs.depthCheck.again': depthCheckFixture((p, ctx) => ({ params: { orgId: A(ctx), checkId: p.checkId }, body: {} })),
   'specs.requirementCases.get': caseFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.requirementCases.put': caseFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { version: 'project:1', cases: [{ id: 'limits', on: false }] } })),
   'specs.requirementCases.reset': caseFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),

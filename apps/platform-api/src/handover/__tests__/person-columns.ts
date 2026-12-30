@@ -573,7 +573,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_unlock_asks.user_id',
     'workspace_access.user_id',
   ],
-  [RUNNING]: ['agent_jobs.requested_by', 'approval_signing_requests.user_id', 'file_transfers.requested_by', 'recovery_runs.started_by', 'feature_rechecks.started_by', 'old_spec_plans.started_by', 'code_sorts.started_by', 'past_work.started_by', 'word_changes.started_by', 'value_change_looks.changed_by', 'old_systems.auto_by', 'fork_comparisons.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by', 'spec_agent_chat_helpers.stopped_by', 'program_given_files.user_id', 'rule_sample_people.user_id', 'workspace_line.user_id'],
+  [RUNNING]: ['agent_jobs.requested_by', 'approval_signing_requests.user_id', 'file_transfers.requested_by', 'recovery_runs.started_by', 'depth_checks.requested_by', 'feature_rechecks.started_by', 'old_spec_plans.started_by', 'code_sorts.started_by', 'past_work.started_by', 'word_changes.started_by', 'value_change_looks.changed_by', 'old_systems.auto_by', 'fork_comparisons.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by', 'spec_agent_chat_helpers.stopped_by', 'program_given_files.user_id', 'rule_sample_people.user_id', 'workspace_line.user_id'],
   'Who may see a security finding: only the people on its list may know that it is there, so the list of what somebody left does not say it. Its page names who is on it.': [
     'restricted_finding_people.user_id',
     'restricted_findings.reported_by',

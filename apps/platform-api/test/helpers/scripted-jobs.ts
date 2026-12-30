@@ -1,7 +1,8 @@
 /**
  * The agent jobs of an `orgsWorld` with an agent that a script speaks for (`src/specs/agent-jobs`): SPC-02's live documents, the job runner
  * that a test turns by hand (`settle`), a runner that answers each prompt with what `script` says, and the kinds that `start` registers.
- * `subscribers`: names of `onSpecsActivity` whose jobs run too, for work that goes on when a job has ended.
+ * `subscribers`: names of `onSpecsActivity` whose jobs run too, for work that goes on when a job has ended. `register`: further jobs of the
+ * queue, by the kinds that it answers.
  */
 import { createJobQueue } from '@nexgile/db'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
@@ -41,7 +42,7 @@ export interface ScriptedJobs {
   close(): Promise<void>
 }
 
-export async function scriptedJobs(w: OrgsWorld, start: (deps: AppDeps) => () => void, more: { config?: Partial<AgentJobsEnv['config']>; flags?: readonly string[]; subscribers?: readonly string[] } = {}): Promise<ScriptedJobs> {
+export async function scriptedJobs(w: OrgsWorld, start: (deps: AppDeps) => () => void, more: { config?: Partial<AgentJobsEnv['config']>; flags?: readonly string[]; subscribers?: readonly string[]; register?: (registry: JobRegistry, deps: AppDeps) => readonly string[] } = {}): Promise<ScriptedJobs> {
   const log = createCapturingLogger({ env: 'test', version: 'test' })
   const queue = createJobQueue(w.t.db)
   const registry = new JobRegistry()
@@ -93,7 +94,7 @@ export async function scriptedJobs(w: OrgsWorld, start: (deps: AppDeps) => () =>
   registerAgentJobJobs(registry)
   registerSpecsActivityJobs(registry)
   const stop = start(deps)
-  const kinds = [DISPATCH_JOB, ...(more.subscribers ?? []).map(specsActivityJobKind)]
+  const kinds = [DISPATCH_JOB, ...(more.subscribers ?? []).map(specsActivityJobKind), ...(more.register?.(registry, deps) ?? [])]
 
   const jobs: ScriptedJobs = {
     deps,

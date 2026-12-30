@@ -110,6 +110,8 @@ import { keyOf } from '../work-items/records.ts'
 import { addLink, createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { addContext } from '../work-items/context.ts'
 import type { ContractsEnv } from '../contracts/compare.ts'
+import { answerWrote, askInDocument } from '../depth/check-queue.ts'
+import { moveToDocument } from '../depth/check-store.ts'
 import { proposedText, type ContractProposal } from '../contracts/draft.ts'
 import { createContract } from '../contracts/store.ts'
 import { chatTitles, extractSourceOf, linkedTitles, lockExtraction, planMadeTitles, planTitleKey, titleKey } from '../work-items/extract.ts'
@@ -1208,6 +1210,8 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   if (chat.automationRunId && chat.automationMessageId === message.id) await enqueueRunEndCheck(tx, chat.automationRunId, message.id)
   // RPO-7.2: the long run this answer worked on goes on now
   if (recovery) await recoveryAnswerEnded(tx, recovery, message.id, input.commits)
+  // DPH-5: a second agent looks whether the pages that it wrote are complete
+  if (input.status !== 'canceled' && fullDepth(env, tx.orgId, chat.userId) && proposals.some((p) => p.kind === 'document')) await answerWrote(tx, message.id)
   const durationMs = Math.max(0, at.getTime() - message.createdAt.getTime())
   await env.audit.record(
     {
@@ -1753,6 +1757,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             const sourcesLeft = left + placed.left
             const applied: AgentChatApplied = { at, created, withText: true, skipped: text.leftOut.length, ...(text.isChanged ? { textChanged: true as const } : {}), ...(sourcesLeft > 0 ? { sourcesLeft } : {}) }
             const row = await setApplied(tx, message, proposal.id, applied)
+            // DPH-5: what the second agent asks about it stands in the document now
+            if (await moveToDocument(tx, { messageId: message.id, proposalId: proposal.id, documentId: created.id })) await askInDocument(tx, created.id, now.getTime())
             await auditApplied(env, tx, input, chat, proposal, 1, text.leftOut.length, applied)
             // SOU-2: looked at again once Create had the time for it, so that a flag is not lost with the program that was making it
             if (flagsOfProposal(proposal).length > 0) await lookAtFlagsLater(tx, { messageId: message.id, proposalId: proposal.id }, now)

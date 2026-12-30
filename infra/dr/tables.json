@@ -200,6 +200,12 @@
   "demands": {
     "optional": true
   },
+  "depth_check_requirements": {
+    "optional": true
+  },
+  "depth_checks": {
+    "optional": true
+  },
   "design_standard_checks": {
     "optional": true
   },
