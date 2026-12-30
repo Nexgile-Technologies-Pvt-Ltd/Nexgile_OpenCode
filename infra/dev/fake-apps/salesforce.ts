@@ -64,6 +64,8 @@ export function createSalesforce(around: Around): AppService {
   let once: Map<string, { by: string; request: string; answer: Answer; until: number }>
   /** `mia/Case.Margin__c`: a field that somebody may not see. */
   let hidden: Set<string>
+  /** What an administrator has not turned on: for everybody who asks, there is no such kind. */
+  let off: Set<string>
   /** Fields that an administrator has added since. */
   let added: Map<string, Field[]>
   let certificates: KeyObject[]
@@ -85,8 +87,9 @@ export function createSalesforce(around: Around): AppService {
 
   const at = () => now().toISOString()
   const shownTime = (value: string): string => new Date(value).toISOString().replace('Z', '+0000')
+  const kindSeen = (name: string): Kind | null => { const kind = kindOf(name); return kind && !off.has(kind.name) ? kind : null }
   const kindIn = (name: string): Kind => {
-    const kind = kindOf(name)
+    const kind = kindSeen(name)
     if (!kind) throw new No(404, 'NOT_FOUND', 'The requested resource does not exist')
     return kind
   }
@@ -146,6 +149,7 @@ export function createSalesforce(around: Around): AppService {
     mails = []
     once = new Map()
     hidden = new Set(PEOPLE.filter(({ key }) => key !== 'olivia').map(({ key }) => `${key}/Case.Margin__c`))
+    off = new Set()
     added = new Map()
     certificates = []
     locators = new Map()
@@ -341,7 +345,7 @@ export function createSalesforce(around: Around): AppService {
   const shown = (type: Field['type'], value: Value): Value => (type === 'datetime' && typeof value === 'string' ? shownTime(value) : value)
   const worldOf = (person: Person) => ({
     at(name: string): AskedObject | null {
-      const kind = kindOf(name)
+      const kind = kindSeen(name)
       return kind && { name: kind.name, fields: fieldsOf(kind, person), rows: [...rowsOf(kind).values()] }
     },
     row(id: string) {
@@ -354,6 +358,8 @@ export function createSalesforce(around: Around): AppService {
     if (text === '') throw new No(400, 'MALFORMED_QUERY', 'A query string has to be specified')
     // "requires a filter by a single Id on ContentDocumentId or LinkedEntityId"
     if (/\bFROM\s+ContentDocumentLink\b/i.test(text) && !/\b(?:LinkedEntityId|ContentDocumentId)\s*(?:=\s*'|IN\s*\()/i.test(text)) throw new No(400, 'MALFORMED_QUERY', 'Implementation restriction: ContentDocumentLink requires a filter by a single Id on ContentDocumentId or LinkedEntityId using the equals operator or multiple Id\'s using the IN operator.')
+    // "You can only filter on ContentDocument fields if you're filtering by LinkedEntityId"
+    if (/\bFROM\s+ContentDocumentLink\b.*\bWHERE\b.*\bContentDocument\./is.test(text) && !/\bLinkedEntityId\s*(?:=\s*'|IN\s*\()/i.test(text)) throw new No(400, 'MALFORMED_QUERY', "Implementation restriction: ContentDocumentLink can't be filtered by fields of ContentDocument without LinkedEntityId.")
     try {
       const { records } = ask(text, worldOf(person), (kind, row) => ({ type: kind, url: addressOf(kind, String(row.get('Id'))) }))
       const locator = `01g${sum(`${text}/${around.next()}`).slice(0, 15).toUpperCase()}`
@@ -403,7 +409,7 @@ export function createSalesforce(around: Around): AppService {
     const odd = Object.keys(others)[0]
     if (odd !== undefined) throw new No(400, 'JSON_PARSER_ERROR', `Unrecognized field "${odd}" (Class RecordInput), not marked as ignorable`)
     if (typeof apiName !== 'string' || !isRecord(fields)) throw new No(400, 'INVALID_INPUT', 'apiName and fields are needed')
-    const kind = kindOf(apiName)
+    const kind = kindSeen(apiName)
     if (!kind) throw new No(400, 'INVALID_TYPE', `Object ${apiName} is not supported in UI API`)
     if (kind.isOutsideUi) throw new No(400, 'INVALID_TYPE', `Object ${kind.name} is not supported in UI API`)
     const { values, problems } = checked(kind, fields, person, null)
@@ -523,7 +529,7 @@ export function createSalesforce(around: Around): AppService {
     const chunks = records.filter((one, at) => at === 0 || one.attributes.type !== records[at - 1].attributes.type).length
     if (chunks > 10) throw new No(400, 'EXCEEDED_MAX_TYPES_LIMIT', 'cannot have more than 10 chunks in a single operation. Please rearrange the data to reduce chunking.')
     return each(records as Array<Record<string, unknown> & { attributes: { type: string } }>, allOrNone === true, ({ attributes, ...given }) => {
-      const kind = kindOf(attributes.type)
+      const kind = kindSeen(attributes.type)
       if (!kind) throw new No(400, 'INVALID_TYPE', `sObject type '${attributes.type}' is not supported.`)
       const { id, Id = id, ...fields } = given
       if (method === 'POST') {
@@ -624,7 +630,7 @@ export function createSalesforce(around: Around): AppService {
     const more = parts('/query/{locator}')
     if (method === 'GET' && more) return part(more.locator!.split('-')[0]!, Number(more.locator!.split('-')[1] ?? Number.NaN) || 0, most)
     if (method === 'GET' && path === `${DATA}/limits`) return json(200, { DailyApiRequests: { Max: DAY_CALLS, Remaining: DAY_CALLS - day.used }, SingleEmail: { Max: DAY_MAILS, Remaining: mailsLeft } })
-    if (method === 'GET' && path === `${DATA}/sobjects`) return json(200, { encoding: 'UTF-8', maxBatchSize: 200, sobjects: KINDS.map((kind) => ({ ...described(kind, [], mayChange(person, kind)), fields: undefined, recordTypeInfos: undefined, urls: { sobject: `${DATA}/sobjects/${kind.name}` } })) })
+    if (method === 'GET' && path === `${DATA}/sobjects`) return json(200, { encoding: 'UTF-8', maxBatchSize: 200, sobjects: KINDS.filter(({ name }) => !off.has(name)).map((kind) => ({ ...described(kind, [], mayChange(person, kind)), fields: undefined, recordTypeInfos: undefined, urls: { sobject: `${DATA}/sobjects/${kind.name}` } })) })
     if (path.startsWith(`${DATA}/analytics/`)) {
       const answer = reports.answer(person.key, method, path.slice(DATA.length), call.query, () => bodyOf(call))
       if (answer) return answer
@@ -637,7 +643,7 @@ export function createSalesforce(around: Around): AppService {
     if (path === `${DATA}/composite/sobjects` || path === `${DATA}/composite/sobjects/`) return many(person, call)
     if (method === 'POST' && (path === `${DATA}/parameterizedSearch` || path === `${DATA}/parameterizedSearch/`)) {
       return json(200, searched(bodyOf(call), {
-        kind: (name) => { const kind = kindOf(name); return kind && { name: kind.name, fields: fieldsOf(kind, person), rows: [...rowsOf(kind).values()], address: (id) => addressOf(kind.name, id) } },
+        kind: (name) => { const kind = kindSeen(name); return kind && { name: kind.name, fields: fieldsOf(kind, person), rows: [...rowsOf(kind).values()], address: (id) => addressOf(kind.name, id) } },
         knows: (row) => isKnown(searchable, row, now(), SEARCH_BEHIND_MS), shown,
       }))
     }
@@ -647,6 +653,9 @@ export function createSalesforce(around: Around): AppService {
       const kind = kindIn(about.kind!)
       return json(200, described(kind, fieldsOf(kind, person), mayChange(person, kind)))
     }
+    // "sObject Blob Retrieve": what stands in the record itself is only the address of the bytes
+    const note = parts('/sobjects/ContentNote/{id}/Content')
+    if (method === 'GET' && note) return { status: 200, headers: { 'content-type': 'application/octetstream' }, body: Buffer.from(String(needRow(kindOf('ContentNote')!, note.id!).get('Content') ?? ''), 'base64') }
     const bytes = parts('/sobjects/ContentVersion/{id}/VersionData')
     if (method === 'GET' && bytes) {
       needRow(kindOf('ContentVersion')!, bytes.id!)
@@ -671,7 +680,7 @@ export function createSalesforce(around: Around): AppService {
           if (!found) throw new No(400, 'INVALID_FIELD', `No such column '${name}' on sobject of type ${kind.name}`)
           return found
         })
-        return json(200, { attributes: { type: kind.name, url: addressOf(kind.name, String(row.get('Id'))) }, ...Object.fromEntries((asked ?? fields).map(({ name, type }) => [name, shown(type, row.get(name) ?? null)])) })
+        return json(200, { attributes: { type: kind.name, url: addressOf(kind.name, String(row.get('Id'))) }, ...Object.fromEntries((asked ?? fields).map(({ name, type }) => [name, kind.name === 'ContentNote' && name === 'Content' ? `${addressOf(kind.name, String(row.get('Id')))}/Content` : shown(type, row.get(name) ?? null)])) })
       }
       if (method === 'PATCH') {
         unchangedSince(row, call.headers)
@@ -854,6 +863,16 @@ export function createSalesforce(around: Around): AppService {
           const entry = `${personOf(input.person).key}/${kind.name}.${own}`
           if (input.back === true) hidden.delete(entry)
           else hidden.add(entry)
+        },
+      },
+      turn_off: {
+        takes: '{ "kind": "ContentNote" | "AccountContactRelation", "back"?: true }: an administrator turns notes off, or contacts with several companies',
+        run(input) {
+          onlyFields(input, 'kind', 'back')
+          const kind = textIn(input, 'kind')
+          if (kind !== 'ContentNote' && kind !== 'AccountContactRelation') throw new BadCommand('kind is ContentNote or AccountContactRelation')
+          if (input.back === true) off.delete(kind)
+          else off.add(kind)
         },
       },
       add_field: {

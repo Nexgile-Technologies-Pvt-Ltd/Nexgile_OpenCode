@@ -144,7 +144,7 @@ describe('a lead becomes a customer', () => {
   })
   test('always waits for a person, unless the settings of the connection say otherwise', () => {
     for (const action of ['turn-lead-into-customer', 'hand-over-records']) {
-      expect(asksFirstOf(APPS.salesforce!.actions[action]!, {})).not.toBeNull()
+      expect(asksFirstOf(APPS.salesforce!.actions[action]!, {})).toHaveLength(1)
       expect(APPS.salesforce!.actions[action]!.shows).toBeString()
     }
     expect(APPS.salesforce!.actions['give-records-back']!.asks_first).toBeUndefined()

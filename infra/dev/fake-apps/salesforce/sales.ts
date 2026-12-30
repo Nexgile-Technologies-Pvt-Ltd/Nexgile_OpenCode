@@ -47,7 +47,9 @@ export class Sales {
       case 'CampaignMember': return this.wrongMember(values, row)
       case 'OpportunityLineItem': return this.wrongItem(values, row)
       case 'Event': {
-        const [starts, ends, isWhole] = [now('StartDateTime'), now('EndDateTime'), now('IsAllDayEvent') === true]
+        const [starts, isWhole] = [now('StartDateTime'), now('IsAllDayEvent') === true]
+        // a new length says when it ends, whatever stood there
+        const ends = values.DurationInMinutes !== undefined && values.EndDateTime === undefined ? null : now('EndDateTime')
         if (isWhole ? !now('ActivityDate') && !starts : !starts && !now('ActivityDateTime')) return [{ code: 'REQUIRED_FIELD_MISSING', message: 'Required fields are missing: [ActivityDateTime]' }]
         if (!isWhole && !ends && (now('DurationInMinutes') ?? null) === null) return [{ code: 'REQUIRED_FIELD_MISSING', message: 'Required fields are missing: [DurationInMinutes]' }]
         if (starts && ends && Date.parse(String(ends)) < Date.parse(String(starts))) return [{ code: 'FIELD_INTEGRITY_EXCEPTION', message: 'End Date Time: The end date/time must be after the start date/time.' }]
@@ -88,6 +90,8 @@ export class Sales {
 
   /** "If you specify Quantity without specifying the UnitPrice, the UnitPrice value is adjusted, and the TotalPrice is held constant." With a schedule, both are ignored. */
   meant(kind: string, values: Values, row: Row): Values {
+    // a new length says when it ends, and a new beginning on which day it is, whatever stood there
+    if (kind === 'Event') return { ...(values.DurationInMinutes !== undefined && { EndDateTime: null }), ...(values.StartDateTime !== undefined && { ActivityDate: null, ActivityDateTime: null }), ...values }
     if (kind !== 'OpportunityLineItem') return values
     if (row.get('HasSchedule') === true) return Object.fromEntries(Object.entries(values).filter(([name]) => name !== 'Quantity' && name !== 'UnitPrice'))
     if (!values.Quantity || values.UnitPrice !== undefined) return values
@@ -119,8 +123,10 @@ export class Sales {
       const isWhole = row.get('IsAllDayEvent') === true
       const starts = isWhole ? `${String(row.get('ActivityDate') ?? String(row.get('StartDateTime')).slice(0, 10))}T00:00:00.000Z` : String(row.get('StartDateTime') ?? row.get('ActivityDateTime'))
       const isLength = !row.get('EndDateTime') || (before !== null && before.get('DurationInMinutes') !== row.get('DurationInMinutes') && before.get('EndDateTime') === row.get('EndDateTime'))
-      const ends = isWhole ? starts : isLength ? new Date(Date.parse(starts) + number(row.get('DurationInMinutes')) * 60_000).toISOString() : String(row.get('EndDateTime'))
-      for (const [name, value] of Object.entries({ StartDateTime: starts, ActivityDateTime: isWhole ? null : starts, ActivityDate: starts.slice(0, 10), EndDateTime: ends, DurationInMinutes: isWhole ? 1_440 : (Date.parse(ends) - Date.parse(starts)) / 60_000 })) row.set(name, value)
+      // "If both fields are null, the duration defaults to one day": a whole day has 1,440 minutes, and it ends on its last day
+      const minutes = isLength || !row.get('EndDateTime') ? number(row.get('DurationInMinutes')) || 1_440 : (Date.parse(`${String(row.get('EndDateTime')).slice(0, 10)}T00:00:00Z`) - Date.parse(starts)) / 60_000 + 1_440
+      const ends = isWhole ? new Date(Date.parse(starts) + (minutes - 1_440) * 60_000).toISOString() : isLength ? new Date(Date.parse(starts) + number(row.get('DurationInMinutes')) * 60_000).toISOString() : String(row.get('EndDateTime'))
+      for (const [name, value] of Object.entries({ StartDateTime: starts, ActivityDateTime: isWhole ? null : starts, ActivityDate: starts.slice(0, 10), EndDateTime: ends, DurationInMinutes: isWhole ? minutes : (Date.parse(ends) - Date.parse(starts)) / 60_000 })) row.set(name, value)
     }
     // "Each ID is linked to an EmailMessageRelation record"
     if (kind === 'EmailMessage' && before === null) for (const [ids, RelationType] of [[row.get('ToIds'), 'ToAddress'], [row.get('FromId'), 'FromAddress']] as const) for (const one of ids ? String(ids).split(';') : []) {
@@ -134,6 +140,8 @@ export class Sales {
       // a note is a file too, and what links it to a record says the number of the file
       const same = this.world.rows('ContentDocument').get(shortId(String(id))) ?? put('ContentDocument', {}, by, String(id))
       for (const [name, value] of Object.entries({ Title: row.get('Title') ?? null, FileType: 'SNOTE', FileExtension: 'snote', ContentSize: bytes.length })) same.set(name, value)
+      // whoever has written it, it is linked with too
+      if (before === null && row.get('OwnerId')) put('ContentDocumentLink', { ContentDocumentId: id, LinkedEntityId: row.get('OwnerId')!, ShareType: 'I' }, by)
     }
     if ((kind === 'Contact') && row.get('AccountId') && !isSame(before?.get('AccountId'), row.get('AccountId'))) {
       for (const one of this.of('AccountContactRelation', 'ContactId', id)) one.set('IsDirect', false)

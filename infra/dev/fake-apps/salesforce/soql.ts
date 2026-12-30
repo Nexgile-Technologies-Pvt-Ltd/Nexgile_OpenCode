@@ -6,7 +6,7 @@
  * https://developer.salesforce.com/docs/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select.htm
  */
 export type FieldKind =
-  | 'id' | 'string' | 'textarea' | 'boolean' | 'int' | 'double' | 'currency' | 'percent' | 'date' | 'datetime' | 'email' | 'phone' | 'url' | 'picklist' | 'multipicklist' | 'reference' | 'base64' | 'address'
+  | 'id' | 'string' | 'textarea' | 'boolean' | 'int' | 'double' | 'currency' | 'percent' | 'date' | 'datetime' | 'email' | 'phone' | 'url' | 'picklist' | 'combobox' | 'multipicklist' | 'reference' | 'base64' | 'address'
 export type Value = string | number | boolean | null
 export interface AskedField {
   name: string
@@ -101,7 +101,7 @@ export interface Asked {
 const DAY = /^\d{4}-\d\d-\d\d$/
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/
 const NUMBER = /^[+-]?\d+(?:\.\d+)?$/
-const TEXTS = new Set<FieldKind>(['string', 'textarea', 'email', 'phone', 'url', 'picklist', 'multipicklist'])
+const TEXTS = new Set<FieldKind>(['string', 'textarea', 'email', 'phone', 'url', 'picklist', 'combobox', 'multipicklist'])
 const NUMBERS = new Set<FieldKind>(['int', 'double', 'currency', 'percent'])
 /** The first 15 signs name a record, the last three only check them. */
 export const shortId = (id: string): string => id.slice(0, 15)
@@ -161,15 +161,20 @@ export function ask(source: string, world: AskedWorld, link: (object: string, ro
       isSomebody = over.to!.length > 1
       there = next
     }
-    // of a user or a queue, only what both have can be asked for
-    const field = isSomebody && !['id', 'name', 'type'].includes(last.toLowerCase()) ? undefined : there.fields.find((one) => one.name.toLowerCase() === last.toLowerCase())
+    // of a user or a queue, only what both have can be asked for: the kind "Name" stands for each of them, and calls the number of a case its name
+    const own = isSomebody ? (['Name', 'Type'] as const).find((one) => one.toLowerCase() === last.toLowerCase()) : undefined
+    const field: AskedField | undefined = own ? { name: own, type: 'string' } : isSomebody && last.toLowerCase() !== 'id' ? undefined : there.fields.find((one) => one.name.toLowerCase() === last.toLowerCase())
     if (!field) throw new SoqlError('INVALID_FIELD', `\n${source.slice(0, 80)}\nERROR at Row:1:Column:${source.indexOf(last) + 1}\nNo such column '${last}' on entity '${isSomebody ? 'Name' : there.name}'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.`)
     const read = (row: Row): Value => {
-      let one: Row | undefined = row
+      let [one, kind]: [Row | undefined, string | null] = [row, null]
       for (const { id } of ways) {
         const number: Value = one?.get(id) ?? null
-        one = typeof number === 'string' ? world.row(number)?.row : undefined
+        const next: ReturnType<AskedWorld['row']> = typeof number === 'string' ? world.row(number) : null
+        one = next?.row
+        kind = next?.object ?? null
       }
+      if (own === 'Type') return kind
+      if (own === 'Name') return one?.get('Name') ?? one?.get('CaseNumber') ?? one?.get('Subject') ?? null
       return one?.get(field.name) ?? null
     }
     return { field, read, ways }

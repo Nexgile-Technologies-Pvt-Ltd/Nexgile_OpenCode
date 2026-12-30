@@ -666,6 +666,98 @@ actions:
     request: &patch_company { method: PATCH, path: "/sobjects/Account/{company}", headers: { If-Unmodified-Since: "${run.version}" }, body: "${made.fields}" }
     look: { code: changed-company, answer: { list: found, fields: { company: Id } } }
 
+  list-relations:
+    version: "1"
+    part: people
+    added: 2026-12-30
+    title: { en: "List who belongs to which company", de: "Auflisten, wer zu welcher Firma gehört" }
+    about:
+      en: "Beside their own company, a contact can belong to others, such as an adviser who works for several. An administrator of Salesforce turns this on."
+      de: "Neben der eigenen Firma kann ein Kontakt zu weiteren gehören, etwa jemand, der mehrere berät. Eine Administratorin oder ein Administrator von Salesforce schaltet das ein."
+    words:
+      en: [companies of a contact, contacts of a company, who decides at a company, adviser of several companies]
+      de: [Firmen eines Kontakts, Kontakte einer Firma, wer entscheidet in einer Firma, Berater mehrerer Firmen]
+    docs: &relation_docs https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_accountcontactrelation.htm
+    changes: false
+    right: api
+    input:
+      type: object
+      properties:
+        contact: { type: string, title: Number of the contact, maxLength: 18 }
+        company: { type: string, title: Number of the company, maxLength: 18 }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          relation: { type: string, title: Number of this belonging }
+          contact: { type: string, title: Number of the contact }
+          contactName: { type: string, title: Name of the contact, nullable: true }
+          company: { type: string, title: Number of the company }
+          companyName: { type: string, title: Name of the company, nullable: true }
+          isOwn: { type: boolean, title: "It is the company that the contact belongs to first" }
+          isActive: { type: boolean, title: It holds today }
+          roles: { type: array, title: What the contact does there, items: { type: string } }
+          startsOn: { type: string, title: Since this day, format: date, nullable: true }
+          endsOn: { type: string, title: Until this day, format: date, nullable: true }
+        required: [relation, contact, company, isOwn, roles]
+    code: list-relations
+    answer:
+      list: found
+      fields: { relation: Id, contact: ContactId, contactName: { linked: Contact.Name }, company: AccountId, companyName: { linked: Account.Name }, isOwn: IsDirect, isActive: IsActive, roles: Roles, startsOn: StartDate, endsOn: EndDate }
+
+  join-contact-and-company:
+    version: "1"
+    part: people
+    added: 2026-12-30
+    title: { en: "Join a contact and another company", de: "Einen Kontakt mit einer weiteren Firma verbinden" }
+    about:
+      en: "The company that the contact belongs to first stays as it is. An administrator of Salesforce has to allow contacts with several companies."
+      de: "Die erste Firma des Kontakts bleibt, wie sie ist. Kontakte mit mehreren Firmen muss eine Administratorin oder ein Administrator von Salesforce erlauben."
+    words:
+      en: [contact works for two companies, adviser of a company, add a contact to a company, decision maker]
+      de: [Kontakt arbeitet für zwei Firmen, Berater einer Firma, Kontakt einer Firma zuordnen, Entscheider]
+    docs: *relation_docs
+    changes: true
+    undo: separate-contact-and-company
+    repeat: key
+    right: api
+    input:
+      type: object
+      properties:
+        contact: { type: string, title: Number of the contact, maxLength: 18 }
+        company: { type: string, title: Number of the other company, maxLength: 18 }
+        roles: { type: array, title: "What the contact does there, such as Decision Maker", items: { type: string, maxLength: 255 }, maxItems: 20 }
+        startsOn: { type: string, title: Since this day, format: date }
+        endsOn: { type: string, title: Until this day, format: date }
+      required: [contact, company]
+    output: { type: object, properties: { relation: { type: string, title: Number of this belonging } }, required: [relation] }
+    code: join-contact-and-company
+    answer: { fields: { relation: relation } }
+
+  separate-contact-and-company:
+    version: "1"
+    part: people
+    added: 2026-12-30
+    title: { en: "Separate a contact and another company", de: "Einen Kontakt von einer weiteren Firma trennen" }
+    about:
+      en: "Both stay. What the contact did there is not written down any more. The first company of a contact changes at the contact itself."
+      de: "Beide bleiben. Was der Kontakt dort tat, steht danach nirgends mehr. Die erste Firma eines Kontakts ändern Sie am Kontakt selbst."
+    words:
+      en: [contact has left a company, take a contact out of a company]
+      de: [Kontakt hat eine Firma verlassen, Kontakt aus einer Firma nehmen]
+    docs: *relation_docs
+    changes: true
+    undo: null
+    repeat: look
+    asks_first: [{ because: deletes }]
+    right: api
+    input: { type: object, properties: { relation: { type: string, title: Number of this belonging, maxLength: 18 } }, required: [relation] }
+    output: { type: object, properties: {} }
+    record: "AccountContactRelation/{relation}"
+    code: separate-contact-and-company
+    look: { code: deleted-relation, answer: { list: found } }
+
   find-leads:
     version: "1"
     part: offers
@@ -1004,6 +1096,41 @@ actions:
     own_fields: { of: { kind: Opportunity }, input: more, filled: *opportunity_filled }
     request: &patch_opportunity { method: PATCH, path: "/sobjects/Opportunity/{opportunity}", headers: { If-Unmodified-Since: "${run.version}" }, body: "${made.fields}" }
     look: { code: changed-opportunity, answer: { list: found, fields: { opportunity: Id } } }
+
+  find-by-words:
+    version: "1"
+    part: records
+    added: 2026-12-30
+    title: { en: "Find something by words, of any kind", de: "Etwas nach Wörtern finden, gleich welcher Art" }
+    about:
+      en: "Every word has to be in the record, in any of its fields. A star stands for the rest of a word: \"Print*\". What was made just now is found some minutes later."
+      de: "Jedes Wort muss im Datensatz stehen, gleich in welchem Feld. Ein Stern steht für den Rest eines Wortes: „Druck*“. Was eben erst angelegt wurde, wird einige Minuten später gefunden."
+    words:
+      en: [search everything, where does this name appear, full text search, who called with this number, find a customer or a lead]
+      de: [alles durchsuchen, wo kommt dieser Name vor, Volltextsuche, wer hat mit dieser Nummer angerufen, Kunden oder Lead finden]
+    docs: https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/resources_search_parameterized_post.htm
+    changes: false
+    right: api
+    input:
+      type: object
+      properties:
+        words: { type: string, title: "Words, a number of a telephone or an address of a mail", minLength: 2, maxLength: 200 }
+        kinds: { type: array, title: "Kinds of records as Salesforce calls them, such as Contract or Machine__c. Without it, companies, contacts, leads, opportunities and cases", items: { type: string, maxLength: 80 }, maxItems: 20 }
+        onlyInNames: { type: boolean, title: "Look only in names. Without it, in all fields" }
+      required: [words]
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          record: { type: string, title: Number of the record }
+          kind: { type: string, title: "Kind of record as Salesforce calls it" }
+          kindTitle: { type: string, title: "Kind of record as people read it", nullable: true }
+          name: { type: string, title: Its name, nullable: true }
+          link: { type: string, title: Its page }
+        required: [record, kind, link]
+    code: find-by-words
+    answer: { list: found, fields: { record: record, kind: kind, kindTitle: kindTitle, name: name, link: { text: "https://${settings.site}.lightning.force.com/lightning/r/{kind}/{record}/view" } } }
 
   find-records:
     version: "1"
@@ -1481,6 +1608,571 @@ actions:
     record: "Task/{task}"
     request: { method: DELETE, path: "/sobjects/Task/{task}" }
     look: { code: deleted-task, answer: { list: found } }
+
+  find-tasks:
+    version: "1"
+    part: work
+    added: 2026-12-30
+    title: { en: "Find tasks", de: "Aufgaben finden" }
+    about:
+      en: "Calls and mails that somebody has written down are tasks there too. What Salesforce has archived, which it does with old tasks that are done, is not found."
+      de: "Auch festgehaltene Anrufe und Mails sind dort Aufgaben. Was Salesforce archiviert hat, das sind alte erledigte Aufgaben, wird nicht gefunden."
+    words:
+      en: [my tasks, open tasks, what is due today, overdue tasks, to do list, tasks at a customer]
+      de: [meine Aufgaben, offene Aufgaben, was ist heute fällig, überfällige Aufgaben, Aufgabenliste, Aufgaben bei einem Kunden]
+    docs: &task_docs https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-task.html
+    changes: false
+    right: api
+    input:
+      type: object
+      properties:
+        words: { type: string, title: Words in what is to be done, maxLength: 200 }
+        isDone: { type: boolean, title: "It is done. Without it, both" }
+        dueFrom: { type: string, title: Due on this day or later, format: date }
+        dueUntil: { type: string, title: Due on this day or earlier, format: date }
+        owner: { type: string, title: Number of the colleague who does it, maxLength: 18 }
+        person: { type: string, title: Number of the contact or lead that it is about, maxLength: 18 }
+        about: { type: string, title: "Number of the record that it is about, such as a case", maxLength: 18 }
+        status: { type: string, title: "Status, such as Not Started", maxLength: 255 }
+        priority: { type: string, title: "Priority, such as High", maxLength: 255 }
+        conditions: *conditions
+        changedSince: { type: string, title: Changed since, format: date-time }
+        madeSince: { type: string, title: Made since, format: date-time }
+        sortBy: { type: string, title: "Sort by this field, such as dueOn. Without it, by the time when it was made", maxLength: 80 }
+        descending: { type: boolean, title: "The largest or newest first. Without it, yes" }
+    output:
+      type: array
+      items:
+        type: object
+        properties: &task_fields
+          task: { type: string, title: Number of the task }
+          title: { type: string, title: What is to be done, nullable: true }
+          text: { type: string, title: More about it, nullable: true }
+          status: { type: string, title: Status, nullable: true }
+          isDone: { type: boolean, title: It is done }
+          doneAt: { type: string, title: Done at, format: date-time, nullable: true }
+          priority: { type: string, title: Priority, nullable: true }
+          dueOn: { type: string, title: Day on which it is due, format: date, nullable: true }
+          type: { type: string, title: "What it is, such as Task, Call or Email", nullable: true }
+          owner: { type: string, title: Number of the colleague who does it, nullable: true }
+          ownerName: { type: string, title: Name of the colleague who does it, nullable: true }
+          person: { type: string, title: Number of the contact or lead that it is about, nullable: true }
+          personName: { type: string, title: Name of this contact or lead, nullable: true }
+          about: { type: string, title: Number of the record that it is about, nullable: true }
+          aboutName: { type: string, title: Name of this record, nullable: true }
+          link: { type: string, title: Its page }
+          madeAt: { type: string, title: Made at, format: date-time }
+          changedAt: { type: string, title: Changed at, format: date-time }
+          more: { type: object, title: Fields of your own, properties: {} }
+        required: &task_there [task, link, madeAt, changedAt]
+    own_fields: &task_own { of: { kind: Task }, output: more, texts: { between: ";" } }
+    code: find-tasks
+    answer:
+      list: found
+      fields: &from_task
+        task: Id
+        title: Subject
+        text: Description
+        status: Status
+        isDone: IsClosed
+        doneAt: { time: CompletedDateTime }
+        priority: Priority
+        dueOn: ActivityDate
+        type: TaskSubtype
+        owner: OwnerId
+        ownerName: { linked: Owner.Name }
+        person: WhoId
+        personName: { linked: Who.Name }
+        about: WhatId
+        aboutName: { linked: What.Name }
+        link: { text: "https://${settings.site}.lightning.force.com/lightning/r/Task/{Id}/view" }
+        madeAt: { time: CreatedDate }
+        changedAt: { time: LastModifiedDate }
+
+  read-task:
+    version: "1"
+    part: work
+    added: 2026-12-30
+    title: { en: "Read a task", de: "Eine Aufgabe lesen" }
+    words:
+      en: [look up a task, is a task done, who does a task]
+      de: [Aufgabe nachsehen, ist eine Aufgabe erledigt, wer macht eine Aufgabe]
+    docs: *task_docs
+    changes: false
+    right: api
+    input: { type: object, properties: { task: { type: string, title: Number of the task, maxLength: 18 } }, required: [task] }
+    output: { type: object, properties: *task_fields, required: *task_there }
+    record: "Task/{task}"
+    own_fields: *task_own
+    code: read-task
+    answer: { version: { http_date: LastModifiedDate }, fields: *from_task }
+
+  change-task:
+    version: "1"
+    part: work
+    added: 2026-12-30
+    title: { en: "Change a task", de: "Eine Aufgabe ändern" }
+    about:
+      en: "Only what you name changes. Salesforce does not keep what stood there before."
+      de: "Es ändert sich nur, was Sie nennen. Was vorher dastand, behält Salesforce nicht."
+    words:
+      en: [move a task to another day, give a task to a colleague, open a task again, priority of a task]
+      de: [Aufgabe verschieben, Aufgabe an Kollegen geben, Aufgabe wieder öffnen, Priorität einer Aufgabe]
+    docs: https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-retrieve-patch.html
+    changes: true
+    undo: null
+    repeat: look
+    right: api
+    input:
+      type: object
+      properties:
+        task: { type: string, title: Number of the task, maxLength: 18 }
+        title: { type: string, title: What is to be done, minLength: 1, maxLength: 255 }
+        text: { type: string, title: More about it, maxLength: 32000, nullable: true }
+        status: { type: string, title: "Status, such as In Progress", maxLength: 255 }
+        priority: { type: string, title: "Priority, such as High", maxLength: 255 }
+        dueOn: { type: string, title: Day on which it is due, format: date, nullable: true }
+        owner: { type: string, title: Number of the colleague who does it, maxLength: 18 }
+        person: { type: string, title: Number of the contact or lead that it is about, maxLength: 18, nullable: true }
+        about: { type: string, title: "Number of the record that it is about, such as a case. Not with a lead", maxLength: 18, nullable: true }
+        more: { type: object, title: Fields of your own, properties: {} }
+      required: [task]
+    output: { type: object, properties: { task: { type: string, title: Number of the task } } }
+    record: "Task/{task}"
+    prepare: change-task
+    own_fields: { of: { kind: Task }, input: more, filled: { title: Subject, text: Description, status: Status, priority: Priority, dueOn: ActivityDate, owner: OwnerId, person: WhoId, about: WhatId } }
+    request: { method: PATCH, path: "/sobjects/Task/{task}", headers: { If-Unmodified-Since: "${run.version}" }, body: "${made.fields}" }
+    look: { code: changed-task, answer: { list: found, fields: { task: Id } } }
+
+  finish-task:
+    version: "1"
+    part: work
+    added: 2026-12-30
+    title: { en: "Finish a task", de: "Eine Aufgabe erledigen" }
+    about:
+      en: "It gets the status that says \"done\" in your Salesforce. The answer has the status before, so it can be opened again."
+      de: "Sie bekommt den Status, der in Ihrem Salesforce „erledigt“ heißt. Die Antwort nennt den Status davor, damit sie wieder geöffnet werden kann."
+    words:
+      en: [task is done, tick off a task, complete a task, close a task]
+      de: [Aufgabe ist fertig, Aufgabe abhaken, Aufgabe abschließen]
+    docs: *task_docs
+    changes: true
+    undo: change-task
+    repeat: key
+    right: api
+    input:
+      type: object
+      properties:
+        task: { type: string, title: Number of the task, maxLength: 18 }
+        status: { type: string, title: "Status that says it is done. Without it, the first one that your Salesforce has", maxLength: 255 }
+      required: [task]
+    output:
+      type: object
+      properties:
+        task: { type: string, title: Number of the task }
+        status: { type: string, title: Its status before }
+        wasDone: { type: boolean, title: It was done already }
+      required: [task, status, wasDone]
+    record: "Task/{task}"
+    code: finish-task
+    answer: { fields: { task: task, status: status, wasDone: wasDone } }
+
+  find-events:
+    version: "1"
+    part: work
+    added: 2026-12-30
+    title: { en: "Find events", de: "Termine finden" }
+    about:
+      en: "All that is on in a span of time, also what has begun before it. An event has either times, or whole days without a zone."
+      de: "Alles, was in einer Zeitspanne stattfindet, auch was vorher begonnen hat. Ein Termin hat entweder Uhrzeiten oder ganze Tage ohne Zeitzone."
+    words:
+      en: [calendar, meetings with a customer, appointments of today, visits this week, who meets whom]
+      de: [Kalender, Treffen mit einem Kunden, Termine von heute, Besuche diese Woche, wer trifft wen]
+    docs: &event_docs https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_event.htm
+    changes: false
+    right: api
+    input:
+      type: object
+      properties:
+        from: { type: string, title: "On at this time or later. For whole days, the day counts that it is there", format: date-time }
+        until: { type: string, title: On before this time, format: date-time }
+        words: { type: string, title: Words in the title, maxLength: 200 }
+        owner: { type: string, title: Number of the colleague in whose calendar it stands, maxLength: 18 }
+        person: { type: string, title: Number of the contact or lead who is met, maxLength: 18 }
+        about: { type: string, title: "Number of the record that it is about, such as an opportunity", maxLength: 18 }
+        place: { type: string, title: Place, maxLength: 255 }
+        conditions: *conditions
+        changedSince: { type: string, title: Changed since, format: date-time }
+        sortBy: { type: string, title: "Sort by this field, such as startsAt. Without it, by the time when it was made", maxLength: 80 }
+        descending: { type: boolean, title: "The largest or newest first. Without it, yes" }
+    output:
+      type: array
+      items:
+        type: object
+        properties: &event_fields
+          event: { type: string, title: Number of the event }
+          title: { type: string, title: Title, nullable: true }
+          text: { type: string, title: More about it, nullable: true }
+          place: { type: string, title: Place, nullable: true }
+          isAllDay: { type: boolean, title: It takes whole days }
+          startsAt: { type: string, title: "Begins at. Empty for whole days", format: date-time, nullable: true }
+          endsAt: { type: string, title: "Ends at. Empty for whole days", format: date-time, nullable: true }
+          startsOn: { type: string, title: First of the whole days, format: date, nullable: true }
+          endsOn: { type: string, title: Last of the whole days, format: date, nullable: true }
+          minutes: { type: integer, title: How long it takes in minutes, nullable: true }
+          showAs: { type: string, title: "How others see this time: Busy, OutOfOffice or Free", nullable: true }
+          isPrivate: { type: boolean, title: Only the owner sees what it is about }
+          owner: { type: string, title: Number of the colleague in whose calendar it stands, nullable: true }
+          ownerName: { type: string, title: Name of this colleague, nullable: true }
+          person: { type: string, title: Number of the contact or lead who is met, nullable: true }
+          personName: { type: string, title: Name of this contact or lead, nullable: true }
+          about: { type: string, title: Number of the record that it is about, nullable: true }
+          aboutName: { type: string, title: Name of this record, nullable: true }
+          link: { type: string, title: Its page }
+          madeAt: { type: string, title: Made at, format: date-time }
+          changedAt: { type: string, title: Changed at, format: date-time }
+          more: { type: object, title: Fields of your own, properties: {} }
+        required: &event_there [event, isAllDay, link, madeAt, changedAt]
+    own_fields: &event_own { of: { kind: Event }, output: more, texts: { between: ";" } }
+    code: find-events
+    answer:
+      list: found
+      fields: &from_event
+        event: Id
+        title: Subject
+        text: Description
+        place: Location
+        isAllDay: IsAllDayEvent
+        startsAt: { time: StartDateTime }
+        endsAt: { time: EndDateTime }
+        startsOn: StartsOn
+        endsOn: EndsOn
+        minutes: DurationInMinutes
+        showAs: ShowAs
+        isPrivate: IsPrivate
+        owner: OwnerId
+        ownerName: { linked: Owner.Name }
+        person: WhoId
+        personName: { linked: Who.Name }
+        about: WhatId
+        aboutName: { linked: What.Name }
+        link: { text: "https://${settings.site}.lightning.force.com/lightning/r/Event/{Id}/view" }
+        madeAt: { time: CreatedDate }
+        changedAt: { time: LastModifiedDate }
+
+  read-event:
+    version: "1"
+    part: work
+    added: 2026-12-30
+    title: { en: "Read an event", de: "Einen Termin lesen" }
+    words:
+      en: [when is the meeting, where is the visit, look up an appointment]
+      de: [wann ist das Treffen, wo ist der Besuch, Termin nachsehen]
+    docs: *event_docs
+    changes: false
+    right: api
+    input: { type: object, properties: { event: { type: string, title: Number of the event, maxLength: 18 } }, required: [event] }
+    output: { type: object, properties: *event_fields, required: *event_there }
+    record: "Event/{event}"
+    own_fields: *event_own
+    code: read-event
+    answer: { version: { http_date: LastModifiedDate }, fields: *from_event }
+
+  make-event:
+    version: "1"
+    part: work
+    added: 2026-12-30
+    title: { en: "Make an event", de: "Einen Termin anlegen" }
+    about:
+      en: "In the calendar of a colleague, with two times or with whole days. Nobody is invited by it. For a customer, write a mail."
+      de: "Im Kalender eines Kollegen, mit zwei Uhrzeiten oder mit ganzen Tagen. Eingeladen wird dadurch niemand. Einem Kunden schreiben Sie eine Mail."
+    words:
+      en: [plan a meeting, put a visit into the calendar, new appointment, plan a call with a customer]
+      de: [Treffen planen, Besuch in den Kalender eintragen, neuer Termin, Telefonat mit einem Kunden planen]
+    docs: *event_docs
+    changes: true
+    undo: delete-event
+    repeat: key
+    right: api
+    input:
+      type: object
+      properties:
+        title: { type: string, title: Title, minLength: 1, maxLength: 255 }
+        startsAt: { type: string, title: "Begins at. For whole days, take the first day instead", format: date-time }
+        endsAt: { type: string, title: Ends at, format: date-time }
+        startsOn: { type: string, title: First of the whole days, format: date }
+        endsOn: { type: string, title: "Last of the whole days. Without it, one day", format: date }
+        place: { type: string, title: Place, maxLength: 255 }
+        text: { type: string, title: More about it, maxLength: 32000 }
+        owner: { type: string, title: "Number of the colleague in whose calendar it stands. Without it, the account", maxLength: 18 }
+        person: { type: string, title: Number of the contact or lead who is met, maxLength: 18 }
+        about: { type: string, title: "Number of the record that it is about, such as an opportunity. Not with a lead", maxLength: 18 }
+        showAs: { type: string, title: "How others see this time. Without it, Busy", enum: [Busy, OutOfOffice, Free] }
+        isPrivate: { type: boolean, title: "Only the owner sees what it is about. Without it, no" }
+        more: { type: object, title: Fields of your own, properties: {} }
+      required: [title]
+    output: { type: object, properties: { event: { type: string, title: Number of the event }, link: { type: string, title: Its page } }, required: [event, link] }
+    prepare: make-event
+    own_fields: { of: { kind: Event }, input: more, is_new: true, filled: &event_filled { startsAt: StartDateTime, endsAt: EndDateTime, startsOn: StartDateTime, endsOn: EndDateTime, title: Subject, place: Location, text: Description, owner: OwnerId, person: WhoId, about: WhatId, showAs: ShowAs, isPrivate: IsPrivate } }
+    request: { method: POST, path: /ui-api/records, headers: { Idempotency-Key: "${run.uuid4}" }, body: { apiName: Event, fields: "${made.fields}" } }
+    answer: { fields: { event: id, link: { text: "https://${settings.site}.lightning.force.com/lightning/r/Event/{id}/view" } } }
+
+  change-event:
+    version: "1"
+    part: work
+    added: 2026-12-30
+    title: { en: "Change an event", de: "Einen Termin ändern" }
+    about:
+      en: "Only what you name changes. With a new beginning alone, it keeps its length. Nobody gets a message about it."
+      de: "Es ändert sich nur, was Sie nennen. Mit einem neuen Beginn allein behält er seine Länge. Niemand bekommt davon eine Nachricht."
+    words:
+      en: [move a meeting, another room, make a visit longer, meeting takes the whole day]
+      de: [Treffen verschieben, anderer Raum, Besuch verlängern, Treffen dauert den ganzen Tag]
+    docs: *event_docs
+    changes: true
+    undo: null
+    repeat: look
+    right: api
+    input:
+      type: object
+      properties:
+        event: { type: string, title: Number of the event, maxLength: 18 }
+        title: { type: string, title: Title, minLength: 1, maxLength: 255 }
+        startsAt: { type: string, title: "Begins at. For whole days, take the first day instead", format: date-time }
+        endsAt: { type: string, title: Ends at, format: date-time }
+        startsOn: { type: string, title: First of the whole days, format: date }
+        endsOn: { type: string, title: Last of the whole days, format: date }
+        place: { type: string, title: Place, maxLength: 255, nullable: true }
+        text: { type: string, title: More about it, maxLength: 32000, nullable: true }
+        owner: { type: string, title: Number of the colleague in whose calendar it stands, maxLength: 18 }
+        person: { type: string, title: Number of the contact or lead who is met, maxLength: 18, nullable: true }
+        about: { type: string, title: "Number of the record that it is about, such as an opportunity. Not with a lead", maxLength: 18, nullable: true }
+        showAs: { type: string, title: How others see this time, enum: [Busy, OutOfOffice, Free] }
+        isPrivate: { type: boolean, title: Only the owner sees what it is about }
+        more: { type: object, title: Fields of your own, properties: {} }
+      required: [event]
+    output: { type: object, properties: { event: { type: string, title: Number of the event } } }
+    record: "Event/{event}"
+    prepare: change-event
+    own_fields: { of: { kind: Event }, input: more, filled: *event_filled }
+    request: { method: PATCH, path: "/sobjects/Event/{event}", headers: { If-Unmodified-Since: "${run.version}" }, body: "${made.fields}" }
+    look: { code: changed-event, answer: { list: found, fields: { event: Id } } }
+
+  delete-event:
+    version: "1"
+    part: work
+    added: 2026-12-30
+    title: { en: "Delete an event", de: "Einen Termin löschen" }
+    about:
+      en: "It lies in the recycle bin of Salesforce for 15 days. Nobody gets a message about it."
+      de: "Er liegt 15 Tage im Papierkorb von Salesforce. Niemand bekommt davon eine Nachricht."
+    words:
+      en: [cancel a meeting, remove an appointment, take back an event]
+      de: [Treffen absagen, Termin entfernen, Termin zurücknehmen]
+    docs: https://developer.salesforce.com/docs/platform/api-rest/guide/dome-delete-record.html
+    changes: true
+    undo: null
+    repeat: look
+    asks_first: [{ because: deletes }]
+    right: api
+    input: { type: object, properties: { event: { type: string, title: Number of the event, maxLength: 18 } }, required: [event] }
+    output: { type: object, properties: {} }
+    record: "Event/{event}"
+    request: { method: DELETE, path: "/sobjects/Event/{event}" }
+    look: { code: deleted-event, answer: { list: found } }
+
+  find-notes:
+    version: "1"
+    part: work
+    added: 2026-12-30
+    title: { en: "Find notes", de: "Notizen finden" }
+    about:
+      en: "The notes at a record, or those with some words in their title or their beginning. Only notes that the account of the connection may see are found."
+      de: "Die Notizen bei einem Datensatz, oder die mit bestimmten Wörtern im Titel oder am Anfang. Gefunden werden nur Notizen, die das Konto der Verbindung sehen darf."
+    words:
+      en: [what do we know about a customer, notes of a visit, notes at an opportunity, search notes]
+      de: [was wissen wir über einen Kunden, Notizen vom Besuch, Notizen bei einer Verkaufschance, Notizen suchen]
+    docs: &note_docs https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_contentnote.htm
+    changes: false
+    right: api
+    input:
+      type: object
+      properties:
+        about: { type: string, title: "Number of the record at which they stand, such as a customer", maxLength: 18 }
+        words: { type: string, title: Words in the title or at the beginning, maxLength: 200 }
+        changedSince: { type: string, title: Changed since, format: date-time }
+    output:
+      type: array
+      items:
+        type: object
+        properties: &note_fields
+          note: { type: string, title: Number of the note }
+          title: { type: string, title: Title, nullable: true }
+          beginning: { type: string, title: How it begins, nullable: true }
+          owner: { type: string, title: Number of the person who wrote it, nullable: true }
+          ownerName: { type: string, title: Name of the person who wrote it, nullable: true }
+          link: { type: string, title: Its page }
+          madeAt: { type: string, title: Made at, format: date-time }
+          changedAt: { type: string, title: Changed at, format: date-time }
+        required: &note_there [note, link, madeAt, changedAt]
+    code: find-notes
+    answer:
+      list: found
+      fields: &from_note
+        note: Id
+        title: Title
+        beginning: TextPreview
+        owner: OwnerId
+        ownerName: { linked: Owner.Name }
+        link: { text: "https://${settings.site}.lightning.force.com/lightning/r/ContentNote/{Id}/view" }
+        madeAt: { time: CreatedDate }
+        changedAt: { time: LastModifiedDate }
+
+  read-note:
+    version: "1"
+    part: work
+    added: 2026-12-30
+    title: { en: "Read a note", de: "Eine Notiz lesen" }
+    about:
+      en: "The whole text without its looks, and the records at which it stands."
+      de: "Der ganze Text ohne sein Aussehen, und die Datensätze, bei denen sie steht."
+    words:
+      en: [what does the note say, open a note, text of a note]
+      de: [was steht in der Notiz, Notiz öffnen, Text einer Notiz]
+    docs: *note_docs
+    changes: false
+    right: api
+    input: { type: object, properties: { note: { type: string, title: Number of the note, maxLength: 18 } }, required: [note] }
+    output:
+      type: object
+      properties:
+        <<: *note_fields
+        text: { type: string, title: The whole text }
+        about:
+          type: array
+          title: The records at which it stands
+          items: { type: object, properties: { record: { type: string, title: Number of the record }, name: { type: string, title: Its name, nullable: true }, kind: { type: string, title: "Kind of record as Salesforce calls it", nullable: true } }, required: [record] }
+      required: [note, link, madeAt, changedAt, text, about]
+    record: "ContentNote/{note}"
+    code: read-note
+    answer:
+      fields:
+        <<: *from_note
+        text: text
+        about: about
+
+  make-note:
+    version: "1"
+    part: work
+    added: 2026-12-30
+    title: { en: "Write a note", de: "Eine Notiz schreiben" }
+    about:
+      en: "At a record, such as a customer or an opportunity. Colleagues who may see the record can read it there. Notes have to be turned on in your Salesforce."
+      de: "Bei einem Datensatz, etwa einem Kunden oder einer Verkaufschance. Wer den Datensatz sehen darf, kann sie dort lesen. Notizen müssen in Ihrem Salesforce eingeschaltet sein."
+    words:
+      en: [write down what was said, note at a customer, minutes of a meeting, remember something about a customer]
+      de: [festhalten was besprochen wurde, Notiz beim Kunden, Protokoll eines Treffens, etwas über einen Kunden merken]
+    docs: *note_docs
+    changes: true
+    undo: delete-note
+    repeat: key
+    right: api
+    input:
+      type: object
+      properties:
+        about: { type: string, title: "Number of the record at which it stands, such as a customer", maxLength: 18 }
+        title: { type: string, title: Title, minLength: 1, maxLength: 255 }
+        text: { type: string, title: "The text. Each line becomes a line of the note", minLength: 1, maxLength: 100000 }
+      required: [about, title, text]
+    output: { type: object, properties: { note: { type: string, title: Number of the note }, link: { type: string, title: Its page } }, required: [note, link] }
+    code: make-note
+    answer: { fields: { note: note, link: { text: "https://${settings.site}.lightning.force.com/lightning/r/ContentNote/{note}/view" } } }
+
+  change-note:
+    version: "1"
+    part: work
+    added: 2026-12-30
+    title: { en: "Change a note", de: "Eine Notiz ändern" }
+    about:
+      en: "A new text takes the place of the old one, whose looks go with it. The answer has what stood there before."
+      de: "Ein neuer Text tritt an die Stelle des alten, dessen Aussehen mitgeht. Die Antwort nennt, was vorher dastand."
+    words:
+      en: [correct a note, add something to a note, rename a note]
+      de: [Notiz verbessern, Notiz ergänzen, Notiz umbenennen]
+    docs: *note_docs
+    changes: true
+    undo: put-note-back
+    repeat: key
+    right: api
+    input:
+      type: object
+      properties:
+        note: { type: string, title: Number of the note, maxLength: 18 }
+        title: { type: string, title: Title, minLength: 1, maxLength: 255 }
+        text: { type: string, title: "The new text, whole. Each line becomes a line of the note", maxLength: 100000 }
+      required: [note]
+    output:
+      type: object
+      properties:
+        note: { type: string, title: Number of the note }
+        title: { type: string, title: Its title before }
+        text: { type: string, title: Its text before }
+        page: { type: string, title: "Its text before, with its looks" }
+      required: [note]
+    record: "ContentNote/{note}"
+    code: change-note
+    answer: { fields: { note: note, title: title, text: text, page: page } }
+
+  put-note-back:
+    version: "1"
+    part: work
+    added: 2026-12-30
+    title: { en: "Put a note back as it was", de: "Eine Notiz wiederherstellen" }
+    about:
+      en: "It writes what another change has found there, with its looks."
+      de: "Es schreibt mit seinem Aussehen, was eine andere Änderung dort vorgefunden hat."
+    words:
+      en: [take back a change of a note, old text of a note]
+      de: [Änderung einer Notiz zurücknehmen, alter Text einer Notiz]
+    docs: *note_docs
+    changes: true
+    undo: null
+    repeat: key
+    right: api
+    input:
+      type: object
+      properties:
+        note: { type: string, title: Number of the note, maxLength: 18 }
+        title: { type: string, title: Its title before, minLength: 1, maxLength: 255 }
+        page: { type: string, title: "Its text before, with its looks", maxLength: 1000000 }
+      required: [note]
+    output: { type: object, properties: { note: { type: string, title: Number of the note } }, required: [note] }
+    record: "ContentNote/{note}"
+    code: put-note-back
+    answer: { fields: { note: note } }
+
+  delete-note:
+    version: "1"
+    part: work
+    added: 2026-12-30
+    title: { en: "Delete a note", de: "Eine Notiz löschen" }
+    about:
+      en: "At every record at which it stands. It lies in the recycle bin of Salesforce for 15 days."
+      de: "Bei jedem Datensatz, bei dem sie steht. Sie liegt 15 Tage im Papierkorb von Salesforce."
+    words:
+      en: [remove a note, take back a note]
+      de: [Notiz entfernen, Notiz zurücknehmen]
+    docs: https://developer.salesforce.com/docs/platform/api-rest/guide/dome-delete-record.html
+    changes: true
+    undo: null
+    repeat: look
+    asks_first: [{ because: deletes }]
+    right: api
+    input: { type: object, properties: { note: { type: string, title: Number of the note, maxLength: 18 } }, required: [note] }
+    output: { type: object, properties: {} }
+    record: "ContentNote/{note}"
+    request: { method: DELETE, path: "/sobjects/ContentNote/{note}" }
+    look: { code: deleted-note, answer: { list: found } }
 
   find-colleagues:
     version: "1"

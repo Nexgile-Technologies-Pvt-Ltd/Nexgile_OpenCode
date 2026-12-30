@@ -30,6 +30,8 @@ export interface Kind {
   words: string
   /** Its amounts have a currency, which only a company with more than one writes at the record. */
   hasMoney?: true
+  /** What else an input can ask for, written as conditions: from when to when. */
+  span?(input: JsonObject): string[]
 }
 export const TIMES = { madeAt: 'CreatedDate', changedAt: 'LastModifiedDate' }
 export const OWNER = { ownerName: { by: 'OwnerId', path: 'Owner.Name' } }
@@ -222,7 +224,7 @@ export const question = (kind: Kind): Prepare => async (parts) => {
   }
   if (isText(input.changedSince)) where.push(on('changedAt', 'at_least', input.changedSince))
   if (isText(input.madeSince)) where.push(on('madeAt', 'at_least', input.madeSince))
-  where.push(...conditions.map((one) => condition(fieldIn(there, one.field), one)))
+  where.push(...conditions.map((one) => condition(fieldIn(there, one.field), one)), ...(kind.span?.(input) ?? []))
   if (where.length === 0 && kind.object !== null) throw new BadInput('Say what to look for: nothing here narrows the search.')
   const sortBy = isText(input.sortBy) ? fieldIn(there, kind.fields[input.sortBy] ?? input.sortBy, input.sortBy).name : there.fields.some(({ name }) => name === TIMES.madeAt) ? TIMES.madeAt : 'Id'
   return { question: asked(await columnsOf(kind, parts, there), object, where, ` ORDER BY ${sortBy} ${input.descending === false ? 'ASC' : 'DESC'} NULLS LAST`) }

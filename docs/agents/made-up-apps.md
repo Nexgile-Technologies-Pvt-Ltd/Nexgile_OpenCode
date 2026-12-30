@@ -745,6 +745,7 @@ It follows these documents, read on 2026-12-30: [developer.salesforce.com/docs/p
 | `POST /_dev/salesforce/make` | { "kind": "Machine__c", "fields": { "Name": "X-18" } }: an administrator makes a record, without a look at duplicates |
 | `POST /_dev/salesforce/change` | { "record": "<number, or number or subject of a case>", "fields": { "Status": "Closed" } }: a colleague changes a record in Salesforce |
 | `POST /_dev/salesforce/hide` | { "person": "mia", "field": "Case.Priority", "back"?: true }: an administrator takes the right to see this field away from somebody, or gives it back |
+| `POST /_dev/salesforce/turn_off` | { "kind": "ContentNote" \| "AccountContactRelation", "back"?: true }: an administrator turns notes off, or contacts with several companies |
 | `POST /_dev/salesforce/add_field` | { "kind": "Case", "name": "Floor__c", "label"?: "Floor" }: an administrator adds a field for a text |
 | `POST /_dev/salesforce/lock` | { "record": "<number>", "back"?: true }: an approval over there holds the record, so nobody changes it until it is back |
 | `POST /_dev/salesforce/busy` | { "record": "<number>", "times"?: 1 }: somebody else writes this record at the moment, and so many changes of it, or of who is in this campaign, are refused |

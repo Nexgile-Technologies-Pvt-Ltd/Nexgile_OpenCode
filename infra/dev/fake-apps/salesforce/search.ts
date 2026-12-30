@@ -28,13 +28,21 @@ export function searched(given: Record<string, unknown>, world: SearchWorld): Re
   if (typeof where !== 'string' || !SCOPES[where]) throw bad('INVALID_SEARCH', `Invalid search scope: ${String(where)}`)
   for (const one of [overallLimit, defaultLimit]) if (typeof one !== 'number' || one < 1 || one > 2_000) throw bad('INVALID_SEARCH', 'The maximum limit is 2000')
   // the signs of the language of a search mean something, and one alone is a mistake
-  if (/(?<!\\)[?&|!{}[\]()^~:"'+\-\\]/.test(q)) throw bad('MALFORMED_SEARCH', `unexpected token in ${q}`)
-  const words = q.replace(/\\/g, '').toLowerCase().split(/\s+/).filter(Boolean)
-  if (words.every((word) => word.replaceAll('*', '').length < 2)) throw bad('MALFORMED_SEARCH', `search term must be longer than one character: ${q}`)
-  const isMatch = (text: string) => words.every((word) => {
-    const parts = text.toLowerCase().split(/[^\p{L}\p{N}]+/u)
-    return word.endsWith('*') ? parts.some((part) => part.startsWith(word.slice(0, -1))) : parts.includes(word) || (/[^\p{L}\p{N}*]/u.test(word) && text.toLowerCase().includes(word))
-  })
+  if (/(?<!\\)[?&|!{}[\]()^~:'+\-\\]/.test(q) || (q.match(/(?<!\\)"/g) ?? []).length % 2 !== 0) throw bad('MALFORMED_SEARCH', `unexpected token in ${q}`)
+  // "Operator support is case-insensitive", and a word in quotation marks is none
+  const parts = [...q.matchAll(/"([^"]*)"|\S+/g)].map(([all, inside]) => ({ word: (inside ?? all).replace(/\\/g, '').toLowerCase(), isSign: inside === undefined && /^(?:and|or|not)$/i.test(all) }))
+  if (parts[0]!.isSign || parts.at(-1)!.isSign) throw bad('MALFORMED_SEARCH', `unexpected token: ${parts.find(({ isSign }) => isSign)!.word}`)
+  const ways: Array<Array<{ word: string; isNot: boolean }>> = [[]]
+  for (const [at, { word, isSign }] of parts.entries()) {
+    if (isSign && word === 'or') ways.push([])
+    else if (!isSign) ways.at(-1)!.push({ word, isNot: at > 0 && parts[at - 1]!.isSign && parts[at - 1]!.word === 'not' })
+  }
+  if (parts.every(({ word, isSign }) => isSign || word.replaceAll('*', '').length < 2)) throw bad('MALFORMED_SEARCH', `search term must be longer than one character: ${q}`)
+  const isMatch = (text: string) => ways.some((words) => words.every(({ word, isNot }) => {
+    const there = text.toLowerCase().split(/[^\p{L}\p{N}]+/u)
+    const isThere = word.endsWith('*') ? there.some((one) => one.startsWith(word.slice(0, -1))) : there.includes(word) || (/[^\p{L}\p{N}*]/u.test(word) && text.toLowerCase().includes(word))
+    return isThere !== isNot
+  }))
   const found: unknown[] = []
   for (const one of sobjects) {
     if (!isRecord(one) || typeof one.name !== 'string') throw bad('INVALID_SEARCH', 'each of sobjects has a name')

@@ -295,7 +295,8 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
   // https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines
   hubspot: [{ entry: 'codes.DAILY', status: 429, body: { status: 'error', message: 'You have reached your daily limit.', errorType: 'RATE_LIMIT', correlationId: '0', policyName: 'DAILY' }, means: 'day_used_up' }],
   salesforce: [
-    ...SALESFORCE.map(([code, means, status, message = '']): Refusal => ({ entry: `codes.${code}`, ...salesforce(status, code, message), means })),
+    // a question begins with the fields of its kind of record, and this is what it hears of a kind that is not there
+    ...SALESFORCE.map(([code, means, status, message = '']): Refusal => ({ entry: `codes.${code}`, ...salesforce(status, code, message), means, ...(code === 'NOT_FOUND' && { read: 'bad_input' as const }) })),
     { entry: 'concurrent', ...salesforce(403, 'REQUEST_LIMIT_EXCEEDED', 'ConcurrentRequests (Concurrent API Requests) Limit exceeded.'), means: 'too_many_calls' },
     { entry: 'every 60 minutes', ...salesforce(403, 'FORBIDDEN', "You can't run more than 500 reports synchronously every 60 minutes. Try again later."), means: 'too_many_calls' },
     { entry: 'requests at a time', ...salesforce(403, 'FORBIDDEN', "Reports and Dashboards REST API can't process the request because it can accept only as many as 20 requests at a time to run reports synchronously."), means: 'too_many_calls' },

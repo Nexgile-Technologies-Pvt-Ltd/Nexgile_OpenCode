@@ -19,6 +19,7 @@ import { type About, type Letter, letterOf, readingOf, seenOf, type Template, te
 import { idsIn } from './many.ts'
 import { kindOfPerson, peopleIn, type Somebody } from './people.ts'
 import { among, asked, deleted, idOf, like, listOf, moment, quoted, rowsOf } from './records.ts'
+import { stateDone } from './work.ts'
 
 // ── Templates ───────────────────────────────────────────────────────────────────────────────
 
@@ -310,11 +311,10 @@ const writeDownCall: Prepare = async (parts) => {
   const { input } = parts
   const person = input.person === undefined ? null : someone(input.person, 'person')
   const about = aboutBeside(input, person === null ? [] : [person])
-  const [state] = await rowsOf(parts, 'SELECT ApiName FROM TaskStatus WHERE IsClosed = true ORDER BY SortOrder ASC')
-  if (!state) throw new BadInput('Salesforce has no state here that says that a task is done.')
+  const status = await stateDone(parts)
   const there = await parts.fields('Task')
   const seen = new Set(there.fields.map(({ name }) => name))
-  const wanted: Record<string, Json | undefined> = { Subject: input.title, Description: input.text, TaskSubtype: 'Call', CallType: CALLS[String(input.kind ?? 'outgoing') as keyof typeof CALLS], CallDurationInSeconds: input.seconds, CallDisposition: input.result, ActivityDate: input.calledOn, Status: state.ApiName!, ...(person !== null && { WhoId: person }), ...(about !== null && { WhatId: about }) }
+  const wanted: Record<string, Json | undefined> = { Subject: input.title, Description: input.text, TaskSubtype: 'Call', CallType: CALLS[String(input.kind ?? 'outgoing') as keyof typeof CALLS], CallDurationInSeconds: input.seconds, CallDisposition: input.result, ActivityDate: input.calledOn, Status: status, ...(person !== null && { WhoId: person }), ...(about !== null && { WhatId: about }) }
   // that it was a call stands in the kind too, which an older company does not have
   const given = Object.fromEntries(Object.entries(wanted).filter((one): one is [string, Json] => one[1] !== undefined && (one[0] !== 'TaskSubtype' || seen.has('TaskSubtype'))))
   return { fields: writtenFields({ ...there, fields: there.fields.map((one) => (['Subject', 'CallDisposition'].includes(one.name) ? { ...one, type: 'text' as const } : one)) }, given, { isNew: true }) }
