@@ -10,7 +10,7 @@ import { type ComputersOptions, StoredComputers } from '@nexgile/agent-runtime/c
 import { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock, ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AreaChecks, CompanyChecks } from '@nexgile/agent-runtime/company-checks'
-import { type ContentPolicy, createContentChecks, harmDesk, hidesInNames, type MeaningFinder, processMeaningFinder, StoredPolicies, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
+import { type ContentPolicy, createContentChecks, harmDesk, hidesInNames, holdsNotKept, type MeaningFinder, processMeaningFinder, StoredPolicies, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
 import { machineNow, pause, systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { Identities, tellKeyEnds } from '@nexgile/agent-runtime/identity'
@@ -552,7 +552,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     await lookAtEventSecrets(settings, secretsOf, secretsOfConnection, log)
     await lookAtHashKeys(settings, secrets, log)
     const appEvents = createAppEvents({ store, network, secrets, eventSecretsOf: secretsOfConnection, readyConnections, clock })
-    const { part: startKeeper, starts, schedules, repeats, line, eventDoor, addressDoor, eventAddresses, appAsker, appEventDoor } = createStarts({ settings, areaSettings, connectionsNow, store, record, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args), answerTo: (...args) => appEvents.answerTo(...args), whyNotApp }, asks: !options.inTest && !play, budgets, others, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
+    const { part: startKeeper, starts, schedules, repeats, line, eventDoor, addressDoor, eventAddresses, appAsker, appEventDoor } = createStarts({ settings, areaSettings, connectionsNow, store, record, releases, content, hidesInName, holdsNotKept: holdsNotKept(contentRules.policyOf, meanings), harm, engine, workflows, stops, files, secretsOf, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args), answerTo: (...args) => appEvents.answerTo(...args), whyNotApp }, asks: !options.inTest && !play, budgets, others, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
     const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, harm, rules: policies, approvals, questions, files, workflows, systems: trySystems, budgets, clock, log }, options.tryTimes)
     const wantedTests = new WantedTests({ store, clock, ask: async (wanted) => (studio ? await studio.askTests(wanted) : null) })
     const orderPrograms = OrderPrograms.of({ settings, env, log, modelsOf: (area) => modelsForTests({ settings, areaSettings, keys: modelKeys }, area) })

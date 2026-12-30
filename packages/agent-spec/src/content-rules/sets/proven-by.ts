@@ -18,5 +18,17 @@ export const PROVEN_BY = {
   persons: { file: 'apps/agent-runtime/src/__tests__/sign-in.integration.ts', name: 'a person with an address of the settings has its role, in any case of the letters, and only when the service says that it is verified' },
   releases: { file: `${RUNTIME}/releases/__tests__/tests-of-release.integration.ts`, name: 'a release whose tests are no proof is not activated' },
   found: { file: `${RUNTIME}/record/__tests__/find.integration.ts`, name: 'names the cases with one of the texts, which of them, where it stands, and nothing of the others' },
+  /** What a Runtime tells of an area, held against what the rule asks for. */
+  facts: { file: 'packages/agent-spec/src/content-rules/__tests__/standards.test.ts', name: 'a number that is not as the rule wants it names its areas, and one of the organisation holds in its place' },
+  roles: { file: 'apps/agent-runtime/src/__tests__/api.integration.ts', name: 'somebody has left: every role of the area goes, also one of the settings, and none of another area' },
+  tools: { file: `${RUNTIME}/gateway/__tests__/helpers.integration.ts`, name: 'a tool that only the helper has is refused, and so is one that only the agent has that asked' },
+  auditors: { file: 'apps/agent-runtime/src/__tests__/memory.integration.ts', name: 'an auditor reads and changes nothing, and another area knows nothing of it' },
+  secondPerson: { file: `${RUNTIME}/gateway/__tests__/gateway.integration.ts`, name: 'who started the run and for whom it happens cannot approve it' },
+  settings: { file: `${RUNTIME}/area-settings/__tests__/area-settings.integration.ts`, name: 'the same request ten times at the same moment is one change with one line in the record' },
+  signed: { file: `${RUNTIME}/releases/__tests__/releases.integration.ts`, name: 'a key that is gone from the settings counts like a revoked one, and one that comes back is trusted again' },
+  testsApart: { file: 'apps/agent-runtime/src/__tests__/test-command.integration.ts', name: 'a system that is not marked as one for tests is never touched' },
+  inputs: { file: `${RUNTIME}/triggers/__tests__/events.integration.ts`, name: 'that does not fit is refused, and the operators see the fields and no value' },
+  secrets: { file: `${RUNTIME}/secrets/__tests__/area-secrets.integration.ts`, name: 'is encrypted with a key that is not in the database, and a new one is used at once' },
+  lines: { file: `${RUNTIME}/http/__tests__/network.test.ts`, name: 'without the certificate of the authority, no key goes to a server that nobody knows' },
   forgotten: { file: `${RUNTIME}/record/__tests__/deletion.integration.ts`, name: 'is gone from every table, the object store and the engine, and the record still holds' },
 } as const

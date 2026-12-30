@@ -1,6 +1,6 @@
 /** How runs begin in the program (RTM-7), and the part that brings each of them to the engine. */
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
-import type { HarmDesk, HidesInName } from '@nexgile/agent-runtime/content-checks'
+import type { HarmDesk, HidesInName, HoldsNotKept } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
@@ -27,6 +27,7 @@ export interface StartsBase {
   releases: StartsOptions['releases']
   content: ContentChecks
   hidesInName: HidesInName
+  holdsNotKept: HoldsNotKept
   harm: HarmDesk
   engine: PostgresEngine
   workflows: Pick<Workflows, 'cancel'>
@@ -47,7 +48,7 @@ export interface StartsBase {
 /** How a run gets to the engine whose rows are written, and how the keeper hears of one that has to wait for another. */
 export type StartLine = Pick<StartsOptions, 'onReady' | 'onWaits'>
 
-export function createStarts({ settings, areaSettings, connectionsNow, store, record, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps, asks, budgets, others, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; schedules: ScheduleDesk; repeats: Repeats; line: StartLine; eventDoor: EventDoor; addressDoor: AddressDoor; eventAddresses: AddressDesk; appAsker: AppAsker; appEventDoor: AppEventDoor } {
+export function createStarts({ settings, areaSettings, connectionsNow, store, record, releases, content, hidesInName, holdsNotKept, harm, engine, workflows, stops, files, secretsOf, apps, asks, budgets, others, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; schedules: ScheduleDesk; repeats: Repeats; line: StartLine; eventDoor: EventDoor; addressDoor: AddressDoor; eventAddresses: AddressDesk; appAsker: AppAsker; appEventDoor: AppEventDoor } {
   const isTest = settings.development !== null
   const keeper = new StartKeeper({ store, engine, clock, log, isTest, budgets, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), openAnswers: () => starts.openAnswers })
   const stopped = new AbortController()
@@ -75,7 +76,7 @@ export function createStarts({ settings, areaSettings, connectionsNow, store, re
   })
   const schedules = new Schedules({ store, clock, starts, stops, keepsHistory: (area) => hasFeature(settings, area, 'schedules'), log })
   const scheduleDesk = new ScheduleDesk({ store, clock, releases, starts, stops })
-  const addressDoor = new AddressDoor({ store, clock, starts, keys: settings.encryptionKeys, hidesInName, secretsOf, mostOf: (area) => mostOfAnEvent(files.isOn(area)) })
+  const addressDoor = new AddressDoor({ store, clock, starts, keys: settings.encryptionKeys, hidesInName, holdsNotKept, secretsOf, mostOf: (area) => mostOfAnEvent(files.isOn(area)) })
   const eventAddresses = new AddressDesk({ store, clock, releases, door: addressDoor, content, keys: settings.encryptionKeys, hasSecretInFile: (area, trigger) => secretsOf(area, trigger).length > 0 })
   /** The settings file can say something else about a schedule or an address than when the program ran last, and a page of another copy at this moment. */
   const followSettings = async (area: string): Promise<void> => {

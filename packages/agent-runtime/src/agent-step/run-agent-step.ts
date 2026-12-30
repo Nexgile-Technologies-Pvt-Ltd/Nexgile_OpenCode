@@ -33,7 +33,7 @@ import { heldHarms } from '../content-checks/harm/held.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { CallRecord } from './call-record.ts'
 import { answerFile, calculate, calculateTool, fileOfAnswer, type FirstFolder, firstFolder, type StepCalculate, tellFolder, withCaseFiles } from './calculate-step.ts'
-import { askPerson, checkAnswer, type CheckedAnswer, checkForModel, type CheckedRequest, kindsWith, looksAtAnswers, whyFileHeld, whyHeld } from './content-step.ts'
+import { askPerson, checkAnswer, type CheckedAnswer, checkForModel, type CheckedRequest, cleanAnswer, kindsWith, looksAtAnswers, whyFileHeld, whyHeld } from './content-step.ts'
 import { markAsData } from './data-text.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
 import { LONGEST_TOOL_NAME } from './from-package.ts'
@@ -795,6 +795,7 @@ class AgentStep {
         if (checked.note.verdict === 'pass') await onAsked?.(checked.request)
         return checked
       },
+      clean: (answer, signal) => cleanAnswer(content, scope, answer, signal, this.about),
       ask: async (callKey, note) => {
         const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agent: agent.title ?? agent.id, step: this.request.stepTitle, note, until, ...(reader && { onWait: (_kind, id, state) => reader.tell({ type: 'question', key: callKey, id, state }) }) })
         if (isAllowed) this.allowed.push(...kindsWith(note, 'ask'))

@@ -19,6 +19,7 @@ describe('each set', () => {
   test.each([...LAW_SETS])('$id: every rule has a place in the law with its page, a proof that a Runtime knows, and a test that is there', ({ rules }) => {
     expect(new Set(rules.map(({ id }) => id)).size).toBe(rules.length)
     for (const { id, place, url, proof, test: { file, name } } of rules) {
+      expect(id.length).toBeLessThanOrEqual(41)
       expect(id).toMatch(/^[a-z][a-z0-9-]*$/)
       expect(place).toMatch(/\d/)
       expect(url).toStartWith('https://')
@@ -185,13 +186,14 @@ describe('how it stands with a rule', () => {
   test('only what a person has to say, and what no test can, waits for a person', () => {
     const those = LAW_SETS.flatMap(({ id, rules }) => rules.filter(asksPerson).map((rule) => `${id} ${rule.held.by}`))
     expect([...new Set(those.map((one) => one.split(' ')[1]))].toSorted()).toEqual(['groups', 'person'])
-    expect(LAW_SETS.flatMap(({ rules }) => rules.filter((rule) => !asksPerson(rule)).map(({ held }) => held.by)).toSorted().filter((by, at, all) => all.indexOf(by) === at)).toEqual(['days', 'program', 'texts'])
+    expect(LAW_SETS.flatMap(({ rules }) => rules.filter((rule) => !asksPerson(rule)).map(({ held }) => held.by)).toSorted().filter((by, at, all) => all.indexOf(by) === at)).toEqual(['days', 'fact', 'program', 'texts'])
   })
 
   test('what others have told, as the rules look at it', () => {
     const areas = [[null], [{ keepsDays: null }], [{ keepsDays: 365 }]].map(([proofs], at) => ({ runtime: { name: 'Kiel' }, area: `a${at + 1}`, proofs: proofs! }))
     const project = (alike: number, different: number, notKnown: number) => ({ title: `${alike}/${different}/${notKnown}`, alike, different, notKnown })
-    expect(seenOutside({ areas, projects: [project(1, 0, 0), project(3, 1, 0), project(2, 0, 1), project(0, 0, 0), project(0, 0, 2)] })).toEqual({
+    expect(seenOutside({ now: '2026-12-30T10:00:00.000Z', areas, projects: [project(1, 0, 0), project(3, 1, 0), project(2, 0, 1), project(0, 0, 0), project(0, 0, 2)] })).toEqual({
+      now: '2026-12-30T10:00:00.000Z',
       areas: [{ name: 'Kiel, a1', keepsDays: undefined }, { name: 'Kiel, a2', keepsDays: null }, { name: 'Kiel, a3', keepsDays: 365 }],
       projects: [{ title: '1/0/0', groups: 'alike' }, { title: '3/1/0', groups: 'different' }, { title: '2/0/1', groups: 'not_compared' }, { title: '0/0/0', groups: 'not_compared' }, { title: '0/0/2', groups: 'not_compared' }],
     })

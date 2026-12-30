@@ -1727,6 +1727,34 @@
                             ]
                           }
                         },
+                        "notKept": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "card",
+                              "iban",
+                              "us_ssn",
+                              "email",
+                              "phone",
+                              "secret",
+                              "name",
+                              "address",
+                              "birth_date",
+                              "user_name",
+                              "tax_id",
+                              "national_id",
+                              "health_id",
+                              "passport",
+                              "driving_licence",
+                              "number_plate",
+                              "bank_code",
+                              "ip_address",
+                              "mac_address",
+                              "location"
+                            ]
+                          }
+                        },
                         "sources": {
                           "anyOf": [
                             {
@@ -3676,6 +3704,7 @@
                         "topics",
                         "readable",
                         "shownToPeople",
+                        "notKept",
                         "sources",
                         "namesNotPossible",
                         "harm",

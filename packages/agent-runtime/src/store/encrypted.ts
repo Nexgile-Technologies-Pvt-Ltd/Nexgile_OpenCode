@@ -109,11 +109,11 @@ export async function takeHiddenValues(tx: AreaTx, { keys, after, limit }: TakeO
     order by case_id, kind, number limit ${limit} for update skip locked`)
 }
 
-/** `digest` finds the same value again. The old one stays when the case has the value a second time, with the new one: then that one is found. */
-export async function putHiddenValues(tx: AreaTx, values: ReadonlyArray<EncryptedValue & { digest: string }>): Promise<void> {
+/** `digest` finds the same value again. The old one stays when the case has the value a second time, with the new one: then that one is found. Null: nobody keeps the value, and the old one stays. */
+export async function putHiddenValues(tx: AreaTx, values: ReadonlyArray<EncryptedValue & { digest: string | null }>): Promise<void> {
   await sqlOf(tx)`
     update hidden_values h set ciphertext = decode(n.bytes, 'hex'), key_id = n."keyId",
-      digest = case when exists (select from hidden_values o where o.area_id = h.area_id and o.case_id = h.case_id and o.kind = h.kind and o.digest = n.digest) then h.digest else n.digest end
+      digest = case when n.digest is null or exists (select from hidden_values o where o.area_id = h.area_id and o.case_id = h.case_id and o.kind = h.kind and o.digest = n.digest) then h.digest else n.digest end
     from jsonb_to_recordset(${JSON.stringify(values.map(({ ciphertext, ...value }) => ({ ...value, bytes: hex(ciphertext) })))}::text::jsonb) as n ("caseId" text, kind text, number int, digest text, bytes text, "keyId" text)
     where h.area_id = ${tx.area} and h.case_id = n."caseId" and h.kind = n.kind and h.number = n.number`
 }

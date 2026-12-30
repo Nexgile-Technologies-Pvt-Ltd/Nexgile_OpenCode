@@ -279,6 +279,16 @@ export interface ContentChecks {
   looksAtAnswers?(of: ContentOf): Promise<boolean>
 
   /**
+   * The value with a sign in the place of everything that the rules of the area keep nowhere (`notKept`), before anything of it is written down: a
+   * model can write such a number by itself. Everything else stays as it is, and nobody is asked. Without this method: the value itself.
+   *
+   * - Repeat: the same value in the same case gets the same sign.
+   * - Restart: the signs of a case stay.
+   * - Cancel: the promise rejects with the reason of `signal`.
+   */
+  withoutNotKept?<T extends Json>(of: ContentOf & { value: T }, signal?: AbortSignal): Promise<T>
+
+  /**
    * What the rules of the area and of the organisation ask of the sentences of each answer: the least share that needs a source, and what becomes of an
    * answer under it. Null: nothing, so the agent alone says it. Without this method: null. Whoever asks keeps the answer for one attempt of a step.
    *
