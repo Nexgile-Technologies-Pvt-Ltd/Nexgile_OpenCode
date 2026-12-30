@@ -11,6 +11,14 @@ const OFFER_WRITER = 'agents/offer-writer.yaml'
 const CHECK_DELIVERY = 'workflows/check-delivery.yaml'
 const DATA_CLERK = 'agents/data-clerk.yaml'
 const COUNTER = 'agents/counter.yaml'
+const [REPAIR_ISSUE, REPAIRER] = ['workflows/repair-issue.yaml', 'agents/repairer.yaml']
+/** What lies on the workbench of the ready project that repairs, and how long it waits for the checks. */
+const REPOSITORIES = `      # only by the gateway of the Runtime: the key of the server never comes onto the workbench
+      repositories:
+        - { connection: code, repository: "\${input.repository}", branch: "agent/issue-\${steps.issue.output.number}" }
+      # the workbench is closed while the server tests
+      checks: { within: 2h, tries: 3 }
+`
 const WITH_COUNTER = 'team: { helpers: [{ agent: counter }] }\n'
 const WITH_CLERK = 'team: { helpers: [{ agent: clerk }] }\n'
 const LETTERS_OF_A_DAY = 'workflows/letters-of-a-day.yaml'
@@ -1106,6 +1114,16 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'WORKBENCH_NOT_THERE', name: 'a-workbench-for-several-workers', base: 'data-delivery', at: { file: CHECK_DELIVERY, path: 'steps[1].agent' },
     changes: [swap(CHECK_DELIVERY, 'kind: agent\n    agent: counter\n', 'kind: plan\n    agent: counter\n    goal: Count the files.\n    at_once: 2\n    max: 4\n    budget: { money: { amount: "0.50", currency: USD } }\n'), swap(CHECK_DELIVERY, '${steps.count.output.files} !=', '${steps.count.output.result.files} !='), swap(CHECK_DELIVERY, 'other one ${steps.count.output.files}', 'other one ${steps.count.output.result.files}')],
+  },
+  {
+    code: 'PUSH_WITHOUT_REPOSITORY', name: 'a-pull-request-of-nothing', base: 'small-repair', at: { file: REPAIR_ISSUE, path: 'steps[1].agent' },
+    changes: [swap(REPAIR_ISSUE, REPOSITORIES, ''), swap(REPAIR_ISSUE, '  repositories: ${steps.repair.output.repositories}', ''), swap('tests/one-line.yaml', '    - len(${output.repositories}) == 1', ''), swap(REPAIRER, ', action:push-repair, action:answer-review', '')],
+    repair: [swap(REPAIR_ISSUE, '      image: node\n', `      image: node\n${REPOSITORIES}`)],
+  },
+  {
+    code: 'PUSH_WITHOUT_REQUEST', name: 'more-for-what-nobody-opens', base: 'small-repair', at: { file: REPAIRER, path: 'tools[0]' },
+    changes: [swap(REPAIRER, 'action:open-pull-request, ', '')],
+    repair: [swap(REPAIRER, 'tools: [action:push-repair', 'tools: [action:open-pull-request, action:push-repair')],
   },
   {
     code: 'IMPROVES_WITH_FILES', name: 'six-letters-in-word', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].agent' },

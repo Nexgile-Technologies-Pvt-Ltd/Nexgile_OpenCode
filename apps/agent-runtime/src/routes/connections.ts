@@ -85,7 +85,7 @@ const WAITING = 20
 export const notThere = (): HttpError => new HttpError('not_found', 'The area has no such connection.')
 
 /** An agent of another platform has a page of its own (other-agents.ts). */
-const KINDS = ['app', 'document_system', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'] as const
+const KINDS = ['app', 'document_system', 'git', 'http', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'web', 'worker'] as const
 const FIELD_TYPES = ['text', 'number', 'choice', 'long_text', 'yes', 'list', 'words', 'group', 'entries'] as const
 /**
  * What a page asks for. `list`: several texts. `words`: names with a value each. `group`: fields of its own, which are there together or not at all.

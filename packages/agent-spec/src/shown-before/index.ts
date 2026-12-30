@@ -13,10 +13,10 @@ export type LeftOut = (typeof LEFT_OUT)[number]
 
 /**
  * What a person reads beside the text, each with a value: the record that it belongs to, where it is written down, the template that it was made
- * from, the files of the system that go with it, what is there already and is taken, what is made anew, who has it afterwards, where it stands, who can see it, when it goes out, what it costs, and
- * how much of that is left before.
+ * from, the files of the system that go with it, what is there already and is taken, what is made anew, who has it afterwards, where it stands, who can see it, when it goes out, what it costs,
+ * how much of that is left before, and the branch into which it goes.
  */
-export const SHOWN_FACTS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'costs', 'left'] as const
+export const SHOWN_FACTS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'costs', 'left', 'into'] as const
 export type ShownFact = (typeof SHOWN_FACTS)[number]
 
 /** The whole of it, as the system says it. */

@@ -22,6 +22,8 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/deliveries` | Steps with [code of their own](../../../docs/agents/scripts.md): a script in Python and one in JavaScript, whose results decide which way the case goes |
 | `v1/parcels` | [An agent of another platform](../../../docs/agents/other-agents.md) is asked where a parcel is, and to deliver it on another day |
 | `v1/data-delivery` | [A workbench for an agent](../../../docs/agents/workbench.md): an agent unpacks a delivery of many files, repairs those that do not fit with a script, and hands out a table and the script. A second agent has a small workbench as its tool and counts again |
+| `v1/small-repair` | [Git repositories on a workbench](../../../docs/agents/repositories.md): an agent reads an issue, repairs the mistake on a branch of its own, opens a pull request after a yes, waits for the checks of the server and repairs again when one is red |
+| `v1/many-repositories` | [Many repositories in one run](../../../docs/agents/repositories.md#many-repositories-in-one-run): one change in each repository of a list, on a server without pull requests, with a branch and a result for each |
 | `v1/supplier-portal` | [A computer for an agent](../../../docs/agents/computer.md): an agent fetches the prices from the portal of a supplier in a browser of its own, and a person sees each order before it is sent |
 | `v1/parts-offer` | [Plan and share out](../../../docs/agents/plans.md): one agent plans an offer for many parts, up to eight workers look them up side by side, and a person looks at the plan first |
 | `v1/helpdesk` | An agent that [people talk with](../../../docs/agents/conversations.md), without a workflow around it |

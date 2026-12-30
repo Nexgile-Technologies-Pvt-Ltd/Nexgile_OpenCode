@@ -1,0 +1,34 @@
+id: push-branch
+title: Push a branch
+description: Sends the commits of the agent to a branch of its own. People look at it there and take it over.
+object: branch
+connection: code
+# the server has no pull requests, so the branch itself is what people get
+call: { git: push, new_branch: true }
+input:
+  type: object
+  properties:
+    repository: { type: string, title: Repository }
+    branch: { type: string, title: Branch }
+    commit: { type: string, title: Last commit }
+    commits: { type: integer, title: Commits, minimum: 1 }
+    files: { type: integer, title: Files, minimum: 1 }
+    added: { type: integer, title: New lines, minimum: 0 }
+    removed: { type: integer, title: Lines taken out, minimum: 0 }
+  required: [repository, branch, commit, commits, files, added, removed]
+output:
+  type: object
+  properties:
+    commit: { type: string }
+  required: [commit]
+effect: final
+undo: null
+key: ["${input.repository}", "${input.branch}", "${input.commit}"]
+key_sent_as: none
+check: { read: get-branch, expect: "${output.has_commit}" }
+limit: { count_of: actions, max: 100, per: day, for: area }
+approval: { when: always, by: role:platform-team, deadline: 24h, stand_in: role:platform-head }
+state: approved
+source: { kind: person, ref: "role:platform-team" }
+owner: role:platform-team
+valid: { from: 2026-01-01, until: null }

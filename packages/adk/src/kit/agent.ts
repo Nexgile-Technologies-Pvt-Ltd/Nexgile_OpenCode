@@ -420,9 +420,9 @@ export interface ConnectionSpec {
   /**
    * How the system is reached. "worker" runs own functions of the company. "documents" are those of this package. "app" is a system of the
    * catalogue of ready connections. "tables" are those that came as files with this package. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area
-   * allows, with a search, their pages and a browser.
+   * allows, with a search, their pages and a browser. "git" is a server of Git repositories.
    */
-  kind: 'http' | 'mcp' | 'a2a' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app' | 'knowledge' | 'web' | 'sftp' | 'tables'
+  kind: 'http' | 'mcp' | 'a2a' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app' | 'knowledge' | 'web' | 'sftp' | 'tables' | 'git'
   /** Only for "app": which system of the catalogue it is, such as "todoist". */
   app?: string
   /** Only for "knowledge": the name of the knowledge base in the area, such as "refund-rules". */

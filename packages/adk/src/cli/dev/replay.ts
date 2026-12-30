@@ -21,6 +21,7 @@ const A2A = { kind: 'a2a', settings: { url: `${NOWHERE}/.well-known/agent-card.j
 const PLACEHOLDERS: Record<string, unknown> = {
   a2a: A2A,
   app: { kind: 'app', test: true, secret: { env: 'NEXGILE_DEV_KEY' } },
+  git: { kind: 'git', settings: { server: 'github', url: NOWHERE, repositories: ['*'], sign_in: 'none' } },
   http: { kind: 'http', settings: { url: NOWHERE, sign_in: 'none' } },
   mcp: { kind: 'mcp', settings: { url: `${NOWHERE}/mcp`, sign_in: 'none' } },
   servicenow: { kind: 'servicenow', settings: { url: NOWHERE, sign_in: { header: 'x-sn-apikey' } }, secret: { env: 'NEXGILE_DEV_KEY' } },
@@ -48,7 +49,7 @@ export function settingsOfReplay({ settings: { time_zone, content, exchange_rate
   const features = [...new Set([
     ...recorded,
     ...(has('a2a') ? ['a2a'] : []),
-    ...(has('app') ? ['connections'] : []),
+    ...(has('app') || has('git') ? ['connections'] : []),
     ...(Object.values(pkg?.connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge') ? ['knowledge'] : []),
     ...(has('sftp') || runs.some(({ files }) => files?.some(isOfInput)) ? ['files'] : []),
     ...(has('web') ? ['web'] : []),

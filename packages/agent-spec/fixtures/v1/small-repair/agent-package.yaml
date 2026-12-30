@@ -1,0 +1,7 @@
+# From an issue to a pull request. The agent gets a copy of the repository on a workbench, and what it makes goes out by actions that people approve.
+format: nexgile.agents/v1
+name: small-repair
+version: "1.0.0"
+title: Repair a small mistake
+description: Reads an issue, repairs the mistake on a branch of its own, runs the tests, and opens a pull request after a yes. When a check of the server is red, it repairs again, at most three times.
+owner: role:shop-team

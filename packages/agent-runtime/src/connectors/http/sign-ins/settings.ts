@@ -47,10 +47,10 @@ const ProofSchema = SignedTokenSchema.extend({
 })
 export type ProofSettings = z.infer<typeof ProofSchema>
 /**
- * Only a description of the catalogue has it: the token goes in the header of the question, for an app that somebody has installed over there. The
+ * Only a description of the catalogue and a Git server have it: the token goes in the header of the question, for an app that somebody has installed over there. The
  * places say where the access and its end stand in the answer.
  */
-export type OfInstalledApp = Omit<HttpTokenServiceSettings, 'signed'> & { signed: SignedTokenSettings & { as: 'bearer'; answer: { token: Place; ends_at: Place } } }
+export type OfInstalledApp = Omit<HttpTokenServiceSettings, 'signed'> & { signed: SignedTokenSettings & { as: 'bearer'; answer: { token: Place; ends_at: Place } }; /** A Git server takes the access as the password of this name, and in no other form. */ as_user?: string }
 /** What stands in a statement in SAML 2.0. `says`: the names and values that the system wants to read beside the account. */
 export interface StatementSettings {
   as: 'saml'
