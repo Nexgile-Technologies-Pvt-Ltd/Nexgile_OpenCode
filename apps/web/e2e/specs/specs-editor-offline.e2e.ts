@@ -133,6 +133,8 @@ for (const [what, breakStorage] of Object.entries(BROKEN_STORAGE))
     consoleGuard.allow(OFFLINE_ERRORS)
     // y-indexeddb leaves the first write that the browser gave up to nobody; there is no second one
     consoleGuard.allow('AbortError: The transaction was aborted')
+    // the same in Firefox's words
+    consoleGuard.allow('AbortError: A request was aborted')
     const team = await specsTeam(browser, [])
     const target = await editorSpec(team, {})
     await page.addInitScript(breakStorage)
@@ -154,9 +156,9 @@ for (const [what, breakStorage] of Object.entries(BROKEN_STORAGE))
     await page.context().setOffline(false)
     await expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'synced', { timeout: BACK_WITHIN })
     await untilStored(team, target.documents.requirements!, (markdown) => markdown.includes('typed on this computer and without a network'), 'the words typed without a network')
-    // all is stored: nobody is asked any more
+    // all is stored: nobody is asked any more. A storage that says nothing is waited for ten seconds, before the document is asked for
     await page.reload()
-    await expect(editorContent(page)).toContainText('and without a network')
+    await expect(editorContent(page)).toContainText('and without a network', { timeout: BACK_WITHIN })
   })
 
 test('#1116: words typed offline in a paragraph that somebody removed meanwhile can still be copied', async ({ page, browser, browserName, specsTeam, consoleGuard }) => {
