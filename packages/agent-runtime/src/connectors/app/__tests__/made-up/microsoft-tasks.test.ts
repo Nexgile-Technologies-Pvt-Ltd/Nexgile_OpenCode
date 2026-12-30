@@ -132,6 +132,17 @@ describe('tasks', () => {
 describe('changing a task', () => {
   let task = ''
   beforeEach(async () => { ({ task } = await w.out('make-plan-task', { plan, title: 'Pay', people: [MIA], points: ['Check'], dueOn: '2027-01-31' })) })
+  test('done while the system says that something broke there: nobody hears of another version, and the next try says that it is done', async () => {
+    for (const change of [{ title: 'Pay now' }, { text: 'Until noon' }, { title: 'Pay later', text: 'Until six' }]) {
+      const input = { task, ...change }
+      w.onTheWay(async ([method], send) => { const answer = await send(); return method === 'PATCH' ? new Response('{}', { status: 500 }) : answer })
+      const { call, written } = w.callOf('change-plan-task', input)
+      expect(await w.connector.write(call)).toMatchObject({ kind: 'not_known', code: 'server_error' })
+      w.onTheWay((_, send) => send())
+      expect(await w.done('change-plan-task', input, { known: written() })).toMatchObject({ kind: 'done' })
+      expect(await w.out('read-plan-task', { task })).toMatchObject(change)
+    }
+  })
   test('each part, and what is left out stays', async () => {
     const { points: [{ point }] } = await w.out('read-plan-task', { task })
     expect(await w.out('change-plan-task', { task, title: 'Pay now', bucket: 'Done', state: 'in_progress', priority: 'low', startOn: '2027-01-01', dueOn: null, addPeople: [EDDIE], removePeople: [MIA], text: 'Done by <b>', addPoints: ['Send', 'File'], tickPoints: [point] }))

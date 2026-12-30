@@ -345,7 +345,8 @@ const changeItem: AppFunction = async (parts) => {
   if (isAsAsked(there, more, before.fields ?? {})) return now(before.fields ?? {})
   if (isText(known?.version) && known.version !== version) throw new ChangedThere()
   if (known === null) await writeDown({ version })
-  const { value } = await sent(parts, 'PATCH', `${LISTS}/items/{item}/fields`, { values: place, body: fields, how: { ifVersion: version, mayRepeat: true } })
+  // not twice in one try: when it was done and SharePoint answers with a failure of its own, the second one would be told of another version. The next try reads first
+  const { value } = await sent(parts, 'PATCH', `${LISTS}/items/{item}/fields`, { values: place, body: fields, how: { ifVersion: version } })
   return now(value as JsonObject)
 }
 
