@@ -223,6 +223,7 @@ actions:
     changes: true
     undo: delete-post
     repeat: look
+    unseen: { without: [page] }
     asks_first: [{ because: public }]
     shows: post-to-come
     right: [w_member_social, r_basicprofile]
@@ -265,6 +266,7 @@ actions:
     changes: true
     undo: null
     repeat: key
+    unseen: { without: [page] }
     asks_first: [{ because: public }]
     shows: change-to-come
     right: [w_member_social, r_basicprofile]
@@ -296,6 +298,7 @@ actions:
     changes: true
     undo: null
     repeat: key
+    unseen: { without: [page] }
     asks_first: [{ because: deletes }]
     shows: post-that-goes
     right: [w_member_social, r_basicprofile]
@@ -306,14 +309,14 @@ actions:
     code: delete-post
 
   read-comments:
-    version: "1"
+    version: "2"
     part: talk
     added: 2026-12-30
     title: { en: Read the comments on a post, de: Die Kommentare zu einem Beitrag lesen }
-    about:
+    about: &comments_about
       en: "Comments on the posts of pages that the account looks after. LinkedIn says who wrote one only as a number, and names nobody. They leave the record after 48 hours."
       de: "Kommentare zu Beiträgen von Seiten, um die sich das Konto kümmert. Wer schrieb, sagt LinkedIn nur als Nummer, ohne Namen. Nach 48 Stunden verlassen sie das Protokoll."
-    words:
+    words: &comments_words
       en: [what do people say, answers to a post, feedback on a post, questions under a post]
       de: [was sagen die Leute, Antworten auf einen Beitrag, Rückmeldungen zu einem Beitrag, Fragen unter einem Beitrag]
     docs: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11#get-comments-on-shares
@@ -323,9 +326,8 @@ actions:
       type: object
       properties:
         post: *which_post
-        comment: { type: string, title: "Only the answers to this comment, by its number", minLength: 1, maxLength: 200 }
-      required: [post]
-    output:
+        comment: { type: string, title: "In place of the post: only the answers below this comment, by its number. Below an answer, those of its whole talk", minLength: 1, maxLength: 200 }
+    output: &comments_there
       type: array
       items:
         type: object
@@ -342,7 +344,7 @@ actions:
           link: { type: string, format: uri, title: Address of the comment }
         required: [comment, text, writtenAt, link]
     leaves_record: { after: 48h }
-    code: comments
+    code: comments-below
     answer: { list: found }
 
   answer-comment:
@@ -360,6 +362,7 @@ actions:
     changes: true
     undo: delete-comment
     repeat: look
+    unseen: { without: [page] }
     asks_first: [{ because: public }]
     shows: answer-to-come
     right: [w_member_social_feed, r_basicprofile]
@@ -390,6 +393,7 @@ actions:
     changes: true
     undo: null
     repeat: key
+    unseen: { without: [page] }
     asks_first: [{ because: deletes }]
     shows: comment-that-goes
     right: [w_member_social_feed, r_basicprofile]
@@ -451,3 +455,25 @@ starts:
         toldAt: { type: string, format: date-time, title: "When LinkedIn told it" }
       required: [comment, post, page, toldAt]
     ask: { every: 15m, id: "{comment}", time: toldAt, code: new-comments, answer: { list: found } }
+
+older:
+  # it wanted the post, also for the answers below a comment, and gave none for a comment that is an answer itself
+  read-comments:
+    - version: "1"
+      part: talk
+      title: { en: Read the comments on a post, de: Die Kommentare zu einem Beitrag lesen }
+      about: *comments_about
+      words: *comments_words
+      docs: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11#get-comments-on-shares
+      changes: false
+      right: r_organization_social_feed
+      input:
+        type: object
+        properties:
+          post: *which_post
+          comment: { type: string, title: "Only the answers to this comment, by its number", minLength: 1, maxLength: 200 }
+        required: [post]
+      output: *comments_there
+      leaves_record: { after: 48h }
+      code: comments
+      answer: { list: found }

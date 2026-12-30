@@ -282,7 +282,7 @@ export const ActionDescriptionSchema = z
     changes: z.boolean().describe('True when it changes something over there. Only then it can be an action of a package, and else a read.'),
     undo: IdSchema.describe('The action that takes it back. Null: nothing does. Only for one that changes something.').nullable().optional(),
     repeat: z.enum(REPEATS).describe('What happens when it is sent twice. "key": the system knows our key and does it once. "look": our mark shows whether it was done. "never": nobody can tell. Only for one that changes something.').optional(),
-    unseen: z.literal(true).describe('Nobody can see over there afterwards that it was done, also not with a read of this system, or only with a right that a connection for this action need not have. So its yes is the whole proof, the check of a package is not asked, and when each answer is lost a person says it. Not beside "repeat: look".').optional(),
+    unseen: z.union([z.literal(true), z.strictObject({ without: z.array(IdSchema).min(1).max(5) })]).describe('Nobody can see over there afterwards that it was done, also not with a read of this system, or only with a right that a connection for this action need not have. `{ without: [page] }`: only a call in which none of these fields is given, such as a post in the own name of somebody. So its yes is the whole proof, the check of a package is not asked, and when each answer is lost a person says it. Not beside "repeat: look".').optional(),
     asks_first: AsksFirstSchema.optional(),
     shows: IdSchema.describe('The function in src/run/<app>.ts that says what a person sees before they say yes: the finished text, who gets it, who is left out. It only reads. What goes out afterwards is exactly that.').optional(),
     right: NeededSchema.describe('The right that the account needs, or all of them. An empty list: none.'),
@@ -617,7 +617,8 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   for (const path of Object.keys(personal)) if (!textsAt(output, path.split('.'))) say(['personal', path], 'No text of the output is called so.')
   if (changes && undo === undefined) say(['undo'], 'Name the action that takes it back, or write null.')
   if (changes && repeat === undefined) say(['repeat'], 'Say what happens when it is sent twice: key, look or never.')
-  if (action.unseen && (!changes || repeat === 'look')) say(['unseen'], changes ? 'What is found again leaves something to see. Leave out "unseen", or write another "repeat".' : 'It changes nothing, so there is nothing to see.')
+  if (action.unseen && (!changes || (repeat === 'look' && action.unseen === true))) say(['unseen'], changes ? 'What is found again leaves something to see. Leave out "unseen", or write another "repeat".' : 'It changes nothing, so there is nothing to see.')
+  if (typeof action.unseen === 'object') for (const name of action.unseen.without) if (!Object.hasOwn(input.properties, name)) say(['unseen', 'without'], `The input has no field "${name}".`)
   if (!changes && (undo !== undefined || repeat !== undefined || look !== undefined)) say(['changes'], 'It changes nothing, so "undo", "repeat" and "look" say nothing.')
   if (changes && action.leaves_record !== undefined) say(['leaves_record'], 'It changes something, and what we have done over there stays in the record. Only the answer of a read leaves it.')
   if (!changes && action.asks_first) say(['asks_first'], 'It changes nothing, so nobody has to say yes.')

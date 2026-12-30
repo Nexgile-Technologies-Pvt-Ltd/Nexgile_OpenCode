@@ -603,7 +603,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         const { look } = action
         if (!look) {
           const { connector } = connect(() => ({ status: 500 }))
-          expect([await connector.findWrite!(call()), connector.leavesNoTrace!(call().operation)]).toEqual([null, action.unseen === true])
+          expect([await connector.findWrite!(call()), connector.leavesNoTrace!(call().operation, call().input)]).toEqual([null, action.unseen === true || (action.unseen !== undefined && !action.unseen.without.some((field) => Object.hasOwn(example.input, field)))])
           return
         }
         const shown = example.look

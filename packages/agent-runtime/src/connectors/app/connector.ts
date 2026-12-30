@@ -39,7 +39,7 @@ import { CompanyFields } from './fields.ts'
 import { choiceProblem, entryFor, isWanted, startOf } from './happened.ts'
 import { actionIn, type Apps, inNameOf, type OpenApp, openAppSchema, placed } from './settings.ts'
 import { testApp } from './test.ts'
-import { uuidOf, valuesOf } from './values.ts'
+import { isGiven, uuidOf, valuesOf } from './values.ts'
 
 /** A list that never ends would keep a run for nothing. */
 const MOST_PAGES = 1_000
@@ -772,9 +772,11 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       }
     },
 
-    leavesNoTrace(asked) {
+    leavesNoTrace(asked, input) {
       const { success, data } = WriteOperationSchema.safeParse(asked)
-      return success && Object.hasOwn(apps, data.app) && actionIn(apps[data.app]!, data)?.unseen === true
+      const action = success && Object.hasOwn(apps, data.app) ? actionIn(apps[data.app]!, data) : null
+      if (!success || !action?.unseen) return false
+      return action.unseen === true || !action.unseen.without.some((field) => isGiven(data, action, input, field))
     },
 
     async findWrite(call, signal): Promise<FoundWrite | null> {

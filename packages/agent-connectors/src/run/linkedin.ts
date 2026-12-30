@@ -332,15 +332,18 @@ async function commentThere(ask: ShowParts['ask'], { of, id }: CommentName): Pro
   const { status, value } = await ask({ method: 'GET', path: '/socialActions/{of}/comments/{id}' }, { of, id }, { takes: [403] })
   return status === 403 ? null : said<Comment>({ value }, isComment)
 }
+/** `below`: the first comment of the talk, below which all its answers stand. LinkedIn has one step inside, and no second one. */
+async function talkOf(ask: ShowParts['ask'], name: CommentName): Promise<{ there: Comment | null; below: CommentName }> {
+  const there = await commentThere(ask, name)
+  return { there, below: there && isText(there.parentComment) ? commentIn(there.parentComment) : name }
+}
 
 /**
- * The answer stands below the first comment of the talk: LinkedIn has one step inside, and no second one. The person gets the way to the comment and not
- * its words: a decision stays in the record, and what members write may be kept for 48 hours.
+ * The person gets the way to the comment and not its words: a decision stays in the record, and what members write may be kept for 48 hours.
  */
 async function answerToCome({ input, ask, me }: Pick<ShowParts, 'input' | 'ask' | 'me'>): Promise<ShownBefore> {
   const name = commentIn(input.comment)
-  const there = await commentThere(ask, name)
-  const below = there && isText(there.parentComment) ? commentIn(there.parentComment) : name
+  const { there, below } = await talkOf(ask, name)
   const answer: JsonObject = { below: below.urn, body: { actor: await authorOf({ input, me }), object: there?.object ?? name.of, message: { text: String(input.text) }, parentComment: below.urn } }
   return { as: await nameOf({ input, ask, me }), parts: [{ text: String(input.text), raw: answer }], facts: [{ kind: 'stands_in', value: linkOfComment(name) }, { kind: 'seen_by', value: 'Everybody' }] }
 }
@@ -486,6 +489,12 @@ export const RUN: AppFunctions[string] = {
 
   async comments({ input, ask, limit }) {
     const { all, more } = await commentsOn(ask, isText(input.comment) ? commentIn(input.comment).urn : postUrn(input.post), limit)
+    return { found: all.map(commentFrom), more }
+  },
+  /** An answer stands below the first comment of its talk, so whoever has answered an answer finds it there too. */
+  async 'comments-below'({ input, ask, limit }) {
+    if (!isText(input.comment) && !isText(input.post)) throw new BadInput('Say on which post, in "post", or below which comment, in "comment".')
+    const { all, more } = await commentsOn(ask, isText(input.comment) ? (await talkOf(ask, commentIn(input.comment))).below.urn : postUrn(input.post), limit)
     return { found: all.map(commentFrom), more }
   },
   async 'answer-comment'(parts) {

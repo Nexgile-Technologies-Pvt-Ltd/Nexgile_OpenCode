@@ -550,14 +550,15 @@ export interface ToolConnector {
 
   /**
    * Whether nobody can see in this system afterwards that such a write has happened, such as the message of a bot that cannot read what it has
-   * sent. Then the yes of the system is the whole proof, and after a lost answer a person says it: the check of the package is not asked,
-   * because whatever it reads proves nothing. A connector without this method leaves something that a check can see.
+   * sent, or a post that somebody writes in the own name. Then the yes of the system is the whole proof, and after a lost answer a person says
+   * it: the check of the package is not asked, because whatever it reads proves nothing. A connector without this method leaves something that a
+   * check can see.
    *
    * - Repeat: the same answer.
    * - Restart: ask again.
    * - Cancel: does not concern it.
    */
-  leavesNoTrace?(operation: ToolCall['operation']): boolean
+  leavesNoTrace?(operation: ToolCall['operation'], input: JsonObject): boolean
 
   /**
    * For a system that comes to us, such as an action worker: null when one is there that can take this call. Else the run of `from` waits for
