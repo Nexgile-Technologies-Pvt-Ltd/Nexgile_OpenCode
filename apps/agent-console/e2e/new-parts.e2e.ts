@@ -1,5 +1,5 @@
 /** The page "New parts" (RDY-1, #2127): an administrator turns a part of the area on and off, and everybody has it at once, or it is gone at once, and nothing is lost. */
-import type { BrowserContext, Page } from '@playwright/test'
+import type { BrowserContext, Page, Route } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
@@ -298,6 +298,34 @@ test('two turn the same part at the same moment, and more works with it than som
   await others.close()
 })
 
+test('an error, an answer after five seconds and an impatient person: what somebody has written stays, and it is done once', async ({ context, bench }) => {
+  const { page } = await open(bench, context, 'signalbox')
+  await row(page, 'Values of workflows').getByRole('button').click()
+  await dialog(page).getByLabel(WHY).fill('It is <b>needed</b> 🗓️')
+  const go = dialog(page).getByRole('button', { name: 'Turn it on' })
+  const isTurn = (url: URL) => url.pathname.endsWith('/new-parts')
+  const turned = (answer: (route: Route) => Promise<void>) => page.route(isTurn, (route) => (route.request().method() === 'POST' ? answer(route) : route.fallback()))
+
+  await turned((route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong.', requestId: 'r-42' } } }))
+  await go.click()
+  await expect(dialog(page).getByRole('alert').last()).toContainText('r-42')
+  await expect(dialog(page).getByLabel(WHY)).toHaveValue('It is <b>needed</b> 🗓️')
+  await page.unroute(isTurn)
+
+  let sent = 0
+  await turned(async (route) => {
+    sent++
+    await new Promise((done) => setTimeout(done, 5000))
+    await route.fallback()
+  })
+  await go.dblclick()
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toContainText('Being sent…')
+  await expect(switchOf(page, 'Values of workflows')).toBeChecked({ timeout: 10_000 })
+  expect(sent).toBe(1)
+  await expect(history(page).getByRole('listitem').filter({ hasText: 'It is <b>needed</b> 🗓️' })).toHaveCount(1)
+})
+
 test('on a telephone, in German, in the dark and with a thousand changes everything has its place and comes quickly', async ({ browser, browserName, bench }) => {
   const area = 'roundhouse'
   const context = await browser.newContext({ ...phone(browserName), locale: 'de-DE', colorScheme: 'dark' })
@@ -309,7 +337,8 @@ test('on a telephone, in German, in the dark and with a thousand changes everyth
   await expect(changes.getByRole('listitem')).toHaveCount(25)
   await expect(changes.getByRole('listitem').first()).toContainText('Chat: aus')
   await expect(changes.getByRole('listitem').first()).toContainText('Grund: Turn number 1000')
-  for (const width of [390, 320]) {
+  // 640: as a window of 1280 at a zoom of 200 %
+  for (const width of [640, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })
     await fits(page)
     await expectAccessible(page)
