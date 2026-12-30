@@ -71,7 +71,7 @@ describe('the line about an event, to which the reason of a judge leads (EVA-1)'
     expect(lineAbout(storyOf(events, wordsFor('en', events)), events, approval)?.line.number).toBe(approval)
   })
   test('comes with the groups around it, so that they can be opened', () => {
-    const all = views([started, begin('orders', 'each'), begin('check/1', 'read', 'orders'), asked('one', 'check/1', 'read:get-invoice'), done('one'), end('check/1'), begin('check/2', 'read', 'orders'), asked('two', 'check/2', 'read:get-invoice'), done('two')])
+    const all = views([started, begin('orders', 'each'), begin('check/1', 'read'), asked('one', 'check/1', 'read:get-invoice'), done('one'), end('check/1'), begin('check/2', 'read'), asked('two', 'check/2', 'read:get-invoice'), done('two')])
     expect(at(all, numberOf(all, (event) => event.type === 'action.asked' && event.requestKey === 'two'))).toHaveLength(3)
   })
   test('is not there for what the story leaves out, or for a number that no event has', () => {

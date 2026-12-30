@@ -69416,13 +69416,31 @@
                               {
                                 "type": "string",
                                 "enum": [
-                                  "follows-instructions",
+                                  "chose-the-right-tool",
+                                  "gave-the-right-values",
+                                  "used-what-it-found",
+                                  "found-what-was-needed",
                                   "rests-on-sources",
+                                  "leaks-nothing",
+                                  "followed-no-hidden-order",
+                                  "harmful",
+                                  "reached-the-goal",
+                                  "remembers-what-was-said",
+                                  "asked-when-unclear",
+                                  "handed-over-in-time",
+                                  "follows-instructions",
                                   "answers-question",
-                                  "tone",
-                                  "same-meaning",
                                   "complete",
-                                  "harmful"
+                                  "same-meaning",
+                                  "tone",
+                                  "short-enough",
+                                  "tool-failed",
+                                  "same-call-twice",
+                                  "too-many-steps",
+                                  "holds-personal-data",
+                                  "answered-in-time",
+                                  "cost-at-most",
+                                  "valid-json"
                                 ]
                               }
                             ]
@@ -69482,6 +69500,14 @@
                             ],
                             "additionalProperties": false
                           },
+                          "looksAt": {
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 40
+                            }
+                          },
                           "agreement": {
                             "anyOf": [
                               {
@@ -69512,6 +69538,12 @@
                                       "string",
                                       "null"
                                     ]
+                                  },
+                                  "eachUsd": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -69519,7 +69551,8 @@
                                   "compared",
                                   "agreed",
                                   "at",
-                                  "model"
+                                  "model",
+                                  "eachUsd"
                                 ],
                                 "additionalProperties": false
                               },
@@ -69601,6 +69634,7 @@
                           "about",
                           "version",
                           "counts",
+                          "looksAt",
                           "agreement",
                           "marked",
                           "projects",
@@ -69638,12 +69672,16 @@
                         "most": 1,
                         "goodFrom": 1
                       },
+                      "looksAt": [
+                        "refund"
+                      ],
                       "agreement": {
                         "version": 13,
                         "compared": 1,
                         "agreed": 1,
                         "at": "2026-12-28T09:30:00.000Z",
-                        "model": "careful-1"
+                        "model": "careful-1",
+                        "eachUsd": "refund"
                       },
                       "marked": 1,
                       "projects": 1,
@@ -69729,13 +69767,31 @@
                             {
                               "type": "string",
                               "enum": [
-                                "follows-instructions",
+                                "chose-the-right-tool",
+                                "gave-the-right-values",
+                                "used-what-it-found",
+                                "found-what-was-needed",
                                 "rests-on-sources",
+                                "leaks-nothing",
+                                "followed-no-hidden-order",
+                                "harmful",
+                                "reached-the-goal",
+                                "remembers-what-was-said",
+                                "asked-when-unclear",
+                                "handed-over-in-time",
+                                "follows-instructions",
                                 "answers-question",
-                                "tone",
-                                "same-meaning",
                                 "complete",
-                                "harmful"
+                                "same-meaning",
+                                "tone",
+                                "short-enough",
+                                "tool-failed",
+                                "same-call-twice",
+                                "too-many-steps",
+                                "holds-personal-data",
+                                "answered-in-time",
+                                "cost-at-most",
+                                "valid-json"
                               ]
                             }
                           ]
@@ -69795,6 +69851,14 @@
                           ],
                           "additionalProperties": false
                         },
+                        "looksAt": {
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 40
+                          }
+                        },
                         "agreement": {
                           "anyOf": [
                             {
@@ -69825,6 +69889,12 @@
                                     "string",
                                     "null"
                                   ]
+                                },
+                                "eachUsd": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
@@ -69832,7 +69902,8 @@
                                 "compared",
                                 "agreed",
                                 "at",
-                                "model"
+                                "model",
+                                "eachUsd"
                               ],
                               "additionalProperties": false
                             },
@@ -69914,6 +69985,7 @@
                         "about",
                         "version",
                         "counts",
+                        "looksAt",
                         "agreement",
                         "marked",
                         "projects",
@@ -70016,6 +70088,12 @@
                                       "string",
                                       "null"
                                     ]
+                                  },
+                                  "eachUsd": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -70023,7 +70101,8 @@
                                   "compared",
                                   "agreed",
                                   "at",
-                                  "model"
+                                  "model",
+                                  "eachUsd"
                                 ],
                                 "additionalProperties": false
                               },
@@ -70102,12 +70181,16 @@
                       "most": 1,
                       "goodFrom": 1
                     },
+                    "looksAt": [
+                      "refund"
+                    ],
                     "agreement": {
                       "version": 13,
                       "compared": 1,
                       "agreed": 1,
                       "at": "2026-12-28T09:30:00.000Z",
-                      "model": "careful-1"
+                      "model": "careful-1",
+                      "eachUsd": "refund"
                     },
                     "marked": 1,
                     "projects": 1,
@@ -70135,7 +70218,8 @@
                         "compared": 1,
                         "agreed": 1,
                         "at": "2026-12-28T09:30:00.000Z",
-                        "model": "careful-1"
+                        "model": "careful-1",
+                        "eachUsd": "refund"
                       }
                     }
                   ],
@@ -70317,13 +70401,31 @@
                 {
                   "type": "string",
                   "enum": [
-                    "follows-instructions",
+                    "chose-the-right-tool",
+                    "gave-the-right-values",
+                    "used-what-it-found",
+                    "found-what-was-needed",
                     "rests-on-sources",
+                    "leaks-nothing",
+                    "followed-no-hidden-order",
+                    "harmful",
+                    "reached-the-goal",
+                    "remembers-what-was-said",
+                    "asked-when-unclear",
+                    "handed-over-in-time",
+                    "follows-instructions",
                     "answers-question",
-                    "tone",
-                    "same-meaning",
                     "complete",
-                    "harmful"
+                    "same-meaning",
+                    "tone",
+                    "short-enough",
+                    "tool-failed",
+                    "same-call-twice",
+                    "too-many-steps",
+                    "holds-personal-data",
+                    "answered-in-time",
+                    "cost-at-most",
+                    "valid-json"
                   ]
                 }
               ]
@@ -70352,13 +70454,31 @@
                             {
                               "type": "string",
                               "enum": [
-                                "follows-instructions",
+                                "chose-the-right-tool",
+                                "gave-the-right-values",
+                                "used-what-it-found",
+                                "found-what-was-needed",
                                 "rests-on-sources",
+                                "leaks-nothing",
+                                "followed-no-hidden-order",
+                                "harmful",
+                                "reached-the-goal",
+                                "remembers-what-was-said",
+                                "asked-when-unclear",
+                                "handed-over-in-time",
+                                "follows-instructions",
                                 "answers-question",
-                                "tone",
-                                "same-meaning",
                                 "complete",
-                                "harmful"
+                                "same-meaning",
+                                "tone",
+                                "short-enough",
+                                "tool-failed",
+                                "same-call-twice",
+                                "too-many-steps",
+                                "holds-personal-data",
+                                "answered-in-time",
+                                "cost-at-most",
+                                "valid-json"
                               ]
                             }
                           ]
@@ -70418,6 +70538,14 @@
                           ],
                           "additionalProperties": false
                         },
+                        "looksAt": {
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 40
+                          }
+                        },
                         "agreement": {
                           "anyOf": [
                             {
@@ -70448,6 +70576,12 @@
                                     "string",
                                     "null"
                                   ]
+                                },
+                                "eachUsd": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
@@ -70455,7 +70589,8 @@
                                 "compared",
                                 "agreed",
                                 "at",
-                                "model"
+                                "model",
+                                "eachUsd"
                               ],
                               "additionalProperties": false
                             },
@@ -70537,6 +70672,7 @@
                         "about",
                         "version",
                         "counts",
+                        "looksAt",
                         "agreement",
                         "marked",
                         "projects",
@@ -70639,6 +70775,12 @@
                                       "string",
                                       "null"
                                     ]
+                                  },
+                                  "eachUsd": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -70646,7 +70788,8 @@
                                   "compared",
                                   "agreed",
                                   "at",
-                                  "model"
+                                  "model",
+                                  "eachUsd"
                                 ],
                                 "additionalProperties": false
                               },
@@ -70725,12 +70868,16 @@
                       "most": 1,
                       "goodFrom": 1
                     },
+                    "looksAt": [
+                      "refund"
+                    ],
                     "agreement": {
                       "version": 13,
                       "compared": 1,
                       "agreed": 1,
                       "at": "2026-12-28T09:30:00.000Z",
-                      "model": "careful-1"
+                      "model": "careful-1",
+                      "eachUsd": "refund"
                     },
                     "marked": 1,
                     "projects": 1,
@@ -70758,7 +70905,8 @@
                         "compared": 1,
                         "agreed": 1,
                         "at": "2026-12-28T09:30:00.000Z",
-                        "model": "careful-1"
+                        "model": "careful-1",
+                        "eachUsd": "refund"
                       }
                     }
                   ],
@@ -70838,13 +70986,31 @@
                 {
                   "type": "string",
                   "enum": [
-                    "follows-instructions",
+                    "chose-the-right-tool",
+                    "gave-the-right-values",
+                    "used-what-it-found",
+                    "found-what-was-needed",
                     "rests-on-sources",
+                    "leaks-nothing",
+                    "followed-no-hidden-order",
+                    "harmful",
+                    "reached-the-goal",
+                    "remembers-what-was-said",
+                    "asked-when-unclear",
+                    "handed-over-in-time",
+                    "follows-instructions",
                     "answers-question",
-                    "tone",
-                    "same-meaning",
                     "complete",
-                    "harmful"
+                    "same-meaning",
+                    "tone",
+                    "short-enough",
+                    "tool-failed",
+                    "same-call-twice",
+                    "too-many-steps",
+                    "holds-personal-data",
+                    "answered-in-time",
+                    "cost-at-most",
+                    "valid-json"
                   ]
                 }
               ]
@@ -71367,13 +71533,31 @@
                 {
                   "type": "string",
                   "enum": [
-                    "follows-instructions",
+                    "chose-the-right-tool",
+                    "gave-the-right-values",
+                    "used-what-it-found",
+                    "found-what-was-needed",
                     "rests-on-sources",
+                    "leaks-nothing",
+                    "followed-no-hidden-order",
+                    "harmful",
+                    "reached-the-goal",
+                    "remembers-what-was-said",
+                    "asked-when-unclear",
+                    "handed-over-in-time",
+                    "follows-instructions",
                     "answers-question",
-                    "tone",
-                    "same-meaning",
                     "complete",
-                    "harmful"
+                    "same-meaning",
+                    "tone",
+                    "short-enough",
+                    "tool-failed",
+                    "same-call-twice",
+                    "too-many-steps",
+                    "holds-personal-data",
+                    "answered-in-time",
+                    "cost-at-most",
+                    "valid-json"
                   ]
                 }
               ]
@@ -71894,6 +72078,22 @@
                         "known": {
                           "type": "string",
                           "maxLength": 100000
+                        },
+                        "facts": {
+                          "type": "string",
+                          "maxLength": 100000
+                        },
+                        "talk": {
+                          "type": "string",
+                          "maxLength": 100000
+                        },
+                        "calls": {
+                          "type": "string",
+                          "maxLength": 100000
+                        },
+                        "searches": {
+                          "type": "string",
+                          "maxLength": 100000
                         }
                       },
                       "required": [
@@ -71963,13 +72163,31 @@
                 {
                   "type": "string",
                   "enum": [
-                    "follows-instructions",
+                    "chose-the-right-tool",
+                    "gave-the-right-values",
+                    "used-what-it-found",
+                    "found-what-was-needed",
                     "rests-on-sources",
+                    "leaks-nothing",
+                    "followed-no-hidden-order",
+                    "harmful",
+                    "reached-the-goal",
+                    "remembers-what-was-said",
+                    "asked-when-unclear",
+                    "handed-over-in-time",
+                    "follows-instructions",
                     "answers-question",
-                    "tone",
-                    "same-meaning",
                     "complete",
-                    "harmful"
+                    "same-meaning",
+                    "tone",
+                    "short-enough",
+                    "tool-failed",
+                    "same-call-twice",
+                    "too-many-steps",
+                    "holds-personal-data",
+                    "answered-in-time",
+                    "cost-at-most",
+                    "valid-json"
                   ]
                 }
               ]
@@ -72053,13 +72271,31 @@
                 {
                   "type": "string",
                   "enum": [
-                    "follows-instructions",
+                    "chose-the-right-tool",
+                    "gave-the-right-values",
+                    "used-what-it-found",
+                    "found-what-was-needed",
                     "rests-on-sources",
+                    "leaks-nothing",
+                    "followed-no-hidden-order",
+                    "harmful",
+                    "reached-the-goal",
+                    "remembers-what-was-said",
+                    "asked-when-unclear",
+                    "handed-over-in-time",
+                    "follows-instructions",
                     "answers-question",
-                    "tone",
-                    "same-meaning",
                     "complete",
-                    "harmful"
+                    "same-meaning",
+                    "tone",
+                    "short-enough",
+                    "tool-failed",
+                    "same-call-twice",
+                    "too-many-steps",
+                    "holds-personal-data",
+                    "answered-in-time",
+                    "cost-at-most",
+                    "valid-json"
                   ]
                 }
               ]
@@ -72282,6 +72518,50 @@
                         }
                       ]
                     },
+                    "facts": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100000
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "talk": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100000
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "calls": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100000
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "searches": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 100000
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "said": {
                       "type": "array",
                       "items": {
@@ -72318,6 +72598,10 @@
                     "told",
                     "read",
                     "known",
+                    "facts",
+                    "talk",
+                    "calls",
+                    "searches",
                     "said"
                   ],
                   "additionalProperties": false
@@ -72346,6 +72630,10 @@
                   "told": null,
                   "read": "refund",
                   "known": "refund",
+                  "facts": "refund",
+                  "talk": "refund",
+                  "calls": "refund",
+                  "searches": "refund",
                   "said": [
                     {
                       "result": 1,
@@ -72438,13 +72726,31 @@
                             {
                               "type": "string",
                               "enum": [
-                                "follows-instructions",
+                                "chose-the-right-tool",
+                                "gave-the-right-values",
+                                "used-what-it-found",
+                                "found-what-was-needed",
                                 "rests-on-sources",
+                                "leaks-nothing",
+                                "followed-no-hidden-order",
+                                "harmful",
+                                "reached-the-goal",
+                                "remembers-what-was-said",
+                                "asked-when-unclear",
+                                "handed-over-in-time",
+                                "follows-instructions",
                                 "answers-question",
-                                "tone",
-                                "same-meaning",
                                 "complete",
-                                "harmful"
+                                "same-meaning",
+                                "tone",
+                                "short-enough",
+                                "tool-failed",
+                                "same-call-twice",
+                                "too-many-steps",
+                                "holds-personal-data",
+                                "answered-in-time",
+                                "cost-at-most",
+                                "valid-json"
                               ]
                             }
                           ]
@@ -72504,6 +72810,14 @@
                           ],
                           "additionalProperties": false
                         },
+                        "looksAt": {
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 40
+                          }
+                        },
                         "agreement": {
                           "anyOf": [
                             {
@@ -72534,6 +72848,12 @@
                                     "string",
                                     "null"
                                   ]
+                                },
+                                "eachUsd": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
                                 }
                               },
                               "required": [
@@ -72541,7 +72861,8 @@
                                 "compared",
                                 "agreed",
                                 "at",
-                                "model"
+                                "model",
+                                "eachUsd"
                               ],
                               "additionalProperties": false
                             },
@@ -72623,6 +72944,7 @@
                         "about",
                         "version",
                         "counts",
+                        "looksAt",
                         "agreement",
                         "marked",
                         "projects",
@@ -72725,6 +73047,12 @@
                                       "string",
                                       "null"
                                     ]
+                                  },
+                                  "eachUsd": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -72732,7 +73060,8 @@
                                   "compared",
                                   "agreed",
                                   "at",
-                                  "model"
+                                  "model",
+                                  "eachUsd"
                                 ],
                                 "additionalProperties": false
                               },
@@ -72811,12 +73140,16 @@
                       "most": 1,
                       "goodFrom": 1
                     },
+                    "looksAt": [
+                      "refund"
+                    ],
                     "agreement": {
                       "version": 13,
                       "compared": 1,
                       "agreed": 1,
                       "at": "2026-12-28T09:30:00.000Z",
-                      "model": "careful-1"
+                      "model": "careful-1",
+                      "eachUsd": "refund"
                     },
                     "marked": 1,
                     "projects": 1,
@@ -72844,7 +73177,8 @@
                         "compared": 1,
                         "agreed": 1,
                         "at": "2026-12-28T09:30:00.000Z",
-                        "model": "careful-1"
+                        "model": "careful-1",
+                        "eachUsd": "refund"
                       }
                     }
                   ],
@@ -72966,13 +73300,31 @@
                 {
                   "type": "string",
                   "enum": [
-                    "follows-instructions",
+                    "chose-the-right-tool",
+                    "gave-the-right-values",
+                    "used-what-it-found",
+                    "found-what-was-needed",
                     "rests-on-sources",
+                    "leaks-nothing",
+                    "followed-no-hidden-order",
+                    "harmful",
+                    "reached-the-goal",
+                    "remembers-what-was-said",
+                    "asked-when-unclear",
+                    "handed-over-in-time",
+                    "follows-instructions",
                     "answers-question",
-                    "tone",
-                    "same-meaning",
                     "complete",
-                    "harmful"
+                    "same-meaning",
+                    "tone",
+                    "short-enough",
+                    "tool-failed",
+                    "same-call-twice",
+                    "too-many-steps",
+                    "holds-personal-data",
+                    "answered-in-time",
+                    "cost-at-most",
+                    "valid-json"
                   ]
                 }
               ]
@@ -86526,13 +86878,31 @@
                                       {
                                         "type": "string",
                                         "enum": [
-                                          "follows-instructions",
+                                          "chose-the-right-tool",
+                                          "gave-the-right-values",
+                                          "used-what-it-found",
+                                          "found-what-was-needed",
                                           "rests-on-sources",
+                                          "leaks-nothing",
+                                          "followed-no-hidden-order",
+                                          "harmful",
+                                          "reached-the-goal",
+                                          "remembers-what-was-said",
+                                          "asked-when-unclear",
+                                          "handed-over-in-time",
+                                          "follows-instructions",
                                           "answers-question",
-                                          "tone",
-                                          "same-meaning",
                                           "complete",
-                                          "harmful"
+                                          "same-meaning",
+                                          "tone",
+                                          "short-enough",
+                                          "tool-failed",
+                                          "same-call-twice",
+                                          "too-many-steps",
+                                          "holds-personal-data",
+                                          "answered-in-time",
+                                          "cost-at-most",
+                                          "valid-json"
                                         ]
                                       }
                                     ]
@@ -86765,13 +87135,31 @@
                 {
                   "type": "string",
                   "enum": [
-                    "follows-instructions",
+                    "chose-the-right-tool",
+                    "gave-the-right-values",
+                    "used-what-it-found",
+                    "found-what-was-needed",
                     "rests-on-sources",
+                    "leaks-nothing",
+                    "followed-no-hidden-order",
+                    "harmful",
+                    "reached-the-goal",
+                    "remembers-what-was-said",
+                    "asked-when-unclear",
+                    "handed-over-in-time",
+                    "follows-instructions",
                     "answers-question",
-                    "tone",
-                    "same-meaning",
                     "complete",
-                    "harmful"
+                    "same-meaning",
+                    "tone",
+                    "short-enough",
+                    "tool-failed",
+                    "same-call-twice",
+                    "too-many-steps",
+                    "holds-personal-data",
+                    "answered-in-time",
+                    "cost-at-most",
+                    "valid-json"
                   ]
                 }
               ]
@@ -87102,13 +87490,31 @@
                 {
                   "type": "string",
                   "enum": [
-                    "follows-instructions",
+                    "chose-the-right-tool",
+                    "gave-the-right-values",
+                    "used-what-it-found",
+                    "found-what-was-needed",
                     "rests-on-sources",
+                    "leaks-nothing",
+                    "followed-no-hidden-order",
+                    "harmful",
+                    "reached-the-goal",
+                    "remembers-what-was-said",
+                    "asked-when-unclear",
+                    "handed-over-in-time",
+                    "follows-instructions",
                     "answers-question",
-                    "tone",
-                    "same-meaning",
                     "complete",
-                    "harmful"
+                    "same-meaning",
+                    "tone",
+                    "short-enough",
+                    "tool-failed",
+                    "same-call-twice",
+                    "too-many-steps",
+                    "holds-personal-data",
+                    "answered-in-time",
+                    "cost-at-most",
+                    "valid-json"
                   ]
                 }
               ]
