@@ -5,7 +5,8 @@ import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
 import { readingLines } from '../FromCode'
 import { changeOf, fieldFor, firstValues } from '../MapForm'
 import { inOrder, shownMap } from '../map-model'
-import { boxWords, spokenWords } from '../map-words'
+import { madeByRun, missingLines, partsOnMap } from '../map-run'
+import { boxWords, calledInCode, spokenWords } from '../map-words'
 import { partsThatRun, sharedPieces } from '../MapTree'
 import { arrow, box, CHECKOUT, many, mark, SHOP, system } from './a-system'
 
@@ -37,9 +38,37 @@ describe('a box says', () => {
   test('a line that ends in a full stop has one', () => {
     expect(say(system([box('Shop', { line: 'Sells things.' })]), 'name:shop', null)).toBe('Shop. Sells things. Not checked. Service')
   })
+  test('what the code calls it, only when that is another name, and only where the map shows it (DGN-1)', () => {
+    expect([calledInCode({ name: 'Ordering', component: 'OrderingApi' }), calledInCode({ name: 'Order processor', component: 'OrderProcessor' }), calledInCode({ name: 'Web app', component: 'web-app' }), calledInCode({ name: 'Ordering', component: null })]).toEqual(['OrderingApi', null, null, null])
+    const map = system([box('Ordering', { component: 'OrderingApi', line: 'Takes the order' })])
+    const words = (withCalled: boolean) => { const shown = shownMap(map, null, { part: null, groups: [] }, 'state', withCalled); return [boxWords(t, shown.items[0]!, shown.about).called, spokenWords(t, shown, shown.items[0]!, 'en')] }
+    expect(words(true)).toEqual(['OrderingApi', 'Ordering. OrderingApi. Takes the order. Not checked. Service'])
+    expect(words(false)).toEqual([null, 'Ordering. Takes the order. Not checked. Service'])
+  })
   test('what is joined says how many, and what a press does', () => {
     const map = many(60)
     expect(say(map, 'group:service', null)).toStartWith('49 more services. Press to show them. ')
+  })
+})
+
+describe('a map that a long run drew (DGN-1)', () => {
+  const RUN = { id: 'run-1', drawnAt: '2026-12-30T10:00:00.000Z', madeMap: true, parts: 3, notRead: [], hidden: 0, broken: [], left: 0 }
+  test('says so, with the parts that it has now; people and shared pieces are none', () => {
+    const boxes = [...SHOP.boxes, box('Money', { kind: 'piece', level: 'piece' })]
+    expect(partsOnMap(system(boxes))).toBe(5)
+    const made = madeByRun(system(boxes, [], { run: RUN }))!
+    expect([made.runId, t(made.key, made.values)]).toEqual(['run-1', 'made by the run that wrote the requirements, 5 parts'])
+    expect([madeByRun(system(boxes)), madeByRun(system(boxes, [], { run: { ...RUN, madeMap: false } }))]).toEqual([null, null])
+  })
+  test('says what may be missing, each reason in a sentence, and nothing when all was read', () => {
+    expect(missingLines(RUN)).toEqual([])
+    const lines = missingLines({ notRead: [{ fullName: 'acme/bank', reason: 'no_access' } as never], hidden: 2, broken: [{ repository: 'acme/shop', path: 'web/package.json' }], left: 1 })
+    expect(lines.map((l) => t(l.key, l.values))).toEqual([
+      'Something may be missing: the run could not read acme/bank.',
+      'Something may be missing: who started the run may not open 2 repositories of this project.',
+      'This file does not read, so what it starts may be missing: web/package.json',
+      '1 part had no room. “Update from the code” goes on with it.',
+    ])
   })
 })
 

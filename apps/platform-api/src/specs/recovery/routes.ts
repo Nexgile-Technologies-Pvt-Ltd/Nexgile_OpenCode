@@ -16,15 +16,19 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { hostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
-import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { personScopeCheck } from '../agent-jobs/person-scope.ts'
+import { allowedSpecsActions, findLiveProject, specsCheckOf } from '../authz.ts'
 import { codeOwnersOn } from '../code-owners/files.ts'
 import { coverageEnv } from '../design-docs/routes.ts'
+import { mapOptionsOf } from '../design-map/routes.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
 import { ruleVerdictsEnv } from '../rule-verdicts/env.ts'
 import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
-import { fullDepthOf } from '../full-depth.ts'
+import { fullDepthOf, fullDepthOn } from '../full-depth.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
+import { suggestionsEnv } from '../suggestions.ts'
 import { UNUSED_CODE_FLAG } from '../unused-code/service.ts'
+import type { RunMapEnv } from './draw-map.ts'
 import type { RecoveryPlanEnv } from './jobs.ts'
 import type { RecoveryNoticeEnv } from './notices.ts'
 import { dayLimitOf, type RecoveryWorkEnv } from './work.ts'
@@ -32,7 +36,6 @@ import { agentChatEnvOf, configuredAgentChatEnv } from '../agent-chat/env.ts'
 import { areaDocuments, areaPage, areasJson, continueRun, createRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, splitArea, startRun, stopRun, updateArea, type RecoveryViewer } from './service.ts'
 import { sourcesOfRun } from './source-view.ts'
 import { readArea, readRun, readRuns, type AreaRow, type RunRow } from './store.ts'
-import { fullDepthOn } from '../full-depth.ts'
 import { cutTree } from './cut.ts'
 import { askTree, treeAskEnv } from './tree-ask.ts'
 import { approveTree, changeRunTree, treeJson, treePlace, undoTree, type TreeViewer } from './tree-service.ts'
@@ -42,12 +45,34 @@ type R = typeof SPECS_RECOVERY_ROUTES & typeof SPECS_RECOVERY_TREE_ROUTES
 /** A look at the files of a place asks the Git host. */
 const PLACE_READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 
+/** DGN-1: what draws the map of a run, which no request asks for. */
+export const runMapEnv = (deps: AppDeps): RunMapEnv => ({
+  ...coverageEnv(deps),
+  audit: deps.auditSink,
+  suggestions: suggestionsEnv(deps),
+  specs: {
+    audit: deps.auditSink,
+    limits: deps.config.specs,
+    now: deps.now,
+    onLimit: (limit) => {
+      deps.metrics.specsLimitReached.inc({ limit })
+      deps.logger.info('Specs limit reached', { event: 'specs.limit_reached', limit })
+    },
+    onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+  },
+  check: specsCheckOf(deps),
+  deepEnabled: (orgId, userId) => fullDepthOn(deps.flags, orgId, userId),
+  personScope: personScopeCheck({ db: deps.db, git: deps.git }),
+  mapOptions: mapOptionsOf(deps),
+})
+
 export const recoveryPlanEnv = (deps: AppDeps): RecoveryPlanEnv => ({
   ...coverageEnv(deps),
   audit: deps.auditSink,
   recoveryEnabled: (orgId) => deps.flags.isEnabled(RECOVERY_FLAG, { orgId }),
   unusedEnabled: (orgId) => deps.flags.isEnabled(UNUSED_CODE_FLAG, { orgId }),
   codeOwners: codeOwnersOn(deps),
+  map: runMapEnv(deps),
 })
 
 export const recoveryWorkEnv = (deps: AppDeps): RecoveryWorkEnv => ({
@@ -60,6 +85,7 @@ export const recoveryWorkEnv = (deps: AppDeps): RecoveryWorkEnv => ({
   chat: configuredAgentChatEnv() ?? agentChatEnvOf(deps),
   notifier: createSpecsNotifier(deps.notifier),
   verdicts: ruleVerdictsEnv(deps),
+  map: runMapEnv(deps),
 })
 
 export function recoveryHandlers(deps: AppDeps): Handlers<R> {
@@ -74,7 +100,7 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     if (!project) throw new ApiError('not_found')
     const enabled = deps.flags.isEnabled(RECOVERY_FLAG, { orgId: tx.orgId, userId })
     const { allowed } = await allowedSpecsActions(tx, { userId }, project)
-    return { enabled, treeOn: fullDepthOn(deps.flags, tx.orgId, userId), mayCheck: deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }), mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage') }
+    return { enabled, treeOn: fullDepthOn(deps.flags, tx.orgId, userId), mayCheck: deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }), mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage'), hasMap: fullDepthOn(deps.flags, tx.orgId, userId) }
   }
   const run = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryRun> => {
     if (!row) throw new ApiError('not_found')

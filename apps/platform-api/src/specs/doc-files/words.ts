@@ -29,6 +29,7 @@ export function fileWords(t: Translate): DocFileWords {
     owner: t('specs.designDocs.blocks.owner'),
     title: t('specs.designDocs.blocks.title'),
     partOf: t('specs.designDocs.blocks.partOf'),
+    concludedFrom: t('specs.designDocs.blocks.concludedFrom'),
     code: t('specs.designDocs.blocks.code'),
     part: t('specs.designDocs.blocks.partKind.label'),
     parts: {

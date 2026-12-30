@@ -303,13 +303,13 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
     columns: [
       'id', 'org_id', 'project_id', 'state', 'files_per_area', 'with_covered', 'with_tests', 'repository_ids', 'repositories', 'budget_usd',
       'spent_usd', 'created_by', 'started_by', 'created_at', 'planned_at', 'started_at', 'ended_at', 'with_unused', 'kind', 'area_max_usd', 'tree',
-      'model_word', 'with_sources',
+      'model_word', 'with_sources', 'map',
     ],
     pageRows: 10,
     page: (tx, after, limit) => tx.named('privacy.export_t_recovery_runs')<Row>`
         select t.id, t.org_id, t.project_id, t.state, t.files_per_area, t.with_covered, t.with_tests, to_json(t.repository_ids) as repository_ids,
         t.repositories, t.budget_usd, t.spent_usd, t.created_by, t.started_by, t.created_at, t.planned_at, t.started_at, t.ended_at, t.with_unused,
-        t.kind, t.area_max_usd, t.tree, t.model_word, t.with_sources
+        t.kind, t.area_max_usd, t.tree, t.model_word, t.with_sources, t.map
         from recovery_runs t
         where t.org_id = ${tx.orgId}
           and exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id)

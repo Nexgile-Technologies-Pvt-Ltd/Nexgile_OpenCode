@@ -55,7 +55,7 @@ export function MapList({ map, label, current, focus, isOpen, onPress, open, ite
 function Row({ map, item, isOpen, isCurrent, onPress }: { map: ShownMap; item: ShownItem; isOpen: boolean | null; isCurrent: boolean; onPress: MapListProps['onPress'] }) {
   const { t } = useTranslation()
   const { about } = map
-  const { name, line, state, mark } = boxWords(t, item, about)
+  const { name, called, line, state, mark } = boxWords(t, item, about)
   const looked = item.is === 'box' ? lookedUp(t, item.box, about) : null
   const ties = tiesOf(map, item.id)
   const Icon = item.is === 'group' ? Layers : KIND_ICONS[item.box.kind]
@@ -70,6 +70,7 @@ function Row({ map, item, isOpen, isCurrent, onPress }: { map: ShownMap; item: S
       <Icon aria-hidden="true" className="map-row-icon" />
       <span className="map-row-words">
         <span className="map-row-name" dir="auto">{name}</span>
+        {called !== null && <span className="map-row-called" dir="ltr">{called}</span>}
         {line !== null && <span dir="auto">{line}</span>}
         <span className="map-row-facts">
           {/* without a line, what kind of part it is stands in its place */}

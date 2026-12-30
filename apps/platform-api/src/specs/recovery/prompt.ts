@@ -66,6 +66,8 @@ export interface AreaPrompt {
   list: readonly ListedDocument[]
   /** SOU-1: what people wrote; absent: the run reads the code alone. */
   sources?: SourceList
+  /** DGN-1: the parts of the system, as run-map.ts says them. */
+  system?: readonly string[]
 }
 
 /** One file of the technical code: all of it, or its pieces with their lines. */
@@ -132,6 +134,7 @@ function areaLines(p: AreaPrompt): string[] {
       : []),
     ...technicalLines(p.technical ?? []),
     ...(p.severalRepositories ? [`The project has other repositories too: every code link names this one, as \`#[[file:${oneLine(p.area.repositoryName)}//<path>]]\`.`, ''] : []),
+    ...(p.system ?? []),
     ...written,
     '## The common list of features',
     '',

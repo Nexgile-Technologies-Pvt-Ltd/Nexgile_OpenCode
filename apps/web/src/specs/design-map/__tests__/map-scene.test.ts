@@ -3,11 +3,11 @@ import { describe, expect, test } from 'bun:test'
 import { box, CHECKOUT, mark, SHOP, system } from './a-system'
 import { overlaps, type Rect } from '../map-layout'
 import { shownMap, type ShownItem } from '../map-model'
-import { LINE, LINE_HEIGHT, NAME, nextBox, outlineOf, padOf, sceneOfMap, MARK, STATE, type BoxWords, type Scene } from '../map-scene'
+import { CALLED, LINE, LINE_HEIGHT, NAME, nextBox, outlineOf, padOf, sceneOfMap, MARK, STATE, type BoxWords, type Scene } from '../map-scene'
 import { estimate, isRightToLeft, linesOf } from '../map-text'
 
 const signOf = (item: ShownItem) => (item.marks === 0 ? null : item.marks === 1 ? 'Do not touch' : `Do not touch: ${item.marks} things`)
-const wordsOf = (item: ShownItem): BoxWords => (item.is === 'group' ? { name: `${item.count} more`, line: null, state: null, mark: signOf(item) } : { mark: signOf(item), name: item.box.name, line: item.box.line, state: item.box.state === 'differs' ? { is: 'differs', words: '1 difference' } : item.box.state === 'matches' ? { is: 'matches', words: 'Matches the code' } : null })
+const wordsOf = (item: ShownItem): BoxWords => (item.is === 'group' ? { name: `${item.count} more`, called: null, line: null, state: null, mark: signOf(item) } : { mark: signOf(item), name: item.box.name, called: item.box.component, line: item.box.line, state: item.box.state === 'differs' ? { is: 'differs', words: '1 difference' } : item.box.state === 'matches' ? { is: 'matches', words: 'Matches the code' } : null })
 const sceneOf = (map = SHOP, part: string | null = null) => sceneOfMap(shownMap(map, part ? CHECKOUT : null, { part, groups: [] }), wordsOf, estimate)
 const boxOf = (scene: Scene, id: string) => scene.boxes.find((b) => b.id === `name:${id}`)!
 const holds = (outer: Rect, inner: Rect) => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
@@ -33,6 +33,14 @@ describe('the words of a box', () => {
     expect(low.line).toEqual([])
     expect(low.height).toBeLessThan(tall.height)
     expect(low.height).toBeGreaterThan(30)
+  })
+  test('what the code calls it stands between its name and its line, and is never cut', () => {
+    const long = 'OrderingAndFulfilmentBackendForPartners'
+    const scene = sceneOf(system([box('Ordering', { line: 'Takes the order' }), box('Catalog', { line: 'Takes the order', component: 'CatalogApi', at: [1, 'middle'] }), box('Basket', { component: long, at: [2, 'middle'] })]))
+    const [plain, called, wide] = [boxOf(scene, 'ordering'), boxOf(scene, 'catalog'), boxOf(scene, 'basket')]
+    expect([plain.called, called.called, wide.called.join('')]).toEqual([[], ['CatalogApi'], long])
+    expect(called.height).toBe(plain.height + LINE_HEIGHT.called)
+    for (const text of wide.called) expect(estimate(text, CALLED)).toBeLessThanOrEqual(wide.width - 2 * padOf(wide.shape))
   })
   test('what is known of the code has a line of its own', () => {
     const scene = sceneOf(system([box('Known', { state: 'matches' }), box('Other', { at: [1, 'middle'] })]))

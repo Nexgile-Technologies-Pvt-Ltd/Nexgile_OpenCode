@@ -2188,6 +2188,9 @@ The base tables:
 - `0590_studio_branches_in_git.sql` (BLD-8, [branches in Git](../agents/branches.md#branches-in-git)) adds `start`, `start_commit` and `outside` to
   `studio_git_links`: what a job does first with a branch of the repository, the commit at which it is made there, and, for the main branch alone,
   the branches that the repository has beside those of the project. Expand only: three empty columns.
+- `0591_recovery_run_map.sql` (DGN-1, [the map of the system](../specs/recovery-runs.md#the-map-of-the-system)) adds `map` to `recovery_runs`: the parts of the system that a
+  long run found in the build files, how far it is with drawing them, and what may be missing; at most 4 MB, no address of a setting in it. `recovery_jobs` takes the
+  kind `map`, the answer that looks for the parts which no build file shows. Expand only: the release before writes neither.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

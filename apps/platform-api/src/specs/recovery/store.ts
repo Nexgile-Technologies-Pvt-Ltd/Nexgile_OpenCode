@@ -6,6 +6,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { ModelWord, RecoveryAreaState, RecoveryError, RecoveryPath, RecoveryPause, RecoveryRepository, RecoveryRunKind, RecoveryRunState } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import type { RunMap } from './run-map.ts'
 
 export interface RunRow {
   id: string
@@ -40,6 +41,8 @@ export interface RunRow {
   treeVersion: number
   /** How hard the work is, as the person who approved the tree said it. */
   modelWord: ModelWord | null
+  /** DGN-1: how far it is with the map of the system (`readRunMap` has all of it); null: it draws none. */
+  mapState: RunMap['state'] | null
   createdAt: Date
   startedAt: Date | null
   endedAt: Date | null
@@ -71,7 +74,7 @@ export interface AreaRow {
 
 const RUN = (tx: OrgTx) => tx.fragment`
   id, project_id as "projectId", kind, state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", with_unused as "withUnused", with_sources as "withSources", repository_ids::text[] as "repositoryIds",
-  budget_usd::float8 as "budgetUsd", area_max_usd::float8 as "areaMaxUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, ready_told_at as "readyToldAt", budget_told_usd::float8 as "budgetToldUsd", day_told as "dayTold", tree_version as "treeVersion", model_word as "modelWord", created_at as "createdAt", started_at as "startedAt", ended_at as "endedAt"`
+  budget_usd::float8 as "budgetUsd", area_max_usd::float8 as "areaMaxUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, ready_told_at as "readyToldAt", budget_told_usd::float8 as "budgetToldUsd", day_told as "dayTold", tree_version as "treeVersion", model_word as "modelWord", map ->> 'state' as "mapState", created_at as "createdAt", started_at as "startedAt", ended_at as "endedAt"`
 
 /** The runs of a project, the newest first. */
 export async function readRuns(tx: OrgTx, projectId: string, limit: number): Promise<RunRow[]> {
@@ -116,6 +119,35 @@ export async function writeRun(tx: OrgTx, run: RunRow, at: Date): Promise<void> 
 export async function writePlanned(tx: OrgTx, runId: string, repositories: readonly RecoveryRepository[], at: Date): Promise<void> {
   await tx.named('specs.recovery.planned')`
     update recovery_runs set repositories = (${{ v: repositories }}::jsonb) -> 'v', planned_at = ${at}, updated_at = ${at} where org_id = ${tx.orgId} and id = ${runId}`
+}
+
+/** DGN-1: what the run knows of the system; null: a run without a map. */
+export async function readRunMap(tx: OrgTx, runId: string): Promise<RunMap | null> {
+  const [row] = await tx.named('specs.recovery.map')<{ map: RunMap | null }>`select map from recovery_runs where org_id = ${tx.orgId} and id = ${runId}`
+  return row?.map ?? null
+}
+
+/** All of a run's map but its parts, which are many. */
+export type RunMapHead = Omit<RunMap, 'parts' | 'said'> & { found: number }
+const HEAD = (tx: OrgTx) => tx.fragment`(map - 'parts' - 'said') || jsonb_build_object('found', jsonb_array_length(map -> 'parts')) as map`
+
+export async function readRunMapHead(tx: OrgTx, runId: string): Promise<RunMapHead | null> {
+  const [row] = await tx.named('specs.recovery.map_head')<{ map: RunMapHead }>`select ${HEAD(tx)} from recovery_runs where org_id = ${tx.orgId} and id = ${runId} and map is not null`
+  return row?.map ?? null
+}
+
+/** The last run that drew the map of this project, and whether a run made one of these overviews. */
+export async function readDrawnMap(tx: OrgTx, projectId: string, overviews: readonly string[]): Promise<{ id: string; map: RunMapHead; madeMap: boolean } | null> {
+  const [row] = await tx.named('specs.recovery.map_drawn')<{ id: string; map: RunMapHead; madeMap: boolean }>`
+    select id, ${HEAD(tx)}, exists (
+      select 1 from recovery_runs m where m.org_id = ${tx.orgId} and m.project_id = ${projectId} and m.map -> 'drawn' ->> 'isNew' = 'true' and (m.map -> 'drawn' -> 'document' ->> 'id')::uuid = any(${uuidArray(overviews)}::uuid[])) as "madeMap"
+    from recovery_runs where org_id = ${tx.orgId} and project_id = ${projectId} and map ->> 'state' = 'drawn' order by map -> 'drawn' ->> 'at' desc, id desc limit 1`
+  return row ?? null
+}
+
+/** `writeRun` leaves it as it is. Whoever writes it holds the run's row. */
+export async function writeRunMap(tx: OrgTx, runId: string, map: RunMap, at: Date): Promise<void> {
+  await tx.named('specs.recovery.map_write')`update recovery_runs set map = (${{ v: map }}::jsonb) -> 'v', updated_at = ${at} where org_id = ${tx.orgId} and id = ${runId}`
 }
 
 export async function readRepositories(tx: OrgTx, runId: string): Promise<RecoveryRepository[]> {

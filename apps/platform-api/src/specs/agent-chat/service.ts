@@ -294,6 +294,7 @@ export interface AgentChatEnv {
       | 'specs.search_all_code'
       | 'specs.unused_code'
       | 'specs.full_depth'
+      | 'specs.integration_sheets'
       | 'specs.code_sorts'
       | 'specs.code_releases'
       | 'specs.scope'

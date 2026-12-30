@@ -26,7 +26,8 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
-import { CODE_COVERAGE_ERRORS, COVERAGE_LEFT_OUT_REASONS } from './specs-design-docs.ts'
+import { CODE_COVERAGE_ERRORS, COVERAGE_LEFT_OUT_REASONS, LinksElsewhere } from './specs-design-docs.ts'
+import { DESIGN_MAP_LIMITS } from './specs-design-map.ts'
 import { RuleVerdictCounts } from './specs-rule-verdicts.ts'
 
 export const RECOVERY_LIMITS = {
@@ -144,7 +145,7 @@ export const RECOVERY_ERRORS = [...CODE_COVERAGE_ERRORS, 'internal'] as const
 export type RecoveryError = (typeof RECOVERY_ERRORS)[number]
 
 /** What the change of a run was, in the activity and the audit log. */
-export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_split', 'areas_merged', 'rule_decided', 'tree_changed', 'tree_undone', 'tree_asked', 'tree_answered', 'tree_approved'] as const
+export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_split', 'areas_merged', 'rule_decided', 'map_drawn', 'tree_changed', 'tree_undone', 'tree_asked', 'tree_answered', 'tree_approved'] as const
 export type RecoveryChange = (typeof RECOVERY_CHANGES)[number]
 
 const Count = z.number().int().min(0)
@@ -302,6 +303,31 @@ const Head = {
 export const RecoveryRunSummary = z.strictObject(Head)
 export type RecoveryRunSummary = z.infer<typeof RecoveryRunSummary>
 
+/** `found`: the parts are found, and the agent looks for others before the areas start; `drawing`; `drawn`; `failed`: it could not be drawn, and the run goes on without. */
+export const RECOVERY_MAP_STATES = ['found', 'drawing', 'drawn', 'failed'] as const
+export type RecoveryMapState = (typeof RECOVERY_MAP_STATES)[number]
+
+/** DGN-1: the map of the system, which a run draws before it writes. */
+export const RecoveryRunMap = z.strictObject({
+  state: z.enum(RECOVERY_MAP_STATES),
+  /** The parts that the code shows, and how many of them only the agent saw. */
+  parts: Count,
+  concluded: Count,
+  /** Suggestions about parts that wait in documents that were there before. */
+  suggested: Count,
+  /** The overview, and whether this run made it; null until the map is drawn, and when nothing runs. */
+  document: z.strictObject({ id: Id, name: z.string().max(64).nullable(), title: z.string().max(400) }).nullable(),
+  isDocumentNew: z.boolean(),
+  drawnAt: Timestamp.nullable(),
+  /** What may be missing: repositories that could not be read, how many the person may not open, and files that do not read as what they are. */
+  notRead: LinksElsewhere.shape.notRead,
+  hidden: Count,
+  broken: z.array(z.strictObject({ repository: z.string().max(512), path: z.string().max(1024) })).max(DESIGN_MAP_LIMITS.broken),
+  /** Parts that had no room any more: "Update from the code" goes on with them. */
+  left: Count,
+})
+export type RecoveryRunMap = z.infer<typeof RecoveryRunMap>
+
 export const RecoveryRun = z.strictObject({
   ...Head,
   filesPerArea: Count,
@@ -330,6 +356,8 @@ export const RecoveryRun = z.strictObject({
   toReview: z.strictObject({ areas: Count, documents: Count }),
   /** Empty until the areas are done, and when none is needed. */
   merges: z.array(RecoveryShownMerge).max(RECOVERY_LIMITS.merges),
+  /** DGN-1: with `specs.full_depth`; absent of a run that draws none. */
+  map: RecoveryRunMap.optional(),
   /** Another value whenever one of its areas changed, so that a page reads them again only then. */
   areasMark: z.string(),
   /**

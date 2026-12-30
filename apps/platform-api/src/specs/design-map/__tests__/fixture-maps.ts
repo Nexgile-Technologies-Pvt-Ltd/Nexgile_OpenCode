@@ -24,7 +24,7 @@ export const FIXTURE_MAPS: Readonly<Record<string, FixtureMap>> = {
       'Orders > Basket: baskets', 'Orders > PostgreSQL: orders, returns, counters', 'Orders > Queue: stock to release, order cancelled',
       'Payments > Brackenpay: payments, cards', 'Payments > PostgreSQL: payments, cards', 'Payments > Queue: payment answered, order confirmed',
       'Catalogue > PostgreSQL: products, stock', 'Catalogue > Queue: order to check, stock answered',
-      'Accounts > Orders: orders', 'Accounts > PostgreSQL: messages, growers, accounts', 'Accounts > Queue: order cancelled, order placed',
+      'Accounts > Orders: orders', 'Accounts > PostgreSQL: messages, growers, accounts', 'Accounts > Queue: order placed, order cancelled',
     ],
   },
   'bank-demo': { parts: [['NIGHTPAY', 'job'], ['Db2', 'store']], arrows: ['NIGHTPAY > Db2: -'] },

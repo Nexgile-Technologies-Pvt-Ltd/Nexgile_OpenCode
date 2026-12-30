@@ -26,13 +26,13 @@ import { FirstWeekSaid, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { askPath, featuresPath, unusedCodePath } from '../paths'
+import { askPath, designPath, featuresPath, unusedCodePath } from '../paths'
 import { projectAllows } from '../permissions'
 import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
 import { CreateAreaDialog } from './CreateArea'
 import { AreaDialog, BudgetDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
-import { areasOf, isCheckingRules, isCheckRun, isComparing, isOver, kept, lastStopped, leftOutWords, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
+import { areasOf, isCheckingRules, isCheckRun, isComparing, isDrawingMap, isOver, kept, lastStopped, leftOutWords, mapLines, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
 import { asksForTree } from './product-tree'
 import { RulesChecked } from './RulesChecked'
@@ -144,6 +144,7 @@ export function useStateText(userId: string) {
     if (state === 'planning') return t('specs.recovery.now.planning')
     if (state === 'planned') return t(run.budgetUsd !== null ? (allowed.includes('start') ? 'specs.recovery.now.planned' : 'specs.recovery.now.plannedReader') : allowed.includes('budget') ? 'specs.recovery.now.needsBudget' : 'specs.recovery.now.waitsForBudget')
     if (state === 'paused') return [t(PAUSE_KEYS[run.pause ?? 'person']), ...(areas.running > 0 ? [t('specs.recovery.now.finishing', { count: areas.running, areas: formatNumber(areas.running) })] : [])].join(' ')
+    if (isDrawingMap(run) && !run.noMachine) return [t(run.map!.state === 'drawing' ? 'specs.recovery.map.drawing' : 'specs.recovery.map.looking'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
     if (isCheckingRules(run)) return [t('specs.recovery.now.areasOver'), t('specs.recovery.now.checking', { count: run.rules!.open, number: formatNumber(run.rules!.open) })].join(' ')
     if (state === 'running') return isComparing(run) && !run.noMachine ? t(run.readsRest ? 'specs.recovery.now.readsRest' : 'specs.recovery.now.comparing') : [areas.running > 0 ? t('specs.recovery.now.running', { count: areas.running, areas: formatNumber(areas.running) }) : t(run.noMachine ? 'specs.recovery.now.noMachine' : 'specs.recovery.now.next'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
     if (state === 'done') return t('specs.recovery.now.done')
@@ -152,7 +153,7 @@ export function useStateText(userId: string) {
   }
 }
 
-export function RunFacts({ run, isUnpriced = false, areas, onReview }: { run: RecoveryRun; /** Nobody entered a price for the agent's model. */ isUnpriced?: boolean; areas: readonly RecoveryArea[] | null; /** Shows the areas with documents that nobody created. */ onReview(): void }) {
+export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, onReview }: { run: RecoveryRun; /** The map of the system. */ mapHref?: string | null; /** Nobody entered a price for the agent's model. */ isUnpriced?: boolean; areas: readonly RecoveryArea[] | null; /** Shows the areas with documents that nobody created. */ onReview(): void }) {
   const { t } = useTranslation()
   const person = usePersonName()
   const { estimate, timeLeft, toReview } = run
@@ -187,6 +188,12 @@ export function RunFacts({ run, isUnpriced = false, areas, onReview }: { run: Re
         <Fact label={t('specs.recovery.facts.documents')} data-recovery-documents-of={`${run.created}/${run.documents}`}>
           {t('specs.recovery.facts.proposed', { count: run.documents, documents: formatNumber(run.documents), created: formatNumber(run.created) })}
           {toReview.areas > 0 && <button type="button" className="block text-start underline underline-offset-2 hover:text-accent" onClick={onReview} data-recovery-review={toReview.areas}>{t('specs.recovery.facts.toReview', { count: toReview.areas, areas: formatNumber(toReview.areas) })}</button>}
+        </Fact>
+      )}
+      {run.map && (
+        <Fact label={t('specs.recovery.map.label')} data-recovery-map={run.map.state}>
+          {mapLines(run, run.map).map(({ key, values }) => <span key={key} className="block" data-recovery-map-line={key.split('.').at(-1)}>{t(key, values)}</span>)}
+          {mapHref !== null && ((run.map.state === 'drawn' && run.map.parts > 0) || run.map.state === 'failed') && <ShellLink href={mapHref} className="underline underline-offset-2 hover:text-accent" data-recovery-map-open="">{t('specs.recovery.map.open')}</ShellLink>}
         </Fact>
       )}
       {run.questions > 0 && <Fact label={t('specs.recovery.facts.questions')} data-recovery-questions={run.questions}>{t('specs.recovery.facts.asked', { count: run.questions, questions: formatNumber(run.questions) })}</Fact>}
@@ -423,6 +430,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
             run={run}
             isUnpriced={isUnpriced}
             areas={areas}
+            mapHref={designPath(org.slug, project.key)}
             onReview={() => {
               onQuery({ show: 'review' })
               list.current?.focus({ preventScroll: true })

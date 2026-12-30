@@ -258,6 +258,10 @@ With the switch `specs.full_depth` (DGN-1, off by default) the same press finds 
 - **A program that only plays a system of others** while one develops (`tools/fake-bank.ts`) is that system, when a part reaches it, and else nothing.
 - **What may be missing is said:** `hidden` counts the connected repositories that the person may not open at the Git host (while
   "Agents read only repositories the person can open" is on), without their names; `broken` names build and start files that do not read as what they are.
+- **A long run draws the same map by itself** before it writes, and its agent adds what no build file shows: [the map of the system](recovery-runs.md#the-map-of-the-system). The
+  answer of the map has `run` then: which one drew it last, and what may be missing.
+- **What an agent concluded says so.** The block of such a part has `concluded_from` with the files and lines, and its box `concludedFrom`. Once you know that there is such a part,
+  confirm it on the map; the line leaves the block.
 
 ### What is written on the map
 
@@ -272,6 +276,7 @@ map stays what the documents say:
 | another name of another box | the `title` of its block |
 | another line | the `responsibility` of its block, else the first sentence of its document |
 | a new arrow | an entry of `depends_on` in the block of the box it starts at |
+| there is such a part (`confirm`) | its block without `concluded_from`: an agent concluded it, and now a person says it |
 
 - **An edit or a suggestion.** Whoever may edit the document changes it at once (`result: changed`). Of somebody who may only
   suggest, and in an approved document, it waits as a suggestion (`suggested`) and is not on the map before somebody accepts it.

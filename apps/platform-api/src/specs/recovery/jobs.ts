@@ -28,10 +28,12 @@ import type { RepositoryTree } from '../design-docs/tree-cache.ts'
 import { listOfCommit } from '../design-docs/tree-store.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { unusedFiles } from '../unused-code/service.ts'
+import { findRunMap, type RunMapEnv } from './draw-map.ts'
 import { areaFinder, LeftOutFiles, planRepository, type PlanFile, type PlannedArea } from './plan.ts'
 import { RECOVERY_COMPARE_ATTEMPTS, RECOVERY_COMPARE_JOB, RECOVERY_PLAN_ATTEMPTS, RECOVERY_PLAN_JOB, said } from './service.ts'
+import type { RunMap } from './run-map.ts'
 import { areaWords } from './source-words.ts'
-import { insertAreas, readAreas, readRun, writeChangedFiles, writePlanned, writeRun, type AreaRow, type NewArea } from './store.ts'
+import { insertAreas, readAreas, readRun, writeChangedFiles, writePlanned, writeRun, writeRunMap, type AreaRow, type NewArea, type RunRow } from './store.ts'
 
 export interface RecoveryPlanEnv extends CoverageEnv, OwnersFileEnv {
   audit: AuditSink
@@ -39,6 +41,7 @@ export interface RecoveryPlanEnv extends CoverageEnv, OwnersFileEnv {
   recoveryEnabled: (orgId: string) => boolean
   /** The kill switch `specs.unused_code`: while it is off, nothing is left out for being unused. */
   unusedEnabled: (orgId: string) => boolean
+  map: RunMapEnv
 }
 
 /** Between two looks at a list of files that is still being read. */
@@ -125,7 +128,20 @@ export async function planRun(env: RecoveryPlanEnv, orgId: string, runId: string
   }
   // the first error is said when no repository could be read; without any repository they were disconnected meanwhile
   const error = repositories.some((r) => r.error === null) ? null : (repositories[0]?.error ?? 'repository_removed')
-  await endPlanning(env, orgId, runId, error, { repositories, areas })
+  // DGN-1: the parts of the system are found with the plan, and drawn once a person started the run
+  const map = error === null && areas.length > 0 ? await mapOrNone(env, orgId, run, job) : null
+  await endPlanning(env, orgId, runId, error, { repositories, areas, map })
+}
+
+/** Tries again as a host is tried again; a run without a map is still worth its documents. */
+async function mapOrNone(env: RecoveryPlanEnv, orgId: string, run: RunRow, job: Pick<JobContext, 'attempt' | 'maxAttempts'>): Promise<RunMap | null> {
+  try {
+    return await findRunMap(env.map, orgId, run)
+  } catch (err) {
+    if (job.attempt < Math.min(HOST_TRIES, job.maxAttempts)) throw err
+    env.logger.warn('The parts of a system were not found for a recovery run', { event: 'specs.recovery.map_failed', run_id: run.id, error: err instanceof Error ? err.name : 'error' })
+    return null
+  }
 }
 
 /** SOU-1: what the files of each area are about, for the search in what people wrote. */
@@ -136,7 +152,7 @@ function wordsOfAreas(areas: readonly PlannedArea[], files: ReadonlyArray<{ path
 }
 
 /** Writes the plan, or why there is none, unless the run was stopped meanwhile. */
-async function endPlanning(env: RecoveryPlanEnv, orgId: string, runId: string, error: RecoveryError | null, plan: { repositories: RecoveryRepository[]; areas: NewArea[] }): Promise<void> {
+async function endPlanning(env: RecoveryPlanEnv, orgId: string, runId: string, error: RecoveryError | null, plan: { repositories: RecoveryRepository[]; areas: NewArea[]; map: RunMap | null }): Promise<void> {
   const at = new Date(env.now())
   await env.db.withOrg(
     orgId,
@@ -145,6 +161,7 @@ async function endPlanning(env: RecoveryPlanEnv, orgId: string, runId: string, e
       if (run?.state !== 'planning') return
       await insertAreas(tx, run, plan.areas, at)
       await writePlanned(tx, run.id, plan.repositories, at)
+      if (plan.map) await writeRunMap(tx, run.id, plan.map, at)
       await writeRun(tx, { ...run, state: error ? 'failed' : 'planned', error, endedAt: error ? at : null }, at)
       await said(tx, env, null, run, error ? 'plan_failed' : 'planned', { areas: plan.areas.length, files: plan.areas.reduce((n, a) => n + a.files, 0) })
     },
@@ -226,11 +243,11 @@ export function registerRecoveryJobs(registry: JobRegistry, env: () => RecoveryP
       if (!orgId) return
       const e = env()
       try {
-        if (!e.recoveryEnabled(orgId)) return await endPlanning(e, orgId, String(payload.runId), 'paused', { repositories: [], areas: [] })
+        if (!e.recoveryEnabled(orgId)) return await endPlanning(e, orgId, String(payload.runId), 'paused', { repositories: [], areas: [], map: null })
         await planRun(e, orgId, String(payload.runId), ctx)
       } catch (err) {
         // a run is never left waiting for a plan that nobody makes any more
-        if (ctx.attempt >= ctx.maxAttempts) await endPlanning(e, orgId, String(payload.runId), 'internal', { repositories: [], areas: [] })
+        if (ctx.attempt >= ctx.maxAttempts) await endPlanning(e, orgId, String(payload.runId), 'internal', { repositories: [], areas: [], map: null })
         throw err
       }
     },

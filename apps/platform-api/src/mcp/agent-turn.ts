@@ -105,11 +105,12 @@ export interface AgentTurnRef {
 /** Whether a person let this one call through after its answer ended (AUTO-1.2, TRC-9). */
 export const isLetThrough = (turn: AgentTurnRef): boolean => turn.approved === true || turn.automation?.approved === true
 
-/** RPO-7.2: the tools of an answer that works on an area, and of the one that only compares the list of features in its prompt. */
+/** RPO-7.2: the tools of an answer that works on an area, of the one that only compares the list of features in its prompt, and of the one that looks for the parts of the system (DGN-1). */
 const RECOVERY_TOOLS: Record<RecoveryTurn['kind'], ReadonlySet<string>> = {
   area: new Set(['propose_document', 'ask_questions', 'open_repository', 'read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
   merge: new Set(['read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
   sources: new Set(['open_repository', 'search_code_all', 'read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
+  map: new Set(['open_repository', 'read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
 }
 
 /** SOU-1: what an answer of a run that reads what people wrote has beside those; the one that only compares features needs none of them. */
@@ -126,7 +127,9 @@ export function recoveryToolRefusal(turn: AgentTurnRef | null, tool: string): st
   if (work.kind === 'sources') return `${tool} is not there for this answer of a long recovery run: it reads what people wrote and looks for it in the code, and writes no document. Go on without it.`
   return work.kind === 'area'
     ? `${tool} is not there for an area of a long recovery run: it reads the code of its area and the list in your instructions, and proposes features and designs. Go on without it.`
-    : `${tool} is not needed here: judge by the list in your instructions and end your answer with the JSON block.`
+    : work.kind === 'map'
+      ? `${tool} is not there for the map of a system: read the code and end your answer with the JSON block. Go on without it.`
+      : `${tool} is not needed here: judge by the list in your instructions and end your answer with the JSON block.`
 }
 
 const HELPER_TOOLS: ReadonlySet<string> = new Set(SPEC_AGENT_HELPER_TOOLS)

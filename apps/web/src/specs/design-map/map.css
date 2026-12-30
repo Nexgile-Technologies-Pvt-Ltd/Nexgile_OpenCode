@@ -38,7 +38,7 @@
   user-select: none;
 
   & text { fill: var(--map-text); unicode-bidi: plaintext; white-space: pre; }
-  & .map-line { fill: var(--map-soft); }
+  & :is(.map-called, .map-line) { fill: var(--map-soft); }
   & .map-state { fill: var(--map-soft); }
   & .map-state:is([data-state=matches], [data-state=proved]) { fill: var(--map-good); }
   & .map-state:is([data-state=differs], [data-state=decided], [data-state=failed], [data-state=waits]) { fill: var(--map-wrong); }
@@ -64,6 +64,7 @@
   &:is([data-state=work], [data-state=changed]) .map-outline { stroke: var(--map-soft); stroke-width: 2; }
   &:is([data-state=not_checked], [data-state=unknown]) .map-outline { stroke-width: 1.75; stroke-dasharray: .1 4; stroke-linecap: round; }
   &[data-state=not_written] .map-outline { stroke-dasharray: 2 6; }
+  &[data-state=concluded] .map-outline { stroke: var(--map-soft); stroke-width: 1.75; stroke-dasharray: 9 3 2 3; }
 }
 
 .map-picture {
@@ -197,6 +198,7 @@
   &[data-state=decided] { border: 2px dashed var(--info-solid); }
   &:is([data-state=work], [data-state=changed]) { border-width: 2px; border-color: var(--text-secondary); }
   &:is([data-state=not_checked], [data-state=unknown], [data-state=not_written]) { border-style: dotted; }
+  &[data-state=concluded] { border-style: dashed; border-color: var(--text-secondary); }
 }
 .map-legend-button { min-height: 1.75rem; padding: 0 .625rem !important; font-size: var(--fs-label-sm); @media (pointer: coarse) { min-height: 2.75rem; } }
 
@@ -315,6 +317,8 @@
 
   & > h1 { min-width: 0; overflow: hidden; font-size: var(--fs-label); font-weight: 600; text-overflow: ellipsis; outline: none; }
   & > .map-slash { flex: none; color: var(--text-secondary); }
+  /* its beginning says the most: what has no room is in its title */
+  & > .map-made { min-width: 0; flex: 0 1000 auto; overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; &:hover { text-decoration: underline; text-underline-offset: 2px; } &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; } }
   &[data-narrow] {
     padding-inline: .5rem .1875rem;
 
@@ -498,6 +502,7 @@
 .map-row-icon, .map-row-sign { width: 1rem; height: 1rem; flex: none; margin-block-start: .125rem; color: var(--text-secondary); }
 .map-row-words { display: flex; min-width: 0; flex: 1; flex-direction: column; overflow-wrap: anywhere; }
 .map-row-name { font-size: var(--fs-label); font-weight: 600; }
+.map-row-called { color: var(--text-secondary); font-size: .92em; text-align: start; }
 .map-row-facts { display: flex; flex-wrap: wrap; column-gap: .75rem; color: var(--text-secondary); }
 /* the sign of what must not be touched (MAP-5) */
 .map-row-mark { display: inline-flex; align-items: center; gap: .25rem; color: var(--foreground); font-weight: 500; & > svg { width: .875rem; height: .875rem; flex: none; color: var(--destructive-text); } }
@@ -659,6 +664,17 @@
     font-size: var(--fs-caption);
     font-weight: 600;
   }
+}
+.box-concluded {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .5rem;
+  padding: .75rem .875rem;
+  border: 1px dashed var(--text-secondary);
+  border-radius: .625rem;
+
+  & > ul { display: flex; flex-direction: column; gap: .25rem; }
 }
 
 .map-text { max-width: 45rem; margin-inline: auto; font-size: var(--fs-label-sm); }

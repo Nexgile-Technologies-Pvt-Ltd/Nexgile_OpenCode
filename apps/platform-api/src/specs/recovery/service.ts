@@ -30,6 +30,7 @@ import {
   type RecoveryPath,
   type RecoveryRefusal,
   type RecoveryRun,
+  type RecoveryRunMap,
   type RecoveryRunSummary,
   type RecoveryShownMerge,
   type RecoveryTimeLeft,
@@ -54,7 +55,7 @@ import { moveSources } from './source-store.ts'
 import { areaWords, wordsTogether } from './source-words.ts'
 import { countNewPages, hasOpenFeatures } from './tree-store.ts'
 import { answersInLine, countCreated, enqueueWork, featureNames, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readJobs, readMerges, sumDocuments, withoutMachine, type DocumentRow } from './work-store.ts'
-import { countAreas, deleteArea, insertAreas, insertRun, readActiveRun, readArea, readAreas, readCosts, readOrder, readRepositories, readRun, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunRow } from './store.ts'
+import { countAreas, deleteArea, insertAreas, insertRun, readActiveRun, readArea, readAreas, readCosts, readOrder, readRepositories, readRun, readRunMapHead, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunMapHead, type RunRow } from './store.ts'
 
 export const RECOVERY_FLAG = 'specs.recovery_runs'
 export const RECOVERY_PLAN_JOB = 'specs.recovery.plan'
@@ -77,6 +78,8 @@ export interface RecoveryViewer {
   mayCheck: boolean
   mayPlan: boolean
   maySetBudget: boolean
+  /** DGN-1, `specs.full_depth`: a run draws the map of the system. */
+  hasMap?: boolean
 }
 
 const ACTIONS: Record<RecoveryAction, readonly RunRow['state'][]> = {
@@ -154,6 +157,7 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
   const waitsForTree = await waitsForApproval(tx, run)
   // before the tree is approved there is no area yet: a person hears how much of it fits while they can still leave something out
   const inTree = going && run.treeVersion > 0 ? await countNewPages(tx, run.id) : 0
+  const map = viewer.hasMap && run.mapState !== null ? await readRunMapHead(tx, run.id) : null
   return {
     ...summary!,
     filesPerArea: run.filesPerArea,
@@ -168,6 +172,7 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
     noMachine: run.state === 'running' && areas.running === 0 && withoutMachine(await readJobs(tx, run.id)) !== null,
     ...proposed,
     questions,
+    ...(map ? { map: mapJson(map) } : {}),
     areasMark: `${mark}.${proposed.created}`,
     room: checks.only ? null : await runRoom(tx, run.projectId, { areas: (going ? left : 0) + inTree, uncreated }, at.getTime()),
     allowed: !viewer.enabled ? [] : (Object.keys(ACTIONS) as RecoveryAction[]).filter((a) => ACTIONS[a].includes(run.state) && !(a === 'continue' && waitsForTree) && (a === 'budget' ? viewer.maySetBudget : viewer.mayPlan)),
@@ -177,6 +182,22 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
 
 /** WHL-2: what was approved of the tree is written, and a person has not said yet what becomes of the rest: it goes on with an approval (tree-service.ts). */
 const waitsForApproval = async (tx: OrgTx, run: RunRow): Promise<boolean> => run.state === 'paused' && run.pause === 'part' && (await hasOpenFeatures(tx, run.id))
+
+function mapJson({ state, found, drawn, notRead, hidden, broken }: RunMapHead): RecoveryRunMap {
+  return {
+    state: state === 'answered' ? 'drawing' : state,
+    parts: drawn?.parts ?? found,
+    concluded: drawn?.concluded ?? 0,
+    suggested: drawn?.suggested ?? 0,
+    document: drawn?.document ?? null,
+    isDocumentNew: drawn?.isNew ?? false,
+    drawnAt: drawn?.at ?? null,
+    notRead,
+    hidden,
+    broken,
+    left: drawn?.left ?? 0,
+  }
+}
 
 async function shownMerges(tx: OrgTx, runId: string): Promise<RecoveryShownMerge[]> {
   const merges = await readMerges(tx, runId)

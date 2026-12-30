@@ -139,6 +139,7 @@ in another repository. For each area the agent has a chat of its own and follows
 copy when it has one): it writes the features of the area and a design for each, and asks at the end what the code does not say.
 It asks for no scope and writes no product document, no overview and no report.
 
+- **It draws the map of the system first**, while the switch `specs.full_depth` is on: [below](#the-map-of-the-system).
 - **Of the code it reads the places of its area and nothing else.** The files, the search and the code graph of the workspace answer nothing
   from other folders, whatever the agent asks for; it has no terminal and no web. So a design says that what else changes its data
   was looked for in this area only. What the area calls elsewhere it names as the
@@ -162,6 +163,31 @@ It asks for no scope and writes no product document, no overview and no report.
 An answer may take 15 minutes. One that runs out of time after it proposed something goes on in the same chat, while money for
 the area is left. One that reaches the longest answer its model may give (thinking counts too) is asked to go on from there,
 up to three times.
+
+### The map of the system
+
+With the switch `specs.full_depth` (DGN-1, off by default) a run draws the [map of the system](design-documents.md#the-map-of-the-system) before it writes. Between
+**Start** and the finished map nobody presses anything.
+
+1. **With the plan** the rules of [Update from the code](design-documents.md#in-full-depth) find what runs, in every connected repository, also when the run writes about
+   some of them only. No document is touched before somebody starts the run. `map.state` is `found`.
+2. **The first answer** of the agent looks for what no build file shows: a function in a cloud, a job inside a database, a program without a build file, a system of another
+   company, and the line or the words that are missing. It reads all code that its person may open and has no tool that writes.
+3. **Then the map is drawn** (`drawing`, then `drawn`) from the code as it is in that minute. Only now the areas start, and each is told which part it is in and what that part
+   uses, by the names of the map.
+
+- **A project without an overview gets one**: a page of its own, named *System overview*, with a block for each part in the section for its kind, from the project's template when it
+  has one. It is made for the person who started the run, by the agent, and it is theirs to change as any page is. When nothing runs, as in a library, no page is made.
+- **In a page that exists nothing is written.** What is new is a suggestion there, with the files that show it. What people named, placed or drew stays, and what somebody
+  rejected does not come back. A second run on the same code adds nothing.
+- **What the agent found counts only with evidence.** It names a file, a line and what stands there; Nexgile opens the file and looks. A part whose line is not there is left out. One
+  whose line is there gets a block with `concluded_from: <file>:<line>` and is shown as **concluded** until somebody confirms it. The line itself is not kept. The agent changes neither
+  the name nor the arrows of a part that the rules found, and an answer that is none, twice, leaves the map to the rules.
+- **What may be missing is said** on the run's page and on the map: repositories that could not be read (`notRead`), how many the person may not open (`hidden`; none is named), and
+  build files that do not read as what they are (`broken`).
+- **Whatever goes wrong with it, the areas are written.** Its cost counts as any answer's; a try that failed is none of an area. A service that dies while it draws is followed by another after five
+  minutes, and nothing is there twice. After three tries, or when the person may not create a document, `map.state` is `failed`; *Update from the code* draws it then.
+- An overview gets at most 190 parts of a run, and other pages 150 suggestions; `left` counts the rest, which *Update from the code* goes on with.
 
 ### What a run reads
 

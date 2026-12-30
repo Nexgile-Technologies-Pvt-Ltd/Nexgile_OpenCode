@@ -23,6 +23,7 @@ import { codeOf, detailsOf, reasonOf, retryAfterOf } from '../../shell/errors'
 import { applyProblem } from '../agent/chat/model'
 import { leftOutPhrase } from '../code/left-out'
 import { isOwnedBy } from '../code-owners/model'
+import { missingLines, type RunLine } from '../design-map/map-run'
 import { limitWords } from '../refusal-words'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -215,6 +216,26 @@ export const isOver = (run: Pick<RecoveryRun, 'state'>): boolean => RECOVERY_END
 export const isCheckingRules = ({ state, areas, rules }: Pick<RecoveryRun, 'state' | 'areas' | 'rules'>): boolean => state === 'running' && areas.waiting === 0 && areas.running === 0 && (rules?.open ?? 0) > 0
 /** Every area has ended, and the run looks for features that describe the same thing. */
 export const isComparing = (run: Pick<RecoveryRun, 'kind' | 'state' | 'areas' | 'rules'>): boolean => !isCheckRun(run) && run.state === 'running' && run.areas.waiting === 0 && run.areas.running === 0 && !isCheckingRules(run)
+/** DGN-1: nothing is worked on yet but the map of the system. */
+export const isDrawingMap = ({ state, map, areas }: Pick<RecoveryRun, 'state' | 'map' | 'areas'>): boolean => state === 'running' && areas.running === 0 && (map?.state === 'found' || map?.state === 'drawing')
+/** What the run says of the map of the system, a sentence each: where it is, what the agent concluded, what waits, and what may be missing. */
+export function mapLines(run: Pick<RecoveryRun, 'state' | 'startedAt'>, map: NonNullable<RecoveryRun['map']>): RunLine[] {
+  const missing = missingLines(map)
+  if (map.state === 'failed') return [{ key: 'specs.recovery.map.failed' }, ...missing]
+  if (map.state !== 'drawn') {
+    if (isOver(run)) return [{ key: 'specs.recovery.map.notDrawn' }]
+    if (map.state === 'drawing') return [{ key: 'specs.recovery.map.drawing' }]
+    if (run.startedAt !== null) return [{ key: 'specs.recovery.map.looking' }]
+    return [map.parts > 0 ? { key: 'specs.recovery.map.found', values: { count: map.parts } } : { key: 'specs.recovery.map.foundNothing' }, ...missing]
+  }
+  const lines: Array<RunLine | false> = [
+    map.parts > 0 ? { key: 'specs.recovery.map.drawn', values: { count: map.parts } } : { key: 'specs.recovery.map.nothing' },
+    map.concluded > 0 && { key: 'specs.recovery.map.concluded', values: { count: map.concluded } },
+    map.suggested > 0 && { key: 'specs.recovery.map.suggested', values: { count: map.suggested } },
+    ...missing,
+  ]
+  return lines.filter((line) => line !== false)
+}
 /** The areas that the run is about: those that are left out are not. */
 export const areasOf = ({ areas }: Pick<RecoveryRun, 'areas'>): number => areas.waiting + areas.running + areas.done + areas.failed
 /** The agent worked, and nobody says what that cost: a model without a known price. */

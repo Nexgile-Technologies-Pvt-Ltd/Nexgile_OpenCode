@@ -36,8 +36,11 @@ export async function enqueueWork(tx: OrgTx, runId: string, why: string, at?: Da
 
 // ---- jobs ----
 
-/** `sources` (SOU-1): it reads what people wrote and no area read, after the areas. */
-export type RecoveryJobKind = 'area' | 'merge' | 'sources'
+/**
+ * `map`: it looks for the parts of the system that no build file shows, before the areas (DGN-1). `sources` (SOU-1): it reads what people wrote and no
+ * area read, after the areas.
+ */
+export type RecoveryJobKind = 'area' | 'merge' | 'sources' | 'map'
 
 export interface JobRow {
   id: string
