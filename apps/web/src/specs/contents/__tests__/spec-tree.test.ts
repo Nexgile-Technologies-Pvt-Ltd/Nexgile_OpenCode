@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { DocumentPart, OpenFlags, SpecFolder, SpecTree, TreeDocument, TreeFeature, TreeSpec, TreeSpecDocument } from '@nexgile/platform-client'
 import {
-  anchorOfHash, eachNode, filterNodes, foundIn, halfAt, isMovable, isOpenIn, isTreeFiltered, NO_TREE_FILTER, openAt, partHash, treeItems, treeKey, treeNodes, treeRows,
+  anchorOfHash, countsBelow, eachNode, filterNodes, foundIn, halfAt, isMovable, isOpenIn, isTreeFiltered, NO_TREE_FILTER, openAt, partHash, treeItems, treeKey, treeNodes, treeRows,
   type ItemNode, type TreeFilter, type TreeHalf, type TreeOpen, type TreeRow,
 } from '../spec-tree'
 
@@ -296,6 +296,18 @@ describe('the keys', () => {
   test('the keys of the browser stay its own, and a row that is gone does nothing', () => {
     expect([does('spec:saved', 'ArrowDown', { ctrlKey: true }), does('spec:saved', 'f', { metaKey: true }), does('spec:saved', 'Home', { shiftKey: true }), does('spec:saved', 'Tab'), does('spec:gone', 'ArrowDown')]).toEqual([null, null, null, null, null])
   })
+})
+
+test('BIG-1: how many features, specs and documents stand below each row; the requirements in a text are none of them', () => {
+  const counts = countsBelow(nodes)
+  const at = (title: string) => counts.get([...eachNode(nodes)].find(({ node }) => node.title === title)!.node.key)
+  expect(at('Basket')).toBe(2)
+  // a folder counts what is in the folders inside it
+  expect(at('Checkout')).toBe(at('Payment'))
+  expect(at('Features')).toBe(3)
+  expect(at('Sign in')).toBe(1)
+  for (const title of ['Empty', 'Sign out', 'Saved basket']) expect(at(title), title).toBeUndefined()
+  expect(countsBelow([]).size).toBe(0)
 })
 
 test('a large tree is drawn from its nodes in less than a tenth of a second', () => {

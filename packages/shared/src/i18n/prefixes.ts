@@ -419,6 +419,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   changes: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).
   features: 'specs',
+  // BIG-1: how much room a project has left, what can go, and a second project.
+  room: 'specs',
   // Specs product: the enterprise gaps plan (#850): the states of a feature's rules (IMP-3).
   rules: 'specs',
   // RUL-3: rules sent to the people who know them.

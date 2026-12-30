@@ -36,6 +36,7 @@ import { PlaceTip } from '../help/PlaceTip'
 import { useAskAgent } from '../help/useAskAgent'
 import { designDocPath, releasesPath, suggestionHref, workItemPath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
+import { RoomNotice } from '../room/RoomNotice'
 import '../components/print-sheet.css'
 import { BoxSheet, BoxText } from './BoxSheet'
 import { EmptyMap } from './EmptyMap'
@@ -223,15 +224,17 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const failed = system.map?.failed ?? []
   const isStale = place.part !== null && system.map !== null && open === null && !system.isReading
   const waiting = (open && part.map ? part.map : system.map)?.waiting ?? []
+  // about the whole project: on the map of one part it would be in the way
+  const roomNotice = !open && <RoomNotice of="designs" room={system.map?.room} org={org} project={project} client={client} onChanged={reload} />
   const notes = (
     <>
+      {roomNotice}
       {waiting.length > 0 && <Notice tone="info"><Waiting waiting={waiting} at={at} /></Notice>}
       {isStale && <Notice tone="info"><span data-map-stale="">{t('specs.designMap.stale')}</span></Notice>}
       {failed.length > 0 && <Notice><span data-map-failed={failed.join(' ')}>{failed.map((fact) => t(FAILED_KEYS[fact])).join(' ')}</span> <SecondaryButton className="map-legend-button" onClick={reload} disabled={system.isReading} data-map-again="">{t('specs.project.retry')}</SecondaryButton></Notice>}
       {system.map?.truncated && <Notice tone="info"><span data-map-truncated="">{t('specs.designMap.truncated')}</span></Notice>}
     </>
   )
-  const hasNotes = waiting.length > 0 || isStale || failed.length > 0 || system.map?.truncated === true
   const level = open && part.map ? part.map : system.map
   const onShow = (show: DesignMapShow) => go({ show }, { isStep: false })
   // on a phone the list begins at the top of the page
@@ -239,7 +242,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const legend = system.map && shown && <MapLegend map={shown} shows={system.map.shows} onShow={onShow} isBare={isListOnPhone} release={system.map.release} waits={!system.isOther ? null : system.problem ? 'failed' : 'reading'} onRetry={reload} releases={releasesPath(org.slug, project.key)} />
   const first = level && <MapFirstLine orgId={org.orgId} at={at} project={project} client={client} level={level} />
   let content: ReactNode
-  if (view === 'text') content = open && system.map ? <div className="map-text"><BoxText org={org} at={at} system={system.map} documents={open.documents} /></div> : <><PlaceTip />{documents}</>
+  if (view === 'text') content = open && system.map ? <div className="map-text"><BoxText org={org} at={at} system={system.map} documents={open.documents} /></div> : <><PlaceTip />{roomNotice}{documents}</>
   else if (!system.map || !shown || !scene) content = system.problem ? <SpecsProblemNotice problem={system.problem} onRetry={() => void system.reload()} retrying={system.isReading} /> : <SkeletonRows rows={6} label={t('specs.designMap.loading')} />
   else if (isEmpty) content = <EmptyMap at={at} waiting={system.map.waiting} org={org} project={project} client={client} onDraft={mayChange && ask ? () => ask('design') : null} onFromCode={onUpdate} isReading={reading.isRunning} onNewPart={mayChange ? () => setForm({ what: 'part' }) : null} hasAgent={hasAgent} onText={system.map.documents.length + system.map.others.length + system.map.decisions.length > 0 ? () => go({ view: 'text' }) : null} />
   else if (view === 'list') content = (
@@ -257,7 +260,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
     <div className="map-room" data-map-room="">
       <div className="map-stage">
         <div className="map-over" data-print-hide="">
-          <div className="map-notes empty:hidden"><PlaceTip />{hasNotes && notes}</div>
+          <div className="map-notes empty:hidden"><PlaceTip />{notes}</div>
           <div className="map-hint" data-map-hint={open ? 'part' : 'whole'}>
             {open ? <><strong dir="auto" title={open.name}>{open.name}</strong>{ways(open)}</> : <p>{t('specs.designMap.hint')}</p>}
           </div>

@@ -519,7 +519,23 @@ A project holds 1,000 features and 1,000 designs. Retired and deleted ones take 
 comes from: made by hand, created from an answer of the agent, brought back, restored, copied or imported from a repository. What is
 there is never changed or cut for it, and can be edited as before.
 
-What helps: join features that say the same, retire what the product no longer has, or divide the product into two projects.
+**From 900 on** the pages Features, Requirements and (for designs) Designs say how much room is used, and in how many weeks the rest
+is used up when the project goes on growing as in the last four weeks. One large import does not count as growth. Somebody who sees
+only a part of the project is told nothing, for the number says how many others there are. A run that writes features from code says
+before you approve it when what it proposes does not all fit ([recovery-runs.md](recovery-runs.md)).
+
+Two buttons stand beside it:
+
+- **Show what can go** lists features, or designs, that may not be needed any more, each with the reason: nobody wrote in them, their
+  feature was retired or deleted (designs), the code that they name is gone, another one has the same title, or nobody changed them for
+  a year. Nothing is done there. Open each one and decide.
+- **Divide the project**, for those who may make a project: choose the parts of the product that get a project of their own. Each is
+  copied with everything below it and with its designs, as [Copy project](getting-started.md) copies them. Then those who may delete
+  features can press **Delete them here**. What was deleted can be restored for 30 days. Specs, work items and their history stay in the first
+  project. Whoever closes the dialog in between has both, and loses nothing.
+
+In a project with more than 200 features the tree opens with its first level only, each row says how many features stand below it, and
+the search stands above the tree from the start.
 
 ## Limits
 

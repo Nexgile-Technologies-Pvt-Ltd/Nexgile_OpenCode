@@ -310,7 +310,6 @@ export function FeatureTree(props: FeatureTreeProps) {
         key={row.key}
         ref={place?.ref}
         role="treeitem"
-        data-index={index}
         aria-level={row.level}
         aria-posinset={row.posinset}
         aria-setsize={row.setsize}
@@ -346,6 +345,7 @@ export function FeatureTree(props: FeatureTreeProps) {
         onDrop={(event) => onDrop(event, row)}
         className={`group flex min-w-0 cursor-default items-center gap-2 rounded-sm border-y-2 border-transparent py-0.5 pr-2 outline-none focus-visible:ring-2 focus-visible:ring-accent ${selected ? 'bg-accent/10' : ''} ${current ? 'font-semibold' : ''} ${dropClass(row.key)}`}
         style={{ paddingLeft: `${(row.level - 1) * (compact ? 0.75 : 1.25) + 0.25}rem`, ...(place ? { position: 'absolute', insetInline: 0, top: 0, transform: `translateY(${place.start}px)` } : {}) }}
+        data-index={index}
         data-feature-row={isFeature ? row.feature.name : undefined}
         data-spec-row={row.kind === 'spec' ? row.spec.slug : undefined}
         data-more-row={row.kind === 'more' ? row.count : undefined}
@@ -422,7 +422,8 @@ const VIEW_KEYS: Record<FeatureView, string> = {
 }
 
 /** The view (Tree, A-Z, Recently edited) and the title filter, in the line of the page's tabs. */
-export function FeatureTreeControls({ view, filter, onView, onFilter }: { view: FeatureView; filter: string; onView(view: FeatureView): void; onFilter(filter: string): void }) {
+/** `among`: how many there are in a long tree. */
+export function FeatureTreeControls({ view, filter, among = 0, onView, onFilter }: { view: FeatureView; filter: string; among?: number; onView(view: FeatureView): void; onFilter(filter: string): void }) {
   const { t } = useTranslation()
   const id = useId()
   return (
@@ -443,7 +444,7 @@ export function FeatureTreeControls({ view, filter, onView, onFilter }: { view: 
         label={t('specs.features.tree.filter')}
         value={filter}
         maxLength={200}
-        placeholder={t('specs.features.tree.filter')}
+        placeholder={among > LONG_TREE ? t('specs.tree.findAmong', { number: formatNumber(among) }) : t('specs.features.tree.filter')}
         onChange={(event) => onFilter(event.target.value)}
         data-feature-filter=""
       />

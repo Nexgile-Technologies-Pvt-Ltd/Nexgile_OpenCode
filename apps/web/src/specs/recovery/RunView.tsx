@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next'
 import type { RecoveryArea, RecoveryRepository, RecoveryRun, SpecProjectDetail } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
-import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -193,6 +193,23 @@ export function RunFacts({ run, isUnpriced = false, areas, onReview }: { run: Re
   )
 }
 
+/** BIG-1: not all that the run proposes fits into the project; said before somebody starts it, and while it works. */
+export function NoRoom({ room, featuresHref }: { room: NonNullable<RecoveryRun['room']>; featuresHref: string }) {
+  const { t } = useTranslation()
+  // each area to come proposes one feature or more
+  const features = room.areas + room.waitingFeatures
+  const words = [
+    ...(features > room.features ? [t('specs.recovery.room.features', { count: room.features, left: formatNumber(room.features), wanted: formatNumber(features) })] : []),
+    ...(room.waitingDesigns > room.designs ? [t('specs.recovery.room.designs', { count: room.designs, left: formatNumber(room.designs), wanted: formatNumber(room.waitingDesigns) })] : []),
+  ].join(' ')
+  return (
+    <Notice tone="info">
+      <span data-recovery-no-room={`${room.features}/${room.designs}`}>{words} {t('specs.recovery.room.stays')}</span>{' '}
+      <ShellLink href={featuresHref} className="underline underline-offset-2 hover:text-accent">{t('specs.recovery.room.open')}</ShellLink>
+    </Notice>
+  )
+}
+
 /**
  * For each repository: the files of its areas, and why the others are in none. Those that are probably never used (DBR-8) are
  * named, with the page on which a person puts them back (`unusedHref`; null while that is turned off).
@@ -365,6 +382,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
         <p role="status" className="max-w-3xl text-label wrap-anywhere" data-recovery-now="">{stateText(run)}</p>
         {stopped && <JobTrouble client={client} projectId={projectId} errorCode={stopped.lastError} at={stopped.startedAt} />}
         <SpecsProblemNotice problem={refused ?? problem} onRetry={refused ? undefined : readAgain} />
+        {run.room && !isOver(run) && <NoRoom room={run.room} featuresHref={featuresPath(org.slug, project.key)} />}
         {run.state !== 'planning' && total > 0 && (
           <div className="flex min-w-0 flex-col gap-1">
             <p className="text-label-sm" data-recovery-progress={`${ended}/${total}`}>{[progress, t('specs.recovery.progressFiles', { count: run.files, done: formatNumber(run.filesDone), files: formatNumber(run.files) }), ...(run.areas.failed > 0 ? [t('specs.recovery.progressFailed', { count: run.areas.failed, areas: formatNumber(run.areas.failed) })] : [])].join(' ')}</p>

@@ -8,7 +8,7 @@ import { NO_OWNER, ownersOfRun } from '../../code-owners/model'
 import { AreaList, AREAS_SHOWN } from '../AreaList'
 import { Runs } from '../RecoveryPage'
 import { PlaceName } from '../parts'
-import { LeftOut, Merges, readAreas, refreshEvery, RESTING_REFRESH_MS, RunFacts, useStateText, WORKING_REFRESH_MS } from '../RunView'
+import { LeftOut, Merges, NoRoom, readAreas, refreshEvery, RESTING_REFRESH_MS, RunFacts, useStateText, WORKING_REFRESH_MS } from '../RunView'
 import { area, BANK, done, repository, run, SHOP } from './fixtures'
 
 const nothing = () => {}
@@ -227,4 +227,16 @@ describe('the rest of the page', () => {
     expect(textOf(html)).toMatch(/Run of \w+ \d+, 2026, \d+:\d\d/)
     expect(textOf(render(createElement(Runs, { runs: [{ ...summary, startedAt: null } as never], hrefOf: () => '' })))).toContain('Discarded')
   })
+})
+
+test('BIG-1: a run that proposes more than fits says it, with how much room is left and where to make some', () => {
+  const words = (room: Partial<Parameters<typeof NoRoom>[0]['room']>) => render(createElement(NoRoom, { room: { features: 0, designs: 0, waitingFeatures: 0, waitingDesigns: 0, areas: 0, ...room }, featuresHref: '/features' }))
+  const many = words({ features: 50, designs: 400, areas: 70, waitingFeatures: 10, waitingDesigns: 10 })
+  expect(textOf(many)).toContain('The project has room for 50 more features, and this run proposes 80 or more.')
+  expect(textOf(many)).not.toContain('more design')
+  expect(many).toContain('href="/features"')
+  const both = textOf(words({ features: 1, designs: 0, areas: 2, waitingDesigns: 1_200 }))
+  expect(both).toContain('room for 1 more feature, and this run proposes 2 or more.')
+  expect(both).toContain('room for 0 more designs, and 1,200 are proposed.')
+  expect(both).toContain('What does not fit stays proposed until there is room')
 })

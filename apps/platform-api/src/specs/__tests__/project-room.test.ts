@@ -2,6 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { FEATURE_TREE_MAX_DEPTH, isRoomShort, ROOM_WEEKS_MAX, roomLeft } from '@nexgile/platform-client'
 import { MAX_FEATURES_PER_PROJECT } from '@nexgile/spec-model/features'
+import { parseSeedLargeProductArgs, runSeedLargeProductScript } from '../../../scripts/seed-large-product.ts'
+import { SeedUsageError } from '../../../scripts/seed-script.ts'
 import { weeksLeft } from '../project-room.ts'
 import { LARGE_SHAPES, largeFeatureText, planDesigns, planFeatures } from '../seed-large-product.ts'
 
@@ -49,5 +51,34 @@ describe('the large test product', () => {
     expect(new Set(designs.map((d) => d.scope))).toEqual(new Set(['overview', 'service', 'module', 'decision', 'feature']))
     expect(planDesigns(3, features).length).toBe(3)
     expect(largeFeatureText('Pay later', 0).match(/^### /gm)!.length).toBe(12)
+  })
+})
+
+describe('scripts/seed-large-product.ts', () => {
+  const GOOD = ['--org', 'acme-dev', '--project', 'BIG', '--features', '1000']
+  test('as many designs as features and a spec for every ten, unless something else is said', () => {
+    expect(parseSeedLargeProductArgs(GOOD)).toEqual({ org: 'acme-dev', projectKey: 'BIG', features: 1_000, designs: 1_000, specs: 100, shape: 'shop', name: 'Large product, 1000 features' })
+    expect(parseSeedLargeProductArgs([...GOOD, '--designs=0', '--specs', '3', '--shape', 'flat', '--name', ' Harbour shop '])).toMatchObject({ designs: 0, specs: 3, shape: 'flat', name: 'Harbour shop' })
+  })
+  test.each([
+    [['--org', 'acme-dev', '--project', 'BIG']],
+    [['--org', 'acme-dev', '--project', 'big', '--features', '5']],
+    [['--org', "x'; drop", '--project', 'BIG', '--features', '5']],
+    [['--org', 'acme-dev', '--project', 'BIG', '--features', '1001']],
+    [['--org', 'acme-dev', '--project', 'BIG', '--features', '1.5']],
+    [[...GOOD, '--shape', 'circle']],
+    [[...GOOD, '--specs', '501']],
+    [[...GOOD, '--features', '5']],
+    [[...GOOD, '--fast', 'yes']],
+    [[...GOOD, '--name', '  ']],
+  ])('refused: %p', (argv) => {
+    expect(() => parseSeedLargeProductArgs(argv)).toThrow(SeedUsageError)
+  })
+  test('staging, production and a typo are refused before a database is opened', async () => {
+    for (const env of ['staging', 'production', 'developmnt']) {
+      const err: string[] = []
+      expect(await runSeedLargeProductScript(GOOD, { env: { NEXGILE_ENV: env, DATABASE_URL: 'postgres://nowhere.invalid/x' }, io: { out: () => {}, err: (l) => err.push(l) } })).toBe(1)
+      expect(err.join('\n')).toContain('refused: NEXGILE_ENV is')
+    }
   })
 })

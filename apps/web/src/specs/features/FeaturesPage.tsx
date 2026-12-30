@@ -11,7 +11,7 @@
  * again on the project's events and every minute (`useFeatureTree`).
  */
 import { PageLink } from '../components/PageLink'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { SPEC_FEATURE_LIMITS, type FeatureTreeNode, type MoveFeatureBody, type SpecProjectDetail } from '@nexgile/platform-client'
@@ -41,6 +41,7 @@ import { compareSystemsPath, cutoverPath, featurePath, forksPath, lostProgramsPa
 import { mayChangeFeatures, projectAllows, seesLess } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { RetiredFeatures, retiredShown } from '../retirement/RetiredFeatures'
+import { RoomNotice } from '../room/RoomNotice'
 import { DeleteFeatureDialog, NewFeatureDialog, RenameFeatureDialog } from './FeatureDialogs'
 import { FeatureTree, FeatureTreeControls, type FeatureTreeProps, type MoveOutcome } from './FeatureTree'
 import { FEATURE_VIEWS, keyMove, shownInTree, titleMatches, type FeatureView, type MovePlan } from './tree-model'
@@ -75,11 +76,13 @@ export interface FeatureListProps {
   /** SGN-7: the question before a move that changes who sees the feature. */
   askMove?: FeatureTreeProps['askMove']
   onRetry(): void
+  /** BIG-1: how much room is left, once little is. */
+  notice?: ReactNode
 }
 
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
 export function FeatureList(props: FeatureListProps) {
-  const { orgSlug, projectKey, state, now, view, filter, selected, mayCreate, mayEdit, mayDelete, request, onSelect, onNew, onRename, onDelete, onMoveButton, onMove, askMove, onRetry } = props
+  const { orgSlug, projectKey, state, now, view, filter, selected, mayCreate, mayEdit, mayDelete, request, onSelect, onNew, onRename, onDelete, onMoveButton, onMove, askMove, onRetry, notice } = props
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.features.page.loading')} />
@@ -137,7 +140,8 @@ export function FeatureList(props: FeatureListProps) {
   )
   return (
     <div className="flex flex-col gap-4" data-features-list={nodes.length}>
-      {full && mayCreate && <p className="text-label-sm text-foreground/70" data-features-full="">{t('specs.features.errors.tooManyFeatures', { max: formatNumber(SPEC_FEATURE_LIMITS.perProject, { locale }) })}</p>}
+      {notice}
+      {full && mayCreate && !(state.status === 'ready' && state.room) && <p className="text-label-sm text-foreground/70" data-features-full="">{t('specs.features.errors.tooManyFeatures', { max: formatNumber(SPEC_FEATURE_LIMITS.perProject, { locale }) })}</p>}
       <FoundSaid isFiltered={filter.trim() !== ''} words={shown || filter.trim() === '' ? t('specs.features.tree.found', { count: found }) : t('specs.features.tree.noMatch', { filter: filter.trim() })} />
       <div className="min-w-0 rounded-lg border border-border">
         {shown ? (
@@ -272,7 +276,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
     onNew: () => setDialog({ kind: 'new' }),
     onDesigns: () => setDialog({ kind: 'designs' }),
   })
-  const views = isStarted && <FeatureTreeControls view={query.view} filter={query.filter} onView={(view) => setQuery((q) => ({ ...q, view }))} onFilter={(filter) => setQuery((q) => ({ ...q, filter }))} />
+  const views = isStarted && <FeatureTreeControls among={nodes.length} view={query.view} filter={query.filter} onView={(view) => setQuery((q) => ({ ...q, view }))} onFilter={(filter) => setQuery((q) => ({ ...q, filter }))} />
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')} own={own} besideTabs={views}>
       <div ref={list} className="min-w-0">
@@ -300,6 +304,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
           onMove={move}
           askMove={ask}
           onRetry={() => void reload(false)}
+          notice={state.status === 'ready' && <RoomNotice of="features" room={state.room} org={org} project={project} client={client} onChanged={() => void reload(true)} />}
         />
       </div>
       {links.length > 0 && (

@@ -12,7 +12,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { DeletedFeatures, DesignMap, FeatureTree, MayGoList, ROOM_LIMITS, type MayGoReason, type ProjectDocumentSummary } from '@nexgile/platform-client'
+import { DeletedFeatures, DesignMap, FeatureTree, MayGoList, ROOM_LIMITS, SpecContents, type MayGoReason, type ProjectDocumentSummary } from '@nexgile/platform-client'
 import { MAX_FEATURES_PER_PROJECT, newFeatureMarkdown } from '@nexgile/spec-model/features'
 import { MAX_DESIGN_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
@@ -99,6 +99,7 @@ const more = (id: string, n: number, days = 60, prefix = 'more') => w.t.admin`
 
 const tree = async (projectId: string, who = P.viewer) => FeatureTree.parse((await w.call(who, 'GET', of(projectId, '/features/tree'))).body)
 const map = async (projectId: string, who = P.viewer) => DesignMap.parse((await w.call(who, 'GET', of(projectId, '/design-map'))).body)
+const onRequirements = async (projectId: string, who = P.viewer) => SpecContents.parse((await w.call(who, 'GET', of(projectId, '/contents'))).body).room
 const mayGo = async (projectId: string, kind: 'feature' | 'system_design' = 'feature', who = P.viewer) => {
   const { items, count } = MayGoList.parse((await w.call(who, 'GET', of(projectId, `/may-go?kind=${kind}`))).body)
   return { count, items: items.map((i): [string, MayGoReason, string | null] => [i.title, i.reason, i.other?.title ?? null]) }
@@ -158,9 +159,11 @@ describe('how much room is left', () => {
     const projectId = await aProject()
     const till = await made(projectId, 'till', 'Till', undefined, 60)
     await more(till, SHORT_FROM - 2)
-    expect([await live(projectId), (await tree(projectId)).room]).toEqual([899, undefined])
+    expect([await live(projectId), (await tree(projectId)).room, await onRequirements(projectId)]).toEqual([899, undefined, undefined])
     await made(projectId, 'one-more', 'One more', undefined, 60)
     expect((await tree(projectId)).room).toEqual({ used: 900, max: 1_000, weeksLeft: null })
+    // the Requirements page says the same
+    expect(await onRequirements(projectId)).toEqual({ used: 900, max: 1_000, weeksLeft: null })
     // the page of the design has nothing to say about features
     expect((await map(projectId)).room).toBeUndefined()
     await w.t.admin`update spec_documents set retired_at = now() where id = ${till}`
@@ -196,7 +199,7 @@ describe('how much room is left', () => {
     expect((await tree(projectId)).room?.used).toBe(951)
     expect((await w.call(P.owner, 'PUT', of(projectId, `/area-members/${P.guest.userId}`), { role: 'editor', documentIds: [till] })).status).toBe(200)
     const seen = await tree(projectId, P.guest)
-    expect([seen.items.map((f) => f.title), seen.room]).toEqual([['Till'], undefined])
+    expect([seen.items.map((f) => f.title), seen.room, await onRequirements(projectId, P.guest)]).toEqual([['Till'], undefined, undefined])
     for (const kind of ['feature', 'system_design']) expect((await w.call(P.guest, 'GET', of(projectId, `/may-go?kind=${kind}`))).status).toBe(404)
   })
 

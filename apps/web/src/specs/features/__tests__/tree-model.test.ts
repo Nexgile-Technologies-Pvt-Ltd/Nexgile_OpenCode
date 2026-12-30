@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { FeatureTreeNode, FeatureTreeSpec } from '@nexgile/platform-client'
-import { applyMove, dropMove, dropZoneAt, featureKey, heightOf, keyMove, placeOf, shownInTree, specKey, titleMatches, treeKey, visibleRows, type KeyInput, type RowOptions, type TreeRow } from '../tree-model'
+import { applyMove, closedAtFirst, countsBelow, dropMove, dropZoneAt, featureKey, heightOf, keyMove, LONG_TREE, placeOf, shownInTree, specKey, titleMatches, treeKey, visibleRows, type KeyInput, type RowOptions, type TreeRow } from '../tree-model'
 
 const ID = (n: number) => `0190000${n}-0000-7000-8000-000000000000`
 const spec = (n: number, title: string, state: 'open' | 'finished' = 'open', unread = 0): FeatureTreeSpec => ({
@@ -197,5 +197,34 @@ describe('drops and the tree after a move', () => {
     expect(after.map((n) => n.title)).toEqual(['Checkout', 'Payments', 'Saved cards', 'Card token', 'Search', 'account'])
     expect(placeOf(after, ID(2))).toMatchObject({ level: 2, position: 2, count: 2 })
     expect(applyMove(TREE, 'nope', { parentId: null })).toEqual(TREE)
+  })
+})
+
+describe('BIG-1: a long tree', () => {
+  /** `roots` features at the top, each with a chain of four below it. */
+  const forest = (roots: number): FeatureTreeNode[] =>
+    Array.from({ length: roots }, (_, r) => Array.from({ length: 5 }, (_, l): FeatureTreeNode => ({ ...node(1, `R${r} L${l}`, null, l + 1), id: `r${r}l${l}`, parentId: l === 0 ? null : `r${r}l${l - 1}` }))).flat()
+
+  test('how many stand below each, on every level', () => {
+    const counts = countsBelow(TREE)
+    expect([...counts]).toEqual([[ID(1), 3], [ID(2), 1]])
+    // a feature whose parent somebody may not see, and a loop that only a broken tree has: it ends
+    expect(countsBelow([{ id: 'a', parentId: 'gone' }, { id: 'b', parentId: 'a' }] as FeatureTreeNode[]).get('a')).toBe(1)
+    countsBelow([{ id: 'a', parentId: 'b' }, { id: 'b', parentId: 'a' }] as FeatureTreeNode[])
+  })
+  test('it opens with its first level only; a short one is open as before', () => {
+    expect(closedAtFirst(forest(LONG_TREE / 5), null).size).toBe(0)
+    const nodes = forest(LONG_TREE / 5 + 1)
+    const closed = closedAtFirst(nodes, null)
+    expect(visibleRows(nodes, opts({ collapsed: closed })).map((r) => r.level)).toEqual(Array(LONG_TREE / 5 + 1).fill(1))
+    // the last of each chain has nothing to close
+    expect(closed.has(featureKey('r0l3'))).toBe(true)
+    expect(closed.has(featureKey('r0l4'))).toBe(false)
+  })
+  test('the way to the feature that somebody came from is open, and it alone', () => {
+    const nodes = forest(100)
+    const rows = visibleRows(nodes, opts({ collapsed: closedAtFirst(nodes, 'r7l3') }))
+    expect(rows).toHaveLength(103)
+    expect(rows.filter((r) => r.level > 1).map((r) => r.kind === 'feature' && r.feature.id)).toEqual(['r7l1', 'r7l2', 'r7l3'])
   })
 })
