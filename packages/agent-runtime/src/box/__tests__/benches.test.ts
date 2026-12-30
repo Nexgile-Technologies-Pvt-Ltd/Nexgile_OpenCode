@@ -7,7 +7,7 @@ import { serveBoxes } from '../service.ts'
 import { hasOwnBenches, LIMITS_OF_BENCH, ownBenches, type OwnBenches } from '../testing/own-benches.ts'
 
 const MB = 1024 * 1024
-const callOf = (id: string, more: Partial<BenchCall> = {}): BenchCall => ({ id, image: 'general', sites: [], never: [], packages: [], limits: { memory: 1000 * MB, disk: 100 * MB, processes: 200, processors: 1 }, keepSeconds: 60, ...more })
+const callOf = (id: string, more: Partial<BenchCall> = {}): BenchCall => ({ id, image: 'general', sites: [], never: [], packages: [], repositories: [], author: null, limits: { memory: 1000 * MB, disk: 100 * MB, processes: 200, processors: 1 }, keepSeconds: 60, ...more })
 const text = (bytes: Uint8Array): string => Buffer.from(bytes).toString('utf8')
 
 let open: OwnBenches[] = []
@@ -278,7 +278,7 @@ describe.skipIf(!hasOwnBenches)('a workbench', () => {
     // the name leads inside, there is no such site, it is not on the list, and it is not encrypted
     for (const address of ['https://shop.example.com', 'https://a.example.net', 'https://example.org', 'http://a.example.net']) expect((await sh(`curl -sS ${address} 2>&1`)).text).toMatch(/403|error/)
     const net = await keeper.net('one', 0)
-    expect(net.map(({ number, ...one }) => ('host' in one ? `${one.kind} ${one.host}:${one.port} ${one.why}` : `${one.kind} ${one.name}`))).toEqual([
+    expect(net.map(({ number, ...one }) => ('host' in one ? `${one.kind} ${one.host}:${one.port} ${one.why}` : 'name' in one ? `${one.kind} ${one.name}` : one.kind))).toEqual([
       'package shop', 'package_refused evil', 'refused shop.example.com:443 The name of this site leads into the network of the company.', 'refused a.example.net:443 There is no such site.',
       'refused example.org:443 This site is not on the list.', 'refused a.example.net:80 Only the port 443 can be reached.',
     ])

@@ -317,7 +317,7 @@ describe('boxes of workbenches', () => {
   test('whatever asks for a workbench, a container without a kernel of its own is refused', async () => {
     const weak = await keeperOf(new MadeUpMaker(prints, 'container'), { runs: 'workbench' })
     const benches = new BenchKeeper({ boxes: weak, images: { general: 'general' }, limits: LIMITS, processors: 4, fetch: async () => new Response(null, { status: 404 }), log: { info: () => {} } })
-    const asked = { id: 'one', image: 'general', sites: [], never: [], packages: [], limits: { memory: LIMITS.memory, disk: LIMITS.disk, processes: 5, processors: 1 }, keepSeconds: 60 } as const
+    const asked = { id: 'one', image: 'general', sites: [], never: [], packages: [], repositories: [], author: null, limits: { memory: LIMITS.memory, disk: LIMITS.disk, processes: 5, processors: 1 }, keepSeconds: 60 } as const
     expect(await benches.open(asked)).toMatchObject({ kind: 'refused', code: 'too_weak' })
   })
 
