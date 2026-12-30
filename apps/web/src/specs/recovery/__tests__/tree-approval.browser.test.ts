@@ -464,13 +464,19 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       expect(await page.locator('[data-tree-approve]').getAttribute('aria-disabled')).toBe('true')
       await page.evaluate(() => {
         const w = window as unknown as InPage
+        const company = w.service.now.features.find((f) => f.code === 'COM')!
+        const left = w.service.change({ do: 'leave_out', id: company.id, version: company.version }, 'agent')
         const phone = w.service.now.features.find((f) => f.code === 'APP')!
         const touched = w.service.change({ do: 'divide', id: phone.id, version: phone.version, where: 'under', parts: [{ name: 'Phones of one kind' }, { name: 'Phones of another kind' }] }, 'agent')
-        w.service.put({ ask: { ...w.service.now.ask!, state: 'done', answer: 'I made two parts of it.', featureIds: touched }, allowed: ['change', 'ask', 'undo', 'approve', 'budget'] })
+        w.service.put({ ask: { ...w.service.now.ask!, state: 'done', answer: 'I made two parts of it.', featureIds: [...left, ...touched] }, allowed: ['change', 'ask', 'undo', 'approve', 'budget'] })
         w.happened()
       })
       await page.locator('[data-tree-answer="done"]').filter({ hasText: 'I made two parts of it.' }).waitFor()
-      expect(await page.locator('[data-tree-fresh]').count()).toBeGreaterThanOrEqual(2)
+      // the one that it left out is not in the tree, so that nobody looks for its mark there
+      const marked = await page.locator('[data-tree-fresh]').count()
+      expect(marked).toBeGreaterThanOrEqual(2)
+      expect(await page.locator('[data-tree-answer]').textContent()).toContain(`${marked} features are marked`)
+      expect(await page.locator('[data-tree-code="COM"]').count()).toBe(0)
       expect(await page.locator('[data-tree-approve]').getAttribute('aria-disabled')).toBeNull()
       await page.locator('[data-tree-undo]').click()
       await page.locator('[data-tree-name]').filter({ hasText: 'Phones of one kind' }).waitFor({ state: 'detached' })

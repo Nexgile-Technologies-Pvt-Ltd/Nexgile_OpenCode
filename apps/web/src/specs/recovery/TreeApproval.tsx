@@ -354,7 +354,7 @@ function TreeCard({ org, project, client, params, tree, features, store, isReadi
         <p className="text-label-sm text-secondary">{t('specs.recovery.tree.named')}</p>
       </div>
       {changing !== null && mayChange && <ChangeLine id={changing} tree={tree} store={store} onAdd={() => setAsk({ do: 'add', parentId: null })} />}
-      {tree.ask && !isReading && <Answer key={tree.ask.id} ask={tree.ask} isMine={tree.ask.person?.id === userId} client={client} params={params} onRead={() => void store.read()} />}
+      {tree.ask && !isReading && <Answer key={tree.ask.id} ask={tree.ask} marked={features.filter((f) => f.state === 'in' && fresh.has(f.id)).length} isMine={tree.ask.person?.id === userId} client={client} params={params} onRead={() => void store.read()} />}
       {stuck && <NotStored stuck={stuck} features={features} store={store} onSaid={say} />}
       <SpecsProblemNotice problem={undo.problem} />
       <div className={said || isSaving || changing !== null ? 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1' : 'contents'}>
@@ -466,7 +466,7 @@ function ChangeLine({ id, tree, store, onAdd }: { id: string; tree: RecoveryTree
 const ASK_ERRORS: Readonly<Record<string, string>> = { canceled: 'specs.recovery.tree.ask.canceled', target_gone: 'specs.recovery.tree.refused.missing' }
 
 /** What somebody asked the agent for, and what became of it. */
-function Answer({ ask, isMine, client, params, onRead }: { ask: RecoveryTreeAsk; isMine: boolean; client: SpecsClient; params: RunParams; onRead(): void }) {
+function Answer({ ask, marked, isMine, client, params, onRead }: { ask: RecoveryTreeAsk; /** Features that it changed and that are still in the tree. */ marked: number; isMine: boolean; client: SpecsClient; params: RunParams; onRead(): void }) {
   const { t } = useTranslation()
   const stop = useSendOf(treeProblem, onRead)
   const isWorking = ask.state === 'working'
@@ -481,7 +481,7 @@ function Answer({ ask, isMine, client, params, onRead }: { ask: RecoveryTreeAsk;
           {isWorking && t('specs.recovery.tree.ask.working')}
           {ask.state === 'failed' && t(ASK_ERRORS[ask.error ?? ''] ?? 'specs.recovery.tree.ask.failed')}
           {(ask.state === 'done' || ask.state === 'nothing') && (ask.answer || t(ask.state === 'done' ? 'specs.recovery.tree.ask.done' : 'specs.recovery.tree.ask.nothing'))}
-          {ask.state === 'done' && ` ${t('specs.recovery.tree.ask.marked', { count: ask.featureIds.length, number: formatNumber(ask.featureIds.length) })}`}
+          {marked > 0 && ` ${t('specs.recovery.tree.ask.marked', { count: marked, number: formatNumber(marked) })}`}
           {ask.skipped > 0 && ` ${t('specs.recovery.tree.ask.skipped', { count: ask.skipped, number: formatNumber(ask.skipped) })}`}
         </p>
         {isWorking && isMine && ask.jobId && (
