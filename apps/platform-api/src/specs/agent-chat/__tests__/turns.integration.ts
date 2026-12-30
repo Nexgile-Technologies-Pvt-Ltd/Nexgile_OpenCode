@@ -73,6 +73,7 @@ import { insertItem as insertFeedbackItem, insertTheme, writeItemTriage } from '
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { applyServerChange, startCollab } from '../../collab/index.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { putProjectCases, readCaseList } from '../../requirement-cases/list.ts'
 import { createTerm } from '../../terms.ts'
 import { keyOf } from '../../work-items/records.ts'
 import { createWorkItem } from '../../work-items/service.ts'
@@ -3792,6 +3793,38 @@ describe('SSK-2.2: the writing rules in a turn', () => {
     // an answer that failed held nothing for the session: the next message carries the rules again
     await w.t.admin`update spec_agent_chat_messages set status = 'failed', error_code = 'turn_failed' where id = ${req.messageId}`
     expect((await asked(chatId, 'Once more')).followUp).toContain(TERMINOLOGY)
+  })
+
+  test("DPH-3: the project's list of cases comes with the requirements rules; the next question of the chat has it again only when somebody changed it", async () => {
+    const LIST = "## This project's list of cases"
+    const change = (on: boolean) =>
+      w.t.db.withOrg(A, async (tx) => {
+        const { version, cases } = await readCaseList(tx, projectId, true)
+        await putProjectCases(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, { version, cases: cases.map((c) => ({ id: c.id, on: c.id === 'taken_back' ? on : c.on })) })
+      }, { userId: P.owner.userId, name: 'test' })
+    flags.fullDepth = true
+    try {
+      const chatId = await newChat(P.editor, { context: { documentId: docId } })
+      const first = await asked(chatId, 'Read the requirements')
+      for (const prompt of [first.prompt, first.promptWithoutTools]) {
+        expect(prompt.split(LIST)).toHaveLength(2)
+        expect(prompt).toContain('`taken_back`')
+      }
+      expect(await readsOf(first.messageId)).toMatchObject({ cases: expect.any(Number) })
+      expect((await asked(chatId, 'And again')).followUp).toBe('And again')
+      await change(false)
+      const { followUp } = await asked(chatId, 'Write one more')
+      expect(followUp).toContain(LIST)
+      expect(followUp).not.toContain('`taken_back`')
+      await change(true)
+      // off: as it was before
+      flags.fullDepth = false
+      const off = await asked(await newChat(P.editor, { context: { documentId: docId } }), 'Without it')
+      expect(off.prompt).not.toContain(LIST)
+      expect(await readsOf(off.messageId)).not.toHaveProperty('cases')
+    } finally {
+      flags.fullDepth = false
+    }
   })
 
   test('a product document carries no rules; with specs.skill_rules or specs.agent_chat_skills off, no rules, no list and nothing read', async () => {

@@ -131,6 +131,16 @@ in an open question when no source answers it, or in the words "not needed" with
 The list is data, `packages/spec-model/src/requirement-cases.ts`, in English, German and French. A project whose documents
 are in German or French has it in that language.
 
+### How the agent gets it
+
+The server puts the project's list, as it is now, under the requirements writing rules whenever an agent reads them: with
+`read_skill` in a chat, before a question about a requirements document, and in the prompt of Draft and Refine. No copy of
+it stands in a skill's text, so a case that is switched off is not asked any more. Somebody who changes the list while an
+answer is written sends the agent back to it: the next suggestion answers `rules_not_read` until the list was read again.
+A team that untied our requirements rules and tied a skill of its own to `requirements.write` has the list under that one.
+The words of an own case are the project's instructions, as a skill is: they ask about a requirement, and give the agent no
+tool and no right. All of this holds with the switch `specs.full_depth` on.
+
 ### Whose list it is
 
 Nobody has to choose: without a change every project has our list. With the switch `specs.full_depth` on, a project's

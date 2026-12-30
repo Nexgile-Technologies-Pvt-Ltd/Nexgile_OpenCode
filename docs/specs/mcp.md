@@ -1274,7 +1274,8 @@ given: it cannot give a tool, a right or a source the agent does not have. Who m
 kill switch are as for `list_skills`; a skill that is not there, is deleted or is another kind of document answers
 `not_found`. With a token bound to a turn, the turn's answer records the skill while it streams (its "Used skill"
 line, at most 20 skills an answer); the call that returns the end of the text also records the skill's revision as
-read for the answer's writes (SSK-2.2, `rules_not_read` above). Errors: `not_found`, `ambiguous_item`,
+read for the answer's writes (SSK-2.2, `rules_not_read` above). With `specs.full_depth` the
+requirements writing rules end with the project's [list of cases](templates.md#how-the-agent-gets-it). Errors: `not_found`, `ambiguous_item`,
 `invalid_input`, `forbidden`, `feature_disabled`.
 
 ### `read_shared_chats`

@@ -117,7 +117,7 @@ import { questionAttachments } from './attachments.ts'
 import { codeNotWhole } from '../code-repositories.ts'
 import { noteNotWhole, noteWait } from './code-read.ts'
 import { promptReferencesOf } from './references.ts'
-import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts'
+import { isSkillRead, recordSkillReads, ruleSkillsOf, turnSkillReads, type RuleSkill, type SkillRead } from './skill-rules.ts'
 import { recordAnswerUses } from '../skill-uses/record.ts'
 import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
@@ -148,6 +148,7 @@ import { hasRepositoryTemplates } from '../repository-templates.ts'
 import { fitText } from '../fit-text.ts'
 import { decidedSince, leftOutOf } from '../restricted/held.ts'
 import { FULL_DEPTH_FLAG } from '../full-depth.ts'
+import { withCases } from '../requirement-cases/agent.ts'
 import { featureTemplateOf, projectWritingStandard } from '../templates.ts'
 import { promptTerms, textsIn } from '../terms.ts'
 import { isAboutNewChange, newChangeLines } from './new-change.ts'
@@ -436,7 +437,7 @@ type Prepared =
       /** LRN-2: a skill of the project that the prompt tells the agent to work by, without the person having chosen it: counted as used. */
       workSkillId: string | null
       /** SSK-2.2: the skills whose whole text the prompt carries, at the revision read: the answer holds them as read. */
-      skillReads: Array<{ id: string; revision: number }>
+      skillReads: SkillRead[]
       /** SRC-15: what the token's tools read, they read for this model. */
       model: ModelReader
     }
@@ -615,15 +616,15 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // SSK-2.2: the skills tied to each kind of writing, and the whole text of those tied to the kind of the document
       // the question is about (read again as the person), unless a kill switch is off
       const rulesOn = skillsOn && env.flagEnabled('specs.skill_rules', { orgId: turn.orgId, userId: turn.userId }) && allowed.includes('document.read')
-      const ruleSkills = rulesOn ? await ruleSkillsOf(tx, project.id) : []
+      const ruleSkills = rulesOn ? await ruleSkillsOf(tx, project.id, deps.toolFlag(FULL_DEPTH_FLAG, { orgId: turn.orgId, userId: turn.userId })) : []
       const writingRules = chatWritingRules(ruleSkills)
       const contextAction = context?.kind === 'document' ? skillRuleActionOfKind(context.document.kind) : null
-      const contextRules: SkillWithText[] = []
+      const contextRules: Array<SkillWithText & Pick<RuleSkill, 'cases'>> = []
       for (const k of contextAction ? ruleSkills.filter((r) => r.rules.includes(contextAction)) : []) {
         const read = await readableSkill(tx, reader, k.id)
-        if (read) contextRules.push(read)
+        if (read) contextRules.push({ ...read, cases: k.cases })
       }
-      const asRule = (k: SkillWithText) => ({ id: k.id, name: k.name, title: k.title, instructions: skillInstructionsOf(k.markdown) })
+      const asRule = (k: (typeof contextRules)[number]) => ({ id: k.id, name: k.name, title: k.title, instructions: withCases(skillInstructionsOf(k.markdown), k.cases) })
       const skillInput = {
         rules: contextRules.map(asRule),
         documentKind: context?.kind === 'document' ? context.document.kind : '',
@@ -631,12 +632,12 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         chosenUnavailable: chosenId !== null && chosen === null,
       }
       const included = new Set(agentChatTurnSkillLines(skillInput, true).includedRules)
-      const skillReads = contextRules.filter((k) => included.has(k.id)).map((k) => ({ id: k.id, revision: k.revision }))
+      const skillReads = contextRules.filter((k) => included.has(k.id)).map((k): SkillRead => ({ id: k.id, revision: k.revision, cases: k.cases }))
       // a session that holds the chat had the chat's last answer: as AGT-1 does with the document, it gets the rules
       // again only when that answer did not hold them as read at their current revision (edited since, or never read)
       const lastAnswer = [...all].reverse().find((m) => m.role === 'agent' && m.id !== answer.id && m.createdAt <= answer.createdAt)
       const held = contextRules.length > 0 && lastAnswer?.status === 'done' ? await turnSkillReads(tx, { chatId: chat.id, messageId: lastAnswer.id }) : {}
-      const followRules = contextRules.filter((k) => held[k.id] !== k.revision)
+      const followRules = contextRules.filter((k) => !isSkillRead(held, k))
       const followUpLines = agentChatTurnSkillLines(skillInput, true, followRules.map(asRule)).lines
       const referenceLines = (withTools: boolean, budget: number) =>
         agentChatReferenceLines(added, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable + files.unavailable, keptByLabel, budget })
