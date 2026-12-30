@@ -218,6 +218,21 @@ async function atStudio(bench: Bench, context: BrowserContext, { isConnected = f
   return { page, name, id, publicKey, card, code, now, mine, theirs, reason, inDialog }
 }
 
+/** The page "Help from Nexgile", with one door that waits for an administrator, or that one has opened. */
+async function atHelp(bench: Bench, context: BrowserContext, { isOpen = false } = {}) {
+  const [name, id] = [unique('Kim'), crypto.randomUUID()]
+  await bench.tell('help', { area: AREA, doors: [{ id, person: name, reason: 'Runs wait since noon', withTexts: false, areas: [], hours: 4, askedBy: 'Olivia Owner', askedAt: new Date().toISOString(), ended: null }] })
+  await bench.signInAs(context, unique('Pia'), { [AREA]: ['administrator'] })
+  const from = `${bench.address}/api/v1/areas/${AREA}/help-doors`
+  if (isOpen) await context.request.post(`${from}/${id}/open`, { headers: { origin: new URL(bench.address).origin } })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/${AREA}/help`)
+  await settled(page)
+  const card = main(page).getByRole('listitem', { name: `${name}, support of Nexgile`, exact: true })
+  const now = async (): Promise<any> => (await (await context.request.get(from)).json()).doors.find((one: { id: string }) => one.id === id)
+  return { page, name, card, now }
+}
+
 /** An area with files. */
 const PHOTO_AREA = 'darkroom'
 /** An area with the made-up Todoist. */
@@ -2551,6 +2566,24 @@ export const BUTTONS: Record<string, PressedButton> = {
       const words = 'We follow the organization'
       await form.getByRole('textbox').fill(words)
       return { page, written: () => form.getByRole('textbox'), words, button: () => form.getByRole('button', { name: 'Take them from now on' }), shows: says(page, 'What Acme approves in Studio holds here within a minute.'), count: async () => ((await rules()).takes === true ? 1 : 0) }
+    },
+  },
+  'let the support look inside': {
+    route: 'help_doors.open',
+    hears: /can look inside now\./,
+    async open(bench, context) {
+      const { page, name, card, now } = await atHelp(bench, context)
+      await card.getByRole('button', { name: `Let in ${name} …` }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Let in for 4 hours' }), shows: () => expect(card).toContainText('Can look inside'), count: async () => ((await now()).isYes ? 1 : 0) }
+    },
+  },
+  'end a look of the support': {
+    route: 'help_doors.close',
+    hears: /cannot look inside\./,
+    async open(bench, context) {
+      const { page, name, card, now } = await atHelp(bench, context, { isOpen: true })
+      await card.getByRole('button', { name: `End it now for ${name} …` }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'End it now' }), shows: () => expect(card).toContainText('Over'), count: async () => ((await now()).state === 'ended' ? 1 : 0) }
     },
   },
   'connect with Studio': {

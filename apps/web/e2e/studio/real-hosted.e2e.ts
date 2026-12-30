@@ -20,6 +20,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { steady } from '../support/waits.ts'
+import { answerState, watchOf } from './support/hosted-watch.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, studioPaths, type StudioOrg } from './support/studio.ts'
 import { theirSignIn } from './support/their-sign-in.ts'
 
@@ -320,6 +321,8 @@ async function answered(page: Page, org: StudioOrg, first: StudioHostedLook) {
     if (route.request().method() !== 'GET') asked.push({ what, body: route.request().postDataJSON() })
     return route.fulfill({ json: now.look })
   })
+  // hosted-state.e2e.ts is about these
+  await answerState(page, org.id, { watch: watchOf(READY.id), breaks: [], doors: [] })
   return { now, asked }
 }
 

@@ -3,7 +3,7 @@
  * customer before the person of ours has it. And what our people see and write without a door: which Runtimes there are, their breaks, and planned work. The limits of each size stand here too.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { type HostedDoorsForSupport, type StudioHostedDoor, STUDIO_HOSTED_MOST } from '@nexgile/platform-client'
+import { type HostedDoorsForSupport, type StudioHostedDoor, STUDIO_HOSTED_LOOKS, STUDIO_HOSTED_MOST } from '@nexgile/platform-client'
 import type { Person } from '../../../../../test/helpers/two-orgs.ts'
 import { NOTHING_USED } from '../../real/__tests__/hosted-world.ts'
 import { closeDoors } from '../help.ts'
@@ -46,6 +46,8 @@ describe('a door for the support', () => {
     await world.all.settle(id)
     await world.all.run(id, '', undefined, async () => (await world.all.w.t.admin`select count(*)::int as n from studio_hosted where id = ${id} and next_at > ${new Date(world.all.w.clock.now)}`)[0].n === 1)
   }
+  /** Its machine is looked at now, and not at its next round in a minute. */
+  const isDue = async () => (await world.all.w.t.admin`select next_at <= ${new Date(world.all.w.clock.now)} as due from studio_hosted where id = ${id}`)[0].due as boolean
   const now = async (): Promise<StudioHostedDoor[]> => (await world.state()).doors
   async function open(body: object = {}): Promise<string> {
     const { status, body: said, text } = await ask(body)
@@ -79,8 +81,10 @@ describe('a door for the support', () => {
 
   test('two people of the customer open it, it says so to everybody, each look is written down, and one press ends it', async () => {
     const { A } = world.all.c.members
+    await hear()
+    expect(await isDue()).toBe(false)
     const { status, body } = await ask({ withTexts: true, areas: ['service', 'service'] })
-    expect(status).toBe(201)
+    expect([status, await isDue()]).toEqual([201, true])
     expect(body.doors).toMatchObject([{ person: { email: SUPPORT }, reason: ASK.reason, withTexts: true, areas: ['service'], hours: 2, state: 'asked', askedBy: { id: A.owner.userId }, openedAt: null, until: null, looks: 0 }])
     const door = body.doors[0].id as string
     await hear()
@@ -105,7 +109,7 @@ describe('a door for the support', () => {
     // everybody of the organisation sees who may look
     expect((await world.state(A.viewer)).doors).toMatchObject([{ person: { email: SUPPORT }, looks: 4 }])
     const ended = await world.all.call('POST', '/help/end', { doorId: door }, A.owner)
-    expect([ended.status, ended.body.doors]).toEqual([200, []])
+    expect([ended.status, ended.body.doors, await isDue()]).toEqual([200, [], true])
     expect((await look(door)).status).toBe(404)
     expect(world.all.volumes.get(id)!.looked).toHaveLength(4)
     await hear()
@@ -260,6 +264,11 @@ describe('the operators', () => {
     const late = await me(operator, 'POST', `hosted/${id}/windows/${begun.id}/withdraw`, {})
     expect([late.status, late.body.error.details.reason]).toEqual([409, 'has_begun'])
   })
+})
+
+test('what the support may ask for in Studio is what the Runtime knows, look by look', async () => {
+  const { HELP_LOOKS } = await import('../../../../../../agent-runtime/src/help-doors.ts')
+  expect([...STUDIO_HOSTED_LOOKS]).toEqual([...HELP_LOOKS])
 })
 
 describe('the limits of its size', () => {

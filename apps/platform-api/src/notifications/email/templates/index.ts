@@ -1782,7 +1782,7 @@ function hostedExportEmail(data: NotificationPayload<'studio.hosted.export_ready
 }
 
 /** RDY-8: the page of the state, with every break and its cause. */
-const hostedState = (ctx: RenderContext) => ({ label: { key: `${P}.studio.hosted.break.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` })
+const hostedState = (ctx: RenderContext) => ({ label: { key: `${P}.studio.hosted.break.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}/state` })
 
 /** RDY-8: it is not there, or it is there again and from when to when it was not. */
 function hostedBreakEmail({ from, until, minutes }: NotificationPayload<'studio.hosted.break'>, ctx: RenderContext): EmailBody {

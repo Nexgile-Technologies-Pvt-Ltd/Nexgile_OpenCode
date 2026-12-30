@@ -68,7 +68,7 @@ test('it waits for its spec, then for a sign-in, and then the first administrato
   // somebody came, and no administrator
   expect((await stateOf(machine)).administratorAt).toBeNull()
   const ada = await signIn(machine.port, 'ada@acme.test')
-  expect(await (await go(machine.port, '/api/v1/me', { cookie: ada })).json()).toMatchObject({ areas: [{ roles: ['administrator', 'builder'] }] })
+  expect(await (await go(machine.port, '/api/v1/me', { cookie: ada })).json()).toMatchObject({ areas: [{ id: 'service', roles: ['administrator', 'builder'] }, { id: 'nexgile-check', isCheck: true, roles: ['administrator', 'operator'] }] })
   expect(Date.parse((await stateOf(machine)).administratorAt!)).toBeGreaterThan(Date.now() - 60_000)
 
   // the next machine gets the volume and the same spec: everybody is still signed in, and nothing of the keys lies on the volume

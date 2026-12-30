@@ -26,6 +26,7 @@ import { focusLater } from '../../meanwhile'
 import { studioRuntimesPath } from '../../paths'
 import { studioProblem } from '../../studio-errors'
 import { TAG } from '../TrialCard'
+import { WatchColumn } from '../watch/WatchColumn'
 import { AddAddressDialog, AddressDialog, DomainDialog, KeyDialog, RenewDialog, SignInDialog, SizeDialog } from './dialogs'
 import { EndDialog, EndedCard, type GoTo, LeaveDialog, LeavingCard, StayDialog } from './EndCard'
 import { OrderCard } from './OrderCard'
@@ -127,10 +128,13 @@ export function RealHostedView({ look, error, client, orgId, orgSlug, onRetry, o
       {!look && error === null && <LoadingRows label={t('studio.hosted.loading')} />}
       {hosted && <Trouble hosted={hosted} mayManage={mayManage} onOpen={setDialog} />}
       {hosted && (
-        <div className={`grid min-w-0 items-start gap-4 ${hasTwoCards ? 'lg:grid-cols-2' : 'max-w-3xl'}`}>
-          {hosted.state === 'leaving' && <LeavingCard client={client} orgId={orgId} hosted={hosted} may={look!.may} onOpen={setDialog} goTo={goTo} />}
-          {showsSteps && <StepsCard hosted={hosted} orgSlug={orgSlug} mayManage={mayManage} onSignIn={() => setDialog('signIn')} />}
-          <WhereCard hosted={hosted} offer={look!.offer} may={look!.may} onOpen={setDialog} onAddress={(address) => setDialog({ address })} />
+        <div className={`grid min-w-0 items-start gap-4 ${hasTwoCards || hasWorked ? 'lg:grid-cols-2' : 'max-w-3xl'}`}>
+          <div className={hasWorked ? 'flex min-w-0 flex-col gap-4' : 'contents'}>
+            {hosted.state === 'leaving' && <LeavingCard client={client} orgId={orgId} hosted={hosted} may={look!.may} onOpen={setDialog} goTo={goTo} />}
+            {showsSteps && <StepsCard hosted={hosted} orgSlug={orgSlug} mayManage={mayManage} onSignIn={() => setDialog('signIn')} />}
+            <WhereCard hosted={hosted} offer={look!.offer} may={look!.may} onOpen={setDialog} onAddress={(address) => setDialog({ address })} />
+          </div>
+          {hasWorked && <WatchColumn client={client} orgId={orgId} orgSlug={orgSlug} hosted={hosted} may={look!.may} />}
         </div>
       )}
       {look && !hosted && (

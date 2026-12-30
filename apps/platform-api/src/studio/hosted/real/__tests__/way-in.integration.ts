@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { through } from '../../../../../test/helpers/through.ts'
+import { createCapturingLogger } from '../../../../observability/logger.ts'
 import { proofOf } from '../call.ts'
 import { HOSTED_STRANGERS } from '../door.ts'
 import { HostedLists, HOSTED_WRONG_KEYS } from '../list.ts'
@@ -135,6 +136,29 @@ describe('in each state', () => {
     await all.w.t.admin`update studio_hosted set machine_url = ${row.machine_url} where id = ${id}`
     breaks.stop(true)
     await doorsKnow()
+  }, 30_000)
+
+  test('what somebody asks for is written down nowhere, also not when the machine does not answer', async () => {
+    const log = createCapturingLogger()
+    const front = hostedFront({ ...all.w.deps, logger: log.logger })!
+    const ask = (path: string, init: RequestInit = {}) => front.answer(new Request(`${address}${path}`, { redirect: 'manual', ...init }), { requestId: 'test', clientIp: '10.8.0.1', isOwnTls: false, allowSilence: () => {} })!
+    const [row] = await all.w.t.admin`select machine_url from studio_hosted where id = ${id}`
+    const breaks = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data: (socket) => void socket.terminate() } })
+    const secret = { method: 'POST', body: 'case-of-mia-7731', headers: { authorization: 'Bearer token-of-mia', cookie: 'session=cookie-of-mia', host: new URL(address).host, 'content-length': '16' } }
+    try {
+      expect((await ask('/areas/service/runs/run-of-mia?q=words-of-mia', secret)).status).toBe(200)
+      await all.w.t.admin`update studio_hosted set machine_url = ${`http://127.0.0.1:${breaks.port}`} where id = ${id}`
+      await doorsKnow()
+      expect((await ask('/areas/service/runs/run-of-mia?q=words-of-mia', secret)).status).toBe(503)
+    } finally {
+      await all.w.t.admin`update studio_hosted set machine_url = ${row.machine_url} where id = ${id}`
+      breaks.stop(true)
+      await front.ownNames?.stop(true)
+      await doorsKnow()
+    }
+    expect(log.entries().map(({ event }) => event)).toEqual(['studio_hosted_no_answer'])
+    expect(Object.keys(log.entries()[0]!).filter((name) => !['ts', 'level', 'service', 'env', 'version', 'msg'].includes(name)).sort()).toEqual(['err', 'event', 'hosted_id', 'method', 'org_id'])
+    expect(log.lines.join('')).not.toMatch(/mia|\/areas/)
   }, 30_000)
 })
 

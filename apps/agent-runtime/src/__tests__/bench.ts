@@ -34,6 +34,8 @@ import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/
 import { goodAtTheTest, handbookFiles, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addMemoryProposal, addSetting, addTrouble, deleteConnection, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
 import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GITHUB, DEV_GOOGLE, DEV_JIRA, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
+import { HelpDoors, type ToldDoor } from '../help-doors.ts'
+import { helpLooks } from '../hosted/help.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
 import { KEY as MCP_KEY, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
@@ -836,10 +838,16 @@ const nights = new Nights(() => program!, installation.owner, repairBooks)
 /** The runs of `refundAgain`, by their number. */
 const asking = new Map<string, Refunds>()
 Object.assign(installation.env, boxes.env, { CHECK_SECRET: COMPANY_SECRET })
+/** The areas whose Runtime is one that Nexgile runs for its customer, for a test of its support. Everywhere else the bench is a Runtime as every other one. */
+const hosted = new Set<string>()
+let helpLater = 0
+/** The program that is told by Studio which doors there are. The clock of the doors can go on, and nothing else with it. */
+const helpDoors = Object.assign(new HelpDoors({ file: join(installation.folder, 'help.json'), clock: { now: () => new Date(Date.now() + helpLater) }, store: () => program?.runtime.store ?? null, without: [] }), { isIn: (area: string) => hosted.has(area) })
+const helpLook = helpLooks({ doors: helpDoors, log: null, state: async () => ({}), program: () => program })
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...wholeChecks.env, ...suppliers.env, ...memoryClouds.vertex.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', connectionChecks: { copyOf: wholeChecks.copy }, fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, ...(deliveries && { benches: deliveries.benches }), channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ help: helpDoors, env: { ...LEDGERLY_ENV, ...APPS_ENV, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...wholeChecks.env, ...suppliers.env, ...memoryClouds.vertex.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', connectionChecks: { copyOf: wholeChecks.copy }, fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, ...(deliveries && { benches: deliveries.benches }), channels, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
@@ -2193,6 +2201,21 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       signers.map(({ trust }, at) => ({ name: trust.name, publicKey: trust.public_key, replacedAt: at === 0 ? null : '2026-12-01T08:00:00.000Z' })),
     )
     return { ids, publicKeys: signers.map(({ trust }) => trust.public_key), areas: installation.settings().areas.map(({ id }) => id) }
+  },
+  /** `doors`: all that Studio knows of now. `later`: so many milliseconds are over for them. The Runtime is one that Nexgile runs, in this area, until `leaveHelp`. */
+  async help({ area, doors, later = 0 }: { area: string; doors?: ToldDoor[]; later?: number }) {
+    hosted.add(area)
+    helpLater = later
+    return doors ? await helpDoors.hear(doors) : {}
+  },
+  /** Somebody of the support looks through a door. */
+  async helpLook({ door, ...asked }: { door: string } & Record<string, string>) {
+    return await helpLook(door, new URLSearchParams(asked))
+  },
+  async leaveHelp() {
+    helpLater = 0
+    await helpDoors.hear([])
+    hosted.clear()
   },
   /** This Runtime is not connected any more. */
   async leaveStudio() {

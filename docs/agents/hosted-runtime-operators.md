@@ -184,10 +184,21 @@ docker run --rm -v /etc/nexgile-measure/key:/run/secrets/key:ro -e … nexgile/h
 
 When a place says nothing for ten minutes, the page of the operators shows since when. With one place left everything goes on, but then a fault of its net alone decides, so repair it soon.
 
+## Breaks and planned work
+
+The accounts of `STUDIO_HOSTED_OPERATORS` have a page of their own, `/hosted-runtimes`: every hosted Runtime with the name of its organisation, how it is now, its uptime of the month, and what it takes of its limits. Nothing in it is from inside a Runtime. The people of a customer do not find this page.
+
+- **After each break, write what it was** and what you did so that it does not happen again. The customer reads it under the break, and until then that nothing is written yet. Nobody reminds you.
+- **Announce work at least 72 hours before.** The page takes nothing that begins earlier. Owners and Admins hear of it at once, and see it on their page. Work that takes longer than announced counts from its end on. You can take it back until it begins. Then it is gone from their page, but no message says so.
+
 ## Support
 
 Nobody of yours sees what is in a hosted Runtime. The machine tells the platform how it is, its version, the kinds of its problems and numbers. When a customer needs somebody who looks inside, an Owner asks for it in Studio, for one address of `STUDIO_HOSTED_SUPPORT` and for some hours, and an
-administrator of the Runtime says yes there. Every look is in the record of the customer.
+administrator of the Runtime says yes there.
+
+The person of the support opens `/hosted-runtimes` too, and finds the keys that they were given, how long each one still opens, and what they may look at with it. They need an account at the installation, and must have signed in once. Every look is in the record of the customer, also one that found nothing.
+
+What you promise of all this in a contract is your decision: there are [drafts](../legal/hosted-runtime-contract.md) for a lawyer.
 
 ## Try it on a cluster of your computer
 

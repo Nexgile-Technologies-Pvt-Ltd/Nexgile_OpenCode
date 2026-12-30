@@ -14,7 +14,7 @@ import { HostedDoor, type HostedMeta } from './door.ts'
 import { answerToChallenge, type DomainsEnv, type LeadsTo, leadsToWith } from './domains.ts'
 import { ownKeysOf } from './keys.ts'
 import { HostedLists } from './list.ts'
-import { HOSTED_STEP_JOB } from './service.ts'
+import { hurryHosted } from './heard.ts'
 import type { HostedConfig, HostedRegion } from './settings.ts'
 import { askSignInWith } from './sign-in.ts'
 import { type HostedEnv, type HostedPlace, type HostedReach, tellOf } from './steps.ts'
@@ -74,7 +74,7 @@ export function hostedWatchEnv(deps: Deps, hosted: HostedConfig): WatchJobsEnv {
   const queue = createJobQueue(db)
   return {
     db, config: hosted, audit, notifier, logger, now, queue, fetch: providerFetch({ env: config.env }), ...keysOf(deps), hurryMessages: hurryMessages(queue),
-    hurryMachine: (tx, hostedId) => queue.enqueue({ kind: HOSTED_STEP_JOB, orgId: tx.orgId, payload: { hosted_id: hostedId } }, tx),
+    hurryMachine: hurryHosted(queue, now),
   }
 }
 
@@ -96,11 +96,7 @@ export function hostedFront(deps: Pick<AppDeps, 'config' | 'db' | 'keys' | 'logg
   const places = new HostedPlaces({ db, config: hosted, notifier, limits, logger, now, hurryMessages: hurryMessages(queue) })
   const door = new HostedDoor({
     config: hosted, table, logger, limits, now, callsOf: ({ code }) => reach.get(code)!.calls, challenge: (name, token) => answerToChallenge(db, name, token, new Date(now())),
-    wake: ({ id, orgId }: Shown) =>
-      db.withOrg(orgId, async (tx) => {
-        await tx.named('studio.hosted.wake')`update studio_hosted set next_at = least(next_at, ${new Date(now())}) where org_id = ${tx.orgId} and id = ${id} and state <> 'ended'`
-        await queue.enqueue({ kind: HOSTED_STEP_JOB, orgId, payload: { hosted_id: id } }, tx)
-      }, { name: 'studio.hosted.wake' }),
+    wake: ({ id, orgId }: Shown) => db.withOrg(orgId, (tx) => hurryHosted(queue, now)(tx, id), { name: 'studio.hosted.wake' }),
   })
   const { certificates } = hosted
   const ownNames =

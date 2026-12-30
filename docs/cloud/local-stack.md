@@ -195,6 +195,17 @@ http://localhost:5180/o/acme-dev/studio/runtimes/hosted. The region to choose is
   this machine in this gateway alone. Write that name in a connection and not `localhost`: a program calls the machine that it runs on itself, past every
   gateway. In a real place that is its own machine, and nothing else is there. Such a connection has `tls: off`, because the address is not encrypted.
   Everywhere else an address of the place itself is refused, whoever allows it.
+- **Whether it is there** is measured from outside, and here only when you start the two made-up places yourself, each in a terminal of its own:
+
+  ```sh
+  export NEXGILE_MEASURE_PLATFORM=http://localhost:4100 NEXGILE_MEASURE_OTHERS=http://127.0.0.1:9400,http://localhost:5180
+  NEXGILE_MEASURE_STATE=/tmp/place-one NEXGILE_MEASURE_KEY=made-up-key-of-the-first-place-on-this-computer bun infra/hosted/measure/measure.ts run
+  NEXGILE_MEASURE_STATE=/tmp/place-two NEXGILE_MEASURE_KEY=made-up-key-of-the-second-place-on-this-computer bun infra/hosted/measure/measure.ts run
+  ```
+
+  Stop the Runtime's program for some minutes, and the page of its state tells the break within two.
+- **The people of Nexgile** are made up too: sign in with `operator@nexgile.test` or `support@nexgile.test` and open http://localhost:5180/hosted-runtimes. The first one sees all hosted Runtimes, and the second one those that somebody let
+  them look into.
 - **End it** with **Cancel the order** or **Move to an own Runtime** on the page: that deletes its database and its folder.
 
 ## Prerequisites
@@ -429,6 +440,7 @@ host service and to `docker compose`. Rules:
 | `OPEN_GIT_FAKE_URL` | `http://127.0.0.1:4143`: `github.com`, `gitlab.com` and `git.northwind.test` answer from made-up repositories where Studio takes in a skill by its address ([Fake open Git hosts](#fake-open-git-hosts)); empty for the real ones; refused outside development and test | BLD-7 |
 | `STUDIO_TRIALS_PROVIDER`, `STUDIO_TRIALS_ADDRESS`, `STUDIO_TRIALS_PLACE`, `STUDIO_TRIALS_DATABASE`, `STUDIO_TRIALS_OPERATORS`, `STUDIO_TRIALS_MODEL_ADDRESS`, `STUDIO_TRIALS_MODEL_KEY` | `made-up`, `http://trials.localhost:4100`, `This computer`, the stack's own `DATABASE_URL`, `operator@nexgile.test`, the fake model, generated: the Runtimes for trials of Studio as programs of this machine, each with a database of its own ([Runtimes for trials](#runtimes-for-trials)); offered to no organisation until `bun run admin flags set studio.gaps.hst --allow-org <slug>`; never with staging's database; refused outside development and test | HST-1 |
 | `STUDIO_HOSTED_REAL`, `STUDIO_HOSTED_REGIONS`, `STUDIO_HOSTED_HERE_NAME`, `STUDIO_HOSTED_HERE_PROVIDER`, `STUDIO_HOSTED_HERE_ADDRESS`, `STUDIO_HOSTED_HERE_DATABASE`, `STUDIO_HOSTED_HERE_REACHES` | `all`, `here`, `This computer`, `made-up`, `http://hosted.localhost:4100`, the stack's own `DATABASE_URL`, `localhost:5180,localhost:4153,business.test:4151`: the hosted Runtimes for real work, each a program of this machine with a database and a gateway of its own ([Hosted Runtimes for real work](#hosted-runtimes-for-real-work)); offered to no organisation until `bun run admin flags set studio.gaps.hst --allow-org <slug>`; never with staging's database; refused outside development and test | RDY-6 |
+| `STUDIO_HOSTED_PLACES`, `STUDIO_HOSTED_PLACE_ONE_NAME`, `STUDIO_HOSTED_PLACE_ONE_KEY`, `STUDIO_HOSTED_PLACE_TWO_NAME`, `STUDIO_HOSTED_PLACE_TWO_KEY`, `STUDIO_HOSTED_PROMISE`, `STUDIO_HOSTED_OPERATORS`, `STUDIO_HOSTED_SUPPORT` | `one,two` with made-up names and keys, `99.9`, `operator@nexgile.test`, `support@nexgile.test`: who measures [hosted Runtimes](#hosted-runtimes-for-real-work), what is promised, and who of Nexgile looks after them ([hosted-runtime-operators.md](../agents/hosted-runtime-operators.md#measure-from-two-places)) | RDY-8 |
 | `STUDIO_GIVEN_CHECKERS` | `operator@nexgile.test`: who checks at Nexgile what organisations give to each other ([given-projects-operators.md](../agents/given-projects-operators.md)). Sign in with this address and open `/given-projects`; no organisation sees any of it until `bun run admin flags set studio.given_projects --allow-org <slug>` | LIB-4 |
 | `PLATFORM_OPERATORS` | `operator@nexgile.test`: who runs the product and tries connections to other systems ([connection-tries.md](../specs/connection-tries.md)). Sign in with this address, make an organisation and open `/operate/connections` | SWI-2 |
 | `KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES` | `50000` files and `21474836480` (20 GiB) copied from one connected source; they do not count in the limits above | SRC-5 |

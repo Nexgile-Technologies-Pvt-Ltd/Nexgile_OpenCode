@@ -45,6 +45,8 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   tryLink: null,
   // The list or the project that is open: GivenProjectsPage
   givenProjects: null,
+  // HostedRuntimesPage
+  hostedRuntimes: null,
   // The tab's name: AccountLayout
   account: null,
   accountTab: null,

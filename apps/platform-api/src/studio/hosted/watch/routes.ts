@@ -12,7 +12,7 @@ import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { requireRecentAuth } from '../../../modules/identity/recent-auth.ts'
 import { actorOf } from '../../projects/routes.ts'
-import { HOSTED_STEP_JOB } from '../real/service.ts'
+import { hurryHosted } from '../real/heard.ts'
 import { TRIALS_FLAG } from '../service.ts'
 import { askHelp, endHelp, findSupporter, type HelpEnv, listDoors } from './help.ts'
 import { hurryMessages } from './jobs.ts'
@@ -32,7 +32,7 @@ export function hostedWatchHandlers(deps: AppDeps): Handlers<typeof STUDIO_HOSTE
     if (!hosted) throw new ApiError('feature_disabled', 'This installation runs no Runtimes for your organisation.', { details: { flag: TRIALS_FLAG } })
     return {
       config: hosted, audit: deps.auditSink, notifier: deps.notifier, now: deps.now, hurryMessages: hurryMessages(queue),
-      hurryMachine: (tx, hostedId) => queue.enqueue({ kind: HOSTED_STEP_JOB, orgId: tx.orgId, payload: { hosted_id: hostedId } }, tx),
+      hurryMachine: hurryHosted(queue, deps.now),
       encryptForOrg: (tx, ctx, plain) => deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => deps.keys.decryptForOrg(tx, ctx, value),
     }
   }

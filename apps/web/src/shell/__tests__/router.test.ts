@@ -43,6 +43,7 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/given-projects', 'givenProjects', {}],
   ['/operate/connections', 'connectionTries', {}],
   ['/operate/connections/zoom_meetings', 'connectionTry', { place: 'zoom_meetings' }],
+  ['/hosted-runtimes', 'hostedRuntimes', {}],
   ['/account', 'account', {}],
   ['/account/security', 'accountTab', { tab: 'security' }],
   ['/inbox', 'inbox', {}],

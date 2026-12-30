@@ -24,7 +24,7 @@ import { openDoorKey } from '../real/keys.ts'
 import { type HostedConfig, regionOf } from '../real/settings.ts'
 import type { HostedReach } from '../real/steps.ts'
 import { HOSTED_ACTOR } from '../real/who.ts'
-import { DAY, HOUR } from './rule.ts'
+import { DAY } from './rule.ts'
 
 /** So long an administrator of the Runtime has time to say yes. */
 export const ANSWER_MS = DAY
@@ -143,7 +143,7 @@ async function end(env: Pick<HelpEnv, 'audit' | 'now'>, notifier: Notifier, tx: 
   return true
 }
 
-/** An Owner ends it now, also one of a colleague. The Runtime hears of it at once, and from this moment on nothing goes there any more. */
+/** An Owner ends it now, also one of a colleague. The Runtime hears of it at once, or within a minute when it is just being looked at, and from this moment on nothing goes there any more. */
 export async function endHelp(env: HelpEnv & { notifier: Notifier }, tx: OrgTx, actor: StudioActor, doorId: string): Promise<void> {
   const [door] = await tx.named('studio.hosted.door')<DoorRow>`select ${doorWith(tx)} where d.org_id = ${tx.orgId} and d.id = ${doorId} for no key update of d`
   if (!door) throw nothing()
@@ -282,6 +282,3 @@ export async function lookInside(env: DoorsEnv, person: { userId: string; meta: 
   }, { name: 'studio.hosted.looked' })
   return { at: lookedAt.toISOString(), what: asked.what, text: seen.text, next: seen.next }
 }
-
-/** For the guide and the page: a door is there at most so long. */
-export const LONGEST_MS = W.hours * HOUR

@@ -45,6 +45,7 @@ export type ShellRouteName =
   | 'connectionTry'
   | 'tryLink'
   | 'givenProjects'
+  | 'hostedRuntimes'
   | 'setupStep'
   | 'account'
   | 'accountTab'
@@ -139,6 +140,7 @@ async function loadStudio() {
 const StudioArea = lazy(loadStudio)
 const TryLinkPage = lazy(async () => ({ default: (await loadStudio()).TryLinkPage }))
 const GivenProjectsPage = lazy(async () => ({ default: (await loadStudio()).GivenProjectsPage }))
+const HostedRuntimesPage = lazy(async () => ({ default: (await loadStudio()).HostedRuntimesPage }))
 
 // Code and translations only. No project reads, workspace creation or runner
 // connections until the chosen product actually renders.
@@ -202,6 +204,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'tryLink', pattern: '/try-models', page: TryLinkPage, signIn: true, area: 'studio' },
   // LIB-4: what organisations sent for all others, for the people at Nexgile who check it. For everybody else there is no such page
   { name: 'givenProjects', pattern: '/given-projects', page: GivenProjectsPage, signIn: true, area: 'studio' },
+  // RDY-8: the hosted Runtimes of all organisations, for the people of Nexgile who run and support them. For everybody else there is no such page
+  { name: 'hostedRuntimes', pattern: '/hosted-runtimes', page: HostedRuntimesPage, signIn: true, area: 'studio' },
   // A step of an organisation's setup handed to a colleague (docs/cloud/setup.md): the link of the email
   { name: 'setupStep', pattern: SETUP_STEP_PATH, page: lazy(() => import('../setup-step/SetupStepPage')), signIn: false, area: 'settings' },
   // WEB-15's account area: WEB-03's page is its first tab (profile); the other tabs are /account/<tab>

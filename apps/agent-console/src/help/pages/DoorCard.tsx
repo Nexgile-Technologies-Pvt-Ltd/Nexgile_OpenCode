@@ -53,7 +53,7 @@ export function DoorCard({ area, door, known, mayDecide, goesAway }: DoorCardPro
         <div className="flex flex-wrap gap-3 pt-1">
           {!isYes && (
             <ReasonDialog {...shared} label={t('help.open')} named={t('help.open.of', { name: person })} look="main" title={t('help.open.title', { name: person })} confirm={t('help.open.now', { count: hours, hours: String(hours) })}
-              send={() => client('help_doors.open', { params })} hasArrived={isNow((one) => one.isYes)} said={() => t('help.open.done', { name: person })}>
+              send={() => client('help_doors.open', { params })} hasArrived={isNow((one) => one.isYes)} said={() => t('help.open.done', { name: person })} goesAway={goesAway}>
               <p className="text-label">{t(withTexts ? 'help.open.texts' : 'help.open.numbers', { area: visible(area.name) })}</p>
               <p className="text-label">{t('help.open.more')}</p>
             </ReasonDialog>

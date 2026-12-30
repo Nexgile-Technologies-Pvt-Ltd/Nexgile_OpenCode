@@ -15,7 +15,7 @@ import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { reachOf } from '../real/index.ts'
-import { HOSTED_STEP_JOB } from '../real/service.ts'
+import { hurryHosted } from '../real/heard.ts'
 import { type HostedConfig, regionOf } from '../real/settings.ts'
 import { whoHears } from '../real/who.ts'
 import { TRIALS_FLAG } from '../service.ts'
@@ -107,7 +107,7 @@ export function hostedOperatorHandlers(deps: AppDeps): Handlers<typeof HOSTED_OP
     )
   const doorsEnv = (config: HostedConfig): DoorsEnv => ({
     db, config, notifier, audit, now, reach: reachOf(config, now), encryptForOrg: (tx, ctx, plain) => deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => deps.keys.decryptForOrg(tx, ctx, value),
-    hurryMachine: (tx, hostedId) => queue.enqueue({ kind: HOSTED_STEP_JOB, orgId: tx.orgId, payload: { hosted_id: hostedId } }, tx),
+    hurryMachine: hurryHosted(queue, now),
   })
 
   return {

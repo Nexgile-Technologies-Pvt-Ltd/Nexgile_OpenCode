@@ -31,6 +31,8 @@ const StudioStartPage = lazy(() => import('./start/StudioStartPage'))
 const RuntimesPage = lazy(() => import('./runtimes/RuntimesPage'))
 const HostedPage = lazy(() => import('./hosted/HostedPage'))
 const RealHostedPage = lazy(() => import('./hosted/real/RealHostedPage'))
+const HostedStatePage = lazy(() => import('./hosted/watch/StatePage'))
+const OperatorsPage = lazy(() => import('./hosted/watch/OperatorsPage'))
 const AllRuntimesPage = lazy(() => import('./all-runtimes/AllRuntimesPage'))
 const AgentsPage = lazy(() => import('./agents/AgentsPage'))
 const AgentPage = lazy(() => import('./agents/register/AgentPage'))
@@ -68,6 +70,12 @@ const TextPage = lazy(() => import('./texts/TextPage').then(({ TextPage: page })
 export function GivenProjectsPage() {
   const { t } = useTranslation()
   return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.gift.check.loading')} />}><CheckPage /></Suspense>
+}
+
+/** At an address of its own too, for the people at Nexgile who look after the hosted Runtimes of all organisations (RDY-8). */
+export function HostedRuntimesPage() {
+  const { t } = useTranslation()
+  return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.hosted.operators.loading')} />}><OperatorsPage /></Suspense>
 }
 
 /** The shared texts became the library of skills (LIB-2): with its switch, their addresses lead there. */
@@ -118,6 +126,8 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.trial.loading')} />}><HostedPage /></Suspense>
     case 'hosted':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.hosted.loading')} />}><RealHostedPage /></Suspense>
+    case 'hostedState':
+      return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.hosted.watch.loading')} />}><HostedStatePage /></Suspense>
     case 'allRuntimes':
       return <WithGap group="obs" loading={t('studio.allRuntimes.reading')}><AllRuntimesPage /></WithGap>
     case 'agents':

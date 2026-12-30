@@ -10,9 +10,11 @@ It is off. An installation of Nexgile offers it once its owner has done the step
 
 | | Owner | Admin | Editor, Viewer |
 | --- | --- | --- | --- |
-| See where it is, how far it is and what stands in its way | yes | yes | yes |
+| See where it is, how far it is, what stands in its way, its [uptime](#uptime), its breaks and what it takes of its [limits](#limits) | yes | yes | yes |
 | Order one; change its size, whose key it uses, or renew the key | yes | | |
 | Sign-in service, addresses that it may reach, own name, settings | yes | yes | |
+| Say which address outside of Nexgile hears of a [break](#uptime) | yes | yes | |
+| Give somebody of our [support](#support) a key, and end it | yes | | |
 | Leave: get the export and its keys, let it go on, have it deleted | yes | | |
 
 For what an Owner alone does, the sign-in is at most 15 minutes old. Everything stands in the [audit log](../cloud/audit-log.md) of the organisation under `studio.hosted`. An organisation has one at a time.
@@ -132,7 +134,7 @@ the `https` address follows [Standard Webhooks](https://www.standardwebhooks.com
 
 | Where | What is in it |
 | --- | --- |
-| The log of the machine | `time`, `level` and `event`: a name of our own, such as `request` or `hosted_changed`. Of an error its kind (`error`), its `code` and the place in our code (`at`). When PostgreSQL ends, its word for that (`says`). Numbers: `status`, `ms`, `generation`, `tries`, `port`, `bytes`, and the `version` of the Runtime |
+| The log of the machine | `time`, `level` and `event`: a name of our own, such as `hosted_changed`. Of an error its kind (`error`), its `code` and the place in our code (`at`). When PostgreSQL ends, its word for that (`says`). Numbers: `status`, `ms`, `generation`, `tries`, `port`, `bytes`, and the `version` of the Runtime |
 | What the machine says each minute | `version`, `generation`, `database`, `answers`, `signIn`, `connected`, `administratorAt`, `refused`, `exported` and `used`: whether its parts answer, when an administrator signed in first, what is wrong in the settings and at which place, the size of an export, and the [numbers of its use](#limits) |
 | The small run that shows whether it works | `check` (passed, failed or none) and `ms` |
 | What you entered in Studio | The order, the names of the addresses, your sign-in service without its secret, the text of the settings, and the names of the secrets. The secrets themselves are [encrypted](#keys) |

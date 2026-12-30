@@ -75,10 +75,16 @@ test('one small run says that it works, both places share it, and the administra
   const bo = await signIn(machine.port, 'bo@acme.test')
   expect((await go(machine.port, `/api/v1/areas/${CHECK_AREA}/runs`, { cookie: bo })).status).toBe(404)
   // the runs with which it is looked take no place of the customer
-  const { used } = (await (await go(machine.port, '/.nexgile/state')).json()) as State
+  const state = (await (await go(machine.port, '/.nexgile/state')).json()) as State
+  const { used } = state
   expect(used).toEqual({
     runs: { now: 0, most: 0, waiting: 0, limit: 25 }, bytes: { now: expect.any(Number), limit: 20_000_000_000 }, people: { now: 2, limit: 50 }, calls: { most: 0, refused: 0, limit: 600 },
   })
+  // what leaves the machine without an invitation is what the guide says, and nothing else
+  const guide = readFileSync(join(import.meta.dir, '../../../../../docs/agents/hosted-runtime.md'), 'utf8').split('\n')
+  const named = (row: string) => [...guide.find((line) => line.startsWith(`| ${row} |`))!.matchAll(/`([A-Za-z]+)`/g)].map(([, field]) => field!).sort()
+  expect(Object.keys(state).sort()).toEqual(named('What the machine says each minute'))
+  expect(Object.keys(passed).sort()).toEqual(named('The small run that shows whether it works'))
 }, 60_000)
 
 test('nobody asks for it without the key of the door, and before the Runtime runs there is no answer', async () => {

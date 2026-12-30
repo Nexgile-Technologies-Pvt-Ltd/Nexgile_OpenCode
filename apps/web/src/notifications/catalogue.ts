@@ -576,8 +576,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'studio.hosted.break': ({ from, until, minutes }, { locale }) => {
     const [began, ended] = [moment(from, locale), moment(until, locale)]
     if (!began) return null
-    if (!ended) return { key: 'web.notifications.inbox.hosted.breakBegan', values: { from: began } }
-    return { key: 'web.notifications.inbox.hosted.breakEnded', values: { from: began, until: ended, count: Number(minutes) || 0 } }
+    const values: Record<string, string | number> = ended ? { from: began, until: ended, count: Number(minutes) || 0 } : { from: began }
+    return { key: ended ? 'web.notifications.inbox.hosted.breakEnded' : 'web.notifications.inbox.hosted.breakBegan', values }
   },
   'studio.hosted.planned': ({ from, until }, { locale }) => {
     const [begins, ends] = [moment(from, locale), moment(until, locale)]
