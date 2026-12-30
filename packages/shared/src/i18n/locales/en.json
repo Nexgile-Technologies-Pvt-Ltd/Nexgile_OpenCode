@@ -49041,7 +49041,7 @@
   "studio.runtimes.sent.now": "For each area, how many runs wait for a person and since when, and what is left of its budget.",
   "studio.runtimes.sent.numbers": "Numbers for each day, area, package and agent: how many runs began, how they ended, what their models cost and what points judges gave. Also when an agent worked last, and whether it answers.",
   "studio.runtimes.sent.proofs": "For each area where a ready set of rules for a law is on, what its record holds as a proof: how many entries of which kind and from when to when, how many runs were deleted after their time, how long the record is kept, and the number, the digest and the time of its newest signed list.",
-  "studio.runtimes.sent.rules": "Which version of the releases, of the content rules and of the rules of units it has, and what of them does not hold there.",
+  "studio.runtimes.sent.rules": "Which version of the releases, of the content rules and of the rules of units it has, and what of them does not hold there. For each limit of a unit also by which share it goes, how much of it is used and how much it needs next.",
   "studio.runtimes.state.connected": "Connected",
   "studio.runtimes.state.silent": "Not heard from",
   "studio.runtimes.state.takenBack": "Key taken back",
