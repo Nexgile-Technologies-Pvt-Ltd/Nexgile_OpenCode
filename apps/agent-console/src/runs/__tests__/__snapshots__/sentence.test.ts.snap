@@ -2303,6 +2303,50 @@ exports[`every event has a sentence in every language en 1`] = `
 "action.done: “Invoice” was read.
     (plain)
     With: customer Ada Example · amount 300.00
+    Result: Ada Example
+    Stays in this record: Until the run is over"
+,
+  
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: Ada Example
+    Stays in this record: For 24 hours after the run"
+,
+  
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: Ada Example
+    Stays in this record: For 48 hours after the run"
+,
+  
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: Ada Example
+    Stays in this record: For 30 days after the run"
+,
+  
+"action.done: “Refund to the customer” was done. Receipt: R-1.
+    (good)
+    With: customer Ada Example · amount 300.00"
+,
+  
+"results.left: What Google Maps and Trade fairs answered left this record after the run, because the terms do not allow to keep it.
+    (plain)
+    What left: Answers 2 · Entries without their values 3 · Results of steps “read” and “pay” · Files 1
+    What stays of it: place-of-ada-example"
+,
+  
+"results.left: What Google Maps answered left this record after the run, because the terms do not allow to keep it.
+    (plain)
+    What left: Entries without their values 1"
+,
+  
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
     Result: x
     Documents: Returns of Ada Example Owner: “finance lead” · version 2.0 · changed on Saturday, 2 January 2027 · approved until Friday, 31 December 2027
     Found and not used: An old letter to Ada Example Nobody has approved it · An old letter to Ada Example Another version was approved · An old letter to Ada Example It holds for other cases · An old letter to Ada Example It does not hold on this day · An old letter to Ada Example It is a draft · An old letter to Ada Example It could not be read · An old letter to Ada Example There was no room for it"
@@ -5203,6 +5247,50 @@ exports[`every event has a sentence in every language de 1`] = `
 "action.done: „Refund to the customer“ war schon ausgeführt worden und geschah kein zweites Mal. Beleg: R-1.
     (good)
     Mit: customer Ada Example · amount 300.00"
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: Ada Example
+    Bleibt in diesem Protokoll: Bis der Lauf vorbei ist"
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: Ada Example
+    Bleibt in diesem Protokoll: 24 Stunden nach dem Lauf"
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: Ada Example
+    Bleibt in diesem Protokoll: 48 Stunden nach dem Lauf"
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: Ada Example
+    Bleibt in diesem Protokoll: 30 Tage nach dem Lauf"
+,
+  
+"action.done: „Refund to the customer“ wurde ausgeführt. Beleg: R-1.
+    (good)
+    Mit: customer Ada Example · amount 300.00"
+,
+  
+"results.left: Die Antworten von Google Maps und Trade fairs haben dieses Protokoll nach dem Lauf verlassen, weil die Bedingungen das Aufbewahren nicht erlauben.
+    (plain)
+    Was gegangen ist: Antworten 2 · Einträge ohne ihre Werte 3 · Ergebnisse von Schritten „read“ und „pay“ · Dateien 1
+    Was davon bleibt: place-of-ada-example"
+,
+  
+"results.left: Die Antworten von Google Maps haben dieses Protokoll nach dem Lauf verlassen, weil die Bedingungen das Aufbewahren nicht erlauben.
+    (plain)
+    Was gegangen ist: Einträge ohne ihre Werte 1"
 ,
   
 "action.done: „Invoice“ wurde gelesen.

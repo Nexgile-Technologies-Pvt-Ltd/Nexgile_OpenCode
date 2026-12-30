@@ -17,6 +17,7 @@ import { Fields, readable } from '../inbox/fields.ts'
 import { maySeeValues } from '../runs/may-see.ts'
 import { asksTables, maySeeValuesOf } from '../runs/others-data.ts'
 import { packageOf } from '../runs/packages.ts'
+import { whyWithout } from '../runs/without-values.ts'
 import type { Runtime } from '../runtime.ts'
 
 /** A part of the package. */
@@ -32,10 +33,11 @@ export const ToolView = z.object({
    *
    * - `no_right`: the caller may not see what the system said. Whoever looks after the area can
    * - `deleted`: nobody keeps it any more
+   * - `left`: the terms of its system do not allow to keep it, so it left after the answer was written
    * - `too_large`: it is more than a page can show
    * - `none`: the system has not said anything, or nobody knows it
    */
-  values: z.enum(['shown', 'no_right', 'deleted', 'too_large', 'none']),
+  values: z.enum(['shown', 'no_right', 'deleted', 'left', 'too_large', 'none']),
   /** What the system was asked, what the action was done with, or the program that the agent has written: null for who may not see that. */
   question: z.unknown(),
   questionFields: Fields,
@@ -129,11 +131,11 @@ async function readView(runtime: Runtime, area: string, { runId, id, tool }: Use
   const [done] = place ? await record.withNumbers({ areaId: area, runId: place.runId, numbers: [place.done], size: { ofOne: MOST_BYTES, ofAll: MOST_BYTES } }) : []
   const event = done?.event.type === 'action.done' ? done.event : null
   const isSeen = event !== null && (await maySeeValuesOf(runtime, area, place!.runId, { event, number: place!.done }, caller))
-  const { values, data }: Data = !event ? NOTHING : done!.personalDataDeleted ? { values: 'deleted', data: null } : !isSeen ? { values: 'no_right', data: null } : done!.leftOutBytes !== undefined ? { values: 'too_large', data: null } : { values: 'shown', data: event.output }
+  const { values, data }: Data = !event ? NOTHING : done!.personalDataDeleted ? { values: await whyWithout(runtime, area, place!.runId, place!.done), data: null } : !isSeen ? { values: 'no_right', data: null } : done!.leftOutBytes !== undefined ? { values: 'too_large', data: null } : { values: 'shown', data: event.output }
   return {
-    at: row.at, values, data, question: values === 'deleted' ? null : row.input,
+    at: row.at, values, data, question: values === 'deleted' || values === 'left' ? null : row.input,
     query: event && values === 'shown' && asksTables(pack, tool.id) ? await queryView(runtime, area, place!, event, pack) : null,
-    documents: event && 'documents' in event && values !== 'deleted' ? event.documents.filter(({ why }) => why === null || isSeen).map(({ title, address, version, changedAt, why }) => ({ title, address, version, changedAt, isUsed: why === null, texts: why === null && done!.leftOutBytes === undefined && (isSeen || isOpen) ? textsOf(event.output, address) : [] })) : [],
+    documents: event && 'documents' in event && values !== 'deleted' && values !== 'left' ? event.documents.filter(({ why }) => why === null || isSeen).map(({ title, address, version, changedAt, why }) => ({ title, address, version, changedAt, isUsed: why === null, texts: why === null && done!.leftOutBytes === undefined && (isSeen || isOpen) ? textsOf(event.output, address) : [] })) : [],
   }
 }
 
@@ -168,7 +170,7 @@ async function codeView({ store, record, ...runtime }: Runtime, area: string, { 
   if (asked?.event.type !== 'code.asked' || ended?.event.type !== 'code.ended') return { at: row.at, ...NOTHING, question: null, documents: [] }
   const { event } = ended
   const isSeen = await maySeeValuesOf({ store, record, ...runtime }, area, place.runId, { event, number: place.done }, caller)
-  const values = ended.personalDataDeleted ? 'deleted' : !isSeen ? 'no_right' : ended.leftOutBytes !== undefined || asked.leftOutBytes !== undefined ? 'too_large' : 'shown'
+  const values = ended.personalDataDeleted ? await whyWithout({ store }, area, place.runId, place.done) : !isSeen ? 'no_right' : ended.leftOutBytes !== undefined || asked.leftOutBytes !== undefined ? 'too_large' : 'shown'
   if (values !== 'shown') return { at: row.at, values, data: null, question: null, documents: [] }
   const { output, errors, files } = event
   return { at: row.at, values, question: { program: asked.event.program }, data: { printed: output, ...(errors !== '' && { errors }), files: files.map(({ name }) => name) }, documents: [] }

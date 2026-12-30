@@ -101,6 +101,13 @@ export async function getHiddenValues(tx: AreaTx, caseId: string, refs: readonly
   return all(rows)
 }
 
+/** Deletes these values of a case. Their signs mean nothing any more, and no other value gets them. */
+export async function dropHiddenValues(tx: AreaTx, caseId: string, refs: readonly HiddenValueRef[]): Promise<void> {
+  await sqlOf(tx)`
+    delete from hidden_values v using jsonb_to_recordset(${JSON.stringify(refs)}::text::jsonb) as r (kind text, number int)
+    where v.area_id = ${tx.area} and v.case_id = ${caseId} and v.kind = r.kind and v.number = r.number`
+}
+
 /** Deletes the values of a case. Its letters and its numbers stay, so no new value gets an old sign. Returns how many. */
 export async function forgetHiddenValues(tx: AreaTx, caseId: string): Promise<number> {
   return (await sqlOf(tx)`delete from hidden_values where area_id = ${tx.area} and case_id = ${caseId} returning number`).length

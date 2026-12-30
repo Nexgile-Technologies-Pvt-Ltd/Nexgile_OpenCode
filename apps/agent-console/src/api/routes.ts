@@ -5317,7 +5317,7 @@ export interface ApiRoutes {
       }
       isEarlier: boolean
       whyNot: {
-        reason: "run_open" | "repeat_open" | "not_repeatable" | "done_anew" | "begins_unknown" | "data_deleted" | "release_retired" | "release_revoked" | "release_unusable" | "steps_differ" | "input_differs" | "in_their_name" | "release_changed" | "no_values" | "input_wrong" | "content_refused" | "other_input" | "budget_over" | "no_such_run" | "no_such_step"
+        reason: "run_open" | "repeat_open" | "not_repeatable" | "done_anew" | "begins_unknown" | "data_deleted" | "results_left" | "release_retired" | "release_revoked" | "release_unusable" | "steps_differ" | "input_differs" | "in_their_name" | "release_changed" | "no_values" | "input_wrong" | "content_refused" | "other_input" | "budget_over" | "no_such_run" | "no_such_step"
         message: string
         runId?: string
         step?: string
@@ -5327,7 +5327,7 @@ export interface ApiRoutes {
         version: string
         isSame: boolean
         whyNot: {
-          reason: "run_open" | "repeat_open" | "not_repeatable" | "done_anew" | "begins_unknown" | "data_deleted" | "release_retired" | "release_revoked" | "release_unusable" | "steps_differ" | "input_differs" | "in_their_name" | "release_changed" | "no_values" | "input_wrong" | "content_refused" | "other_input" | "budget_over" | "no_such_run" | "no_such_step"
+          reason: "run_open" | "repeat_open" | "not_repeatable" | "done_anew" | "begins_unknown" | "data_deleted" | "results_left" | "release_retired" | "release_revoked" | "release_unusable" | "steps_differ" | "input_differs" | "in_their_name" | "release_changed" | "no_values" | "input_wrong" | "content_refused" | "other_input" | "budget_over" | "no_such_run" | "no_such_step"
           message: string
           runId?: string
           step?: string
@@ -15802,7 +15802,7 @@ export interface ApiRoutes {
       }
       title: string
       at: string
-      values: "shown" | "no_right" | "deleted" | "too_large" | "none"
+      values: "shown" | "no_right" | "deleted" | "left" | "too_large" | "none"
       question: unknown
       questionFields: {
         titles: Record<string, string>
@@ -18173,7 +18173,7 @@ export interface ApiRoutes {
           v: number
           [name: string]: unknown
         }
-        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "too_large"
+        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "left" | "too_large"
         bytes?: number
       }>
       people: Record<string, string>
@@ -19127,7 +19127,7 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       input: unknown
-      values: "shown" | "hidden" | "other_person" | "conversation" | "deleted"
+      values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "left"
       taken: {
         run: string
         output: unknown
@@ -19644,7 +19644,7 @@ export interface ApiRoutes {
         }
         at: string | null
         forPerson: string | null
-        values: "shown" | "other_person" | "deleted" | "too_large" | "not_here"
+        values: "shown" | "other_person" | "deleted" | "left" | "too_large" | "not_here"
         question: unknown
         data: unknown
         newest: string | null
@@ -20059,7 +20059,7 @@ export interface ApiRoutes {
           }
           at: string | null
           forPerson: string | null
-          values: "shown" | "other_person" | "deleted" | "too_large" | "not_here"
+          values: "shown" | "other_person" | "deleted" | "left" | "too_large" | "not_here"
           question: unknown
           data: unknown
           newest: string | null
@@ -20449,7 +20449,7 @@ export interface ApiRoutes {
           }
           at: string | null
           forPerson: string | null
-          values: "shown" | "other_person" | "deleted" | "too_large" | "not_here"
+          values: "shown" | "other_person" | "deleted" | "left" | "too_large" | "not_here"
           question: unknown
           data: unknown
           newest: string | null
@@ -20837,7 +20837,7 @@ export interface ApiRoutes {
           }
           at: string | null
           forPerson: string | null
-          values: "shown" | "other_person" | "deleted" | "too_large" | "not_here"
+          values: "shown" | "other_person" | "deleted" | "left" | "too_large" | "not_here"
           question: unknown
           data: unknown
           newest: string | null
@@ -21165,7 +21165,7 @@ export interface ApiRoutes {
           v: number
           [name: string]: unknown
         }
-        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "too_large"
+        values: "shown" | "hidden" | "other_person" | "conversation" | "deleted" | "left" | "too_large"
         bytes?: number
       }>
       people: Record<string, string>

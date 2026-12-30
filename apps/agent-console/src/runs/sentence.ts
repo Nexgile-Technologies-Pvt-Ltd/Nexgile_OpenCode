@@ -158,6 +158,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
         : sentence('runs.story.fileDeletedByTime', { ...values, count: days ?? 0 })
       return say('plain', text, fact('runs.fact.file', name || null), fact('runs.fact.reason', reason || null))
     }
+    case 'results.left':
+      return leftSentence(event, words)
     case 'file.made': {
       const { name, mediaType, size, lookedBy, replaces } = event
       const values = { agent: 'id' in actor ? words.agent(actor.id) : '', kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }
@@ -403,7 +405,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const request = asked.action(event.requestKey)
       const tool = toolOf(event.requestKey)
       const { receipt } = event
-      const more = [...(request ? askedFacts(request, words) : []), fact('runs.fact.output', event.output), ...('documents' in event ? documentFacts(event.documents, words) : []), 'used' in event && event.used ? usedFact(event.used, words) : null, fact('runs.fact.notes', event.v !== 1 && event.notes.length > 0 ? event.notes : null), fact('runs.fact.seen', event.saw), fact('runs.fact.approvedBy', event.allowedBy.length > 0 ? event.allowedBy : null)]
+      const more = [...(request ? askedFacts(request, words) : []), fact('runs.fact.output', event.output), ...('documents' in event ? documentFacts(event.documents, words) : []), 'used' in event && event.used ? usedFact(event.used, words) : null, 'leaves' in event && event.leaves ? leavesFact(event.leaves, words) : null, fact('runs.fact.notes', event.v !== 1 && event.notes.length > 0 ? event.notes : null), fact('runs.fact.seen', event.saw), fact('runs.fact.approvedBy', event.allowedBy.length > 0 ? event.allowedBy : null)]
       if (isRead(event.requestKey)) return say('plain', sentence('runs.story.readDone', { tool }), ...more, request && maySeeValues(view.values) ? searchFact(request.tool.id, receipt, words) : null)
       if (actor.kind === 'person' && isSeen(event.requestKey)) return say('good', sentence('runs.story.actionDoneSeen', { who: words.person(actor.id), tool, receipt }), ...more)
       if (request && request.undoes !== null) {
@@ -599,7 +601,7 @@ function keptSentence({ step, base, what, count, change, documents, isTry }: Eve
   return { text: words.sentence(key, values), tone: change === null ? 'plain' : 'good', facts: fact ? [{ ...fact, ...(more > 1 && { more: words.t('runs.story.taken.more', { count: more }) }) }] : [] }
 }
 
-function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 3 | 4 | 5 }>['documents'], words: Words): Array<Fact | null> {
+function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 3 | 4 | 5 | 6 }>['documents'], words: Words): Array<Fact | null> {
   return [
     withPages(named(words, 'runs.fact.documents', documents.filter(({ why }) => why === null).map(({ title, version, changedAt, approval }) => ({ name: title, value: sourceLine({ owner: approval?.owner ?? null, version, changedAt, until: approval?.until ?? null }, words) }))), documents.filter(({ why }) => why === null)),
     notUsedFact(documents.flatMap(({ title, why }) => (why === null ? [] : [{ title, why }])), words),
@@ -607,13 +609,37 @@ function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 3 | 4 | 5
 }
 
 /** What a read took over at a system where each question costs money: what the system said before, what it has read, and how long it took. */
-function usedFact({ statedBytes, readBytes, ms }: NonNullable<Extract<EventOf<'action.done'>, { v: 5 }>['used']>, words: Words): Fact | null {
+function usedFact({ statedBytes, readBytes, ms }: NonNullable<Extract<EventOf<'action.done'>, { v: 5 | 6 }>['used']>, words: Words): Fact | null {
   const bytes = (of: number | null) => (of === null ? words.t('runs.used.notSaid') : sizeOf(words.texts.language, of))
   return named(words, 'runs.fact.used', [
     { name: words.t('runs.used.stated'), value: bytes(statedBytes) },
     { name: words.t('runs.used.read'), value: bytes(readBytes) },
     { name: words.t('runs.used.time'), value: words.t('runs.code.seconds', { seconds: new Intl.NumberFormat(words.texts.language, ms < 1000 ? { maximumSignificantDigits: 1 } : { maximumFractionDigits: 1 }).format(ms / 1000) }) },
   ])
+}
+
+/** How long the answer of a system stays, whose terms do not allow to keep it, with the way to these terms. */
+function leavesFact({ system, docs, hours }: NonNullable<Extract<EventOf<'action.done'>, { v: 6 }>['leaves']>, words: Words): Fact {
+  const url = onWeb(docs)
+  const value = hours === 0 ? words.t('runs.leaves.run') : hours % 24 === 0 && hours > 48 ? words.t('runs.leaves.days', { count: hours / 24 }) : words.t('runs.leaves.hours', { count: hours })
+  return { label: words.t('runs.fact.leaves'), values: [{ name: '', value }], ...(url && { outside: [{ name: words.t('runs.leaves.terms', { system }), url }] }) }
+}
+/** What left the record after the run, and what stays of it, such as the numbers of places. */
+function leftSentence({ systems, answers, events, steps, files, stays }: EventOf<'results.left'>, words: Words): Sentence {
+  const terms = systems.flatMap(({ name, docs }) => {
+    const url = onWeb(docs)
+    return url ? [{ name: words.t('runs.leaves.terms', { system: name }), url }] : []
+  })
+  const kept = stays.flatMap(({ values }) => values)
+  const numbers = [
+    ...(answers > 0 ? [{ name: words.t('runs.left.answers'), value: words.number(String(answers)) }] : []),
+    ...(events.length > 0 ? [{ name: words.t('runs.left.events'), value: words.number(String(events.length)) }] : []),
+    ...(steps.length > 0 ? [{ name: words.t('runs.left.steps'), value: words.list(steps.map((step) => words.step(step))) }] : []),
+    ...(files.length > 0 ? [{ name: words.t('runs.left.files'), value: words.number(String(files.length)) }] : []),
+  ]
+  const facts = words.facts(named(words, 'runs.fact.left', numbers), kept.length > 0 ? words.fact('runs.fact.stays', kept) : null)
+  const [first, ...others] = facts
+  return { text: words.sentence('runs.story.resultsLeft', { systems: words.list(systems.map(({ name }) => name)) }), tone: 'plain', facts: first ? [{ ...first, ...(terms.length > 0 && { outside: terms }) }, ...others] : [] }
 }
 
 /** What was decided and by which sources, what another one says, and what was found and not used. */

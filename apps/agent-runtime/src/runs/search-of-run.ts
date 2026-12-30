@@ -16,6 +16,7 @@ import { namesIn } from '../routes/people.ts'
 import { runsOf } from './may-see.ts'
 import { maySeeValuesOf } from './others-data.ts'
 import { packageOf } from './packages.ts'
+import { whyWithout } from './without-values.ts'
 
 export interface SearchOfRun {
   base: string
@@ -80,6 +81,7 @@ export async function searchOfRun(runtime: Runtime, area: string, caller: Caller
   const call = read && SearchReadCallSchema.safeParse(read.call)
   if (!call?.success || !base) throw noSuch()
   if (!(await maySeeValuesOf(runtime, area, place.runId, { event: done.event, number: place.done }, caller))) throw new HttpError('forbidden', 'You may not see what this search has found, so you cannot see what was asked either.')
+  if (done.personalDataDeleted && (await whyWithout(runtime, area, place.runId, place.done)) === 'left') throw new HttpError('conflict', 'What this search has found left the record after the run, because the terms of a system do not allow to keep it, and the question with it.', { reason: 'left' })
   if (done.personalDataDeleted) throw new HttpError('conflict', 'The personal data of this case is deleted, and the question with it.', { reason: 'deleted' })
 
   const { search, by = null, limit = null, where = [] } = call.data

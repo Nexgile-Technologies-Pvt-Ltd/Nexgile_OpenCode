@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, type LeavesRecord, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
 import { NoRoom } from '../engine/large.ts'
@@ -39,7 +39,7 @@ export const writeWithinMs = (tool: PreparedAction): number => whole(tool, WRITE
 const GRACE_MS = 5_000
 
 /** `shown` is what an agent, the record and an observation get: with signs in place of hidden values. Null: a check refuses to show anything. */
-export type Seen = { kind: 'done'; output: Json; shown: { value: Json } | null; version: string | null; notes: string[]; at: string; documents: FoundDocument[]; used?: ReadUse } | Exclude<ToolOutcome, { kind: 'done' }>
+export type Seen = { kind: 'done'; output: Json; shown: { value: Json } | null; version: string | null; notes: string[]; at: string; documents: FoundDocument[]; used?: ReadUse; leaves?: LeavesRecord } | Exclude<ToolOutcome, { kind: 'done' }>
 
 /** For whom something is asked, and who gets to know what the checks of the content found. When that cannot be noted, `note` rejects. */
 export interface Asking {
@@ -136,9 +136,9 @@ export class Systems {
     if (tool.needsAll && outcome.more) return { kind: 'refused', code: 'not_all', message: `There are more than the ${String(tool.operation.limit)} that the read "${tool.id}" lets through, and it needs all of them, so nothing goes on with a part. Ask for less at once, or raise its "limit".` }
     const fits = fitData(tool.output, outcome.output)
     if (!fits.ok) return { kind: 'not_known', code: 'wrong_shape', message: `The answer of the system has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` }
-    const { version, at, notes, more, used, personal } = outcome
+    const { version, at, notes, more, used, leaves, personal } = outcome
     const [shown, documents] = [await this.shown(asking, fits.value, personal), await this.documents(asking, outcome.documents ?? [])]
-    return { kind: 'done', output: fits.value, shown: documents && shown, version, at, notes: wordsFrom(more ? ['There is more than this: a limit cut it.', ...notes] : notes), documents: documents ?? [], ...(used && { used }) }
+    return { kind: 'done', output: fits.value, shown: documents && shown, version, at, notes: wordsFrom(more ? ['There is more than this: a limit cut it.', ...notes] : notes), documents: documents ?? [], ...(used && { used }), ...(leaves && { leaves }) }
   }
 
   /** What stands in a try in place of the answer of a system: nothing is called. It comes from outside like every answer, so it is looked at like one. */

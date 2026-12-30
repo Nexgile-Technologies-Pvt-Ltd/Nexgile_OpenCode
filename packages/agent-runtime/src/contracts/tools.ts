@@ -284,6 +284,18 @@ export interface ReadUse {
   ms: number
 }
 
+/** The terms of a system do not allow to keep what it answered. */
+export interface LeavesRecord {
+  /** The system whose terms these are, as people call it. */
+  system: string
+  /** Where they stand. */
+  docs: string
+  /** For so many hours after the end of the run the answer may stay in its record. 0: it leaves as soon as the run is over. */
+  hours: number
+  /** The fields of the answer, wherever they stand in it, whose values may be kept for ever, such as the number of a place. */
+  stays: string[]
+}
+
 /** Where a file of the case is now, in another system. */
 export interface PlacedFile {
   /** The number of the file of the case. */
@@ -323,6 +335,8 @@ export type ToolOutcome = (
       documents?: FoundDocument[]
       /** What the read took over there, from a system where each question costs money. */
       used?: ReadUse
+      /** From a read: the answer has to leave the record after the run. */
+      leaves?: LeavesRecord
       /** Which fields of the answer say something about a person. */
       personal?: PersonalFields
       /** Files that belong to the answer. */

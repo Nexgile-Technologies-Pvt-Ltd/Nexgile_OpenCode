@@ -43432,6 +43432,7 @@
                                 "done_anew",
                                 "begins_unknown",
                                 "data_deleted",
+                                "results_left",
                                 "release_retired",
                                 "release_revoked",
                                 "release_unusable",
@@ -43500,6 +43501,7 @@
                                       "done_anew",
                                       "begins_unknown",
                                       "data_deleted",
+                                      "results_left",
                                       "release_retired",
                                       "release_revoked",
                                       "release_unusable",
@@ -126028,6 +126030,7 @@
                         "shown",
                         "no_right",
                         "deleted",
+                        "left",
                         "too_large",
                         "none"
                       ]
@@ -143691,6 +143694,7 @@
                               "other_person",
                               "conversation",
                               "deleted",
+                              "left",
                               "too_large"
                             ]
                           },
@@ -152594,7 +152598,8 @@
                         "hidden",
                         "other_person",
                         "conversation",
-                        "deleted"
+                        "deleted",
+                        "left"
                       ]
                     },
                     "taken": {
@@ -156338,6 +156343,7 @@
                               "shown",
                               "other_person",
                               "deleted",
+                              "left",
                               "too_large",
                               "not_here"
                             ]
@@ -159227,6 +159233,7 @@
                                   "shown",
                                   "other_person",
                                   "deleted",
+                                  "left",
                                   "too_large",
                                   "not_here"
                                 ]
@@ -161915,6 +161922,7 @@
                                   "shown",
                                   "other_person",
                                   "deleted",
+                                  "left",
                                   "too_large",
                                   "not_here"
                                 ]
@@ -164584,6 +164592,7 @@
                                   "shown",
                                   "other_person",
                                   "deleted",
+                                  "left",
                                   "too_large",
                                   "not_here"
                                 ]
@@ -166761,6 +166770,7 @@
                               "other_person",
                               "conversation",
                               "deleted",
+                              "left",
                               "too_large"
                             ]
                           },

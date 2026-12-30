@@ -8,6 +8,7 @@ export { BadEvent, checkEvent, EVENT_FORMS, isKnownForm, personalFieldsOf, witho
 export { areaEventLine, type ExportCount, type ExportOptions, exportRecords, type IsLeftOut, runEventLine } from './export.ts'
 export { findCases, type FindListener, type FindOptions, type FoundCase, type FoundPlace, type NotRead } from './find.ts'
 export { type KeptRecords, keepRecords } from './keeper.ts'
+export { type Left, letLeave, type LeavingOptions } from './leaving.ts'
 export { RecordLists, type RecordListsOptions, type SignResult } from './lists.ts'
 export { type PersonText, personText, TextTooShort } from './person-text.ts'
 export { recordRetry, type RetryTools, type StepRetry } from './retried.ts'

@@ -261,6 +261,17 @@ const AsksFirstSchema = z
   .max(5)
   .describe('A person says yes before this, also when a package asks nobody: { because: public }, or { because: many, when: { field: to, more_than: 1 } }. Only an administrator can let it go without that, with "asks_nobody" in the settings of the connection. One that was there without it gets it only with a new version.')
 
+/** The longest time in which an answer that has to leave can stay: a year. */
+const MOST_STAYING_HOURS = 366 * 24
+const StaysForSchema = z
+  .string()
+  .regex(/^(run|[1-9][0-9]{0,3}[hd])$/, { error: 'Write "run" (as soon as the run is over), or a time such as "48h" or "30d".' })
+  .refine((after) => hoursOf(after) <= MOST_STAYING_HOURS, { error: 'At most a year. What may stay for longer goes with the record anyway.' })
+const StayingFieldsSchema = z.array(FieldNameSchema).min(1).max(20).describe('The fields of the answer, wherever they stand in it, whose values may be kept for ever, such as the number of a place.')
+
+/** For how many hours after the end of the run an answer stays: "run" is none. */
+export const hoursOf = (after: string): number => (after === 'run' ? 0 : Number(after.slice(0, -1)) * (after.endsWith('d') ? 24 : 1))
+
 export const ActionDescriptionSchema = z
   .strictObject({
     version: z.string().regex(/^[1-9][0-9]{0,3}$/, { error: 'A version is a whole number in quotes: "1".' }),
@@ -287,6 +298,10 @@ export const ActionDescriptionSchema = z
     record: line(500).describe('Names the record that it reads or changes: "task/{task}". A read and a change with the same name are about the same record, and the change is refused when somebody else was faster.').optional(),
     holds_version: z.literal(true).describe('The system takes no version with a change. The function in "prepare" or "code" reads the record right before it and holds it against ${run.version}, as the request would say it elsewhere.').optional(),
     own_fields: OwnFieldsSchema.describe('Fields that a company has added over there.').optional(),
+    leaves_record: z
+      .union([z.literal(false), z.strictObject({ after: StaysForSchema, stays: StayingFieldsSchema.optional() })], { error: 'Write { after: 48h }, or false for an answer that may be kept.' })
+      .describe('Where the terms say something else for this answer than for the others of the system: { after: 48h }, or false when it may be kept.')
+      .optional(),
     choices: ChosenSchema.optional(),
     prepare: IdSchema.describe('The function in src/run/<app>.ts that makes ${made.…} from the input before the request. It may read something first.').optional(),
     request: RequestSchema.optional(),
@@ -559,6 +574,15 @@ export const AppDescriptionSchema = z
       )
       .describe('What a company has set up over there and what the input of an action names: its projects, its states. Whoever builds an agent chooses among them in place of typing a word. Never people, and never records. The functions are in src/run/<app>.ts.')
       .optional(),
+    leaves_record: z
+      .strictObject({
+        after: StaysForSchema.describe('When it leaves the record: "run" as soon as the run is over, "48h" or "30d" after that.'),
+        stays: StayingFieldsSchema.optional(),
+        docs: link.describe('Where the vendor says what may be kept, and for how long.'),
+        about: WordsSchema.describe('The same in a sentence or two, for the page of the system.'),
+      })
+      .describe('The terms of the vendor do not allow to keep what its reads answer. So the answers leave the record of a run after its end, with every copy that the steps of the run have made of them. What the run gave as its result stays, and what a person decided.')
+      .optional(),
     parts: z.record(IdSchema, WordsSchema).refine((value) => Object.keys(value).length > 1, { error: 'One heading over everything says nothing. Write two or more, or none.' }).describe('The headings under which the pages show the actions, in this order: { cells: { en: Cells, de: Zellen } }. For a system with many actions.').optional(),
     actions: z.record(IdSchema, ActionDescriptionSchema),
     older: z.record(IdSchema, z.array(ActionDescriptionSchema).min(1)).describe('Versions before, for releases that name them.').optional(),
@@ -577,6 +601,20 @@ function textsAt(schema: DataSchema | undefined, [field, ...inside]: readonly st
   return schema?.type === 'object' && textsAt(schema.properties[field], inside)
 }
 
+/** Whether a field is called so, anywhere in an answer. */
+function hasField(schema: DataSchema, name: string): boolean {
+  if (schema.type === 'array') return hasField(schema.items, name)
+  return schema.type === 'object' && Object.entries(schema.properties).some(([field, one]) => field === name || hasField(one, name))
+}
+
+/** When the answer of this action has to leave the record of a run, and which fields of it stay. Null: it may be kept. */
+export function leavesRecord(app: Pick<AppDescription, 'leaves_record'>, action: Pick<ActionDescription, 'changes' | 'leaves_record'>): { hours: number; stays: string[]; docs: string } | null {
+  const all = app.leaves_record
+  if (!all || action.changes || action.leaves_record === false) return null
+  const { after, stays = [] } = { ...all, ...action.leaves_record }
+  return { hours: hoursOf(after), stays, docs: all.docs }
+}
+
 function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Report): void {
   const say = (path: Array<string | number>, message: string) => ctx.addIssue({ code: 'custom', path, message })
   const { changes, undo, repeat, input, output, request, code, answer, look, codes, bounds, record, prepare, own_fields: own, personal = {} } = action
@@ -585,6 +623,7 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   if (changes && repeat === undefined) say(['repeat'], 'Say what happens when it is sent twice: key, look or never.')
   if (action.unseen && (!changes || repeat === 'look')) say(['unseen'], changes ? 'What is found again leaves something to see. Leave out "unseen", or write another "repeat".' : 'It changes nothing, so there is nothing to see.')
   if (!changes && (undo !== undefined || repeat !== undefined || look !== undefined)) say(['changes'], 'It changes nothing, so "undo", "repeat" and "look" say nothing.')
+  if (changes && action.leaves_record !== undefined) say(['leaves_record'], 'It changes something, and what we have done over there stays in the record. Only the answer of a read leaves it.')
   if (!changes && action.asks_first) say(['asks_first'], 'It changes nothing, so nobody has to say yes.')
   if (!changes && action.shows !== undefined) say(['shows'], 'It changes nothing, so nobody has to see before what it would do.')
   asksAreRight(action.asks_first ?? [], input, say)
@@ -686,6 +725,12 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   const say = (path: Array<string | number>, message: string) => ctx.addIssue({ code: 'custom', path, message })
   if ((app.tried_with === 'real_account') !== (app.tried !== undefined)) say(['tried'], app.tried === undefined ? 'Say when somebody saw it work with a real account: { on: 2027-01-04, version: v1 }. "bun run connection:prove" writes it.' : 'Nobody has tried it with a real account, says "tried_with".')
   for (const [index, name] of (app.tried?.without ?? []).entries()) if (!Object.hasOwn(app.actions, name) && !Object.hasOwn(app.starts ?? {}, name)) say(['tried', 'without', index], `There is no action and no start "${name}".`)
+  const each = [...Object.entries(app.actions).map(([id, one]) => ({ path: ['actions', id], one })), ...Object.entries(app.older ?? {}).flatMap(([id, olds]) => olds.map((one, index) => ({ path: ['older', id, index], one })))]
+  if (!app.leaves_record) for (const { path, one } of each) if (one.leaves_record) say([...path, 'leaves_record'], 'Say it for the system first, with the page of the vendor and a sentence for people.')
+  for (const { path, names, outputs } of [
+    { path: ['leaves_record'], names: app.leaves_record?.stays, outputs: each.filter(({ one }) => !one.changes).map(({ one }) => one.output) },
+    ...each.map(({ path, one }) => ({ path: [...path, 'leaves_record'], names: one.leaves_record ? one.leaves_record.stays : undefined, outputs: [one.output] })),
+  ]) for (const [index, name] of (names ?? []).entries()) if (!outputs.some((output) => hasField(output, name))) say([...path, 'stays', index], `No answer has a field "${name}".`)
   const rights = (path: Array<string | number>, right: string | string[]) => {
     for (const one of rightsOf({ right })) if (!Object.hasOwn(app.rights, one)) say([...path, 'right'], `"rights" does not say what "${one}" is.`)
   }

@@ -19,6 +19,7 @@ import { eraseDocumentsOfCase } from './knowledge-bases.ts'
 import { forgetStepsInBases } from './knowledge-from-runs.ts'
 import { deleteWrongCases } from './wrong.ts'
 import { forgetScores } from './quality.ts'
+import { forgetLeaving } from './leaving.ts'
 import { forgetReadPages } from './read-pages.ts'
 import { forgetComputers } from './computers.ts'
 import { forgetWorkbenches } from './workbenches.ts'
@@ -69,6 +70,7 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await forgetAskedTasks(tx, runIds)
   await forgetConnectionWaits(tx, runIds)
   await forgetNotes(tx, runIds)
+  await forgetLeaving(tx, runIds)
   await forgetReadPages(tx, runIds)
   await forgetFileLinks(tx, runIds)
   await forgetRunFiles(tx, runIds)
@@ -125,6 +127,7 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null }: {
   await forgetAskedTasks(tx, runs)
   await forgetConnectionWaits(tx, runs)
   await forgetNotes(tx, runs)
+  await forgetLeaving(tx, runs)
   await forgetReadPages(tx, runs)
   await forgetFileLinks(tx, runs)
   await forgetRunFiles(tx, runs)
@@ -160,6 +163,7 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   await forgetAskedTasks(tx, runs)
   await forgetConnectionWaits(tx, runs)
   await forgetNotes(tx, runs)
+  await forgetLeaving(tx, runs)
   await forgetReadPages(tx, runs)
   await forgetFileLinks(tx, runs)
   await forgetRunFiles(tx, runs)

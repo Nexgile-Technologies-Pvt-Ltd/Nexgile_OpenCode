@@ -42,6 +42,8 @@ const v2 = z.literal(2)
 const tool = z.strictObject({ kind: z.enum(['read', 'action']), id: name })
 const problem = z.strictObject({ code: name, message: words, details: json.optional() })
 /** From version 2 of its events on: the words and the details are personal, each by itself, and the rest stays. */
+/** The address of a public page, such as the terms of a system: it comes from a description of ours. */
+const page = z.string().max(1_000).regex(/^https:\/\/[!-~]+$/)
 const recordedProblem = z.strictObject({ code: name, by: z.enum(PROBLEM_SAID_BY).nullable(), message: personal(words), details: personal(json.optional()) })
 /** The policies that allowed an action, and the approval that was given for it. */
 const allowedBy = z.array(name).max(1_000)
@@ -562,6 +564,32 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       documents: personal(z.array(document).max(1_000)),
       used: z.strictObject({ statedBytes: count.nullable(), readBytes: count.nullable(), ms: milliseconds }).nullable(),
       before: z.boolean(),
+    }),
+    6: z.strictObject({
+      type: z.literal('action.done'),
+      v: z.literal(6),
+      requestKey: name,
+      receipt: name,
+      output: personal(json),
+      allowedBy: z.array(name).max(1_000),
+      saw: personal(words.nullable()),
+      notes: z.array(words).max(100),
+      documents: personal(z.array(document).max(1_000)),
+      used: z.strictObject({ statedBytes: count.nullable(), readBytes: count.nullable(), ms: milliseconds }).nullable(),
+      before: z.boolean(),
+      leaves: z.strictObject({ system: name, docs: page, hours: count, stays: z.array(name).max(20) }).nullable(),
+    }),
+  },
+  'results.left': {
+    1: z.strictObject({
+      type: z.literal('results.left'),
+      v: v1,
+      systems: z.array(z.strictObject({ name, docs: page })).max(100),
+      answers: count,
+      events: z.array(count).max(1_000_000),
+      steps: z.array(name).max(1_000_000),
+      files: z.array(name).max(10_000),
+      stays: personal(z.array(z.strictObject({ receipt: name, values: z.array(words).max(10_000) })).max(100_000)),
     }),
   },
   'action.refused': {

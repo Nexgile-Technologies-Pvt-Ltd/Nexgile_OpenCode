@@ -15,12 +15,12 @@ import { heldHarms, wordsForHarms } from '../content-checks/harm/held.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import type { Json, JsonObject, RunScope } from '../contracts/index.ts'
 import { fileIdsIn, filePlaces } from '../files/index.ts'
-import { type CheckedWorkflow, differsBefore, keyOfPlace, placeOfKey } from '../interpreter/index.ts'
+import { type CheckedWorkflow, differsBefore, keyOfPlace, placeOfKey, takenOver } from '../interpreter/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/inner-runs.ts'
 import {
   addRun, addStart, type AreaTx, FINAL_RUN_STATES, findActiveDigest, findReleaseByDigest, getRelease, getRun, giveCaseTo, holdRelease, holdRun, isRunDeleted, type Kept, listRuns, listSameWork, listTriggers, releaseForNewRun, type ReleaseRow,
-  type RepeatOf, type RunRow, type RunState, startOfRun,
+  type RepeatOf, type RunRow, type RunState, startOfRun, stepsThatLeft,
 } from '../store/index.ts'
 import { hasLimit } from '../triggers/rows.ts'
 import { runStart } from '../triggers/starts.ts'
@@ -44,6 +44,8 @@ export type RepeatRefusal =
   /** The step was done because another one failed, and nobody knows any more which one that was. */
   | 'begins_unknown'
   | 'data_deleted'
+  /** The terms of a system do not allow to keep what a step before this one has found, so it left the record after the run. */
+  | 'results_left'
   /** Retired, not trusted any more, or it cannot be read any more. */
   | 'release_retired'
   | 'release_revoked'
@@ -187,7 +189,7 @@ export class Repeats {
       const held = await holdRun(tx, outer.id)
       // twice at the same moment, from two tabs or through two programs: the other one has it
       if (asked.idempotencyKey !== undefined && (await getRun(tx, runId))) return null
-      const why = !held || !isOver(held.state) ? refused('run_open', RUN_OPEN) : (await isRunDeleted(tx, outer.id)) ? refused('data_deleted', DATA_DELETED) : await openSameWork(tx, outer)
+      const why = !held || !isOver(held.state) ? refused('run_open', RUN_OPEN) : (await isRunDeleted(tx, outer.id)) ? refused('data_deleted', DATA_DELETED) : ((await openSameWork(tx, outer)) ?? (await resultsLeft(tx, found.levels)))
       if (why) return why
       const release = await this.hold(tx, outer, wanted)
       if (!release) return refused('release_changed', 'The releases of this package have changed since you looked. Look again.')
@@ -278,10 +280,10 @@ export class Repeats {
 
     const last = levels.at(-1)!
     const first = last.checked.stepOf(placeOfKey(last.key)!.id)!
-    const { taken, takenCount, again } = await store.inArea(areaId, (tx) => lookAhead(tx, levels), 'repeats.look')
+    const { taken, takenCount, again, left } = await store.inArea(areaId, async (tx) => ({ ...(await lookAhead(tx, levels)), left: await resultsLeft(tx, levels) }), 'repeats.look')
     const look: RepeatLook = {
       kind: 'look', run: outer, from: levels.map(({ key }) => key), begins: { step: first.id, title: first.title, kind: first.kind }, isEarlier,
-      whyNot: isOver(outer.state) ? open : refused('run_open', RUN_OPEN, { runId: outer.id }),
+      whyNot: isOver(outer.state) ? (open ?? left) : refused('run_open', RUN_OPEN, { runId: outer.id }),
       releases: await this.releasesFor(areaId, outer, release, start.forPerson !== null, levels), taken, takenCount, again,
       values: await this.valuesOf(areaId, last, first.id, start.forPerson !== null),
     }
@@ -403,4 +405,18 @@ function whyNoRelease({ state }: ReleaseRow): RepeatRelease['whyNot'] {
 async function openSameWork(tx: AreaTx, run: RunRow): Promise<RepeatRefused | null> {
   const open = (await listRuns(tx, { ids: (await listSameWork(tx, run.id)).slice(1), limit: MOST_REPEATS })).find(({ state }) => !isOver(state))
   return open ? refused('repeat_open', 'Somebody repeats this run already, and that one is not over yet.', { runId: open.id }) : null
+}
+
+/** A step before the one with which the new run would begin has no result any more, because a system does not allow to keep it. Null: all of them have theirs. */
+async function resultsLeft(tx: AreaTx, levels: readonly LevelBefore[]): Promise<RepeatRefused | null> {
+  const left = await stepsThatLeft(tx, levels.map(({ run }) => run.id))
+  if (left.size === 0) return null
+  for (const { run, key, checked, last } of levels) {
+    for (const row of takenOver(checked, placeOfKey(key)!, last.values()).steps.values()) {
+      if (!left.has(`${run.id} ${row.key}`)) continue
+      const { title } = checked.stepOf(row.step)!
+      return refused('results_left', `What the step "${title}" has found left the record after the run, because its system does not allow to keep it. Repeat from that step, or start a new run.`, { step: row.step })
+    }
+  }
+  return null
 }

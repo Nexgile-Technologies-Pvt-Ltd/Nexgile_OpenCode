@@ -2699,6 +2699,84 @@
       },
       "private": null,
       "digest": "7c198a8e2eafd8e59349f0c8e1c9eb213a2cb0922a984067e5bd45bb58366022"
+    },
+    {
+      "number": 102,
+      "key": "example-102",
+      "at": "2026-12-04T10:01:42.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "action.done",
+      "v": 6,
+      "previousDigest": "7c198a8e2eafd8e59349f0c8e1c9eb213a2cb0922a984067e5bd45bb58366022",
+      "details": {
+        "type": "action.done",
+        "v": 6,
+        "requestKey": "pay/1",
+        "receipt": "refund-88",
+        "allowedBy": [
+          "small-refund",
+          "approval-1"
+        ],
+        "notes": [
+          "A rule of the system changed the field \"to\"."
+        ],
+        "used": {
+          "statedBytes": 1200000,
+          "readBytes": 900000,
+          "ms": 1400
+        },
+        "before": true,
+        "leaves": {
+          "system": "Example Maps",
+          "docs": "https://maps.example.test/terms",
+          "hours": 0,
+          "stays": [
+            "place"
+          ]
+        }
+      },
+      "private": "AAFz8w/eVmV25JAj+7SH89QpR1RiNqCDAfgRjjAwb4OXyaYsCI0wxg09HYzDQ/1YUClJqVn4n5hQJlqfkwbcJbLXGIYo5se2k+aZ82APsR2lZi0atwZFtZLxxsHvCOjN7YbUXH7ZH3NcJIJgYzDBHSbNzgjqFtx9+i7tM0PxVqZsq/1n86LJMVaFNvOKcVvDp3YuLMAz4BVTNDBYGzRCDtVzp2yqC9OIe9/D9/GUg9MUy99Reowc2+mc+xhTlO9CqQYduAWy6vrOilnK/7eTmbYzVKbU1J7R9jrfY02Nd3g+uDXCbw7jxrAWk4xg018KJ5W6qMpCC24YHAVS8BBi43njuPIjRESNS9/k9/ox/9rnzcgTIK6joUlpoB7HkL6nBSeAnw6kwKJ4vNLC+BZtlRf4DKWqfD4MhrmNYi95Yw9QkpoOxbp+8XT2ap/X4Fzr35kEoAaH8PXj9edkNz97Fr1Zb0CHhVsNWZKcy1X8AH0mzo8Bbe3nkGm0Yls51aiiL/UkNB/HmA==",
+      "digest": "65bd2c524a4a728ca106dd657c177c98e9567a915265dbdc81da835b5a25c6b3"
+    },
+    {
+      "number": 103,
+      "key": "example-103",
+      "at": "2026-12-04T10:01:43.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "results.left",
+      "v": 1,
+      "previousDigest": "65bd2c524a4a728ca106dd657c177c98e9567a915265dbdc81da835b5a25c6b3",
+      "details": {
+        "type": "results.left",
+        "v": 1,
+        "systems": [
+          {
+            "name": "Example Maps",
+            "docs": "https://maps.example.test/terms"
+          }
+        ],
+        "answers": 2,
+        "events": [
+          7,
+          9,
+          12
+        ],
+        "steps": [
+          "find",
+          "plan"
+        ],
+        "files": [
+          "file-7"
+        ]
+      },
+      "private": "AAGsridtk0EtMhvnfcnn0VmW7mvZUCktPyp2IAqJ9vU6pRdhyjut/+sm4MsAERQvV8D1eux3DI+VUZr0KlE1KvH9NgYRWL+ZX4awDeVN4g/wiUxjguC9C4ARmddVd3o=",
+      "digest": "e411eb2cc722b3d545ed8091c9c8f729a3a8700f8fcbc4d4dc0e50b3dd510e1b"
     }
   ]
 }

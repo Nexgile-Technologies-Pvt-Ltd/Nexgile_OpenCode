@@ -8,7 +8,7 @@ import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelMeasured, ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
 import type { BelowLeast, CheckedSentences, SentenceShare } from './sentences.ts'
-import type { ExchangeMark, ReadUse } from './tools.ts'
+import type { ExchangeMark, LeavesRecord, ReadUse } from './tools.ts'
 
 /**
  * What can happen in a run. The run record (RTM-8) keeps these events, the Console shows them, and the tests of a package read them.
@@ -75,6 +75,7 @@ export type RunEvent =
   | ModelLevelSaid
   | ActionAsked
   | ActionDone
+  | ResultsLeft
   | ActionRefused
   | ActionFailed
   | ActionUnknown
@@ -1088,7 +1089,7 @@ interface ActionAsked {
   undoes: string | null
 }
 
-type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4 | ActionDone5
+type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4 | ActionDone5 | ActionDone6
 
 interface ActionDone1 {
   type: 'action.done'
@@ -1124,6 +1125,33 @@ interface ActionDone5 extends Omit<ActionDone4, 'v'> {
   v: 5
   /** This request did not do it: another one had done it with the same key before, as the run that this one repeats. It was not done a second time. */
   before: boolean
+}
+
+interface ActionDone6 extends Omit<ActionDone5, 'v'> {
+  v: 6
+  /** The terms of its system do not allow to keep the answer, so it leaves the record after the run (`results.left`). Null: it stays with the run. */
+  leaves: LeavesRecord | null
+}
+
+/**
+ * What the terms of a system did not allow to keep has left the record of this run, after its end: the answers, and what its steps had copied from
+ * them. The events stay, and the chain holds. What the run was asked for, what people decided and what it changed outside stays too.
+ */
+interface ResultsLeft {
+  type: 'results.left'
+  v: 1
+  /** Whose terms say so, and where they say it. */
+  systems: Array<{ name: string; docs: string }>
+  /** Of so many answers. The answers can be those of a run that belongs together with this one. */
+  answers: number
+  /** The numbers of the events of this run whose values are gone. */
+  events: number[]
+  /** The steps whose result is gone, or a part of it. */
+  steps: string[]
+  /** Files that had come with the answers. */
+  files: string[]
+  /** What may be kept of them, such as the numbers of places, by the receipt of the answer. */
+  stays: Array<{ receipt: string; values: string[] }>
 }
 
 interface ActionRefused1 {
@@ -1612,7 +1640,8 @@ export const RUN_EVENTS = {
   'model.thought': [1],
   'model.level': [1],
   'action.asked': [1],
-  'action.done': [1, 2, 3, 4, 5],
+  'action.done': [1, 2, 3, 4, 5, 6],
+  'results.left': [1],
   'action.refused': [1, 2],
   'action.failed': [1, 2],
   'action.unknown': [1, 2],
