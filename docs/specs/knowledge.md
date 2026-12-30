@@ -324,6 +324,9 @@ With **The same people as in SharePoint** (or Google Drive, or Confluence), Nexg
 - **Before an answer.** When we asked longer than 60 minutes ago, we ask again before anybody is shown words of a file: in the
   search, on its page, in a download, and before the agent reads it. Somebody who lost the right there has lost it here with the
   next answer after that time, also when they were only taken out of a group.
+- **For one file, sooner.** Whoever opens a file, downloads it, or lets the agent read it is asked about when we asked longer than a
+  minute ago. So a right that was taken away does not open the file any more, at most a minute later; a search can still show a sentence
+  of it until the 60 minutes are over. If the source does not answer then, the 60 minutes count for one file too.
 - **Once a day for every file**, also when nobody changed it. The names of files in lists and the number of files follow this reading,
   and so does somebody who gets a right there: they find the file here within 24 hours.
 

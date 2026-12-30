@@ -45,7 +45,7 @@ import type { Principal } from '../http/context.ts'
 import { combineRoles, effectiveAccess, findLiveKnowledgePlace, findLiveProject, isReadOnly, lowerRole, type SpecsRole } from '../specs/authz.ts'
 import { noteFilesOpened } from './private/opened.ts'
 import { isFolderShown } from './readers/folders.ts'
-import { unchecked } from './readers/fresh.ts'
+import { stillReads, unchecked } from './readers/fresh.ts'
 import { countsIn, inScopes, isSourceShown, linkNotShared, ofProject, type KnowledgeReadScopes } from './shared/rule.ts'
 
 export const KNOWLEDGE_ACTION_NAMES = ['knowledge.read', 'knowledge.manage', 'knowledge.decide'] as const
@@ -175,7 +175,7 @@ export async function knowledgeFileScope(tx: OrgTx, caller: Caller, fileId: stri
     select f.project_id as "projectId", f.access_state = 'mirrored' as mirrored, f.only_opened_by as "onlyOpenedBy" from knowledge_files f where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${isOpenTo(tx, caller)}`)
   if (!file) return null
   const scope: KnowledgeScope | null = file.projectId ? await projectScope(tx, caller, file.projectId) : { kind: 'org', orgRole: await orgRoleOf(tx, caller) }
-  if (file.mirrored && scope && knowledgeActionsIn(scope) && (await unchecked(tx, readerOfCaller(caller), [fileId], whenUnchecked)).size > 0) return null
+  if (file.mirrored && scope && knowledgeActionsIn(scope) && !(await stillReads(tx, readerOfCaller(caller), fileId, whenUnchecked))) return null
   // KNW-3: somebody else is let to it, so who added it cannot keep it private any more
   const { userId, serviceRole } = callerOf(caller)
   if (file.onlyOpenedBy !== null && (serviceRole || file.onlyOpenedBy !== userId) && scope && knowledgeActionsIn(scope)) await noteFilesOpened(tx, serviceRole ? null : userId, [fileId])
