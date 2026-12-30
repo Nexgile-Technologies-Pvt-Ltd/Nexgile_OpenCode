@@ -83,6 +83,17 @@ For all regions:
 | `STUDIO_HOSTED_OWN_KEYS_AWS_KMS_LOGIN`, `…_GCP_KMS_LOGIN`, `…_AZURE_KEY_VAULT_LOGIN`, `…_OCI_VAULT_LOGIN` | unset | For each service of the line above, the name of that login, such as the ARN of its role or the address of its service account. The page shows it, and the customer lets it use their key |
 | `STUDIO_HOSTED_OWN_KEYS_ADDRESS` | unset | Only for tests: a made-up service of keys |
 
+To [measure from outside](#measure-from-two-places), and for the people of yours who look after it:
+
+| Variable | Usual | What it is |
+| --- | --- | --- |
+| `STUDIO_HOSTED_PLACES` | none | The places that measure, two to eight: `fra,par`. Without them nothing is measured, and the page of the state says so |
+| `STUDIO_HOSTED_PLACE_FRA_NAME` | needed | The place as people say it: `Frankfurt`. For each one, with its short name in capital letters |
+| `STUDIO_HOSTED_PLACE_FRA_KEY` (or `…_KEY_FILE`) | needed | Its key: at least 32 letters, digits, `-` and `_`, such as `openssl rand -hex 32`. Each place has its own |
+| `STUDIO_HOSTED_PROMISE` | none | The uptime that you promise for each month, in percent: `99.9`. It stands on the page of every customer, so it is what the contract says |
+| `STUDIO_HOSTED_OPERATORS` | nobody | Addresses of the accounts, with commas between them, that see all hosted Runtimes with their breaks, write what a break was, and announce work |
+| `STUDIO_HOSTED_SUPPORT` | nobody | Addresses of the accounts for whom a customer may [open a door](#support) |
+
 For each region, with its name in capital letters in place of `EU`:
 
 | Variable | Usual | What it is |
@@ -141,6 +152,43 @@ Each region also needs its `…_RUNNER_…`, `…_BUCKETS_KEY_ID`, `…_BUCKETS_
   the way for help is [#2134](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2134).
 - **A step that fails is tried again,** after 1 second and then more and more rarely, up to every 5 minutes. A machine that does not answer three times gets a new one with the same volume.
 
+## Measure from two places
+
+How the minutes count is in the [guide for customers](hosted-runtime.md#uptime). This is what the platform needs for it:
+
+- **At least two places**, at two providers or in two regions, and none of them where the Runtimes are. Each runs a small program that asks the platform which addresses there are, looks at each one in every minute, and sends what it saw. It needs no database and no port of its own.
+- **It asks and sends with its key** at `/api/studio-hosted/places` of the platform. The key opens a list of addresses without a name of a customer, and the small run of a Runtime. It opens nothing else, and no Runtime ever sees it. To change it, set the new one here and at the place:
+  meanwhile the place keeps what it saw.
+- **A place that is cut off itself says so.** It looks at addresses of others too. When it does not reach these either, its minute counts for nothing.
+- **A clock that is wrong** by more than five seconds stops the program: it says `measure_clock_wrong` in its log and writes nothing down.
+- **What was measured cannot be changed by hand.** Everything is worked out anew from the raw measurements each time, and a customer can do the same.
+
+The program is one file, [`infra/hosted/measure/measure.ts`](../../infra/hosted/measure/measure.ts). Build its image and start it at each place:
+
+```sh
+docker build -t nexgile/hosted-measure infra/hosted/measure
+docker run -d --name nexgile-measure --restart unless-stopped -v nexgile-measure:/var/lib/nexgile-measure -v /etc/nexgile-measure/key:/run/secrets/key:ro \
+  -e NEXGILE_MEASURE_PLATFORM=https://<address of the platform> -e NEXGILE_MEASURE_KEY_FILE=/run/secrets/key \
+  -e NEXGILE_MEASURE_OTHERS=https://<one of others>/,https://<another one>/ nexgile/hosted-measure
+docker run --rm -v /etc/nexgile-measure/key:/run/secrets/key:ro -e … nexgile/hosted-measure check
+```
+
+| Setting of the program | What it is |
+| --- | --- |
+| `NEXGILE_MEASURE_PLATFORM` | The address of the platform |
+| `NEXGILE_MEASURE_KEY` or `NEXGILE_MEASURE_KEY_FILE` | The key of this place. It runs as the user 10001, who has to be able to read the file |
+| `NEXGILE_MEASURE_OTHERS` | Two or more addresses that do not belong to you and that are always there. It asks them only in a minute in which a Runtime did not answer. Ask their owners, or use a service that is made for it |
+| `NEXGILE_MEASURE_STATE` | Where it keeps what is not sent yet, for three days: `/var/lib/nexgile-measure`. Give it a volume, so that a restart loses nothing |
+
+`check` asks the platform and the others once and says what is wrong. Its log has a line only when something changes: `measure_platform_away`, `measure_cut_off`, `measure_clock_wrong`, `measure_not_sent`.
+
+When a place says nothing for ten minutes, the page of the operators shows since when. With one place left everything goes on, but then a fault of its net alone decides, so repair it soon.
+
+## Support
+
+Nobody of yours sees what is in a hosted Runtime. The machine tells the platform how it is, its version, the kinds of its problems and numbers. When a customer needs somebody who looks inside, an Owner asks for it in Studio, for one address of `STUDIO_HOSTED_SUPPORT` and for some hours, and an
+administrator of the Runtime says yes there. Every look is in the record of the customer.
+
 ## Try it on a cluster of your computer
 
 It takes about ten minutes, and needs Docker, [kind](https://kind.sigs.k8s.io), a PostgreSQL and a service with buckets that can make users (the one of `infra/compose.yaml` does).
@@ -184,5 +232,4 @@ it also tries more than forty ways out: to the Runtime of another organisation (
 ## What is not built here
 
 - Backups, a restore, updates of the image without a break: [#2133](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2133). Until then the volume and its snapshots at the place are all there is, so **do not take real data before it is done**.
-- A measured promise, limits of use, and support with a key: [#2134](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2134).
 - A private line. It is a request of the customer, and you build it by hand at the place.

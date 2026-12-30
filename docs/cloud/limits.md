@@ -136,6 +136,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.given.get` (GET /api/v1/me/given/:givenId/versions/:number) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
 | `me.given.list` (GET /api/v1/me/given) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
 | `me.given.takeDown` (POST /api/v1/me/given/:givenId/take-down) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-4 |
+| `me.hosted.announce` (POST /api/v1/me/hosted-windows) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
+| `me.hosted.doors` (GET /api/v1/me/hosted-doors) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
+| `me.hosted.explain` (PUT /api/v1/me/hosted/:hostedId/breaks/:breakId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
+| `me.hosted.get` (GET /api/v1/me/hosted/:hostedId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
+| `me.hosted.list` (GET /api/v1/me/hosted) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
+| `me.hosted.look` (GET /api/v1/me/hosted-doors/:doorId/look) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
+| `me.hosted.withdraw` (POST /api/v1/me/hosted/:hostedId/windows/:windowId/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
 | `me.notificationPreferences.get` (GET /api/v1/me/notification-preferences) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.put` (PUT /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.reset` (DELETE /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
@@ -1854,13 +1861,18 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.groups.update` (PATCH /api/v1/orgs/:orgId/studio/groups/:groupId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.home.get` (GET /api/v1/orgs/:orgId/studio) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-1 |
 | `studio.hosted.allow` (POST /api/v1/orgs/:orgId/studio/hosted/addresses) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.askHelp` (POST /api/v1/orgs/:orgId/studio/hosted/help) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
+| `studio.hosted.breaks` (GET /api/v1/orgs/:orgId/studio/hosted/state/breaks) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
 | `studio.hosted.disallow` (POST /api/v1/orgs/:orgId/studio/hosted/addresses/remove) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.doors` (GET /api/v1/orgs/:orgId/studio/hosted/help) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
 | `studio.hosted.end` (POST /api/v1/orgs/:orgId/studio/hosted/end) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.endHelp` (POST /api/v1/orgs/:orgId/studio/hosted/help/end) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
 | `studio.hosted.export` (GET /api/v1/orgs/:orgId/studio/hosted/export) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
 | `studio.hosted.exportKeys` (GET /api/v1/orgs/:orgId/studio/hosted/export/keys) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
 | `studio.hosted.get` (GET /api/v1/orgs/:orgId/studio/hosted) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
 | `studio.hosted.leave` (POST /api/v1/orgs/:orgId/studio/hosted/leave) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
 | `studio.hosted.lookAtDomain` (POST /api/v1/orgs/:orgId/studio/hosted/domain/look) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.measurements` (GET /api/v1/orgs/:orgId/studio/hosted/state/months/:month) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
 | `studio.hosted.order` (POST /api/v1/orgs/:orgId/studio/hosted) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
 | `studio.hosted.renewKey` (POST /api/v1/orgs/:orgId/studio/hosted/key/renew) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
 | `studio.hosted.resize` (POST /api/v1/orgs/:orgId/studio/hosted/size) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
@@ -1868,8 +1880,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.hosted.setKey` (PUT /api/v1/orgs/:orgId/studio/hosted/key) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
 | `studio.hosted.setSettings` (PUT /api/v1/orgs/:orgId/studio/hosted/settings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
 | `studio.hosted.setSignIn` (PUT /api/v1/orgs/:orgId/studio/hosted/sign-in) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.setTold` (PUT /api/v1/orgs/:orgId/studio/hosted/state/told) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
 | `studio.hosted.settings` (GET /api/v1/orgs/:orgId/studio/hosted/settings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.state` (GET /api/v1/orgs/:orgId/studio/hosted/state) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
 | `studio.hosted.stay` (POST /api/v1/orgs/:orgId/studio/hosted/stay) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
+| `studio.hosted.tryTold` (POST /api/v1/orgs/:orgId/studio/hosted/state/told/try) | person | 5 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
 | `studio.hosted.useDomain` (POST /api/v1/orgs/:orgId/studio/hosted/domain/use) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-6 |
 | `studio.improve.allow` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/improve/decisions/:decisionId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-5 |
 | `studio.improve.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/improve/changes/:changeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-5 |
@@ -3523,3 +3538,17 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Days until everything is deleted after somebody left | Runtime | 30 | — | it is deleted with its export; an Owner can end it earlier, or let it go on | RDY-6 |
 | How long a request waits while its Runtime gets another machine | request | 1 min | — | 503 with `Retry-After`; a person sees a page that says why | RDY-6 |
 | Requests to addresses of hosted Runtimes that nobody has | address | 120 | 1 min | 429 with `Retry-After` | RDY-6 |
+| Runs at a time in a small hosted Runtime | Runtime | 25 | — | the next ones wait in line, and none is lost | RDY-8 |
+| Bytes of the database and the files of a small hosted Runtime | Runtime | 20,000,000,000 | — | nothing new begins and no file is taken in; what is at work goes on | RDY-8 |
+| People who used a small hosted Runtime | Runtime | 50 | 30 days | the next one cannot sign in; an administrator always can | RDY-8 |
+| Requests of programs to a small hosted Runtime | Runtime | 600 | 1 min | 429 with `Retry-After` | RDY-8 |
+| Runs at a time in a medium hosted Runtime | Runtime | 100 | — | the next ones wait in line, and none is lost | RDY-8 |
+| Bytes of the database and the files of a medium hosted Runtime | Runtime | 35,000,000,000 | — | nothing new begins and no file is taken in; what is at work goes on | RDY-8 |
+| People who used a medium hosted Runtime | Runtime | 200 | 30 days | the next one cannot sign in; an administrator always can | RDY-8 |
+| Requests of programs to a medium hosted Runtime | Runtime | 2,400 | 1 min | 429 with `Retry-After` | RDY-8 |
+| Keys of a measuring place that open nothing | address | 60 | 1 min | 429 | RDY-8 |
+| Runtimes and minutes of each in one report of a measuring place | report | 1,000 and 1,440 | — | 422 | RDY-8 |
+| People of Nexgile who may look into a hosted Runtime at once | Runtime | 10 | — | 422 `limit_reached` (`details.limit`: `studio_hosted_doors`) | RDY-8 |
+| Hours for which one may look | door | 8 | — | 400 `validation_failed`; a door ends by itself, also when nobody says yes within a day | RDY-8 |
+| Months of measurements | Runtime | 13 and the one of now | — | older ones are deleted, with their breaks | RDY-8 |
+| How long a message to the own address of a customer is tried | message | 1 day | — | the page says that it did not arrive | RDY-8 |

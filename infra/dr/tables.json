@@ -1894,10 +1894,31 @@
   "studio_hosted_addresses": {
     "optional": true
   },
+  "studio_hosted_breaks": {
+    "optional": true
+  },
   "studio_hosted_challenges": {
     "optional": true
   },
+  "studio_hosted_days": {
+    "optional": true
+  },
   "studio_hosted_domains": {
+    "optional": true
+  },
+  "studio_hosted_doors": {
+    "optional": true
+  },
+  "studio_hosted_looks": {
+    "optional": true
+  },
+  "studio_hosted_messages": {
+    "optional": true
+  },
+  "studio_hosted_watch": {
+    "optional": true
+  },
+  "studio_hosted_windows": {
     "optional": true
   },
   "studio_improve_decisions": {

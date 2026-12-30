@@ -1,4 +1,5 @@
 /** What the page "Evidence" says about an exception and about a change. A name that a newer Runtime sends stands there as it is. */
+import type { Answer } from '../api/client.ts'
 import type { Texts, TextKey } from '../i18n/index.ts'
 import { roleName } from '../people/words.ts'
 import { nameInQuotes } from '../settings/words.ts'
@@ -31,6 +32,14 @@ export function exceptionWords(texts: Texts, { kind, about }: Pick<Exception, 'k
   }
 }
 
+const LOOKS = ['numbers', 'log', 'runs', 'run', 'conversations', 'conversation'] as const satisfies ReadonlyArray<Answer<'help_doors.looks'>['looks'][number]['what']>
+/** `run 0198…`: what somebody of the support looked at, and which one. */
+function lookWords({ t }: Texts, more: string): string {
+  const [what, about] = more.split(' ')
+  const known = LOOKS.find((one) => one === what)
+  return known ? [t(`help.look.${known}`), about].filter(Boolean).join(' ') : more
+}
+
 export function changeWords(texts: Texts, { kind, about, more }: Pick<Changed, 'kind' | 'about' | 'more'>): string {
   const { t } = texts
   const name = about === null ? t('evidence.gone') : visible(about)
@@ -50,6 +59,10 @@ export function changeWords(texts: Texts, { kind, about, more }: Pick<Changed, '
     case 'old_secret_ended': return t('evidence.change.old_secret_ended', { name })
     case 'encryption_key': return t('evidence.change.encryption_key', { name: plain })
     case 'release': return t('evidence.change.release', { name, version: plain })
+    case 'help_opened': return t(more === 'texts' ? 'evidence.change.help_opened.texts' : 'evidence.change.help_opened', { name })
+    case 'help_refused': return t('evidence.change.help_refused', { name })
+    case 'help_ended': return t('evidence.change.help_ended', { name })
+    case 'help_looked': return t('evidence.change.help_looked', { name, what: lookWords(texts, plain) })
   }
 }
 

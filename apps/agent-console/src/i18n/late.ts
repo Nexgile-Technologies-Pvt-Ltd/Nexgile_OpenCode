@@ -63,6 +63,7 @@ export const LATE = [
   'documents',
   'evidence',
   'figures',
+  'help',
   'identities',
   'inbox.comes',
   'inbox.data',

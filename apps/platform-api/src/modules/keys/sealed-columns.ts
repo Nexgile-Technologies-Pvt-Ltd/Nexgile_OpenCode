@@ -370,6 +370,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update studio_hosted set secrets_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and secrets_encrypted = ${r.value}`,
   },
   {
+    name: 'studio_hosted_watch.tell_secret_encrypted',
+    label: 'studio-hosted-tell',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_hosted_tell_read')<SealedRow>`
+      select hosted_id::text as id, tell_secret_encrypted as value from studio_hosted_watch
+      where org_id = ${tx.orgId} and hosted_id::text > ${after} and substring(tell_secret_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_hosted_tell_write')`
+      update studio_hosted_watch set tell_secret_encrypted = ${next} where org_id = ${tx.orgId} and hosted_id = ${r.id}::uuid and tell_secret_encrypted = ${r.value}`,
+  },
+  {
     name: 'studio_hosted_domains.key_encrypted',
     label: 'studio-hosted-domain',
     read: (tx, before, after, limit) => tx.named('keys.sealed_hosted_domain_read')<SealedRow>`

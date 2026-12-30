@@ -213,6 +213,37 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, hosted_id, name, state, created_at, proven_at, problem, valid_from, valid_until from studio_hosted_domains
       where org_id = ${tx.orgId} and (${id(after, 'hosted_id')}::uuid is null or hosted_id > ${id(after, 'hosted_id')}::uuid) order by hosted_id limit ${limit}`,
   },
+  // RDY-8: the uptime with each break and each planned work, and who of Nexgile might look inside. The raw measurements are a download of the page of the state
+  studio_hosted_days: {
+    columns: ['org_id', 'hosted_id', 'day', 'up', 'down', 'partly'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_hosted_days')<Row>`
+      select org_id, hosted_id, day::text as day, up, down, partly from studio_hosted_days
+      where org_id = ${tx.orgId} and (${id(after, 'hosted_id')}::uuid is null or (hosted_id, day) > (${id(after, 'hosted_id')}::uuid, ${id(after, 'day')}::date)) order by studio_hosted_days.hosted_id, studio_hosted_days.day limit ${limit}`,
+  },
+  studio_hosted_windows: {
+    columns: ['org_id', 'id', 'hosted_id', 'kind', 'from_at', 'until_at', 'note', 'made_at', 'made_by'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_hosted_windows')<Row>`
+      select org_id, id, hosted_id, kind, from_at, until_at, note, made_at, made_by from studio_hosted_windows
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_hosted_breaks: {
+    columns: ['org_id', 'id', 'hosted_id', 'began_at', 'ended_at', 'minutes', 'what', 'places', 'cause', 'cause_text', 'done_text', 'written_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_hosted_breaks')<Row>`
+      select org_id, id, hosted_id, began_at, ended_at, minutes, what, places, cause, cause_text, done_text, written_at from studio_hosted_breaks
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_hosted_watch: {
+    columns: ['org_id', 'hosted_id', 'used', 'used_at', 'tell_email', 'tell_url', 'tell_by', 'tell_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_hosted_watch')<Row>`
+      select org_id, hosted_id, used, used_at, tell_email, tell_url, tell_by, tell_at from studio_hosted_watch
+      where org_id = ${tx.orgId} and (${id(after, 'hosted_id')}::uuid is null or hosted_id > ${id(after, 'hosted_id')}::uuid) order by hosted_id limit ${limit}`,
+  },
+  studio_hosted_doors: {
+    columns: ['org_id', 'id', 'hosted_id', 'person_id', 'person_name', 'person_email', 'reason', 'with_texts', 'areas', 'hours', 'state', 'asked_by', 'asked_at', 'opened_at', 'open_until', 'ended_at', 'ended_why', 'looks', 'looked_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_hosted_doors')<Row>`
+      select org_id, id, hosted_id, person_id, person_name, person_email, reason, with_texts, areas, hours, state, asked_by, asked_at, opened_at, open_until, ended_at, ended_why, looks, looked_at from studio_hosted_doors
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
   // what somebody typed in and what came back are gone after 30 days, and are not in it
   studio_runtime_orders: {
     columns: ['id', 'org_id', 'runtime_id', 'kind', 'area', 'project_id', 'project_version', 'state', 'failed', 'created_by', 'token_id', 'created_at', 'taken_at', 'ended_at'],

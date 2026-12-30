@@ -876,6 +876,11 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
       return { path: '/api/v1/areas/finance/recovery/open', body: { reason: 'Compared the list of refunds' } }
     },
   },
+  // of a Runtime that Nexgile runs for its customer alone: hosted/__tests__/help.integration.ts
+  'help_doors.looks': { who: ['administrator', 'auditor'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/help-doors/${Bun.randomUUIDv7()}/looks` }) },
+  'help_doors.list': { who: ['administrator', 'auditor'], keys: false, status: 404, request: at('/api/v1/areas/finance/help-doors') },
+  'help_doors.open': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/help-doors/${Bun.randomUUIDv7()}/open` }) },
+  'help_doors.close': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/help-doors/${Bun.randomUUIDv7()}/close` }) },
   'stops.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/stops') },
   'stops.set': { who: ['operator'], status: 201, request: async () => ({ path: '/api/v1/areas/finance/stops', body: { covers: 'tool', id: 'no-such-tool', form: 'pause', reason: 'Odd amounts' } }) },
   'stops.lift': {

@@ -1,6 +1,8 @@
 /** What the platform asks the machine of a hosted Runtime (RDY-6; `apps/agent-runtime/src/hosted/gate.ts` answers). Every request shows the key of the door, and over TLS only a machine with a certificate of ours is asked. */
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { STUDIO_HOSTED_WATCH, type StudioHostedDoorEnd } from '@nexgile/platform-client'
 import { z } from 'zod'
+import { HostedUsed } from '../watch/used.ts'
 import { type Calls, DOOR_KEY_HEADER, wayTo } from '../call.ts'
 import type { HostedSpec } from './spec.ts'
 
@@ -25,6 +27,8 @@ export const HostedState = z.object({
   administratorAt: z.iso.datetime().nullable(),
   refused: Told.nullable(),
   exported: z.object({ id: z.string(), state: z.enum(['making', 'made', 'failed']), bytes: z.number().min(0), files: z.number().int().min(0), sha256: z.string().regex(/^[0-9a-f]{64}$/).nullable() }).nullable(),
+  /** What it takes, beside the limits of its size. Null: it does not run now. A machine of before says nothing about it. */
+  used: HostedUsed.nullish(),
 })
 export type HostedState = z.infer<typeof HostedState>
 
@@ -61,6 +65,39 @@ export async function beginExport(calls: Calls, at: HostedMachineAt, id: string)
   const answer = await ask(calls, at, `/exports/${id}`, { method: 'POST' })
   await answer?.body?.cancel().catch(() => {})
   return answer?.status === 202
+}
+
+// ── who of Nexgile may look inside ───────────────────────────────────────────
+
+export interface DoorToTell {
+  id: string
+  /** The name of the person. */
+  person: string
+  reason: string
+  withTexts: boolean
+  areas: string[]
+  hours: number
+  /** The name of the Owner who asked for it. */
+  askedBy: string | null
+  askedAt: string
+  /** Why it is over, as we know it. Null: it is not. */
+  ended: StudioHostedDoorEnd | null
+}
+const Moment = z.iso.datetime()
+/** Who said yes in the Runtime is not said here: it stands in the record there. */
+const DoorSaid = z.object({ id: z.uuid(), state: z.enum(['asked', 'open', 'ended']), openedAt: Moment.nullable(), until: Moment.nullable(), endedWhy: z.enum(['administrator', 'refused', 'time']).nullable() })
+export type HostedDoorSaid = z.infer<typeof DoorSaid>
+
+/** All of them at once: one that is not in the list is over. Null: it does not answer, or it is a machine of before, which knows no such doors. */
+export const tellDoors = async (calls: Calls, at: HostedMachineAt, doors: readonly DoorToTell[]): Promise<HostedDoorSaid[] | null> =>
+  (await read(await ask(calls, at, '/help', { method: 'PUT', body: JSON.stringify({ doors }) }), [200], z.object({ doors: z.array(DoorSaid).max(200) })))?.doors ?? null
+
+const Seen = z.union([z.object({ text: z.string().max(STUDIO_HOSTED_WATCH.look), next: z.string().max(200).nullable() }), z.object({ refused: z.enum(['closed', 'no_texts', 'no_area', 'not_found']) })])
+/** One look through a door. The Runtime writes it into its record before it answers. */
+export async function lookThrough(calls: Calls, at: HostedMachineAt, doorId: string, { what, ...rest }: { what: string; area?: string | undefined; id?: string | undefined; after?: string | undefined }): Promise<z.infer<typeof Seen> | null> {
+  const query = new URLSearchParams({ what })
+  for (const [name, value] of Object.entries(rest)) if (value !== undefined) query.set(name, value)
+  return read(await ask(calls, at, `/help/${doorId}?${query}`), [200, 403, 404], Seen)
 }
 
 // ── the export of a place without buckets ────────────────────────────────────

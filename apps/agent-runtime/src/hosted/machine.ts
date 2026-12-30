@@ -13,8 +13,10 @@ import { existsSync } from 'node:fs'
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { systemClock } from '@nexgile/agent-runtime/clock'
 import { SQL } from 'bun'
 import { z } from 'zod'
+import { HelpDoors, ToldDoors } from '../help-doors.ts'
 import { askThisMachineDirectly } from '../inside.ts'
 import { errorWords, type Log } from '../log.ts'
 import { startProgram, type Program, type ProgramOptions } from '../program.ts'
@@ -25,8 +27,10 @@ import { VERSION } from '../version.ts'
 import type { WholeLimits, WholeOptions, WholeUse } from '../whole-part.ts'
 import { Bucket } from './bucket.ts'
 import { exportOf, inBucket, inFolder } from './export.ts'
-import { createGate, HOLD_MS } from './gate.ts'
 import { HostedCheck } from './check.ts'
+import { createGate, HOLD_MS } from './gate.ts'
+import { helpLooks } from './help.ts'
+import { type HostedLog } from './logs.ts'
 import { administratorsOf, CHECK_AREA, hostedSettings, OBJECTS_PREFIX, Spec } from './settings.ts'
 import { databaseMeter, measureOf } from './storage.ts'
 
@@ -68,6 +72,9 @@ const Env = z.object({
   NEXGILE_RPC_TLS_CERT: z.string().optional(),
   NEXGILE_RPC_TLS_KEY: z.string().optional(),
 })
+
+/** Where everything of the machine lies: on its volume. It is known before anything else is read, for the log. */
+export const hostedFolder = (env: Record<string, string | undefined>): string => Env.shape.NEXGILE_HOSTED_FOLDER.parse(env.NEXGILE_HOSTED_FOLDER)
 
 /** What the platform has set for this machine. Whatever has a certificate listens to the platform; without one, this computer alone reaches it. */
 export async function readMachine(env: Record<string, string | undefined>): Promise<MachineOf> {
@@ -160,7 +167,8 @@ const isAway = (err: unknown): boolean => err instanceof SettingsError && err.pr
 /** Whether two specs make the same Runtime: a new code for Studio alone starts nothing. */
 const runtimeOf = ({ generation: _, studio: { code: __, ...studio }, ...rest }: Spec): string => JSON.stringify({ ...rest, studio })
 
-export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
+/** `log`: its whole log is also what an open door of the support reads. */
+export async function startMachine(of: MachineOf, log: Log | HostedLog): Promise<Machine> {
   const { folder, listen, healthPort } = of
   const objectsFolder = join(folder, 'objects')
   const exportsFolder = join(folder, 'exports')
@@ -190,7 +198,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
     const passwords = passwordsOf(seed)
     const { adminUrl: given, name, bin } = of.database
     if (given === null) {
-      server = await startServer({ folder, bin, password: passwords.admin, admin: ADMIN, tuning: SIZES[of.size].tuning })
+      server = await startServer({ folder, bin, password: passwords.admin, admin: ADMIN, tuning: SIZES[of.size].tuning, onTrouble: (code, says) => log.error('hosted_database_said', { code, says }) })
       void server.exited.then((code) => broken.resolve(`the database ended with ${code}`))
     }
     const adminUrl = given ?? server!.adminUrl
@@ -200,6 +208,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
   }
 
   const check = new HostedCheck(log)
+  const doors = new HelpDoors({ file: join(folder, 'help.json'), clock: of.program?.clock ?? systemClock, store: () => now?.program?.runtime.store ?? null, without: [CHECK_AREA] })
   const filesOf = (bucket: Bucket | null) => (bucket ? inBucket(bucket, OBJECTS_PREFIX) : inFolder(objectsFolder))
   const whole = ({ bucket }: Spec): WholeOptions => ({ limits: SIZES[of.size].limits, without: [CHECK_AREA], measure: measureOf(measure!, filesOf(bucket && new Bucket(bucket))) })
 
@@ -208,7 +217,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
     const { settings, env } = read(spec)
     if (!runs(spec)) return { spec, settings, env, program: null }
     const all = { ...process.env, ...env }
-    return { spec, settings, env, program: await startProgram(settings, { log, env: all, signal: ending.signal, stopMs: STOP_MS, whole: whole(spec), ...of.program }) }
+    return { spec, settings, env, program: await startProgram(settings, { log, env: all, signal: ending.signal, stopMs: STOP_MS, whole: whole(spec), help: doors, ...of.program }) }
   }
 
   /** Until our own services answer, or somebody wants something else. */
@@ -369,9 +378,14 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
     return changing || signal.aborted ? null : (now?.program?.url ?? null)
   }
 
+  const hearHelp = async (list: unknown) => {
+    const told = ToldDoors.safeParse(list)
+    return told.success ? await doors.hear(told.data.doors) : null
+  }
+
   const gate = Bun.serve({
     hostname: listen.host, port: listen.port, idleTimeout: 0, ...(listen.tls && { tls: listen.tls }),
-    fetch: createGate({ doorKey: of.door, state, tell, makeExport, readExport: (id) => fileOf(exportsFolder, id), check: () => (now?.program ? check.ask(now.program) : null), runtime }),
+    fetch: createGate({ doorKey: of.door, state, tell, makeExport, readExport: (id) => fileOf(exportsFolder, id), check: () => (now?.program ? check.ask(now.program) : null), hearHelp, help: helpLooks({ doors, log: 'read' in log ? log : null, state, program: () => now?.program ?? null }), runtime, onProblem: (err) => log.error('hosted_not_answered', errorWords(err)) }),
   })
   const health = healthPort === null ? null : Bun.serve({ hostname: listen.host, port: healthPort, fetch: ({ url }) => (new URL(url).pathname === '/health' ? new Response('ok') : new Response(null, { status: 404 })) })
   return {

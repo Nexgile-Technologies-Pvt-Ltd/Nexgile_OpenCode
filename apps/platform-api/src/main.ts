@@ -287,8 +287,9 @@ import { registerStudioGitPushes } from './studio/git/pushes.ts'
 import { trialEnv, trialMachinesFor } from './studio/hosted/index.ts'
 import { registerStudioGivenJobs } from './studio/given/jobs.ts'
 import { registerStudioTrialJobs, registerTrialDeletionStep } from './studio/hosted/jobs.ts'
-import { domainsEnv, hostedEnv, hostedPlaces } from './studio/hosted/real/index.ts'
+import { domainsEnv, hostedEnv, hostedPlaces, hostedWatchEnv } from './studio/hosted/real/index.ts'
 import { registerHostedDeletionStep, registerStudioHostedJobs } from './studio/hosted/real/jobs.ts'
+import { registerHostedWatchJobs } from './studio/hosted/watch/jobs.ts'
 import { studioGitEnv } from './studio/git/routes.ts'
 import { registerStudioJobs } from './studio/projects/jobs.ts'
 import { closeTextChecks } from './studio/content-rules/text-checks.ts'
@@ -1222,6 +1223,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       for (const [code, { machines }] of places) deps.lifecycle.onShutdown(`studio.hosted.${code}`, () => machines.close?.())
       const [env, domains] = [hostedEnv(deps, hosted, places), domainsEnv(deps, hosted)]
       registerStudioHostedJobs(registry, () => env, () => domains)
+      // RDY-8: what is measured of them from outside, and who of ours may look inside
+      const watch = hostedWatchEnv(deps, hosted)
+      registerHostedWatchJobs(registry, () => watch)
       registerHostedDeletionStep()
     }
     registerStudioDeletionStep()

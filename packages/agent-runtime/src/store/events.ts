@@ -516,6 +516,14 @@ async function listEventsOf(tx: AreaTx, { found, setting }: { found: SqlFragment
   return rows.map((row) => ({ ...toAreaEvent(row), settings: row.type === 'setting.changed' ? { before: read(row.value_before), after: read(row.value_after) } : null }))
 }
 
+/** What the support saw through one of its doors (RDY-8), the newest first. */
+export async function listHelpLooks(tx: AreaTx, door: string, page: { before?: number; limit?: number } = {}): Promise<AreaEventRow[]> {
+  const rows = await sqlOf(tx)<RawAreaEvent>`
+    select number, at, type, v, actor_kind, actor_id, details::text as details, previous_digest, digest from area_events
+    where area_id = ${tx.area} and type = 'help.looked' and details ->> 'door' = ${door} and number < ${page.before ?? 2_147_483_647} order by number desc limit ${pageSize(page.limit, 200)}`
+  return rows.map(toAreaEvent)
+}
+
 /** The oldest first, those after the number `after`: for a check and for an export. */
 export async function followAreaEvents(tx: AreaTx, page: { after: number; limit?: number }): Promise<AreaEventRow[]> {
   const rows = await sqlOf(tx)<RawAreaEvent>`

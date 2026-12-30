@@ -56,7 +56,7 @@ describe('on a computer', () => {
 
   test('what is usual', () => {
     expect(loadConfig(LOCAL).hosted).toEqual({
-      for: 'all', image: '', doors: ['here'], certificates: null, ownKeys: null,
+      for: 'all', image: '', doors: ['here'], certificates: null, ownKeys: null, watch: { places: [], promise: null, operators: [], support: [] },
       regions: [{
         code: 'here', name: 'This computer', address: { protocol: 'http:', host: 'hosted.localhost:4100' }, provider: 'made-up', runners: null, buckets: null, goesOutFrom: [], most: 100, database: DATABASE, reaches: [],
         stores: { machine: 'here', volume: 'here', database: 'here', files: 'here', exports: 'here', logs: 'here' },

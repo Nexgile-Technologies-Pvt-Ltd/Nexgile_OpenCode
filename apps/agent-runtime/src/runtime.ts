@@ -59,6 +59,7 @@ import type { PartsInProgram } from './area-settings-part.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
+import type { HelpDoors } from './help-doors.ts'
 import type { EventStreams } from './http/event-streams.ts'
 import type { Outside } from './inbox-part.ts'
 import type { Workflows } from './interpreter-part.ts'
@@ -89,6 +90,8 @@ export interface Runtime {
   readonly settings: Settings
   /** What the whole Runtime may take at most. Null: it has no such limits. */
   readonly whole: Whole | null
+  /** Who of those who run this Runtime for its customer may look inside, and for how long. Null: nobody runs it for others. */
+  readonly help: HelpDoors | null
   /** The settings of an area that people may change in the Console, as they hold now. Whoever needs one of them asks here and not `settings`. */
   readonly areaSettings: AreaSettingsNow
   /** Where administrators change them. */

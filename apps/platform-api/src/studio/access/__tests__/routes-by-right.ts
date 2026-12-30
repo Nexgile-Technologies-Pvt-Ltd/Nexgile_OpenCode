@@ -47,4 +47,5 @@ export const OF_THE_ORGANISATION = idsOf(`
   allRuntimes.get allRuntimes.csv tours.list tours.keep trial.get trial.create trial.wake trial.end trial.enter
   parts.list parts.stops parts.turn parts.ask
   hosted.get hosted.order hosted.resize hosted.setKey hosted.renewKey hosted.setSignIn hosted.allow hosted.disallow hosted.setDomain hosted.lookAtDomain hosted.useDomain hosted.settings hosted.setSettings
-  hosted.leave hosted.stay hosted.end hosted.export hosted.exportKeys`)
+  hosted.leave hosted.stay hosted.end hosted.export hosted.exportKeys
+  hosted.state hosted.breaks hosted.measurements hosted.setTold hosted.tryTold hosted.doors hosted.askHelp hosted.endHelp`)

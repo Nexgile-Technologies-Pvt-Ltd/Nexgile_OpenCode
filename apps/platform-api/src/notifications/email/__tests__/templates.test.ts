@@ -244,6 +244,12 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     // RDY-6: each reason for which a hosted Runtime needs somebody
     for (const why of ['key_away', 'shut', 'settings', 'sign_in', 'certificate', 'export', 'bucket', 'no_room', 'away', 'broken', 'slow'] as const) one('studio.hosted.needs_you', { ...SAMPLE_PAYLOADS['studio.hosted.needs_you'], why }, { ...ctx, detail })
     one('studio.hosted.export_ready', SAMPLE_PAYLOADS['studio.hosted.export_ready'], { ...ctx, detail })
+    // RDY-8: a break with none, one and more minutes that count, what the customer's own address reads, each limit, and what became of a key for the support
+    const broken = SAMPLE_PAYLOADS['studio.hosted.break']
+    for (const minutes of [0, 1, 14]) one('studio.hosted.break', { ...broken, until: '2026-12-12T10:28:00.000Z', minutes }, { ...ctx, detail })
+    for (const what of ['began', 'ended', 'planned', 'test'] as const) one('studio.hosted.elsewhere', { ...SAMPLE_PAYLOADS['studio.hosted.elsewhere'], what, until: what === 'ended' || what === 'planned' ? '2026-12-12T10:28:00.000Z' : null, minutes: 14 }, { ...ctx, detail })
+    for (const what of ['runs', 'storage', 'people', 'calls'] as const) for (const level of [80, 100] as const) one('studio.hosted.limit', { ...SAMPLE_PAYLOADS['studio.hosted.limit'], what, level }, { ...ctx, detail })
+    for (const what of ['open', 'refused', 'unanswered', 'ended'] as const) one('studio.hosted.help', { ...SAMPLE_PAYLOADS['studio.hosted.help'], what, until: what === 'open' ? '2027-01-12T17:00:00.000Z' : null }, { ...ctx, detail })
     // LIB-4: a project that goes to other organisations
     for (const what of ['approved', 'refused', 'taken_down'] as const) one('studio.given.decided', { ...SAMPLE_PAYLOADS['studio.given.decided'], what }, { ...ctx, detail })
     for (const what of ['sent', 'reported'] as const) one('studio.given.waits', { ...SAMPLE_PAYLOADS['studio.given.waits'], what }, { ...ctx, detail })
@@ -834,8 +840,8 @@ test('one day, one file, one of anything is not written as several', () => {
   // a sentence counts one thing with `count`; any other number in it can be 1 too
   const ones = (value: unknown): unknown =>
     typeof value === 'number' ? 1 : Array.isArray(value) ? value.map(ones) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, part]) => [key, ones(part)])) : value
-  // these two are sent 30 and 7 days before a certificate ends, and 60 and 83 days after a workspace was opened
-  const never1 = ['sso.certificate_expiring', 'workspace.retention_warning']
+  // these are sent 30 and 7 days before a certificate ends, 60 and 83 days after a workspace was opened, and at 80 and 100 percent of a limit
+  const never1 = ['sso.certificate_expiring', 'workspace.retention_warning', 'studio.hosted.limit']
   const wrong = TYPES.filter((type) => !never1.includes(type)).flatMap((type) => {
     const { subject, text } = renderEmail(type, ones(SAMPLE_PAYLOADS[type]), ctxRecording().ctx)
     return [subject, ...text.split('\n')].filter((line) => /(?<![\w.,:-])1 (?:days|hours|minutes|months|weeks|files|folders|people|documents|items|cases|rules|requirements|sources|places|versions|members|questions|workspaces|errors|findings|changes)\b/.test(line)).map((line) => `${type}: ${line}`)

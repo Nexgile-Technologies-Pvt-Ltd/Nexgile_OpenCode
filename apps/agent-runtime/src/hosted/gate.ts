@@ -2,10 +2,13 @@
  * What the machine of a hosted Runtime answers, from its first second on (RDY-6). Every request has to show the key of the door, which only the platform and this machine know. What comes
  * through goes on to the Runtime in the same machine, which signs people and programs in by itself and has no other way in.
  *
- * Below `/.nexgile` is what the platform says and asks: `spec` (what the Runtime shall be), `state` (how far it is), `exports` (everything that the customer takes along) and `check` (whether it works).
+ * Below `/.nexgile` is what the platform says and asks: `spec` (what the Runtime shall be), `state` (how far it is), `exports` (everything that the customer takes along) `check` (whether it works) and `help` (who of
+ * the support an administrator let in, help.ts).
  */
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { CheckAnswer } from './check.ts'
+import type { DoorSaid } from '../help-doors.ts'
+import type { HelpAnswer } from './help.ts'
 import type { State, Told } from './machine.ts'
 
 export const DOOR_KEY_HEADER = 'x-nexgile-door'
@@ -25,8 +28,14 @@ export interface GateOf {
   readExport(id: string): string | null
   /** One small run, to see whether the Runtime works. Null: it does not run now. */
   check(): Promise<CheckAnswer> | null
+  /** Who of the support asks to look inside: the whole list. Null: it cannot be read. */
+  hearHelp(list: unknown): Promise<{ doors: DoorSaid[] } | null>
+  /** One look through a door that is open. Null: the Runtime does not run now, and this needs it. */
+  help(door: string, asked: URLSearchParams): Promise<HelpAnswer | null>
   /** Where the Runtime answers. Null: it does not within the time that somebody waits. */
   runtime(signal: AbortSignal): Promise<string | null>
+  /** Hears of what nobody expected. Whoever asked learns only that it did not work now. */
+  onProblem(err: unknown): void
 }
 
 /** Those of one connection, which end at each program on the way, and those that `fetch` writes itself. */
@@ -36,7 +45,7 @@ const NOT_BACK = ['connection', 'keep-alive', 'transfer-encoding']
 const digest = (text: string): Buffer => createHash('sha256').update(text).digest()
 const notReady = (): Response => new Response('Not ready', { status: 503, headers: { 'retry-after': '1' } })
 
-export function createGate({ doorKey, state, tell, makeExport, readExport, check, runtime }: GateOf): (request: Request) => Promise<Response> {
+export function createGate({ doorKey, state, tell, makeExport, readExport, check, hearHelp, help, runtime, onProblem }: GateOf): (request: Request) => Promise<Response> {
   const key = digest(doorKey)
   const own = async (request: Request, url: URL): Promise<Response> => {
     const what = `${request.method} ${url.pathname.slice(OWN_PATHS.length)}`
@@ -51,6 +60,17 @@ export function createGate({ doorKey, state, tell, makeExport, readExport, check
       const told = await tell(await request.json().catch(() => null), url.searchParams.get('check') === '1')
       return Response.json(told, { status: told.problems.length > 0 ? 422 : 200 })
     }
+    if (what === 'PUT /help') {
+      if (Number(request.headers.get('content-length') ?? 0) > MOST_SPEC_BYTES) return new Response('Too large', { status: 413 })
+      const heard = await hearHelp(await request.json().catch(() => null))
+      return heard ? Response.json(heard) : new Response('Cannot be read', { status: 422 })
+    }
+    const [, door] = /^GET \/help\/([\w-]{1,100})$/.exec(what) ?? []
+    if (door !== undefined) {
+      const seen = await help(door, url.searchParams)
+      if (!seen) return notReady()
+      return Response.json(seen, { status: 'refused' in seen ? (seen.refused === 'not_found' ? 404 : 403) : 200, headers: { 'cache-control': 'no-store' } })
+    }
     const [, id = ''] = /^(?:POST|GET) \/exports\/([\w-]{1,100})$/.exec(what) ?? []
     if (id !== '' && request.method === 'POST') return new Response(null, { status: makeExport(id) ? 202 : 409 })
     const file = id === '' ? null : readExport(id)
@@ -60,7 +80,12 @@ export function createGate({ doorKey, state, tell, makeExport, readExport, check
   return async (request) => {
     if (!timingSafeEqual(digest(request.headers.get(DOOR_KEY_HEADER) ?? ''), key)) return new Response('Forbidden', { status: 403 })
     const url = new URL(request.url)
-    if (url.pathname === OWN_PATHS || url.pathname.startsWith(`${OWN_PATHS}/`)) return own(request, url)
+    if (url.pathname === OWN_PATHS || url.pathname.startsWith(`${OWN_PATHS}/`))
+      return own(request, url).catch((err: unknown) => {
+        // Bun would print it whole, and answer with it
+        onProblem(err)
+        return notReady()
+      })
     const to = await runtime(request.signal)
     if (to === null) return notReady()
     const headers = new Headers(request.headers)

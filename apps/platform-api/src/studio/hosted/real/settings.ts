@@ -11,6 +11,7 @@
  */
 import { STUDIO_HOSTED_KEY_PROVIDERS, STUDIO_HOSTED_LIMITS as L, STUDIO_HOSTED_STORES, type StudioHostedKeyProvider, type StudioHostedStore } from '@nexgile/platform-client'
 import type { NexgileEnv, RunnersConfig } from '../../../config.ts'
+import { isPlaceSetting, listIn, parseWatch, WATCH_SETTINGS, type WatchConfig } from '../watch/settings.ts'
 
 export const HOSTED_PROVIDERS = ['made-up', 'fly-machines', 'kubernetes'] as const
 export type HostedProvider = (typeof HOSTED_PROVIDERS)[number]
@@ -81,13 +82,14 @@ export interface HostedConfig {
   } | null
   /** Null: every key is ours. */
   ownKeys: OwnKeysConfig | null
+  watch: WatchConfig
 }
 
 const PREFIX = 'STUDIO_HOSTED_'
 /** `aws-kms`: `OWN_KEYS_AWS_KMS_LOGIN` */
 const loginSetting = (provider: StudioHostedKeyProvider): string => `OWN_KEYS_${provider.toUpperCase().replaceAll('-', '_')}_LOGIN`
 const KNOWN: readonly string[] = ['REAL', 'REGIONS', 'IMAGE', 'DOORS', 'CERTIFICATES', 'CERTIFICATES_CONTACT', 'CERTIFICATES_PORT', 'CERTIFICATES_HOST', 'CERTIFICATES_PROXY_PROTOCOL', 'CERTIFICATES_AUTHORITY_FILE', 'OWN_KEYS', 'OWN_KEYS_ADDRESS',
-  ...STUDIO_HOSTED_KEY_PROVIDERS.map((one) => loginSetting(one))]
+  ...STUDIO_HOSTED_KEY_PROVIDERS.map((one) => loginSetting(one)), ...WATCH_SETTINGS]
 const OF_REGION = [
   'NAME', 'ADDRESS', 'PROVIDER', 'WITHIN', 'MACHINES_REGION', 'LOGS_REGION', 'GOES_OUT_FROM', 'MOST', 'DATABASE', 'DATABASE_FILE', 'REACHES', 'BUCKETS_ADDRESS', 'BUCKETS_USERS_ADDRESS', 'BUCKETS_REGION', 'BUCKETS_KEY_ID',
   'BUCKETS_KEY', 'BUCKETS_KEY_FILE',
@@ -128,7 +130,7 @@ export function parseHosted({ env, nexgileEnv, publicOrigin, runnersOf, readFile
     const rest = name.slice(PREFIX.length)
     const code = codes.find((one) => rest.startsWith(`${one.toUpperCase()}_`))
     const own = code && rest.slice(code.length + 1)
-    if (!KNOWN.includes(rest) && !(own && ((OF_REGION as readonly string[]).includes(own) || own.startsWith('RUNNER_')))) problems.push(`${name} is not a setting of the hosted Runtimes (check the name, and that its region stands in ${PREFIX}REGIONS)`)
+    if (!KNOWN.includes(rest) && !isPlaceSetting(rest, listIn(value('PLACES'))) && !(own && ((OF_REGION as readonly string[]).includes(own) || own.startsWith('RUNNER_')))) problems.push(`${name} is not a setting of the hosted Runtimes (check the name, and that its region stands in ${PREFIX}REGIONS)`)
   }
   const real = value('REAL')
   const isOff = real === '' || real === 'off'
@@ -137,7 +139,7 @@ export function parseHosted({ env, nexgileEnv, publicOrigin, runnersOf, readFile
   const slugs = isOff ? [] : real === 'all' ? null : [...new Set(real.split(',').map((one) => one.trim()).filter((one) => one !== ''))]
   if (slugs?.some((one) => !SLUG.test(one))) say('REAL', 'must be off, all, or the short names of organisations, with a comma between them')
   if (codes.length === 0) say('REGIONS', 'is needed: the regions to choose from, such as eu,us')
-  for (const code of codes) if (!CODE.test(code) || KNOWN.some((one) => one.startsWith(`${code.toUpperCase()}_`) || one === code.toUpperCase())) say('REGIONS', `"${code.slice(0, 40)}" cannot be the name of a region: 2 to 16 small letters and digits, such as eu`)
+  for (const code of codes) if (!CODE.test(code) || code === 'place' || KNOWN.some((one) => one.startsWith(`${code.toUpperCase()}_`) || one === code.toUpperCase())) say('REGIONS', `"${code.slice(0, 40)}" cannot be the name of a region: 2 to 16 small letters and digits, such as eu`)
   const usable = codes.filter((code) => CODE.test(code))
   const image = value('IMAGE')
   const regions = usable.map((code) => parseRegion(code))
@@ -271,7 +273,7 @@ export function parseHosted({ env, nexgileEnv, publicOrigin, runnersOf, readFile
     }
     certificates = { directory: at?.href ?? '', contact, port, host: value('CERTIFICATES_HOST') || '0.0.0.0', isTold: told === '1', authority }
   }
-  return { for: slugs ?? 'all', image, regions, doors, certificates, ownKeys: parseOwnKeys() }
+  return { for: slugs ?? 'all', image, regions, doors, certificates, ownKeys: parseOwnKeys(), watch: parseWatch({ value, say, readFile }) }
 
   function parseOwnKeys(): OwnKeysConfig | null {
     const providers = [...new Set(value('OWN_KEYS').split(',').map((one) => one.trim()).filter((one) => one !== '' && one !== 'none'))]

@@ -62,6 +62,21 @@ export async function dropDatabase(adminUrl: string, name: string): Promise<void
   }
 }
 
+/** Each line that begins with a code of PostgreSQL and one of the words for what ends something. */
+async function heardBy(said: ReadableStream<Uint8Array>, onTrouble: (code: string, says: string) => void): Promise<void> {
+  const text = new TextDecoder()
+  let rest = ''
+  for await (const piece of said) {
+    const lines = `${rest}${text.decode(piece, { stream: true })}`.split('\n')
+    // a line without an end is not kept for ever
+    rest = lines.pop()!.slice(0, 1_000)
+    for (const line of lines) {
+      const [, code, says] = /^([0-9A-Z]{5}) (FATAL|PANIC):/.exec(line) ?? []
+      if (code && says) onTrouble(code, says)
+    }
+  }
+}
+
 export interface Server {
   adminUrl: string
   /** Settles when it ends. */
@@ -70,10 +85,11 @@ export interface Server {
   stop(): Promise<void>
 }
 
-/** Starts the PostgreSQL of this machine in `folder`, and makes its cluster the first time. `bin`: where its programs are. `tuning`: what it takes of a larger machine. */
-export async function startServer({ folder, bin, password, port = PORT, admin = 'trial_admin', tuning = {} }: { folder: string; bin: string; password: string; port?: number; admin?: string; tuning?: Readonly<Record<string, string | number>> }): Promise<Server> {
+/** Starts the PostgreSQL of this machine in `folder`, and makes its cluster the first time. `bin`: where its programs are. `tuning`: what it takes of a larger machine. `onTrouble`: hears of what ends it or refuses to
+ * let somebody in, by its code alone. What PostgreSQL says about it can hold values of a table, so it is written nowhere then. */
+export async function startServer({ folder, bin, password, port = PORT, admin = 'trial_admin', tuning = {}, onTrouble }: { folder: string; bin: string; password: string; port?: number; admin?: string; tuning?: Readonly<Record<string, string | number>>; onTrouble?: (code: string, says: string) => void }): Promise<Server> {
   const data = join(folder, 'pg')
-  const quiet = { stdin: 'ignore', stdout: 'ignore', stderr: 'inherit', env: { PATH: process.env.PATH ?? '', LANG: 'C.UTF-8', TZ: 'UTC' } } as const
+  const quiet = { stdin: 'ignore', stdout: 'ignore', stderr: onTrouble ? 'ignore' : 'inherit', env: { PATH: process.env.PATH ?? '', LANG: 'C.UTF-8', TZ: 'UTC' } } as const
   if (!existsSync(data)) {
     // half a cluster of a start that was cut off is not used
     const made = join(folder, 'pg.new')
@@ -89,8 +105,9 @@ export async function startServer({ folder, bin, password, port = PORT, admin = 
   // only one machine ever has this volume, so a file of the last one says nothing about a program here
   await rm(join(data, 'postmaster.pid'), { force: true })
   // a statement that fails is not written to the log: one of them sets a password
-  const settings = { listen_addresses: '127.0.0.1', port, unix_socket_directories: '', max_connections: 60, shared_buffers: '128MB', logging_collector: 'off', log_min_error_statement: 'panic', log_checkpoints: 'off', ...tuning }
-  const server = Bun.spawn([join(bin, 'postgres'), '-D', data, ...Object.entries(settings).flatMap(([name, value]) => ['-c', `${name}=${value}`])], quiet)
+  const settings = { listen_addresses: '127.0.0.1', port, unix_socket_directories: '', max_connections: 60, shared_buffers: '128MB', logging_collector: 'off', log_min_error_statement: 'panic', log_checkpoints: 'off', ...(onTrouble && { log_line_prefix: '%e ', log_min_messages: 'fatal' }), ...tuning }
+  const server = Bun.spawn([join(bin, 'postgres'), '-D', data, ...Object.entries(settings).flatMap(([name, value]) => ['-c', `${name}=${value}`])], { ...quiet, stderr: onTrouble ? 'pipe' : 'inherit' })
+  if (onTrouble && server.stderr) void heardBy(server.stderr, onTrouble)
   const adminUrl = `postgres://${admin}:${password}@127.0.0.1:${port}/postgres`
   const until = performance.now() + ANSWERS_MS
   for (;;) {

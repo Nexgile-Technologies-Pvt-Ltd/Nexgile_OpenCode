@@ -14,7 +14,7 @@ export interface AreaOfMe {
   name: string
   roles: readonly string[]
   /** Whether there are starts and runs that they see: whoever has only a role that a package names may have none. */
-  sees: { starts: boolean; runs: boolean; /** Whether there is a knowledge base for them, or they may make one. Left out where the area has none of it. */ bases?: boolean | undefined; /** Whether they see the alerts, or were told of one. Left out where the area has none. */ alerts?: boolean | undefined; /** Whether they are an administrator, where the page "Studio" is on. Left out elsewhere. */ studio?: boolean | undefined }
+  sees: { starts: boolean; runs: boolean; /** Whether there is a knowledge base for them, or they may make one. Left out where the area has none of it. */ bases?: boolean | undefined; /** Whether they see the alerts, or were told of one. Left out where the area has none. */ alerts?: boolean | undefined; /** Whether they are an administrator, where the page "Studio" is on. Left out elsewhere. */ studio?: boolean | undefined; /** Nexgile runs this Runtime for you, and they see who of its support may look inside. */ help?: boolean | undefined }
   /** The new parts that are on in this area. */
   features?: readonly Feature[] | undefined
   /** Whoever runs this Runtime looks there whether it works. Nobody has work in it. */
@@ -79,8 +79,9 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'outside', title: 'outside.title', group: 'setUp', needs: 'outside_rules.get', feature: 'flows', load: async () => (await withLateTexts(import('./Outside.tsx'), 'box', 'outside.always', 'outside.domain', 'outside.domains', 'outside.kinds')).Outside },
   { path: 'sealed-box', title: 'box.title', group: 'setUp', needs: 'box.get', feature: 'sealed_box', load: async () => (await withLateTexts(import('./SealedBox.tsx'), 'box')).SealedBox },
   { path: 'changes', title: 'changes.title', group: 'setUp', needs: 'settings.list', feature: 'settings', load: async () => (await withLateTexts(import('./Changes.tsx'), 'changes', 'runs.head', 'setting')).Changes },
-  { path: 'evidence', title: 'evidence.title', group: 'setUp', needs: 'evidence.get', feature: 'organization_rules', load: async () => (await withLateTexts(import('./Evidence.tsx'), 'access', 'changes', 'evidence', 'runs.content', 'setting')).Evidence },
+  { path: 'evidence', title: 'evidence.title', group: 'setUp', needs: 'evidence.get', feature: 'organization_rules', load: async () => (await withLateTexts(import('./Evidence.tsx'), 'access', 'changes', 'evidence', 'help', 'runs.content', 'setting')).Evidence },
   { path: 'studio', title: 'studio.title', group: 'setUp', needs: 'studio.page', sees: 'studio', load: async () => (await withLateTexts(import('./Studio.tsx'), 'studio')).Studio },
+  { path: 'help', title: 'help.title', group: 'setUp', needs: 'help_doors.list', sees: 'help', load: async () => (await withLateTexts(import('./Help.tsx'), 'help')).Help },
   { path: 'access', title: 'access.title', group: 'setUp', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'access', 'identities', 'inbox.list', 'keys', 'traces')).Access },
   { path: 'new-parts', title: 'newParts.title', group: 'setUp', needs: 'new_parts.list', load: async () => (await withLateTexts(import('./NewParts.tsx'), 'newParts', 'runs.head')).NewParts },
 ]

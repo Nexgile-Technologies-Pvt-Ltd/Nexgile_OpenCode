@@ -4974,6 +4974,27 @@ function studioHostedFixture(request: { state?: 'ready' | 'leaving' | 'none'; bo
     },
   }
 }
+/** RDY-8: what is measured of it, a break with what we wrote about it, the customer's own address, planned work, and a key of somebody of our support. */
+function studioHostedWatchFixture(request: { params?: Record<string, string>; body?: (doorId: string) => unknown } = {}): IsolationFixture {
+  const hosted = studioHostedFixture()
+  return {
+    setup: async (ctx) => {
+      const { input, ids } = await hosted.setup!(ctx)
+      const id = ids[0]!
+      const db = ctx.world.t.admin
+      const [breakId, windowId, doorId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [cause, told, note, person, reason] = ['cause', 'told', 'work', 'person', 'reason'].map((word) => `a-secret-${word}-${n}`) as [string, string, string, string, string]
+      const hour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000)
+      await db`insert into studio_hosted_watch (org_id, hosted_id, decided_until, tell_email) values (${A(ctx)}, ${id}, now(), ${`${told}@acme.test`})`
+      await db`insert into studio_hosted_looks (org_id, hosted_id, hour, place, results, ms) values (${A(ctx)}, ${id}, ${hour}, 'fra', ${'u'.repeat(60)}, array_fill(20, array[60]))`
+      await db`insert into studio_hosted_days (org_id, hosted_id, day, up, down, partly) values (${A(ctx)}, ${id}, current_date, 700, 3, 0)`
+      await db`insert into studio_hosted_breaks (org_id, id, hosted_id, began_at, ended_at, minutes, what, places, cause_text, done_text, written_at) values (${A(ctx)}, ${breakId}, ${id}, now() - interval '1 hour', now() - interval '57 minutes', 3, 'p', '["fra"]'::jsonb, ${cause}, 'done', now())`
+      await db`insert into studio_hosted_windows (org_id, id, hosted_id, kind, from_at, until_at, note, made_at) values (${A(ctx)}, ${windowId}, ${id}, 'planned', now() + interval '80 hours', now() + interval '81 hours', ${note}, now())`
+      await db`insert into studio_hosted_doors (org_id, id, hosted_id, person_name, person_email, reason, with_texts, areas, hours, asked_at) values (${A(ctx)}, ${doorId}, ${id}, ${person}, ${`${person}@nexgile.test`}, ${reason}, false, '[]'::jsonb, 4, now())`
+      return { input: { ...input, params: { ...input.params, ...request.params }, ...(request.body && { body: request.body(doorId) }) }, ids: [...ids, breakId, windowId, doorId, cause, told, note, person, reason] }
+    },
+  }
+}
 const HOSTED_SETTINGS = 'areas:\n  service:\n    name: Service\n    timeZone: Europe/Berlin\n    features: [runs]\n    roles:\n      administrator: { groups: [admins] }\n'
 
 /** OBS-5: a fixture of the page over all Runtimes: one of A, with an area that did something. */
@@ -8324,6 +8345,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.hosted.end': studioHostedFixture({ state: 'leaving', body: (hostedId) => ({ hostedId }) }),
   'studio.hosted.export': studioHostedFixture({ state: 'leaving' }),
   'studio.hosted.exportKeys': studioHostedFixture({ state: 'leaving' }),
+  'studio.hosted.state': studioHostedWatchFixture(),
+  'studio.hosted.breaks': studioHostedWatchFixture(),
+  'studio.hosted.measurements': studioHostedWatchFixture({ params: { month: new Date().toISOString().slice(0, 7) } }),
+  'studio.hosted.setTold': studioHostedWatchFixture({ body: () => ({ was: null, email: 'other@acme.test', url: null }) }),
+  'studio.hosted.tryTold': studioHostedWatchFixture({ body: () => ({}) }),
+  'studio.hosted.doors': studioHostedWatchFixture(),
+  'studio.hosted.askHelp': studioHostedWatchFixture({ body: () => ({ person: 'kim@nexgile.test', reason: 'A run does not go on', hours: 1, withTexts: false }) }),
+  'studio.hosted.endHelp': studioHostedWatchFixture({ body: (doorId) => ({ doorId }) }),
   'me.tryPlace.find': {
     // the project of A has a package of this name, and the Runtime is one of A
     setup: async (ctx) => {
@@ -8337,6 +8366,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { query: { runtime, package: name } }, ids: [...p.ids, p.projectId] }
     },
   },
+  'me.hosted.list': { exempt: 'only for the people of Nexgile whom the settings of the installation name; everybody else gets 404 (studio/hosted/watch/__tests__/operators.integration.ts)' },
+  'me.hosted.get': { exempt: 'only for the people of Nexgile whom the settings of the installation name; everybody else gets 404 (studio/hosted/watch/__tests__/operators.integration.ts)' },
+  'me.hosted.explain': { exempt: 'only for the people of Nexgile whom the settings of the installation name; everybody else gets 404 (studio/hosted/watch/__tests__/operators.integration.ts)' },
+  'me.hosted.announce': { exempt: 'only for the people of Nexgile whom the settings of the installation name; everybody else gets 404 (studio/hosted/watch/__tests__/operators.integration.ts)' },
+  'me.hosted.withdraw': { exempt: 'only for the people of Nexgile whom the settings of the installation name; everybody else gets 404 (studio/hosted/watch/__tests__/operators.integration.ts)' },
+  'me.hosted.doors': { exempt: 'only for the people of Nexgile whom the settings of the installation name; everybody else gets 404 (studio/hosted/watch/__tests__/operators.integration.ts)' },
+  'me.hosted.look': { exempt: 'only for the people of Nexgile whom the settings of the installation name; everybody else gets 404 (studio/hosted/watch/__tests__/operators.integration.ts)' },
   'me.trials.list': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
   'me.trials.longer': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },
   'me.trials.stop': { exempt: 'only for the operators whom the settings of the installation name; everybody else gets 404 (studio/hosted/__tests__/operators.integration.ts)' },

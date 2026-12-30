@@ -280,6 +280,7 @@ class _MeAreasSees(TypedDict, total=False):
     bases: bool
     alerts: bool
     studio: bool
+    help: bool
 
 
 class MeAreasSees(_MeAreasSees):

@@ -773,6 +773,12 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.trial.ends': trialEndsEmail,
   'studio.hosted.needs_you': hostedNeedsYouEmail,
   'studio.hosted.export_ready': hostedExportEmail,
+  'studio.hosted.break': hostedBreakEmail,
+  'studio.hosted.elsewhere': hostedElsewhereEmail,
+  'studio.hosted.planned': hostedPlannedEmail,
+  'studio.hosted.limit': hostedLimitEmail,
+  'studio.hosted.help': hostedHelpEmail,
+  'studio.hosted.help_open': hostedHelpOpenEmail,
   'studio.given.decided': givenDecidedEmail,
   'studio.given.ended': givenEndedEmail,
   'studio.given.answered': givenAnsweredEmail,
@@ -1773,6 +1779,65 @@ function hostedExportEmail(data: NotificationPayload<'studio.hosted.export_ready
     action: { label: { key: `${P}.studio.hosted.export_ready.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` },
     reason: reason(ctx),
   }
+}
+
+/** RDY-8: the page of the state, with every break and its cause. */
+const hostedState = (ctx: RenderContext) => ({ label: { key: `${P}.studio.hosted.break.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` })
+
+/** RDY-8: it is not there, or it is there again and from when to when it was not. */
+function hostedBreakEmail({ from, until, minutes }: NotificationPayload<'studio.hosted.break'>, ctx: RenderContext): EmailBody {
+  const what = until === null ? 'began' : 'ended'
+  const subject: Msg = { key: `${P}.studio.hosted.break.${what}.subject` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [
+      { key: `${P}.studio.hosted.break.${what}.body`, params: { from: longTime(from), ...(until !== null && { until: longTime(until) }) } },
+      until === null ? { key: `${P}.studio.hosted.break.began.next` } : { key: `${P}.studio.hosted.break.ended.${minutes === 1 ? 'one' : minutes === 0 ? 'none' : 'counts'}`, params: { minutes: String(minutes) } },
+    ],
+    action: hostedState(ctx),
+    reason: reason(ctx),
+  }
+}
+
+/** RDY-8: to the customer's own address, whose reader may have no account. So it names the Runtime and leads nowhere. */
+function hostedElsewhereEmail({ runtime, what, from, until, minutes }: NotificationPayload<'studio.hosted.elsewhere'>): EmailBody {
+  const params = { runtime, from: longTime(from), until: until === null ? '' : longTime(until), minutes: String(minutes) }
+  const subject: Msg = { key: `${P}.studio.hosted.elsewhere.${what}.subject` }
+  return { subject, heading: subject, paragraphs: [{ key: `${P}.studio.hosted.elsewhere.${what}.body`, params }], action: null, reason: { key: `${P}.studio.hosted.elsewhere.reason` } }
+}
+
+/** RDY-8: planned work, at least three days before. */
+function hostedPlannedEmail({ from, until }: NotificationPayload<'studio.hosted.planned'>, ctx: RenderContext): EmailBody {
+  const params = { from: longTime(from), until: longTime(until) }
+  const subject: Msg = { key: `${P}.studio.hosted.planned.subject`, params }
+  return { subject, heading: subject, paragraphs: [{ key: `${P}.studio.hosted.planned.body`, params }, { key: `${P}.studio.hosted.planned.counts` }], action: hostedState(ctx), reason: reason(ctx) }
+}
+
+/** RDY-8: which limit, how full it is, and what happens at it. */
+function hostedLimitEmail({ what, level }: NotificationPayload<'studio.hosted.limit'>, ctx: RenderContext): EmailBody {
+  const subject: Msg = { key: `${P}.studio.hosted.limit.${level === 100 ? 'full' : 'nearly'}.subject` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.hosted.limit.${level === 100 ? 'full' : 'nearly'}.${what}` }, { key: `${P}.studio.hosted.limit.then.${what}` }],
+    action: { label: { key: `${P}.studio.hosted.limit.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` },
+    reason: reason(ctx),
+  }
+}
+
+/** RDY-8: what became of the key that this Owner gave to somebody of the support. */
+function hostedHelpEmail({ name, what, until }: NotificationPayload<'studio.hosted.help'>, ctx: RenderContext): EmailBody {
+  const params = { name, until: until === null ? '' : longTime(until) }
+  const subject: Msg = { key: `${P}.studio.hosted.help.${what}.subject`, params }
+  return { subject, heading: subject, paragraphs: [{ key: `${P}.studio.hosted.help.${what}.body`, params }], action: { label: { key: `${P}.studio.hosted.limit.action` }, href: `${orgPath(ctx)}${HOSTED_PAGE}` }, reason: reason(ctx) }
+}
+
+/** RDY-8: to the person of the support. */
+function hostedHelpOpenEmail({ organization, until }: NotificationPayload<'studio.hosted.help_open'>): EmailBody {
+  const params = { organization, until: longTime(until) }
+  const subject: Msg = { key: `${P}.studio.hosted.help_open.subject`, params }
+  return { subject, heading: subject, paragraphs: [{ key: `${P}.studio.hosted.help_open.body`, params }], action: { label: { key: `${P}.studio.hosted.help_open.action` }, href: '/hosted-runtimes' }, reason: { key: `${P}.studio.hosted.help_open.reason` } }
 }
 
 /** LIB-4: what somebody at Nexgile did with a project that the organisation gives to others. Why is read on the page. */

@@ -33,6 +33,7 @@ import { STUDIO_ROUND_ROUTES } from './schemas/studio-rounds.ts'
 import { STUDIO_IMPROVE_ROUTES } from './schemas/studio-improve.ts'
 import { STUDIO_SYSTEMS_ROUTES } from './schemas/studio-systems.ts'
 import { STUDIO_HOSTED_ROUTES } from './schemas/studio-hosted.ts'
+import { HOSTED_OPERATOR_ROUTES, STUDIO_HOSTED_WATCH_ROUTES } from './schemas/studio-hosted-watch.ts'
 import { STUDIO_TRIAL_ROUTES, TRIAL_OPERATOR_ROUTES } from './schemas/studio-trials.ts'
 import { STUDIO_ANSWER_ROUTES } from './schemas/studio-answers.ts'
 import { STUDIO_TABLES_ROUTES } from './schemas/studio-tables.ts'
@@ -89,6 +90,8 @@ export const STUDIO_AREA_ROUTES = {
   ...STUDIO_CLASS_ROUTES,
   ...STUDIO_TRIAL_ROUTES,
   ...STUDIO_HOSTED_ROUTES,
+  ...STUDIO_HOSTED_WATCH_ROUTES,
+  ...HOSTED_OPERATOR_ROUTES,
   ...TRIAL_OPERATOR_ROUTES,
   ...STUDIO_CONTENT_RULES_ROUTES,
   ...STUDIO_RULE_SETS_ROUTES,

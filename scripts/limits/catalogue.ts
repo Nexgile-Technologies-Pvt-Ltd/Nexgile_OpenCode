@@ -208,6 +208,8 @@ import {
   STUDIO_RELEASE_LIMITS,
   STUDIO_RUNTIME_LIMITS,
   STUDIO_HOSTED_LIMITS,
+  STUDIO_HOSTED_MOST,
+  STUDIO_HOSTED_WATCH,
   STUDIO_TRIAL_LIMITS,
   STUDIO_AGENTS_LIMITS,
   STUDIO_REGISTRY_LIMITS,
@@ -320,6 +322,7 @@ import { LOOK_LIMITS } from '../../apps/platform-api/src/studio/skills/repositor
 import { TRIAL_REQUESTS } from '../../apps/platform-api/src/studio/hosted/door.ts'
 import { TRIAL_MODEL_BYTES, TRIAL_MODEL_CALLS } from '../../apps/platform-api/src/studio/hosted/models.ts'
 import { HOLD_MS as HOSTED_HOLD_MS, HOSTED_STRANGERS } from '../../apps/platform-api/src/studio/hosted/real/door.ts'
+import { PLACES_WRONG_KEYS } from '../../apps/platform-api/src/studio/hosted/watch/places.ts'
 import { TRIAL_USUAL } from '../../apps/platform-api/src/studio/hosted/settings.ts'
 import { LINK_REQUESTS_PER_ADDRESS_MINUTE, LINK_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/studio/runtimes/link-routes.ts'
 import { OPEN_ORDERS, OPEN_TRIES, ORDER_DAYS } from '../../apps/platform-api/src/studio/runtimes/orders.ts'
@@ -658,6 +661,15 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.parts.*', 'RDY-1'],
   ['me.trials.*', 'HST-1'],
   ['studio.hosted.*', 'RDY-6'],
+  ['studio.hosted.state', 'RDY-8'],
+  ['studio.hosted.breaks', 'RDY-8'],
+  ['studio.hosted.measurements', 'RDY-8'],
+  ['studio.hosted.setTold', 'RDY-8'],
+  ['studio.hosted.tryTold', 'RDY-8'],
+  ['studio.hosted.doors', 'RDY-8'],
+  ['studio.hosted.askHelp', 'RDY-8'],
+  ['studio.hosted.endHelp', 'RDY-8'],
+  ['me.hosted.*', 'RDY-8'],
   ['me.tryPlace.*', 'MDL-4'],
   ['studioLink.*', 'STU-12'],
   ['guest.changeRequests.*', 'SCP-3'],
@@ -2053,6 +2065,7 @@ function trialRows(): Limit[] {
 function hostedRows(): Limit[] {
   const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'RDY-6' })
   const l = STUDIO_HOSTED_LIMITS
+  const watched = (...[what, key, limit, over, window]: Parameters<typeof row>): Limit => ({ ...row(what, key, limit, over, window), owner: 'RDY-8' })
   const full = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: \`${limit}\`)`
   return [
     row('Hosted Runtimes at once (`STUDIO_HOSTED_<REGION>_MOST`)', 'region', num(l.mostUsual), full('studio_hosted')),
@@ -2065,6 +2078,21 @@ function hostedRows(): Limit[] {
     row('Days until everything is deleted after somebody left', 'Runtime', num(l.leavingDays), 'it is deleted with its export; an Owner can end it earlier, or let it go on'),
     row('How long a request waits while its Runtime gets another machine', 'request', duration(HOSTED_HOLD_MS / 1000), '503 with `Retry-After`; a person sees a page that says why'),
     row('Requests to addresses of hosted Runtimes that nobody has', 'address', num(HOSTED_STRANGERS.limit), '429 with `Retry-After`', duration(HOSTED_STRANGERS.windowSeconds)),
+    ...(['small', 'medium'] as const).flatMap((size) => {
+      const { runs, bytes, people, calls } = STUDIO_HOSTED_MOST[size]
+      return [
+        watched(`Runs at a time in a ${size} hosted Runtime`, 'Runtime', num(runs), 'the next ones wait in line, and none is lost'),
+        watched(`Bytes of the database and the files of a ${size} hosted Runtime`, 'Runtime', num(bytes), 'nothing new begins and no file is taken in; what is at work goes on'),
+        watched(`People who used a ${size} hosted Runtime`, 'Runtime', num(people), 'the next one cannot sign in; an administrator always can', '30 days'),
+        watched(`Requests of programs to a ${size} hosted Runtime`, 'Runtime', num(calls), '429 with `Retry-After`', '1 min'),
+      ]
+    }),
+    watched('Keys of a measuring place that open nothing', 'address', num(PLACES_WRONG_KEYS.limit), '429', duration(PLACES_WRONG_KEYS.windowSeconds)),
+    watched('Runtimes and minutes of each in one report of a measuring place', 'report', '1,000 and 1,440', '422'),
+    watched('People of Nexgile who may look into a hosted Runtime at once', 'Runtime', num(STUDIO_HOSTED_WATCH.doors), full('studio_hosted_doors')),
+    watched('Hours for which one may look', 'door', num(STUDIO_HOSTED_WATCH.hours), '400 `validation_failed`; a door ends by itself, also when nobody says yes within a day'),
+    watched('Months of measurements', 'Runtime', `${num(STUDIO_HOSTED_WATCH.months - 1)} and the one of now`, 'older ones are deleted, with their breaks'),
+    watched('How long a message to the own address of a customer is tried', 'message', '1 day', 'the page says that it did not arrive'),
   ]
 }
 

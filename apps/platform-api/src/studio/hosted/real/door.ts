@@ -12,6 +12,7 @@ import type { RateLimitStore } from '../../../http/middleware/rate-limit.ts'
 import type { Logger } from '../../../observability/logger.ts'
 import { type Calls, DOOR_KEY_HEADER, wayTo } from '../call.ts'
 import type { DoorMeta } from '../door.ts'
+import { placeOf } from '../watch/places.ts'
 import { exportPathOf, HOSTED_PATHS, isProof } from './call.ts'
 import { addressIn, type HostedConfig, type HostedRegion, labelIn, regionOf } from './settings.ts'
 import type { HostedTable, Shown } from './table.ts'
@@ -34,9 +35,11 @@ export const HOSTED_STRANGERS = { limit: 120, windowSeconds: 60 }
 /** Where people come back to from the sign-in service. */
 const SIGNED_IN = '/sign-in/callback'
 const CHALLENGES = '/.well-known/acme-challenge/'
+/** Whether the Runtime works, asked by the programs that measure (RDY-8). */
+const CHECK_PATH = `${HOSTED_PATHS}/check`
 
 export interface HostedDoorOf {
-  config: Pick<HostedConfig, 'regions' | 'doors' | 'certificates'>
+  config: Pick<HostedConfig, 'regions' | 'doors' | 'certificates' | 'watch'>
   table: HostedTable
   callsOf(region: HostedRegion): Calls
   limits: Pick<RateLimitStore, 'hit'>
@@ -116,10 +119,13 @@ export class HostedDoor {
   private async through(request: Request, url: URL, region: HostedRegion, one: Shown, meta: HostedMeta): Promise<Response> {
     meta.allowSilence(SILENCE_SECONDS)
     const isExport = await this.isExport(request, url, region, one)
-    if (!isExport && (url.pathname === HOSTED_PATHS || url.pathname.startsWith(`${HOSTED_PATHS}/`))) return page(request, 404, 'nobody')
+    // the programs that measure ask for the small run, each with the key of its place
+    const isCheck = url.pathname === CHECK_PATH && request.method === 'GET' && placeOf(this.o.config.watch, request.headers.get('authorization')) !== null
+    if (!isExport && !isCheck && (url.pathname === HOSTED_PATHS || url.pathname.startsWith(`${HOSTED_PATHS}/`))) return page(request, 404, 'nobody')
     const until = performance.now() + HOLD_MS
     const headers = new Headers(request.headers)
     for (const name of [...headers.keys()]) if (NOT_ON.includes(name) || name.startsWith('x-nexgile-') || name.startsWith('x-forwarded-')) headers.delete(name)
+    if (isCheck) headers.delete('authorization')
     const isSmall = request.body !== null && Number(request.headers.get('content-length') ?? Number.NaN) <= KEPT_BYTES
     const kept = isSmall ? new Uint8Array(await request.arrayBuffer()) : null
     /** Whether the same request can be sent once more: nobody got it, or it changes nothing. */

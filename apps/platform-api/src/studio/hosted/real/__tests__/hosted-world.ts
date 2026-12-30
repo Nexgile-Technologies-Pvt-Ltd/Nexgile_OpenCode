@@ -20,6 +20,8 @@ import type { DomainsEnv } from '../domains.ts'
 import { domainsEnv, hostedEnv, type HostedFront, hostedFront, reachOf } from '../index.ts'
 import type { HostedConfig, HostedRegion } from '../settings.ts'
 import type { AskSignIn } from '../sign-in.ts'
+import type { DoorToTell } from '../call.ts'
+import type { HostedUsed } from '../../watch/used.ts'
 import type { HostedSpec } from '../spec.ts'
 import { type HostedEnv, type HostedPlace, workOnHosted } from '../steps.ts'
 import { type MadeUpS3, madeUpS3 } from './made-up-s3.ts'
@@ -33,7 +35,7 @@ export const hostedRegion = (code: string, name: string, more: Partial<HostedReg
   code, name, address: { protocol: 'http:', host: `${code}.hosted.localhost` }, provider: 'made-up', runners: null, buckets: null, goesOutFrom: ['203.0.113.14'], most: 5, database: null, reaches: [],
   stores: { machine: code, volume: code, database: code, files: code, exports: code, logs: code }, ...more,
 })
-export const hostedConfig = (more: Partial<HostedConfig> = {}): HostedConfig => ({ for: 'all', image: IMAGE, regions: [hostedRegion('eu', 'EU, Frankfurt'), hostedRegion('us', 'USA, East')], doors: ['eu', 'us'], certificates: null, ownKeys: null, ...more })
+export const hostedConfig = (more: Partial<HostedConfig> = {}): HostedConfig => ({ for: 'all', image: IMAGE, regions: [hostedRegion('eu', 'EU, Frankfurt'), hostedRegion('us', 'USA, East')], doors: ['eu', 'us'], certificates: null, ownKeys: null, watch: { places: [], promise: null, operators: [], support: [] }, ...more })
 
 /** The provider's own code on the fake, and a machine is reached where it really listens. */
 class Reached extends HostedRunnerProvider {
@@ -60,7 +62,24 @@ export interface Volume {
   told: HostedSpec[]
   administratorAt: string | null
   exports: Map<string, Uint8Array>
+  /** What it says of itself beside its limits (RDY-8). */
+  used: HostedUsed | null
+  /** Who of ours may look inside, as the Runtime itself has it. A test says yes or no there. */
+  doors: Map<string, DoorThere>
+  /** What was looked at, as the record of the Runtime has it. */
+  looked: Array<{ door: string; query: Record<string, string> }>
+  check: { check: 'passed' | 'failed' | 'none'; ms: number | null }
+  /** Its program answers nothing. */
+  isDead: boolean
 }
+export interface DoorThere {
+  told: DoorToTell
+  state: 'asked' | 'open' | 'ended'
+  openedAt: string | null
+  until: string | null
+  endedWhy: 'administrator' | 'refused' | 'time' | null
+}
+export const NOTHING_USED: HostedUsed = { runs: { now: 0, most: 0, waiting: 0, limit: 25 }, bytes: { now: 0, limit: 20_000_000_000 }, people: { now: 0, limit: 50 }, calls: { most: 0, refused: 0, limit: 600 } }
 
 export interface HostedWorld {
   w: OrgsWorld
@@ -104,6 +123,20 @@ export interface HostedWorld {
 
 export const ORDER: StudioHostedOrder = { region: 'eu', size: 'small', key: { kind: 'ours' }, area: { name: 'Service', timeZone: 'Europe/Berlin' }, administrators: { groups: ['agents-admins'], people: [] } }
 
+/** As the Runtime does it: one that is not known is new, one that ended there or here stays so. */
+function hear({ doors }: Volume, told: readonly DoorToTell[], now: number): object[] {
+  for (const one of told) {
+    const at = doors.get(one.id) ?? { told: one, state: 'asked', openedAt: null, until: null, endedWhy: null }
+    if (one.ended && at.state !== 'ended') Object.assign(at, { state: 'ended' })
+    if (at.state === 'open' && Date.parse(at.until!) <= now) Object.assign(at, { state: 'ended', endedWhy: 'time' })
+    doors.set(one.id, at)
+  }
+  return told.map(({ id }) => {
+    const { state, openedAt, until, endedWhy } = doors.get(id)!
+    return { id, state, openedAt, until, endedWhy }
+  })
+}
+
 export async function hostedWorld(options: { config?: Partial<HostedConfig>; host?: MockRunnerHostOptions; hasBuckets?: boolean } = {}): Promise<HostedWorld> {
   const s3 = madeUpS3()
   const base = hostedConfig(options.config)
@@ -123,7 +156,7 @@ export async function hostedWorld(options: { config?: Partial<HostedConfig>; hos
     if (!kept) {
       const runtime = new MadeUpRuntime({ fetch: (url, init) => w.fetch(url, init) }, w.clock)
       runtime.areas = [{ ...REAL_AREA, active: [] }]
-      volumes.set(id, (kept = { runtime, told: [], administratorAt: null, exports: new Map() }))
+      volumes.set(id, (kept = { runtime, told: [], administratorAt: null, exports: new Map(), used: NOTHING_USED, doors: new Map(), looked: [], check: { check: 'passed', ms: 40 }, isDead: false }))
     }
     const { runtime, told, exports } = kept
     let spec: HostedSpec | null = null
@@ -135,11 +168,12 @@ export async function hostedWorld(options: { config?: Partial<HostedConfig>; hos
       async fetch(request) {
         const { pathname, search, searchParams } = new URL(request.url)
         if (request.headers.get('x-nexgile-door') !== door) return new Response(null, { status: 403 })
+        if (kept.isDead) return new Response(null, { status: 500 })
         if (pathname === '/.nexgile/state') {
           if (is === 'silent' || is === 'ends') return new Response(null, { status: 500 })
           await connecting
           const answers = spec !== null && spec.signIn !== null && !spec.isPaused
-          return Response.json({ version: '1.15.0', generation: spec?.generation ?? 0, database: spec !== null, answers, signIn: spec?.signIn ? signIn.answers : null, connected: runtime.id !== '', administratorAt: answers ? kept.administratorAt : null, refused, exported })
+          return Response.json({ version: '1.15.0', generation: spec?.generation ?? 0, database: spec !== null, answers, signIn: spec?.signIn ? signIn.answers : null, connected: runtime.id !== '', administratorAt: answers ? kept.administratorAt : null, refused, exported, used: answers ? kept.used : null })
         }
         if (pathname === '/.nexgile/spec') {
           const next = (await request.json()) as HostedSpec
@@ -156,6 +190,15 @@ export async function hostedWorld(options: { config?: Partial<HostedConfig>; hos
             })()
           }
           return Response.json({ generation: next.generation, problems: [] })
+        }
+        if (pathname === '/.nexgile/check') return Response.json(kept.check)
+        if (pathname === '/.nexgile/help') return Response.json({ doors: hear(kept, ((await request.json()) as { doors: DoorToTell[] }).doors, w.clock.now) })
+        const [, doorId] = /^\/\.nexgile\/help\/([\w-]+)$/.exec(pathname) ?? []
+        if (doorId) {
+          const [at, query] = [kept.doors.get(doorId), Object.fromEntries(searchParams)]
+          if (at?.state !== 'open' || Date.parse(at.until!) <= w.clock.now) return Response.json({ refused: 'closed' }, { status: 403 })
+          kept.looked.push({ door: doorId, query })
+          return Response.json({ text: `what ${query.what} shows`, next: null })
         }
         const [, exportId] = /^\/\.nexgile\/exports\/([\w-]+)$/.exec(pathname) ?? []
         if (exportId && request.method === 'POST') {

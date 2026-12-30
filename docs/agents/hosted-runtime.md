@@ -95,6 +95,67 @@ What a size takes at most, over all areas together:
 - Requests of people in the Console do not count, and neither do those of the action workers: they belong to runs that are at work.
 - The limits of the volume and of the bucket are higher than these, so that a restore and an export always have room.
 
+## Uptime
+
+How much of the time your Runtime is there is **measured from outside, from at least two places**, once in every minute. What an installation promises stands on the page of its state and in your contract, such as 99.9 % of each month.
+
+**What a place does in each minute.** Through the address that your people use it asks for three things, and gives each of them three tries within half a minute:
+
+1. the page of sign-in,
+2. the health of the Runtime (`/health/ready`), which includes its database and its files,
+3. a **small run**: a made-up agent in an area of its own (`nexgile-check`) does one step and saves it. It calls no model, reads nothing of yours, costs nothing and takes no place among your [runs](#limits). You can take its package out of that area. Then the first two count alone.
+
+**How it counts:**
+
+- A minute is **good** when at least one place got everything. It is **bad** when no place that was in order itself did. When nobody measured, it counts neither way.
+- **Not counted** are three kinds of time: work that we announce **at least 72 hours before**, the first minutes after you change the size, and the time in which you have stopped it, for example because your key is away or you leave. The page shows them apart. Work that takes longer
+  than announced counts from the first minute after its end.
+- **Uptime of a month** = good minutes ÷ (good + bad minutes), cut after the second digit, not rounded. Months and days are those of UTC.
+- A **break** begins with the first bad minute, and is over with the first of three good ones in a row. It stands on the page with its beginning, its end, how many minutes count, who saw it, why it was, and what was done.
+- A place that was cut off itself sends what it saw later. Then everything is worked out anew, also a break that was none.
+
+**Work it out yourself.** The page gives you the raw measurements of each month as a file. [`scripts/hosted-uptime.py`](../../scripts/hosted-uptime.py) makes the number out of it, needs nothing but Python, and shares no code with us:
+
+```sh
+python3 scripts/hosted-uptime.py measurements-2026-12.csv
+```
+
+Measurements, days and breaks are kept for 13 full months and the one of now.
+
+**Who hears of a break:** all Owners and Admins, at its beginning and at its end, by mail and in Studio, within two minutes. An Owner or Admin can add **an address outside of Nexgile**, for the case that nobody reads the others: a mail address, an `https` address, or both. What we send to
+the `https` address follows [Standard Webhooks](https://www.standardwebhooks.com/): the headers `webhook-id`, `webhook-timestamp` and `webhook-signature`, signed with a secret that you see once. The types are `runtime.break.began`, `runtime.break.ended`, `runtime.work.planned` and
+`runtime.test`. It is tried for a day, until your address answers with 2xx.
+
+## What we see
+
+**Without an invitation of yours, nobody of Nexgile reads a run, a case, a file, a conversation or a value of yours.** What we do have is in this table, whole. A test of ours compares it with what the programs really send, and fails when one of them sends more.
+
+| Where | What is in it |
+| --- | --- |
+| The log of the machine | `time`, `level` and `event`: a name of our own, such as `request` or `hosted_changed`. Of an error its kind (`error`), its `code` and the place in our code (`at`). When PostgreSQL ends, its word for that (`says`). Numbers: `status`, `ms`, `generation`, `tries`, `port`, `bytes`, and the `version` of the Runtime |
+| What the machine says each minute | `version`, `generation`, `database`, `answers`, `signIn`, `connected`, `administratorAt`, `refused`, `exported` and `used`: whether its parts answer, when an administrator signed in first, what is wrong in the settings and at which place, the size of an export, and the [numbers of its use](#limits) |
+| The small run that shows whether it works | `check` (passed, failed or none) and `ms` |
+| What you entered in Studio | The order, the names of the addresses, your sign-in service without its secret, the text of the settings, and the names of the secrets. The secrets themselves are [encrypted](#keys) |
+| The way in | That somebody calls your address, from which IP address, how often and how large the answers are: as with every program behind a shared door. No path and no content is written down |
+
+No name that you have given to an area, an agent or a package is in the log that leaves the machine, no id of a run or a person, and no text. The whole log stays on the volume, for [the support that you let in](#support).
+
+What your Runtime tells **Studio** is another thing, and you decide about it there: [what Studio hears](connect-studio.md).
+
+This is a rule of our programs. Whoever runs the machines could get at a volume or at the memory of a machine with the means of the place where they stand, as at every provider. That nobody does it is what the contract binds us and our people to, and with [your own key](#keys) you can take the volume out of our reach.
+
+## Support
+
+Sometimes we can only help when we see more. Then **you** open a door, for one person, with a reason, for one to eight hours:
+
+1. **An Owner asks for it** in Studio, under **Runtimes → Hosted → Help from us**: for whom of our support, why, for how long, and whether with texts. A door without texts shows how the machine is, how many runs of which state there were within a day, and the log. One with texts names its areas.
+2. **An administrator of the Runtime says yes** in its Console, under **Help from Nexgile**. Until then nobody sees anything. The yes counts for the area of that administrator. In a door with texts, each area that it names has to say yes for itself.
+3. **The person of the support looks.** With texts they see what an operator of the area sees: runs with their steps and values, and conversations only where the area lets its operators read those of others (`conversations.textsFor`). What the area hides stays hidden. Files are never given out, and nothing can be changed.
+4. **Each look stands in the record** of the area before its answer goes out, with the person, the time and what it was, and in the audit log of your organisation. The Console and Studio show them, and an auditor finds them in the [evidence](rules-for-laws.md) of the area.
+5. **It closes by itself** when its hours are over. You can end it at any moment: an Owner in Studio, or any administrator of an area that it is about. A door that is closed never opens again.
+
+The Runtime counts the time and keeps the list itself, on its volume. So a door closes also when Studio is away, and nothing that Studio says makes one longer or wider. While the Runtime does not run, an open door shows the state of the machine and the log. Such a look is written into the record as soon as it runs again.
+
 ## Keys
 
 Every secret of the Runtime, and what it encrypts in its database, is encrypted with keys that nobody else has. You choose what encrypts these keys:
@@ -144,5 +205,4 @@ It needs Studio for no run: when Studio is away, the Runtime goes on, and the do
 ## What is not built here
 
 - Backups, a restore and updates without a break: [#2133](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2133).
-- A promise how much of the time it is there, limits of use, and help with a key of the customer: [#2134](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2134).
 - A private line: it is a request.

@@ -10,6 +10,7 @@ import type {
 } from '@nexgile/platform-client'
 import { textList, uuidList } from '../../lists.ts'
 import { Moved } from '../store.ts'
+import { windowsOfState } from '../watch/windows.ts'
 import type { KeyKind } from './keys.ts'
 
 export { Moved }
@@ -247,9 +248,12 @@ export async function change(tx: OrgTx, me: string, one: Held, name: string, set
   return row
 }
 
-/** Into another state. `sets`: what changes with it. */
-export const setState = (tx: OrgTx, me: string, one: Held, to: StudioHostedState, at: Date, more: { stopped?: StudioHostedStop; why?: StudioHostedEnd } = {}): Promise<HostedRow> =>
-  change(tx, me, one, `to_${to}`, tx.fragment`state = ${to}, state_at = ${at}, tries = 0, problem = null, stopped_why = ${more.stopped ?? null}, ended_why = coalesce(${more.why ?? null}, ended_why), ready_at = case when ${to} = 'ready' then coalesce(ready_at, ${at}) else ready_at end`)
+/** Into another state. `isAsked`: somebody wanted another size, so the time that this takes does not count. */
+export async function setState(tx: OrgTx, me: string, one: Held, to: StudioHostedState, at: Date, more: { stopped?: StudioHostedStop; why?: StudioHostedEnd; isAsked?: boolean } = {}): Promise<HostedRow> {
+  const row = await change(tx, me, one, `to_${to}`, tx.fragment`state = ${to}, state_at = ${at}, tries = 0, problem = null, stopped_why = ${more.stopped ?? null}, ended_why = coalesce(${more.why ?? null}, ended_why), ready_at = case when ${to} = 'ready' then coalesce(ready_at, ${at}) else ready_at end`)
+  if (row.readyAt) await windowsOfState(tx, row.id, one.state, to, at, more.isAsked === true)
+  return row
+}
 
 /** Written down before anything is made, so that whatever a crash leaves behind has a name. The next machine has heard nothing yet. */
 export const setMachine = (tx: OrgTx, me: string, one: Held & Pick<HostedRow, 'size'>, machineId: string, door: Uint8Array, at: Date): Promise<HostedRow> =>

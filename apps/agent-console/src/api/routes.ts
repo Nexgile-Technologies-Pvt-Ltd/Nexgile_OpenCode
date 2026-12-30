@@ -80,6 +80,7 @@ export interface ApiRoutes {
           bases?: boolean
           alerts?: boolean
           studio?: boolean
+          help?: boolean
         }
         features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
         isCheck?: true
@@ -7597,6 +7598,113 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** In a Runtime that Nexgile runs for its customer: who of its support asks to look inside, who may at the moment, and who could within the last 30 days. The newest first. Every other Runtime has nothing here. */
+  'help_doors.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      doors: Array<{
+        id: string
+        person: string
+        reason: string
+        askedBy: string | null
+        askedAt: string
+        hours: number
+        withTexts: boolean
+        areas: Array<string>
+        state: "asked" | "open" | "ended"
+        openedAt: string | null
+        until: string | null
+        endedAt: string | null
+        endedWhy: "administrator" | "refused" | "time" | "outside" | null
+        isYes: boolean
+        looks: number
+        lookedAt: string | null
+      }>
+    }
+  }
+  /** What the support looked at in this area through this door, the newest first, as the record of the area has it. Each look stands there before its answer goes out. */
+  'help_doors.looks': {
+    params: {
+      area: string
+      door: string
+    }
+    query: {
+      before?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      looks: Array<{
+        number: number
+        at: string
+        what: "numbers" | "log" | "runs" | "run" | "conversations" | "conversation"
+        about: string | null
+      }>
+      next: number | null
+    }
+  }
+  /** Lets this one person of the support in, for the hours that the Owner asked for. It counts for this area alone. The door closes by itself. */
+  'help_doors.open': {
+    params: {
+      area: string
+      door: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      door: {
+        id: string
+        person: string
+        reason: string
+        askedBy: string | null
+        askedAt: string
+        hours: number
+        withTexts: boolean
+        areas: Array<string>
+        state: "asked" | "open" | "ended"
+        openedAt: string | null
+        until: string | null
+        endedAt: string | null
+        endedWhy: "administrator" | "refused" | "time" | "outside" | null
+        isYes: boolean
+        looks: number
+        lookedAt: string | null
+      }
+    }
+  }
+  /** Refuses a door that somebody asked for, or closes one that is open, at once and for every area. It never opens again. */
+  'help_doors.close': {
+    params: {
+      area: string
+      door: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      door: {
+        id: string
+        person: string
+        reason: string
+        askedBy: string | null
+        askedAt: string
+        hours: number
+        withTexts: boolean
+        areas: Array<string>
+        state: "asked" | "open" | "ended"
+        openedAt: string | null
+        until: string | null
+        endedAt: string | null
+        endedWhy: "administrator" | "refused" | "time" | "outside" | null
+        isYes: boolean
+        looks: number
+        lookedAt: string | null
+      }
+    }
+  }
   /** After the database came back from a backup: whether the actions of the area still wait, and for what. */
   'recovery.get': {
     params: {
@@ -7871,7 +7979,7 @@ export interface ApiRoutes {
     query: {
       from?: string
       to?: string
-      group?: "settings" | "keys" | "roles" | "releases"
+      group?: "settings" | "keys" | "roles" | "releases" | "help"
       before?: string
       limit?: number
     }
@@ -7880,7 +7988,7 @@ export interface ApiRoutes {
       changes: Array<{
         number: number
         at: string
-        kind: "setting" | "settings_file" | "rules" | "rules_ended" | "role_given" | "role_taken" | "key_made" | "key_ended" | "secret_given" | "secret_removed" | "old_secret_ended" | "encryption_key" | "release"
+        kind: "setting" | "settings_file" | "rules" | "rules_ended" | "role_given" | "role_taken" | "key_made" | "key_ended" | "secret_given" | "secret_removed" | "old_secret_ended" | "encryption_key" | "release" | "help_opened" | "help_refused" | "help_ended" | "help_looked"
         by: {
           kind: "person" | "access_key" | "studio" | "server" | "program"
           name: string | null
@@ -25542,6 +25650,10 @@ troubles.note POST ~/troubles/{trouble}/note operator
 stops.list GET ~/stops *
 stops.set POST ~/stops operator
 stops.lift DELETE ~/stops/{stop} operator
+help_doors.list GET ~/help-doors administrator,auditor
+help_doors.looks GET ~/help-doors/{door}/looks administrator,auditor
+help_doors.open POST ~/help-doors/{door}/open administrator
+help_doors.close POST ~/help-doors/{door}/close administrator
 recovery.get GET ~/recovery *
 recovery.open POST ~/recovery/open operator
 organization_rules.get GET ~/organization-rules builder,approver,operator,auditor,administrator

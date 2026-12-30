@@ -14,6 +14,8 @@ import { ApiError } from '../../../http/errors.ts'
 import type { StudioActor } from '../../projects/service.ts'
 import { countRuntimes } from '../../runtimes/store.ts'
 import { newLabel } from '../service.ts'
+import { type HostedUsed, tooMuchFor } from '../watch/used.ts'
+import { windowsOfState } from '../watch/windows.ts'
 import { ownAddresses, readAddress } from './addresses.ts'
 import { exportPathOf, proofOf, tell } from './call.ts'
 import { type HostedSecrets, hashOf, isOwnKeyId, type KeyKind, listKeyOf, newSecrets, openDoorKey, openSecrets, OwnKeyAway, sealSecrets, type SecretsEnv, withNewKey } from './keys.ts'
@@ -185,6 +187,9 @@ const isThere = () => refuse('is_there', 'Your organisation has one already.')
 export async function resizeHosted(env: HostedServiceEnv, tx: OrgTx, actor: StudioActor, was: number, size: StudioHostedSize): Promise<void> {
   const row = await hold(tx, was)
   if (row.size === size) return
+  const [watched] = await tx.named('studio.hosted.used')<{ used: HostedUsed | null }>`select used from studio_hosted_watch where org_id = ${tx.orgId} and hosted_id = ${row.id}`
+  const tooMuch = tooMuchFor(size, watched?.used ?? null)
+  if (tooMuch) throw refuse(`too_much_${tooMuch}`, tooMuch === 'storage' ? 'What it holds has no room in this size. Delete old runs and files in the Runtime first.' : 'More people worked with it in the last 30 days than this size has places for.')
   await edit(tx, row.id, 'set_size', new Date(env.now()), tx.fragment`size = ${size}`, false)
   await record(env, tx, actor, 'studio.hosted.resized', row.id, { size, before: row.size })
   await hurry(env, tx, row.id)
@@ -360,6 +365,7 @@ export async function askToLeave(env: HostedServiceEnv, tx: OrgTx, actor: Studio
   if (row.exportId) throw refuse('busy', 'The export of before is still being deleted. Try again in a moment.')
   const at = new Date(env.now())
   await edit(tx, row.id, 'ask_leave', at, tx.fragment`state = 'leaving', state_at = ${at}, problem = null, leave_asked_at = ${at}, leave_asked_by = ${actor.userId}, export_id = ${Bun.randomUUIDv7()}`, true)
+  await windowsOfState(tx, row.id, row.state, 'leaving', at, false)
   await record(env, tx, actor, 'studio.hosted.leave_asked', row.id, { days: L.leavingDays })
   await hurry(env, tx, row.id)
 }
@@ -376,6 +382,7 @@ export async function askToStay(env: HostedServiceEnv, tx: OrgTx, actor: StudioA
   if (row.edits !== was) throw refuse('changed', 'Somebody else changed it meanwhile. Look at it again.')
   const at = new Date(env.now())
   await edit(tx, row.id, 'ask_stay', at, tx.fragment`state = 'changing', state_at = ${at}, problem = null, leave_asked_at = null, leave_asked_by = null, delete_at = null`, true)
+  await windowsOfState(tx, row.id, row.state, 'changing', at, false)
   await record(env, tx, actor, 'studio.hosted.stays', row.id, {})
   await hurry(env, tx, row.id)
 }
@@ -391,6 +398,7 @@ export async function askToEnd(env: HostedServiceEnv, tx: OrgTx, actor: StudioAc
   if (row.state === 'ending') return
   const at = new Date(env.now())
   await edit(tx, row.id, 'ask_end', at, tx.fragment`state = 'ending', state_at = ${at}, stopped_why = null, problem = null, ended_why = 'asked', ended_by = ${actor.userId}`, false)
+  if (row.readyAt) await windowsOfState(tx, row.id, row.state, 'ending', at, false)
   await record(env, tx, actor, 'studio.hosted.end_asked', row.id, { hasExport: row.exportAt !== null })
   await hurry(env, tx, row.id)
 }

@@ -12,21 +12,22 @@
  * Only this file, in the jobs (jobs.ts), makes or deletes something at the place.
  */
 import { randomUUID } from 'node:crypto'
-import { type Db, forNobody, type OrgTx } from '@nexgile/db'
-import { ORG_ROLES, roleAllows, STUDIO_HOSTED_LIMITS as L, type StudioHostedProblem, type StudioHostedStop } from '@nexgile/platform-client'
+import type { Db, OrgTx } from '@nexgile/db'
+import { STUDIO_HOSTED_LIMITS as L, type StudioHostedProblem, type StudioHostedStop } from '@nexgile/platform-client'
 import type { AuditSink } from '../../../audit/sink.ts'
 import type { NexgileEnv } from '../../../config.ts'
 import type { Notifier } from '../../../notifications/notify.ts'
 import type { Logger } from '../../../observability/logger.ts'
-import { textList } from '../../lists.ts'
 import { giveCode } from '../../runtimes/service.ts'
 import type { Calls } from '../call.ts'
 import { type HostedMachine, type HostedMachines, problemOfPlace } from '../machines.ts'
 import { AFTER_END_MS, DAY, dropRuntime } from '../steps.ts'
 import { organizationOf } from '../store.ts'
+import { doorsToTell, hearDoors } from '../watch/help.ts'
+import { hearUsed } from '../watch/used.ts'
 import { digestOf, listOf, ownAddresses } from './addresses.ts'
 import { type Buckets, BucketRefused } from './buckets.ts'
-import { askState, beginExport, type HostedMachineAt, type HostedState, tell } from './call.ts'
+import { askState, beginExport, type HostedMachineAt, type HostedState, tell, tellDoors } from './call.ts'
 import { type HostedSecrets, listKeyOf, newDoorKey, openDoorKey, openSecrets, OwnKeyAway, sealDoorKey, sealSecrets, type SecretsEnv } from './keys.ts'
 import { addressOfHosted, type HostedConfig, type HostedRegion } from './settings.ts'
 import type { AskSignIn } from './sign-in.ts'
@@ -35,6 +36,7 @@ import {
   change, claimHosted, countLook, findDomain, type Held, holdHosted, type HostedProof, type HostedRow, keyOf, leaveHosted, linkOf, listAddresses, Moved, readHosted, setEnded, setMachine, setMachineGone, setNext, setProblem, setProof, setState,
   STILL_HERE_MS, strangeMachines,
 } from './store.ts'
+import { HOSTED_ACTOR, whoHears } from './who.ts'
 
 /** How a region is reached. */
 export interface HostedReach {
@@ -62,7 +64,6 @@ export interface HostedEnv extends SecretsEnv {
   now(): number
 }
 
-export const HOSTED_ACTOR = { type: 'system' as const, id: 'studio.hosted' }
 /** Where the gateways ask for the addresses that are allowed. The front answers it (`list.ts`). Below `/api/`, as whatever stands in front of the platform sends nothing else to it (`infra/cloudflare/worker/site.ts`). */
 export const HOSTED_LIST_PATH = '/api/studio-hosted/allowed'
 /** The file of an export in the bucket. */
@@ -233,6 +234,7 @@ class Work {
     const isRefused = said.refused?.generation === row.generation
     if (said.generation < row.generation && !isRefused) return this.tellMachine(row, at)
     if (row.state === 'ready') {
+      await this.watch(reached)
       // Studio did not hear its Runtime yet: the code of before is used up, or too old
       if (!row.connectedAt && said.answers && this.env.now() - row.stateAt.getTime() > NUDGE_MS) {
         await this.inOrg('nudge', (tx) => change(tx, this.me, row, 'nudge', tx.fragment`generation = generation + 1`))
@@ -396,6 +398,20 @@ class Work {
     return next
   }
 
+  /** What it takes beside its limits, and who of ours may look inside. Neither stops anything else. */
+  private async watch({ row, at, said }: Reached): Promise<void> {
+    const { notifier, logger, now } = this.env
+    try {
+      if (said.used) await this.inOrg('used', (tx) => hearUsed(tx, notifier, row.id, said.used!, now()))
+      const doors = await this.inOrg('doors_to_tell', (tx) => doorsToTell(tx, row.id))
+      const heard = doors.length === 0 ? [] : await tellDoors(this.placeOf(row).calls, at, doors)
+      if (heard === null) logger.warn('A hosted Runtime did not hear who may look inside', { event: 'studio_hosted_doors_not_told', hosted_id: row.id, org_id: this.orgId, count: doors.length })
+      else if (heard.length > 0) await this.inOrg('doors_said', (tx) => hearDoors(this.env, notifier, tx, row.id, heard))
+    } catch (err) {
+      logger.warn('What a hosted Runtime takes, and who may look inside, could not be written down', { event: 'studio_hosted_not_watched', hosted_id: row.id, org_id: this.orgId, err })
+    }
+  }
+
   /** It works with what it was told: that holds again when something newer cannot begin. */
   private async keepGood(tx: OrgTx, row: HostedRow): Promise<void> {
     const [locked] = await tx.named('studio.hosted.lock_good')<{ secrets: Uint8Array; generation: number }>`select secrets_encrypted as secrets, generation from studio_hosted where org_id = ${tx.orgId} and id = ${row.id} for no key update`
@@ -429,7 +445,7 @@ class Work {
   /** Another size: whoever comes waits from now on, the machine ends with what it does, and the next one gets its volume. */
   private async makeWay(row: HostedRow): Promise<number> {
     if (row.state === 'ready') {
-      await this.inOrg('changes', (tx) => setState(tx, this.me, row, 'changing', this.now()))
+      await this.inOrg('changes', (tx) => setState(tx, this.me, row, 'changing', this.now(), { isAsked: true }))
       return DOORS_KNOW_MS
     }
     await this.stopMachine(row)
@@ -577,14 +593,6 @@ export function named(keys: ReadonlyArray<{ name: string; publicKey: string }>):
     seen.add(own)
     return { name: own, publicKey }
   })
-}
-
-const LOOK_AFTER = ORG_ROLES.filter((role) => roleAllows(role, 'studio.runtime.manage'))
-
-async function whoHears(tx: OrgTx, askedBy: string | null): Promise<string[]> {
-  const rows = await forNobody(tx, () => tx.named('studio.hosted.who_hears')<{ id: string }>`
-    select user_id::text as id from memberships where org_id = ${tx.orgId} and (role = any(${textList(tx, LOOK_AFTER)}) or user_id = ${askedBy}) and (ends_at is null or ends_at > now()) order by 1`)
-  return rows.map(({ id }) => id)
 }
 
 /** The Owners and Admins, and whoever ordered it, hear that something waits for a person. */

@@ -278,6 +278,7 @@ export interface MeAreasSees {
   bases?: boolean
   alerts?: boolean
   studio?: boolean
+  help?: boolean
 }
 
 /** Of `me.get`. */

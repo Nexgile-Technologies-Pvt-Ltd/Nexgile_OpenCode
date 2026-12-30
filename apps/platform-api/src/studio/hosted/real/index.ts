@@ -4,6 +4,7 @@ import type { PlatformConfig } from '../../../config.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { providerFor } from '../../../modules/runners/index.ts'
 import { caFileReader } from '../../../modules/runners/tls-ca-file.ts'
+import { providerFetch } from '../../../modules/sso/outbound.ts'
 import type { Logger } from '../../../observability/logger.ts'
 import type { Calls } from '../call.ts'
 import { MADE_UP_HOSTED, MadeUpMachines } from '../made-up.ts'
@@ -19,6 +20,8 @@ import { askSignInWith } from './sign-in.ts'
 import { type HostedEnv, type HostedPlace, type HostedReach, tellOf } from './steps.ts'
 import { HostedTable, type Shown } from './table.ts'
 import { OwnNames } from './tls.ts'
+import { hurryMessages, type WatchJobsEnv } from '../watch/jobs.ts'
+import { HostedPlaces } from '../watch/places.ts'
 
 export const hostedCalls = ({ code, runners }: Pick<HostedRegion, 'code' | 'runners'>): Calls => ({
   tlsCa: caFileReader(runners?.tlsCaFile ?? null, () => new Error(`STUDIO_HOSTED_${code.toUpperCase()}_RUNNER_TLS_CA_FILE cannot be read`)),
@@ -65,6 +68,16 @@ export function domainsEnv(deps: Deps, hosted: HostedConfig, leadsTo: LeadsTo = 
   return { db, config: hosted, leadsTo, logger, now, ...keysOf(deps), tell: (tx, hostedId, _name, validUntil) => tellOf(tx, notifier, { hostedId, why: 'certificate' }, `studio:hosted:certificate:${hostedId}:${validUntil.getTime()}`) }
 }
 
+/** For the jobs of what is measured, and of who may look inside (RDY-8). */
+export function hostedWatchEnv(deps: Deps, hosted: HostedConfig): WatchJobsEnv {
+  const { db, auditSink: audit, notifier, logger, now, config } = deps
+  const queue = createJobQueue(db)
+  return {
+    db, config: hosted, audit, notifier, logger, now, queue, fetch: providerFetch({ env: config.env }), ...keysOf(deps), hurryMessages: hurryMessages(queue),
+    hurryMachine: (tx, hostedId) => queue.enqueue({ kind: HOSTED_STEP_JOB, orgId: tx.orgId, payload: { hosted_id: hostedId } }, tx),
+  }
+}
+
 export interface HostedFront {
   /** What the public listener answers before its own routes. Null: the request is for somebody else. */
   answer(request: Request, meta: HostedMeta): Promise<Response> | null
@@ -72,14 +85,15 @@ export interface HostedFront {
   ownNames: OwnNames | null
 }
 
-/** The addresses of the hosted Runtimes, and the lists for their gateways. It needs no program that makes them (`worker`). Null: this installation has none. */
-export function hostedFront(deps: Pick<AppDeps, 'config' | 'db' | 'keys' | 'logger' | 'now' | 'rateLimitStore'>, hosted = deps.config.hosted): HostedFront | null {
+/** The addresses of the hosted Runtimes, the lists for their gateways, and the way in for the programs that measure them. It needs no program that makes them (`worker`). Null: this installation has none. */
+export function hostedFront(deps: Pick<AppDeps, 'config' | 'db' | 'keys' | 'logger' | 'notifier' | 'now' | 'rateLimitStore'>, hosted = deps.config.hosted): HostedFront | null {
   if (!hosted) return null
-  const { db, logger, now, rateLimitStore: limits, config } = deps
+  const { db, logger, notifier, now, rateLimitStore: limits, config } = deps
   const table = new HostedTable({ db, keys: keysOf(deps), logger, regions: hosted.doors })
   const lists = new HostedLists({ db, config: hosted, studioAddress: config.publicOrigin, limits })
   const reach = reachOf(hosted, now)
   const queue = createJobQueue(db)
+  const places = new HostedPlaces({ db, config: hosted, notifier, limits, logger, now, hurryMessages: hurryMessages(queue) })
   const door = new HostedDoor({
     config: hosted, table, logger, limits, now, callsOf: ({ code }) => reach.get(code)!.calls, challenge: (name, token) => answerToChallenge(db, name, token, new Date(now())),
     wake: ({ id, orgId }: Shown) =>
@@ -101,5 +115,5 @@ export function hostedFront(deps: Pick<AppDeps, 'config' | 'db' | 'keys' | 'logg
         return (await door.answer(request, { requestId: Bun.randomUUIDv7(), clientIp, isOwnTls: true, allowSilence: (seconds) => server.timeout(request, seconds) })) ?? new Response('Not found', { status: 404 })
       },
     })
-  return { answer: (request, meta) => door.answer(request, meta) ?? lists.answer(request, meta.clientIp), ownNames }
+  return { answer: (request, meta) => door.answer(request, meta) ?? lists.answer(request, meta.clientIp) ?? places.answer(request, meta.clientIp), ownNames }
 }

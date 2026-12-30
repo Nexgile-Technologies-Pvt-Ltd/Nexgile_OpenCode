@@ -289,6 +289,7 @@ public sealed record MeAreasSees
     [JsonPropertyName("bases")] public bool? Bases { get; init; }
     [JsonPropertyName("alerts")] public bool? Alerts { get; init; }
     [JsonPropertyName("studio")] public bool? Studio { get; init; }
+    [JsonPropertyName("help")] public bool? Help { get; init; }
 }
 
 /// <summary>Of <c>me.get</c>.</summary>

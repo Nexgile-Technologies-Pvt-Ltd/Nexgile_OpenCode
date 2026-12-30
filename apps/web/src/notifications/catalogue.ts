@@ -33,9 +33,12 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
  */
 export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.change_request.done_for_you', 'specs.deputy.changed', 'specs.document.shared', 'specs.member.added', 'specs.phase.done_for_you', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.answer.not_right', 'studio.given.decided', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator', 'workspace.asked_for'])
 
-/** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), those about a trial and a hosted Runtime only where there can be one (HST-1, RDY-6), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5), and those about projects for other organisations only where there are any (LIB-4). What the people at Nexgile get who check these is for nobody else, and stands in no list. */
+/** What the people at Nexgile get who check projects for other organisations (LIB-4) or whom somebody let look into their hosted Runtime, and what goes to an address outside of Nexgile (RDY-8). Nobody can switch it off here. */
+export const FOR_OTHERS: ReadonlySet<string> = new Set(['studio.given.waits', 'studio.hosted.elsewhere', 'studio.hosted.help_open'])
+
+/** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), those about a trial and a hosted Runtime only where there can be one (HST-1, RDY-6), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5), and those about projects for other organisations only where there are any (LIB-4). What goes to nobody of a space stands in no list (`FOR_OTHERS`). */
 export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean; studioGiven?: boolean } | null | undefined): readonly T[] {
-  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && (type === 'studio.trial.ends' || /^studio\.hosted\./.test(type))) && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly') && !(space?.studioGiven === false && type.startsWith('studio.given.')) && type !== 'studio.given.waits')
+  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioDat === false && type === 'studio.answer.not_right') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator') && !(space?.studioHst === false && (type === 'studio.trial.ends' || /^studio\.hosted\./.test(type))) && !(space?.studioObs === false && type === 'studio.all_runtimes.weekly') && !(space?.studioGiven === false && type.startsWith('studio.given.')) && !FOR_OTHERS.has(type))
 }
 
 /** Email only: no in-app default, so no in-app switch (PLT-12's `invitation.received`). */
@@ -173,6 +176,8 @@ export interface NotificationDetail {
 const PLAIN_DAY = /^\d{4}-\d{2}-\d{2}$/
 /** A day as the reader writes it, the same day in every time zone. */
 const day = (value: unknown, locale: string): string => (typeof value === 'string' && PLAIN_DAY.test(value) ? formatDate(`${value}T00:00:00Z`, { timeZone: 'UTC', locale }) : '')
+/** A moment in the reader's own time zone. */
+const moment = (value: unknown, locale: string): string | null => (typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? formatDateTime(value, { locale }) : null)
 /** Why an automation paused itself. */
 const AUTOMATION_PAUSED_KEYS: ReadonlyMap<unknown, string> = new Map(AUTOMATION_PAUSED_REASONS.map((reason) => [reason, `web.notifications.inbox.automationPaused.${reason}`]))
 const personName = (value: unknown, somebody: string): string => (typeof value === 'string' && value.trim() ? value.trim().slice(0, MAX_SUBJECT) : somebody)
@@ -357,6 +362,12 @@ const OURS = 'web.notifications.inbox.hosted.ours'
 const HOSTED_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['key_away', 'web.notifications.inbox.hosted.key'], ['shut', 'web.notifications.inbox.hosted.shut'], ['settings', 'web.notifications.inbox.hosted.settings'], ['sign_in', 'web.notifications.inbox.hosted.signIn'],
   ['certificate', 'web.notifications.inbox.hosted.certificate'], ['export', 'web.notifications.inbox.hosted.export'], ['bucket', OURS], ['no_room', OURS], ['away', OURS], ['broken', OURS], ['slow', OURS],
+])
+const HOSTED_LIMIT_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['runs', 'web.notifications.inbox.hosted.limitRuns'], ['storage', 'web.notifications.inbox.hosted.limitStorage'], ['people', 'web.notifications.inbox.hosted.limitPeople'], ['calls', 'web.notifications.inbox.hosted.limitCalls'],
+])
+const HOSTED_HELP_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['open', 'web.notifications.inbox.hosted.helpOpen'], ['refused', 'web.notifications.inbox.hosted.helpRefused'], ['unanswered', 'web.notifications.inbox.hosted.helpUnanswered'], ['ended', 'web.notifications.inbox.hosted.helpEnded'],
 ])
 const STUDIO_ACCESS_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['look', 'web.notifications.inbox.studioAccess.look'],
@@ -561,6 +572,24 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'studio.hosted.export_ready': (payload, { locale }) => {
     const date = day(textOf(payload, 'deletesAt')?.slice(0, 10), locale)
     return date ? { key: 'web.notifications.inbox.hosted.exportReady', values: { date } } : null
+  },
+  'studio.hosted.break': ({ from, until, minutes }, { locale }) => {
+    const [began, ended] = [moment(from, locale), moment(until, locale)]
+    if (!began) return null
+    if (!ended) return { key: 'web.notifications.inbox.hosted.breakBegan', values: { from: began } }
+    return { key: 'web.notifications.inbox.hosted.breakEnded', values: { from: began, until: ended, count: Number(minutes) || 0 } }
+  },
+  'studio.hosted.planned': ({ from, until }, { locale }) => {
+    const [begins, ends] = [moment(from, locale), moment(until, locale)]
+    return begins && ends ? { key: 'web.notifications.inbox.hosted.planned', values: { from: begins, until: ends } } : null
+  },
+  'studio.hosted.limit': ({ what, level }) => {
+    const key = HOSTED_LIMIT_KEYS.get(what)
+    return key && typeof level === 'number' ? { key, values: { percent: level } } : null
+  },
+  'studio.hosted.help': (payload, { locale }) => {
+    const [name, key] = [textOf(payload, 'name'), HOSTED_HELP_KEYS.get(payload.what)]
+    return name && key ? { key, values: { name, until: moment(payload.until, locale) ?? '' } } : null
   },
   'studio.given.decided': (payload) => {
     const [name, key] = [textOf(payload, 'name'), GIVEN_KEYS.get(payload.what)]

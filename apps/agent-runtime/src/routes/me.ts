@@ -34,7 +34,7 @@ const Area = z.object({
   name: z.string(),
   roles: z.array(RoleName),
   /** `starts`: there are starts that they see. `runs`: there are runs that they may see, or that they can start. Somebody whose roles only a package names may have neither. */
-  sees: z.object({ starts: z.boolean(), runs: z.boolean(), /** Knowledge bases, in an area with this part: for whoever sees which there are, and for whoever has a role that one of them names. */ bases: z.boolean().optional(), /** Alerts, in an area with this part: for whoever sees them all, and for whoever was told of one. */ alerts: z.boolean().optional(), /** The page "Studio", where the settings file has it: for administrators. */ studio: z.boolean().optional() }),
+  sees: z.object({ starts: z.boolean(), runs: z.boolean(), /** Knowledge bases, in an area with this part: for whoever sees which there are, and for whoever has a role that one of them names. */ bases: z.boolean().optional(), /** Alerts, in an area with this part: for whoever sees them all, and for whoever was told of one. */ alerts: z.boolean().optional(), /** The page "Studio", where the settings file has it: for administrators. */ studio: z.boolean().optional(), /** Nexgile runs this Runtime for you, and they see who of its support may look inside. */ help: z.boolean().optional() }),
   features: Features,
   /** In it, whoever runs this Runtime for you looks whether it works. Nothing in it is work of yours, and it stands last. */
   isCheck: z.literal(true).optional(),
@@ -42,8 +42,8 @@ const Area = z.object({
 type Area = z.output<typeof Area>
 
 /** Whoever has a role of the Runtime sees them all. */
-async function whatTheySee({ store, bases, settings }: Runtime, area: string, roles: readonly string[], personId: string): Promise<Area['sees']> {
-  const more = { ...(hasFeature(settings, area, 'knowledge') && { bases: await bases.hasFor(area, roles) }), ...(isStudioOnPages(settings) && roles.includes('administrator') && { studio: true }) }
+async function whatTheySee({ store, bases, settings, help }: Runtime, area: string, roles: readonly string[], personId: string): Promise<Area['sees']> {
+  const more = { ...(hasFeature(settings, area, 'knowledge') && { bases: await bases.hasFor(area, roles) }), ...(isStudioOnPages(settings) && roles.includes('administrator') && { studio: true }), ...(help?.isIn(area) && ['administrator', 'auditor'].some((role) => roles.includes(role)) && { help: true }) }
   const hasAlerts = hasFeature(settings, area, 'alerts')
   const [hasRole, all] = [ROLES.some((role) => roles.includes(role)), seesAllAlerts(roles)]
   if (hasRole && (all || !hasAlerts)) return { starts: true, runs: true, ...more, ...(hasAlerts && { alerts: true }) }

@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_GAPS_GROUPS, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_GAPS_GROUPS, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -60,6 +60,7 @@ const Id = z.uuid()
 const Display = z.string().max(200)
 const Role = z.enum(['admin', 'editor', 'viewer'])
 const Counted = z.number().int().min(0)
+const Moment = z.iso.datetime({ offset: true })
 const Dollars = z.string().regex(/^\d{1,15}(?:\.\d{1,6})?$/)
 
 /**
@@ -1874,6 +1875,52 @@ export const NOTIFICATION_TYPES = {
     owner: 'RDY-6',
     payload: z.strictObject({ hostedId: Id, deletesAt: z.iso.datetime({ offset: true }) }),
     defaults: { inApp: true, email: true },
+  },
+  // RDY-8 (#2134): the hosted Runtime is not there, and it is there again: to the Owners and Admins, once each. `until` is null at the beginning.
+  'studio.hosted.break': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ hostedId: Id, breakId: Id, from: Moment, until: Moment.nullable(), minutes: Counted }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-8 (#2134): the same, and planned work, to the address that the customer gave for it. It names the Runtime by its address. `test`: somebody tried the address.
+  'studio.hosted.elsewhere': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ runtime: Display, what: z.enum(['began', 'ended', 'planned', 'test']), from: Moment, until: Moment.nullable(), minutes: Counted }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    allowExternalRecipient: true,
+  },
+  // RDY-8 (#2134): work on the hosted Runtime is announced, at least three days before: to the Owners and Admins.
+  'studio.hosted.planned': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ hostedId: Id, from: Moment, until: Moment }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-8 (#2134): the hosted Runtime has used 80 or 100 percent of one of its limits: to the Owners.
+  'studio.hosted.limit': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ hostedId: Id, what: z.enum(STUDIO_HOSTED_USES), level: z.union([z.literal(80), z.literal(100)]) }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-8 (#2134): the person of the support can look inside now, or does not any more: to the Owner who asked for it.
+  'studio.hosted.help': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ hostedId: Id, doorId: Id, name: Display, what: z.enum(['open', 'refused', 'unanswered', 'ended']), until: Moment.nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  // RDY-8 (#2134): to the person of the support of Nexgile: they can look into this hosted Runtime now. They need not be a member there.
+  'studio.hosted.help_open': {
+    category: 'agents',
+    owner: 'RDY-8',
+    payload: z.strictObject({ organization: Display, until: Moment }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    allowExternalRecipient: true,
   },
   // LIB-4 (#2079): what somebody at Nexgile did with a project that the organisation gives to others: to whoever sent it, and when it was taken down also to the Owners and Admins. The reason is read on
   // its page.

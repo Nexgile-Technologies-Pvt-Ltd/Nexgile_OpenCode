@@ -143,5 +143,8 @@ export async function openSecrets(env: SecretsEnv, tx: OrgTx, id: string, key: K
 }
 
 export const newDoorKey = (): string => randomBytes(32).toString('base64url')
-export const sealDoorKey = async (env: KeyEnv, tx: OrgTx, machineId: string, key: string): Promise<Uint8Array> => packEncrypted(await env.encryptForOrg(tx, { label: DOOR_LABEL, id: machineId }, key))
-export const openDoorKey = async (env: KeyEnv, tx: OrgTx, machineId: string, sealed: Uint8Array): Promise<string> => new TextDecoder().decode(await env.decryptForOrg(tx, { label: DOOR_LABEL, id: machineId }, unpackEncrypted(sealed)))
+/** One text with the key of the organisation, tied to its label and to the row that has it. */
+export const sealSecret = async (env: KeyEnv, tx: OrgTx, label: string, id: string, secret: string): Promise<Uint8Array> => packEncrypted(await env.encryptForOrg(tx, { label, id }, secret))
+export const openSecret = async (env: KeyEnv, tx: OrgTx, label: string, id: string, sealed: Uint8Array): Promise<string> => new TextDecoder().decode(await env.decryptForOrg(tx, { label, id }, unpackEncrypted(sealed)))
+export const sealDoorKey = (env: KeyEnv, tx: OrgTx, machineId: string, key: string): Promise<Uint8Array> => sealSecret(env, tx, DOOR_LABEL, machineId, key)
+export const openDoorKey = (env: KeyEnv, tx: OrgTx, machineId: string, sealed: Uint8Array): Promise<string> => openSecret(env, tx, DOOR_LABEL, machineId, sealed)
