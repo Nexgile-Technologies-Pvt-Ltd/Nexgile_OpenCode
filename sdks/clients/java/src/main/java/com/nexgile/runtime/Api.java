@@ -352,6 +352,134 @@ public final class Api {
     }
 
     /**
+     * Of {@code memory_entries.put}.
+     */
+    public record MemoryPlace(String id, Long version) {
+        static MemoryPlace of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryPlace(As.read(it, "id", As::text), As.read(it, "version", As::whole));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.put}.
+     * @param is kept, changed, known, waits, refused
+     * @param key can be null
+     * @param entry can be null
+     * @param why invalid, hidden, harmful, marked, rules, too_long, kind, owner, no_right, future, over, twice, other_owner, deleted, said_no, objected, full; can be null
+     * @param message can be null
+     */
+    public record MemoryResult(String is, String key, MemoryPlace entry, List<String> hidden, String why, String message) {
+        static MemoryResult of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryResult(As.read(it, "is", As::text), As.read(it, "key", As::text), As.read(it, "entry", MemoryPlace::of), As.read(it, "hidden", As.list(As::text)), As.read(it, "why", As::text), As.read(it, "message", As::text));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.put}.
+     */
+    public record MemoryResults(List<MemoryResult> entries) {
+        static MemoryResults of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryResults(As.read(it, "entries", As.list(MemoryResult::of)));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.list}.
+     */
+    public record MemoryAgent(String package_, String agent) {
+        static MemoryAgent of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryAgent(As.read(it, "package", As::text), As.read(it, "agent", As::text));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.list}.
+     * @param kind can be null
+     * @param source can be null
+     * @param key can be null
+     * @param by program, agent, person
+     * @param agent can be null
+     */
+    public record MemoryEntry(String id, Long version, Map<String, Object> owner, String text, String kind, String source, String key, OffsetDateTime at, OffsetDateTime writtenAt, OffsetDateTime until, String by, MemoryAgent agent) {
+        static MemoryEntry of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryEntry(As.read(it, "id", As::text), As.read(it, "version", As::whole), As.read(it, "owner", As.map(As::any)), As.read(it, "text", As::text), As.read(it, "kind", As::text), As.read(it, "source", As::text), As.read(it, "key", As::text), As.read(it, "at", As::time), As.read(it, "writtenAt", As::time), As.read(it, "until", As::time), As.read(it, "by", As::text), As.read(it, "agent", MemoryAgent::of));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.list}.
+     * @param next can be null
+     */
+    public record MemoryPage(List<MemoryEntry> entries, String next) {
+        static MemoryPage of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryPage(As.read(it, "entries", As.list(MemoryEntry::of)), As.read(it, "next", As::text));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.find}.
+     * @param kind can be null
+     * @param source can be null
+     * @param key can be null
+     * @param by program, agent, person
+     * @param agent can be null
+     * @param found words, meaning, both
+     * @param likeness can be null
+     */
+    public record MemoryHit(String id, Long version, Map<String, Object> owner, String text, String kind, String source, String key, OffsetDateTime at, OffsetDateTime writtenAt, OffsetDateTime until, String by, MemoryAgent agent, String found, BigDecimal likeness) {
+        static MemoryHit of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryHit(As.read(it, "id", As::text), As.read(it, "version", As::whole), As.read(it, "owner", As.map(As::any)), As.read(it, "text", As::text), As.read(it, "kind", As::text), As.read(it, "source", As::text), As.read(it, "key", As::text), As.read(it, "at", As::time), As.read(it, "writtenAt", As::time), As.read(it, "until", As::time), As.read(it, "by", As::text), As.read(it, "agent", MemoryAgent::of), As.read(it, "found", As::text), As.read(it, "likeness", As::number));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.find}.
+     * @param without no_model, not_ready, away, late, kept, no_vector, only_codes, too_many, service_away; can be null
+     */
+    public record MemoryFound(List<MemoryHit> entries, Boolean more, String without) {
+        static MemoryFound of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryFound(As.read(it, "entries", As.list(MemoryHit::of)), As.read(it, "more", As::flag), As.read(it, "without", As::text));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.get}.
+     * @param kind can be null
+     * @param source can be null
+     * @param by program, agent, person
+     * @param program can be null
+     */
+    public record MemoryVersion(Long version, String text, String kind, String source, OffsetDateTime at, OffsetDateTime writtenAt, String by, String program) {
+        static MemoryVersion of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryVersion(As.read(it, "version", As::whole), As.read(it, "text", As::text), As.read(it, "kind", As::text), As.read(it, "source", As::text), As.read(it, "at", As::time), As.read(it, "writtenAt", As::time), As.read(it, "by", As::text), As.read(it, "program", As::text));
+        }
+    }
+
+    /**
+     * Of {@code memory_entries.get}.
+     * @param kind can be null
+     * @param source can be null
+     * @param key can be null
+     * @param by program, agent, person
+     * @param agent can be null
+     */
+    public record MemoryHistory(String id, Long version, Map<String, Object> owner, String text, String kind, String source, String key, OffsetDateTime at, OffsetDateTime writtenAt, OffsetDateTime until, String by, MemoryAgent agent, List<MemoryVersion> versions) {
+        static MemoryHistory of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MemoryHistory(As.read(it, "id", As::text), As.read(it, "version", As::whole), As.read(it, "owner", As.map(As::any)), As.read(it, "text", As::text), As.read(it, "kind", As::text), As.read(it, "source", As::text), As.read(it, "key", As::text), As.read(it, "at", As::time), As.read(it, "writtenAt", As::time), As.read(it, "until", As::time), As.read(it, "by", As::text), As.read(it, "agent", MemoryAgent::of), As.read(it, "versions", As.list(MemoryVersion::of)));
+        }
+    }
+
+    /**
      * Of {@code starts.list}.
      * @param atOnce can be null
      * @param perHour can be null

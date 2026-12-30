@@ -171,6 +171,12 @@ A run that is over with a result such as "refused by the rule" has not failed. T
 | Fetch one | `area.fetch_file(file)` | `area.fetchFile(file)` | `area.fetchFile(id)` | `area.FetchFileAsync(id)` |
 | Ask an agent | `area.agent(name).send(…)` | `area.agent(name).send(…)` | `area.agent(name).send(…)` | `area.Agent(name).SendAsync(…)` |
 | Talk with one | `area.agent(name).talk()` | `area.agent(name).talk()` | `area.agent(name).talk()` | `area.Agent(name).Talk()` |
+| Have something remembered | `area.memory.put(…)` | `area.memory.put(…)` | `area.memory().put(…)` | `area.Memory.PutAsync(…)` |
+| The same for many | `area.memory.put_all(…)` | `area.memory.putAll(…)` | `area.memory().putAll(…)` | `area.Memory.PutAllAsync(…)` |
+| What is remembered | `area.memory.entries({"customer": "cus-1001"})` | `area.memory.entries({ owner })` | `area.memory().entries(owner, Map.of())` | `area.Memory.EntriesAsync(owner)` |
+| Find some of it | `area.memory.find("days to pay")` | `area.memory.find('days to pay')` | `area.memory().find("days to pay", Map.of())` | `area.Memory.FindAsync("days to pay")` |
+| One entry with all its versions | `area.memory.get(id)` | `area.memory.get(id)` | `area.memory().get(id)` | `area.Memory.GetAsync(id)` |
+| Change it, delete it | `area.memory.change(entry, text=…)`, `delete(id)` | `area.memory.change(entry, { text })`, `delete(id)` | `area.memory().change(id, version, Change.text(…))`, `delete(id)` | `area.Memory.ChangeAsync(id, version, text)`, `DeleteAsync(id)` |
 | Check a call | `check_webhook(…)` | `checkWebhook(…)` | `Webhook.check(…)` | `Webhook.Check(…)` |
 | Any other route | `area.call("schedules.list")` | `area.call('schedules.list')` | `area.call("schedules.list", Map.of())` | `area.CallAsync("schedules.list")` |
 
@@ -185,6 +191,78 @@ The last line takes each route that an access key may call, by the name that it 
 ### Files
 
 A file is handed in first and stands in the input like any other value: `area.start("claim", {"photo": photo})`. The library sends it in pieces, goes on after a break and waits until the [look into it](files.md) is over. A file that comes back is compared with its checksum. The area needs the part `files`.
+
+### What agents remember
+
+A CRM or a contract system knows what an agent should know in its next case. In an area with the part `memory` your program writes it down, and [every agent of the area reads it that works on the same customer, person or case](memory.md#what-programs-know). It needs an [access key](runtime.md#access-keys) of the kind **Program for the memory**, which does nothing else and says about whom it may write and read.
+
+```python
+sent = finance.memory.put(owner={"customer": "cus-1001"}, kind="agreement", text="30 days to pay", key="crm-8817", source="CRM")
+print(sent["is"])
+
+# all that has changed since yesterday, also thousands
+for one in finance.memory.put_all(CRM):
+    print(one["key"], one["is"], one["message"] or "")
+
+# what is remembered about a customer
+for entry in finance.memory.entries({"customer": "cus-1001"}):
+    print(entry["text"], "from", entry["source"])
+
+# a correction
+found = finance.memory.find("how many days to pay", {"customer": "cus-1001"})["entries"][0]
+finance.memory.change(found, text="14 days to pay")
+```
+
+```js
+const sent = await finance.memory.put({ owner: { customer: 'cus-1001' }, kind: 'agreement', text: '30 days to pay', key: 'crm-8817', source: 'CRM' })
+console.log(sent.is)
+
+// all that has changed since yesterday, also thousands
+for (const one of await finance.memory.putAll(CRM)) console.log(one.key, one.is, one.message ?? '')
+
+// what is remembered about a customer
+for await (const entry of finance.memory.entries({ owner: { customer: 'cus-1001' } })) console.log(entry.text, 'from', entry.source)
+
+// a correction
+const found = (await finance.memory.find('how many days to pay', { owner: { customer: 'cus-1001' } })).entries[0]
+await finance.memory.change(found, { text: '14 days to pay' })
+```
+
+```java
+var sent = finance.memory().put(Remembered.about("customer", "cus-1001").kind("agreement").text("30 days to pay").key("crm-8817").source("CRM"));
+System.out.println(sent.is());
+
+// all that has changed since yesterday, also thousands
+for (var one : finance.memory().putAll(CRM)) System.out.println(one.key() + " " + one.is() + " " + (one.message() == null ? "" : one.message()));
+
+// what is remembered about a customer
+finance.memory().entries(Map.of("customer", "cus-1001"), Map.of()).forEach(entry -> System.out.println(entry.text() + " from " + entry.source()));
+
+// a correction
+var found = finance.memory().find("how many days to pay", Map.of("customer", "cus-1001")).entries().get(0);
+finance.memory().change(found.id(), found.version(), Memory.Change.text("14 days to pay"));
+```
+
+```csharp
+var sent = await finance.Memory.PutAsync(new Remembered { Owner = new { customer = "cus-1001" }, Kind = "agreement", Text = "30 days to pay", Key = "crm-8817", Source = "CRM" });
+Console.WriteLine(sent.Is);
+
+// all that has changed since yesterday, also thousands
+foreach (var one in await finance.Memory.PutAllAsync(Crm)) Console.WriteLine($"{one.Key} {one.Is} {one.Message}");
+
+// what is remembered about a customer
+await foreach (var entry in finance.Memory.EntriesAsync(new { customer = "cus-1001" })) Console.WriteLine($"{entry.Text} from {entry.Source}");
+
+// a correction
+var found = (await finance.Memory.FindAsync("how many days to pay", new { customer = "cus-1001" })).Entries[0];
+await finance.Memory.ChangeAsync(found.Id, found.Version, text: "14 days to pay");
+```
+
+- **The same `key` of the same `source` is one entry.** So send what you have every night: what has not changed stays as it is, and what has changed gets its next version.
+- **It is no error when an entry is not kept.** `is` says what became of it: `kept`, `changed`, `known`, `waits` for a person, or `refused`, and then `why` and `message` say the reason. `hidden` names what the rules of the area have hidden in the text.
+- **Many entries go 100 at a time.** You get the answers in the order in which you gave them. When it fails in between, send all of them again.
+- After a line that broke, an entry that has just been kept can come back as `known`: the first try had done it.
+- With `{"customer": True}` as the owner, `entries` gives those of all customers, and without an owner all that the key may read.
 
 ### Questions, approvals and conversations
 
@@ -226,4 +304,4 @@ A page that comes from the address of the Runtime itself, such as one that your 
 
 ## What was tried, and what was not
 
-One [list of tests](../../sdks/clients/README.md#one-list-of-tests) runs in all four languages against the real programs: lines that break at every place, 200 starts over such a line, a Runtime that is away for half a minute, proxies with a password, certificates of an own authority, files that stop in the middle, and that the key stands in no error. It ran on Linux with Python 3.10 to 3.13, Node, Bun, Java 21 (built for 17) and .NET 8 and 10. It did not run on Windows and macOS yet, and not against a proxy that asks for a Windows sign-in.
+One [list of tests](../../sdks/clients/README.md#one-list-of-tests) runs in all four languages against the real programs: lines that break at every place, 200 starts over such a line, a Runtime that is away for half a minute, 200 entries for the memory over a line that breaks, proxies with a password, certificates of an own authority, files that stop in the middle, and that the key stands in no error. It ran on Linux with Python 3.10 to 3.13, Node, Bun, Java 21 (built for 17) and .NET 8 and 10. It did not run on Windows and macOS yet, and not against a proxy that asks for a Windows sign-in.

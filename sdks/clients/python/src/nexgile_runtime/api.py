@@ -327,6 +327,111 @@ class Me(TypedDict):
     development: bool
 
 
+class MemoryPlace(TypedDict):
+    """Of `memory_entries.put`."""
+
+    id: str
+    version: int
+
+
+MemoryResult = TypedDict("MemoryResult", {"is": "Literal['kept', 'changed', 'known', 'waits', 'refused'] | str", "key": "str | None", "entry": "MemoryPlace | None", "hidden": "list[str]", "why": "Literal['invalid', 'hidden', 'harmful', 'marked', 'rules', 'too_long', 'kind', 'owner', 'no_right', 'future', 'over', 'twice', 'other_owner', 'deleted', 'said_no', 'objected', 'full'] | str | None", "message": "str | None"})
+
+
+class MemoryResults(TypedDict):
+    """Of `memory_entries.put`."""
+
+    entries: list[MemoryResult]
+
+
+class MemoryAgent(TypedDict):
+    """Of `memory_entries.list`."""
+
+    package: str
+    agent: str
+
+
+class MemoryEntry(TypedDict):
+    """Of `memory_entries.list`."""
+
+    id: str
+    version: int
+    owner: dict[str, Any]
+    text: str
+    kind: str | None
+    source: str | None
+    key: str | None
+    at: str
+    writtenAt: str
+    until: str
+    by: Literal["program", "agent", "person"] | str
+    agent: MemoryAgent | None
+
+
+class MemoryPage(TypedDict):
+    """Of `memory_entries.list`."""
+
+    entries: list[MemoryEntry]
+    next: str | None
+
+
+class MemoryHit(TypedDict):
+    """Of `memory_entries.find`."""
+
+    id: str
+    version: int
+    owner: dict[str, Any]
+    text: str
+    kind: str | None
+    source: str | None
+    key: str | None
+    at: str
+    writtenAt: str
+    until: str
+    by: Literal["program", "agent", "person"] | str
+    agent: MemoryAgent | None
+    found: Literal["words", "meaning", "both"] | str
+    likeness: float | None
+
+
+class MemoryFound(TypedDict):
+    """Of `memory_entries.find`."""
+
+    entries: list[MemoryHit]
+    more: bool
+    without: Literal["no_model", "not_ready", "away", "late", "kept", "no_vector", "only_codes", "too_many", "service_away"] | str | None
+
+
+class MemoryVersion(TypedDict):
+    """Of `memory_entries.get`."""
+
+    version: int
+    text: str
+    kind: str | None
+    source: str | None
+    at: str
+    writtenAt: str
+    by: Literal["program", "agent", "person"] | str
+    program: str | None
+
+
+class MemoryHistory(TypedDict):
+    """Of `memory_entries.get`."""
+
+    id: str
+    version: int
+    owner: dict[str, Any]
+    text: str
+    kind: str | None
+    source: str | None
+    key: str | None
+    at: str
+    writtenAt: str
+    until: str
+    by: Literal["program", "agent", "person"] | str
+    agent: MemoryAgent | None
+    versions: list[MemoryVersion]
+
+
 class StartInfoLimit(TypedDict):
     """Of `starts.list`."""
 

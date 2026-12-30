@@ -9,5 +9,10 @@
   "events.tell": { "body": "TellRequest", "answer": "Told" },
   "files.get": { "answer": "FileInfo" },
   "webhooks.list": { "answer": "Webhooks", "names": { "webhooks": "WebhookInfo" } },
-  "webhook_calls.list": { "answer": "WebhookCalls", "names": { "calls": "WebhookCall" } }
+  "webhook_calls.list": { "answer": "WebhookCalls", "names": { "calls": "WebhookCall" } },
+  "memory_entries.put": { "answer": "MemoryResults", "names": { "entries": "MemoryResult", "entries.entry": "MemoryPlace" } },
+  "memory_entries.list": { "answer": "MemoryPage", "names": { "entries": "MemoryEntry", "entries.agent": "MemoryAgent" } },
+  "memory_entries.find": { "answer": "MemoryFound", "names": { "entries": "MemoryHit", "entries.agent": "MemoryAgent" } },
+  "memory_entries.get": { "answer": "MemoryHistory", "names": { "agent": "MemoryAgent", "versions": "MemoryVersion" } },
+  "memory_entries.change": { "answer": "MemoryResult", "names": { "entry": "MemoryPlace" } }
 }

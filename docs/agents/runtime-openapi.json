@@ -118652,7 +118652,9 @@
                                     "type": "string"
                                   },
                                   "version": {
-                                    "type": "number"
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
                                   }
                                 },
                                 "required": [
@@ -118957,7 +118959,9 @@
                             "type": "string"
                           },
                           "version": {
-                            "type": "number"
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
                           },
                           "owner": {
                             "type": "object",
@@ -119249,7 +119253,9 @@
                             "type": "string"
                           },
                           "version": {
-                            "type": "number"
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
                           },
                           "owner": {
                             "type": "object",
@@ -119526,7 +119532,9 @@
                       "type": "string"
                     },
                     "version": {
-                      "type": "number"
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
                     },
                     "owner": {
                       "type": "object",
@@ -119625,7 +119633,9 @@
                         "type": "object",
                         "properties": {
                           "version": {
-                            "type": "number"
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
                           },
                           "text": {
                             "type": "string"
@@ -119877,7 +119887,9 @@
                               "type": "string"
                             },
                             "version": {
-                              "type": "number"
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [

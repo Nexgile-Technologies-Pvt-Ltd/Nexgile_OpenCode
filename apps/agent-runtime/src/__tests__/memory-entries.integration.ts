@@ -281,6 +281,11 @@ describe('the rules of the area hold for a program as for an agent', () => {
     const change = (body: object, path = one) => call(program, crm, 'PUT', path, body)
     expect((await change({ version: 1, text: '14 days to pay' })).body).toEqual({ is: 'changed', key: null, entry: { id, version: 2 }, hidden: [], why: null, message: null })
     expect(refusal(await change({ version: 1, text: '7 days to pay' }))).toEqual([409, 'changed'])
+    // asked a second time, because the line broke before the answer came
+    expect((await change({ version: 1, text: '14 days to pay' })).body).toMatchObject({ is: 'known', entry: { id, version: 2 } })
+    expect((await change({ version: 1, text: '14 days to pay', kind: 'agreement' })).body).toMatchObject({ is: 'known', entry: { id, version: 2 } })
+    for (const body of [{ version: 1, text: '14 days to pay', kind: 'contact' }, { version: 1, text: '14 days to pay', at: '2020-01-01T00:00:00Z' }]) expect(refusal(await change(body))).toEqual([409, 'changed'])
+    expect((await call(program, crm, 'GET', one)).body.versions).toHaveLength(2)
     expect((await change({ version: 2, text: '14 days to pay' })).body.is).toBe('known')
     expect((await change({ version: 2, kind: 'nothing' })).body).toMatchObject({ is: 'refused', why: 'kind', entry: null, message: expect.stringContaining('"nothing"') })
     for (const body of [{ version: 2 }, { version: 0, text: 'x' }, { version: 2, text: ' ' }, { version: 2, text: 'x'.repeat(2001) }, { version: 2, owner: { customer: 'x' } }]) expect([body, (await change(body)).status]).toEqual([body, 400])

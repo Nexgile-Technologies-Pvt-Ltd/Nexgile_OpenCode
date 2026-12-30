@@ -83,6 +83,11 @@ async function run(test: ListedTest, language: Language, world: ClientsWorld): P
     runsOf: ({ key }) => world.runsOf(key),
     /** A small one: the agent books 2,000 euros a day at most. */
     invoice: ({ total = '2.00' }) => world.newInvoice(total),
+    /** What a made-up CRM knows, two entries about each customer. `wrong`: this one has no text. `changed`: this one says something else than before. */
+    crm: ({ count, wrong, changed }) => Array.from({ length: count }, (_, at) => ({
+      owner: { customer: `cus-${unique}-${at >> 1}` }, kind: at % 2 === 0 ? 'agreement' : 'contact', key: `crm-${at}`, source: `CRM ${unique}`,
+      text: at === wrong ? ' ' : `${at % 2 === 0 ? `${10 + at} days to pay` : `Kim Example ${at} is the one to call`}${at === changed ? ', from now on' : ''}`,
+    })),
     /** The requests that came over the line, by a regular expression over method and way. */
     seen: ({ at }) => line.seen.filter(({ method, path }) => new RegExp(at).test(`${method} ${path}`)).map(({ method, path, headers, status }) => ({ method, path, headers, status })),
     /** Waits until a request was answered. */
@@ -127,7 +132,7 @@ async function run(test: ListedTest, language: Language, world: ClientsWorld): P
         const begun = performance.now()
         const values = filled(step.with ?? {}, each === null ? { ...known, numbers: Object.fromEntries(numbers) } : { ...known, each }) as Values
         const answer = step.world === undefined
-          ? await hand.ask(step.do!, { ...(['start', 'run', 'follow', 'tell', 'runs', 'starts', 'call', 'sendFile', 'fetchFile', 'send', 'task', 'taskFile', 'talk'].includes(step.do!) && { on: 'finance' }), ...(step.as !== undefined && { as: step.as }), ...values }, (n) => step.beside !== undefined && numbers.set(step.beside, n))
+          ? await hand.ask(step.do!, { ...(['start', 'run', 'follow', 'tell', 'runs', 'starts', 'call', 'sendFile', 'fetchFile', 'send', 'task', 'taskFile', 'talk', 'remember', 'rememberAll', 'entries', 'find', 'entry', 'change', 'forget'].includes(step.do!) && { on: 'finance' }), ...(step.as !== undefined && { as: step.as }), ...values }, (n) => step.beside !== undefined && numbers.set(step.beside, n))
           : await Promise.resolve(around[step.world]!(values)).then((gives): Answer => ({ n: 0, gives }), (error: unknown): Answer => ({ n: 0, fails: { kind: 'World', message: String(error) } }))
         return { answer, ms: performance.now() - begun }
       }

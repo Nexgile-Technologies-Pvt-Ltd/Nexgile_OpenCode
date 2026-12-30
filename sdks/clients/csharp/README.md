@@ -18,11 +18,11 @@ await foreach (var happened in run.EventsAsync()) Console.WriteLine(happened.Nam
 Console.WriteLine((await run.ResultAsync()).Output);
 ```
 
-[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. Three programs stand in [the folder `examples`](examples): a letter goes in and what was done about it comes out (`Refund.cs`), what went wrong with files and calls (`More.cs`), and a conversation in the name of a person (`HelpDesk.cs`).
+[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. Four programs stand in [the folder `examples`](examples): a letter goes in and what was done about it comes out (`Refund.cs`), what went wrong with files and calls (`More.cs`), a conversation in the name of a person (`HelpDesk.cs`), and what a CRM knows for the next case (`Remember.cs`).
 
 <!-- in the repository -->
 ```sh
-dotnet run --project examples refund       # and also: more, helpdesk
+dotnet run --project examples refund       # and also: more, helpdesk, remember
 ```
 <!-- end -->
 
@@ -61,6 +61,27 @@ Console.WriteLine($"{(await Finance.FetchFileAsync(photo.Id)).Length} bytes");
 ```
 
 `photo` stands in the input of a start as it is: `Finance.StartAsync("claim", new { photo })`.
+
+## What agents remember
+
+An administrator makes an access key of the kind **Program for the memory** for this, which can do nothing else. The same `Key` of the same `Source` is the same entry, however often you send it.
+
+```csharp
+var sent = await finance.Memory.PutAsync(new Remembered { Owner = new { customer = "cus-1001" }, Kind = "agreement", Text = "30 days to pay", Key = "crm-8817", Source = "CRM" });
+Console.WriteLine(sent.Is);
+
+// all that has changed since yesterday, also thousands
+foreach (var one in await finance.Memory.PutAllAsync(Crm)) Console.WriteLine($"{one.Key} {one.Is} {one.Message}");
+
+// what is remembered about a customer
+await foreach (var entry in finance.Memory.EntriesAsync(new { customer = "cus-1001" })) Console.WriteLine($"{entry.Text} from {entry.Source}");
+
+// a correction
+var found = (await finance.Memory.FindAsync("how many days to pay", new { customer = "cus-1001" })).Entries[0];
+await finance.Memory.ChangeAsync(found.Id, found.Version, text: "14 days to pay");
+```
+
+An entry that is not kept is no error: `Is` says `refused`, and `Why` and `Message` say the reason.
 
 ## The ends of all your runs
 

@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
-import { PROGRAM_LIBRARIES, PROGRAM_LIBRARY_VALUES, programExample } from '@nexgile/agent-spec/program-libraries'
+import { memoryCall, memoryExample, PROGRAM_LIBRARIES, PROGRAM_LIBRARY_VALUES, programExample } from '@nexgile/agent-spec/program-libraries'
 import { CLIENTS, madeFiles, madeNow, oldFiles, readMade } from '../agent-clients.ts'
 import type { OpenApi, Wanted } from '../agent-clients/model.ts'
 import { differs, filled } from '../agent-clients/match.ts'
@@ -41,13 +41,17 @@ describe('the made part of the four libraries', () => {
 
 describe('each library', () => {
   /** Without the made part, empty lines and what is said about the code. */
-  const lines = (folder: string): number => readdirSync(join(CLIENTS, folder)).filter((file) => /\.(py|ts|java|cs)$/.test(file) && !MADE.test(file)).reduce((all, file) => {
+  const lines = (folder: string, which: RegExp): number => readdirSync(join(CLIENTS, folder)).filter((file) => /\.(py|ts|java|cs)$/.test(file) && which.test(file) && !MADE.test(file)).reduce((all, file) => {
     const text = read(`${folder}/${file}`)
     const code = file.endsWith('.py') ? text.replace(/^\s*"""[\s\S]*?"""$/gm, '').replace(/^\s*#.*$/gm, '') : text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
     return all + code.split('\n').filter((line) => line.trim() !== '').length
   }, 0)
 
-  test.each(Object.entries(SOURCES))('is small: %s has less than 800 lines', (_, folder) => expect(lines(folder)).toBeLessThan(800))
+  // 800 for runs, files and conversations, and 100 for what agents remember (REM-4)
+  test.each(Object.entries(SOURCES))('is small: %s has less than 900 lines, and less than 100 of them for the memory', (_, folder) => {
+    expect(lines(folder, /./)).toBeLessThan(900)
+    expect(lines(folder, /^(memory|remembered)\./i)).toBeLessThan(100)
+  })
 
   test('needs no package of somebody else', () => {
     expect(read('python/pyproject.toml')).toContain('\ndependencies = []\n')
@@ -86,7 +90,7 @@ describe('what the list wishes', () => {
   test.each([
     [{ a: 1 }, { a: 1, b: 2 }, true], [{ a: 1 }, { a: 2 }, false], [{ a: null }, {}, true], [{ a: 1 }, {}, false],
     [[1, 2], [1, 2], true], [[1, 2], [1, 2, 3], false], [{ $length: 2 }, [1, 2], true], [{ $length: { $least: 3 } }, [1, 2], false], [{ $length: { $most: 3 } }, [1, 2], true],
-    [{ $has: { a: 1 } }, [{ a: 2 }, { a: 1 }], true], [{ $has: { a: 1 } }, [{ a: 2 }], false], [{ $inOrder: [1, 3] }, [1, 2, 3], true], [{ $inOrder: [3, 1] }, [1, 2, 3], false],
+    [{ $each: { a: 1 } }, [{ a: 1, b: 2 }, { a: 1 }], true], [{ $each: { a: 1 } }, [{ a: 1 }, { a: 2 }], false], [{ $each: { a: 1 } }, [], false], [{ $has: { a: 1 } }, [{ a: 2 }, { a: 1 }], true], [{ $has: { a: 1 } }, [{ a: 2 }], false], [{ $inOrder: [1, 3] }, [1, 2, 3], true], [{ $inOrder: [3, 1] }, [1, 2, 3], false],
     [{ $matches: '^a' }, 'ab', true], [{ $matches: '^a' }, 'ba', false], [{ $matches: '1' }, 1, false], [{ $not: 200 }, 307, true], [{ $not: { $matches: 'key' } }, 'a key', false],
   ] as Array<[unknown, unknown, boolean]>)('%j against %j', (wish, came, isRight) => expect(differs(wish, came) === null).toBe(isRight))
 })
@@ -123,6 +127,18 @@ describe('what the guides show', () => {
     expect(inOne(programExample(library, 'my-area'))).toBe(inOne(programExample(library)).replace(/(area|Area)\((["'])finance/, '$1($2my-area'))
     for (const name of Object.values(PROGRAM_LIBRARY_VALUES)) expect(read(`${library}/README.md`)).toContain(name)
   })
+
+  test.each([...PROGRAM_LIBRARIES])('and how a program has something remembered, in at most twelve lines: %s', (library) => {
+    const inOne = (text: string): string => text.replaceAll(/\s+/g, '').replaceAll(',}', '}')
+    const program = inOne(readFileSync(join(CLIENTS, library, 'examples', { python: 'remember.py', typescript: 'remember.mjs', java: 'Remember.java', csharp: 'Remember.cs' }[library]), 'utf8'))
+    const [first, rest] = memoryExample(library).trimEnd().split('\n\n')
+    for (const line of first!.split('\n')) expect(program).toContain(inOne(line))
+    expect(program).toContain(inOne(rest!))
+    expect(memoryExample(library).trimEnd().split('\n').length).toBeLessThanOrEqual(12)
+    expect(inOne(memoryExample(library, 'my-area'))).toBe(inOne(memoryExample(library)).replace(/(area|Area)\((["'])finance/, '$1($2my-area'))
+    if (library === 'python') expect(memoryExample(library)).toContain(memoryCall())
+  })
+
   test('a run and its result are at most six lines', () => {
     for (const { code } of shown(join(CLIENTS, '../../docs/agents/program-libraries.md')).slice(0, 4)) expect(plain(code).split('\n').length).toBeLessThanOrEqual(6)
   })

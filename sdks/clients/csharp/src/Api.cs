@@ -328,6 +328,127 @@ public sealed record Me
     [JsonPropertyName("development")] public bool Development { get; init; }
 }
 
+/// <summary>Of <c>memory_entries.put</c>.</summary>
+public sealed record MemoryPlace
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("version")] public long Version { get; init; }
+}
+
+/// <summary>Of <c>memory_entries.put</c>.</summary>
+public sealed record MemoryResult
+{
+    /// <summary>kept, changed, known, waits, refused</summary>
+    [JsonPropertyName("is")] public string Is { get; init; } = null!;
+    [JsonPropertyName("key")] public string? Key { get; init; }
+    [JsonPropertyName("entry")] public MemoryPlace? Entry { get; init; }
+    [JsonPropertyName("hidden")] public IReadOnlyList<string> Hidden { get; init; } = null!;
+    /// <summary>invalid, hidden, harmful, marked, rules, too_long, kind, owner, no_right, future, over, twice, other_owner, deleted, said_no, objected, full</summary>
+    [JsonPropertyName("why")] public string? Why { get; init; }
+    [JsonPropertyName("message")] public string? Message { get; init; }
+}
+
+/// <summary>Of <c>memory_entries.put</c>.</summary>
+public sealed record MemoryResults
+{
+    [JsonPropertyName("entries")] public IReadOnlyList<MemoryResult> Entries { get; init; } = null!;
+}
+
+/// <summary>Of <c>memory_entries.list</c>.</summary>
+public sealed record MemoryAgent
+{
+    [JsonPropertyName("package")] public string Package { get; init; } = null!;
+    [JsonPropertyName("agent")] public string Agent { get; init; } = null!;
+}
+
+/// <summary>Of <c>memory_entries.list</c>.</summary>
+public sealed record MemoryEntry
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("version")] public long Version { get; init; }
+    [JsonPropertyName("owner")] public IReadOnlyDictionary<string, JsonElement> Owner { get; init; } = null!;
+    [JsonPropertyName("text")] public string Text { get; init; } = null!;
+    [JsonPropertyName("kind")] public string? Kind { get; init; }
+    [JsonPropertyName("source")] public string? Source { get; init; }
+    [JsonPropertyName("key")] public string? Key { get; init; }
+    [JsonPropertyName("at")] public DateTimeOffset At { get; init; }
+    [JsonPropertyName("writtenAt")] public DateTimeOffset WrittenAt { get; init; }
+    [JsonPropertyName("until")] public DateTimeOffset Until { get; init; }
+    /// <summary>program, agent, person</summary>
+    [JsonPropertyName("by")] public string By { get; init; } = null!;
+    [JsonPropertyName("agent")] public MemoryAgent? Agent { get; init; }
+}
+
+/// <summary>Of <c>memory_entries.list</c>.</summary>
+public sealed record MemoryPage
+{
+    [JsonPropertyName("entries")] public IReadOnlyList<MemoryEntry> Entries { get; init; } = null!;
+    [JsonPropertyName("next")] public string? Next { get; init; }
+}
+
+/// <summary>Of <c>memory_entries.find</c>.</summary>
+public sealed record MemoryHit
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("version")] public long Version { get; init; }
+    [JsonPropertyName("owner")] public IReadOnlyDictionary<string, JsonElement> Owner { get; init; } = null!;
+    [JsonPropertyName("text")] public string Text { get; init; } = null!;
+    [JsonPropertyName("kind")] public string? Kind { get; init; }
+    [JsonPropertyName("source")] public string? Source { get; init; }
+    [JsonPropertyName("key")] public string? Key { get; init; }
+    [JsonPropertyName("at")] public DateTimeOffset At { get; init; }
+    [JsonPropertyName("writtenAt")] public DateTimeOffset WrittenAt { get; init; }
+    [JsonPropertyName("until")] public DateTimeOffset Until { get; init; }
+    /// <summary>program, agent, person</summary>
+    [JsonPropertyName("by")] public string By { get; init; } = null!;
+    [JsonPropertyName("agent")] public MemoryAgent? Agent { get; init; }
+    /// <summary>words, meaning, both</summary>
+    [JsonPropertyName("found")] public string Found { get; init; } = null!;
+    [JsonPropertyName("likeness")] public decimal? Likeness { get; init; }
+}
+
+/// <summary>Of <c>memory_entries.find</c>.</summary>
+public sealed record MemoryFound
+{
+    [JsonPropertyName("entries")] public IReadOnlyList<MemoryHit> Entries { get; init; } = null!;
+    [JsonPropertyName("more")] public bool More { get; init; }
+    /// <summary>no_model, not_ready, away, late, kept, no_vector, only_codes, too_many, service_away</summary>
+    [JsonPropertyName("without")] public string? Without { get; init; }
+}
+
+/// <summary>Of <c>memory_entries.get</c>.</summary>
+public sealed record MemoryVersion
+{
+    [JsonPropertyName("version")] public long Version { get; init; }
+    [JsonPropertyName("text")] public string Text { get; init; } = null!;
+    [JsonPropertyName("kind")] public string? Kind { get; init; }
+    [JsonPropertyName("source")] public string? Source { get; init; }
+    [JsonPropertyName("at")] public DateTimeOffset At { get; init; }
+    [JsonPropertyName("writtenAt")] public DateTimeOffset WrittenAt { get; init; }
+    /// <summary>program, agent, person</summary>
+    [JsonPropertyName("by")] public string By { get; init; } = null!;
+    [JsonPropertyName("program")] public string? Program { get; init; }
+}
+
+/// <summary>Of <c>memory_entries.get</c>.</summary>
+public sealed record MemoryHistory
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("version")] public long Version { get; init; }
+    [JsonPropertyName("owner")] public IReadOnlyDictionary<string, JsonElement> Owner { get; init; } = null!;
+    [JsonPropertyName("text")] public string Text { get; init; } = null!;
+    [JsonPropertyName("kind")] public string? Kind { get; init; }
+    [JsonPropertyName("source")] public string? Source { get; init; }
+    [JsonPropertyName("key")] public string? Key { get; init; }
+    [JsonPropertyName("at")] public DateTimeOffset At { get; init; }
+    [JsonPropertyName("writtenAt")] public DateTimeOffset WrittenAt { get; init; }
+    [JsonPropertyName("until")] public DateTimeOffset Until { get; init; }
+    /// <summary>program, agent, person</summary>
+    [JsonPropertyName("by")] public string By { get; init; } = null!;
+    [JsonPropertyName("agent")] public MemoryAgent? Agent { get; init; }
+    [JsonPropertyName("versions")] public IReadOnlyList<MemoryVersion> Versions { get; init; } = null!;
+}
+
 /// <summary>Of <c>starts.list</c>.</summary>
 public sealed record StartInfoLimit
 {

@@ -249,4 +249,7 @@ public sealed partial class Area
 
     /// <summary>A workflow or an agent that an administrator has opened for other platforms (docs/agents/asked-by-others.md): for questions, approvals and conversations.</summary>
     public Agent Agent(string name) => new(this, name);
+
+    /// <summary>What agents remember about a customer, a person, a case or the area.</summary>
+    public Memory Memory => new(this);
 }

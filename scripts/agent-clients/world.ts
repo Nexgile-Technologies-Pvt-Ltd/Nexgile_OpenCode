@@ -13,7 +13,7 @@ import { AGENTS_PORTS, type AgentsPorts, type PortName, RELEASE_KEY_FILE, RUNTIM
 const REPOSITORY = resolve(import.meta.dir, '../..')
 /** Each run begins with an empty one. */
 export const WORLD_FOLDER = join(REPOSITORY, 'infra/.data/clients')
-const FEATURES = ['a2a', 'programs', 'chat', 'files', 'runs']
+const FEATURES = ['a2a', 'programs', 'chat', 'files', 'runs', 'memory']
 const PACKAGES = { 'client-tests': 'scripts/agent-clients/packages/client-tests', 'client-files': 'scripts/agent-clients/packages/client-files', refund: 'packages/agent-runtime/examples/refund', helpdesk: 'packages/agent-runtime/examples/helpdesk' }
 /** What agents of other platforms may ask for: a workflow that asks somebody, one that ends at once, and the agent of the help desk. */
 const OFFERS = [
@@ -28,8 +28,8 @@ export interface ClientsWorld {
   address: string
   /** Where its files are, also the key with which releases are signed. */
   folder: string
-  /** Access keys: two programs that start runs in the area `finance`, one that asks agents over A2A, and one of the area `support`, which has none of the new parts. */
-  keys: Record<'caller' | 'other' | 'platform' | 'support', string>
+  /** Access keys: two programs that start runs in the area `finance`, one that asks agents over A2A, one of the area `support`, which has none of the new parts, a CRM that brings what agents remember, and a program that only reads what is remembered about customers. */
+  keys: Record<'caller' | 'other' | 'platform' | 'support' | 'memory' | 'reader', string>
   /** A token of the sign-in service for a program that comes in the name of this person. */
   tokenOf(person: PersonOf): Promise<string>
   /** `/api/v1/areas/<path>`, as a person does it in the Console. */
@@ -155,12 +155,13 @@ export async function startWorld(say: (line: string) => void, isKept = false): P
     }
   }
 
-  const [caller, other, platform, program, support] = await Promise.all([keyFor(as, 'finance', 'operator'), keyFor(as, 'finance', 'operator'), keyFor(as, 'finance', 'caller'), keyFor(as, 'finance', 'caller', { client: { id: DEV_OIDC_PROGRAM.id } }), keyFor(as, 'support', 'operator')])
+  const [caller, other, platform, program, support, memory, reader] = await Promise.all([keyFor(as, 'finance', 'operator'), keyFor(as, 'finance', 'operator'), keyFor(as, 'finance', 'caller'), keyFor(as, 'finance', 'caller', { client: { id: DEV_OIDC_PROGRAM.id } }), keyFor(as, 'support', 'operator'),
+    keyFor(as, 'finance', 'memory', { name: 'CRM', memory: { read: ['customer', 'person', 'area'], write: ['customer', 'person', 'area'] } }), keyFor(as, 'finance', 'memory', { memory: { read: ['customer'], write: [] } })])
   await as('admin@acme.test', 'POST', 'finance/asked/switch', { on: true, seen: 0, reason })
   for (const offer of OFFERS) await as('admin@acme.test', 'POST', 'finance/asked/offers', { ...offer, on: true, callers: [platform.id, program.id], seen: 0, reason })
   say('packages, keys and offers are there')
   await begun.end(true)
-  const kept: Kept = { ports, cookies, keys: { caller: caller.key, other: other.key, platform: platform.key, support: support.key } }
+  const kept: Kept = { ports, cookies, keys: { caller: caller.key, other: other.key, platform: platform.key, support: support.key, memory: memory.key, reader: reader.key } }
   writeFileSync(KEPT_FILE, JSON.stringify(kept), { mode: 0o600 })
   return worldOf(kept)
 }

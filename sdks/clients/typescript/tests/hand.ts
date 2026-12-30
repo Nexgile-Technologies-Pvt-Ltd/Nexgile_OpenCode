@@ -87,6 +87,17 @@ const DOES: Record<string, (w: Values, waiting: { signal: AbortSignal; limitMs?:
   },
   talk: async ({ on, agent, as, contextId }) => void kept.set(as, of<Area>(on).agent(agent).talk(contextId)),
   say: async ({ of: talk, as, text }, waiting) => taskOf(as, await of<Talk>(talk).say(text, waiting)),
+  remember: ({ on, entry }, waiting) => of<Area>(on).memory.put(native(entry), waiting),
+  rememberAll: ({ on, entries }, waiting) => of<Area>(on).memory.putAll(native(entries), waiting),
+  async entries({ on, owner, filters, most }, waiting) {
+    const all: unknown[] = []
+    for await (const one of of<Area>(on).memory.entries({ owner, ...filters }, waiting)) if (all.push(one) >= most) break
+    return all
+  },
+  find: ({ on, search, owner, filters }, waiting) => of<Area>(on).memory.find(search, { owner, ...filters }, waiting),
+  entry: ({ on, id }, waiting) => of<Area>(on).memory.get(id, waiting),
+  change: ({ on, entry, to }, waiting) => of<Area>(on).memory.change(entry, native(to), waiting),
+  forget: ({ on, id }, waiting) => of<Area>(on).memory.delete(id, waiting),
   webhook: async ({ body, headers, secrets, now }) => await checkWebhook(new TextEncoder().encode(body), headers, secrets, { now: now * 1000 }),
   /** Everything that somebody could write into a log. */
   show: async ({ of: names }) => (names as string[]).map((name) => [String(of(name)), inspect(of(name), { depth: 9, showHidden: true }), JSON.stringify(of(name))].join('\n')).join('\n'),

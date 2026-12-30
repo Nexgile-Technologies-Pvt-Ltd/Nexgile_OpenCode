@@ -17,6 +17,7 @@ from urllib.parse import quote
 from ._line import BROKEN, Line, Time
 from .api import ROUTES
 from .errors import FileRefused, NotReached, Refused, RunFailed
+from .memory import Memory
 
 if TYPE_CHECKING:
     from .agents import Agent
@@ -156,6 +157,8 @@ class Area:
 
     def __init__(self, line: Line, name: str) -> None:
         self.line, self.name = line, name
+        self.memory = Memory(self)
+        """What agents remember about a customer, a person, a case or the area."""
 
     def __repr__(self) -> str:
         return f"Area({self.name!r} of {self.line.address!r})"

@@ -313,6 +313,109 @@ export interface Me {
   development: boolean
 }
 
+/** Of `memory_entries.put`. */
+export interface MemoryPlace {
+  id: string
+  version: number
+}
+
+/** Of `memory_entries.put`. */
+export interface MemoryResult {
+  is: 'kept' | 'changed' | 'known' | 'waits' | 'refused' | (string & {})
+  key: string | null
+  entry: MemoryPlace | null
+  hidden: Array<string>
+  why: 'invalid' | 'hidden' | 'harmful' | 'marked' | 'rules' | 'too_long' | 'kind' | 'owner' | 'no_right' | 'future' | 'over' | 'twice' | 'other_owner' | 'deleted' | 'said_no' | 'objected' | 'full' | (string & {}) | null
+  message: string | null
+}
+
+/** Of `memory_entries.put`. */
+export interface MemoryResults {
+  entries: Array<MemoryResult>
+}
+
+/** Of `memory_entries.list`. */
+export interface MemoryAgent {
+  package: string
+  agent: string
+}
+
+/** Of `memory_entries.list`. */
+export interface MemoryEntry {
+  id: string
+  version: number
+  owner: Record<string, unknown>
+  text: string
+  kind: string | null
+  source: string | null
+  key: string | null
+  at: string
+  writtenAt: string
+  until: string
+  by: 'program' | 'agent' | 'person' | (string & {})
+  agent: MemoryAgent | null
+}
+
+/** Of `memory_entries.list`. */
+export interface MemoryPage {
+  entries: Array<MemoryEntry>
+  next: string | null
+}
+
+/** Of `memory_entries.find`. */
+export interface MemoryHit {
+  id: string
+  version: number
+  owner: Record<string, unknown>
+  text: string
+  kind: string | null
+  source: string | null
+  key: string | null
+  at: string
+  writtenAt: string
+  until: string
+  by: 'program' | 'agent' | 'person' | (string & {})
+  agent: MemoryAgent | null
+  found: 'words' | 'meaning' | 'both' | (string & {})
+  likeness: number | null
+}
+
+/** Of `memory_entries.find`. */
+export interface MemoryFound {
+  entries: Array<MemoryHit>
+  more: boolean
+  without: 'no_model' | 'not_ready' | 'away' | 'late' | 'kept' | 'no_vector' | 'only_codes' | 'too_many' | 'service_away' | (string & {}) | null
+}
+
+/** Of `memory_entries.get`. */
+export interface MemoryVersion {
+  version: number
+  text: string
+  kind: string | null
+  source: string | null
+  at: string
+  writtenAt: string
+  by: 'program' | 'agent' | 'person' | (string & {})
+  program: string | null
+}
+
+/** Of `memory_entries.get`. */
+export interface MemoryHistory {
+  id: string
+  version: number
+  owner: Record<string, unknown>
+  text: string
+  kind: string | null
+  source: string | null
+  key: string | null
+  at: string
+  writtenAt: string
+  until: string
+  by: 'program' | 'agent' | 'person' | (string & {})
+  agent: MemoryAgent | null
+  versions: Array<MemoryVersion>
+}
+
 /** Of `starts.list`. */
 export interface StartInfoLimit {
   atOnce: number | null

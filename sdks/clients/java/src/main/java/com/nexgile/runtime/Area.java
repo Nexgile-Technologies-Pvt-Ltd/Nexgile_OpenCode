@@ -160,5 +160,8 @@ public final class Area {
     /** A workflow or an agent that an administrator has opened for other platforms (docs/agents/asked-by-others.md): for questions, approvals and conversations. */
     public Agent agent(String name) { return new Agent(this, name); }
 
+    /** What agents remember about a customer, a person, a case or the area. */
+    public Memory memory() { return new Memory(this); }
+
     @Override public String toString() { return "Area[" + name + " of " + line.address + "]"; }
 }

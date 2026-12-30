@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { INSTALL_LINES, isProgramLibrary, LIBRARY_REGISTRIES, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
+import { INSTALL_LINES, isProgramLibrary, LIBRARY_REGISTRIES, memoryExample, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARY_NAMES, programExample } from '@nexgile/agent-spec/program-libraries'
 import { ORG_ROLES, STUDIO_PEOPLE_ONLY, STUDIO_SCOPES, StudioSent, type OrgRole, type StudioScope } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
@@ -97,6 +97,13 @@ describe('the libraries for programs that start runs (OPN-5)', () => {
   test('it says that nothing starts twice, and what the program needs', () => {
     const html = show(<Libraries open="python" onOpen={() => {}} />)
     for (const text of ['Tries again by itself with the same key, so nothing starts twice.', 'NEXGILE_RUNTIME', 'NEXGILE_ACCESS_KEY', 'A token of Studio opens no Runtime.', '/docs/agents/program-libraries.md']) expect(html).toContain(text)
+  })
+  test('how a program tells agents what it knows stands there only with the part Memory (REM-4)', () => {
+    for (const open of PROGRAM_LIBRARIES) {
+      expect(plain(show(<Libraries open={open} onOpen={() => {}} />))).not.toContain('memory')
+      const html = plain(show(<Libraries open={open} hasMemory onOpen={() => {}} />))
+      for (const text of [memoryExample(open), programExample(open), 'Tell agents what your program knows', `aria-label="the example for the memory for ${PROGRAM_LIBRARY_NAMES[open]}"`, 'of the kind “Program for the memory”']) expect(html).toContain(text)
+    }
   })
   test('while no registry has one it names none, and shows the way with a file', () => {
     for (const open of PROGRAM_LIBRARIES) {

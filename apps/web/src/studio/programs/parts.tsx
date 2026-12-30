@@ -17,7 +17,8 @@ export function CopyButton({ text, name, label, copied, onCopied }: { text: stri
     void write().then(() => onCopied({ what: name, done: true }), () => onCopied({ what: name, done: false }))
   }
   const isDone = copied?.what === name && copied.done
-  return <SecondaryButton onClick={copy} aria-label={label} className="min-h-9 shrink-0 gap-1.5" data-programs-copy={name}><Copy aria-hidden="true" className="size-4 shrink-0" />{t(isDone ? 'studio.programs.build.copied' : 'studio.programs.build.copy')}</SecondaryButton>
+  // whoever says to the computer what stands on a button has to be understood after the press too
+  return <SecondaryButton onClick={copy} aria-label={isDone ? `${t('studio.programs.build.copied')}. ${label}` : label} className="min-h-9 shrink-0 gap-1.5" data-programs-copy={name}><Copy aria-hidden="true" className="size-4 shrink-0" />{t(isDone ? 'studio.programs.build.copied' : 'studio.programs.build.copy')}</SecondaryButton>
 }
 
 /** What became of the copy, for the eye and for a screen reader. */

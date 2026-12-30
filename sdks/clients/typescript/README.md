@@ -20,12 +20,13 @@ for await (const event of run.events()) console.log(event.name)
 console.log((await run.result()).output)
 ```
 
-[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. The three programs of [the folder `examples`](examples) run there:
+[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. The four programs of [the folder `examples`](examples) run there:
 
 ```sh
 node examples/refund.mjs          # a letter goes in, and what was done about it comes out
 node examples/more.mjs            # what went wrong, files, all runs, a call of the Runtime
 node examples/helpdesk.mjs        # a conversation in the name of a person
+node examples/remember.mjs        # what a CRM knows, for the next case
 ```
 
 In TypeScript, `start<{ refundId: string }>(…)` says what the run brings out, and `result().output` has that type. What the Runtime answers has its types too: `RunInfo`, `RunRow`, `Starts`, `FileInfo` and others.
@@ -53,6 +54,27 @@ console.log((await finance.fetchFile(photo)).length, 'bytes')
 ```
 
 A file of the disk is `await openAsBlob(path)` of `node:fs`. `photo` stands in the input of a start as it is: `finance.start('claim', { photo })`.
+
+## What agents remember
+
+An administrator makes an access key of the kind **Program for the memory** for this, which can do nothing else. The same `key` of the same `source` is the same entry, however often you send it.
+
+```js
+const sent = await finance.memory.put({ owner: { customer: 'cus-1001' }, kind: 'agreement', text: '30 days to pay', key: 'crm-8817', source: 'CRM' })
+console.log(sent.is)
+
+// all that has changed since yesterday, also thousands
+for (const one of await finance.memory.putAll(CRM)) console.log(one.key, one.is, one.message ?? '')
+
+// what is remembered about a customer
+for await (const entry of finance.memory.entries({ owner: { customer: 'cus-1001' } })) console.log(entry.text, 'from', entry.source)
+
+// a correction
+const found = (await finance.memory.find('how many days to pay', { owner: { customer: 'cus-1001' } })).entries[0]
+await finance.memory.change(found, { text: '14 days to pay' })
+```
+
+An entry that is not kept is no error: `is` says `refused`, and `why` and `message` say the reason.
 
 ## The ends of all your runs
 

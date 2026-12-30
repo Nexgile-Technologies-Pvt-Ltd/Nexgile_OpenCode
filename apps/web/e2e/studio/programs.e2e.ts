@@ -16,7 +16,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { INSTALL_LINES, librariesFor, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARIES_GUIDE, PROGRAM_LIBRARY_NAMES, programExample, type ProgramLibrary } from '@nexgile/agent-spec/program-libraries'
+import { INSTALL_LINES, librariesFor, memoryExample, PROGRAM_LIBRARIES, PROGRAM_LIBRARIES_FILES, PROGRAM_LIBRARIES_GUIDE, PROGRAM_LIBRARY_NAMES, programExample, type ProgramLibrary } from '@nexgile/agent-spec/program-libraries'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { freshOwner } from '../support/notifications.ts'
@@ -549,6 +549,36 @@ test('the libraries for programs that start runs: a run in each language, to cop
       }
       if (width < 400) expect(await tooSmall(card), `the libraries at ${width} px`).toEqual([])
       await shot(page, `libraries-${colorScheme}-${width}`)
+    }
+    await expectNoSeriousViolations(page)
+  }
+})
+
+test('how a program tells agents what it knows stands beside each language, and only with the part Memory', async ({ page, org, browserName, context }) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
+  const memory = page.locator('[data-programs-memory]')
+  await setGaps(page.request, org, 'mem', false)
+  await openPrograms(page, org)
+  await expect(page.locator('[data-programs-library]')).toBeVisible()
+  await expect(memory).toHaveCount(0)
+  await setGaps(page.request, org, 'mem', true)
+  await page.reload()
+  await expect(memory.getByRole('heading', { level: 3, name: en('studio.programs.libraries.memory'), exact: true })).toBeVisible()
+  const card = page.locator('[data-programs-libraries]')
+  for (const name of PROGRAM_LIBRARIES) {
+    await card.getByRole('tab', { name: PROGRAM_LIBRARY_NAMES[name], exact: true }).click()
+    expect(await memory.locator('[data-programs-memory-example]').evaluate((element) => element.textContent)).toBe(memoryExample(name))
+    await memory.locator('[data-programs-copy="memory"]').press('Enter')
+    await expect(card.getByRole('status')).toHaveText(en('studio.programs.build.wasCopied'))
+    if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(memoryExample(name))
+  }
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    for (const [width, height] of [[1440, 900], [390, 844], [320, 568]] as const) {
+      await page.setViewportSize({ width, height })
+      await expect(() => expectNoSidewaysScroll(page, `the memory at ${width} px`)).toPass({ timeout: 5_000 })
+      if (width < 400) expect(await tooSmall(card), `the memory at ${width} px`).toEqual([])
+      await shot(page, `libraries-memory-${colorScheme}-${width}`)
     }
     await expectNoSeriousViolations(page)
   }

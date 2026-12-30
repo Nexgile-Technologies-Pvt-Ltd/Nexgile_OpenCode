@@ -328,7 +328,7 @@ export interface ListedHold extends LegalHold {
 /** The holds that stand now, the newest first. */
 export async function listLegalHolds(tx: AreaTx, page: { limit?: number } = {}): Promise<ListedHold[]> {
   return all(await sqlOf(tx)<ListedHold>`
-    select h.id, h.kind, h.target, h.reason, h.person, h.at, case when c.data_key_destroyed_at is null then c.key end as about, c.run_id as "runId", coalesce(c.package, m.package) as package, (
+    select h.id, h.kind, h.target, h.reason, h.person, h.at, case when c.data_key_destroyed_at is null then c.key end as about, c.run_id as "runId", coalesce(c.package, nullif(m.package, '')) as package, (
         (select count(*) from files f where f.area_id = h.area_id and f.case_id = c.id and f.state <> 'gone')
         + (select count(*) from runs r join questions q on q.area_id = r.area_id and q.run_id = r.id join question_files f on f.area_id = q.area_id and f.question_id = q.id where r.area_id = h.area_id and r.case_id = c.id and f.state <> 'gone')
       )::int as files

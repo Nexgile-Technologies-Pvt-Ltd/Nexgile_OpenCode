@@ -37,37 +37,41 @@ const MEMORY_EXAMPLES: Readonly<Record<ProgramLibrary, (area: string) => string>
   python: (area) => `from nexgile_runtime import Runtime
 
 finance = Runtime().area("${area}")
-${PYTHON_CALL}
+sent = ${PYTHON_CALL}
+print(sent["is"])
 `,
   typescript: (area) => `import { Runtime } from '@nexgile/runtime'
 
 const finance = new Runtime().area('${area}')
-await finance.memory.put({
+const sent = await finance.memory.put({
   owner: { customer: 'cus-1001' },
   kind: 'agreement',
   text: '30 days to pay',
   key: 'crm-8817',
   source: 'CRM' })
+console.log(sent.is)
 `,
   java: (area) => `import com.nexgile.runtime.NexgileRuntime;
 import com.nexgile.runtime.Remembered;
 
 var finance = new NexgileRuntime().area("${area}");
-finance.memory().put(Remembered.about("customer", "cus-1001")
+var sent = finance.memory().put(Remembered.about("customer", "cus-1001")
     .kind("agreement")
     .text("30 days to pay")
     .key("crm-8817")
     .source("CRM"));
+System.out.println(sent.is());
 `,
   csharp: (area) => `using Nexgile.Runtime;
 
 var finance = new NexgileRuntime().Area("${area}");
-await finance.Memory.PutAsync(new Remembered {
+var sent = await finance.Memory.PutAsync(new Remembered {
     Owner = new { customer = "cus-1001" },
     Kind = "agreement",
     Text = "30 days to pay",
     Key = "crm-8817",
     Source = "CRM" });
+Console.WriteLine(sent.Is);
 `,
 }
 

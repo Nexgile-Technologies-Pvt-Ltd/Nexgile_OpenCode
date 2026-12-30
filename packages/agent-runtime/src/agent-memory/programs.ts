@@ -319,7 +319,7 @@ export class ProgramMemories {
     }, 'memory.programs_get')
   }
 
-  /** Writes the next version of an entry of programs. What is left out stays as it is. */
+  /** Writes the next version of an entry of programs. What is left out stays as it is. Somebody who asks a second time, because no answer has come, hears that it stands there. */
   async change(areaId: string, program: AreaActor & { id: string }, grant: MemoryGrant, { memory: id, number, version }: MemoryEntryKey & { version: number }, to: { text?: string; kind?: string; at?: Date }): Promise<Sent | 'gone' | 'changed_meanwhile' | 'of_an_agent' | 'no_right'> {
     const { store } = this.options
     // whoever may write about somebody may change what is there, also without the right to read it
@@ -328,7 +328,7 @@ export class ProgramMemories {
     const { entry } = found
     if (entry.agent !== null) return 'of_an_agent'
     if (!grant.write.includes(entry.owner.kind)) return 'no_right'
-    if (entry.version !== version) return 'changed_meanwhile'
+    if (entry.version !== version && entry.version !== version + 1) return 'changed_meanwhile'
     const rules = this.options.rulesOf(areaId)
     const now = this.options.clock.now()
     const kind = to.kind ?? entry.kind
@@ -343,6 +343,8 @@ export class ProgramMemories {
       const memory = await getMemory(tx, id)
       const old = memory && (await listMemoryEntries(tx, id, now)).find((one) => one.number === number)
       if (!memory || !old || !sent) return 'gone'
+      const isAsWanted = (to.text === undefined || old.text === text) && (to.kind === undefined || old.kind === kind) && (to.at === undefined || old.saidAt?.getTime() === to.at.getTime())
+      if (old.version === version + 1 && isAsWanted) return { is: 'known', entry: { memory: id, number, version: old.version }, hidden }
       if (old.version !== version) return 'changed_meanwhile'
       const saidAt = to.at ?? old.saidAt ?? now
       if (old.text === text && old.kind === kind && old.saidAt?.getTime() === saidAt.getTime()) return { is: 'known', entry: { memory: id, number, version }, hidden }

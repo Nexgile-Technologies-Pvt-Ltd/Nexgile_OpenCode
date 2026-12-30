@@ -134,7 +134,7 @@ curl -X POST https://agents.example.com/api/v1/areas/finance/memory-entries \
   -d '{ "entries": [{ "owner": { "customer": "cus-1001" }, "kind": "agreement", "text": "30 days to pay", "key": "crm-8817", "source": "CRM" }] }'
 ```
 
-One call takes up to 100 entries and answers what became of each one, in the same order. One that is wrong does not hold up the others.
+One call takes up to 100 entries and answers what became of each one, in the same order. One that is wrong does not hold up the others. The [libraries for Python, TypeScript, Java and C#](program-libraries.md#what-agents-remember) do it in one line, and send as many as you have.
 
 | `is` | What was done |
 | --- | --- |
@@ -184,7 +184,7 @@ A program needs an [access key](runtime.md#access-keys) of the role `memory`. Th
 | `GET memory-entries` | Lists what this key may read, by owner, kind, source or key of the program |
 | `GET memory-entries-found?search=…` | Finds entries by their meaning, as [above](#found-by-its-meaning) |
 | `GET memory-entries/{entry}` | One entry with all its versions, and who wrote each |
-| `PUT memory-entries/{entry}` | Changes the version that was read. Another one by now is refused with `changed` |
+| `PUT memory-entries/{entry}` | Changes the version that was read. Another one by now is refused with `changed`, except when that one says the same: then your program has asked a second time, and the answer is `known` |
 | `DELETE memory-entries/{entry}` | Deletes an entry of programs with its history. Then the program may send it again |
 
 ## For people: the page Memory

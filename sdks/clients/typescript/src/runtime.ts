@@ -3,6 +3,7 @@ import { Agent } from './agents.ts'
 import { type FileInfo, ROUTES, type RunFile, type RunInfo, type RunPage, type RunRow, type Started, type StartRequest, type Starts, type Told } from './api.ts'
 import { FileRefused, NexgileError, NotReached, Refused, RunFailed } from './errors.ts'
 import { type Answer, type Asked, Line, type LineEvent, type LineOptions, Time, type Values, type Waiting } from './line.ts'
+import { Memory } from './memory.ts'
 
 /** So many bytes of a file go in one request. */
 const PIECE = 1024 * 1024
@@ -149,6 +150,9 @@ export class Runtime {
 
 /** One area of a Runtime, for whoever holds a key of it. */
 export class Area {
+  /** What agents remember about a customer, a person, a case or the area. */
+  readonly memory = new Memory(this)
+
   constructor(/** @internal */ readonly line: Line, readonly name: string) {}
 
   /** The method and the address of a route, and what of the values stands in its query. */
