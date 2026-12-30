@@ -45,7 +45,7 @@ test('an administrator turns the chat on, an employee has an answer ten seconds 
   await expect(pages.getByRole('link', { name: 'Page for employees' })).toHaveCount(0)
   await pages.getByRole('link', { name: 'New parts' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'New parts' })).toBeFocused()
-  await expect(main(page)).toContainText('0 of 31 on')
+  await expect(main(page)).toContainText('0 of 32 on')
   await expect(history(page)).toContainText('Nobody has turned anything yet.')
   await expectAccessible(page)
 
@@ -75,7 +75,7 @@ test('an administrator turns the chat on, an employee has an answer ten seconds 
   await expect(switchOf(page, 'Chat')).toBeChecked()
   // the row stays, and so does the keyboard
   await expect(row(page, 'Chat').getByRole('link', { name: 'Chat' })).toBeFocused()
-  await expect(main(page)).toContainText('1 of 31 on')
+  await expect(main(page)).toContainText('1 of 32 on')
   await expect(pages.getByRole('link', { name: 'Page for employees' })).toBeVisible()
   await expect(history(page).getByRole('listitem').first()).toContainText(/Chat: on.*Adam Admin, .*Reason: The help desk <b>tries<\/b> it 🗓️/s)
 
@@ -166,7 +166,7 @@ test('a part goes on with the parts under it, says what is missing, and what the
 test('the list is searched and filtered, the address remembers it, and it is made for the keyboard', async ({ context, bench }) => {
   const { page } = await open(bench, context, 'siding')
   const rows = main(page).getByRole('row')
-  await expect(rows).toHaveCount(32)
+  await expect(rows).toHaveCount(33)
   const search = main(page).getByRole('searchbox', { name: 'Find a part' })
   await search.fill('TEAMS slack')
   await expect(rows).toHaveCount(2)
@@ -187,7 +187,7 @@ test('the list is searched and filtered, the address remembers it, and it is mad
   await expect(main(page).getByRole('radio', { name: /^Something is missing/ })).toBeChecked()
   await expect(row(page, 'Questions about runs').getByRole('link', { name: 'Questions about runs' })).toBeFocused()
   await main(page).getByRole('radio', { name: /^All/ }).check({ force: true })
-  await expect(rows).toHaveCount(32)
+  await expect(rows).toHaveCount(33)
   await search.focus()
   await walkTo(page, row(page, 'Limits').getByRole('button'))
   await page.keyboard.press('Enter')
