@@ -173,7 +173,7 @@ describe('as long as it is used', () => {
     expect((await give('m0-other')).body.error).toMatchObject({ reason: 'other_account', fields: [{ field: 'key' }] })
     expect((await give('m0-wrong')).body.error.reason).toBe('key')
     expect((await give('m0-again', ann)).status).toBe(403)
-    expect((await give('m0-again')).status).toBe(204)
+    expect((await give('m0-again')).status).toBe(200)
     const asked = made.service.asked.length
     await keep(['Has a cat.'])
     program.runtime.memoryServices.ring('finance')
@@ -261,7 +261,7 @@ test('where the settings file asks for two, another administrator agrees first, 
   expect((await call(program, ada, 'POST', `/api/v1/areas/finance/settings/proposals/${id}/approve`, { digest })).status).toBe(200)
   const waits = await until(() => at(), ({ service }) => service !== null && service.away !== null)
   expect(waits.service).toMatchObject({ state: 'moving', key: 'missing', change: { by: { id: adam.id }, approvedBy: { id: ada.id } }, away: { why: 'Nobody has given its key yet.' } })
-  expect((await call(program, ada, 'PUT', '/api/v1/areas/finance/memory-service-key', { value: 'm0-first' })).status).toBe(204)
+  expect((await call(program, ada, 'PUT', '/api/v1/areas/finance/memory-service-key', { value: 'm0-first' })).status).toBe(200)
   await inState('used')
   expect(made.shown().map(({ memory }) => memory)).toEqual(['Has a dog.'])
 }, 60_000)

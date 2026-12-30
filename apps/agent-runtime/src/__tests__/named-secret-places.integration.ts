@@ -122,6 +122,17 @@ describe('a memory service', () => {
     expect(await api('PUT', `${SERVICE}-key`, { value: 'm0-first' })).toMatchObject({ status: 409, error: { reason: 'named' } })
     await deleteRefused('memory-key', 'the memory service "mem0"')
   })
+  test('has a key of its own again when somebody types one and says why, and one that does not open the account changes nothing', async () => {
+    const reason = 'It gets its own again'
+    expect(await api('PUT', `${SERVICE}-key`, { value: 'm0-nobodys', reason })).toMatchObject({ status: 400 })
+    expect((await api('GET', SERVICE)).service).toMatchObject({ key: 'named', secret: 'memory-key' })
+    expect(await api('PUT', `${SERVICE}-key`, { value: 'm0-again', reason })).toMatchObject({ status: 200, state: 'given' })
+    expect((await api('GET', SERVICE)).service).toMatchObject({ key: 'kept', secret: null })
+    expect(await usesOf('memory-key')).toEqual([])
+    // and it can go the other way as often as somebody likes
+    expect(await api('POST', '/secrets/memory-key/use', { place: 'memoryServices.mem0', ...why })).toMatchObject({ status: 200 })
+    expect((await api('GET', SERVICE)).service).toMatchObject({ key: 'named', secret: 'memory-key' })
+  })
 })
 
 describe('an MCP server', () => {
@@ -210,9 +221,28 @@ describe('an address for events', () => {
   })
 })
 
+test('no place uses a secret that its system refuses, and one that nobody can ask now uses it all the same', async () => {
+  await make('wrong-everywhere', 'nobody-takes-this-one')
+  const use = async (place: string) => {
+    const { status, error } = await api('POST', '/secrets/wrong-everywhere/use', { place, ...why })
+    return [status, error?.reason, error?.message.startsWith('The place refuses the secret "wrong-everywhere".')]
+  }
+  const shop = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => new Response('{}', { status: request.headers.get('authorization') === 'Bearer the-right-one' ? 200 : 401 }) })
+  const http = async (name: string, url: string) => expect(await api('PUT', `/connections/${name}`, { kind: 'http', settings: { url, sign_in: 'bearer', test_path: '/me' }, secret: { token: 'the-right-one' }, test: false, replaces: null, ...why })).toMatchObject({ status: 200 })
+  await http('shop-there', `http://127.0.0.1:${shop.port}`)
+  for (const place of ['connections.shop-there', 'connections.parts', 'modelConnections.ours#key', 'memoryServices.mem0', 'channels.teams#secret']) expect([place, ...(await use(place))]).toEqual([place, 400, 'wrong_value', true])
+  // nothing has changed for the place, and nobody else is told
+  expect(await api('POST', '/connections/shop-there/test', {})).toMatchObject({ ok: true })
+  expect(await usesOf('wrong-everywhere')).toEqual([])
+  await shop.stop(true)
+  await http('shop-away', `http://127.0.0.1:${shop.port}`)
+  expect(await use('connections.shop-away')).toEqual([200, undefined, undefined])
+  expect(await usesOf('wrong-everywhere')).toMatchObject([{ id: 'connections.shop-away' }])
+})
+
 test('no value of these tests stands in an answer, in the log or in the database', async () => {
-  const values = ['model-key-1', 'model-key-2', 'm0-first', 'm0-again', 'm0-nobodys', 'an-old-key', 'a-wrong-key', MCP_KEY, 'not-the-secret-of-this-bot', 'still-not-the-right-one', DEV_ENTRA.bot.clientSecret, ...SIGNING]
-  const answers = JSON.stringify([await api('GET', '/secrets?limit=200'), ...(await Promise.all(['model-key', 'memory-key', 'parts-key', 'bot-secret', 'signing'].map(async (name) => [await api('GET', `/secrets/${name}`), await api('GET', `/secrets/${name}/history`)])))])
+  const values = ['nobody-takes-this-one', 'the-right-one', 'model-key-1', 'model-key-2', 'm0-first', 'm0-again', 'm0-nobodys', 'an-old-key', 'a-wrong-key', MCP_KEY, 'not-the-secret-of-this-bot', 'still-not-the-right-one', DEV_ENTRA.bot.clientSecret, ...SIGNING]
+  const answers = JSON.stringify([await api('GET', '/secrets?limit=200'), ...(await Promise.all(['model-key', 'memory-key', 'parts-key', 'bot-secret', 'signing', 'wrong-everywhere'].map(async (name) => [await api('GET', `/secrets/${name}`), await api('GET', `/secrets/${name}/history`)])))])
   const log = JSON.stringify(t.lines)
   const tables = (await t.owner`select table_schema as s, table_name as n from information_schema.tables where table_schema not in ('pg_catalog', 'information_schema') and table_type = 'BASE TABLE'`) as Array<{ s: string; n: string }>
   for (const value of values) {

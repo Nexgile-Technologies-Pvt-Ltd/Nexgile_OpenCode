@@ -25,6 +25,12 @@ export function wayInto(connection: ConnectionSettings): WayIn {
   return keysIn(connection).length > 0 ? 'key' : 'none'
 }
 
+/** `named` null: an administrator gives it, and it is only for this connection. */
+export interface SecretPart {
+  part: string
+  named: string | null
+}
+
 export interface TestedModel {
   model: string
   /** Null: it was good. */
@@ -38,6 +44,8 @@ export interface ConnectionState {
   /** The name that the cloud has for the Runtime. Null: it has none, or nobody has tested the connection yet. */
   signsInAs: string | null
   key: KeyState
+  /** What it signs in with, by the names of the parts, and the secret of the area that stands for one. None of those that the settings file places elsewhere. */
+  secrets: SecretPart[]
   /** What was tested as the connection is now and with the key that it has now, each model once, by its name. */
   tested: TestedModel[]
 }
@@ -92,7 +100,7 @@ export class ModelConnections {
       const times = [kept.get(first)?.changedAt, ...namesIn(one).map((name) => named.get(name))].flatMap((at) => at?.getTime() ?? [])
       const since = times.length === 0 ? undefined : new Date(Math.max(...times))
       const tested = testedNow(one, used.filter(({ connection }) => names.has(connection)), [...names].flatMap((name) => tests.get(name) ?? []).filter(({ at }) => since === undefined || at >= since))
-      for (const [name, one] of same) states.set(name, { from: this.isOfFile(area, name) ? 'file' : 'page', signIn: wayInto(one), signsInAs: null, key: keyState(one, kept.has(name), named), tested })
+      for (const [name, one] of same) states.set(name, { from: this.isOfFile(area, name) ? 'file' : 'page', signIn: wayInto(one), signsInAs: null, key: keyState(one, kept.has(name), named), secrets: secretsIn(one), tested })
     }
     await Promise.all([...states].map(async ([name, state]) => (state.signsInAs = await signedInAs(azure, name, connections[name]!, state.tested.length > 0))))
     return states
@@ -173,6 +181,9 @@ export class ModelConnections {
     return Object.hasOwn(all, name) ? all[name]! : null
   }
 }
+
+export const secretsIn = (connection: ConnectionSettings): SecretPart[] =>
+  keysIn(connection).flatMap(({ path, place }): SecretPart[] => ('named' in place ? [{ part: path.at(-1)!, named: place.named }] : 'kept' in place ? [{ part: place.part, named: null }] : []))
 
 /** The secrets of the area with which it signs in. */
 export const namesIn = (connection: ConnectionSettings): string[] => keysIn(connection).flatMap(({ place }) => ('named' in place ? [place.named] : []))

@@ -132,6 +132,7 @@ export const LATE = [
   'runs.story',
   'runs.views',
   'schedules',
+  'secrets',
   'sending',
   'sentences',
   'setting',

@@ -2,6 +2,9 @@
 import { type ReactNode, useRef, useState } from 'react'
 import { ApiError, type Client } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
+import type { AreaOfMe } from '../../pages/index.ts'
+import { SHARED_CHOICE } from '../../secrets/shared.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { Refused } from '../../settings/pages/Refused.tsx'
 import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -14,7 +17,7 @@ import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { type DraftField, draftFor, fieldsOf, isOptional, type Kept, KEY_WAYS, missingIn, needsAddress, type Offer, PROBLEMS, type ServiceDraft, type SignInWay, TRY_TAKES, usedOf, whereOf, type WhereKept } from '../service.ts'
 
 export interface ServiceDialogProps {
-  area: string
+  area: AreaOfMe
   known: Shown<WhereKept>
   /** Where the focus goes when the button is not there any more. */
   toCard(): HTMLElement | null
@@ -94,7 +97,7 @@ export function ConnectService({ area, known, toCard, now, offer }: OfNow & { of
       isReady={isReady}
       send={async (reason) => {
         const body = { ...whereOf(offer, draft), textsLeaveTheNetwork: true as const, replaces: offer.change, reason }
-        const { state, foundAfterMs } = await client('memory.connect_service', { params: { area, service: offer.id }, body }, { timeoutMs: TRY_TAKES })
+        const { state, foundAfterMs } = await client('memory.connect_service', { params: { area: area.id, service: offer.id }, body }, { timeoutMs: TRY_TAKES })
         done.current = { waits: state === 'waits', isSlow: state === 'connected' && (foundAfterMs === null || foundAfterMs > SLOW_MS) }
       }}
       failed={(failure) => <NotTaken failure={failure} isTrial />}
@@ -144,7 +147,8 @@ export function ConnectService({ area, known, toCard, now, offer }: OfNow & { of
             </div>
           )
         })}
-        {draft.signIn === 'key' && (
+        {draft.signIn === 'key' && <OpenPage page={SHARED_CHOICE} area={area} chosen={draft.named} choose={(named) => set({ named }, 'key')} error={draft.named === null ? null : say('key')} />}
+        {draft.signIn === 'key' && draft.named === null && (
           <>
             <div className="space-y-2">
               <p aria-hidden className="text-label font-medium">
@@ -155,7 +159,7 @@ export function ConnectService({ area, known, toCard, now, offer }: OfNow & { of
             {draft.way === 'value' ? (
               <KeyField value={own} set={setKey} error={say('key')} offer={offer} />
             ) : (
-              <Field key={draft.way} field="key" label={t('memoryService.place')} hint={t(draft.way === 'vault' ? 'memoryService.place.vault' : 'memoryService.place.name')} error={say('key')}>
+              <Field key={draft.way} field="key" label={t('memoryService.place')} hint={t(draft.way === 'vault' ? 'memoryService.place.vault' : draft.way === 'google' ? 'memoryService.place.google' : 'memoryService.place.name')} error={say('key')}>
                 {(shared) => <input {...shared} {...plain} value={own} maxLength={1000} aria-required onChange={(event) => setKey(event.target.value)} />}
               </Field>
             )}
@@ -200,15 +204,18 @@ export function GiveKey({ area, known, now: { offers }, service }: OfNow & OfSer
   const [isMissing, setMissing] = useState(false)
   /** When the key was given that held as the dialog opened. */
   const before = useRef(service.keyGivenAt)
-  const isFirst = service.key === 'missing'
+  const isFirst = service.key === 'missing' && service.secret === null
+  /** It uses a secret of the area, and gets its own again: a change of its setting. */
+  const isAgain = service.secret !== null
+  const waits = useRef(false)
   const name = visible(service.title)
   return (
     <ReasonDialog
-      label={t(isFirst ? 'memoryService.giveKey' : 'memoryService.giveKey.other')}
+      label={t(isAgain ? 'memoryService.giveKey.own' : isFirst ? 'memoryService.giveKey' : 'memoryService.giveKey.other')}
       confirmLook="main"
       title={t(isFirst ? 'memoryService.giveKey.title.first' : 'memoryService.giveKey.title', { service: name })}
       confirm={t('memoryService.giveKey.now')}
-      reasonLabel={null}
+      reasonLabel={isAgain ? t('changes.reason') : null}
       isForm
       onOpen={() => {
         setValue('')
@@ -222,12 +229,15 @@ export function GiveKey({ area, known, now: { offers }, service }: OfNow & OfSer
         if (lacks) focusOn(() => box.current?.querySelector<HTMLElement>(WRONG))
         return !lacks
       }}
-      send={() => client('memory.give_service_key', { params: { area }, body: { value: value.trim(), service: service.id } }, { timeoutMs: TRY_TAKES })}
+      send={async (reason) => {
+        const { state } = await client('memory.give_service_key', { params: { area: area.id }, body: { value: value.trim(), service: service.id, ...(isAgain && { reason }) } }, { timeoutMs: TRY_TAKES })
+        waits.current = state === 'waits'
+      }}
       failed={(failure) => <NotTaken failure={failure} />}
       refresh={() => void known.refresh()}
       at={known.at}
       hasArrived={() => service.keyGivenAt !== null && service.keyGivenAt !== before.current}
-      said={() => t('memoryService.giveKey.said')}
+      said={() => t(waits.current ? 'changes.said.waits' : 'memoryService.giveKey.said')}
       onDone={() => void known.refresh()}
     >
       <div ref={box} className="space-y-4">
@@ -276,7 +286,7 @@ export function KeepTalks({ area, known, toCard, service, offer, isOn }: OfServi
         return !lacks
       }}
       send={async (reason) => {
-        const { state } = await client('memory.service_talks', { params: { area, service: service.id }, body: { isOn, replaces: offer.change, reason } }, { timeoutMs: TRY_TAKES })
+        const { state } = await client('memory.service_talks', { params: { area: area.id, service: service.id }, body: { isOn, replaces: offer.change, reason } }, { timeoutMs: TRY_TAKES })
         waits.current = state === 'waits'
       }}
       failed={(failure) => <NotTaken failure={failure} />}
@@ -336,11 +346,11 @@ export function BringBack({ area, known, toCard, now: { offers }, services, stay
         for (const { id } of [...services].sort((one) => (one.state === 'moving' ? -1 : 1))) {
           const body = { to: 0, replaces: offers.find((one) => one.id === id)?.change ?? null, reason, ...(!isStop && { knows: ['has_moved'] }) }
           try {
-            const { state } = await client('settings.back', { params: { area, name: `memoryServices.${id}` }, body })
+            const { state } = await client('settings.back', { params: { area: area.id, name: `memoryServices.${id}` }, body })
             waits.current ||= state === 'waits'
           } catch (error) {
             // everything had moved a moment ago, and with that the one of before has gone by itself
-            if (services.length === 1 || !(await hasGone(client, area, id))) throw error
+            if (services.length === 1 || !(await hasGone(client, area.id, id))) throw error
           }
         }
       }}
@@ -368,7 +378,7 @@ export function GiveUp({ area, known, toCard, service }: OfService): ReactNode {
       confirm={t('memoryService.giveUp')}
       reasonLabel={t('changes.reason')}
       send={(reason) =>
-        client('memory.give_up_service', { params: { area }, body: { service: service.id, reason } }).catch((error: unknown) => {
+        client('memory.give_up_service', { params: { area: area.id }, body: { service: service.id, reason } }).catch((error: unknown) => {
           // the service has deleted everything after all, or somebody else was faster: that is what was wanted
           if (error instanceof ApiError && error.reason === 'not_leaving') return
           throw error

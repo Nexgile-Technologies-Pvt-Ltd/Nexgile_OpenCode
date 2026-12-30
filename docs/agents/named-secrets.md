@@ -2,9 +2,20 @@
 
 A company has one key for its shop, and five connections that sign in with it. Without this page, somebody types the key five times when it is renewed, and finds out which place they forgot when a run fails. A secret with a name of its own is given once. Every place that uses it signs in with the new value from the same moment.
 
-An administrator or a pipeline does that with the [routes](#for-programs). The page for it in the Console is being built (#2150). It comes with the switch [`connections`](connections.md). To make, change or delete one also needs the switch `settings`, because what a secret is stands in the [settings of the area](area-settings.md). A new value needs only `connections`.
+An administrator does that on the page **Secrets** in the Console, or a pipeline does it with the [routes](#for-programs). It comes with the switch [`connections`](connections.md). To make, change or delete one also needs the switch `settings`, because what a secret is stands in the [settings of the area](area-settings.md). A new value needs only `connections`.
 
 Nobody reads a value here, and no route, log, record or backup in plain text has one. [Where a secret can lie](secrets.md) says how the Runtime keeps it.
+
+## Make one
+
+1. Open **Secrets** and press **+ New secret**.
+2. Say what people call it, and in one sentence what it is for. The short name comes out of it: "Supplier key" becomes `supplier-key`. It stays, also when the title changes later.
+3. Choose who looks after it. That is a role, so somebody who leaves does not take it with them.
+4. Say where it lies. **Typed here** keeps it in the Runtime, encrypted. The other places are there when [the settings file has opened them](#where-a-secret-can-lie) for this area.
+5. Type the value, or paste a text with several lines, such as a certificate. It can have 64 KB. You can leave it out and give it later.
+6. Give the day by which it should be renewed. The operators and whoever looks after it [hear of it](#before-the-day) in time.
+
+An area has at most 1,000 of them.
 
 ## Let a place use it
 
@@ -22,25 +33,37 @@ These places can sign in with a named secret, and its page shows each of them wi
 | A [memory service](memory.md#a-memory-service-of-another-company) | Its key |
 | A [check of your company](company-checks.md) or [of your cloud](cloud-checks.md) of the settings file | Its key |
 
-`secrets.move` makes a named secret out of the one that a place has already. Nobody types it again, the place goes on without a break, and who gave the value stays as it was. Then other places can use it too.
+On the page of such a place, choose **Use a secret of the area** in place of typing one. **Give it its own** goes back.
 
-Before a place uses a secret, the Runtime looks whether the value fits: a text with too few parts, or a certificate that has ended, is refused with a sentence.
+**Make a named secret out of it** moves the one that a place has already. Nobody types it again, the place goes on without a break, and who gave the value stays as it was. Then other places can use it too.
+
+Before a place uses a secret, the Runtime looks whether the value fits, and asks the system behind the place with it. A text with too few parts, a certificate that has ended, or a value that the system refuses changes nothing, and the page says why. A database and a memory service have to take it. Any other system that gives no answer now does not stand in the way.
 
 ### When another administrator agrees first
 
 A secret goes to the systems of the places that use it. If one person could let a place of their own choice use it, they could read every secret of the area: a connection to their own server would receive it. So a second administrator agrees when a place takes the value to a system to which it does not go yet. Whoever gave the value themselves knows it already, and needs nobody.
 
-- Until the second one agrees, the system is not asked with this value either. **Test** says so.
+- Until the second one agrees, the system is not asked with this value either.
 - A value that lies outside, or that a program gave with an access key, was given by nobody on this page. Then a second administrator always agrees.
 
 ## Renew one
 
-The new value stands beside the old one, and no call signs in with it before every place that uses the secret has tried it.
+Its page has the card **Renew**. The new value stands beside the old one, and no call signs in with it yet.
+
+1. Type **the new value**. Where a place signs in with several parts, such as a key and its certificate, there is a field for each.
+2. Choose how long **the old one stays** after that: from not at all, which is right after a leak, to 90 days. It is one day without a choice.
+3. **Test the new value** asks every place that uses the secret, at the same time. Each says **works**, **refused** with the reason, **no answer**, or that nothing can ask it, such as an address for events that waits for its sender. Nothing is changed in any system, and it takes 40 seconds at most.
+4. **Take the new one** becomes possible when no place refuses it and each gave an answer. From then on every new call signs in with the new value.
 
 - **While a call is open, it goes on.** A connection takes the new value first. When its system does not know it yet, the same call goes out once more with the old one, as long as that one stays. An event is taken when either of them has signed it.
-- **Some places take only the new one** from that moment: the password of an account, because [too many wrong ones lock it](connections.md#a-new-one-while-the-one-before-goes-on), and models, chat programs, memory services, checks and functions of a worker. That is why the test comes first.
-- **A place that does not take the new value is named**, and the old one goes on for all of them.
-- When two people renew the same secret at once, the second one reads that another new value waits. Nothing is written over.
+- **Some places take only the new one** from that moment, and the page names them: the password of an account, because [too many wrong ones lock it](connections.md#a-new-one-while-the-one-before-goes-on), and models, chat programs, memory services, checks and functions of a worker. That is why the test comes first.
+- **A place that does not take the new value is named**, and the old one goes on for all of them. Often such a place belongs to another account and needs a secret of its own.
+- You can take the new one although a place refuses it, with a reason for the record. That place fails until somebody repairs it.
+- **Forget the new one** leaves everything as it was. **End the old one now** does not wait for its time.
+- A place that began to use the secret after the test has to be tested too. So the button asks for another test.
+- When two people renew the same secret at once, the second one reads that another new value waits, and who put it there. Nothing is written over.
+
+An account often has one password alone. Put the new password here first, change it in the system, and then press **Test again** and **Take the new one** at once: only in between are its calls refused.
 
 ### Before the day
 
@@ -48,7 +71,7 @@ The new value stands beside the old one, and no call signs in with it before eve
 
 ## Find what nobody uses
 
-The page has four lists: all, those to be renewed within 30 days, those that nobody uses, and those whose value is older than a year. **Last used** is written down once a minute at most.
+The page has four lists: all, those to be renewed within 30 days, those that nobody uses, and those whose value is older than a year. **Last changed** is the day on which somebody gave the value. **Last used** is written down once a minute at most.
 
 A secret that something uses cannot be deleted. The page lists who needs it. When you delete one, its value goes, and its history stays with the record of the area.
 

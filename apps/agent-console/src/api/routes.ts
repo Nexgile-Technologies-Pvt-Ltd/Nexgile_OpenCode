@@ -1856,6 +1856,7 @@ export interface ApiRoutes {
         from: "file" | "page"
         needsSecret: boolean
         named: string | null
+        hasOwn: boolean
         pausedAt: string | null
         allow: {
           tools: Array<string>
@@ -14368,8 +14369,11 @@ export interface ApiRoutes {
     body: {
       value: string
       service?: string
+      reason?: string
     }
-    answer: null
+    answer: {
+      state: "given" | "waits"
+    }
   }
   /** Entries that somebody has changed or deleted in the memory service of the area, and not here, 50 at a time. Agents do not get one that was deleted there, and of one that was changed they get the text that stands here. */
   'memory.service_differences': {
@@ -15096,6 +15100,10 @@ export interface ApiRoutes {
         signIn: "key" | "machine" | "client" | "none"
         signsInAs: string | null
         key: "kept" | "missing" | "none" | "elsewhere" | "named"
+        secrets: Array<{
+          part: string
+          named: string | null
+        }>
         tested: Array<{
           model: string
           problem: {

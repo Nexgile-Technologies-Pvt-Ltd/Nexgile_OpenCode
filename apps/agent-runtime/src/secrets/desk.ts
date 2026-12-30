@@ -72,6 +72,8 @@ export interface SecretDeskOptions {
   secrets: Pick<AreaSecrets, 'lookAtNamedOne'>
   uses: SecretUses
   tests: Pick<SecretTests, 'lookAt'>
+  /** The same with one setting as somebody wants it, which does not hold yet. */
+  testsAsIf(areaId: string, setting: string, value: JsonObject): Pick<SecretTests, 'lookAt'>
   now: Pick<ConnectionsNow, 'of'>
   savedConnections: Pick<SavedConnections, 'testOf'>
   modelKeys: Pick<ModelKeys, 'partsOf' | 'list'>
@@ -283,7 +285,7 @@ export class SecretDesk {
     if (would.kind === 'refused') return would
     // a value that goes to another system than now is sent there when a second administrator has agreed, and not before
     if (would.kind === 'changed' && !(await store.inArea(areaId, (tx) => uses.needsTwo(tx, areaId, [found.use], by), 'secrets.needs_two'))) {
-      const refused = await this.refusedAt(areaId, found.use, value)
+      const refused = await this.refusedAt(areaId, found, value)
       if (refused !== null) return no('wrong_value', `The place refuses the secret "${secret}". ${refused}`, 'secret')
     }
     const answer = await desk.change(areaId, change)
@@ -366,15 +368,20 @@ export class SecretDesk {
     }
   }
 
-  /** Why the system behind it does not take this value: a database is kept only when it takes it, and so is a memory service. */
-  private async refusedAt(areaId: string, { of, name, part }: SecretUse, value: string): Promise<string | null> {
+  /**
+   * Why the system behind it does not take this value. A database and a memory service are kept only when they take it, as on their own pages. Any other
+   * place that gives no answer now, or that nobody can ask, takes it all the same.
+   */
+  private async refusedAt(areaId: string, { setting, value: wanted, use }: { setting: string; value: JsonObject; use: SecretUse }, value: string): Promise<string | null> {
+    const { of, name, part } = use
     if (of === 'memory') {
       const tried = await this.options.memory.tryKey(areaId, name, value)
       return tried === null || tried.ok ? null : tried.message
     }
-    if (part !== null || !['connection', 'mcp', 'other_agent'].includes(of)) return null
-    const test = await this.options.savedConnections.testOf(areaId, name, value)
-    return test === null || test.ok ? null : (test.message ?? 'It gives no answer.')
+    const test = part === null && of === 'connection' ? await this.options.savedConnections.testOf(areaId, name, value) : null
+    if (test !== null) return test.ok ? null : (test.message ?? 'It gives no answer.')
+    const [look] = await this.options.testsAsIf(areaId, setting, wanted).lookAt(areaId, use.secret, value, [use])
+    return look?.state === 'refused' ? (look.message ?? 'It does not take it.') : null
   }
 
   /** The secret that a place has for itself. Null: it has none, or it lies elsewhere. */

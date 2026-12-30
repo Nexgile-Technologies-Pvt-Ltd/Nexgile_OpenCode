@@ -25,7 +25,7 @@ export function AddServer({ area, known }: { area: AreaOfMe; known: Shown<Server
           (known.data.canSave ? (
             waits === null ? (
               <ServerForm
-                area={area.id}
+                area={area}
                 known={known}
                 servers={known.data}
                 connection={null}

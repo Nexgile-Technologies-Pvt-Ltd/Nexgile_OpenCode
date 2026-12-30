@@ -101,6 +101,7 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
       kind: `index ${base} ${store.store} ${hasDocuments ? 'write' : ''}`,
       words,
       isTested: true,
+      hasOnlyOwn: true,
       create: 'bases.index.keep',
       asks: (draft) => ({ create: t(aboutOf(draft).use === 'write' ? 'bases.index.keep.own' : 'bases.index.keep.title', { store: visible(store.title) }), save: t('bases.index.keep.change') }),
       save: (_, { settings: written, secret, replaces, secretEndsAt, reason }) => client('knowledge_bases.save_index', { params, body: { settings: toKeep(written), secret, replaces, reason, ...(secretEndsAt !== undefined && { secretEndsAt }) } }, TAKES),

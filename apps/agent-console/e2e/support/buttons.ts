@@ -470,6 +470,49 @@ async function inDialog(page: Page, button: Locator | null, label: string, confi
   return { written, words: 'For a good reason.', button: () => dialog(page).getByRole('button', { name: confirm }) }
 }
 
+/** The page of a connection with a secret of its own, in an area that also has one with a name (`name`) and the same value. */
+async function usingSecrets(bench: Bench, context: BrowserContext) {
+  const { ledgerly } = await bench.tell('systems')
+  const own = unique('own')
+  const opened = await secretOf(bench, context, { value: ledgerly.key, path: `connections/all/${own}` })
+  const answer = await context.request.put(`${bench.address}/api/v1/areas/latchkey/connections/${own}`, {
+    headers: { origin: new URL(bench.address).origin },
+    data: { kind: 'http', settings: { url: ledgerly.url, sign_in: { header: 'X-Api-Key' }, test_path: '/customers' }, secret: { key: ledgerly.key }, test: false, replaces: null, reason: 'For a test.' },
+  })
+  if (!answer.ok()) throw new Error(`${own}: ${await answer.text()}`)
+  await opened.page.reload()
+  await expect(main(opened.page).getByRole('button', { name: /^Make a named secret out of it/ })).toBeVisible()
+  return { ...opened, shop: own }
+}
+
+/**
+ * The page of a secret of the area (`secrets.get`). `next`: another value waits beside the one that holds, and with `isTested` nothing stands in its way any more.
+ * `isUsed`: a connection signs in with it. `isRenewed`: the one of before goes on. `path`: another page than its own.
+ */
+async function secretOf(bench: Bench, context: BrowserContext, { value = 'made-up-first', next = null, isTested = false, isUsed = false, isRenewed = false, path }: { value?: string | null; next?: string | null; isTested?: boolean; isUsed?: boolean; isRenewed?: boolean; path?: string } = {}) {
+  const [title, reason, shop] = [unique('Shop key'), 'For a test.', unique('shop')]
+  const name = title.toLowerCase().replaceAll(' ', '-')
+  const { ledgerly } = await bench.tell('systems')
+  const opened = await at(bench, context, 'latchkey', path ?? `secrets/${name}`, ['administrator'], {
+    first: async (send, get) => {
+      await send('POST', 'secrets', { title, place: 'stored', ...(value !== null && { value }), reason })
+      if (isUsed) await send('PUT', `connections/${shop}`, { kind: 'http', settings: { url: ledgerly.url, sign_in: { header: 'X-Api-Key' }, test_path: '/customers' }, secret: null, named: { '': name }, test: false, replaces: null, reason })
+      const waits = async (text: string): Promise<void> => send('POST', `secrets/${name}/value`, { value: text, replaces: null })
+      if (isRenewed) {
+        await waits('made-up-second')
+        await send('POST', `secrets/${name}/take`, { id: (await get(`secrets/${name}`)).next.id })
+      }
+      if (next !== null) await waits(next)
+      if (isTested) await send('POST', `secrets/${name}/test`, {})
+    },
+  })
+  const one = async (): Promise<any> => opened.get(`secrets/${name}`)
+  /** How often this stands in its history. */
+  const did = async (type: string): Promise<number> => (await opened.get(`secrets/${name}/history`)).events.filter((event: any) => event.what === type).length
+  const card = (of: string): Locator => main(opened.page).getByRole('region', { name: `${of} “${title}”` })
+  return { ...opened, title, name, shop, key: ledgerly.key as string, one, did, card, history: card('History of') }
+}
+
 /**
  * The page of an area whose memory is in the database alone, or with `isThere` at the made-up memory service of another company. `isChanged`: somebody has
  * taken an entry away there. `isLeft`: the service does not answer while it is to delete everything.
@@ -4313,6 +4356,115 @@ export const BUTTONS: Record<string, PressedButton> = {
       await choice.selectOption(['90', '60', '30', '14', '7'].find((days) => !(now <= Number(days)))!)
       const form = await inDialog(page, card.getByRole('button', { name: 'Save' }), 'Why? It stands in the record.', 'Save')
       return { page, ...form, shows: () => expect(card).toContainText('Saved. A shorter time counts one week from now.'), count: async () => ((await saved()) > before ? 1 : 0) }
+    },
+  },
+  'a new secret of the area': {
+    route: 'secrets.make',
+    hears: /^The secret is there\.$/,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, 'latchkey', 'secrets', ['administrator'])
+      const title = unique('Made')
+      await settled(page)
+      await main(page).getByRole('button', { name: '+ New secret' }).click()
+      await dialog(page).getByLabel('Name', { exact: true }).fill(title)
+      await dialog(page).getByLabel('The value').fill('made-up-value')
+      const form = await inDialog(page, null, 'Reason, for the record', 'Make the secret')
+      return { page, ...form, shows: () => expect(main(page).getByRole('region', { name: `About “${title}”` })).toBeVisible(), count: async () => (await get(`secrets?search=${title}`)).secrets.length }
+    },
+  },
+  'what stands about a secret of the area': {
+    route: 'secrets.change',
+    hears: /^It is changed, and holds within five seconds\.$/,
+    async open(bench, context) {
+      const { page, card, did } = await secretOf(bench, context)
+      await settled(page)
+      await card('About').getByRole('button', { name: 'Change' }).click()
+      await dialog(page).getByLabel('What it is for').fill('Orders of the shop')
+      const form = await inDialog(page, null, 'Reason, for the record', 'Save')
+      return { page, ...form, shows: () => expect(card('About')).toContainText('Orders of the shop'), count: () => did('changed') }
+    },
+  },
+  'a secret of the area that is deleted': {
+    route: 'secrets.delete',
+    hears: /^It is deleted\.$/,
+    async open(bench, context) {
+      const { page, card, title, name, get } = await secretOf(bench, context)
+      await settled(page)
+      const form = await inDialog(page, card('About').getByRole('button', { name: 'Delete' }), 'Reason, for the record', 'Delete')
+      return { page, ...form, shows: () => expect(main(page).getByRole('link', { name: title })).toHaveCount(0), count: async () => ((await get(`secrets?search=${name}`)).secrets.length === 0 ? 1 : 0) }
+    },
+  },
+  'a new value beside the one that holds': {
+    route: 'secrets.put_value',
+    hears: /^Every place that can be asked takes it\.$/,
+    async open(bench, context) {
+      const { page, card, did } = await secretOf(bench, context)
+      const written = (): Locator => card('Renew').getByLabel('The new value')
+      await written().fill('made-up-second')
+      await settled(page)
+      return { page, written, words: 'made-up-second', button: () => card('Renew').getByRole('button', { name: 'Test the new value' }), shows: () => expect(card('Renew')).toContainText('A new value waits.'), count: () => did('new_put') }
+    },
+  },
+  'a new value that every place is asked about': {
+    route: 'secrets.test',
+    hears: /^1 place does not take it\.$/,
+    async open(bench, context) {
+      const { page, card, one, did } = await secretOf(bench, context, { isUsed: true, next: 'made-up-wrong' })
+      await settled(page)
+      return { page, button: () => card('Renew').getByRole('button', { name: /^Test/ }), shows: () => expect(card('Renew')).toContainText('refused'), count: async () => ((await one()).next.tested === null ? 0 : did('new_tested')) }
+    },
+  },
+  'a new value that holds from now on': {
+    route: 'secrets.take',
+    hears: /^The new value holds now, for every place\.$/,
+    async open(bench, context) {
+      const { page, card, did } = await secretOf(bench, context, { next: 'made-up-second', isTested: true })
+      await settled(page)
+      await card('Renew').getByRole('button', { name: 'Take the new one' }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Take the new one' }), shows: () => expect(card('Renew')).toContainText('The old value goes on until'), count: () => did('renewed') }
+    },
+  },
+  'a new value that is forgotten': {
+    route: 'secrets.drop',
+    hears: /^The new value is gone\. The old one goes on\.$/,
+    async open(bench, context) {
+      const { page, card, did } = await secretOf(bench, context, { next: 'made-up-second' })
+      await settled(page)
+      return { page, button: () => card('Renew').getByRole('button', { name: 'Forget the new one' }), shows: () => expect(card('Renew').getByLabel('The new value')).toBeVisible(), count: () => did('new_dropped') }
+    },
+  },
+  'the old value of a secret that ends': {
+    route: 'secrets.end_old',
+    hears: /^The old value has ended\.$/,
+    async open(bench, context) {
+      const { page, card, did } = await secretOf(bench, context, { isRenewed: true })
+      await settled(page)
+      return { page, button: () => card('Renew').getByRole('button', { name: 'End the old one now' }), shows: () => expect(card('Renew')).not.toContainText('The old value goes on until'), count: () => did('old_ended') }
+    },
+  },
+  'a connection that signs in with a secret of the area': {
+    route: 'secrets.use',
+    hears: /^It signs in with this secret now\.$/,
+    async open(bench, context) {
+      const { page, title, shop, one, get } = await usingSecrets(bench, context)
+      await settled(page)
+      await main(page).getByRole('button', { name: /^Use a secret of the area/ }).click()
+      await dialog(page).getByLabel('Secret of the area').selectOption({ label: title })
+      const form = await inDialog(page, null, 'Reason, for the record', 'Use this one')
+      return { page, ...form, shows: () => expect(main(page)).toContainText('It signs in with this secret of the area:'), count: async () => ((await one()).uses.length === 1 ? (await get(`settings/changes?name=connections.${shop}`)).changes.length - 1 : 0) }
+    },
+  },
+  'the own secret of a connection that gets a name': {
+    route: 'secrets.move',
+    hears: /^The secret has a name now, and this place goes on with it\.$/,
+    async open(bench, context) {
+      const { page, get } = await usingSecrets(bench, context)
+      const title = unique('Moved')
+      await settled(page)
+      await main(page).getByRole('button', { name: /^Make a named secret out of it/ }).click()
+      await dialog(page).getByLabel('Name', { exact: true }).fill(title)
+      const form = await inDialog(page, null, 'Reason, for the record', 'Make the secret')
+      return { page, ...form, shows: () => expect(main(page)).toContainText('It signs in with this secret of the area:'), count: async () => (await get(`secrets?search=${title}`)).secrets.length }
     },
   },
   'the way out': {

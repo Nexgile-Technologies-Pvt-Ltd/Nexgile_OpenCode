@@ -83,17 +83,18 @@ export class AreaSecrets {
   private readonly told = new Map<string, number>()
   private readonly noted = new Map<string, number>()
   /** Of `trying`. */
-  private instead: { areaId: string; secret: string; value: string } | null = null
+  private instead: { areaId: string; secret: string; value: string; row: string | null } | null = null
 
   constructor(private readonly deps: AreaSecretsDeps) {}
 
   /**
    * The same secrets, only that this named one has another value: for a test of each place that uses it, before that value holds. Nobody is told what
-   * goes wrong with it, because whoever tests sees it, and the one before never steps in.
+   * goes wrong with it, because whoever tests sees it, and the one before never steps in. `row`: of a connection that does not use it yet, and signs in
+   * with this value for the test, too.
    */
-  trying(areaId: string, secret: string, value: string): AreaSecrets {
+  trying(areaId: string, secret: string, value: string, row: string | null = null): AreaSecrets {
     const other = new AreaSecrets(this.deps)
-    other.instead = { areaId, secret, value }
+    other.instead = { areaId, secret, value, row }
     return other
   }
 
@@ -173,6 +174,8 @@ export class AreaSecrets {
   }
 
   private async lookAtBoth(areaId: string, name: string): Promise<Looked> {
+    const { instead } = this
+    if (instead?.areaId === areaId && instead.row === name) return { secret: clean(instead.value), before: null, named: null }
     const { row, shared } = await this.deps.store.inArea(areaId, async (tx) => {
       const row = await getSecret(tx, name)
       return { row, shared: row?.source === 'named' ? await getSecret(tx, rowOfNamed(row.reference!)) : null }

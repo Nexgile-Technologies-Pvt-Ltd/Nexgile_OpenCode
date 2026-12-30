@@ -93,6 +93,8 @@ export interface SavedServer {
   needsSecret: boolean
   /** The secret of the area with which it is signed in to. Null: one of its own, or none. */
   named: string | null
+  /** The Runtime keeps a secret of its own for it. */
+  hasOwn: boolean
   pausedAt: Date | null
   allow: Required<McpAllow> | null
   passOn: string[]
@@ -178,7 +180,7 @@ export class McpServers {
         name, address, server: wellKnownAt(address)?.id ?? null, way: wayOf(settings.sign_in), header: wayOf(settings.sign_in) === 'header' ? String((settings.sign_in as JsonObject).header) : null,
         from: now.savedBy(areaId, name) === null ? 'file' : 'page',
         needsSecret: row?.secret?.named ? !row.secret.named.isGiven : row?.secret?.source === 'stored' && row.secret.kept === null,
-        named: row?.secret?.named?.name ?? null,
+        named: row?.secret?.named?.name ?? null, hasOwn: row?.secret?.source === 'stored' && row.secret.kept !== null,
         pausedAt: row?.pausedAt ?? null,
         allow: allow ? { tools: allow.tools ?? [], texts: allow.texts ?? [], prompts: allow.prompts ?? [] } : null,
         passOn: (settings.pass_on as string[] | undefined) ?? [], test: test !== undefined,

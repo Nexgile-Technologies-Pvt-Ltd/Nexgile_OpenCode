@@ -125,6 +125,14 @@ export class SecretUses {
     return uses.sort((a, b) => (a.id < b.id ? -1 : 1))
   }
 
+  /** One setting as it would be read. Null: it cannot be. */
+  read(areaId: string, name: string, value: Json): { kind: SettingWithSecrets; key: string; value: unknown } | null {
+    const [id, key] = [name.slice(0, name.indexOf('.')), name.slice(name.indexOf('.') + 1)]
+    if (!Object.hasOwn(PLACES, id)) return null
+    const reading = this.kinds()[id as SettingWithSecrets].read(areaId, value, key)
+    return reading.ok ? { kind: id as SettingWithSecrets, key, value: reading.value } : null
+  }
+
   /** What one setting names. */
   inValue(areaId: string, name: string, value: Json, from: SecretUse['from'] = 'page'): SecretUse[] {
     const [id, key] = [name.slice(0, name.indexOf('.')), name.slice(name.indexOf('.') + 1)]

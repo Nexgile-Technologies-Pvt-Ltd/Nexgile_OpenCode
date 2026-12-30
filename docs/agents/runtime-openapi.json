@@ -15572,6 +15572,9 @@
                               "null"
                             ]
                           },
+                          "hasOwn": {
+                            "type": "boolean"
+                          },
                           "pausedAt": {
                             "anyOf": [
                               {
@@ -15645,6 +15648,7 @@
                           "from",
                           "needsSecret",
                           "named",
+                          "hasOwn",
                           "pausedAt",
                           "allow",
                           "passOn",
@@ -115874,6 +115878,11 @@
                   "service": {
                     "type": "string",
                     "pattern": "^[a-z0-9]{1,40}$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
                   }
                 },
                 "required": [
@@ -115885,8 +115894,28 @@
           }
         },
         "responses": {
-          "204": {
-            "description": "Done"
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "given",
+                        "waits"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           },
           "400": {
             "description": "bad_request",
@@ -122288,6 +122317,28 @@
                               "named"
                             ]
                           },
+                          "secrets": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "part": {
+                                  "type": "string"
+                                },
+                                "named": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "part",
+                                "named"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "tested": {
                             "type": "array",
                             "items": {
@@ -122441,6 +122492,7 @@
                           "signIn",
                           "signsInAs",
                           "key",
+                          "secrets",
                           "tested",
                           "good",
                           "change",

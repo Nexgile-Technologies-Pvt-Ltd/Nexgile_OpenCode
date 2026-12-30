@@ -6,6 +6,8 @@
 import { type ReactNode, useId } from 'react'
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { Dot } from '../../runs/pages/StateMark.tsx'
+import { SHARED_SECRET } from '../../secrets/shared.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { personName } from '../../settings/words.ts'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useTexts } from '../../state/console.tsx'
@@ -50,7 +52,7 @@ export function HowItIsNow({ area, known, id }: { area: AreaOfMe; known: Shown<K
   const { t } = useTexts()
   const { data } = known
   const isAdministrator = maySee({ needs: 'memory.connect_service' }, area.roles)
-  const dialog = { area: area.id, known, toCard: () => document.getElementById(id) }
+  const dialog = { area, known, toCard: () => document.getElementById(id) }
   const mayMove = isAdministrator && data !== undefined && data.canChange && data.waits === null
   /** Whether their button switches them on. Null: there is none. */
   const talksOf = ({ id, state, isBroken, key, talks }: Kept): { offer: Offer; isOn: boolean } | null => {
@@ -72,7 +74,24 @@ export function HowItIsNow({ area, known, id }: { area: AreaOfMe; known: Shown<K
             isAdministrator && (
               <>
                 {/* of a setting that does not hold nobody can say how it signs in, and no key would help */}
-                {!service.isBroken && service.key !== 'elsewhere' && service.key !== 'named' && service.key !== 'none' && (service.state !== 'leaving' || service.key === 'missing') && <GiveKey {...dialog} now={data} service={service} />}
+                {!service.isBroken && service.key !== 'elsewhere' && service.secret === null && service.key !== 'none' && (service.state !== 'leaving' || service.key === 'missing') && <GiveKey {...dialog} now={data} service={service} />}
+                {!service.isBroken && service.state !== 'leaving' && (service.secret !== null || service.key === 'kept' || service.key === 'missing') && (
+                  <div className="basis-full empty:hidden">
+                    <OpenPage
+                      page={SHARED_SECRET}
+                      area={area}
+                      place={`memoryServices.${service.id}`}
+                      title={service.title}
+                      named={service.secret}
+                      hasOwn={service.key === 'kept'}
+                      mayChange={mayMove}
+                      at={known.at}
+                      refresh={() => void known.refresh()}
+                    >
+                      {service.secret !== null && mayMove && <GiveKey {...dialog} now={data} service={service} />}
+                    </OpenPage>
+                  </div>
+                )}
                 {/* each is a button of its own, and it goes when that is so */}
                 {talksOf(service) && <KeepTalks key={String(talksOf(service)!.isOn)} {...dialog} service={service} {...talksOf(service)!} />}
                 {mayMove && service.state === 'moving' && <BringBack {...dialog} now={data} services={[service]} stays={usedOf(data)} />}
