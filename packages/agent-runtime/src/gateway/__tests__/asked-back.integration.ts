@@ -268,6 +268,15 @@ describe('one that asks more', () => {
     expect((await typesOf()).filter((type) => type === 'question.asked')).toEqual([])
   })
 
+  test('nobody is asked for a password or a key, and the step says so', async () => {
+    servers.of('rooms').server.options.asks = () => ({ one: form('The room is locked.', { floor: text, password: text }, ['floor']) })
+    for (const request of [free(), book()]) {
+      expect(await w.gateway.act(request)).toMatchObject({ kind: 'refused', code: 'asks_back', message: 'The system asks for a password, a key or a card. Nobody writes that into a form here, so nobody is asked.' })
+    }
+    expect(booked('rooms')).toEqual([])
+    expect((await typesOf()).filter((type) => type === 'question.asked')).toEqual([])
+  })
+
   test('a program without this part asks nobody', async () => {
     const { asksBack } = w.parts
     delete w.parts.asksBack

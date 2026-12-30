@@ -11,6 +11,7 @@ import type { AnsweredBack, AskedBack, Clock, Json, JsonObject, Questions, RunSc
 import { OPERATOR_ROLE } from '../people/index.ts'
 import { addAskedRound, type AskedRound, type AskedWork, type AreaTx, getAskedWork, getQuestion, listAskedRounds, noteAskedRead, type Store, unsaveableIn } from '../store/index.ts'
 import { type AskedForm, formOfAsked, toSystem } from './asked-form.ts'
+import { wantsSecret } from './asked-secret.ts'
 import type { AsksBack } from './parts.ts'
 
 /** So often a system may ask about the same work, and so much at once. */
@@ -74,6 +75,7 @@ export class StoredAsksBack implements AsksBack {
   async keep(work: Parameters<AsksBack['keep']>[0], round: number, asks: AskedBack): Promise<string | null> {
     const requests = Object.values(asks.requests)
     if (round > MOST_ROUNDS) return `The system has asked ${MOST_ROUNDS} times something back, and did not do the work. Nobody is asked again.`
+    if (requests.some(wantsSecret)) return 'The system asks for a password, a key or a card. Nobody writes that into a form here, so nobody is asked.'
     if (requests.length > MOST_AT_ONCE || Buffer.byteLength(JSON.stringify(asks)) > MOST_BYTES || unsaveableIn(asks) !== null || requests.some((request) => formOfAsked(request) === null)) return 'The system asks something back for which there is no form here, so nobody can answer it.'
     await this.deps.store.inArea(work.scope.areaId, (tx) => addAskedRound(tx, workOf(work), { round, asks, at: this.deps.clock.now() }), 'asked_back.keep')
     return null
