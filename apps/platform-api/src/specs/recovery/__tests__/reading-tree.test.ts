@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { TreeAnswer } from '@nexgile/spec-model/product-reading'
 import type { ReadingRow } from '../reading-store.ts'
-import { comparedOf, COMPARED_TOGETHER, keyedPages, nextStep, readProduct, REPAIR_ROUNDS, toRepair, writtenTree } from '../reading-tree.ts'
+import { comparedOf, COMPARED_TOGETHER, keyedPages, knowledgeIn, nextStep, readProduct, REPAIR_ROUNDS, toRepair, writtenTree } from '../reading-tree.ts'
 import type { KeptFinding } from '../tree-findings.ts'
 
 let position = 0
@@ -102,6 +102,26 @@ describe('what is written', () => {
     expect(out.leftOut).toHaveLength(1)
     expect(out.leftOut[0]).toMatchObject({ files: 1, places: [{ repositoryId: 'shop', path: 'test/', files: 1 }] })
     expect(out.count).toEqual({ files: 3, inFeatures: 2, shared: 0, leftOut: 1 })
+  })
+
+  test('documents are no repository, and a part that failed for another reason keeps its files', () => {
+    const handbook = { kind: 'knowledge' as const, id: 'k1', title: 'Handbook' }
+    const said = [{ ...finding('Paying', []), sources: [handbook, { kind: 'repository' as const, id: 'shop', title: 'README.md' }] }, { ...finding('Returning', []), sources: [handbook] }]
+    const rows = [part(['a.ts'], null, { state: 'failed', error: 'timeout' }), part(['b.ts'], [finding('Ordering', ['b.ts'])]), reading({ kind: 'documents', repositoryId: null, answer: { findings: said } }), reading({ kind: 'compare' })]
+    const product = readProduct(rows, NAMES)
+    expect(product.repositories).toEqual([{ repositoryId: 'shop', code: ['a.ts', 'b.ts'] }])
+    expect(product.gone.size).toBe(0)
+    expect(product.findings.map((f) => [f.kind, f.name])).toEqual([['unsorted', 'a.ts'], ['feature', 'Ordering'], ['feature', 'Paying'], ['feature', 'Returning']])
+    expect(knowledgeIn(product)).toEqual(['k1'])
+  })
+
+  test('a feature whose page is gone meanwhile is one like any other, and rows of documents stay as they are', () => {
+    const product = readProduct([part(['a.ts'], [finding('Ordering', ['a.ts'])])], NAMES)
+    const of = (page: string, code: string) => ({ code, name: `Doing ${code}`, does: 'People do it.', page, differs: [], alsoReads: [], under: null, from: [product.findings[0]!.id] })
+    const read = [{ kind: 'knowledge' as const, id: 'k1', name: 'Handbook', files: 1, read: 1, why: null }]
+    const out = writtenTree({ features: [of('P1', 'A'), of('P2', 'B')], shared: [], leftOut: [] }, product, { read, leftOut: [] }, [{ key: 'P1', id: 'doc-1', name: 'Doing A', places: [] }])
+    expect(out.features.map((f) => [f.name, f.page])).toEqual([['Doing A', 'P1'], ['Doing B', null]])
+    expect(out.read).toEqual(read)
   })
 
   test('pages keep their keys, and a new one gets the next', () => {

@@ -52,10 +52,22 @@ describe('the findings of all parts', () => {
       ['b1', 'unsorted', 1, 'acme/app'],
       ['c1', 'feature', null, 'Handbook.pdf'],
     ])
+    expect(findings.map((f) => f.name)).toEqual(['Paying', 'b.ts', 'x.ts', 'pay.dart', 'Gift cards'])
     expect(found.find((f) => f.id === 'b1')!.code!.files).toEqual(['lib/pay.dart'])
     expect(found.find((f) => f.id === 'c1')!.code).toBeNull()
     // one repository needs no name
     expect(findingsOf(parts.slice(1, 2), new Map([['web', 'acme/web']])).findings[0]!.code!.repository).toBeNull()
+  })
+  test('what only uses files of others names these, and has no files', () => {
+    const { findings } = findingsOf([{ position: 1, repositoryId: 'web', files: ['src/a.ts'], findings: [kept({ files: ['src/a.ts'] }), kept({ name: 'Buying again', alsoReads: ['src/a.ts'] })] }], new Map())
+    expect(findings.map((f) => f.code)).toEqual([{ files: 1, places: ['/'], repository: null }, { files: 0, places: ['src/a.ts'], repository: null }])
+    expect(findings[1]!.document).toBeNull()
+  })
+  test('files stay with the ones of their folder, and go one folder up only when there are too many', () => {
+    const files = ['x.ts', 'a/b/c.ts', 'a/b/d.ts', 'a/e/f.ts']
+    expect(byFolder(files, 3)).toEqual([['x.ts'], ['a/b/c.ts', 'a/b/d.ts'], ['a/e/f.ts']])
+    expect(byFolder(files, 2)).toEqual([['x.ts'], ['a/b/c.ts', 'a/b/d.ts', 'a/e/f.ts']])
+    expect(byFolder(files, 1)).toEqual([files])
   })
   test('many files that nobody sorted are a few rows, and none is missing', () => {
     const files = Array.from({ length: 300 }, (_, i) => `src/${i % 40}/${i % 3}/f${i}.ts`)
@@ -97,5 +109,7 @@ describe('the end of a tree', () => {
     const pages = [{ key: 'P1', name: 'Search', places: [] }, { key: 'P2', name: 'Opening hours', places: [] }]
     const { features } = finishedTree(tree({ features: [feature({ code: 'SEA', name: 'Finding things', page: 'P1' })] }), pages, folders)
     expect(features.map((f) => [f.code, f.name, f.page])).toEqual([['SEA', 'Search', 'P1'], ['OH', 'Opening hours', 'P2']])
+    // a page that somebody deleted meanwhile gives no name
+    expect(finishedTree(tree({ features: [feature({ name: 'Finding things', page: 'P9' })] }), [], folders).features.map((f) => f.name)).toEqual(['Finding things'])
   })
 })

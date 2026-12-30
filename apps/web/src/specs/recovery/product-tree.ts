@@ -436,8 +436,8 @@ const LEFT_KIND_KEYS = {
   settings: 'specs.recovery.tree.left.kind.settings',
   other: 'specs.recovery.tree.left.kind.other',
 } as const satisfies Record<RecoveryUnreadKind, string>
-/** What it is that no feature is written of: in the words of the agent, else what the files are. */
-export const leftName = ({ text, kind }: Pick<RecoveryTreeLeftOut, 'text' | 'kind'>, t: T): string => text || t(LEFT_KIND_KEYS[kind ?? 'other'])
+/** What it is that no feature is written of: in the words of the agent, without the point at the end since the reason follows, else what the files are. */
+export const leftName = ({ text, kind }: Pick<RecoveryTreeLeftOut, 'text' | 'kind'>, t: T): string => text.replace(/[\s.。:]+$/u, '') || t(LEFT_KIND_KEYS[kind ?? 'other'])
 
 const WHY_KEYS = {
   no_access: 'specs.recovery.tree.read.noAccess',

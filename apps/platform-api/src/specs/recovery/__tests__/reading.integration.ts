@@ -509,6 +509,28 @@ describe('a project that is there already', () => {
     expect(JSON.stringify(t)).not.toMatch(/Board minutes|My reviews|takeover/)
   })
 
+  test('a document in Japanese, one of 200 pages, one that is empty and one that is only a table: what has words is read to its last one, once', async () => {
+    const s = await scene(APP)
+    const file = (name: string, chunks: Array<{ path: string[]; text: string }>) => addKnowledgeFile(w.t.admin, { orgId: A, projectId: s.projectId, name, createdBy: P.owner.userId, chunks })
+    const page = (n: number) => `Page ${n} of the manual says how a colleague packs parcel number ${n}. `.repeat(30) + `END-OF-PAGE-${n}.`
+    const names = ['返品.md', 'Manual.pdf', 'Empty.md', 'Prices.xlsx']
+    await file(names[0]!, [{ path: ['返品'], text: 'お客様は14日以内に注文を返品できます。' }])
+    await file(names[1]!, Array.from({ length: 200 }, (_, i) => ({ path: [`Chapter ${i + 1}`], text: page(i + 1) })))
+    await file(names[2]!, [])
+    await file(names[3]!, [{ path: ['Sheet 1'], text: '| Country | Price |\n|---|---|\n| Austria | 4.90 |\n| Spain | 7.90 |' }])
+    const id = await readAll(s, { budgetUsd: 100 })
+    expect((await get(s, id)).state).toBe('planned')
+    const documents = requests.filter((r) => askedOf(r.prompt).step === 'documents').map((r) => r.prompt)
+    const all = documents.join('\n')
+    expect(documents.length).toBeGreaterThan(1)
+    expect(all).toContain('お客様は14日以内に注文を返品できます。')
+    expect(all).toContain('| Austria | 4.90 |')
+    // no page is lost between two readers, and none is read twice
+    expect(Array.from({ length: 200 }, (_, i) => all.split(`END-OF-PAGE-${i + 1}.`).length - 1).filter((n) => n !== 1)).toEqual([])
+    const read = (await treeOf(id)).read.filter((r) => r.kind === 'knowledge').map((r) => [r.name, r.read, r.why])
+    expect(read.toSorted()).toEqual([['Empty.md', 0, 'no_text'], ['Manual.pdf', 1, null], ['Prices.xlsx', 1, null], ['返品.md', 1, null]])
+  })
+
   test('what says nothing about now is not read, and a reader is told what is only a draft', async () => {
     const s = await scene(APP)
     const file = (name: string, text: string) => addKnowledgeFile(w.t.admin, { orgId: A, projectId: s.projectId, name, createdBy: P.owner.userId, chunks: [{ path: ['Returns'], text }] })
