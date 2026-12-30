@@ -10,7 +10,7 @@ import { z } from 'zod'
 import { CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
 import { DataSchemaSchema, DateSchema, DurationSchema, FieldNameSchema, HeaderNameSchema, IdSchema, ObjectDataSchema, text, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import { FieldsSchema, PlaceSchema, type Place } from './places.ts'
-import { ASKS_FIRST, entryOf, GROUPS, LANGUAGES, rightsOf } from './parts.ts'
+import { ASKS_FIRST, entryOf, GROUPS, hoursOf, LANGUAGES, rightsOf } from './parts.ts'
 import { referencesIn } from '../references.ts'
 import { type AppRequest, filesSentBy, RequestSchema, RUN_NAMES } from './request.ts'
 
@@ -268,9 +268,6 @@ const StaysForSchema = z
   .regex(/^(run|[1-9][0-9]{0,3}[hd])$/, { error: 'Write "run" (as soon as the run is over), or a time such as "48h" or "30d".' })
   .refine((after) => hoursOf(after) <= MOST_STAYING_HOURS, { error: 'At most a year. What may stay for longer goes with the record anyway.' })
 const StayingFieldsSchema = z.array(FieldNameSchema).min(1).max(20).describe('The fields of the answer, wherever they stand in it, whose values may be kept for ever, such as the number of a place.')
-
-/** For how many hours after the end of the run an answer stays: "run" is none. */
-export const hoursOf = (after: string): number => (after === 'run' ? 0 : Number(after.slice(0, -1)) * (after.endsWith('d') ? 24 : 1))
 
 export const ActionDescriptionSchema = z
   .strictObject({
@@ -605,14 +602,6 @@ function textsAt(schema: DataSchema | undefined, [field, ...inside]: readonly st
 function hasField(schema: DataSchema, name: string): boolean {
   if (schema.type === 'array') return hasField(schema.items, name)
   return schema.type === 'object' && Object.entries(schema.properties).some(([field, one]) => field === name || hasField(one, name))
-}
-
-/** When the answer of this action has to leave the record of a run, and which fields of it stay. Null: it may be kept. */
-export function leavesRecord(app: Pick<AppDescription, 'leaves_record'>, action: Pick<ActionDescription, 'changes' | 'leaves_record'>): { hours: number; stays: string[]; docs: string } | null {
-  const all = app.leaves_record
-  if (!all || action.changes || action.leaves_record === false) return null
-  const { after, stays = [] } = { ...all, ...action.leaves_record }
-  return { hours: hoursOf(after), stays, docs: all.docs }
 }
 
 function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Report): void {
