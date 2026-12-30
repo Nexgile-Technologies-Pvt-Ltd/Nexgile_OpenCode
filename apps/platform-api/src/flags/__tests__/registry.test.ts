@@ -847,6 +847,8 @@ describe('the registry', () => {
     for (const id of ['skills.library.publish', 'skills.library.publishFromWorkspace', 'skills.library.workspaceInstall', 'skills.library.meInstall']) {
       expect(routes.get(id)).toEqual(['specs.skills_library'])
     }
+    // SCN-1: every route of the page Security
+    for (const id of routes.keys()) if (id.startsWith('security.')) expect(routes.get(id)).toEqual(['cloud.findings'])
     // STU-1: every route of Studio
     for (const id of STUDIO_ROUTE_IDS) expect(routes.get(id)?.[0]).toBe('studio.enabled')
     // LIB-1: what is noted about agents is behind its own switch beside it
@@ -932,6 +934,18 @@ describe('the registry', () => {
       'reviews.get',
       'reviews.repositories.list',
       'reviews.repositories.update',
+      // SCN-1: the page Security
+      'security.file.get',
+      'security.file.take',
+      'security.findings.assign',
+      'security.findings.get',
+      'security.findings.list',
+      'security.findings.severity',
+      'security.findings.state',
+      'security.groups.list',
+      'security.numbers.get',
+      'security.settings.get',
+      'security.settings.set',
       'skills.library.meInstall',
       'skills.library.publish',
       'skills.library.publishFromWorkspace',

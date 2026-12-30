@@ -12,6 +12,7 @@ import { ApiError } from '../../http/errors.ts'
 import { type CleanFinding, cleanFinding } from './clean.ts'
 import { joinDoubles, type Known, type Look, matchFindings } from './match.ts'
 import { isOpen, isQuiet, stateAfter } from './states.ts'
+import type { ScannedRepository } from './code.ts'
 import type { Dependency, FindingActor, Source, TakeIn, TakenFinding, TakenIn } from './types.ts'
 
 export interface FindingsEnv {
@@ -24,9 +25,12 @@ export interface FindingsEnv {
 }
 
 export interface NewFindings {
+  /** Somebody looked, or an accepted one is over. */
+  why: 'taken' | 'accepted_over'
+  /** Whoever brought them knows already. */
+  by: string | null
   repository: { id: string; fullName: string }
-  takeId: string
-  /** Seen for the first time, or back after a repair. */
+  /** Seen for the first time, back after a repair, or not accepted any more. */
   findings: Array<{ id: string; severity: CodeFindingSeverity }>
 }
 
@@ -94,14 +98,17 @@ interface KnownRow {
   places: Place[]
 }
 
+/** Who did it, for a row of the audit log. */
+export const byWhom = ({ audit, meta }: FindingActor) => ({ actor: audit, requestId: meta?.requestId ?? null, ip: meta?.ip ?? null, userAgent: meta?.userAgent ?? null })
+
 /** One after the other for a repository: take-ins, and what people say about its findings. */
 export async function holdRepository(tx: OrgTx, repositoryId: string): Promise<void> {
   await tx.named('security.hold')`select pg_advisory_xact_lock(hashtextextended(${`security_findings:${tx.orgId}:${repositoryId}`}, 0))`
 }
 
-export async function repositoryOf(tx: OrgTx, repositoryId: string): Promise<{ id: string; fullName: string; defaultBranch: string | null }> {
-  const [repository] = await tx.named('security.repository')<{ id: string; fullName: string; defaultBranch: string | null }>`
-    select id, full_name as "fullName", default_branch as "defaultBranch" from repositories
+export async function repositoryOf(tx: OrgTx, repositoryId: string): Promise<ScannedRepository & { defaultBranch: string | null }> {
+  const [repository] = await tx.named('security.repository')<ScannedRepository & { defaultBranch: string | null }>`
+    select id, provider, installation_id as "installationId", full_name as "fullName", default_branch as "defaultBranch" from repositories
     where org_id = ${tx.orgId} and id = ${repositoryId} and removed_at is null and provider <> 'import'`
   if (!repository) throw new ApiError('not_found')
   return repository
@@ -125,11 +132,11 @@ async function knownIn(tx: OrgTx, repositoryId: string, areas: readonly string[]
 const isIn = (path: string | null, folders: readonly string[] | undefined): boolean =>
   folders === undefined || (path !== null && folders.some((folder) => folder === '' || path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`)))
 
-async function inParts<T>(rows: readonly T[], write: (json: string) => Promise<unknown>): Promise<void> {
+export async function inParts<T>(rows: readonly T[], write: (json: string) => Promise<unknown>): Promise<void> {
   for (let i = 0; i < rows.length; i += AT_ONCE) await write(JSON.stringify(rows.slice(i, i + AT_ONCE)))
 }
 
-interface EventRow {
+export interface EventRow {
   id: string
   finding_id: string
   at: string
@@ -137,17 +144,25 @@ interface EventRow {
   from_state: string | null
   to_state: string | null
   details: Record<string, unknown>
+  reason: string | null
+  by_user: string | null
 }
 
 export async function writeEvents(tx: OrgTx, events: readonly EventRow[]): Promise<void> {
   await inParts(events, (json) => tx.named('security.events_insert')`
-    insert into security_finding_events (org_id, id, finding_id, at, what, from_state, to_state, details)
-    select ${tx.orgId}::uuid, r.id, r.finding_id, r.at, r.what, r.from_state, r.to_state, r.details
-    from jsonb_to_recordset(${json}::text::jsonb) as r(id uuid, finding_id uuid, at timestamptz, what text, from_state text, to_state text, details jsonb)`)
+    insert into security_finding_events (org_id, id, finding_id, at, what, from_state, to_state, details, reason, by_user)
+    select ${tx.orgId}::uuid, r.id, r.finding_id, r.at, r.what, r.from_state, r.to_state, r.details, r.reason, r.by_user
+    from jsonb_to_recordset(${json}::text::jsonb) as r(id uuid, finding_id uuid, at timestamptz, what text, from_state text, to_state text, details jsonb, reason text, by_user uuid)`)
 }
 
-export const newEvent = (findingId: string, at: Date, what: string, details: Record<string, unknown>, states: { from?: CodeFindingState; to?: CodeFindingState } = {}): EventRow => ({
-  id: Bun.randomUUIDv7(), finding_id: findingId, at: at.toISOString(), what, from_state: states.from ?? null, to_state: states.to ?? null, details,
+export const newEvent = (
+  findingId: string,
+  at: Date,
+  what: 'opened' | 'seen_by' | 'moved' | 'state' | 'severity' | 'assignee' | 'repair',
+  details: Record<string, unknown>,
+  { from, to, by, reason }: { from?: string; to?: string; by?: string | null; reason?: string | null } = {},
+): EventRow => ({
+  id: Bun.randomUUIDv7(), finding_id: findingId, at: at.toISOString(), what, from_state: from ?? null, to_state: to ?? null, details, reason: reason ?? null, by_user: by ?? null,
 })
 
 interface PlaceRow {
@@ -189,11 +204,15 @@ interface ChangeRow {
   advisories: string[]
 }
 
+/** 422 for more findings than one take-in brings. */
+export function assertNotTooMany(findings: number): void {
+  const max = CODE_FINDING_LIMITS.perTake
+  if (findings > max) throw new ApiError('limit_reached', `At most ${max} findings can be taken in at once.`, { details: { limit: 'findings_per_take', max } })
+}
+
 export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingActor, take: TakeIn): Promise<TakenIn> {
   if (!env.isOn(tx.orgId)) throw new ApiError('feature_disabled', undefined, { details: { flag: FINDINGS_FLAG } })
-  if (take.findings.length > CODE_FINDING_LIMITS.perTake) {
-    throw new ApiError('limit_reached', `At most ${CODE_FINDING_LIMITS.perTake} findings can be taken in at once.`, { details: { limit: 'findings_per_take', max: CODE_FINDING_LIMITS.perTake } })
-  }
+  assertNotTooMany(take.findings.length)
   const repository = await repositoryOf(tx, take.repositoryId)
   await holdRepository(tx, repository.id)
   const now = new Date(env.now())
@@ -295,13 +314,12 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
       ${seenAt}, ${now}, ${actor.userId})`
   await env.audit.record(
     {
-      action: 'security.findings_taken', orgId: tx.orgId, actor: actor.audit, target: { type: 'repository', id: repository.id }, outcome: 'success',
+      action: 'security.findings_taken', orgId: tx.orgId, target: { type: 'repository', id: repository.id }, outcome: 'success', ...byWhom(actor),
       details: { source: told.slice(0, 140), branch: take.branch.slice(0, 200), whole: take.whole !== null, found: result.found, added: result.added, back: result.back, gone: result.gone },
-      requestId: actor.meta?.requestId ?? null, ip: actor.meta?.ip ?? null, userAgent: actor.meta?.userAgent ?? null,
     },
     tx,
   )
-  if (news.length > 0) await env.tell(tx, { repository, takeId: result.takeId, findings: news })
+  if (news.length > 0) await env.tell(tx, { why: 'taken', by: actor.userId, repository: { id: repository.id, fullName: repository.fullName }, findings: news })
   return result
 }
 

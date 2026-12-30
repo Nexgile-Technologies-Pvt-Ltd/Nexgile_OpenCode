@@ -36,6 +36,48 @@ A finding is known again by its code, not by its line:
 - One that comes back after its repair is open again, as what it was before, and is told of like a new one. A report about code that is older than the
   repair opens nothing.
 
+- **A merged pull request** carries what is still found on its branch to the branch that took it, and what the pull request repaired is repaired
+  there from the merge on. So a finding is not repaired only because its branch is deleted, and one that was only ever on a deleted branch is gone
+  with it. That one is in no number of repairs. A fork's branch says nothing.
+
+## Who sees and changes what
+
+| | Viewer | Editor | Owner, Admin |
+| --- | --- | --- | --- |
+| Read the list, a finding, the numbers; write out a file | yes | yes | yes |
+| Say a state, who looks after it, how bad it is; take in a file | | yes | yes |
+| Accept until a day | | yes, unless the settings leave it to Owners and Admins | yes |
+| Change the settings | | | yes |
+
+Everybody sees the findings of the repositories that they may open, by the same rule as everywhere: when the organisation leaves it to the Git host,
+the host is asked. What is in a repository that is not open to them is in no list, number, group, file, message or export, and the address of such a
+finding answers like one that is not there. The answer says why something is missing (`notShown`: no linked account, or the host gives no answer).
+
+A program uses a token with `security:read` or `security:write` ([api-tokens.md](api-tokens.md)). What a service token says has no person's name.
+
+## Files
+
+**Out:** `GET …/security/file?format=sarif` writes the list with its filter as SARIF 2.1.0, `format=csv` as a table (`separator=semicolon` for a
+spreadsheet of a German computer). At most 20,000 findings are in one file. Each result holds our own number of the finding as
+`partialFingerprints["nexgileFinding/v1"]`, and what somebody said as a `suppression`.
+
+**In:** `POST …/security/file?repositoryId=…` takes a SARIF 2.1.0 file of any tool, up to 20 MB and 10,000 findings.
+
+- The name of the tool is the source. The branch is the one of the address, else of the file, else the default branch.
+- `whole=true` says that the file is the whole result: what this tool found before and does not find now is gone. A tool that says it broke off
+  closes nothing.
+- The same file again adds nothing. A file that we wrote adds nothing either: its findings are known by their number, and no state changes.
+- Paths of a build server (`file:///home/…/work/shop/src/a.ts`) are cut down to the file in the repository, when there is one.
+- The lines of code are read at the Git host at the commit of the file, because the fingerprint needs them. When the host gives no answer, the
+  lines in the file have to do.
+
+## Messages
+
+Owners and Admins get one message for all that came at once, from the severity on that the settings say (High at the start; Nothing is a choice too).
+Whoever is given a finding to look after is told once. A message says how many and in which repository, never what the weakness is, and goes only to
+people who may open the repository. The job `security.tell` asks the Git host for that and tries again while it gives no answer. The job
+`security.accepted_over` looks every hour for accepted findings whose last day is over, opens them again and tells it.
+
 ## Secrets
 
 A finding never holds a secret. Whatever a source brings goes through one place that cuts each key, token and password down to its first signs, in

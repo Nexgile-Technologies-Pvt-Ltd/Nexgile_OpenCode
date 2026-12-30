@@ -105,6 +105,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { why: 'asked', host: 'github.com' }
     case 'ai.connection_failing':
       return { connectionId: crypto.randomUUID(), name: 'Anthropic', stop: 'key' }
+    case 'security.findings.new':
+      return { repositoryId: crypto.randomUUID(), repository: 'acme/shop', why: 'taken', count: 3, worst: 'high', findingId: null }
+    case 'security.finding.assigned':
+      return { findingId: crypto.randomUUID(), repository: 'acme/shop' }
     case 'sso.domain_lapsed':
       return { domainId: crypto.randomUUID(), domain: 'acme.test', missingSince: at(-7 * day) }
     case 'sso.certificate_expiring':

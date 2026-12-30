@@ -109,6 +109,11 @@ registerNotificationLink('git.', (_item, org) => orgPath(org, '/settings/git'))
 // PRQ-6: a person's own account, not the organisation's connection
 registerNotificationLink('git.account_needed', () => '/account/git-accounts')
 registerNotificationLink('ai.', (_item, org) => orgPath(org, '/settings/ai'))
+// SCN-1: the one finding, or those of the repository
+registerNotificationLink('security.', (item, org) => {
+  const [finding, repository] = [payloadString(item, 'findingId'), payloadString(item, 'repositoryId')]
+  return orgPath(org, `/agents/security${finding ? `/${enc(finding)}` : repository ? `?repository=${enc(repository)}` : ''}`)
+})
 registerNotificationLink('knowledge.connection_ending', (_item, org) => orgPath(org, '/settings/connections'))
 registerNotificationLink('knowledge.relay_away', (_item, org) => orgPath(org, '/settings/connections'))
 registerNotificationLink('org.suspended', (_item, org) => orgPath(org, '/agents'))

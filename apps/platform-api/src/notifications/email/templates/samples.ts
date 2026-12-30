@@ -89,6 +89,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'git.token_invalid': { installationId: '01934f5e-7a1b-7c3d-8e9f-0000000000c1', host: 'gitlab.com', label: 'Acme GitLab', expiresAt: null },
   'git.account_needed': { why: 'asked', host: 'github.com' },
   'ai.connection_failing': { connectionId: '01934f5e-7a1b-7c3d-8e9f-0000000000c2', name: 'Acme Anthropic', stop: 'key' },
+  'security.findings.new': { repositoryId: '01934f5e-7a1b-7c3d-8e9f-0000000000d2', repository: 'acme/shop', why: 'taken', count: 3, worst: 'critical', findingId: null },
+  'security.finding.assigned': { findingId: '01934f5e-7a1b-7c3d-8e9f-0000000000d3', repository: 'acme/shop' },
   'sso.domain_lapsed': { domainId: '01934f5e-7a1b-7c3d-8e9f-0000000000d1', domain: 'acme.com', missingSince: '2026-11-24T03:00:00.000Z' },
   'sso.certificate_expiring': {
     providerId: '01934f5e-7a1b-7c3d-8e9f-0000000000e1',

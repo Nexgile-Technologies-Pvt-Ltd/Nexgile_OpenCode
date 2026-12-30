@@ -77,6 +77,10 @@ export const ROLE_ACTION_NAMES = [
   'studio.project.lock',
   'studio.unit.manage',
   'studio.people.manage',
+  // SCN-1: the security findings of an organisation; of which repositories is decided by who may open them (security/findings/access.ts)
+  'security.read',
+  'security.write',
+  'security.manage',
 ] as const
 
 /**

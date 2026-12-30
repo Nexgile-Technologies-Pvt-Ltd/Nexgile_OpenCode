@@ -178,6 +178,7 @@ import { SPECS_KNOWLEDGE_ROUTES } from './schemas/specs-knowledge.ts'
 import { SKILLS_LIBRARY_ROUTES } from './skills-library.ts'
 import { SPECS_SEARCH_ROUTES } from './schemas/specs-search.ts'
 import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
+import { CODE_FINDING_ROUTES } from './schemas/code-findings.ts'
 import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
 import { SPECS_AREA_ROUTES } from './schemas/specs-areas.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
@@ -417,6 +418,7 @@ export const ROUTES = {
   ...SPECS_THEME_VERDICT_ROUTES,
   ...SPECS_THEME_ANSWER_ROUTES,
   ...SPECS_FINDING_ROUTES,
+  ...CODE_FINDING_ROUTES,
   ...SPECS_STANDARDS_ROUTES,
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,

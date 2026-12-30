@@ -224,6 +224,8 @@ export const CodeFindingNumbers = z.strictObject({
   found: z.array(z.strictObject({ id: Id, fullName: z.string().max(512), open: z.number().int().nonnegative() })).max(1000),
   /** Whether any source ever brought something, also nothing. */
   isAsked: z.boolean(),
+  /** Why findings of some repositories are not here: the person linked no account of the Git host, or it gives no answer now. */
+  notShown: z.enum(['not_linked', 'host_unavailable']).nullable(),
   mayWrite: z.boolean(),
   mayManage: z.boolean(),
   mayAccept: z.boolean(),
@@ -254,7 +256,10 @@ export const TakenCodeFindingFile = z.strictObject({
   added: z.number().int().nonnegative(),
   back: z.number().int().nonnegative(),
   gone: z.number().int().nonnegative(),
+  /** Somebody said before that they are no problem or accepted. */
   quiet: z.number().int().nonnegative(),
+  /** Of other repositories in the same file. */
+  leftOut: z.number().int().nonnegative(),
 })
 
 const OrgParams = z.strictObject({ orgId: Id })
@@ -271,7 +276,7 @@ export const CODE_FINDING_ROUTES = {
   'security.findings.severity': defineRoute({ id: 'security.findings.severity', method: 'PUT', path: `${PATH}/findings/:findingId/severity`, params: FindingParams, body: z.strictObject({ severity: Severity, reason: Reason.optional(), version: z.number().int().positive() }), response: CodeFinding, ...write }),
   'security.groups.list': defineRoute({ id: 'security.groups.list', method: 'GET', path: `${PATH}/groups`, params: OrgParams, query: z.strictObject({ ...listFilter, by: z.enum(['repository', 'alike']) }), response: z.strictObject({ items: z.array(CodeFindingGroup).max(1000) }), ...read }),
   'security.numbers.get': defineRoute({ id: 'security.numbers.get', method: 'GET', path: `${PATH}/numbers`, params: OrgParams, response: CodeFindingNumbers, ...read }),
-  'security.file.get': defineRoute({ id: 'security.file.get', method: 'GET', path: `${PATH}/file`, params: OrgParams, query: CodeFindingFileQuery, response: { kind: 'stream', contentTypes: ['application/sarif+json', 'text/csv; charset=utf-8'] }, ...read }),
+  'security.file.get': defineRoute({ id: 'security.file.get', method: 'GET', path: `${PATH}/file`, params: OrgParams, query: CodeFindingFileQuery, response: { kind: 'stream', contentTypes: ['application/sarif+json', 'text/csv'] }, ...read }),
   'security.file.take': defineRoute({
     id: 'security.file.take', method: 'POST', path: `${PATH}/file`, params: OrgParams, query: TakeCodeFindingFileQuery, response: TakenCodeFindingFile, maxBodyBytes: L.fileBytes,
     rawBody: { contentTypes: ['application/sarif+json', 'application/json'], timeoutSeconds: 60 }, ...write,

@@ -242,7 +242,10 @@ import { registerPlanWordsExportPart } from './specs/plan-words-export.ts'
 import { registerArrivingMeetingsExportPart } from './knowledge/meetings/export.ts'
 import { registerKnowledgeWordsExportPart } from './knowledge/own-words-export.ts'
 import { registerSkillProposalsExportPart } from './specs/skill-learning/privacy.ts'
+import { followFindings } from './security/findings/follow.ts'
+import { findingsEnv } from './security/findings/index.ts'
 import { registerSecurityExportParts } from './security/findings/privacy.ts'
+import { registerSecurityFindingJobs } from './security/findings/tell.ts'
 import { automationsEnvOf } from './automations/routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from './automations/triggers/index.ts'
 import { automationActionsOf } from './automations/actions/env.ts'
@@ -1290,6 +1293,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerStudioRegistryJobs(registry, studioRegistryOn)
     // BLD-7: is there a newer version of a skill where it came from
     registerStudioSkillSourceJobs(registry, { env: () => skillsEnv(deps), enabled: studioRegistryOn })
+    // SCN-1: who hears of new security findings, and accepted ones whose last day is over
+    registerSecurityFindingJobs(registry, deps, findingsEnv(deps))
     // EVA-7: looks at the work of agents, and changes for what they find, that begin by themselves
     registerLookAround(registry, () => ({ env: improveEnv(deps), logger: deps.logger, enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.qua', { orgId }) }))
     // OBS-5: the email of each Monday about all Runtimes, for those who want it
@@ -1516,6 +1521,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-13: a merged export pull request sets the sync state of its files (the github.webhook job runs here)
     const removeRepoSyncPulls = registerRepoSyncPullRequests({ bus: deps.git.bus, db, logger })
     deps.lifecycle.onShutdown('specs.repo_sync.pull_requests', async () => removeRepoSyncPulls())
+    // SCN-1: the places of security findings follow merged pull requests and deleted branches
+    const removeFindings = followFindings({ bus: deps.git.bus, db, now: deps.now, isOn: findingsEnv(deps).isOn })
+    deps.lifecycle.onShutdown('security.findings', async () => removeFindings())
     // SPC-13: which documents of specs a push to the default branch changed, for the status line of the spec's page
     const removeRepoSyncPushes = registerRepoSyncPushes({ bus: deps.git.bus, db, enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     deps.lifecycle.onShutdown('specs.repo_sync.pushes', async () => removeRepoSyncPushes())

@@ -73,7 +73,7 @@ export function descriptionKeyOf(type: string): string {
 }
 
 /** Payload fields that name what a notification is about, in the order they are tried. */
-const SUBJECT_FIELDS = ['title', 'workspaceName', 'memberName', 'name', 'label', 'planName', 'sourceName', 'automationName', 'providerName', 'programme', 'subject', 'domain'] as const
+const SUBJECT_FIELDS = ['title', 'workspaceName', 'memberName', 'name', 'label', 'planName', 'sourceName', 'automationName', 'providerName', 'programme', 'subject', 'domain', 'repository'] as const
 /** Payload fields with the key of one thing of a project, such as PAY-12. */
 const THING_FIELDS = ['itemKey', 'pointKey', 'caseKey', 'bugKey', 'requestKey', 'themeKey'] as const
 const MAX_SUBJECT = 200
@@ -454,6 +454,7 @@ const GIT_ACCOUNT_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['ended', 'web.notifications.inbox.gitAccount.ended'],
   ['sso', 'web.notifications.inbox.gitAccount.sso'],
 ])
+const FINDING_KEYS: ReadonlyMap<unknown, string> = new Map(['critical', 'high', 'medium', 'low'].map(severity => [severity, `web.notifications.inbox.findings.${severity}`]))
 
 const SUGGESTION_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['accepted', 'web.notifications.email.specs.suggestion.decided.accepted'],
@@ -517,6 +518,11 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'ai.connection_failing': ({ stop }) => {
     const key = AI_STOP_KEYS.get(stop)
     return key ? { key, values: {} } : null
+  },
+  // SCN-1: the repository is the item's subject
+  'security.findings.new': ({ worst, count }) => {
+    const key = FINDING_KEYS.get(worst)
+    return key && typeof count === 'number' ? { key, values: { count } } : null
   },
   // QAL-1: the automation is the item's subject
   'automations.paused': ({ reason }) => {

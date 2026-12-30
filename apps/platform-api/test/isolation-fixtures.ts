@@ -4756,6 +4756,28 @@ function studioRegistryFixture(request: (ids: { folderId: string; outsideId: str
     },
   }
 }
+
+/** SCN-1: a fixture of a route of the security findings: one of A in a repository of A, with words that name it. */
+function codeFindingFixture(request: (ids: { findingId: string; repositoryId: string }, ctx: TwoOrgContext) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: true } = () => ({ namesNothing: true })): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aInstallation(ctx)
+      const findingId = Bun.randomUUIDv7()
+      const [title, path, scanner] = [`A secret weakness ${++n}`, `src/a-secret-file-${n}.ts`, `A secret scanner ${n}`]
+      const at = new Date(ctx.world.clock.now)
+      await ctx.world.t.admin`
+        insert into security_findings (org_id, id, repository_id, area, kind, severity, confidence, title, told_by, path, start_line, end_line, group_key, state, state_at, first_seen_at, last_seen_at, opened_at, changed_at)
+        values (${A(ctx)}, ${findingId}, ${r.repoId}, 'security', 'sql_injection', 'high', 'sure', ${title}, 'scanner:x', ${path}, 3, 3, 'security:sql_injection', 'new', ${at}, ${at}, ${at}, ${at}, ${at})`
+      await ctx.world.t.admin`
+        insert into security_finding_places (org_id, finding_id, source_kind, source_name, branch, severity, path, start_line, first_seen_at, last_seen_at)
+        values (${A(ctx)}, ${findingId}, 'scanner', ${scanner}, 'main', 'high', ${path}, 3, ${at}, ${at})`
+      const { namesNothing, params, ...rest } = request({ findingId, repositoryId: r.repoId }, ctx)
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...params }, ...rest })
+      return { input: make(A(ctx)), ids: [r.id, r.repoId, r.login, r.fullName, findingId, title, path, scanner], ...(!namesNothing && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
 const OUTSIDE_BY_B = { name: 'By B', platform: 'p', purpose: 'x', does: 'answers', sees: 'nothing' }
 
 /** FLW-6: a fixture of a route of the marked cases of a step of a project of A, with a case that somebody of A marked and a measurement that runs. `other`: another step, which can have this case. */
@@ -6744,6 +6766,19 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.findings.addPerson': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id, userId: ctx.members.A.admin.userId } })),
   'specs.findings.removePerson': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id, userId: ctx.members.A.owner.userId } })),
   'specs.findings.makeWorkItem': findingFixture((f, ctx) => ({ params: { orgId: A(ctx), findingId: f.id }, body: { title: 'Change input check in billing' } })),
+
+  // SCN-1: the list of what is weak in the code
+  'security.findings.list': codeFindingFixture(() => ({ namesNothing: true, query: { state: 'all' } })),
+  'security.findings.get': codeFindingFixture(({ findingId }) => ({ params: { findingId } })),
+  'security.findings.state': codeFindingFixture(({ findingId }) => ({ body: { findings: [{ id: findingId, version: 1 }], state: 'confirmed' } })),
+  'security.findings.assign': codeFindingFixture(({ findingId }, ctx) => ({ params: { findingId }, body: { userId: ctx.members.A.editor.userId, version: 1 } })),
+  'security.findings.severity': codeFindingFixture(({ findingId }) => ({ params: { findingId }, body: { severity: 'low', version: 1 } })),
+  'security.groups.list': codeFindingFixture(() => ({ namesNothing: true, query: { by: 'repository', state: 'all' } })),
+  'security.numbers.get': codeFindingFixture(),
+  'security.file.get': codeFindingFixture(() => ({ namesNothing: true, query: { format: 'sarif', state: 'all' } })),
+  'security.file.take': codeFindingFixture(({ repositoryId }) => ({ query: { repositoryId }, body: { version: '2.1.0', runs: [] } })),
+  'security.settings.get': codeFindingFixture(),
+  'security.settings.set': codeFindingFixture(() => ({ namesNothing: true, body: { acceptNeedsAdmin: false, tellFrom: 'nothing', version: 0 } })),
 
   // DSI-2: the company's standards for designs, and the exceptions from them (a session only)
   'specs.standards.get': standardsFixture((_, ctx) => ({ params: { orgId: A(ctx) } })),

@@ -31,6 +31,10 @@ export interface AzurePullRequestEvent {
   headSha: string | null
   /** The commit that the target branch holds it as, once it is completed. */
   mergeCommitSha: string | null
+  /** The branch that it goes to, without `refs/heads/`. Not in an event that was kept before SCN-1. */
+  target?: string | null
+  /** Its source branch is one of another repository, a fork: a branch of that name here is another one. */
+  isFromFork?: boolean
 }
 
 /** What is kept of an event until its job ran. */
@@ -50,6 +54,8 @@ function pullRequestOf(resource: Obj): AzurePullRequestEvent | null {
     branch,
     headSha: commitIdOf(objectOf(resource.lastMergeSourceCommit)?.commitId),
     mergeCommitSha: state === 'completed' ? commitIdOf(objectOf(resource.lastMergeCommit)?.commitId) : null,
+    target: branchOfRef(resource.targetRefName),
+    ...(objectOf(resource.forkSource) ? { isFromFork: true } : {}),
   }
 }
 

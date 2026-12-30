@@ -190,7 +190,13 @@ export const FLAGS = [
     defaultOn: false,
     created: '2026-12-30',
     expires: '2027-06-27',
-    enforcedIn: 'security/findings/take.ts (what sources bring)',
+    gates: {
+      routes: [
+        'security.findings.list', 'security.findings.get', 'security.findings.state', 'security.findings.assign', 'security.findings.severity', 'security.groups.list', 'security.numbers.get', 'security.file.get', 'security.file.take',
+        'security.settings.get', 'security.settings.set',
+      ],
+    },
+    enforcedIn: 'security/findings/take.ts (what sources bring), follow.ts (what Git hosts tell) and tell.ts (messages, and the end of an acceptance)',
   },
   {
     key: 'cloud.environments',
