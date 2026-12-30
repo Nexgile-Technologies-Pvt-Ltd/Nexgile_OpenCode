@@ -3,7 +3,7 @@
  *
  * - Every page of a project that has more than a window: somebody goes down in it, follows a link, and comes back. The page has the same
  *   address, stands where it stood, and the keyboard goes on at the link that was followed. Forward leads to the page of the link again,
- *   and a page that is opened by a link begins at its top.
+ *   and a page that is opened by a link begins at its top, also when it is of the same kind and only its text changes.
  * - The list beside a side sheet stays as it is when the sheet closes, also when it was scrolled meanwhile.
  * - After something was deleted, Back never leads to "not found": whoever came from the list is in the list again, with its filter and
  *   where it stood, and whoever came from elsewhere has the list in its place. Forward finds no deleted thing either.
@@ -110,6 +110,27 @@ test('every page of a project comes back as it was left, and a new one begins at
   expect(wrong).toEqual([])
   // not a walk through pages that all fit the window
   expect(scrolled).toBeGreaterThan(8)
+})
+
+test('a link from one part of the settings to the next, and from one theme to the next: it opens at its top, however far down the one before was', async ({ browser, specsTeam }) => {
+  const shop = await buildBigProject(browser, specsTeam)
+  const { page } = shop.team.owner
+  await page.setViewportSize({ width: 1280, height: 420 })
+  await open(page, base(shop), false)
+  for (const [from, links] of [['/settings/general', '#main a[href*="/settings/"]:not([href$="/general"])'], [`/feedback/themes/${shop.themes[0]}`, `#main a[href*="/feedback/themes/"]:not([href$="${shop.themes[0]}"])`]] as const) {
+    await open(page, base(shop) + from)
+    await placeOf(page)
+    const link = page.locator(links).filter({ visible: true }).first()
+    const to = (await link.getAttribute('href'))!
+    // the keyboard brings the link into view, the wheel goes on from there
+    await link.focus()
+    await goDown(page, 1)
+    expect((await placeOf(page)).top, `${from}: it has more than a window`).toBeGreaterThan(40)
+    await page.keyboard.press('Enter')
+    await expect.poll(() => address(page)).toBe(to)
+    await heading(page).waitFor()
+    expect((await placeOf(page)).top, `${to} begins at its top`).toBe(0)
+  }
 })
 
 test('the list beside a side sheet stays where the person has it when the sheet closes', async ({ browser, specsTeam }) => {

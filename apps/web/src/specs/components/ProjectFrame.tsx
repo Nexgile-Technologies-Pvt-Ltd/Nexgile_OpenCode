@@ -133,7 +133,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
         {!loading && bar}
         {org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} isHome={current === 'home'} newChange={current === 'home' && seesNewChange(project)} connections={withConnections ? connections : null} own={loading ? null : (own ?? null)} />}
       </header>
-      <div className="project-page-scroll" data-keeps-place="page">
+      <div className="project-page-scroll" data-page-scroll="" data-keeps-place="page">
         <div className={SPECS_PAGE}>
           {!loading && project.areas && <PartNote areas={project.areas} />}
           {!loading && project.guest && org && <GuestNote orgId={org.orgId} projectId={project.id} />}
