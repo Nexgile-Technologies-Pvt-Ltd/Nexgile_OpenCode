@@ -214,6 +214,13 @@ describe('a problem', () => {
   })
 })
 
+/** The form sends a moment without the zone in which the example names it: 09:00 at +02:00 is 07:00Z. Everything else stays word for word. */
+const momentsOf = (schema: ObjectData['properties'][string], value: unknown): unknown => {
+  if (schema.type === 'object' && typeof value === 'object' && value !== null) return Object.fromEntries(Object.entries(value).map(([name, one]) => [name, momentsOf(schema.properties[name]!, one)]))
+  if (schema.type === 'array' && Array.isArray(value)) return value.map((one) => momentsOf(schema.items, one))
+  return schema.type === 'string' && schema.format === 'date-time' && typeof value === 'string' ? new Date(value).toISOString() : value
+}
+
 describe('an example that fills the form in', () => {
   test('of every ready project: what goes to the Runtime is the example', async () => {
     let looked = 0
@@ -223,7 +230,7 @@ describe('an example that fills the form in', () => {
       const pkg = opened.package.model
       for (const { workflow, input } of examplesOf(pkg).examples) {
         const schema = pkg.workflows[workflow]!.input
-        expect({ id, ...inputOf(schema, draftOf(schema, input)) }).toEqual({ id, input, unclear: [], files: new Map() })
+        expect({ id, ...inputOf(schema, draftOf(schema, input)) }).toEqual({ id, input: momentsOf(schema, input) as Record<string, unknown>, unclear: [], files: new Map() })
         looked++
       }
     }
