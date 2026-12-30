@@ -120,6 +120,18 @@ async function at(bench: Bench, context: BrowserContext, area: string, path: str
   return { page, id, name, get }
 }
 
+/** The form in which a person tries one action of the made-up GitHub, with its own words in this field. `tries`: those of this person. */
+async function toTry(bench: Bench, context: BrowserContext, action: string, field?: RegExp) {
+  const { page, id, get } = await at(bench, context, 'toolroom', `connections/ready/github?connection=code&action=${action}`, ['operator'])
+  const form = main(page).getByRole('region', { name: /^Try it: / })
+  const words = unique('Tried')
+  const written = (): Locator => form.getByLabel(field!)
+  if (field) await written().fill(words)
+  await settled(page)
+  const tries = async (): Promise<Array<{ state: string }>> => (await get('runs?limit=100')).runs.filter((run: any) => run.startedBy.id === id && run.workflow === `action:${action}`)
+  return { page, form, words, tries, ...(field && { written }) }
+}
+
 /** The panel "Ask about runs", for somebody with a conversation of their own. `isAsked`: with one question. */
 async function askingAboutRuns(bench: Bench, context: BrowserContext, { waitMs = 0, isAsked = false }: { waitMs?: number; isAsked?: boolean } = {}) {
   const area = 'sibyl'
@@ -1545,6 +1557,31 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, connection, isThere } = await database(bench, context, { isTested: true })
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Keep it' }), 'Reason, for the record', 'Save now')
       return { page, ...form, shows: () => expect(page.getByRole('heading', { name: connection, exact: true })).toBeVisible(), count: async () => ((await isThere()) ? 1 : 0) }
+    },
+  },
+  'a try of an action of a ready connection': {
+    route: 'connections.tries.start',
+    hears: /^Write a comment: the try has begun\./,
+    // the same values are the same try
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, form, written, words, tries } = await toTry(bench, context, 'write-comment', /^Text/)
+      const back = main(page).getByRole('region', { name: 'What came back' })
+      return { page, written, words, button: () => form.getByRole('button', { name: 'Try it', exact: true }), shows: () => expect(back.getByRole('button', { name: 'Show the answer' })).toBeVisible(), count: async () => (await tries()).length }
+    },
+  },
+  'the yes to what a try asks': {
+    route: 'connections.tries.answer',
+    // the first thing that GitHub says of it
+    hears: /^Start a workflow: Number of the run: /,
+    async open(bench, context) {
+      const { page, form, tries } = await toTry(bench, context, 'start-workflow')
+      await form.getByRole('button', { name: 'Try it', exact: true }).click()
+      const back = main(page).getByRole('region', { name: 'What came back' })
+      const button = (): Locator => back.getByRole('button', { name: 'Yes, do it' })
+      await expect(button()).toBeEnabled()
+      await settled(page)
+      return { page, button, shows: () => expect(back.locator('[data-state="done"]')).toHaveCount(1), count: async () => (await tries()).filter(({ state }) => state === 'done').length }
     },
   },
   'the test of a model': {

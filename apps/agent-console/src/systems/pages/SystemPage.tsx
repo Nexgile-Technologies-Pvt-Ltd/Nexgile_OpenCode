@@ -39,6 +39,8 @@ export interface OfSystemProps {
   known: Shown<unknown>
   /** Of the area: every time on the page is in it. */
   timeZone: string | undefined
+  /** The area is for tests. */
+  isForTests: boolean
 }
 
 export function SystemPage({ area, app, tab }: { area: AreaOfMe; app: string; tab: string }) {
@@ -74,7 +76,7 @@ function Known({ app, area, tab }: { app: AppDescription; area: AreaOfMe; tab: T
   const connections = connectedIn(known.data?.connections ?? []).filter(({ ready }) => ready.app === app.id)
   const wanted = address.query().get('connection')
   const chosen = connections.find(({ name }) => name === wanted) ?? connections[0] ?? null
-  const of = { area, app, connections, chosen, known, timeZone: known.data?.timeZone }
+  const of = { area, app, connections, chosen, known, timeZone: known.data?.timeZone, isForTests: known.data?.isForTests ?? false }
   const isOfOne = tab === '' || tab === 'used-by' || tab === 'changes'
   return (
     <Page

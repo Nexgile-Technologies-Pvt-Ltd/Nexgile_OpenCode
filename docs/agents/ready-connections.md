@@ -225,7 +225,7 @@ The forms and [the editor](code-editor.md) know what the systems of the project 
 
 | Part | What it shows |
 | --- | --- |
-| **Actions** | Each action: whether the area allows it, whether it changes something and can be undone, whether a person is asked before it, and which right it needs over there. The chosen one in full: its fields, its limits, what happens after a lost answer, an example with made-up data, and the page of the vendor. Below stand the [starts](#a-start). A right that is missing stands beside, with the link for whoever gives it |
+| **Actions** | Each action: whether the area allows it, whether it changes something and can be undone, whether a person is asked before it, and which right it needs over there. The chosen one in full: its fields, its limits, what happens after a lost answer, an example with made-up data, and the page of the vendor. Below stand the [starts](#a-start). A right that is missing stands beside, with the link for whoever gives it. With a connection for tests, the chosen action can be [tried here](#try-an-action-on-its-page) |
 | **Accounts** | Each connection: how it stands, whose account it is, who agreed and when. An administrator connects an account, connects it again and takes it back. Where each person has an account of their own, everybody does this for themselves. Of a service account, it lists the addresses for which it works. **Set up a connection** has the lines for the settings file to copy |
 | **Test** | What the last test found: whether the sign-in works, whose account it is, and whether it may do everything that the area allows. Administrators and operators test one or all |
 | **Used by** | The agents and workflows of every package in use, what they do there, which action only takes another one back, and what begins when something happens there |
@@ -236,6 +236,32 @@ Which actions a connection allows stands in the settings file, so the page shows
 "Tried with a made-up service" means that nobody has reported yet that the system works with a real account. The description says so in `tried_with`.
 
 ## Try it
+
+### Try an action on its page
+
+A builder, an operator or an administrator of the area can try each action before a package has it. The page of the system has the form **Try it** beside the list of its actions, with values from the documents of the system. **What came back** has a line for each try as long as the page is open: which values were different, and the first thing that the system gave, such as the number of a commit, or why it was refused.
+
+It needs two lines in the settings: the area is there for tests, and so is the connection. Where one of them is missing, the page says which.
+
+```yaml
+areas:
+  try-out:
+    forTests: true
+    connections:
+      code: { kind: app, settings: { app: github, sign_in: key }, secret: { env: GITHUB_TEST_KEY }, test: true }
+```
+
+- **An action is really done**, in the system behind this connection: once for each press, also when the answer gets lost and somebody presses again. Take an account for tests over there, or a [made-up copy](made-up-apps.md).
+- **All limits hold:** the actions and values that the settings allow, the branches of [GitHub](work-systems.md#where-agents-may-write), the pace, the [content checks](content-checks.md). An action that the settings do not allow can be tried too: it shows the words of the refusal that an agent would get.
+- **What [asks a person first](#a-person-says-yes-first) asks here too.** Whoever tries it sees what would come of a yes, and answers. In real work, a person whom the package names is asked.
+- **Where each person has an account of their own,** it is done with that of whoever tries it.
+- **A field for a file** takes a name, such as `plan.txt`. A small made-up file with this name is sent. The area needs the switch `files` for it.
+- Of a list, the first 20 entries are asked for.
+- It is a run like every [try of a draft](try-a-draft.md): it has a record, says who pressed, and is deleted after 30 days. When nobody looks at the page any more, one that still waits is ended after five minutes, and nothing more is sent.
+
+For a program: `connections.tries.start`, `connections.tries.look` and `connections.tries.answer` in the [routes of the Runtime](runtime-openapi.json). Only a signed-in person may call them, and no access key.
+
+### Try it without a Runtime
 
 [`try-read`](runtime.md) needs a file with the same words, no running Runtime, and changes nothing:
 

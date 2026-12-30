@@ -5,6 +5,7 @@ import { type ActionDescription, type AppDescription, isList, rightsOf, type Sta
 import { isForPeopleOnly } from '@nexgile/agent-connectors/rights'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { type ComponentType, type ReactNode, useMemo, useRef, useState } from 'react'
+import { withLateTexts } from '../../i18n/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -19,6 +20,7 @@ import { systemPath } from '../address.ts'
 import { linesOf } from '../fields.ts'
 import { Right } from '../parts.tsx'
 import { askedBefore, isAllowed, type PackageUse } from '../state.ts'
+import type { TryItProps } from '../tries/TryIt.tsx'
 import { Lacks } from './Lacks.tsx'
 import type { OfSystemProps } from './SystemPage.tsx'
 
@@ -37,7 +39,7 @@ function WithUses(props: OfSystemProps & { chosen: NonNullable<OfSystemProps['ch
 }
 
 /** `uses`: null as long as nobody knows. */
-function Listed({ area, app, chosen: connection, uses }: OfSystemProps & { uses: readonly PackageUse[] | null }) {
+function Listed({ area, app, connections, chosen: connection, uses, known, timeZone, isForTests }: OfSystemProps & { uses: readonly PackageUse[] | null }) {
   const { t, language } = useTexts()
   const { address } = useConsole()
   const [text, setText] = useState('')
@@ -68,6 +70,8 @@ function Listed({ area, app, chosen: connection, uses }: OfSystemProps & { uses:
   })
   const allows = connection?.ready.allows
   const missing = new Set(connection?.ready.lacks?.rights.map(({ right }) => right))
+  const mayTry = connection !== null && area.roles.some((role) => TRYING.includes(role))
+  const isTried = mayTry && isForTests && connection.test === true
   return (
     <div className="flex flex-col items-start gap-6 xl:flex-row">
       <div className="w-full min-w-0 grow space-y-6">
@@ -150,11 +154,45 @@ function Listed({ area, app, chosen: connection, uses }: OfSystemProps & { uses:
           />
         )}
       </div>
-      <div className="w-full min-w-0 space-y-4 xl:w-80 xl:shrink-0 2xl:w-96">
+      <div className={`w-full min-w-0 space-y-4 xl:shrink-0 ${isTried ? 'xl:w-96 2xl:w-112' : 'xl:w-80 2xl:w-96'}`}>
         {connection?.ready.lacks && <Lacks app={app} connection={connection.name} lacks={connection.ready.lacks} />}
-        {open && <Details missing={missing} key={`${open.kind}/${open.id}`} heading={heading} app={app} open={open} only={allows?.only[open.id]} isAllowed={connection === null || isAllowed(open.kind === 'action' ? allows!.actions : allows!.starts, open.id)} />}
+        {isTried && <TryHere area={area} app={app} connection={connection} action={open?.kind === 'action' ? open : null} heading={heading} refresh={known.refresh} timeZone={timeZone} />}
+        {open && <Details missing={missing} key={`${open.kind}/${open.id}`} heading={isTried && open.kind === 'action' ? undefined : heading} app={app} open={open} only={allows?.only[open.id]} isAllowed={connection === null || isAllowed(open.kind === 'action' ? allows!.actions : allows!.starts, open.id)} />}
+        {mayTry && !isTried && open?.kind === 'action' && <NotTried area={area.id} app={app.id} action={open.id} connection={connection.name} other={isForTests ? connections.find(({ test }) => test) : undefined} isForTests={isForTests} />}
       </div>
     </div>
+  )
+}
+
+/** Who may try an action, as `connections.tries.start` says it. */
+const TRYING: readonly string[] = ['builder', 'operator', 'administrator']
+
+/** The form and what came back: a large part of the code, for the few people who try something. */
+function TryHere(props: Omit<TryItProps, 'examples'>) {
+  const { id } = props.app
+  const page = useMemo(() => ({ path: `connections/try/${id}`, load: async (): Promise<ComponentType<Omit<TryItProps, 'examples'>>> => {
+    const form = withLateTexts(import('../tries/TryIt.tsx'), 'connect', 'connections', 'connections.account', 'connections.actions', 'connections.setUp', 'connections.try', 'content.kind', 'inbox.comes', 'inbox.problem', 'sending', 'starts.form')
+    const [{ TryIt }, examples] = await Promise.all([form, loadExamples(id)])
+    return (given) => <TryIt {...given} examples={examples} />
+  } }), [id])
+  return <OpenPage page={page} {...props} />
+}
+
+/** Why nothing can be tried here, and with which connection it can. */
+function NotTried({ area, app, action, connection, other, isForTests }: { area: string; app: string; action: string; connection: string; other: { name: string } | undefined; isForTests: boolean }) {
+  const { t } = useTexts()
+  return (
+    <section aria-labelledby="not-tried" className="space-y-1 rounded-lg border bg-paper px-4 py-3 text-label">
+      <h2 id="not-tried" className="font-semibold">
+        {t('connections.actions.notTried.title')}
+      </h2>
+      <p className="break-words text-secondary">{isForTests ? t('connections.actions.notTried.connection', { connection }) : t('connections.actions.notTried.area')}</p>
+      {other && (
+        <Link to={systemPath(area, app, { connection: other.name, action })} className="underline underline-offset-2">
+          {t('connections.actions.notTried.other', { connection: other.name })}
+        </Link>
+      )}
+    </section>
   )
 }
 
@@ -317,7 +355,8 @@ function Rights({ app, one, missing, inFull = false }: { app: AppDescription; on
 
 interface DetailsProps {
   missing: ReadonlySet<string>
-  heading: React.RefObject<HTMLHeadingElement>
+  /** Where the keyboard goes when somebody chooses it. Not there: to the form above it. */
+  heading: React.RefObject<HTMLHeadingElement> | undefined
   app: AppDescription
   open: Chosen
   /** The values to which the settings of the area hold a field. */

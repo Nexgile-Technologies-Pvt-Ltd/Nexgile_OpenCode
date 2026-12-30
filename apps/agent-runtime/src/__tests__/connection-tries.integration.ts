@@ -143,6 +143,8 @@ test('nothing reaches a connection for real work, or one of an area for real wor
   const input = { ...SHOP, issue: 1 }
   expect(refusal(await start('read-issue', input, { connection: 'live' }))).toEqual([409, 'connection_not_for_tests', 'The connection "live" is for real work. Mark one for tests in its settings, and try the action with that one.'])
   expect(refusal(await start('read-issue', input, { area: 'sales' }))).toEqual([409, 'area_not_for_tests', 'This area is for real work. Try an action in an area for tests.'])
+  // the page of the connections knows it before anybody presses
+  for (const [area, isForTests] of [['finance', true], ['sales', false]] as const) expect((await call(program, otto, 'GET', `/api/v1/areas/${area}/connections`)).body.isForTests).toBe(isForTests)
   expect(refusal(await start('read-issue', input, { connection: 'own' }))).toEqual([409, 'own_account_missing', 'With "own" each person works with an account of their own. Connect yours first.'])
 })
 
