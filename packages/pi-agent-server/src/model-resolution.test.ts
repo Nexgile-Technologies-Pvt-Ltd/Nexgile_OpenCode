@@ -104,6 +104,10 @@ describe('resolvePiModel', () => {
         expect(sibling).toBeDefined();
         expect(model).toEqual({ ...sibling!, id: addition.id, name: addition.name });
       }
+      // The catalog has these itself since Pi 1.12
+      for (const [provider, id] of [['amazon-bedrock', 'us.anthropic.claude-opus-5-6'], ['github-copilot', 'claude-opus-5.6'], ['github-copilot', 'claude-sonnet-5.6']] as const) {
+        expect(resolvePiModel(modelRegistry, `pi/${id}`, provider, false)).toMatchObject({ id, provider });
+      }
       expect(resolvePiModel(modelRegistry, 'us.anthropic.claude-opus-5-6', 'openai', false)).toBeUndefined();
       // A custom endpoint labelled with the provider never gets the provider's model
       expect(resolvePiModel(modelRegistry, 'claude-opus-5.6', 'github-copilot', true)).toBeUndefined();

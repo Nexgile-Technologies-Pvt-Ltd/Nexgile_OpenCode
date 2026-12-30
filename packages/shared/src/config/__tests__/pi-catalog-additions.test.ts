@@ -21,11 +21,30 @@ describe('Pi catalog additions', () => {
     })
   }
 
+  // Entries of this list until Pi 1.12 brought the models itself: whoever picked one keeps it
+  it.each([
+    ['amazon-bedrock', 'us.anthropic.claude-opus-5-6', 'Claude Opus 5.6 (US)'],
+    ['amazon-bedrock', 'global.anthropic.claude-opus-5-6', 'Claude Opus 5.6 (Global)'],
+    ['amazon-bedrock', 'us.anthropic.claude-sonnet-5-6', 'Claude Sonnet 5.6 (US)'],
+    ['amazon-bedrock', 'global.anthropic.claude-sonnet-5-6', 'Claude Sonnet 5.6 (Global)'],
+    ['github-copilot', 'claude-opus-5.6', 'Claude Opus 5.6'],
+    ['github-copilot', 'claude-sonnet-5.6', 'Claude Sonnet 5.6'],
+  ])('%s offers %s, once', (provider, id, name) => {
+    expect(getPiCatalogModels(provider).filter(m => m.id === id).map(m => m.name)).toEqual([name])
+  })
+
+  const ENTRY = { provider: 'github-copilot', id: 'new-6', name: 'New 6', sibling: 'new-5' }
+
+  it('puts a model that the catalog lacks behind its sibling, with the sibling\'s limits and prices', () => {
+    const models = [{ id: 'new-5', name: 'New 5', cost: 4 }, { id: 'other', name: 'Other', cost: 1 }]
+    expect(withCatalogAdditions('github-copilot', models, [ENTRY])).toEqual([models[0]!, { id: 'new-6', name: 'New 6', cost: 4 }, models[1]!])
+    expect(findCatalogAddition('github-copilot', 'new-6', [ENTRY])).toBe(ENTRY)
+  })
+
   it('leaves a catalog that already has the model, or another provider, unchanged', () => {
-    const [addition] = PI_CATALOG_ADDITIONS
-    const models = [{ id: addition!.sibling, name: 'sibling' }, { id: addition!.id, name: 'from the catalog' }]
-    expect(withCatalogAdditions(addition!.provider, models).filter(m => m.id === addition!.id)).toEqual([models[1]!])
-    expect(withCatalogAdditions('openai', models)).toEqual(models)
-    expect(findCatalogAddition('openai', addition!.id)).toBeUndefined()
+    const models = [{ id: 'new-5', name: 'sibling' }, { id: 'new-6', name: 'from the catalog' }]
+    expect(withCatalogAdditions('github-copilot', models, [ENTRY])).toEqual(models)
+    expect(withCatalogAdditions('openai', models.slice(0, 1), [ENTRY])).toEqual(models.slice(0, 1))
+    expect(findCatalogAddition('openai', 'new-6', [ENTRY])).toBeUndefined()
   })
 })
