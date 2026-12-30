@@ -461,7 +461,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const policyOf = (area: string): ContentPolicy => areaSettings.of(area, 'content')
     const harm = harmDesk(policyOf)
     const record = new StoredRunRecord({ store, clock, keys: settings.encryptionKeys, tell: tellsOfHarm(harm) })
-    const engine = createEngine({ settings, objects, log, clock, onRetry: (retry) => recordRetry({ store, record, clock, beforeItGoesOn: (tx, release) => holdRunThatGoesOn(tx, clock, release) }, retry) })
+    const engine = createEngine({ settings, objects, log, clock, awayWhileOpeningMs: Math.max(waitForDatabaseMs, 5_000), onRetry: (retry) => recordRetry({ store, record, clock, beforeItGoesOn: (tx, release) => holdRunThatGoesOn(tx, clock, release) }, retry) })
     // the models come later, and nobody asks one before the Runtime is ready
     const askModel: ModelClient['call'] = (...args) => models.call(...args)
     const secrets = createSecrets({ settings, store, network, env, clock: machineClock, log })

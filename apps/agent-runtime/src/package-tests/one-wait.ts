@@ -4,13 +4,16 @@
  * A program that starts waits a minute for its database. Tests start it one after the other: the next one needs a program too, when the one before
  * got none. If each of them waited its own minute, 16 tests would stand still for 16 minutes, and say in the end what was clear after the first (#1764).
  */
-import { isDown, type StoreError } from '@nexgile/agent-runtime/store'
+import { isDown, storeError, type StoreError } from '@nexgile/agent-runtime/store'
 import { WAIT_FOR_DATABASE_MS } from '../program.ts'
 import { SettingsError } from '../settings.ts'
 
-/** What kept a program from starting, if it is the database, and if it can be back in a moment. A program that starts says it as a problem of its settings. */
+/**
+ * What kept a program from starting, if it is the database, and if it can be back in a moment. A program that starts says it as a problem of its
+ * settings, and when it had begun already, as the driver of the engine says it.
+ */
 const awayOf = (error: unknown): StoreError | null => {
-  const why = error instanceof SettingsError ? error.cause : error
+  const why = storeError(error instanceof SettingsError ? error.cause : error, 'the start')
   return isDown(why) ? why : null
 }
 

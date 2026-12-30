@@ -428,6 +428,20 @@ describe('could not run', () => {
     expect(await runTest(bench, EXAMPLE, refund(), { longestMs: 100 })).toMatchObject({ result: 'could_not_run', problem: { code: 'too_slow' } })
   })
 
+  test.each(['start', 'look', 'facts', 'kept'] as const)('a room that never answers when it is asked to "%s" is left when the time of the case is over', async (part) => {
+    const never = new Promise<never>(() => {})
+    let asked = 0
+    const bench = new MemoryBench({ model: () => reader, change: (room) => Object.assign(room, { [part]: () => (asked++, never) }) })
+    const one = refund()
+    const began = performance.now()
+    expect(await runTest(bench, EXAMPLE, one, { longestMs: 300 })).toMatchObject({ result: 'could_not_run', problem: { code: 'too_slow' }, notes: [] })
+    expect([asked, performance.now() - began < 3_000, bench.openNow]).toEqual([1, true, 0])
+    // whoever stops the tests does not wait for the end of the case either
+    const stop = new AbortController()
+    setTimeout(() => stop.abort(new Error('stopped')), 100)
+    await expect(runTest(bench, EXAMPLE, one, { signal: stop.signal })).rejects.toThrow('stopped')
+  })
+
   test('a database without room for one more connection: the report says so in plain words, and holds nothing of the message of PostgreSQL', async () => {
     const full = Object.assign(new Error('remaining connection slots are reserved for roles with the SUPERUSER attribute'), { code: '53300' })
     const { problem, result } = await run(refund(), { change: (room) => (room.start = () => Promise.reject(full)) })

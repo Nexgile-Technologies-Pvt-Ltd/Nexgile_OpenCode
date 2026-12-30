@@ -46,11 +46,15 @@ export interface ProgramBenchOptions extends Pick<ProgramOptions, 'log' | 'env' 
   workers?: TestWorkers | null
   /** Other packages whose flows and agents the tested ones may use, by their names. Without one, a test answers itself in its place. */
   others?: ReadonlyMap<string, AgentPackage>
+  /** How long the end of a test may take, once it is over. */
+  endRunsMs?: number
   /** Around every model that this program asks, such as the limit of money of a round (QUA-4). */
   around?(client: ModelClient): ModelClient
 }
 
 const ROOMS = 100
+/** Usually a moment. */
+const END_RUNS_MS = 30_000
 /** A made-up system gets links to files as the real one does, whatever the area allows. */
 const LINK_MINUTES = 10
 /** A test that says what time it is begins at most so much later, and later by what the start of the program took. */
@@ -149,6 +153,20 @@ async function endRuns({ store, workflows }: Runtime, areaId: string): Promise<v
   for (const { id, parentRunId } of open) await workflows.cancel({ areaId, runId: id, parentRunId, reason: 'The test is over.' })
 }
 
+/**
+ * The engine cancels a run as soon as its database is there, and waits for it without a limit (#1764). Until then the room would stay open, and
+ * the time of all others stand still. After the limit it goes on doing so by itself: nothing begins in an area whose test is over.
+ */
+async function inTime(ending: Promise<void>, ms: number): Promise<void> {
+  const late = Promise.withResolvers<never>()
+  const timer = setTimeout(() => late.reject(new Error(`its runs were not ended within ${Math.round(ms / 1000)} seconds, as when the database is away`)), ms)
+  try {
+    await Promise.race([ending, late.promise])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** The parts without which nothing is missing in a test. What is due in the inbox is done by each room itself, at the moment when it is. */
 const partsOf = (base: PartsBase): Part[] => [releasesPart(base), base.actions, base.workers, enginePart(base.engine, base.clock), base.stopKeeper, base.otherAgents, base.startKeeper]
 
@@ -169,11 +187,16 @@ export function areaIn({ development, areas }: Settings): AreaSettings {
   return area
 }
 
-/** The program closes every area that its settings do not name, and its engine goes on with every run that it finds. */
-async function assertDatabaseForTests({ database: { ownerUrl } }: Settings): Promise<void> {
-  if (!ownerUrl) return
-  const others = (await usedBy(ownerUrl)).areas.filter(({ id }) => !id.startsWith(AREAS))
-  if (others.length > 0) throw new SettingsError([{ field: 'database', message: `belongs to a Runtime with the area ${JSON.stringify(others[0]!.id)}. Tests take a database of their own` }])
+/**
+ * The program closes every area that its settings do not name, and its engine goes on with every run that it finds. So the database has to be one for
+ * tests. The answer: the areas of tests that are over and whose runs could not be ended. No program starts without them.
+ */
+async function areasLeftIn({ database: { ownerUrl } }: Settings): Promise<string[]> {
+  if (!ownerUrl) return []
+  const { areas } = await usedBy(ownerUrl)
+  const other = areas.find(({ id }) => !id.startsWith(AREAS))
+  if (other) throw new SettingsError([{ field: 'database', message: `belongs to a Runtime with the area ${JSON.stringify(other.id)}. Tests take a database of their own` }])
+  return areas.flatMap(({ id, isAtWork }) => (isAtWork ? [id] : []))
 }
 
 export class ProgramBench implements Bench {
@@ -348,7 +371,7 @@ export class ProgramBench implements Bench {
           close: async () => {
             this.over.add(areaId)
             try {
-              await endRuns(runtime, areaId).finally(() => workers?.close()).finally(() => systems.close())
+              await inTime(endRuns(runtime, areaId), this.options.endRunsMs ?? END_RUNS_MS).finally(() => workers?.close()).finally(() => systems.close())
             } finally {
               this.writes.delete(areaId)
               leave()
@@ -467,13 +490,15 @@ export class ProgramBench implements Bench {
   }
 
   private async programAt(at: Date | null, waitForDatabaseMs: number): Promise<Running> {
-    const { rooms = ROOMS, workers, around: _, ...options } = this.options
+    const { rooms = ROOMS, workers, endRunsMs: _ms, around: _, ...options } = this.options
     const { settings, area } = this
     const areas = Array.from({ length: rooms + 1 }, () => `${this.prefix}${++this.areas}`)
     const [judgeArea, ...free] = areas as [string, ...string[]]
     const clock = new TestClock(at ?? undefined)
     const began = clock.now().getTime()
-    await assertDatabaseForTests(settings)
+    const left = await areasLeftIn(settings)
+    for (const id of left) this.over.add(id)
+    areas.push(...left)
     // a test can talk with an agent and begin with a file, and says what stands in a knowledge base and in the tables, whatever the area itself has. A script fails by itself where there is no box
     const features = [...new Set([...area.features, 'chat' as const, 'files' as const, 'knowledge' as const, 'knowledge_facts' as const, 'sealed_box' as const, 'web' as const, 'flows' as const, 'questions' as const])]
     const own: Settings = {
@@ -489,6 +514,7 @@ export class ProgramBench implements Bench {
     }
     const program = await startProgram(own, { ...options, waitForDatabaseMs, pictureModels: new MadeUpPictures(), computers: this.pages.computers, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime
+    for (const id of left) inTime(endRuns(program.runtime, id), this.options.endRunsMs ?? END_RUNS_MS).catch(() => {})
     return { program, judgeArea, free, startMs: clock.now().getTime() - began, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
   }
 

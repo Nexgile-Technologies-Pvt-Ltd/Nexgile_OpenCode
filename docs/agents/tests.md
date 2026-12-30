@@ -563,7 +563,7 @@ nexgile-agents sign refund --report refund.report.json --released-by person:mia@
 
 - The log of the Runtime is `.nexgile/test/runtime.log`, and each failure names the id of its run. The next start begins it anew.
 - Ctrl+C ends everything and writes no report. When something killed the command, the next start deletes the database that it left. `nexgile-agents dev --forget` deletes it too.
-- When the database lets nobody in, for example because all its connections are taken, the tests wait for it for a minute, all of them together. Then they could not run (`no_database`), and the command ends with 1. Run them again when it is back.
+- When the database lets nobody in, for example because all its connections are taken, the tests wait for it for a minute, all of them together. Then they could not run (`no_database`), and the command ends with 1. Run them again when it is back. When it goes away while a test runs, the end of the test takes 30 seconds at most, and the report says that its area was not taken away.
 - `nexgile-agents tests make` [writes the tests that follow from your rules and limits](make-tests.md).
 
 In the code: the comparison is in `packages/agent-runtime/src/evals`, where it knows neither HTTP nor a database. `apps/agent-runtime/src/package-tests` gives each test an area of a real Runtime. All of them install the same release, in which nothing starts by itself, and each area adds the start of its test (`release.ts`). So a large package is written, checked and read once: one with 13 MB and 735 tests needs about 30 seconds before the first test, and then about a second for each. `apps/agent-runtime/src/test-command.ts` is what the command starts.

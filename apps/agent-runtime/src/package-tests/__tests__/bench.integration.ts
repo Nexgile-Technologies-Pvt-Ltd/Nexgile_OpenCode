@@ -151,6 +151,38 @@ test('when a test is over, no model is asked for it any more, also when its runs
   }
 }, 60_000)
 
+test('a run that cannot be ended, as when the database is away, holds up its own test for a moment only, and none of the others', async () => {
+  const large = REFUND.tests['large-refund']!
+  const { answers: _, ...open } = large
+  const { cancel } = PostgresEngine.prototype
+  // the first one that ends stays with the engine for ever
+  let ends = 0
+  const never = spyOn(PostgresEngine.prototype, 'cancel').mockImplementation(async function (this: PostgresEngine, ...given) {
+    if (++ends === 1) await new Promise(() => {})
+    return cancel.apply(this, given)
+  })
+  // in the other one nobody answers for days: the time goes on only when every room that is open waits
+  const days: PackageTest = { ...large, id: 'days', answers: [{ step: 'book', answer: 'none' }, { step: 'ask-finance', answer: 'none' }], expect: { state: 'failed', actions: [{ action: 'book-refund', times: 0 }] } }
+  try {
+    const began = performance.now()
+    const report = await run(world.bench({ endRunsMs: 2_000 }), withTests({ ...open, id: 'open', expect: { state: 'waiting', actions: [{ action: 'book-refund', times: 0 }] } }, days), { longestMs: 40_000 })
+    expect(saysOf(report)).toEqual([['open', 'passed', null, []], ['days', 'passed', null, []]])
+    expect(report.results.map(({ notes }) => notes)).toEqual([['The area of the test was not taken away: its runs were not ended within 2 seconds, as when the database is away'], []])
+    expect(performance.now() - began).toBeLessThan(30_000)
+    expect(await world.worldsOpen()).toBe(0)
+    const { areaId } = report.results[0]!
+    const stateOf = async () => ((await world.installation.owner`select state from runs where area_id = ${areaId}`) as Array<{ state: string }>).map(({ state }) => state)
+    expect(await stateOf()).toEqual(['waiting'])
+    // the next program finds it, begins all the same, and ends it
+    await bench!.close()
+    expect(saysOf(await run(world.bench(), withTests(small)))).toEqual([['small-refund', 'passed', null, []]])
+    for (let look = 0; look < 100 && (await stateOf())[0] === 'waiting'; look++) await Bun.sleep(100)
+    expect(await stateOf()).toEqual(['canceled'])
+  } finally {
+    never.mockRestore()
+  }
+}, 60_000)
+
 test('a change that shows only after 3 seconds is waited for, with a limit', async () => {
   const input = { customerId: 'cus-1', paidBy: 'cus-1', amount: '120.00', total: '120.00', refunded: '0.00', currency: 'EUR', status: 'paid' }
   const waits = (within: string): PackageTest => ({

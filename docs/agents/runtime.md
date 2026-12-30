@@ -527,7 +527,7 @@ In [development](#development) and with a recording the clock of the machine, or
 
 At SIGTERM the program takes no new work, says so at `/health/ready`, and gives running steps 30 seconds to come to their end. What is not done then goes on in another program on the same database, or at the next start. It answers for at least one more second, and each answer says `Connection: close`: so a proxy that keeps its connections sends the next request to a program that stays, and no request is lost when one program after the other is replaced. Give it 40 seconds before you kill it (`stop_grace_period: 40s` in Docker Compose, `terminationGracePeriodSeconds: 40` in Kubernetes). A second SIGTERM ends it at once.
 
-It waits up to 60 seconds for a database that does not answer yet, so everything may start at the same time.
+It waits up to 60 seconds for a database that does not answer yet, so everything may start at the same time. The same holds when the database goes away in the middle of the start: after 60 seconds the program ends and says why.
 
 ## The image
 

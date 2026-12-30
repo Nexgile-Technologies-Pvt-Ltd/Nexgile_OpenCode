@@ -190,7 +190,7 @@ export interface Room {
   reveal(runId: string, value: Json): Promise<Json>
   /** The other way round: the value as a model may read it, by the rules of the area for what goes to a model. */
   signed(runId: string, value: Json): Promise<Json>
-  /** Ends what is still open, and takes the room away. */
+  /** Ends what is still open, and takes the room away. It always comes to an end, also when what is open cannot be ended now: then it says so by failing. */
   close(): Promise<void>
 }
 

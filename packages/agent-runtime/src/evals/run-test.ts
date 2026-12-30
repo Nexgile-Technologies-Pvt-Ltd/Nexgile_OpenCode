@@ -50,7 +50,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
       const isForTests = bench.isForTests(connection, pkg)
       if (isForTests !== true) throw new CannotTest('not_for_tests', `The connection "${connection}" is ${isForTests === null ? 'not set up here' : 'not marked as test'}. A test never touches it.`)
     }
-    room = await bench.open(pkg, test, files)
+    room = untilOver(await bench.open(pkg, test, files), over)
     result.areaId = room.areaId
     const before = await statesOf(room)
     await orderFaults(pkg, test, room)
@@ -109,6 +109,37 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
   }
   result.ms = Math.round(performance.now() - began)
   return result
+}
+
+/**
+ * The same room, which is asked for nothing any longer than the case may take. The engine waits without a limit of its own for a database that is
+ * away, and one room that never answers would also hold up all others: they share its clock. Its end has a limit of its own (`Room.close`).
+ */
+function untilOver(room: Room, over: AbortSignal): Room {
+  return new Proxy(room, {
+    get(target, name) {
+      const part: unknown = Reflect.get(target, name, target)
+      if (typeof part !== 'function') return part
+      if (name === 'close') return part.bind(target)
+      return (...given: unknown[]) => {
+        const answer: unknown = part.apply(target, given)
+        return answer instanceof Promise ? orOver(answer, over) : answer
+      }
+    },
+  })
+}
+
+async function orOver<T>(work: Promise<T>, over: AbortSignal): Promise<T> {
+  const late = Promise.withResolvers<never>()
+  const end = () => late.reject(over.reason)
+  over.addEventListener('abort', end, { once: true })
+  if (over.aborted) end()
+  try {
+    // it listens to both, so what fails later is no unhandled rejection
+    return await Promise.race([work, late.promise])
+  } finally {
+    over.removeEventListener('abort', end)
+  }
 }
 
 /** Each test has an area of its own, whose name nobody knows. Its settings are those of the area in which the tests run. */
