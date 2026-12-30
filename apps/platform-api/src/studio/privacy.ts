@@ -300,7 +300,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
         (tx) => tx.named('studio.export_judges')<JudgeRow>`
           select v.org_id, v.judge_id::text as judge, v.title, v.version, null as answer_id, null::int as mark, v.written_at as at, v.note from studio_judge_versions v where v.org_id = ${tx.orgId} and v.written_by = ${ctx.userId}
           union all
-          select a.org_id, coalesce(a.judge_id::text, a.ready), v.title, null, a.id::text, a.mark, a.marked_at, '' from studio_judge_answers a
+          select a.org_id, coalesce(a.ready, a.judge_id::text), v.title, null, a.id::text, a.mark, a.marked_at, '' from studio_judge_answers a
             left join studio_judges j on j.org_id = a.org_id and j.id = a.judge_id left join studio_judge_versions v on v.org_id = j.org_id and v.judge_id = j.id and v.version = j.version
           where a.org_id = ${tx.orgId} and a.marked_by = ${ctx.userId} order by at`,
         { name: 'studio.export', userId: ctx.userId },

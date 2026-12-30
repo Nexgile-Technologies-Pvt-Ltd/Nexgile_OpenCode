@@ -518,7 +518,7 @@ describe('what the report reads', () => {
     studio_decision_tables: 'name owner_role',
     studio_decision_table_versions: 'fits state',
     studio_judges: 'name',
-    studio_judge_versions: 'counts_as',
+    studio_judge_versions: 'counts_as looks_at',
     project_requests: 'to_project_name state',
     expert_interviews: 'state error_code',
     expert_questions: 'kind state',
