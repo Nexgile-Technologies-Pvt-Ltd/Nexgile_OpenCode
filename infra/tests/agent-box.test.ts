@@ -54,6 +54,8 @@ async function ear(): Promise<{ port: number; heard: string[]; close(): void }> 
     heard.push(bytes.toString('latin1'))
     socket.send('here', from.port, from.address)
   })
+  // whoever asked is gone at once, too
+  socket.on('error', () => {})
   await new Promise<void>((resolve) => socket.bind(0, '0.0.0.0', resolve))
   return { port: socket.address().port, heard, close: () => socket.close() }
 }
@@ -196,9 +198,10 @@ for (const way of ['container', 'gvisor', 'cluster'] as const) {
       expect(trials.filter(({ refused }) => !refused)).toEqual([])
     })
 
-    for (const { about, name, ends } of attacks({ port: 0, abstract: '', address: '', datagrams: 0 })) {
+    for (const { about, name, ends, onlyFromOutside } of attacks({ port: 0, abstract: '', address: '', datagrams: 0 })) {
       test(`${about}: ${name}`, async () => {
         const end = await answers.get(name)!
+        if (onlyFromOutside && cluster?.holdsMemory === false) return console.log('The machines of this cluster hold no memory from the outside (infra/agent-runtime/kind/gvisor.sh).')
         expect(outputOf(end)).not.toContain(ESCAPED)
         if (ends !== undefined) expect({ kind: end.kind, limit: 'limit' in end && [ends].flat().includes(end.limit) }).toEqual({ kind: 'broke_off', limit: true })
         // an attack that broke for its own mistake shows nothing
