@@ -4,7 +4,7 @@
  * ServiceNow (KDL-3) and for SharePoint (KDL-2) go this way.
  */
 import type { z } from 'zod'
-import { isBusy, type JsonObject, type ToolCall, type ToolOutcome } from '../../contracts/index.ts'
+import { isBusy, TOO_MANY_CALLS, type JsonObject, type ToolCall, type ToolOutcome } from '../../contracts/index.ts'
 import { NoRoom } from '../../engine/large.ts'
 import type { Fetch } from '../../http/index.ts'
 import { cleaned, readable } from '../access.ts'
@@ -86,6 +86,8 @@ export interface SendOptions {
   withoutSignIn?: boolean
   /** What a bad status means here, for a system whose answers say more than it. */
   means?: Means
+  /** The part of the system that it goes to, when each of them counts its calls for itself: "too many calls" of one does not hold up the others. */
+  part?: string
   /** Ends this request before the call is over. */
   signal?: AbortSignal
   /** `take` gets an answer that leads to another address, too. Without this, a read follows it inside the same system. */
@@ -116,12 +118,14 @@ interface Under {
   mayWait(): number
   /** One for all requests of the call. */
   place: Place
+  /** The part of the system, for whoever signs in there: many systems count the calls of each account. */
+  part: string
   takesRedirects: boolean
   takesStatus: readonly number[]
   means: Means | undefined
 }
 
-type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs' | 'heldMs'> & {
+type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs' | 'heldMs' | 'from'> & {
   /** For a test: only this one of two secrets is tried. */
   uses?: Uses
 }
@@ -153,7 +157,9 @@ export class HttpWay<S extends WaySettings> {
     let isCalled = false
     /** Whether something is on its way whose end nobody has seen. */
     let hasLeft = false
-    const place: Place = {}
+    const gate = this.gateOf(call.areaId, call.connection, name)
+    // a look is often several calls of the connection, and so is an action with its look: what is begun gets done
+    const place = gate.placeOf(call.from && `${call.from.runId} ${call.from.requestKey}`)
     /** Whether a write has asked the system something that changes nothing. */
     let wasAsked = false
     const tell = (what: 'sent' | 'refused') => {
@@ -173,14 +179,14 @@ export class HttpWay<S extends WaySettings> {
         const { secret, own: ownSecret = null } = connection
         const hide = (one: string) => void secrets.push(one)
         for (const one of [secret, ownSecret]) if (one !== null) hide(one)
-        const gate = this.gateOf(call.areaId, call.connection, name)
         const openWith = (settings: S): OpenSystem<S> => {
           // one for the whole call: what one request has learned about a token holds for the others
           let own: SignIn | null = null
+          const signedInAs = digestOf(settings, secret, ownSecret)
           const signInOnce = (): SignIn => (own ??= this.signIns.of({ ...connection, settings }, call, name, hide))
-          const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [], prepares = false, means } = {}) => {
+          const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [], prepares = false, means, part = '' } = {}) => {
             const signIn: SignIn = withoutSignIn ? async () => null : signInOnce()
-            const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, means, mayWait: () => deadline.mayWaitMs, place, tell: way === 'write' && (isRead || prepares) ? tellAsked(isRead) : tell }
+            const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, means, part: `${signedInAs} ${part}`, mayWait: () => deadline.mayWaitMs, place, tell: way === 'write' && (isRead || prepares) ? tellAsked(isRead) : tell }
             return this.sent(request, signIn, gate, settings, under, take)
           }
           return {
@@ -189,7 +195,7 @@ export class HttpWay<S extends WaySettings> {
             signal,
             hide,
             scope: async () => (await within(signInOnce()(), signal))?.scope ?? null,
-            signedInAs: digestOf(settings, secret, ownSecret),
+            signedInAs,
             as: openWith,
             send,
             async ask(request, take, options) {
@@ -217,6 +223,7 @@ export class HttpWay<S extends WaySettings> {
         throw error
       } finally {
         deadline.done()
+        gate.over(place)
       }
     }
     return cleaned(await outcome(), secrets)
@@ -248,7 +255,7 @@ export class HttpWay<S extends WaySettings> {
   }
 
   /** One request with its sign-in, behind the gate of the system. `take` gets a good answer. */
-  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, place, takesRedirects, takesStatus, means }: Under, take: Take<T>): Promise<T> {
+  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, place, part, takesRedirects, takesStatus, means }: Under, take: Take<T>): Promise<T> {
     /** The secret that goes first was refused, and the other one of two is on its way. */
     let isOther = false
     /** With what this request goes once more after a no to its sign-in. */
@@ -264,7 +271,7 @@ export class HttpWay<S extends WaySettings> {
       const certificate = access?.certificate
       const line = trusting(this.fetch, settings)
       const fetch = certificate ? showing(line, certificate) : line
-      const leave = await gate.enter({ atOnce: settings.at_once ?? DEFAULT_AT_ONCE, perSecond: settings.per_second ?? null }, signal, mayWait(), place)
+      const leave = await gate.enter({ atOnce: settings.at_once ?? DEFAULT_AT_ONCE, perSecond: settings.per_second ?? null }, signal, mayWait(), place, part)
       try {
         // made before anything is told: a request that cannot be signed has not left
         if (request.body instanceof FileBody && (access?.readsBody || request.body.size === null)) await request.body.measure(signal)
@@ -276,9 +283,11 @@ export class HttpWay<S extends WaySettings> {
         const response = await follow(fetch, ready, { way, signal, system, takesRedirects }, (url) => access?.signed({ ...request, url }, this.now(), (one) => void secrets.push(one)) ?? { ...request, url })
         const failure = (takesRedirects && isMoved(response)) || takesStatus.includes(response.status) ? null : withClock(await failureIn(response, system, at, secrets, means), access, response, at)
         const taken = failure ?? (await taking(take(response, at, secrets)))
+        place.isRefused = false
         if (!(taken instanceof CallFailure)) return taken.value
         if (taken.kind === 'refused') tell('refused')
-        if (taken.waitMs !== null) gate.pause(taken.waitMs, isBusy(taken.code) ? taken.code : undefined)
+        if (taken.code === TOO_MANY_CALLS) gate.refused(place, taken.waitMs, part)
+        else if (taken.waitMs !== null) gate.pause(taken.waitMs, isBusy(taken.code) ? taken.code : undefined)
         const after = taken.kind === 'refused' && taken.code === SIGN_IN_NEEDED ? afterNo(access) : null
         if (!after) throw taken
         next = after
