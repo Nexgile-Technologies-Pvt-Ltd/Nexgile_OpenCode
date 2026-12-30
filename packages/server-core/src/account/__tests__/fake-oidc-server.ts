@@ -46,6 +46,8 @@ export interface FakeOidcOptions {
   port?: number
   /** The issuer URL clients use (default `http://127.0.0.1:<port>`, or `http://<host>:<port>` for another host). */
   issuer?: string
+  /** A name of a test beside those of this machine, such as `place.test`: it may send people back to every host below it. */
+  returnsBelow?: string
   /** Body of the license endpoint; null leaves the endpoint out of discovery. */
   license?: Record<string, unknown> | null
   /** Put this license in the ID token as `nexgile_license`. */
@@ -248,7 +250,7 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
           return json(res, 400, { error: 'invalid_request', error_description: 'redirect_uri is not a URL' })
         }
         // Back to this machine (every name below `localhost` is this one), or to the machine of the issuer itself (a test in a cluster has no loopback)
-        if (!['localhost', '127.0.0.1', new URL(issuer).hostname].includes(target.hostname) && !target.hostname.endsWith('.localhost')) return json(res, 400, { error: 'invalid_request', error_description: 'redirect_uri must be loopback' })
+        if (!['localhost', '127.0.0.1', new URL(issuer).hostname].includes(target.hostname) && !target.hostname.endsWith('.localhost') && !(options.returnsBelow && target.hostname.endsWith(`.${options.returnsBelow}`))) return json(res, 400, { error: 'invalid_request', error_description: 'redirect_uri must be loopback' })
         if (params.get('client_id') !== clientId) return json(res, 400, { error: 'unauthorized_client' })
         let who = user
         if (people && !deny) {

@@ -43,7 +43,8 @@ export interface HostedMachines {
   /** Its `refOf`. */
   make(machine: HostedMachine): Promise<string>
   start(ref: string): Promise<void>
-  look(ref: string): Promise<{ phase: MachinePhase; url: string | null }>
+  /** `isFull`: the place took it, and has no room for it yet. It starts by itself as soon as there is some. */
+  look(ref: string): Promise<{ phase: MachinePhase; url: string | null; isFull?: boolean }>
   /** It answers: what it was told at its start is not needed any more. */
   forget(ref: string): Promise<void>
   stop(ref: string, graceSeconds: number): Promise<void>
@@ -54,6 +55,9 @@ export interface HostedMachines {
   /** This program ends. */
   close?(): Promise<void>
 }
+
+/** What Kubernetes says of a pod for which no machine of the cluster has room. */
+const NO_ROOM = 'Unschedulable'
 
 /** Why the place did not do it, as a person hears it. */
 export const problemOfPlace = (err: unknown): 'no_room' | 'away' => (err instanceof HostedProviderError && err.code === 'quota' ? 'no_room' : 'away')
@@ -73,10 +77,10 @@ export function machinesOf(provider: RunnerProvider & Partial<VolumeSnapshots>, 
     make: async (machine) => (await provider.create(specOf(machine))).providerRef,
     start: (ref) => provider.start(ref),
     async look(ref) {
-      const { phase, endpoint } = await provider.status(ref)
+      const { phase, endpoint, message } = await provider.status(ref)
       if (phase === 'absent') return { phase: 'gone', url: null }
       if (phase === 'running') return { phase, url: endpoint?.rpcUrl.replace(/^ws/, 'http') ?? null }
-      return { phase: phase === 'created' ? 'made' : phase === 'starting' ? 'starting' : 'stopped', url: null }
+      return { phase: phase === 'created' ? 'made' : phase === 'starting' ? 'starting' : 'stopped', url: null, isFull: phase === 'created' && message === NO_ROOM }
     },
     forget: async (ref) => provider.onRunning?.(ref),
     stop: (ref, graceSeconds) => provider.stop(ref, { graceSeconds }),

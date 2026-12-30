@@ -3,36 +3,19 @@
  * outside counts what was booked: nothing twice, and nothing lost.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { testKey, testRelease } from '@nexgile/agent-runtime/releases/testing'
-import { REFUND_BY_HAND, refundByHand } from '../../../../../../../packages/agent-runtime/src/releases/testing/refund-by-hand.ts'
+import { REFUND_BY_HAND } from '../../../../../../../packages/agent-runtime/src/releases/testing/refund-by-hand.ts'
 import { DEV_LEDGERLY, type FakeBusiness, startFakeBusiness } from '../../../../../../../infra/dev/fake-business.ts'
 import { Browser } from '../../__tests__/real-world.ts'
 import { ORDER } from './hosted-world.ts'
-import { ADA, BO, type RealHostedWorld, realHostedWorld } from './real-hosted-world.ts'
+import { ADA, AtRuntime, BO, installRefunds, type RealHostedWorld, realHostedWorld, signingKey, withLedgerly } from './real-hosted-world.ts'
 
 const RUNS = 50
-const encoder = new TextEncoder()
 let world: RealHostedWorld
 let business: FakeBusiness
 let books: ReturnType<FakeBusiness['openWorld']>
 let id: string
 let ada: AtRuntime
 let bo: AtRuntime
-
-/** Somebody of the customer, signed in to their Runtime. */
-class AtRuntime {
-  constructor(readonly browser: Browser, private readonly address: string) {}
-  async call<T = any>(method: string, rest: string, body?: unknown): Promise<T> {
-    const isFile = body instanceof Uint8Array
-    const { status, text } = await this.browser.go(`${this.address}/api/v1${rest}`, {
-      method, headers: { accept: 'application/json', origin: this.address, ...(body !== undefined && { 'content-type': isFile ? 'application/gzip' : 'application/json' }) },
-      ...(body !== undefined && { body: isFile ? body : JSON.stringify(body) }),
-    })
-    if (status >= 300) throw new Error(`${method} ${rest} answered ${status} ${text}`)
-    return JSON.parse(text)
-  }
-  here = <T = any>(method: string, rest: string, body?: unknown): Promise<T> => this.call(method, `/areas/service${rest}`, body)
-}
 
 const seed = Number(process.env.HOSTED_SEED ?? Math.floor(Math.random() * 1e9))
 let at = seed
@@ -49,9 +32,7 @@ beforeAll(async () => {
   const system = `business.test:${business.port}`
   world = await realHostedWorld({ reaches: [system] })
   const { app, c, call, comesIn, ok, people, settled, until, w } = world
-  const key = await testKey('Key of 2027')
-  await w.t.admin`insert into studio_signing_keys (id, org_id, name, public_key, key_id, created_at) values (${Bun.randomUUIDv7()}, ${c.orgA.id}, ${key.trust.name}, ${key.trust.public_key as string}, ${'a'.repeat(64)}, now())`
-
+  const key = await signingKey(w, c.orgA.id)
   const hosted = await ok('POST', '', ORDER)
   id = hosted.id
   await ok('PUT', '/sign-in', { was: 0, issuer: people.issuer, clientId: 'agents', clientSecret: null })
@@ -60,11 +41,7 @@ beforeAll(async () => {
   const { edits, text } = (await call('GET', '/settings')).body
   const set = await call('PUT', '/settings', {
     was: edits, secrets: { LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk },
-    text: `${text}      finance-lead: { people: [${BO}] }
-      finance-head: { people: [${BO}] }
-    connections:
-      ledgerly: { kind: http, settings: { url: "http://${system}${new URL(books.urls.ledgerly).pathname}", tls: off, sign_in: { header: X-Api-Key } }, secret: { env: LEDGERLY_KEY } }
-`,
+    text: withLedgerly(text, `http://${system}${new URL(books.urls.ledgerly).pathname}`, true),
   })
   if (set.status !== 200) throw new Error(set.text)
   await settled(id)
@@ -72,10 +49,7 @@ beforeAll(async () => {
   await comesIn(ada.browser, hosted.address, ADA)
   await comesIn(bo.browser, hosted.address, BO)
 
-  const { release } = await ada.here('POST', '/releases', await testRelease(key, { files: new Map([...refundByHand()].map(([path, content]) => [path, encoder.encode(content)])) }))
-  await ada.here('POST', `/releases/${release.id}/activate`, { reason: 'The first one.', instead: null })
-  const { id: sponsor } = await ada.call('GET', '/me')
-  await ada.here('PUT', `/identities/workflow/${REFUND_BY_HAND.name}/${REFUND_BY_HAND.name}`, { sponsor, until: new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' }, seen: null })
+  await installRefunds(ada, key)
 }, 90_000)
 afterAll(async () => {
   await world?.close()

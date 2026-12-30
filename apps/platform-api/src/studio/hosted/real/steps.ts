@@ -79,6 +79,8 @@ const SLOW_MS = 3 * MINUTE
 /** A machine that has not answered by then never does. */
 const DEAD_MS = 5 * MINUTE
 /** After a failure, by how many there were before. */
+/** The place has no room for its machine: how often it is asked whether there is some now. */
+const FULL_MS = 15_000
 const AGAIN_MS = [1_000, 5_000, 15_000, 30_000, MINUTE, 5 * MINUTE]
 /** So often it does not answer before a new machine takes its place. */
 const SILENT_TRIES = 3
@@ -272,9 +274,14 @@ class Work {
       row = await this.inOrg('place', (tx) => change(tx, this.me, row, 'set_place', tx.fragment`machine_ref = ${ref}`))
       await machines.start(ref)
     }
-    const { phase, url } = await machines.look(row.machineRef!)
+    const { phase, url, isFull } = await machines.look(row.machineRef!)
     if (phase === 'stopped' || phase === 'gone') return this.startAnew(row)
     if (phase === 'made') await machines.start(row.machineRef!)
+    if (isFull) {
+      // another one would wait too, at the end of the line
+      if (row.problem !== 'no_room') await this.inOrg('full', (tx) => setProblem(tx, this.me, row, 'no_room', false))
+      return FULL_MS
+    }
     const said = url === null ? null : await askState(calls, { url, door })
     if (!said) {
       // one that worked is asked again before another one takes its place

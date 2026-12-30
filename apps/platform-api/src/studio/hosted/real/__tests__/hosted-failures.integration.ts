@@ -185,6 +185,24 @@ describe('when something fails', () => {
     expect((await all.look()).hosted).toMatchObject({ state: 'ready', problem: null })
   }, 60_000)
 
+  test('a place that is full: the page says so, the same machine waits for its turn, and who asked for a larger one can go back', async () => {
+    const { host } = all
+    const id = await all.ready()
+    host.isFull = true
+    await all.ok('POST', '/size', { was: (await all.look()).hosted!.edits, size: 'medium' })
+    await all.run(id, '', all.env, async () => (await all.look()).hosted!.problem === 'no_room')
+    const waiting = [...host.sandboxes.keys()]
+    await forAWhile(id, HOUR)
+    expect([[...host.sandboxes.keys()], (await all.look()).hosted]).toMatchObject([waiting, { state: 'changing', size: 'medium', problem: 'no_room' }])
+    // the small one finds a place
+    await all.ok('POST', '/size', { was: (await all.look()).hosted!.edits, size: 'small' })
+    await all.run(id, '', all.env, () => host.sandboxes.size === 0)
+    host.isFull = false
+    await all.settle(id)
+    expect((await all.look()).hosted).toMatchObject({ state: 'ready', size: 'small', problem: null })
+    expect(host.sandboxes.size).toBe(1)
+  }, 60_000)
+
   test('one that cannot be made says why, is tried again and again, and can be ended', async () => {
     const { host } = all
     const { hosted } = await all.order()
