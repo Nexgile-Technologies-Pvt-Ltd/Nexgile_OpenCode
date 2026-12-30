@@ -2395,6 +2395,313 @@ actions:
     request: { method: POST, path: /ui-api/records, headers: { Idempotency-Key: "${run.uuid4}" }, body: { apiName: Task, fields: "${made.fields}" } }
     answer: { fields: { task: id } }
 
+  list-price-books:
+    version: "1"
+    part: offers
+    added: 2026-12-30
+    title: { en: "List the price books", de: "Die Preisbücher auflisten" }
+    words:
+      en: [which price lists are there, price list for partners, standard prices]
+      de: [welche Preislisten gibt es, Preisliste für Partner, Standardpreise]
+    docs: https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_pricebook2.htm
+    changes: false
+    right: api
+    input:
+      type: object
+      properties:
+        words: { type: string, title: Words in the name, maxLength: 200 }
+        alsoInactive: { type: boolean, title: "Also those that are not used any more. Without it, no" }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          priceBook: { type: string, title: Number of the price book }
+          name: { type: string, title: Name }
+          about: { type: string, title: What it is for, nullable: true }
+          isActive: { type: boolean, title: Whether it is in use }
+          isStandard: { type: boolean, title: "Whether it is the one with the usual prices, which every product has" }
+        required: [priceBook, name]
+    code: list-price-books
+    answer: { list: found, fields: { priceBook: Id, name: Name, about: Description, isActive: IsActive, isStandard: IsStandard } }
+
+  find-products:
+    version: "1"
+    part: offers
+    added: 2026-12-30
+    title: { en: "Find products and their prices", de: "Produkte und ihre Preise finden" }
+    about:
+      en: "With \"opportunity\" or \"priceBook\" each product has the price that holds there, in the currency of the deal. Without one of them there is no price, because a product can have many."
+      de: "Mit „opportunity“ oder „priceBook“ hat jedes Produkt den Preis, der dort gilt, in der Währung der Verkaufschance. Ohne eines davon steht kein Preis da, denn ein Produkt kann viele haben."
+    words:
+      en: [what does it cost, price of a product, look up an item, product code, what can we offer]
+      de: [was kostet das, Preis eines Produkts, Artikel nachsehen, Produktcode, was können wir anbieten]
+    docs: https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_pricebookentry.htm
+    changes: false
+    right: api
+    input:
+      type: object
+      properties:
+        words: { type: string, title: Words in the name or in the code, maxLength: 200 }
+        code: { type: string, title: Code of the product, maxLength: 255 }
+        family: { type: string, title: Group of products, maxLength: 255 }
+        opportunity: { type: string, title: "Number of the deal that they are for", maxLength: 18 }
+        priceBook: { type: string, title: Number of the price book, maxLength: 18 }
+        currency: { type: string, title: "Currency of the price, for a company with several. Without it, the one of the deal", minLength: 3, maxLength: 3 }
+        alsoInactive: { type: boolean, title: "Also those that are not sold any more. Without it, no" }
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          product: { type: string, title: Number of the product }
+          name: { type: string, title: Name }
+          code: { type: string, title: Code, nullable: true }
+          family: { type: string, title: Group of products, nullable: true }
+          about: { type: string, title: What it is, nullable: true }
+          isActive: { type: boolean, title: Whether it is sold }
+          price: { type: string, title: Price, format: decimal, sent_as: number, nullable: true }
+          currency: { type: string, title: Currency of the price, nullable: true }
+          priceBook: { type: string, title: Number of the price book }
+          priceBookName: { type: string, title: Name of the price book, nullable: true }
+          more: { type: object, title: Fields of your own, properties: {} }
+        required: [product, name]
+    own_fields: { of: { kind: Product2 }, output: more, texts: { between: ";" } }
+    code: find-products
+    answer: { list: found, fields: { product: Id, name: Name, code: ProductCode, family: Family, about: Description, isActive: IsActive, price: UnitPrice, currency: CurrencyIsoCode, priceBook: Pricebook2Id, priceBookName: BookName } }
+
+  list-line-items:
+    version: "1"
+    part: offers
+    added: 2026-12-30
+    title: { en: "List the products of a deal", de: "Die Produkte einer Verkaufschance auflisten" }
+    words:
+      en: [what is in the offer, line items, quantity and price of a deal]
+      de: [was steht im Angebot, Positionen einer Verkaufschance, Menge und Preis]
+    docs: &item_docs https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_opportunitylineitem.htm
+    changes: false
+    right: api
+    input: { type: object, properties: { opportunity: { type: string, title: Number of the deal, maxLength: 18 } }, required: [opportunity] }
+    output:
+      type: array
+      items:
+        type: object
+        properties: &item_fields
+          item: { type: string, title: "Number of this product in the deal" }
+          opportunity: { type: string, title: Number of the deal }
+          product: { type: string, title: Number of the product, nullable: true }
+          name: { type: string, title: Name of the product, nullable: true }
+          code: { type: string, title: Code of the product, nullable: true }
+          quantity: { type: string, title: How many, format: decimal, sent_as: number }
+          price: { type: string, title: Price of one, format: decimal, sent_as: number, nullable: true }
+          listPrice: { type: string, title: Price of one in the price book, format: decimal, sent_as: number, nullable: true }
+          discount: { type: string, title: Discount in percent, format: decimal, sent_as: number, nullable: true }
+          total: { type: string, title: "All of them together, with the discount", format: decimal, sent_as: number, nullable: true }
+          currency: { type: string, title: Currency of the amounts, nullable: true }
+          serviceOn: { type: string, title: Day on which it is delivered, format: date, nullable: true }
+          about: { type: string, title: What else there is to know, nullable: true }
+          more: { type: object, title: Fields of your own, properties: {} }
+        required: [item, opportunity, quantity]
+    own_fields: { of: { kind: OpportunityLineItem }, output: more, texts: { between: ";" } }
+    code: list-line-items
+    answer: { list: found, fields: &from_item { item: Id, opportunity: OpportunityId, product: Product2Id, name: { linked: Product2.Name }, code: ProductCode, quantity: Quantity, price: UnitPrice, listPrice: ListPrice, discount: Discount, total: TotalPrice, currency: CurrencyIsoCode, serviceOn: ServiceDate, about: Description } }
+
+  add-line-item:
+    version: "1"
+    part: offers
+    added: 2026-12-30
+    title: { en: "Put a product into a deal", de: "Ein Produkt in eine Verkaufschance aufnehmen" }
+    about:
+      en: "At the price of the price book, unless you say another one. The amount of the deal is then the sum of its products. A deal without a price book gets one with its first product, and keeps it."
+      de: "Zum Preis des Preisbuchs, außer Sie nennen einen anderen. Der Betrag der Verkaufschance ist dann die Summe ihrer Produkte. Ohne Preisbuch bekommt sie mit dem ersten Produkt eines und behält es."
+    words:
+      en: [add a position to an offer, add a product to an opportunity, offer ten of them]
+      de: [Position ins Angebot aufnehmen, Produkt zur Opportunity hinzufügen, zehn Stück anbieten]
+    docs: *item_docs
+    changes: true
+    undo: take-line-item-out
+    repeat: key
+    right: api
+    input:
+      type: object
+      properties:
+        opportunity: { type: string, title: Number of the deal, maxLength: 18 }
+        product: { type: string, title: "Number of the product, as \"find-products\" gives it", maxLength: 18 }
+        quantity: &item_quantity { type: string, title: How many, format: decimal, sent_as: number }
+        price: &item_price { type: string, title: "Price of one. Without it, the one of the price book", format: decimal, sent_as: number }
+        discount: &item_discount { type: string, title: Discount in percent, format: decimal, sent_as: number, nullable: true }
+        currency: { type: string, title: "Currency of the price. It has to be the one of the deal", minLength: 3, maxLength: 3 }
+        priceBook: { type: string, title: "Number of the price book, for a deal that has none yet", maxLength: 18 }
+        serviceOn: &item_day { type: string, title: Day on which it is delivered, format: date, nullable: true }
+        about: &item_about { type: string, title: What else there is to know, maxLength: 255, nullable: true }
+        more: { type: object, title: Fields of your own, properties: {} }
+      required: [opportunity, product, quantity]
+    output: { type: object, properties: { item: { type: string, title: "Number of this product in the deal" } }, required: [item] }
+    own_fields: { of: { kind: OpportunityLineItem }, input: more, is_new: true, filled: { opportunity: OpportunityId, product: PricebookEntryId, quantity: Quantity, price: UnitPrice, discount: Discount, currency: CurrencyIsoCode, serviceOn: ServiceDate, about: Description } }
+    prepare: add-line-item
+    request: { method: POST, path: /ui-api/records, headers: { Idempotency-Key: "${run.uuid4}" }, body: { apiName: OpportunityLineItem, fields: "${made.fields}" } }
+    answer: { fields: { item: id } }
+
+  change-line-item:
+    version: "1"
+    part: offers
+    added: 2026-12-30
+    title: { en: "Change a product in a deal", de: "Ein Produkt in einer Verkaufschance ändern" }
+    about:
+      en: "Another quantity keeps the price of one, so the sum changes with it. The answer says what stood there before."
+      de: "Bei einer anderen Menge bleibt der Preis für eines, die Summe ändert sich also mit. Die Antwort sagt, was vorher dastand."
+    words:
+      en: [other quantity, give a discount, change the price in an offer]
+      de: [andere Menge, Rabatt geben, Preis im Angebot ändern]
+    docs: *item_docs
+    changes: true
+    undo: null
+    repeat: key
+    right: api
+    input:
+      type: object
+      properties:
+        item: { type: string, title: "Number of this product in the deal, as \"list-line-items\" gives it", maxLength: 18 }
+        quantity: *item_quantity
+        price: { type: string, title: Price of one, format: decimal, sent_as: number }
+        discount: *item_discount
+        serviceOn: *item_day
+        about: *item_about
+        more: { type: object, title: Fields of your own, properties: {} }
+      required: [item]
+    output:
+      type: object
+      properties:
+        item: { type: string, title: "Number of this product in the deal" }
+        opportunity: { type: string, title: Number of the deal }
+        quantity: { type: string, title: How many now, format: decimal, sent_as: number }
+        price: { type: string, title: Price of one now, format: decimal, sent_as: number, nullable: true }
+        discount: { type: string, title: Discount in percent now, format: decimal, sent_as: number, nullable: true }
+        total: { type: string, title: "All of them together now, with the discount", format: decimal, sent_as: number, nullable: true }
+        currency: { type: string, title: Currency of the amounts, nullable: true }
+        before:
+          type: object
+          title: What stood there before
+          properties:
+            quantity: { type: string, title: How many, format: decimal, sent_as: number, nullable: true }
+            price: { type: string, title: Price of one, format: decimal, sent_as: number, nullable: true }
+            discount: { type: string, title: Discount in percent, format: decimal, sent_as: number, nullable: true }
+            serviceOn: { type: string, title: Day on which it is delivered, format: date, nullable: true }
+            about: { type: string, title: What else there is to know, nullable: true }
+          required: [quantity, price, discount, serviceOn, about]
+      required: [item, opportunity, quantity, price, total, before]
+    own_fields: { of: { kind: OpportunityLineItem }, input: more, filled: { quantity: Quantity, price: UnitPrice, discount: Discount, serviceOn: ServiceDate, about: Description } }
+    code: change-line-item
+    answer: { fields: { item: Id, opportunity: OpportunityId, quantity: Quantity, price: UnitPrice, discount: Discount, total: TotalPrice, currency: CurrencyIsoCode } }
+
+  take-line-item-out:
+    version: "1"
+    part: offers
+    added: 2026-12-30
+    title: { en: "Take a product out of a deal", de: "Ein Produkt aus einer Verkaufschance nehmen" }
+    about:
+      en: "Its quantity, price, discount, day and text can be put back. What stood in fields of your own is gone."
+      de: "Menge, Preis, Rabatt, Tag und Text lassen sich zurücklegen. Was in eigenen Feldern stand, ist weg."
+    words:
+      en: [remove a position from an offer, delete a line item, without the contract]
+      de: [Position aus dem Angebot entfernen, Position löschen, ohne den Vertrag]
+    docs: *item_docs
+    changes: true
+    undo: add-line-item
+    repeat: key
+    asks_first: [{ because: deletes }]
+    right: api
+    input: { type: object, properties: { item: { type: string, title: "Number of this product in the deal, as \"list-line-items\" gives it", maxLength: 18 } }, required: [item] }
+    output:
+      type: object
+      properties:
+        opportunity: { type: string, title: Number of the deal }
+        product: { type: string, title: Number of the product }
+        quantity: { type: string, title: How many there were, format: decimal, sent_as: number }
+        price: { type: string, title: Price of one, format: decimal, sent_as: number }
+        discount: { type: string, title: Discount in percent, format: decimal, sent_as: number }
+        currency: { type: string, title: Currency of the price }
+        serviceOn: { type: string, title: Day on which it was to be delivered, format: date }
+        about: { type: string, title: What else there was to know }
+      required: [opportunity, product, quantity]
+    code: take-line-item-out
+    answer: { fields: { opportunity: OpportunityId, product: Product2Id, quantity: Quantity, price: UnitPrice, discount: Discount, currency: CurrencyIsoCode, serviceOn: ServiceDate, about: Description } }
+
+  copy-opportunity:
+    version: "1"
+    part: offers
+    added: 2026-12-30
+    title: { en: "Copy a deal with its products", de: "Eine Verkaufschance mit ihren Produkten kopieren" }
+    about:
+      en: "With all its fields, also those of your own, and for the same person. Not its contacts, files, notes and quotes. A product that is not sold any more stays out, and the answer says so."
+      de: "Mit allen Feldern, auch den eigenen, und für dieselbe Person. Ohne Kontakte, Dateien, Notizen und Angebote. Ein Produkt, das nicht mehr verkauft wird, bleibt weg, und die Antwort sagt es."
+    words:
+      en: [renew a contract, the same offer again, clone an opportunity, offer for next year]
+      de: [Vertrag verlängern, dasselbe Angebot noch einmal, Opportunity klonen, Angebot fürs nächste Jahr]
+    docs: *item_docs
+    changes: true
+    undo: delete-opportunity
+    repeat: key
+    right: api
+    input:
+      type: object
+      properties:
+        opportunity: { type: string, title: Number of the deal that is copied, maxLength: 18 }
+        name: { type: string, title: Name of the copy, minLength: 1, maxLength: 120 }
+        closesOn: { type: string, title: Day on which the copy is to be closed, format: date }
+        stage: { type: string, title: "Stage in which the copy begins. Needed when the first one is closed", maxLength: 255 }
+        company: { type: string, title: "Number of another company. Without it, the same", maxLength: 18 }
+        owner: { type: string, title: "Number of the person who gets it. Without it, the same", maxLength: 18 }
+        withoutProducts: { type: boolean, title: "Without its products. Without it, with them" }
+      required: [opportunity, name, closesOn]
+    output:
+      type: object
+      properties:
+        opportunity: { type: string, title: Number of the copy }
+        link: { type: string, title: Its page }
+        products: { type: integer, title: How many products came with it }
+        refused: { type: array, title: Products that did not come with it, items: { type: object, properties: { name: { type: string, title: Name of the product }, why: { type: string, title: Why } }, required: [name, why] } }
+      required: [opportunity, link, products, refused]
+    code: copy-opportunity
+    answer: { fields: { link: { text: "https://${settings.site}.lightning.force.com/lightning/r/Opportunity/{opportunity}/view" } } }
+
+  read-stage-history:
+    version: "1"
+    part: offers
+    added: 2026-12-30
+    title: { en: "Read the stages that a deal has been through", de: "Den Verlauf einer Verkaufschance lesen" }
+    about:
+      en: "Each change of its stage, amount, day or probability, with the time and the person."
+      de: "Jede Änderung von Phase, Betrag, Tag oder Wahrscheinlichkeit mit Zeit und Person."
+    words:
+      en: [how long has it been in this stage, history of an opportunity, when did the amount change]
+      de: [wie lange schon in dieser Phase, Verlauf einer Opportunity, wann hat sich der Betrag geändert]
+    docs: https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_opportunityhistory.htm
+    changes: false
+    right: api
+    input:
+      type: object
+      properties:
+        opportunity: { type: string, title: Number of the deal, maxLength: 18 }
+        since: { type: string, title: "Only what has changed since then. Without it, all of it", format: date-time }
+      required: [opportunity]
+    output:
+      type: array
+      items:
+        type: object
+        properties:
+          stage: { type: string, title: Stage }
+          amount: { type: string, title: Amount, format: decimal, sent_as: number, nullable: true }
+          currency: { type: string, title: Currency of the amount, nullable: true }
+          closesOn: { type: string, title: Day on which it was to be closed, format: date, nullable: true }
+          probability: { type: string, title: Probability in percent, format: decimal, sent_as: number, nullable: true }
+          at: { type: string, title: Since when it was so, format: date-time }
+          until: { type: string, title: "Until when. Null: it is so now", format: date-time, nullable: true }
+          byName: { type: string, title: Who changed it, nullable: true }
+        required: [stage, at, until]
+    code: read-stage-history
+    answer: { list: found, fields: { stage: StageName, amount: Amount, currency: CurrencyIsoCode, closesOn: CloseDate, probability: Probability, at: { time: CreatedDate }, until: { time: Until }, byName: { linked: CreatedBy.Name } } }
+
 starts:
   case-made:
     version: "1"

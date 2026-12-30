@@ -35,6 +35,8 @@ export class Sales {
 
   private of = (kind: string, by: string, id: Value | undefined): Row[] => [...this.world.rows(kind).values()].filter((row) => isSame(row.get(by), id))
   private currencyOf = (row: Row | null): string => String(row?.get('CurrencyIsoCode') ?? this.world.currencies()[0])
+  /** What belongs to a deal is in its currency. */
+  private inCurrencyOf = (row: Row): Values => (this.world.currencies().length > 1 ? { CurrencyIsoCode: this.currencyOf(row) } : {})
 
   /** What the rules say before it is written. `row`: what stands there, for a change. */
   wrong(kind: string, values: Values, row: Row | null): Wrong[] {
@@ -74,13 +76,22 @@ export class Sales {
     return this.of('CampaignMember', 'CampaignId', campaign).some((one) => isSame(one.get('ContactId'), contact) || isSame(one.get('LeadId'), lead)) ? [{ code: 'DUPLICATE_VALUE', message: 'Already a campaign member.' }] : []
   }
   private wrongItem(values: Values, row: Row | null): Wrong[] {
-    if (row) return []
+    // "If you specify both Discount and Quantity, you must also specify either TotalPrice or UnitPrice." Not documented with which code it is refused
+    if (row) return values.Discount !== undefined && values.Quantity !== undefined && values.UnitPrice === undefined ? [{ code: 'FIELD_INTEGRITY_EXCEPTION', message: 'Specify UnitPrice or TotalPrice when both Discount and Quantity change' }] : []
     const [deal, entry] = [this.world.row(values.OpportunityId), this.world.row(values.PricebookEntryId)]
     if (!deal || !entry) return []
     if (entry.get('IsActive') !== true) return [{ code: 'FIELD_INTEGRITY_EXCEPTION', message: 'PricebookEntryId: pricebook entry is inactive' }]
     if (deal.get('Pricebook2Id') && !isSame(deal.get('Pricebook2Id'), entry.get('Pricebook2Id'))) return [{ code: 'FIELD_INTEGRITY_EXCEPTION', message: "The pricebook entry is in a different pricebook than the one assigned to the opportunity" }]
     if (this.currencyOf(deal) !== this.currencyOf(entry)) return [{ code: 'FIELD_INTEGRITY_EXCEPTION', message: 'The pricebook entry currency code does not match opportunity currency code' }]
     return (values.UnitPrice ?? null) === null ? [{ code: 'REQUIRED_FIELD_MISSING', message: 'Required fields are missing: [UnitPrice]' }] : []
+  }
+
+  /** "If you specify Quantity without specifying the UnitPrice, the UnitPrice value is adjusted, and the TotalPrice is held constant." With a schedule, both are ignored. */
+  meant(kind: string, values: Values, row: Row): Values {
+    if (kind !== 'OpportunityLineItem') return values
+    if (row.get('HasSchedule') === true) return Object.fromEntries(Object.entries(values).filter(([name]) => name !== 'Quantity' && name !== 'UnitPrice'))
+    if (!values.Quantity || values.UnitPrice !== undefined) return values
+    return { ...values, UnitPrice: cents(number(row.get('TotalPrice')) / number(values.Quantity) / (1 - number(row.get('Discount')) / 100)) }
   }
 
   /** What follows from it. `before`: how the record was, for a change. */
@@ -97,13 +108,13 @@ export class Sales {
     }
     if (kind === 'Opportunity') {
       const change = (name: string): boolean => before === null || before.get(name) !== row.get(name)
-      if (HISTORY.some(change)) put('OpportunityHistory', { OpportunityId: id, ...Object.fromEntries(HISTORY.map((name) => [name, row.get(name) ?? null])), PrevAmount: before?.get('Amount') ?? null, PrevCloseDate: before?.get('CloseDate') ?? null, CreatedById: row.get('CreatedById') ?? null }, by)
+      if (HISTORY.some(change)) put('OpportunityHistory', { OpportunityId: id, ...Object.fromEntries(HISTORY.map((name) => [name, row.get(name) ?? null])), ...this.inCurrencyOf(row), PrevAmount: before?.get('Amount') ?? null, PrevCloseDate: before?.get('CloseDate') ?? null }, by)
     }
     if (kind === 'PricebookEntry') {
       const product = this.world.row(row.get('Product2Id'))
       for (const name of ['Name', 'ProductCode']) row.set(name, product?.get(name) ?? null)
     }
-    if (kind === 'OpportunityLineItem') this.afterItem(row, before === null)
+    if (kind === 'OpportunityLineItem') this.afterItem(row, before === null, by)
     if (kind === 'Event') {
       const isWhole = row.get('IsAllDayEvent') === true
       const starts = isWhole ? `${String(row.get('ActivityDate') ?? String(row.get('StartDateTime')).slice(0, 10))}T00:00:00.000Z` : String(row.get('StartDateTime') ?? row.get('ActivityDateTime'))
@@ -132,27 +143,27 @@ export class Sales {
     }
     if (['Campaign', 'CampaignMember', 'Contact', 'Lead', 'Opportunity', 'Account'].includes(kind)) this.count()
   }
-  private afterItem(row: Row, isNew: boolean): void {
+  private afterItem(row: Row, isNew: boolean, by: string | null): void {
     const [entry, deal] = [this.world.row(row.get('PricebookEntryId'))!, this.world.row(row.get('OpportunityId'))!]
     if (isNew) {
       const product = this.world.row(entry.get('Product2Id'))!
-      for (const [name, value] of Object.entries({ Product2Id: product.get('Id')!, ListPrice: entry.get('UnitPrice') ?? null, ProductCode: product.get('ProductCode') ?? null, Name: `${String(deal.get('Name'))} ${String(product.get('Name'))}`.slice(0, 376) })) row.set(name, value)
+      for (const [name, value] of Object.entries({ Product2Id: product.get('Id')!, ListPrice: entry.get('UnitPrice') ?? null, ProductCode: product.get('ProductCode') ?? null, Name: `${String(deal.get('Name'))} ${String(product.get('Name'))}`.slice(0, 376), ...this.inCurrencyOf(deal) })) row.set(name, value)
       if (!deal.get('Pricebook2Id')) deal.set('Pricebook2Id', entry.get('Pricebook2Id')!)
     }
     const whole = cents(number(row.get('Quantity')) * number(row.get('UnitPrice')))
     row.set('Subtotal', whole)
     row.set('TotalPrice', cents(whole * (1 - number(row.get('Discount')) / 100)))
-    this.sum(deal)
+    this.sum(deal, by)
   }
   /** "Amount: if the opportunity has products, the sum of them. What somebody writes there is ignored." */
-  sum(deal: Row): void {
+  sum(deal: Row, by: string | null): void {
     const items = this.of('OpportunityLineItem', 'OpportunityId', deal.get('Id'))
     deal.set('HasOpportunityLineItem', items.length > 0)
     if (items.length === 0) return
     const [before, amount] = [new Map(deal), cents(items.reduce((sum, one) => sum + number(one.get('TotalPrice')), 0))]
     if (deal.get('Amount') === amount) return
     deal.set('Amount', amount)
-    this.after('Opportunity', deal, before, null)
+    this.after('Opportunity', deal, before, by)
   }
   /** The numbers of every campaign, and what a member shows of its person. */
   private count(): void {
@@ -178,13 +189,13 @@ export class Sales {
     return kind === 'AccountContactRelation' && row.get('IsDirect') === true ? { code: 'FIELD_INTEGRITY_EXCEPTION', message: "You can't delete the direct relationship. Change the account of the contact instead." } : null
   }
   /** What goes with it. */
-  gone(kind: string, row: Row): void {
+  gone(kind: string, row: Row, who: string | null): void {
     const id = row.get('Id')
     for (const [child, by] of CHILDREN[kind] ?? []) for (const one of this.of(child, by, id)) this.world.rows(child).delete(shortId(String(one.get('Id'))))
     if (kind === 'ContentNote') this.world.rows('ContentDocument').delete(shortId(String(id)))
     if (kind === 'OpportunityLineItem') {
       const deal = this.world.row(row.get('OpportunityId'))
-      if (deal) this.sum(deal)
+      if (deal) this.sum(deal, who)
     }
     this.count()
   }

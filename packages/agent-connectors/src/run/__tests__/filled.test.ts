@@ -14,7 +14,7 @@ import { NO_FILES } from './no-files.ts'
 const VALUES: Readonly<Record<string, string>> = { salesforce: '500000000000001AAA', dynamics: '00000000-0000-4000-8000-000000000001', hubspot: '1' }
 /** What says which record it is, what stands beside a field, and what is no field of the record but a link to another one. */
 const NO_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  salesforce: ['object', 'case', 'contact', 'company', 'lead', 'opportunity', 'campaign', 'record', 'allowDouble', 'byRules'],
+  salesforce: ['object', 'case', 'contact', 'company', 'lead', 'opportunity', 'campaign', 'item', 'priceBook', 'record', 'allowDouble', 'byRules'],
   dynamics: ['object', 'case', 'contact', 'company', 'opportunity', 'record', 'allowDouble', 'ownerKind'],
   hubspot: ['contact', 'company', 'deal', 'ticket'],
 }
@@ -38,7 +38,7 @@ for (const [id, value] of Object.entries(VALUES)) {
         }
         const others = Object.keys(action.input.properties).filter((one) => one !== own.input && !Object.hasOwn(own.filled ?? {}, one))
         // at HubSpot a link to another record is no field. Elsewhere it is one, so only the record itself is none
-        const isNone = (one: string) => NO_FIELDS[id]!.includes(one) && (id === 'hubspot' || one in record || /^(?:allow|by|owner)[A-Z]/.test(one))
+        const isNone = (one: string) => NO_FIELDS[id]!.includes(one) && (id === 'hubspot' || one in record || /^(?:(?:allow|by|owner)[A-Z]|priceBook$)/.test(one))
         expect(others.filter((one) => !isNone(one))).toEqual([])
       })
     }
@@ -46,5 +46,5 @@ for (const [id, value] of Object.entries(VALUES)) {
 }
 
 test('an action that makes a record says so, and one that changes a record does not', () => {
-  for (const [id, app] of Object.entries(APPS)) for (const { id: name, own } of withOwn(app)) expect([id, name, own.is_new === true]).toEqual([id, name, name.startsWith('make-')])
+  for (const [id, app] of Object.entries(APPS)) for (const { id: name, own } of withOwn(app)) expect([id, name, own.is_new === true]).toEqual([id, name, /^(?:make|add)-/.test(name)])
 })

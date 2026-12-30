@@ -17,7 +17,7 @@ import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index
 
 export interface Kind {
   /** Our name for the number of such a record in an input. */
-  one: 'case' | 'contact' | 'company' | 'lead' | 'opportunity' | 'record' | 'campaign' | 'task' | 'event'
+  one: 'case' | 'contact' | 'company' | 'lead' | 'opportunity' | 'record' | 'campaign' | 'item' | 'task' | 'event'
   /** As Salesforce calls it. Null: the input says it. */
   object: string | null
   /** Our names, and those of the fields. */
@@ -71,6 +71,12 @@ export const CAMPAIGN: Kind = {
     leads: 'NumberOfLeads', converted: 'NumberOfConvertedLeads', contacts: 'NumberOfContacts', answers: 'NumberOfResponses', opportunities: 'NumberOfOpportunities', won: 'NumberOfWonOpportunities', amount: 'AmountAllOpportunities', amountWon: 'AmountWonOpportunities', ...TIMES,
   },
   linked: { partOfName: { by: 'ParentId', path: 'Parent.Name' }, ...OWNER },
+}
+/** A product of a deal. Which price it has over there goes by the price book, so whoever writes one says that beside it. */
+export const ITEM: Kind = {
+  one: 'item', object: 'OpportunityLineItem', words: 'Name', hasMoney: true, fixed: ['opportunity', 'product', 'listPrice', 'total'],
+  fields: { opportunity: 'OpportunityId', product: 'Product2Id', quantity: 'Quantity', price: 'UnitPrice', listPrice: 'ListPrice', discount: 'Discount', total: 'TotalPrice', serviceOn: 'ServiceDate', about: 'Description' },
+  linked: {},
 }
 export const CASE = KINDS[0]!
 export const ANY = KINDS.at(-1)!
@@ -280,14 +286,19 @@ export async function formNamed(parts: Pick<PrepareParts, 'ask'>, object: string
 }
 export const formIs = async (parts: PrepareParts, object: string, name: string): Promise<string> => `RecordTypeId = ${quoted(await formNamed(parts, object, name))}`
 
-/** What is to be written, by the names of Salesforce, with its values. */
-export async function written(kind: Kind, parts: PrepareParts, isNew: boolean): Promise<JsonObject> {
-  const { input, fields } = parts
+/** The fields that the input fills, and those of the company that stand in `more`. Nothing is asked for this. `given`: what the action puts beside it by itself. */
+export function saidIn(kind: Kind, input: JsonObject, given: readonly string[] = []): { own: JsonObject; usual: JsonObject } {
   const { more } = input
   const own = typeof more === 'object' && more !== null && !Array.isArray(more) ? more : {}
   const usual = Object.fromEntries(Object.entries(kind.fields).flatMap(([name, field]): Array<[string, Json]> => (input[name] === undefined || kind.fixed.includes(name) ? [] : [[field, input[name]]])))
-  const twice = Object.keys(own).find((name) => Object.hasOwn(usual, name) || (name === CURRENCY && kind.hasMoney && input.currency !== undefined))
+  const twice = Object.keys(own).find((name) => Object.hasOwn(usual, name) || given.includes(name) || (name === CURRENCY && kind.hasMoney && input.currency !== undefined))
   if (twice !== undefined) throw new BadInput(`"${twice}" stands in the input twice.`)
+  return { own, usual }
+}
+/** What is to be written, by the names of Salesforce, with its values. */
+export async function written(kind: Kind, parts: PrepareParts, isNew: boolean, given: readonly string[] = []): Promise<JsonObject> {
+  const { input, fields } = parts
+  const { own, usual } = saidIn(kind, input, given)
   const object = objectOf(kind, input)
   if (kind.hasMoney && isText(input.currency)) {
     if ((await fields(object)).fields.some(({ name }) => name === CURRENCY)) usual[CURRENCY] = input.currency
@@ -297,7 +308,7 @@ export async function written(kind: Kind, parts: PrepareParts, isNew: boolean): 
   const there = await fields(object, Object.keys(own))
   // an account that may write nothing at all: Salesforce says it, with the right that is missing
   if (there.fields.every(({ isFixed }) => isFixed)) return { ...usual, ...own }
-  const values = writtenFields(there, { ...usual, ...own }, { isNew })
+  const values = writtenFields(there, { ...usual, ...own }, { isNew, given })
   for (const { name, type } of there.fields) if (type === 'record' && isText(values[name])) values[name] = idOf(values[name], name)
   // it takes several choices as one text
   return Object.fromEntries(Object.entries(values).map(([name, value]) => [name, Array.isArray(value) ? value.join(';') : value]))

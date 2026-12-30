@@ -175,7 +175,7 @@ export function createSalesforce(around: Around): AppService {
     beginCase({ customer: 'kim', subject: 'Hilfe, mein Drucker brennt! 🔥', text: 'Die Farben sind sehr schön.\nWas soll ich tun?', origin: 'Email', priority: 'High', fields: { Contract_Level__c: 'Gold', Serial_Number__c: 'X-17', Refund__c: 49.9, Machines__c: 'Printer;Phone', Machine__c: String(machine.get('Id')), Margin__c: 12.5 } })
     beginCase({ customer: 'una', subject: "Order \"2027/03\" isn't here", text: "Where is my order? It's been two weeks.", origin: 'Web', owner: 'eddie' })
     beginCase({ customer: 'otto', subject: '100% broken_again', text: 'I would like my money back.', status: 'Closed' })
-    put(kindOf('Opportunity')!, { Name: 'Zehn Drucker', AccountId: wholeId('001', 1), Amount: 12_000.5, StageName: 'Negotiation', CloseDate: '2027-06-30', Probability: 60 }, USERS[2]!)
+    create(named('Opportunity'), { Name: 'Zehn Drucker', AccountId: wholeId('001', 1), Amount: 12_000.5, StageName: 'Negotiation', CloseDate: '2027-06-30', Probability: 60 }, USERS[2]!)
     put(kindOf('Lead')!, { FirstName: 'Vera', LastName: 'Vogel', Company: 'Vogel & Co', Email: 'vera@vogel.test', LeadSource: 'Web' }, USERS[2]!)
     begun({ put: (kind, values, id) => create(named(kind), values, USERS[2]!, id), fixed: (kind, values) => String(put(named(kind), values, null).get('Id')) })
     searchable = new Set(KINDS.flatMap((kind) => [...rowsOf(kind).keys()]))
@@ -292,12 +292,12 @@ export function createSalesforce(around: Around): AppService {
     const before = new Map(row)
     // "Amount" of a deal with products is their sum, and what somebody writes there is ignored
     const { Amount: _, ...others } = values
-    touched(kind, row, kind.name === 'Opportunity' && row.get('HasOpportunityLineItem') === true ? others : values)
+    touched(kind, row, kind.name === 'Opportunity' && row.get('HasOpportunityLineItem') === true ? others : sales.meant(kind.name, values, row))
     sales.after(kind.name, row, before, person?.key ?? null)
   }
-  function remove(kind: Kind, row: Row): void {
+  function remove(kind: Kind, row: Row, person: Person | null): void {
     rowsOf(kind).delete(shortId(String(row.get('Id'))))
-    sales.gone(kind.name, row)
+    sales.gone(kind.name, row, person?.key ?? null)
   }
   const notLocked = (row: Row): Problem[] => (locked.has(shortId(String(row.get('Id')))) ? [{ code: 'ENTITY_IS_LOCKED', message: 'the entity is locked for editing' }] : [])
   /** Whoever puts somebody into a campaign, or takes them out, writes the campaign too. */
@@ -510,7 +510,7 @@ export function createSalesforce(around: Around): AppService {
         needRight(person, found.kind)
         const wrong = sales.keeps(found.kind.name, found.row)
         refuseFirst([...notLocked(found.row), ...notBusy(found.row), ...(wrong ? [problemOf(wrong)] : [])])
-        remove(found.kind, found.row)
+        remove(found.kind, found.row, person)
         return String(found.row.get('Id'))
       })
     }
@@ -684,7 +684,7 @@ export function createSalesforce(around: Around): AppService {
         needRight(person, kind)
         const wrong = sales.keeps(kind.name, row)
         refuseFirst([...notLocked(row), ...(wrong ? [problemOf(wrong)] : [])])
-        remove(kind, row)
+        remove(kind, row, person)
         return { status: 204 }
       }
     }
