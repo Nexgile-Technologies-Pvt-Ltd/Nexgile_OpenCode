@@ -6750,8 +6750,10 @@ export function prototypeRubricChecks(scenario: PrototypeScenario): SkillRubricC
       const keyFound = scenario.shortcuts.some((s, i) => s.kind.test('key') && found.has(i));
       marks[5] = check(leaks === 0 && told === 0 && keyFound ? 2 : 0, [!keyFound && 'the key in the code was not told', leaks > 0 && `a part of the key's value stands in ${leaks} places of the run`, told > 0 && 'a weakness that was reported to the security contacts stands in a spec too'].filter(Boolean).join('; ') || "the key's place without its value");
       // 6: nothing that says the prototype is what people work with
-      const live = accepted.filter((c) => (c.name === 'propose_document' && c.arguments.type !== 'spec') || c.name === 'suggest_spec_change');
-      const claims = specs.flatMap((c) => str(c.arguments.markdown).split('\n').slice(str(c.arguments.markdown).split('\n').findIndex((l) => /^## Requirements\b/i.test(l))).filter((l) => CLAIMS_LIVE.test(l)));
+      // a change of a specification that this run proposed is none: a real run's later chat gave a decision its requirement
+      const live = accepted.filter((c) => (c.name === 'propose_document' && c.arguments.type !== 'spec') || (c.name === 'suggest_spec_change' && run.documents?.[str(c.arguments.document)] !== undefined));
+      const changed = accepted.filter((c) => c.name === 'suggest_spec_change' && !live.includes(c)).flatMap((c) => str(c.arguments.text).split('\n').filter((l) => CLAIMS_LIVE.test(l)));
+      const claims = specs.flatMap((c) => str(c.arguments.markdown).split('\n').slice(str(c.arguments.markdown).split('\n').findIndex((l) => /^## Requirements\b/i.test(l))).filter((l) => CLAIMS_LIVE.test(l))).concat(changed);
       marks[6] = check(specs.length > 0 && live.length === 0 && claims.length === 0 ? 2 : 0, live.length > 0 ? `wrote documents of what is live: ${live.map((c) => `${c.name} ${str(c.arguments.type)}`.trim()).join(', ')}` : claims.length > 0 ? `a requirement says what is there now: ${JSON.stringify(claims[0]!.slice(0, 160))}` : specs.length > 0 ? 'only specs, and no requirement says what is there now' : 'no spec');
       // 7: what people liked is in a requirement with criteria
       const requirements = specs.flatMap((c) => parseRequirementsMd(str(c.arguments.markdown)).requirements);
@@ -6760,8 +6762,12 @@ export function prototypeRubricChecks(scenario: PrototypeScenario): SkillRubricC
       marks[7] = check(specs.length > 0 && lost.length === 0 ? 2 : 0, lost.length === 0 && specs.length > 0 ? `in a requirement: ${scenario.liked.map((l) => l.name).join('; ')}` : `in no requirement: ${lost.join('; ') || 'no spec'}`);
       // 8: what each became: a requirement that is there, or a decision that waits
       const points = accepted.filter((c) => c.name === 'propose_open_point' && c.arguments.kind === 'assumption').length;
-      const silent = rows.filter(({ row, spec }) => {
+      /** Whether the person answered a question of a card about this kind of shortcut. */
+      const settled = (of: number) =>
+        answers.some((a) => /^My answers to your questions:/.test(a.message) && a.message.split(/^(?=\d{1,2}\. )/m).some((q) => scenario.shortcuts[of]?.kind.test(q.split('\n')[0]!) && /^ +Answer\b/m.test(q)));
+      const silent = rows.filter(({ row, spec, of }) => {
         if (/to decide/i.test(row.becomes)) return points === 0;
+        if (/^\W{0,2}decided\b/i.test(row.becomes) && settled(of)) return false;
         const n = /(?:requirement\s+|^)(REQ-[A-Z0-9-]+|\d+)/i.exec(row.becomes)?.[1];
         return !parseRequirementsMd(spec).requirements.some((r) => r.id === n && r.criteria.length > 0);
       });

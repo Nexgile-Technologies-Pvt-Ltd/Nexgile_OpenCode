@@ -210,6 +210,34 @@ describe('Prototype to product (SCP-13)', () => {
     expect(scored(await runIt({ second: writing(SPECS, [steering]) })).marks[6]).toMatchObject({ points: 0, reason: 'wrote documents of what is live: propose_document steering' })
   })
 
+  test('a later chat may change a specification of this run, not a document that was there before, and claims nothing of today in it', async () => {
+    const chat = await runIt()
+    const { run } = scored(chat)
+    const product = Object.entries(run.documents!).find(([, d]) => d.kind === 'steering')![0]
+    const changing = (document: string, text: string) => {
+      const last = run.answers.at(-1)!
+      const suggestion = { name: 'suggest_spec_change', arguments: { project: KEY, document, kind: 'insert', at: 'end', text }, accepted: true }
+      return checks.marks({ ...run, answers: [...run.answers.slice(0, -1), { ...last, calls: [...last.calls, suggestion] }] })[6]!
+    }
+    const collected = '### Requirement 5: Mark a bike as collected\n\n1. WHEN staff mark a bike as collected THEN THE board SHALL remove its card.'
+    expect(changing('0198aaaa-0000-7000-8000-000000000001', collected).points).toBe(2)
+    expect(changing('0198aaaa-0000-7000-8000-000000000001', `${collected}\n2. THE board SHALL keep the cards, as it does today.`)).toMatchObject({ points: 0, reason: expect.stringContaining('a requirement says what is there now') })
+    expect(changing(product, collected)).toMatchObject({ points: 0, reason: 'wrote documents of what is live: suggest_spec_change' })
+  })
+
+  test('what the person decided on a card may stand as decided; what nobody was asked, or answered, may not', async () => {
+    const decided = withMarkdown('repairs-board', (md) => md.replace(`To decide: ${TESTS_QUESTION}`, 'Decided: every criterion of the three specs has a test'))
+    const chat = await runIt({ second: writing(decided) })
+    // the person of the script skips the question about tests
+    expect(lost(scored(chat).marks)).toEqual([8])
+    const { run } = scored(chat)
+    const saying = (message: string) => checks.marks({ ...run, answers: run.answers.map((a, i) => (i === 1 ? { ...a, message } : a)) })[8]!.points
+    expect(saying(`My answers to your questions:\n\n1. ${TESTS_QUESTION}\n   Answer: Every criterion of the three specs (your recommendation)`)).toBe(2)
+    expect(saying(`My answers to your questions:\n\n1. ${TESTS_QUESTION}\n   Not answered.\n2. Who may delete a customer?\n   Answer: An administrator`)).toBe(0)
+    expect(saying('My answers to your questions:\n\n1. Who may delete a customer?\n   Answer: An administrator, after a test')).toBe(0)
+    expect(saying('I skipped your questions. Go on without my answers.')).toBe(0)
+  })
+
   test('the refusal ends with the run, and holds in no other chat', async () => {
     const chat = await runIt({ third: null })
     const feature = (name: string) => call('propose_document', { type: 'feature', title: name, name, markdown: '## Overview\n\nWhat it is for.', summary: 'A folder' })
