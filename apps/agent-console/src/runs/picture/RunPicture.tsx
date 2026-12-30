@@ -31,11 +31,13 @@ import { PictureTools, searchedIn } from './PictureTools.tsx'
 import { PlayBar } from './PlayBar.tsx'
 import { runSoFar, type RunTime } from './run-times.ts'
 import { slowStep, StepsOnPicture } from './StepsOnPicture.tsx'
-import { StepSide } from './StepSide.tsx'
+import type { StepSideProps } from './StepSide.tsx'
 import { usePlay } from './use-play.ts'
 import { laneWords } from './words.ts'
 
 type Run = Answer<'runs.get'>
+/** What a step did, with the story of its call: only whoever chooses a step needs it. */
+const SIDE = { path: 'runs/step-side', load: async () => (await withLateTexts(import('./StepSide.tsx'), 'inbox.problem', 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story')).StepSide }
 /** Only for operators where the part `flows` is on. */
 const REPEAT = { path: 'runs/repeat-card', load: async () => (await withLateTexts(import('../repeat/RepeatCard.tsx'), 'picture', 'repeat', 'runs.fact', 'runs.problem')).RepeatCard }
 const LOOK = { path: 'runs/look-now', load: async () => (await withLateTexts(import('../repeat/LookNow.tsx'), 'repeat')).LookNow }
@@ -187,7 +189,8 @@ function Drawn({ area, run, followed: { events }, words, times, starts, again, a
         </div>
         {open && (
           <div className="grid min-w-0 content-start gap-4">
-            <StepSide
+            <OpenPage<StepSideProps>
+              page={SIDE}
               area={area.id} run={run.id} step={open} on={on} soFar={soFar} events={shown} chosen={rounds} onRounds={(next) => setChosen({ step: open.key, rounds: next })} inner={inner} words={words} times={times}
               below={isRepeater ? (action, wasDone) => <OpenPage key={action} page={LOOK} area={area.id} action={action} wasDone={wasDone} times={times} /> : undefined}
             />
