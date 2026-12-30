@@ -13737,6 +13737,7 @@
   "secrets.place.env": "Environment",
   "secrets.place.file": "File",
   "secrets.place.google": "Google Secret Manager",
+  "secrets.place.madeUp": "So far this was tried with a made-up service that follows the documents of the maker, and not with a real account.",
   "secrets.place.stored": "Typed here",
   "secrets.place.vault": "Vault",
   "secrets.puts": "The new value is on its way.",

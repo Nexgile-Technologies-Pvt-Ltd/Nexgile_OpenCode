@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { inTurns, Turns } from '../../clock/index.ts'
 import { longestStop } from '../../testing/standstill.ts'
 import { cleanedValue, secretCleaner, withoutSecrets } from '../index.ts'
-import { valueCleaned, withoutMasked } from '../without.ts'
+import { valueCleaned, withoutMasked, withoutSecret } from '../without.ts'
 
 /** Signs that each way of writing changes, around a piece that no way does. */
 const SECRET = `p/+"Kq7Marker"%&='<\\é 💶x`
@@ -179,4 +179,11 @@ describe('a key that a vendor shows in part', () => {
     withoutMasked('a'.repeat(200_000) + '*'.repeat(200_000), [key])
     expect(performance.now() - began).toBeLessThan(2_000)
   })
+})
+
+test('what a system says to one secret has none of its parts and none of its last signs', () => {
+  const said = (secret: string) => withoutSecret('The shop does not know wg-2027-next (****next) of the user shop.', secret)
+  expect(said('wg-2027-next')).toBe('The shop does not know [secret] ([secret]) of the user shop.')
+  expect(said(JSON.stringify({ username: 'shop', password: 'wg-2027-next' }))).toBe('The shop does not know [secret] ([secret]) of the user shop.')
+  for (const other of ['another one', '{ no JSON', '{"password": 7}']) expect(said(other)).toContain('wg-2027-next (****next)')
 })

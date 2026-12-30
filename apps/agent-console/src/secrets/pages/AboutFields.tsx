@@ -6,6 +6,9 @@ import { Field } from '../../ui/PageField.tsx'
 import { type Draft, nameOfDraft } from '../draft.ts'
 import { type PlaceKind, roleWord } from '../words.ts'
 
+/** The steps with a real account stand in #2113. */
+const KEY_SERVICES: ReadonlySet<PlaceKind> = new Set(['vault', 'aws', 'azure', 'google'])
+
 interface AboutFieldsProps {
   draft: Draft
   change(more: Partial<Draft>): void
@@ -57,7 +60,7 @@ export function AboutFields({ draft, change, wrong, choices, isNew, hasPlace = t
         </Field>
       </div>
       {hasPlace && kinds.length > 1 && (
-        <Field field="place" label={t('secrets.place')} error={error('place')}>
+        <Field field="place" label={t('secrets.place')} hint={KEY_SERVICES.has(draft.place) ? t('secrets.place.madeUp') : undefined} error={error('place')}>
           {(given) => (
             <select {...given} value={draft.place} onChange={(event) => change({ place: kinds.find((kind) => kind === event.target.value)! })}>
               {kinds.map((kind) => (

@@ -10,6 +10,8 @@ import { madeUpGoogle, madeUpVault } from '../../testing/key-services.ts'
 import { AreaSecrets, FRESH_MS, HOLDS_MS, keyServices, KeptSecrets, localSecrets, type Looks, MOST_BYTES, NamedSecrets, type PlaceOfNamed, rowOfNamed, rowOfNext, secretServicesSettings } from '../index.ts'
 
 const KEYS = readRuntimeKeys([{ id: 'k-2027', key: Buffer.alloc(32, 7).toString('base64') }, { id: 'k-2026', key: Buffer.alloc(32, 6).toString('base64') }])
+/** As it was before the Runtime got a newer key, and when somebody has taken the older one out of the settings. */
+const [BEFORE, WITHOUT] = [{ current: 'k-2026', keys: KEYS.keys }, readRuntimeKeys([{ id: 'k-2027', key: Buffer.alloc(32, 7).toString('base64') }])]
 const ADAM: AreaActor = { kind: 'person', id: 'adam' }
 const PIPELINE: AreaActor = { kind: 'access_key', id: 'deploy-1' }
 const EFFECT = 'nothing works'
@@ -40,13 +42,13 @@ beforeEach(async () => {
 afterEach(() => Promise.all([vault.service.close(), google.service.close()]))
 
 /** Another program with the same database: it has nothing in its memory. */
-function make(): { secrets: AreaSecrets; named: NamedSecrets } {
+function make(keys = KEYS): { secrets: AreaSecrets; named: NamedSecrets } {
   const services = keyServices(
     secretServicesSettings.parse({ vault: { address: vault.service.url, access: { token: { env: 'VAULT' } } }, google: { project: 'acme-agents', address: google.service.url, access: { serviceAccount: { env: 'GOOGLE' } } } }),
     { fetch: (input, init) => fetch(input, init), own: localSecrets({ VAULT: 't-root', GOOGLE: google.account() }), now: () => clock.now() },
   )
-  secrets = new AreaSecrets({ store: t.store, clock, keys: KEYS, env: { SHOP_KEY: 'of the variable' }, services, log: { warn: () => {} } })
-  named = new NamedSecrets({ store: t.store, clock, keys: KEYS, secrets, services })
+  secrets = new AreaSecrets({ store: t.store, clock, keys, env: { SHOP_KEY: 'of the variable' }, services, log: { warn: () => {} } })
+  named = new NamedSecrets({ store: t.store, clock, keys, secrets, services })
   return { secrets, named }
 }
 const inFinance = <T>(run: Parameters<typeof t.store.inArea<T>>[1]) => t.store.inArea('finance', run)
@@ -214,6 +216,44 @@ describe('a new value', () => {
     expect(await read()).toBe('first')
     expect(await named.putNext('finance', 'shop-key', { env: 'SHOP_KEY' }, 'x', {}, ADAM)).toMatchObject({ code: 'only_read' })
     expect(await named.putNext('finance', 'shop-key', { file: '/run/secrets/x' }, 'x', {}, ADAM)).toMatchObject({ code: 'only_read' })
+  })
+
+  test('that was encrypted with an older key goes on, the page says so, and a new one has the newest key', async () => {
+    make(BEFORE)
+    await give('first')
+    const waits = await wait('second')
+    make()
+    expect(await read()).toBe('first')
+    expect((await one())!.value).toMatchObject({ hasOldKey: true })
+    await take(waits)
+    expect(await both()).toEqual(['second', 'first'])
+    expect((await one())!.value).toMatchObject({ hasOldKey: false })
+  })
+
+  test('takes the place of one that nobody can open any more, because its key is gone', async () => {
+    make(BEFORE)
+    await give('first')
+    make(WITHOUT)
+    expect(await read().catch(({ code }) => code)).toBe('away')
+    await take(await wait('second'))
+    // the one before is as good as ended
+    expect(await both()).toEqual(['second'])
+  })
+
+  test('is not there any more after an older backup is put back: the one of that day holds, and it is renewed once more', async () => {
+    await give('first')
+    const backup = await sql`select (select jsonb_agg(to_jsonb(s)) from secrets s) as secrets, (select jsonb_agg(to_jsonb(n)) from named_secrets n) as named`
+    await take(await wait('second'))
+    await wait('third')
+    expect(await read()).toBe('second')
+    await sql.unsafe('delete from secrets; delete from named_secrets')
+    await sql`insert into secrets select * from jsonb_populate_recordset(null::secrets, ${backup[0].secrets})`
+    await sql`insert into named_secrets select * from jsonb_populate_recordset(null::named_secrets, ${backup[0].named ?? []})`
+    // the program that ran all the time has nothing of it in its memory
+    expect(await both()).toEqual(['first'])
+    expect((await one())!.next).toBeNull()
+    await take(await wait('second'))
+    expect(await both()).toEqual(['second', 'first'])
   })
 
   test('is tried in one place without the others noticing it, and nobody is told what goes wrong', async () => {

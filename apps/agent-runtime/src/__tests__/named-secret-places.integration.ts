@@ -207,6 +207,8 @@ describe('an address for events', () => {
   test('checks signatures with it, and takes both while its sender changes to the new one', async () => {
     const value = { sign: { form: 'hmac', header: 'x-shop-signature', before: 'sha256=' }, event: 'body.type', id: 'headers.x-shop-id', input: { order: { from: 'body.id' }, note: { value: 'none' } } }
     expect(await api('PUT', `/settings/${PLACE}`, { value, replaces: null, reason: 'The shop is new' })).toMatchObject({ status: 200 })
+    await make('signing-short', 'too-short')
+    expect((await api('POST', '/secrets/signing-short/use', { place: PLACE, ...why })).error).toMatchObject({ reason: 'wrong_value', message: 'The secret "signing-short" does not fit here. Somebody could find it out by trying: it needs at least 24 bytes.' })
     await make('signing', SIGNING[0])
     expect(await api('POST', '/secrets/signing/use', { place: PLACE, ...why })).toMatchObject({ status: 200, proposal: null })
     expect(await usesOf('signing')).toMatchObject([{ id: PLACE, of: 'event_address', page: BY_SHOP, takesOld: true }])
@@ -234,6 +236,15 @@ describe('Another copy of the program has not looked at the settings since', () 
     expect((await change()).status).toBeOneOf([200, 201])
     return look()
   }
+  test('and its list has what was made and what was deleted a moment ago', async () => {
+    const names = async () => Object.fromEntries((await call(copy, ada, 'GET', '/api/v1/areas/finance/secrets')).body.secrets.map(({ name, hasValue }: { name: string; hasValue: boolean }) => [name, hasValue]))
+    const isThere = async () => [(await names())['a-moment-ago'], (await call(copy, ada, 'GET', '/api/v1/areas/finance/secrets/a-moment-ago')).status]
+    expect(await after(() => api('POST', '/secrets', { name: 'a-moment-ago', value: 'some-value-of-it', ...why }), isThere)).toEqual([true, 200])
+    expect(await after(() => api('DELETE', '/secrets/a-moment-ago', why), isThere)).toEqual([undefined, 404])
+    // whoever needs the value has it as soon, without that anybody has opened the page
+    const read = () => copy.runtime.secrets.readPlace('finance', 'whoever', { source: 'named', reference: 'just-made' }, 'nothing works')
+    expect(await after(() => api('POST', '/secrets', { name: 'just-made', value: 'some-value-of-it', ...why }), read)).toBe('some-value-of-it')
+  })
   test('and a call of it is never without a secret, whichever way a connection changes to another one', async () => {
     const shop = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => Response.json({ number: 'A-7' }, { status: /^Bearer key-of-the-shop-[1-3]$/.test(request.headers.get('authorization') ?? '') ? 200 : 401 }) })
     const save = async (more: object) => api('PUT', '/connections/stock', { kind: 'http', settings: { url: `http://127.0.0.1:${shop.port}`, sign_in: 'bearer' }, secret: null, test: false, replaces: await changeOf('/connections/stock'), ...why, ...more })

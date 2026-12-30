@@ -119,6 +119,7 @@ areas:
 - **When the service renews by itself**, or somebody does it there, the Runtime reads the new value within a minute, and there is nothing to do here.
 - **When the service does not answer**, the value that was read last goes on until it is 15 minutes old, and the page of the secret says until when that is. After that, calls that need it do not leave, the page says so, and it stands on the page **Problems**. When the service answers again, everything goes on by itself.
 - A variable and a file can only be read. Whoever runs the machine renews them.
+- **The four key services were tried with made-up ones** that follow the documents of their makers and refuse what these refuse, and not yet with real accounts. The steps for whoever has one stand in [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
 - A secret that is used moves from the Runtime to a place outside only when the same value lies there. The other way, it has to be made anew.
 
 ## In the settings file
