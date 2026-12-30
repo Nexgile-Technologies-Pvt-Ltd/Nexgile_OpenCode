@@ -13,16 +13,18 @@ import { type Asks, type Query, valuesFor } from '../asking.ts'
 import type { AskedAnswer, AskHow } from '../index.ts'
 
 const PLAIN = 'application/json;odata=nometadata'
-interface Asked { values?: JsonObject; query?: Query; body?: Json; how?: AskHow }
+interface Asked { values?: JsonObject; query?: Query; body?: Json; headers?: Record<string, string>; how?: AskHow }
+/** Changes only what is named: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/complete-basic-operations-using-sharepoint-rest-endpoints */
+export const MERGE = { 'X-HTTP-Method': 'MERGE', 'IF-MATCH': '*' } as const
 
 /** One request below a site. `path`: "/_api/web/lists(guid'{list}')". What stands in brackets are values. */
-export function atSite(parts: Asks, method: AppRequest['method'], site: string, path: string, { values = {}, query = {}, body, how }: Asked = {}): Promise<AskedAnswer> {
+export function atSite(parts: Asks, method: AppRequest['method'], site: string, path: string, { values = {}, query = {}, body, headers, how }: Asked = {}): Promise<AskedAnswer> {
   const steps = site.split('/').filter((step) => step !== '')
   const asked = valuesFor(query)
   // it says how it is written, and a type of ours in front of it would say less
   const bytes = body === undefined ? undefined : { data: new TextEncoder().encode(JSON.stringify(body)), type: PLAIN }
   return parts.ask(
-    { method, at: 'sites', path: `${steps.map((_, at) => `/{site_${at}}`).join('')}${path}`, query: asked.places, headers: { Accept: PLAIN } },
+    { method, at: 'sites', path: `${steps.map((_, at) => `/{site_${at}}`).join('')}${path}`, query: asked.places, headers: { Accept: PLAIN, ...headers } },
     { ...Object.fromEntries(steps.map((step, at) => [`site_${at}`, step])), ...values, ...asked.values },
     { ...how, ...(bytes && { bytes }) },
   )

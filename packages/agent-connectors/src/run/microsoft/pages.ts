@@ -19,6 +19,7 @@ import type { AppFile, AppFunction, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
 import { listed, quoted, timeOf } from './common.ts'
 import { type By, isOurs, nameOfWho } from './files.ts'
+import { atSite, inQuotes, isAtHome, pathOfSite } from './sharepoint.ts'
 import { decoded, type Site, siteAt } from './sites.ts'
 
 interface Part { id?: string; '@odata.type'?: string; innerHtml?: string; webPartType?: string; data?: JsonObject }
@@ -367,6 +368,24 @@ const publishPage: AppFunction = async (parts) => {
   return shown(now)
 }
 
+/** Only the people who work on the pages see it then, as before it was published. Graph cannot do that, and SharePoint's own interface can. */
+const unpublishPage: AppFunction = async (parts) => {
+  const { known, writeDown } = parts
+  const { site, page } = await pageIn(parts)
+  isAtHome(site.webUrl!, parts.settings)
+  if (!isPublished(page)) {
+    if (known === null) throw new BadInput(`"${page.title ?? page.name ?? ''}" is not published, so nobody sees it who only reads.`)
+    return shown(page)
+  }
+  if (known === null) await writeDown({ begun: true })
+  const place = pathOfSite(site.webUrl)
+  // https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn450841(v=office.15)#unpublish-method
+  // a version in another language lies in a folder of its own, and the address says so
+  const path = URL.canParse(page.webUrl ?? '') ? decoded(new URL(page.webUrl!).pathname) : `${place}/${page.webUrl ?? `SitePages/${page.name ?? ''}`}`
+  await atSite(parts, 'POST', place, "/_api/web/GetFileByServerRelativePath(decodedurl='{path}')/Unpublish(comment='')", { values: { path: inQuotes(path) }, how: { mayRepeat: true } })
+  return shown((await got(parts, PAGE, { values: { site: site.id, page: page.id }, query: { $select: FACTS } })) as unknown as Page)
+}
+
 /** It lies in the bin of the site afterwards. */
 const deletePage: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
@@ -377,8 +396,9 @@ const deletePage: AppFunction = async (parts) => {
   }
   const { status } = await sent(parts, 'DELETE', `${PAGES}/{page}`, { values: { site: site.id, page: page.id }, how: { mayRepeat: true, takes: [404, 423] } })
   if (status === 423) throw new BadInput('Somebody is working on this page at the moment, so it is not deleted.')
-  return { title: page.title ?? '', name: page.name ?? '' }
+  // under this name it lies in the bin of the site
+  return { title: page.title ?? '', name: page.name ?? '', thrown: page.name ?? '' }
 }
 
-export const RUN: Readonly<Record<string, AppFunction>> = { 'list-pages': listPages, 'read-page': readPage, 'make-page': makePage, 'change-page': changePage, 'put-page-back': putPageBack, 'publish-page': publishPage, 'delete-page': deletePage }
+export const RUN: Readonly<Record<string, AppFunction>> = { 'list-pages': listPages, 'read-page': readPage, 'make-page': makePage, 'change-page': changePage, 'put-page-back': putPageBack, 'publish-page': publishPage, 'unpublish-page': unpublishPage, 'delete-page': deletePage }
 export const SHOW: Readonly<Record<string, Show>> = { 'page-as-people-see-it': shownPage }

@@ -153,7 +153,8 @@ const goBack: AppFunction = async (parts) => {
   const before = await all()
   const newest = before[0]?.id
   if (newest === undefined) throw new TypeError('Graph says no version of this file.')
-  const answer = (now: string, old: string): JsonObject => ({ file: item.id, name: item.name, version: now, before: old })
+  // "version" is the one to go back to, for whoever takes this back
+  const answer = (now: string, old: string): JsonObject => ({ file: item.id, name: item.name, version: old, now })
   // the try before has made a new one of it
   if (known !== null && known.newest !== newest) {
     if (!(await isOurs(parts, before[0]!.lastModifiedBy))) throw new BadInput(`Somebody has changed "${item.name}" in the meantime. Look at its versions.`)
@@ -180,7 +181,7 @@ const shownBack: Show = async (parts) => {
 // ── Another place, another name ───────────────────────────────────────────────────────
 
 /** Where it goes: a folder of the same library, or the top of it. */
-const targetIn = (input: JsonObject): JsonObject => ({ library: input.library ?? null, folder: input.toFolder ?? null, sameName: input.sameName ?? null })
+const targetIn = (input: JsonObject): JsonObject => ({ library: input.library ?? null, folder: input.toFolder ?? input.movedFrom ?? null, sameName: input.sameName ?? null })
 
 const moveFile: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
@@ -206,9 +207,10 @@ const moveFile: AppFunction = async (parts) => {
   return answer(value as unknown as DriveItem)
 }
 
+/** Taking it back is the same with the name of before. */
 const renameFile: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
-  const name = nameIn(input.name)
+  const name = nameIn(input.name ?? input.before)
   const item = await itemIn(parts, input, isText(known?.file) ? known.file : input.file)
   if (item.root !== undefined) throw new BadInput('This is the whole drive. It has no other name.')
   const before = isText(known?.before) ? known.before : item.name
