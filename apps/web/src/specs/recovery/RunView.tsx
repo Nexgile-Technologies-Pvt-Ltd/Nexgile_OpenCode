@@ -227,12 +227,12 @@ export function NoRoom({ room, featuresHref }: { room: NonNullable<RecoveryRun['
  * For each repository: the files of its areas, and why the others are in none. Those that are probably never used (DBR-8) are
  * named, with the page on which a person puts them back (`unusedHref`; null while that is turned off).
  */
-export function LeftOut({ repositories, unusedHref = null }: { repositories: readonly RecoveryRepository[]; unusedHref?: ((repositoryId: string) => string) | null }) {
+export function LeftOut({ repositories, unusedHref = null, tree = false }: { repositories: readonly RecoveryRepository[]; unusedHref?: ((repositoryId: string) => string) | null; tree?: boolean }) {
   const { t } = useTranslation()
   if (repositories.length === 0) return null
   return (
     <details className="min-w-0 text-label-sm" data-recovery-left-out="">
-      <summary className="cursor-pointer py-2.5 font-medium">{t('specs.recovery.leftOut.title')}</summary>
+      <summary className="cursor-pointer py-2.5 font-medium">{t(tree ? 'specs.recovery.leftOut.titleTree' : 'specs.recovery.leftOut.title')}</summary>
       <ul className="flex min-w-0 flex-col gap-3">
         {repositories.map((r) => (
           <li key={r.id} className="flex min-w-0 flex-col gap-1" data-recovery-repository-of={r.fullName}>
@@ -455,7 +455,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
             }}
           />
         )}
-        {run.state !== 'planning' && !isCheck && <LeftOut repositories={run.repositories} unusedHref={unusedOn ? (repository) => unusedCodePath(org.slug, project.key, { repository }) : null} />}
+        {run.state !== 'planning' && !isCheck && <LeftOut tree={run.way === 'tree'} repositories={run.repositories} unusedHref={unusedOn ? (repository) => unusedCodePath(org.slug, project.key, { repository }) : null} />}
       </section>
       {rules && !wasDiscarded(run) && (
         <RulesChecked client={client} params={params} run={{ state: run.state, rules }} place={{ orgSlug: org.slug, projectKey: project.key }} seq={seq} shown={query.rules} onShow={(shown) => onQuery({ rules: shown })} onDecided={readAgain} />

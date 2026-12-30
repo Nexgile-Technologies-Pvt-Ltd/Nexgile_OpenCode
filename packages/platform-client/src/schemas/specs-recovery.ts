@@ -44,6 +44,9 @@ export const RECOVERY_LIMITS = {
   /** US dollars that one run may cost. */
   budgetMinUsd: 1,
   budgetMaxUsd: 10_000,
+  /** What a run with a tree spends on its reading at most while nobody said what the run may cost: the least and the most, by its files (WHL-1). */
+  readingLeastUsd: 2,
+  readingMostUsd: 25,
   /** Runs of one project that the list has, the newest first. */
   runsListed: 50,
   nameChars: 200,

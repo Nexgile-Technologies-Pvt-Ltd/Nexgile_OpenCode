@@ -48,8 +48,8 @@ export const READING_LIMITS = {
   jobsAtOnce: 6,
   /** What a reading costs at most while nobody said what the run may cost, in US dollars: for each file, and in all. */
   perFileUsd: 0.005,
-  leastUsd: 2,
-  mostUsd: 25,
+  leastUsd: RECOVERY_LIMITS.readingLeastUsd,
+  mostUsd: RECOVERY_LIMITS.readingMostUsd,
 } as const
 /** A job needs at least this much, in US dollars. */
 const JOB_LEAST_USD = 0.05

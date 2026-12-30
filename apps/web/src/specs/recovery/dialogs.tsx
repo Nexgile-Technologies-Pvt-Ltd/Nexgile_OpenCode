@@ -8,7 +8,7 @@ import { createIdempotencyKey, RECOVERY_LIMITS, type AutomationOfferId, type Rec
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { useFlag } from '../../shell/flags'
+import { useFlag, useSetFlag } from '../../shell/flags'
 import { usesRepositories, type UsesRepository } from '../code-uses/CodeUsesPage'
 import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { FirstWeek, switchOnFirstWeek, useFirstWeek, type FirstWeekAnswer } from '../automations/FirstWeek'
@@ -88,6 +88,8 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
   const { orgId, projectId } = params
   // DBR-8: while it is off nothing is left out for being unused
   const unusedOn = useFlag('specs.unused_code', orgId)
+  // WHL-1: the agent reads the product and makes its tree, which costs something; how much code a helper gets follows the tree
+  const treeOn = useSetFlag('specs.full_depth', orgId)
   useEffect(() => {
     let open = true
     usesRepositories(client, orgId, projectId).then(
@@ -125,7 +127,7 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
     <SettingsDialog
       name="recovery-plan"
       title={t('specs.recovery.plan.title')}
-      description={<p>{t('specs.recovery.plan.text')}</p>}
+      description={<p>{t(treeOn ? 'specs.recovery.plan.textTree' : 'specs.recovery.plan.text')}</p>}
       wide
       scrollBody
       busy={busy}
@@ -135,7 +137,7 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
         if (wrong) return void document.getElementById(`${id}-${wrong}`)?.focus()
         if (repositories && !none) void plan()
       }}
-      actions={none || !repositories ? <SecondaryButton onClick={onClose}>{t('specs.project.cancel')}</SecondaryButton> : <Buttons busy={busy} onClose={onClose} save={t('specs.recovery.plan.save')} />}
+      actions={none || !repositories ? <SecondaryButton onClick={onClose}>{t('specs.project.cancel')}</SecondaryButton> : <Buttons busy={busy} onClose={onClose} save={t(treeOn ? 'specs.recovery.plan.saveTree' : 'specs.recovery.plan.save')} />}
     >
       {!repositories && !unread && <SkeletonRows rows={3} label={t('specs.recovery.plan.reading')} />}
       <SpecsProblemNotice problem={unread} />
@@ -153,16 +155,18 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
               {shown('repositories') && <p id={`${id}-repositories-fault`} className="text-label-sm text-destructive">{faults.repositories}</p>}
             </fieldset>
           )}
-          <Field id={`${id}-files`} label={t('specs.recovery.plan.files')} hint={t('specs.recovery.plan.filesHint')} fault={shown('files')}>
-            <input id={`${id}-files`} inputMode="numeric" autoComplete="off" className={SPECS_FIELD} value={files} disabled={busy} onChange={(event) => setFiles(event.target.value)} aria-invalid={shown('files') ? true : undefined} aria-describedby={describedBy(`${id}-files`, true, shown('files') !== null)} data-recovery-files="" />
-          </Field>
+          {!treeOn && (
+            <Field id={`${id}-files`} label={t('specs.recovery.plan.files')} hint={t('specs.recovery.plan.filesHint')} fault={shown('files')}>
+              <input id={`${id}-files`} inputMode="numeric" autoComplete="off" className={SPECS_FIELD} value={files} disabled={busy} onChange={(event) => setFiles(event.target.value)} aria-invalid={shown('files') ? true : undefined} aria-describedby={describedBy(`${id}-files`, true, shown('files') !== null)} data-recovery-files="" />
+            </Field>
+          )}
           <div className="flex min-w-0 flex-col">
             <Tick checked={withTests} busy={busy} onChange={setWithTests} data-recovery-with-tests="">{t('specs.recovery.plan.withTests')}</Tick>
             <Tick checked={withCovered} busy={busy} onChange={setWithCovered} data-recovery-with-covered="">{t('specs.recovery.plan.withCovered')}</Tick>
             {unusedOn && <Tick checked={withUnused} busy={busy} onChange={setWithUnused} data-recovery-with-unused="">{t('specs.recovery.plan.withUnused')}</Tick>}
           </div>
           {may.maySetBudget && (
-            <Field id={`${id}-budget`} label={t('specs.recovery.budget.label')} hint={t('specs.recovery.plan.budgetHint')} fault={shown('budget')}>
+            <Field id={`${id}-budget`} label={t('specs.recovery.budget.label')} hint={treeOn ? t('specs.recovery.plan.budgetHintTree', { low: usd(RECOVERY_LIMITS.readingLeastUsd), high: usd(RECOVERY_LIMITS.readingMostUsd) }) : t('specs.recovery.plan.budgetHint')} fault={shown('budget')}>
               <AmountInput id={`${id}-budget`} value={budget} busy={busy} fault={shown('budget')} hint onChange={setBudget} />
             </Field>
           )}

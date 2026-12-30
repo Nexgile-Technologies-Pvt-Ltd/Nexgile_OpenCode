@@ -322,6 +322,33 @@ describe('existing', () => {
     expect(result.goOnFrom).toEqual({ part: 'existing', step: 'write' })
   })
 
+  test('a run with a tree reads the product first, and its tree is approved as it stands', async () => {
+    it.areas = AREAS
+    it.tree = ['Orders', 'Returns']
+    it.reads = 3
+    const result = await run(['existing'])
+    expect(result.run.parts.existing).toMatchObject({ state: 'finished', pages: 2 })
+    expect([count('specs.recovery.tree.approve'), count('specs.recovery.start')]).toEqual([1, 0])
+    expect(it.approved).toEqual([3])
+  })
+
+  test('the money ends while it reads: with more it goes on reading, and then its tree is approved', async () => {
+    it.areas = AREAS
+    it.tree = ['Orders']
+    it.pausesWhileReading = true
+    const first = await run(['existing'], { budgetUsd: 0.35 })
+    expect(first.run.parts.existing).toMatchObject({ state: 'stopped', next: 'plan', why: wordsOf('specs.recovery.pause.budget') })
+    it.reads = 1
+    const second = await run(['existing'], { budgetUsd: 5, from: { part: 'existing', step: 'plan' } })
+    expect(second.run.parts.existing).toMatchObject({ state: 'finished', pages: 2 })
+    expect([count('specs.recovery.create'), count('specs.recovery.continue'), count('specs.recovery.tree.approve')]).toEqual([1, 1, 1])
+  })
+
+  test('a tree without a feature: there is nothing to write', async () => {
+    it.tree = []
+    expect((await run(['existing'])).run.parts.existing).toMatchObject({ state: 'failed', why: 'The tree has no feature: there is no code to write about' })
+  })
+
   test('several areas fail one after another: failed, with what the provider said', async () => {
     it.areas = [{ name: 'Orders', error: 'turn_failed' }]
     it.pause = 'failures'
