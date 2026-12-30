@@ -651,6 +651,22 @@ test('at every width, light and dark, with 200 % zoom and large letters nothing 
   await openShown(page, team, `${url}/history`, menu(page))
   await expect(place(page, 'history')).toBeInViewport({ ratio: 0.9 })
   await expect(place(page, 'settings')).toBeInViewport({ ratio: 1 })
+  // … also when the list gets lower by itself: what stands below it takes a line more. Whoever moved the list has it where they put it
+  const list = menu(page).locator('.project-menu-places')
+  const lower = (px: number) => menu(page).locator('.project-menu-foot').evaluate((foot, more) => { foot.style.paddingTop = `${more}px` }, px)
+  const isWhole = () => place(page, 'history').evaluate((row) => {
+    const [box, own] = [row.closest('.project-menu-places')!.getBoundingClientRect(), row.getBoundingClientRect()]
+    return own.top >= box.top - 1 && own.bottom <= box.bottom + 1
+  })
+  await lower(40)
+  await expect.poll(isWhole).toBe(true)
+  await list.hover()
+  await page.mouse.wheel(0, -2_000)
+  await expect.poll(() => list.evaluate((one) => one.scrollTop)).toBe(0)
+  await lower(60)
+  await steady(() => list.evaluate((one) => `${one.clientHeight} ${one.scrollTop}`), 300)
+  expect(await list.evaluate((one) => one.scrollTop)).toBe(0)
+  await lower(0)
 
   // Folded: symbols with their names as tips; the same after a reload and in another tab
   await page.setViewportSize({ width: 1440, height: 900 })
