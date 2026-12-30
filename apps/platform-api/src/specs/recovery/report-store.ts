@@ -3,7 +3,7 @@
  * of the project), and how the run ended and how far the order of its lines is (`recovery_runs.report`).
  */
 import type { OrgTx } from '@nexgile/db'
-import type { RecoveryReportChoice, RecoveryReportCost, RecoveryReportEarly } from '@nexgile/platform-client'
+import type { RecoveryReportChoice, RecoveryReportCost, RecoveryReportEarly, RecoveryReportRun } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import type { RunRow } from './store.ts'
@@ -139,6 +139,19 @@ export async function runBefore(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId' 
   const [row] = await tx.named('specs.recovery.report_before')<{ id: string }>`
     select id from recovery_runs where org_id = ${tx.orgId} and project_id = ${run.projectId} and kind = 'write' and state in ('done', 'stopped') and started_at is not null and (created_at, id) < (${run.createdAt}, ${run.id}::uuid) order by created_at desc, id desc limit 1`
   return row?.id ?? null
+}
+
+/** How many runs with a report are listed. */
+const RUNS = 50
+
+/** The runs of the project that left a report (`hasReport`), the newest first, with the pages that somebody took over of each. */
+export async function reportRuns(tx: OrgTx, projectId: string): Promise<Array<RecoveryReportRun & { documents: string[] }>> {
+  const rows = await tx.named('specs.recovery.report_runs')<{ runId: string; createdAt: Date; endedAt: Date | null; documents: string[] }>`
+    select r.id as "runId", r.created_at as "createdAt", r.ended_at as "endedAt",
+      array(select d.document_id::text from recovery_documents d where d.org_id = r.org_id and d.run_id = r.id and d.document_id is not null) as documents
+    from recovery_runs r where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.kind = 'write' and r.started_at is not null and r.state in ('done', 'stopped', 'paused', 'failed')
+    order by r.created_at desc, r.id desc limit ${RUNS}`
+  return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString(), endedAt: r.endedAt?.toISOString() ?? null }))
 }
 
 /** Minutes in which something of the run worked: what worked at the same time counts once. */

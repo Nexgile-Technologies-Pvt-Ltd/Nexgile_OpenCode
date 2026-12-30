@@ -6128,6 +6128,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.recovery.tree.undo': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { version: 1 } })),
   'specs.recovery.tree.approve': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { version: 1 } })),
   'specs.recovery.tree.place': recoveryTreeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, query: { repositoryId: p.repositoryId, path: 'a-secret-folder/' } })),
+  'specs.recovery.report.runs': recoveryReportFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.recovery.report.get': recoveryReportFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
   'specs.recovery.report.decide': recoveryReportFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { line: p.line, seen: 'x', choice: 'nothing' } })),
   'specs.recovery.report.ask': recoveryReportFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { asks: [{ line: p.line, seen: 'x', personId: p.userId }] } })),

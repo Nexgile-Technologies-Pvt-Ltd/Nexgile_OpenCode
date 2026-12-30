@@ -59,3 +59,7 @@ export const kindWords = (kind: ReportLineKind, { t }: Pick<ReportSay, 't'>): st
 /** Who says something of a line, with the chapter it stands in: "handbook.md, Paying back". */
 export const sideWords = (side: { who: string; name: string | null; headings: readonly string[] }, { t }: Pick<ReportSay, 't'>): string =>
   [side.name ?? t(`${K}.who.${side.who}`), side.headings.at(-1)].filter(Boolean).join(', ');
+
+/** What was decided of a line, in words. Null text: it is not worth a decision, or somebody closed it where it stands and said nothing about the text. */
+export const decidedWords = (d: { choice: string | null; text: string | null }, { t }: Pick<ReportSay, 't'>): string =>
+  d.text !== null ? t(`${K}.decided.holds`, { text: d.text }) : t(d.choice === 'nothing' ? `${K}.decided.nothing` : `${K}.decided.closed`);

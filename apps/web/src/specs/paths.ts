@@ -113,6 +113,7 @@
  *   '<KEY>/switch-over'                  the plans for a switch-over, their rehearsals and their run, `?plan=…&run=…` (RPL-5)
  *   '<KEY>/merge'                        the products that become this one, `?merge=…&view=target&show=…&q=…` (RPL-8)
  *   '<KEY>/recovery'                     the long recovery runs, `?run=…&show=…&repository=…` (RPO-7.3)
+ *   '<KEY>/recovery/report'              what a run left: the report of the newest one, or `?run=…` (WHL-5)
  *   '<KEY>/old-system'                   what the old system does, in seven steps, `?system=…&step=…` (OLD-1)
  *   '<KEY>/old-system/words'             one word instead of another in all rules, `?change=<id>` or `?change=new` (OLD-6; the same)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
@@ -333,6 +334,7 @@ export type SpecsRoute =
   /** RPL-8: the products that become this one. */
   | { page: 'merge'; key: string }
   | { page: 'recovery'; key: string }
+  | { page: 'runReport'; key: string }
   | { page: 'takeOver'; key: string }
   /** OLD-1: an old system in seven steps. */
   | { page: 'oldSystem'; key: string }
@@ -579,7 +581,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'questions') return third === undefined ? { page: 'sourceQuestions', key } : NOT_FOUND
   if (second === 'switch-over') return third === undefined ? { page: 'cutover', key } : NOT_FOUND
   if (second === 'merge') return third === undefined ? { page: 'merge', key } : NOT_FOUND
-  if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : NOT_FOUND
+  if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : third === 'report' && fourth === undefined ? { page: 'runReport', key } : NOT_FOUND
   if (second === 'take-over') return third === undefined ? { page: 'takeOver', key } : NOT_FOUND
   if (second === 'old-system') return third === undefined ? { page: 'oldSystem', key } : third === 'words' && fourth === undefined ? { page: 'wordChanges', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND

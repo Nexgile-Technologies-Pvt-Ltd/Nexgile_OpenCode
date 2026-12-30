@@ -12,7 +12,7 @@
  * What is a flag already is no promise and no difference of the tree beside it. `linesOfRun` is the one place that knows of these. Whoever finds another kind of difference adds it there, and the page, the numbers, the
  * order, the message and the files have it. Each line says what it rests on: whoever may not open one of these files does not get it.
  */
-import type { OrgTx } from '@nexgile/db'
+import { wholeProject, type OrgTx } from '@nexgile/db'
 import {
   openPointKey,
   openQuestionKey,
@@ -56,7 +56,7 @@ export interface RunLine {
   /** Files of Knowledge that it is from. */
   files: string[]
   now: string | null
-  page: { title: string; documentId: string | null; name: string | null; isGone: boolean } | null
+  page: RecoveryReportLine['page']
   areaId: string | null
   about: string | null
   options: RecoveryReportLine['options']
@@ -221,7 +221,14 @@ async function questions(tx: OrgTx, run: RunRow, pages: readonly ReportPage[]): 
   return [...bySame.values()]
 }
 
-const pageOf = (p: ReportPage): NonNullable<RunLine['page']> => ({ title: p.title, documentId: p.isGone ? null : p.documentId, name: p.name, isGone: p.isGone })
+const pageOf = (p: ReportPage): NonNullable<RunLine['page']> => ({
+  title: p.title,
+  kind: p.kind,
+  documentId: p.isGone ? null : p.documentId,
+  name: p.name,
+  isGone: p.isGone,
+  proposal: p.documentId === null ? { messageId: p.messageId, proposalId: p.proposalId } : null,
+})
 
 async function addressesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, CodeRepositoryAddress>> {
   const wanted = [...new Set(ids)]
@@ -276,11 +283,15 @@ async function rules(tx: OrgTx, run: RunRow, pages: readonly ReportPage[]): Prom
 const TREE_KIND = { contradicts: 'contradicts', differs: 'differs', written_twice: 'twice', missing: 'missing', unclear: 'unclear' } as const
 
 /** What the tree names, but for what became a flag when the page of the feature was written. */
-async function tree(tx: OrgTx, run: RunRow, flags: readonly FlagLine[]): Promise<Unread[]> {
+async function tree(tx: OrgTx, run: RunRow, flags: readonly FlagLine[], pages: readonly ReportPage[]): Promise<Unread[]> {
   if (run.treeVersion === 0) return []
   const nameOf = (text: string) => oneLine(text).toLowerCase()
   const isFlagged = (f: { name: string; documentId: string | null }, text: string) =>
     flags.some((flag) => flag.pages.some((p) => (p.documentId !== null && p.documentId === f.documentId) || nameOf(p.title) === nameOf(f.name)) && saysTheSame(flag, text))
+  const pageOfFeature = (f: { name: string; documentId: string | null }): NonNullable<RunLine['page']> => {
+    const own = pages.find((p) => (f.documentId !== null ? p.documentId === f.documentId : p.kind === 'feature' && nameOf(p.title) === nameOf(f.name)))
+    return own ? pageOf(own) : { title: f.name, kind: 'feature', documentId: f.documentId, name: null, isGone: false, proposal: null }
+  }
   return (await readFeatures(tx, run.id))
     .filter((f) => f.state === 'in')
     .flatMap((f) =>
@@ -292,7 +303,7 @@ async function tree(tx: OrgTx, run: RunRow, flags: readonly FlagLine[]): Promise
           sides: [{ ...NO_SIDE, who: 'agent', says: says(d.text) }],
           files: f.sources.flatMap((s) => s.fileId ?? []),
           now: null,
-          page: { title: f.name, documentId: f.documentId, name: null, isGone: false },
+          page: pageOfFeature(f),
           areaId: null,
           about: f.name,
           options: [],
@@ -410,18 +421,30 @@ async function readable(tx: OrgTx, run: RunRow, userId: string, lines: readonly 
   return { lines: own.map((l) => ({ ...l, sides: l.sides.map((s) => (s.file ? { ...s, name: open.get(s.file.id)?.name ?? s.name } : s)) })), closed: lines.length - own.length }
 }
 
+export interface LinesFor {
+  areas?: readonly AreaRow[]
+  /**
+   * Only lines about one of these pages, for whoever may not read the whole project (report-part.ts): the run is read as the platform does.
+   * Features that are the same twice and open points are about other pages too, so they are none of them.
+   */
+  only?: ReadonlySet<string>
+}
+
 /** Everything that a run left for people to decide, as this person may see it; in the order in which it was found. */
-export async function linesOfRun(tx: OrgTx, run: RunRow, userId: string, pages: readonly ReportPage[], areas?: readonly AreaRow[]): Promise<RunLines> {
-  const { flags, closed: unread } = await flagsOfRun(tx, run.projectId, userId, pages)
-  const found = [...flags.map(flagLine), ...(await promises(tx, run, flags)), ...(await tree(tx, run, flags)), ...(await questions(tx, run, pages)), ...(await rules(tx, run, pages)), ...(await merges(tx, run, pages))]
+export async function linesOfRun(tx: OrgTx, run: RunRow, userId: string, pages: readonly ReportPage[], { areas, only }: LinesFor = {}): Promise<RunLines> {
+  const whole = <T>(read: () => Promise<T>) => (only ? wholeProject(tx, read) : read())
+  const { flags, closed: unread } = await flagsOfRun(tx, run.projectId, userId, only ? pages.filter((p) => p.documentId !== null && only.has(p.documentId)) : pages)
+  const found = await whole(async () => [...flags.map(flagLine), ...(await promises(tx, run, flags)), ...(await tree(tx, run, flags, pages)), ...(await questions(tx, run, pages)), ...(await rules(tx, run, pages)), ...(only ? [] : await merges(tx, run, pages))])
   // the same words of the same place, found twice, are one line
   const once = [...new Map(found.toReversed().map((l) => [l.same, l])).values()].toReversed()
-  const { lines, closed } = await readable(tx, run, userId, once)
-  const kept = await withPoints(tx, run, lines)
-  const own = await pointLines(tx, run, userId, await points(tx, run, pages), new Set(kept.flatMap((l) => l.point?.id ?? [])))
+  const own = only ? once.filter((l) => l.page?.documentId != null && only.has(l.page.documentId)) : once
+  const { lines, closed } = await readable(tx, run, userId, own)
+  const kept = await whole(() => withPoints(tx, run, lines))
+  if (only) return { lines: kept, closed: closed + unread }
+  const there = await pointLines(tx, run, userId, await points(tx, run, pages), new Set(kept.flatMap((l) => l.point?.id ?? [])))
   const names = new Map((areas ?? (await readAreas(tx, run.id))).map((a) => [a.id, a.name]))
-  const all = [...kept, ...(await withPoints(tx, run, own.lines))]
-  return { lines: all.map((l) => ({ ...l, about: l.about ?? (l.areaId ? (names.get(l.areaId) ?? null) : null) })), closed: closed + own.closed + unread }
+  const all = [...kept, ...(await withPoints(tx, run, there.lines))]
+  return { lines: all.map((l) => ({ ...l, about: l.about ?? (l.areaId ? (names.get(l.areaId) ?? null) : null) })), closed: closed + there.closed + unread }
 }
 
 export const isWaiting = (state: OpenPointState): boolean => state === 'open' || state === 'proposed'

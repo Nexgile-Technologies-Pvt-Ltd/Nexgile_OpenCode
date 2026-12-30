@@ -23,7 +23,7 @@ const line = (over: Partial<RecoveryReportLine> = {}): RecoveryReportLine => ({
 })
 const count = (open = 0, asked = 0, decided = 0) => ({ open, asked, decided })
 const report = (over: Partial<RecoveryReport> = {}): RecoveryReport => ({
-  runId: '01a2273d-97a2-7000-9e62-918f72541c02', projectId: '01a2273d-97a2-7000-9e62-918f72541c03', product: 'Shop', state: 'done', early: null, endedAt: '2026-12-30T10:00:00.000Z', minutes: 52, costUsd: 7.8,
+  runId: '01a2273d-97a2-7000-9e62-918f72541c02', projectId: '01a2273d-97a2-7000-9e62-918f72541c03', product: 'Shop', isPart: false, state: 'done', early: null, endedAt: '2026-12-30T10:00:00.000Z', minutes: 52, costUsd: 7.8,
   written: { features: 23, designs: 19, requirements: 161, criteria: 1284, edges: 402, parts: null, taken: 0, waiting: 42, gone: 0 },
   checked: null, missing: [], leftOut: [], counts: { differs: count(), nobody: count() }, lines: [], more: 0, closed: 0, before: null, order: { state: 'weighed', error: null }, testsUsd: 3, allowed: [], ...over,
 })
@@ -88,7 +88,7 @@ describe('the file of the report', () => {
           { who: 'file', name: 'handbook.md', says: 'until it is shipped', headings: ['Orders', 'Changes'], file: null, url: null },
           { who: 'code', name: null, says: null, headings: [], file: null, url: null },
         ],
-        page: { title: 'Orders', documentId: null, name: null, isGone: false },
+        page: { title: 'Orders', kind: 'feature', documentId: null, name: null, isGone: false, proposal: null },
         reason: 'The customer pays twice.',
       }),
       line({ kind: 'only_on_paper', title: 'Gift cards', state: 'asked', asked: { person: kim, at: '2026-12-29T08:00:00.000Z' } }),

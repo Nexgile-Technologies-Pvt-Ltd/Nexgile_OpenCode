@@ -447,6 +447,23 @@ Nobody is told of what they did themselves.
 agree, what nobody knows, and what comes next. It is no document that somebody has to keep: **every number is counted when you open it**, from the pages, the open
 points, the rules and the areas, so a decision made anywhere stands in it at once. The code is `apps/platform-api/src/specs/recovery/report*.ts`.
 
+### The page
+
+**Report of the run** is beside **Specs** and **Features** once a run left a report, and the page of the run and the message at its end lead to it. Its first
+sentence says how much needs you, or why the run ended early; then come the lines with one button each, the numbers with links to what they count, what was left
+out, and what comes next. The page reads the report again when something changes in the project, every minute, and every four seconds while the agent works on it.
+
+- Five lines of each group are shown, then a hundred more at a time. What somebody was asked and what is decided is folded below them.
+- A line opens beside the list (`?sheet=line:<id>`). **Decide and go on** opens the next one that waits.
+- **Accept what is not flagged** leads to the pages of the run that wait without a flag ([page by page](ask-the-agent.md)); nothing is accepted by one press here.
+- **What comes next** starts nothing by itself: tests for the pages that somebody took over are asked for in a chat with the agent, the questions are sent after you
+  saw who gets each, and the automations that keep pages and code in step are switched on after a look at each.
+- The code is `apps/web/src/specs/recovery/RunReport*.tsx`; `run-report.ts` holds the report, and sends one decision for a page at a time.
+
+Whoever may not read the whole project, with a [role on a part of it](areas.md) or as a guest, gets the report of the pages that they may open: how much is in these and
+the lines that are about one of them, to read. The rest of the run and its cost, what the code says and where, and lines that rest on other files are not in it, and a run
+that wrote none of their pages is not there (`report-part.ts`).
+
 ### Its lines
 
 | What | From |
@@ -515,7 +532,8 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `POST /:runId/tree/changes` (`Idempotency-Key`), `/undo`, `/asks` (202, `Idempotency-Key`) | up to 50 changes, all of them or none; take the last one back; say it in words. Each answers the tree |
 | `POST /:runId/tree/approval` | approve all of it, or `only` some features; `version` is that of the tree |
 | `GET /:runId/tree/place?repositoryId=&path=&file=` | the files of a place that the tree names, or the text of one |
-| `GET /:runId/report` | [the report](#the-report); 409 `report_not_ready` while the run works, or when it never began |
+| `GET …/recovery-reports` (beside `recovery-runs`) | the newest 50 runs that left a report, of which you may open a page |
+| `GET /:runId/report` | [the report](#the-report); `isPart`: only of the pages that you may open; 409 `report_not_ready` while the run works, or when it never began |
 | `POST /:runId/report/decisions` (`Idempotency-Key`) | decide `line` (`choice` `paper`, `code`, `other`, `nothing`), or take that back (`open`); `seen` is that of the line, and another one is a 409 `version_conflict` with the line as it is |
 | `POST /:runId/report/questions` (`Idempotency-Key`) | ask people, up to 100 lines at once, all or none |
 | `POST /:runId/report/changes` (202, `Idempotency-Key`) | have the agent write the decision of `line` on the page `documentId`, one of the line's `pages`; `change` of the line says how far it is |

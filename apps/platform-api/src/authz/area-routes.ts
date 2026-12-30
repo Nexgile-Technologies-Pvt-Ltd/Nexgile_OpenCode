@@ -247,6 +247,9 @@ const ROUTES = [
   'specs.agentChats.apply',
   'specs.pagesToTake.ofChat',
   'specs.pagesToTake.get',
+  // WHL-5: of a long run the pages that they may open, and what is to be decided about these
+  'specs.recovery.report.runs',
+  'specs.recovery.report.get',
   'specs.agentChats.takeBack',
   'specs.agentChats.attachments',
   'specs.agentChats.attachment',

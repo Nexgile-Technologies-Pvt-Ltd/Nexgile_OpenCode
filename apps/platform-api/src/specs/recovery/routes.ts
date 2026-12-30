@@ -42,6 +42,7 @@ import { askLines, decideLine, orderLine } from './report-decide.ts'
 import { changePage } from './report-change.ts'
 import { weighEnv, weighNow } from './report-weigh.ts'
 import { reportJson } from './report.ts'
+import { partOfReport, runsWithReport } from './report-part.ts'
 import { sourcesOfRun } from './source-view.ts'
 import { readArea, readRun, readRuns, type AreaRow, type RunRow } from './store.ts'
 import { cutTree } from './cut.ts'
@@ -134,6 +135,14 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     const { userId, mayPlan } = await viewer(ctx, projectId)
     return reportJson(deps.db, tx, row, { userId, mayEdit: mayPlan, mayAsk: openPointsOn(openPointsEnv(deps), tx.orgId, userId) }, new Date(deps.now()))
   }
+  /** SGN-7, SGN-10: somebody with a role on a part of the project, and a guest, get the report of the pages that they may open. */
+  const hasPart = async (ctx: RequestContext, projectId: string): Promise<boolean> => {
+    const { tx } = orgScope(ctx)
+    const project = await findLiveProject(tx, projectId)
+    if (!project) throw new ApiError('not_found')
+    const { areas, guest } = await allowedSpecsActions(tx, { userId: actorOf(ctx).userId }, project)
+    return areas === true || guest === true
+  }
   type ReportChange<B> = (tx: OrgTx, env: ReturnType<typeof openPointsEnv>, sctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string, body: B) => Promise<RunRow>
   const changeReport = async <B>(ctx: RequestContext, params: { projectId: string; runId: string }, body: B, make: ReportChange<B>): Promise<RecoveryReport> =>
     report(ctx, params.projectId, await make(orgScope(ctx).tx, openPointsEnv(deps), specsContext(deps, ctx), actorOf(ctx), params.projectId, params.runId, body))
@@ -205,7 +214,15 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
         return change(ctx, params.projectId, (tx, sctx, actor) => approveTree(tx, sctx, actor, may, { ready: ready(ctx, params.projectId), cut: cutTree }, params.projectId, params.runId, body))
       },
     },
-    'specs.recovery.report.get': { ...read, handle: async (ctx, { params }) => report(ctx, params.projectId, await readRun(orgScope(ctx).tx, params.runId, { projectId: params.projectId })) },
+    'specs.recovery.report.runs': { ...read, handle: async (ctx, { params }) => ({ items: await runsWithReport(orgScope(ctx).tx, params.projectId, await hasPart(ctx, params.projectId)) }) },
+    'specs.recovery.report.get': {
+      ...read,
+      handle: async (ctx, { params }) => {
+        const { tx } = orgScope(ctx)
+        if (await hasPart(ctx, params.projectId)) return partOfReport(tx, params.projectId, params.runId, actorOf(ctx).userId)
+        return report(ctx, params.projectId, await readRun(tx, params.runId, { projectId: params.projectId }))
+      },
+    },
     'specs.recovery.report.decide': { ...edit, handle: (ctx, { params, body }) => changeReport(ctx, params, body, decideLine) },
     'specs.recovery.report.ask': { ...edit, handle: (ctx, { params, body }) => changeReport(ctx, params, body, askLines) },
     'specs.recovery.report.order': { ...edit, handle: (ctx, { params, body }) => changeReport(ctx, params, body, orderLine) },

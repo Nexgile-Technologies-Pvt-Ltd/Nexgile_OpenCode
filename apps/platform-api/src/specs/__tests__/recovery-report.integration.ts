@@ -31,6 +31,7 @@ import { treeOfDraft } from '@nexgile/spec-model/product-tree'
 import { REPORT_COSTS, REPORT_LINE_KINDS, REPORT_ORDER_LIMITS } from '@nexgile/spec-model/run-report-order'
 import { setDefaultAiConnection, shareAiConnection, type SharedAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { addKnowledgeFile, readByOnly } from '../../../test/helpers/knowledge-file.ts'
+import { guestRows } from '../../../test/helpers/guests.ts'
 import { scriptedJobs, type ScriptedJobs } from '../../../test/helpers/scripted-jobs.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { pdfFile, plainText } from '../../doc-files/__tests__/pdf-files.ts'
@@ -790,6 +791,82 @@ describe('who may what (WHL-5)', () => {
     expect(decided).toMatchObject({ state: 'decided', point: null, decision: { choice: 'paper', by: { id: P.editor.userId } } })
     expect(await pointsIn(ids)).toBe(0)
     expect(named(ok(await decide(ids, 'Half the price', { choice: 'open' })), 'Half the price').state).toBe('open')
+  })
+
+  test('whoever may read only a part of the project gets the report of that part: its pages, the lines about them, and nothing of the rest or of the code', async () => {
+    const ids = await aRun({ pages: [{ title: 'Basket', markdown: `## Overview\n\nKeeps things.\n\n${CRITERIA}`, taken: true }], promises: [HANDBOOK], questions: [CHOICE], differences: FULL.differences })
+    // the same run wrote a page of another part, and asked something about it
+    const prices = await inOrg((tx) => createProjectDoc(tx, sctx, by(P.editor), ids.projectId, { kind: 'feature', name: 'prices', title: 'Prices of partners', markdown: `## Overview\n\nHalf.\n\n${CRITERIA}` } as never))
+    const message = Bun.randomUUIDv7()
+    const ask = [{ id: 'q9', kind: 'text', text: 'How much does a partner pay?' }]
+    const sql = w.t.admin
+    const rule = (id: string, at: number, document: string, text: string) => sql`
+      insert into rule_verdicts (id, org_id, project_id, run_id, recovery_document_id, position, under, rule_text, before_key, wording_key, code, code_key, state, reason, rounds, versions, verdict, checked_at, created_at, updated_at)
+      select ${id}, ${A}, ${ids.projectId}, ${ids.runId}, d.id, ${at}, 'Rules', ${text}, ${String(at).repeat(64)}, ${String(at).repeat(64)},
+        ${[{ repositoryId: null, path: 'src/basket.ts', from: 4, to: 9, commit: 'a'.repeat(40) }]}::jsonb, ${String(at).repeat(64)}, 'person', 'rounds', 3, ${[{ text, verdict: 'wrong', says: 'keepFor(90)', why: 'The code keeps it 90 days' }]}::jsonb, 'wrong', now(), now(), now()
+      from recovery_documents d where d.run_id = ${ids.runId} and d.document_id = ${document}`
+    await sql`insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, proposals, questions, created_at, finished_at)
+      select ${message}, org_id, chat_id, 'agent', 'Written.', 'done', '[]'::jsonb, ${ask}::jsonb, created_at, finished_at from spec_agent_chat_messages where id = ${ids.messageId}`
+    await sql`insert into recovery_jobs (id, org_id, project_id, run_id, kind, area_id, chat_id, message_id, max_cost_usd, state, lease_until, started_at, finished_at)
+      select ${Bun.randomUUIDv7()}, org_id, project_id, run_id, kind, area_id, chat_id, ${message}, max_cost_usd, state, lease_until, started_at, finished_at from recovery_jobs where message_id = ${ids.messageId}`
+    await sql`insert into recovery_documents (id, org_id, run_id, area_id, kind, name, title, title_key, message_id, proposal_id, document_id, created_at)
+      values (${Bun.randomUUIDv7()}, ${A}, ${ids.runId}, ${ids.areaId}, 'feature', 'prices', 'Prices of partners', 'prices of partners', ${message}, 'p9', ${prices.id}, now())`
+    await rule(Bun.randomUUIDv7(), 1, ids.documents.Basket!, 'The shop keeps a basket for 30 days.')
+    await rule(Bun.randomUUIDv7(), 2, prices.id, 'A partner pays half the price.')
+    // and a later one wrote only what is of the other part
+    const later = await aRun({ questions: [OPEN] }, ids)
+    await sql`insert into recovery_documents (id, org_id, run_id, area_id, kind, name, title, title_key, message_id, proposal_id, document_id, created_at)
+      values (${Bun.randomUUIDv7()}, ${A}, ${later.runId}, ${later.areaId}, 'feature', 'prices', 'Prices of partners', 'prices of partners', ${later.messageId}, 'p9', ${prices.id}, now())`
+    const whole = await get(ids)
+    expect(whole).toMatchObject({ isPart: false, written: { features: 2 } })
+    for (const title of ['How much does a partner pay?', 'A partner pays half', 'keeps a basket', 'Who may cancel', HANDBOOK.says]) named(whole, title)
+    const runsOf = async (who: Person) => ok<{ items: { runId: string }[] }>(await call(who, 'specs.recovery.report.runs', ids)).items.map((r) => r.runId)
+    expect(await runsOf(P.editor)).toEqual([later.runId, ids.runId])
+
+    const supplier = await w.signIn(`rep-supplier-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, supplier, 'editor')
+    expect((await call(supplier, 'specs.recovery.report.runs', ids)).status).toBe(404)
+    await sql`insert into spec_project_area_members (org_id, project_id, user_id, role, created_at, updated_at) values (${A}, ${ids.projectId}, ${supplier.userId}, 'editor', now(), now())`
+    await sql`insert into spec_project_area_features (org_id, project_id, user_id, document_id) values (${A}, ${ids.projectId}, ${supplier.userId}, ${ids.documents.Basket!})`
+    expect(await runsOf(supplier)).toEqual([ids.runId])
+    const answer = await call(supplier, 'specs.recovery.report.get', ids)
+    const part = ok(answer)
+    expect(part).toMatchObject({
+      isPart: true,
+      minutes: null,
+      costUsd: null,
+      written: { features: 1, designs: 0, requirements: 1, criteria: 3, taken: 1, waiting: 0, parts: null },
+      checked: null,
+      leftOut: [],
+      before: null,
+      testsUsd: null,
+      closed: 0,
+      allowed: [],
+      counts: { differs: { open: 1 }, nobody: { open: 1 } },
+    })
+    expect(titles(part)).toEqual(['The shop keeps a basket for 30 days.'])
+    expect(titles(part, 'nobody')).toEqual([CHOICE.text])
+    expect(part.lines.flatMap((l) => l.sides.map((s) => s.who))).toEqual(['page'])
+    for (const word of ['partner', 'Prices', prices.id, HANDBOOK.says, 'handbook', 'basket.ts', '90', 'Scripts', 'acme/shop', later.runId]) expect(answer.text).not.toContain(word)
+    // what somebody decides about it stands there too
+    ok(await decide(ids, 'Who may cancel', { choice: 'other', text: 'Kim only' }))
+    expect(named(ok(await call(supplier, 'specs.recovery.report.get', ids)), 'Who may cancel')).toMatchObject({ state: 'decided', point: null, decision: { text: 'Kim only', by: { id: P.editor.userId } } })
+    // nothing of the run that is all of another part, and nothing can be changed
+    expect((await call(supplier, 'specs.recovery.report.get', later)).status).toBe(404)
+    const line = named(part, 'Who may cancel')
+    expect(await every(supplier, ids, line)).toEqual([200, 404, 404, 404, 404])
+    expect((await call(supplier, 'specs.recovery.report.change', ids, { line: line.id, seen: line.seen, documentId: ids.documents.Basket! })).status).toBe(404)
+
+    // a guest of the project reads every page of it, and no code
+    const guest = await w.signIn(`rep-guest-${Date.now().toString(36)}@else.test`)
+    await guestRows(sql, { orgId: A, projectId: ids.projectId, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'commenter', now: w.clock.now } as never)
+    const theirs = await call(guest, 'specs.recovery.report.get', ids)
+    expect(ok(theirs)).toMatchObject({ isPart: true, written: { features: 2 }, costUsd: null, allowed: [] })
+    for (const word of ['basket.ts', 'keepFor', 'Scripts', 'acme/shop']) expect(theirs.text).not.toContain(word)
+    // the page is deleted: there is nothing of theirs in the run any more
+    await sql`update spec_documents set deleted_at = now() where id = ${ids.documents.Basket!}`
+    expect((await call(supplier, 'specs.recovery.report.get', ids)).status).toBe(404)
+    expect(await runsOf(supplier)).toEqual([])
   })
 
   test('thousands of lines are answered in good time, the most costly of them', async () => {

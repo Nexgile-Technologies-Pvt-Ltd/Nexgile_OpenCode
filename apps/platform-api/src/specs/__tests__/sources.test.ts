@@ -824,6 +824,7 @@ describe('the specs module sources', () => {
         'specs.recovery.report.ask specs.document.edit spec_project',
         'specs.recovery.report.decide specs.document.edit spec_project',
         'specs.recovery.report.get specs.document.read spec_project',
+        'specs.recovery.report.runs specs.document.read spec_project',
         'specs.recovery.report.order specs.document.edit spec_project',
         'specs.recovery.report.weigh specs.document.edit spec_project',
         'specs.recovery.report.change specs.document.edit spec_project',
