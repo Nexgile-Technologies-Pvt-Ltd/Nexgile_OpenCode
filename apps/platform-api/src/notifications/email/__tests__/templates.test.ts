@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { AI_CONNECTION_STOP_REASONS, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
@@ -133,6 +133,9 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const state of ['done', 'stopped'] as const) one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], kind: 'check', state, done: 0, failed: 0, documents: 0, rules: { agree: 1, person: 1 } }, ctx)
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], kind: 'check', done: 0, failed: 0, documents: 0, rules: { agree: 0, person: 0 } }, ctx)
   for (const toAccept of [1, 4]) one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], kind: 'check', done: 0, failed: 0, documents: 0, rules: { agree: 2, person: 0, toAccept } }, ctx)
+  // TIM-1: longer work that was done with one page and with none, asked something, or stopped, for each reason
+  for (const pages of [0, 1]) one('specs.agent_work.ended', { ...SAMPLE_PAYLOADS['specs.agent_work.ended'], pages, waiting: pages }, ctx)
+  for (const why of ['asks', ...AGENT_WORK_ENDS] as const) one('specs.agent_work.ended', { ...SAMPLE_PAYLOADS['specs.agent_work.ended'], why, left: why === 'time' ? 1 : 5 }, ctx)
   // RPL-9: data to delete, and another date of a closed system
   // IMP-11: each step of a plan to retire a feature, and a deputy of its approver
   for (const what of ['approved', 'refused', 'retired'] as const) one('specs.feature_retirement.changed', { ...SAMPLE_PAYLOADS['specs.feature_retirement.changed'], what }, ctx)
@@ -842,7 +845,7 @@ test('one day, one file, one of anything is not written as several', () => {
 describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () => {
   /** Emails that say what an agent did or asks, or what its connection or budget does: none of it happens there, so none of them is written. */
   const OF_AGENTS = (type: string) =>
-    ['thread.', 'studio.', 'automations.', 'specs.recovery_run.'].some((group) => type.startsWith(group)) ||
+    ['thread.', 'studio.', 'automations.', 'specs.recovery_run.', 'specs.agent_work.'].some((group) => type.startsWith(group)) ||
     ['ai.connection_failing', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
   /** What the others may say, and why. */
   const STAYS: Readonly<Record<string, RegExp>> = {

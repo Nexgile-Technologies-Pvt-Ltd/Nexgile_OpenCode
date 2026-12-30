@@ -94,6 +94,16 @@ describe('what agents may spend', () => {
     expect((await rows()).at(-1)!.details).toMatchObject({ changes: expect.arrayContaining([{ limit: 'runsDayUsd', from: expect.any(Number), to: standard.runsDayUsd }]) })
   })
 
+  test('TIM-1: a page that was open before there was a number for one request leaves that number as it is', async () => {
+    const { owner } = ctx.members.A
+    const { version } = await read(owner)
+    expect((await put(owner, { requestUsd: 42.5 }, version)).body.agentLimits.own.requestUsd).toBe(42.5)
+    const { requestUsd: _new, ...asBefore } = NONE
+    const old = await app.call(owner, 'PUT', path(A()), { expectedVersion: version + 1, own: { ...asBefore, runUsd: 7 } })
+    expect([old.status, old.body.agentLimits.own]).toEqual([200, { ...NONE, requestUsd: 42.5, runUsd: 7 }])
+    expect((await put(owner, {}, version + 2)).body.agentLimits.own).toEqual(NONE)
+  })
+
   test('they finish the step of the setup, which shows the numbers that hold', async () => {
     const { owner } = ctx.members.B
     const org = ctx.orgB.id

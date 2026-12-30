@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_GAPS_GROUPS, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_GAPS_GROUPS, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -171,6 +171,21 @@ export const RecoveryBudgetPayload = RecoveryRunRef.extend({ spentUsd: Money, bu
 export const RecoveryPausedPayload = RecoveryRunRef.extend({ reason: z.enum(RECOVERY_PAUSES) })
 /** `documents`: those that nobody created yet. `rules` (OLD-3): how many say what the code does, and for how many a person decides. */
 export const RecoveryEndedPayload = RecoveryRunRef.extend({ state: z.enum(['done', 'stopped']), done: Many, failed: Many, documents: Many, rules: z.strictObject({ agree: Many, person: Many, /** New words for rules wait in the documents. */ toAccept: Many.optional() }).optional() })
+/**
+ * TIM-1: longer work of Ask the agent ended, for the link `/o/:orgSlug/specs/:projectKey/ask?chat=…`. `why`: how it ended, or `asks`: it asked the
+ * person something. `pages`: those it wrote, `written` and `left`: their requirements and parts that are there, and that it planned and did not write;
+ * `waiting`: its cards that nobody applied. Never the name of a page.
+ */
+export const AgentWorkEndedPayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  chatId: Id,
+  why: z.enum([...AGENT_WORK_ENDS, 'asks']),
+  pages: Many,
+  written: Many,
+  left: Many,
+  waiting: Many,
+})
 /** RPL-9: a later date of a system that was switched off, for the link `/o/:orgSlug/specs/:projectKey/parity?plan=…&view=closing`. `system`: the old one's name; never what is kept or deleted. */
 export const ClosingDuePayload = z.strictObject({
   projectId: Id,
@@ -1037,6 +1052,14 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'RPO-7',
     payload: RecoveryEndedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // TIM-1: a request to write that took a while is done, or stopped; to whoever asked, unless they saw it
+  'specs.agent_work.ended': {
+    category: 'specs',
+    owner: 'TIM-1',
+    payload: AgentWorkEndedPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

@@ -911,6 +911,9 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
   comes there with the others, at most one new offer a day for each person. Off, the offers from before the plan stand at their places again. An
   automation that was switched on from an offer stays on: it is an ordinary one, and **Pause all automations** stops it. The answers of a project
   (**Never here**, **Not now**) are kept.
+- **A request to write** in Ask the agent takes the time it needs, up to an hour, in parts that follow each other, and what it wrote stays
+  ([../specs/ask-the-agent.md](../specs/ask-the-agent.md#longer-work)). Off, a new request has one answer of 3 minutes, as before. Work that goes on at
+  that moment ends with its part; what is on its cards stays and can be created.
 - **A long recovery run** reads Knowledge and the copied tickets beside the code, each criterion says where it comes from, and what no code does stands under
   "Only on paper" ([../specs/recovery-runs.md](../specs/recovery-runs.md#what-a-run-reads)). Off, a run that began with it reads the code alone from its next
   answer on, and its page shows nothing of what it read.

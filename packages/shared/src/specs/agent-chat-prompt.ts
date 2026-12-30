@@ -36,6 +36,7 @@
  * Pure string building and parsing, browser-safe. The answer's markers and proposals are untrusted too: the platform
  * checks every id against what the person may read (apps/platform-api `specs/agent-chat/citations.ts`).
  */
+import { agentChatWorkLines } from './agent-chat-work.ts';
 import type { Submodule } from '../codebase-index/git-pointers.ts';
 import { submodulesText } from '../codebase-index/submodule-text.ts';
 import { answerJsonBlocks, connectedSystemLines, escapeUntrustedData, KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, knowledgeTrustAttrs, LATER_RULE_WINS, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type RequirementsStandard, type SpecAgentFileState, type SpecAgentKnowledgeOrigin, type SpecAgentSystem, type SpecAgentTrustLevel } from '@nexgile/spec-model';
@@ -834,6 +835,8 @@ export interface AgentChatPromptInput {
    * stated with the rules when `writesAvailable`. The defaults are `AGENT_CHAT_WRITE_LIMITS`.
    */
   writeLimits?: AgentChatWriteLimits;
+  /** TIM-1: an answer that writes may take as many minutes, over several turns (`specs.full_depth`). */
+  workMinutes?: number;
   /**
    * GRN-2: the turn may ask the person for decisions in a Questions card (`ask_questions`; a person's turn with the
    * tools and `specs.agent_questions` on, never an automation's). Only with `toolsAvailable`.
@@ -1844,6 +1847,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     lines.push('- You cannot change anything: no tool of yours writes. Changes go in your answer as proposals (below), and a person decides.');
   }
   if (organises) lines.push('', ...AGENT_CHAT_ORGANISED_LINES);
+  if (writes && input.workMinutes !== undefined) lines.push('', ...agentChatWorkLines({ minutes: input.workMinutes }));
   if (input.toolsAvailable && input.questionsAvailable === true) lines.push('', ...AGENT_CHAT_QUESTIONS_INSTRUCTIONS);
   if (input.toolsAvailable && input.securityFindingsAvailable === true) lines.push('', ...AGENT_CHAT_SECURITY_INSTRUCTIONS);
   // AGT-8: the web, when the turn may search; else that it cannot
@@ -2766,6 +2770,8 @@ export function renderAgentChatTurn(opts: {
   skill?: readonly string[] | null;
   /** LIV-6: the summary with which the chat began, when it goes on from an earlier one. */
   summary?: string | null;
+  /** TIM-1: what comes after the question: what is written, when its answer goes on in a new turn. */
+  after?: readonly string[] | null;
 }): string {
   const messages = opts.messages.filter((m) => m.text.trim().length > 0);
   const question = messages.at(-1);
@@ -2773,8 +2779,9 @@ export function renderAgentChatTurn(opts: {
   const references = [...(opts.references ?? []), ...(opts.skill ?? [])];
   if (opts.continued) {
     const before = [...(opts.contextNow ?? []), ...references];
-    if (before.length === 0) return question.text;
-    return [...before, '## The question', '', question.text.trim(), ''].join('\n');
+    const after = opts.after ?? [];
+    if (before.length === 0 && after.length === 0) return question.text;
+    return [...before, '## The question', '', question.text.trim(), '', ...after].join('\n');
   }
   const summary = opts.summary?.trim() ? opts.summary : null;
   const before = messages.slice(0, -1);
@@ -2788,6 +2795,6 @@ export function renderAgentChatTurn(opts: {
       if (m.role === 'person' && m.references) out.push(m.references, '');
     }
   }
-  out.push(...references, '## The question', '', question.text.trim(), '');
+  out.push(...references, '## The question', '', question.text.trim(), '', ...(opts.after ?? []));
   return out.join('\n');
 }

@@ -113,6 +113,13 @@ describe('specsNotificationLink', () => {
     expect(link('specs.urgent_fix.due', { projectKey: '../NEX', fixId })).toBe('/o/acme-dev/specs')
   })
 
+  test('TIM-1: the end of longer work opens its chat', () => {
+    const chatId = '01A2273D-97A2-7000-9E62-918F72541CB0'
+    expect(link('specs.agent_work.ended', { projectKey: 'NEX', chatId, why: 'done' })).toBe(`/o/acme-dev/specs/NEX/ask?chat=${chatId.toLowerCase()}`)
+    expect(link('specs.agent_work.ended', { projectKey: 'NEX', chatId: '../x' })).toBe('/o/acme-dev/specs/NEX/ask')
+    expect(link('specs.agent_work.ended', { projectKey: '../NEX', chatId })).toBe('/o/acme-dev/specs')
+  })
+
   test('RPO-7.3: what a long recovery run says opens the run', () => {
     const runId = '01A2273D-97A2-7000-9E62-918F72541CB0'
     for (const type of ['areas_ready', 'budget_low', 'paused', 'ended']) expect(link(`specs.recovery_run.${type}`, { projectKey: 'NEX', runId })).toBe(`/o/acme-dev/specs/NEX/recovery?run=${runId.toLowerCase()}`)

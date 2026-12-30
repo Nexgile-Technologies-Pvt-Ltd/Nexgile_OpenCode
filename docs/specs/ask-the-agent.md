@@ -106,6 +106,41 @@ open (AGT-9), and its button becomes two:
   off while an answer is written, as before. Messages already waiting are then not asked: they show **Not asked:** and
   can be removed.
 
+## Longer work
+
+A question gets a short answer: 3 minutes and 0.50 USD. A request to write something, such as "Write a complete specification of the matching of
+invoices", needs longer. With the rollout switch `specs.full_depth` on (TIM-1) such a request takes the time it needs:
+
+- **Which requests.** What you wrote says so, in any language of the app, or the agent begins to write or plans to. The runs that read a lot, such as
+  reverse engineering or a review, work the same way. A question stays a question, as fast and as cheap as before. It is for people who may suggest
+  changes in the project.
+- **It goes on by itself.** The answer is made in parts of at most 15 minutes, one after the other, up to an hour in all. You see one answer and one
+  card for each new page.
+- **What is written stays.** The agent hands a long page in piece by piece, and says first which requirements or parts it will have. Each piece is on
+  the card, or among the suggestions of a page that exists, the moment it is made. When the server, the workspace or the line fails, the next part
+  goes on with what is there. When the AI model does not answer, the agent waits and tries again, for about eight minutes.
+- **You can see how far it is.** Over the answer stands for how long it has been writing, what it cost so far, its list of steps, and how many of the planned
+  requirements are there. The page it writes in says so too.
+- **You can close the page.** When the work is done, stopped or needs an answer from you, you get a message in the bell and by email. You get none when
+  you saw the end yourself.
+- **Meanwhile you can ask something else**: [it waits, or goes into the work](#asking-while-the-agent-answers).
+- **Nothing counts until a person says so.** A new page waits on its card until you press **Create**, and a change of a page that exists is a
+  suggestion, however long the agent worked.
+
+The work ends when all that was planned is there. It ends earlier, and says why, when:
+
+| What | What you can do |
+|---|---|
+| you press **Stop** | **Go on** writes the rest |
+| the hour is over | **Go on** begins another one |
+| one request may not cost more (10 USD, or what your organisation set) | the answer says about how much the rest needs. An owner or admin allows more under Settings, AI ([what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend)); then **Go on** |
+| the agents of the organisation may not cost more today, or the plan has nothing left this month | the same, or wait for the next day |
+| you may no longer write in the project, or signed out on all devices | sign in again, or ask an admin of the project |
+| nothing new came of it, twice in a row | say what it should do differently |
+| the AI model or the workspace did not answer several times | **Go on** later |
+
+**Go on** keeps the pages: the agent reads what is there and writes what is missing on the same card.
+
 ## Your chat history
 
 The list of your chats (AGT-5) is the same in the drawer and on the **Agent** page.
@@ -943,6 +978,7 @@ The rules:
 | Answers at a time | one per chat; while it is written, up to 3 more messages wait (**Queue**) or go into it (**Steer**, text only), [AGT-9](#asking-while-the-agent-answers) |
 | One answer's model cost | 0.50 USD, then it stops with "The answer stopped at its cost limit." |
 | One answer's time | 3 minutes. An agent that still looks things up in the last quarter of it (at most a minute) is stopped there and asked for its answer, so the answer has what it found and says what it did not get to. One that has written none by the end stops with "The answer took too long and was stopped. Ask for one part at a time. To have a whole document written, open it and choose Draft with agent." (a draft may run 10 minutes). |
+| A request to write, with `specs.full_depth` (TIM-1) | an hour and 10 USD for all parts of its answer together, or what the organisation set; each part at most 15 minutes and 5 USD, and at most a third of what is left of the day's agent cost. See [Longer work](#longer-work). A new page holds at most 200,000 characters. |
 | The answer of an [automation](automations.md) | 15 minutes, because nobody waits for it, and the cost limit of its run. |
 | An answer that runs a workflow skill (BRN-1.1), or asks [helpers](#helpers) | 5 USD and 15 minutes in place of the two above, for a question that chooses the Get started, Reverse engineering or Prototype to product skill (or one of a few others that read a lot, such as Review requirements, Review design, Requirements and design in step and Link design to code) and the questions after it in that chat (until another skill is chosen); also from the moment when the agent takes such a skill by itself, because of what you wrote ("continue reverse engineering"), or starts work that goes through a whole project: the list for [closing an old system](close-old-system.md), the steps of a [switch-over](switch-over.md), the reasons for [different results](parallel-runs.md), what a [platform upgrade](platform-upgrades.md) touches, or [products that become one](merge-products.md) (the button on its page gives the answer this time from the start); and for an answer of [Plan first](#plan-first), the one that makes the plan and the one that carries out the option you picked; only for people who may suggest, and only while today's agent cost has room for the 5 USD, else the answer has the usual limits. See [Reverse engineering](reverse-engineering.md#cost-and-limits). |
 | Answers per person | 60 a day (UTC); deleted chats count. The next question is refused with "You used your 60 answers of today. A new day starts at midnight UTC. An Owner or Admin can raise the number under Settings, AI." ([what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend)) |

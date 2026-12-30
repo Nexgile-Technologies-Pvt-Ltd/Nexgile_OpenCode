@@ -14,15 +14,16 @@ import { Id, Timestamp } from './common.ts'
 
 /**
  * - `specsDayUsd`: the agents of Specs and Studio in a day (UTC); `recoveryDayUsd`: the long recovery runs, apart from it;
+ * - `requestUsd`: one request to write in a chat with an agent of Specs, all parts of its answer together (TIM-1);
  * - `runsDayUsd`: the runs in the cloud in a day; `runUsd`: one of them; `runsAtOnce`: how many work at once;
  * - `jobsAtOnce`: jobs of the agents of Specs at once; `answersPerPerson`: what one person asks these agents in a day.
  */
-export const AGENT_LIMIT_NAMES = ['specsDayUsd', 'recoveryDayUsd', 'runsDayUsd', 'runUsd', 'runsAtOnce', 'jobsAtOnce', 'answersPerPerson'] as const
+export const AGENT_LIMIT_NAMES = ['specsDayUsd', 'recoveryDayUsd', 'requestUsd', 'runsDayUsd', 'runUsd', 'runsAtOnce', 'jobsAtOnce', 'answersPerPerson'] as const
 export type AgentLimitName = (typeof AGENT_LIMIT_NAMES)[number]
 export const isAgentLimitInUsd = (name: AgentLimitName): boolean => name.endsWith('Usd')
 
 const eachLimit = <T extends z.ZodType>(usd: T, count: T) =>
-  z.strictObject({ specsDayUsd: usd, recoveryDayUsd: usd, runsDayUsd: usd, runUsd: usd, runsAtOnce: count, jobsAtOnce: count, answersPerPerson: count })
+  z.strictObject({ specsDayUsd: usd, recoveryDayUsd: usd, requestUsd: usd, runsDayUsd: usd, runUsd: usd, runsAtOnce: count, jobsAtOnce: count, answersPerPerson: count })
 
 const Usd = z.number().min(0.01).max(1_000_000)
 const Count = z.number().int().min(1).max(100_000)
@@ -56,7 +57,8 @@ export const AgentLimits = z.strictObject({
 export type AgentLimits = z.infer<typeof AgentLimits>
 
 const Answer = z.strictObject({ agentLimits: AgentLimits })
-export const PutAgentLimitsBody = z.strictObject({ expectedVersion: z.number().int().min(0).max(2_147_483_647), own: OwnLimits })
+/** `requestUsd` left out (a page that was open before there was such a number): it stays as it is. */
+export const PutAgentLimitsBody = z.strictObject({ expectedVersion: z.number().int().min(0).max(2_147_483_647), own: OwnLimits.extend({ requestUsd: Usd.nullable().optional() }) })
 export type PutAgentLimitsBody = z.input<typeof PutAgentLimitsBody>
 
 const Org = z.strictObject({ orgId: Id })

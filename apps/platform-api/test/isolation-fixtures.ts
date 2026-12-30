@@ -5648,7 +5648,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     setup: async (ctx) => ({
       input: {
         params: { orgId: A(ctx) },
-        body: { expectedVersion: 0, own: { specsDayUsd: 1, recoveryDayUsd: null, runsDayUsd: null, runUsd: null, runsAtOnce: 1, jobsAtOnce: null, answersPerPerson: null } },
+        body: { expectedVersion: 0, own: { specsDayUsd: 1, recoveryDayUsd: null, requestUsd: null, runsDayUsd: null, runUsd: null, runsAtOnce: 1, jobsAtOnce: null, answersPerPerson: null } },
       },
       ids: [],
     }),

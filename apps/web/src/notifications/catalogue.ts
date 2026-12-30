@@ -190,6 +190,7 @@ export function detailOf(item: { type: string; payload: unknown }, { somebody, l
     return key ? { key, values: { name: personName(payload.you === 'deputy' ? payload.personName : payload.deputyName, somebody), from: day(payload.from, locale), until: day(payload.until, locale) } } : null
   }
   if (item.type.startsWith('specs.recovery_run.')) return recoveryDetail(item.type, payload)
+  if (item.type === 'specs.agent_work.ended') return agentWorkDetail(payload)
   const counted = Object.hasOwn(COUNTED, item.type) ? COUNTED[item.type]!(payload, { somebody, locale }) : null
   if (counted) return counted
   if (payload.standsInFor === undefined) return null
@@ -203,6 +204,24 @@ const RECOVERY_PAUSE_KEYS: Readonly<Record<string, string>> = {
   failures: 'web.notifications.inbox.recoveryPaused.failures',
   agent_unavailable: 'web.notifications.inbox.recoveryPaused.agentUnavailable',
   part: 'web.notifications.inbox.recoveryPaused.part',
+}
+
+/** TIM-1: how longer work of the agent ended, when it did not end with all that was asked for. */
+const AGENT_WORK_KEYS: Readonly<Record<string, string>> = {
+  asks: 'web.notifications.inbox.agentWork.asks',
+  time: 'web.notifications.inbox.agentWork.time',
+  cost: 'web.notifications.inbox.agentWork.cost',
+  day: 'web.notifications.inbox.agentWork.day',
+  plan: 'web.notifications.inbox.agentWork.plan',
+  rights: 'web.notifications.inbox.agentWork.rights',
+  signed_out: 'web.notifications.inbox.agentWork.signedOut',
+  stuck: 'web.notifications.inbox.agentWork.stuck',
+  failed: 'web.notifications.inbox.agentWork.failed',
+}
+
+function agentWorkDetail({ why, pages }: Record<string, unknown>): NotificationDetail | null {
+  if (typeof why === 'string' && Object.hasOwn(AGENT_WORK_KEYS, why)) return { key: AGENT_WORK_KEYS[why]!, values: {} }
+  return why === 'done' && typeof pages === 'number' && pages > 0 ? { key: 'web.notifications.inbox.agentWork.done', values: { count: pages } } : null
 }
 
 function recoveryDetail(type: string, payload: Record<string, unknown>): NotificationDetail | null {

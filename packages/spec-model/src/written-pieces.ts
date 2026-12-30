@@ -1,0 +1,207 @@
+/**
+ * TIM-1: a page that an agent writes in pieces: how a new piece joins what is there (`joinPieces`), and which of the titles that the agent
+ * planned are written (`writtenTitles`, `sameTitle`). Pure and browser-safe.
+ */
+import { casedRequirementsOf } from './cased-requirements.ts';
+import { EARS_LANGUAGES } from './ears-languages.ts';
+import { isItalicNote } from './feature-rules.ts';
+import { featurePageSectionOf } from './feature-template.ts';
+
+interface Piece {
+  /** 0 for what stands before the first heading. */
+  level: number;
+  title: string;
+  lines: string[];
+}
+
+const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
+const HEADING = /^\s{0,3}(#{1,6})[ \t]+(\S.*?)(?:\s+#+)?\s*$/;
+
+/** The text cut at its ATX headings, each piece with its heading's line first. */
+function piecesOf(markdown: string): Piece[] {
+  const out: Piece[] = [{ level: 0, title: '', lines: [] }];
+  let fence: string | null = null;
+  for (const line of markdown.replace(/\r\n?/g, '\n').split('\n')) {
+    const mark = FENCE.exec(line)?.[1];
+    if (mark && fence === null) fence = mark;
+    else if (mark && fence !== null && mark[0] === fence[0] && mark.length >= fence.length) fence = null;
+    const heading = fence === null && !mark ? HEADING.exec(line) : null;
+    if (heading) out.push({ level: heading[1]!.length, title: heading[2]!, lines: [line] });
+    else out[out.length - 1]!.lines.push(line);
+  }
+  return out;
+}
+
+const REQUIREMENT_WORDS = [...new Set(Object.values(EARS_LANGUAGES).map((l) => l.headings.requirement.text.toLowerCase()))].sort((a, b) => b.length - a.length);
+const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** `Requirement 3: `, `Anforderung 3 – `, `REQ-CHK-003: `, `3.2 `, `4) ` before a title. */
+const BEFORE_TITLE = new RegExp(`^(?:(?:${REQUIREMENT_WORDS.map(escaped).join('|')})\\s*\\d+(?:\\.\\d+)*|(?:req|ac)-[a-z0-9-]+\\d(?:\\.\\d+)?|\\d+(?:\\.\\d+)*[.):]?(?=\\s))\\s*[:.)–—-]?\\s*`, 'iu');
+
+/** A title as it is compared: without its number, marks and case. */
+export function titleKeyOf(title: string): string {
+  const plain = title
+    .replace(/[*_`~]/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .trim();
+  const bare = plain.replace(BEFORE_TITLE, '');
+  return (bare.trim() || plain)
+    .toLowerCase()
+    .normalize('NFKC')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+export const sameTitle = (a: string, b: string): boolean => titleKeyOf(a) === titleKeyOf(b);
+
+const trimmed = (text: string) => text.replace(/^(?:[ \t]*\n)+/, '').replace(/\s+$/, '');
+/** What stands under a heading, without the heading's own line. */
+const bodyOf = (lines: readonly string[]) => trimmed(lines.slice(1).join('\n'));
+
+/** A heading with what stands under it, and the headings below it. */
+interface Part {
+  level: number;
+  title: string;
+  heading: string;
+  body: string;
+  parts: Part[];
+}
+
+/** `# Requirement 3: …` or `# REQ-CHK-003: …`: a whole that is written at once. */
+const IS_REQUIREMENT = new RegExp(`^(?:(?:${REQUIREMENT_WORDS.map(escaped).join('|')})\\s*\\d+|req-[a-z0-9-]+\\d)`, 'iu');
+const isRequirement = (part: Pick<Part, 'title'>) => IS_REQUIREMENT.test(part.title.replace(/[*_`]/g, '').trim());
+
+function treeOf(markdown: string): Part {
+  const [lead, ...headings] = piecesOf(markdown);
+  const root: Part = { level: 0, title: '', heading: '', body: trimmed(lead!.lines.join('\n')), parts: [] };
+  const open = [root];
+  for (const piece of headings) {
+    while (open[open.length - 1]!.level >= piece.level) open.pop();
+    const part: Part = { level: piece.level, title: piece.title, heading: piece.lines[0]!.trim(), body: bodyOf(piece.lines), parts: [] };
+    open[open.length - 1]!.parts.push(part);
+    open.push(part);
+  }
+  return root;
+}
+
+const flat = (part: Part): string[] => [part.heading, part.body, ...part.parts.flatMap(flat)].filter(Boolean);
+
+/** Only the guidance of a template, in italics: nobody wrote there yet. */
+const isGuidance = (body: string) => body !== '' && body.split('\n').every((line) => line.trim() === '' || isItalicNote(line.trim()));
+
+/** Both texts, each once. */
+function joinText(before: string, more: string): string {
+  if (!more || before.includes(more)) return before;
+  if (isGuidance(before)) return more;
+  return !before || more.includes(before) ? more : `${before}\n\n${more}`;
+}
+
+/** The last part in `under` that is a requirement, with the one that holds it. */
+function lastRequirement(under: Part): { holder: Part; at: number } | null {
+  for (let at = under.parts.length - 1; at >= 0; at--) {
+    if (isRequirement(under.parts[at]!)) return { holder: under, at };
+    const deeper = lastRequirement(under.parts[at]!);
+    if (deeper) return deeper;
+  }
+  return null;
+}
+
+const find = (under: Part, same: (part: Part) => boolean): { holder: Part; at: number } | null => {
+  const at = under.parts.findIndex(same);
+  if (at >= 0) return { holder: under, at };
+  for (const part of under.parts) {
+    const deeper = find(part, same);
+    if (deeper) return deeper;
+  }
+  return null;
+};
+
+/** The part of a page where its requirements go. */
+const holdsRequirements = (part: Part) => part.level > 0 && featurePageSectionOf(part.title) === 'requirements';
+
+/** Puts a part at the end of one; its line of guidance goes. */
+function putUnder(under: Part, part: Part): void {
+  if (isGuidance(under.body)) under.body = '';
+  under.parts.push(part);
+}
+
+function joinParts(page: Part, holder: Part, added: readonly Part[], kind: string): void {
+  for (const part of added) {
+    // a feature's page has the headings of its project's template by now, whichever words the piece has for them
+    const section = kind === 'feature' && part.level === 2 ? featurePageSectionOf(part.title) : null;
+    const isSame = (p: Part) => p.level === part.level && isRequirement(p) === isRequirement(part) && (sameTitle(p.title, part.title) || (section !== null && featurePageSectionOf(p.title) === section));
+    // a requirement is looked for in the whole page: a piece need not say under which heading it goes
+    const there = isRequirement(part) || holder === page ? find(page, isSame) : find({ ...holder, parts: holder.parts }, isSame);
+    if (there) {
+      const is = there.holder.parts[there.at]!;
+      if (isRequirement(part)) {
+        if (part.body || part.parts.length > 0) there.holder.parts[there.at] = part;
+        continue;
+      }
+      is.body = joinText(is.body, part.body);
+      joinParts(page, is, part.parts, kind);
+      continue;
+    }
+    if (holder === page && isRequirement(part)) {
+      const last = lastRequirement(page);
+      if (last) {
+        last.holder.parts.splice(last.at + 1, 0, part);
+        continue;
+      }
+      const place = find(page, holdsRequirements);
+      const its = place?.holder.parts[place.at];
+      if (its && its.level < part.level) {
+        putUnder(its, part);
+        continue;
+      }
+    }
+    // the last heading above it that is higher holds it
+    let under = holder;
+    while (under.parts.length > 0 && under.parts[under.parts.length - 1]!.level < part.level) under = under.parts[under.parts.length - 1]!;
+    putUnder(under, part);
+  }
+}
+
+/**
+ * `before` with `piece` after it. A heading of the piece that the page has already is not written twice: what stands under it goes under the one
+ * that is there. A requirement goes after the last one, and takes the place of one with its title. So a piece that comes a second time changes
+ * nothing. `kind`: of the document (`feature`, `requirements`, …).
+ */
+export function joinPieces(before: string, piece: string, kind = ''): string {
+  const page = treeOf(before);
+  const added = treeOf(piece);
+  if (added.body) {
+    // words without a heading go to the end
+    let last = page;
+    while (last.parts.length > 0) last = last.parts[last.parts.length - 1]!;
+    if (!flat(page).some((text) => text.includes(added.body))) last.body = joinText(last.body, added.body);
+  }
+  joinParts(page, page, added.parts, kind);
+  return `${flat(page).join('\n\n')}\n`;
+}
+
+export interface WrittenTitles {
+  /** What is counted: numbered requirements when the page has some, else its parts. */
+  unit: 'requirements' | 'parts';
+  titles: string[];
+}
+
+/**
+ * The titles that stand in a text: of its requirements when it has some, else of its parts (the highest headings of which there is more than one), and any other heading that is
+ * one of `planned`.
+ */
+export function writtenTitles(markdown: string, kind: string, planned: readonly string[] = []): WrittenTitles {
+  const requirements = casedRequirementsOf(markdown, kind === 'spec' ? 'requirements' : kind);
+  if (requirements.length > 0) return { unit: 'requirements', titles: requirements.map((r) => r.title || r.anchor) };
+  const headings = piecesOf(markdown).filter((p) => p.level > 0);
+  const top = [1, 2, 3].find((level) => headings.filter((h) => h.level === level).length > (level === 1 ? 1 : 0)) ?? 1;
+  const keys = new Set(planned.map(titleKeyOf));
+  const titles = new Map<string, string>();
+  // a heading with nothing under it, or only the guidance of a template, is not written yet
+  const isWritten = (body: string) => body !== '' && !isGuidance(body);
+  headings.forEach((h, i) => {
+    const key = titleKeyOf(h.title);
+    let end = i + 1;
+    while (end < headings.length && headings[end]!.level > h.level) end++;
+    if ((h.level === top || keys.has(key)) && !titles.has(key) && headings.slice(i, end).some((p) => isWritten(bodyOf(p.lines)))) titles.set(key, h.title);
+  });
+  return { unit: 'parts', titles: [...titles.values()] };
+}

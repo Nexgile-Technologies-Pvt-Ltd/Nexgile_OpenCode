@@ -19,7 +19,7 @@
  *   WI-2's `work_item_changes` sets phases and cancels or merges items (`applyItemChanges`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTakenBack, type AgentChatTarget, type AgentChatTargetType, type KnowledgeTreeRef, type SpecStarterTemplate } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, criterionRef, SUGGESTION_LIMITS, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTakenBack, type AgentChatTarget, type AgentChatTargetType, type KnowledgeTreeRef, type SpecStarterTemplate } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { agentChatDocumentSections, type AgentChatPastProposal } from '@nexgile/shared/specs/agent-chat-prompt'
 import { featureRuleSectionOf } from '@nexgile/spec-model/feature-rules'
@@ -134,21 +134,24 @@ const isSameStructure = (a: NewAgentChatProposal, b: NewAgentChatProposal): bool
  * Adds a proposal to the turn's answer while it streams (its row locked): `p<n>` after the ones it holds. A document that
  * the answer proposes again replaces its earlier proposal, so the person never has two of one name to choose from, and a
  * spec that a structure plans and a card of its own writes is on that card alone (DOC-7, `eachSpecOnce`). `folders` are the
- * folders that a structure gives to the answer's other cards. 403
+ * folders that a structure gives to the answer's other cards. `instead`: the card that this one is by now (a page with its next piece, TIM-1): it
+ * keeps its id and its place. 403
  * `forbidden` once the answer ended; 422 `limit_reached` past `AGENT_CHAT_LIMITS.proposalsPerMessage`.
  */
-export async function addTurnProposal(tx: OrgTx, messageId: string, proposal: NewAgentChatProposal, folders: ReadonlyMap<string, string[]> = new Map()): Promise<AgentChatProposal> {
+export async function addTurnProposal(tx: OrgTx, messageId: string, proposal: NewAgentChatProposal, folders: ReadonlyMap<string, string[]> = new Map(), instead?: string): Promise<AgentChatProposal> {
   const message = await readMessage(tx, messageId, { lock: true })
   if (!message || message.role !== 'agent' || message.status !== 'streaming') throw new ApiError('forbidden', 'This answer has ended; nothing more can be proposed from it.')
   const max = AGENT_CHAT_LIMITS.proposalsPerMessage
   const oneCard = proposal.kind === 'document' && proposal.change !== undefined && message.proposals.length > 0 && (await isAnswerToNewChange(tx, message))
-  const kept = message.proposals.filter((p) => !isSameDocument(p, proposal) && !isSameChange(p, proposal, oneCard) && !isSameStructure(p, proposal))
+  const at = instead === undefined ? -1 : message.proposals.findIndex((p) => p.id === instead && p.applied === null)
+  const kept = message.proposals.filter((p, i) => i !== at && !isSameDocument(p, proposal) && !isSameChange(p, proposal, oneCard) && !isSameStructure(p, proposal))
   if (kept.length >= max) {
     throw new ApiError('limit_reached', `An answer carries at most ${max} proposals: say what else you would change in the answer instead.`, { details: { limit: 'proposals_per_message', max } })
   }
-  const made = { ...proposal, id: `p${nextProposalNumber(message.proposals)}`, applied: null } as AgentChatProposal
+  const made = { ...proposal, id: at < 0 ? `p${nextProposalNumber(message.proposals)}` : instead, applied: null } as AgentChatProposal
+  const place = at < 0 ? kept.length : kept.filter((p) => message.proposals.indexOf(p) < at).length
   await tx.named('specs.agent_chat.proposal_add')`
-    update spec_agent_chat_messages set proposals = ${JSON.stringify(eachSpecOnce(inFolders([...kept, made], folders)))}::text::jsonb where id = ${messageId} and org_id = ${tx.orgId}`
+    update spec_agent_chat_messages set proposals = ${JSON.stringify(eachSpecOnce(inFolders([...kept.slice(0, place), made, ...kept.slice(place)], folders)))}::text::jsonb where id = ${messageId} and org_id = ${tx.orgId}`
   return made
 }
 
@@ -645,19 +648,29 @@ export async function proposalSources(tx: OrgTx, userId: string, projectId: stri
 const codeProposed = (code: ProposalCode, connected: ReadonlySet<string>): CheckedSource | null =>
   code.repositoryId !== null && connected.has(code.repositoryId) ? codeSource({ ...code, checkedAt: code.checkedAt === null ? null : new Date(code.checkedAt) }) : null
 
+const fitsSuggestion = (text: string): boolean => Buffer.byteLength(text, 'utf8') <= SUGGESTION_LIMITS.textBytes
+
+/** At most `max` texts: with more, neighbours go together, about as many in each (a page that was written in pieces has more sections than one suggestion each). */
+export function evenGroups(texts: readonly string[], max: number): string[] {
+  if (texts.length <= max) return [...texts]
+  return Array.from({ length: max }, (_, i) => texts.slice(Math.floor((i * texts.length) / max), Math.floor(((i + 1) * texts.length) / max)).join('\n\n'))
+}
+
 /**
  * The parts of a feature with all rules in the part that has the heading of their section: a requirement that somebody accepts
- * without the heading above it would be no rule, and lose what it rests on.
+ * without the heading above it would be no rule, and lose what it rests on. Only what one suggestion can hold: the rules of a
+ * very long page go on in the next one, which stands below.
  */
 export function withRulesBelow(parts: readonly string[]): string[] {
   const out: string[] = []
   let isInRules = false
   for (const part of parts) {
     const level = /^ {0,3}(#{1,6})[ \t]/.exec(part)?.[1]!.length ?? 0
-    if (isInRules && level > 2) out.push(`${out.pop()!}\n\n${part}`)
+    const together: string | null = isInRules && level > 2 ? `${out.at(-1)!}\n\n${part}` : null
+    if (together !== null && fitsSuggestion(together)) out[out.length - 1] = together
     else {
       out.push(part)
-      isInRules = part.split('\n').some((line) => featureRuleSectionOf(line) !== null)
+      isInRules = together !== null || part.split('\n').some((line) => featureRuleSectionOf(line) !== null)
     }
   }
   return out
@@ -680,9 +693,11 @@ export async function suggestSections(
   named: { kind: SpecDocumentKind; sources: readonly SourceOfText[] } | null = null,
   options: { keepTitle?: boolean } = {},
 ): Promise<{ ids: string[]; skipped: number; sourcesLeft: number }> {
-  const whole = agentChatDocumentSections(markdown, AGENT_CHAT_LIMITS.sectionsPerDocument, options)
+  const whole = agentChatDocumentSections(markdown, undefined, options)
   const apart = named?.kind === 'requirements' ? whole.flatMap(sectionApart) : named?.kind === 'feature' ? withRulesBelow(whole) : whole
-  const sections = apart.length <= AGENT_CHAT_LIMITS.sectionsPerDocument ? apart : whole
+  const most = AGENT_CHAT_LIMITS.sectionsPerDocument
+  const fits = whole.length <= most && whole.every(fitsSuggestion)
+  const sections = apart.length <= most ? apart : fits ? whole : evenGroups(apart, most)
   const sources = named && named.sources.length > 0 ? sourcesByPart(named.sources, sections, named.kind) : null
   const ids: string[] = []
   let skipped = 0

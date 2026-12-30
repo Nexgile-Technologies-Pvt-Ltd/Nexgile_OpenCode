@@ -270,7 +270,7 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', proposalId: Bun.randomUUIDv7() } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
-      if (type.startsWith('specs.recovery_run.')) {
+      if (type.startsWith('specs.recovery_run.') || type === 'specs.agent_work.ended') {
         // RPO-7.3: the project of the run
         const projectId = Bun.randomUUIDv7()
         expect(spec.resource.of({ projectId, projectKey: 'NEX', runId: Bun.randomUUIDv7() } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })

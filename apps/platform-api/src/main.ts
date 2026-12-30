@@ -158,6 +158,7 @@ import { registerHandoffEventSink } from './handoff/sync.ts'
 import { registerAgentChatResolver } from './specs/agent-chat/handlers.ts'
 import { configureAgentChat, agentChatEnvOf } from './specs/agent-chat/env.ts'
 import { registerAgentChatTurnJobs, stopAgentChatTurns, withAgentChatTurns } from './specs/agent-chat/turns.ts'
+import { registerAgentChatWorkNoticeJob } from './specs/agent-chat/work-notice.ts'
 import { registerAgentChatDeletionStep, registerAgentChatExportPart, registerAgentChatJobs } from './specs/agent-chat/privacy.ts'
 import { createChatAttachmentMetrics, registerChatAttachmentJobs } from './specs/agent-chat/attachments.ts'
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
@@ -1226,6 +1227,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerAgentChatJobs(registry, { retentionDays: config.specsAgent.chatRetentionDays, objects: deps.objects })
     // SAG-09: an answer still streaming two minutes after its turn's timeout ends `failed` / `lost`
     registerAgentChatTurnJobs(registry)
+    // TIM-1: whoever closed the page while the agent wrote is told how it ended
+    registerAgentChatWorkNoticeJob(registry, () => createSpecsNotifier(deps.notifier))
     registerAgentChatExportPart()
     registerAgentChatDeletionStep(deps.objects)
     // AGT-4.2: each file attached to a question is converted as a knowledge file is (the same extractor), and the daily

@@ -261,6 +261,11 @@ export class AgentSteps {
 
   constructor(private readonly o: AgentStepsOptions) {}
 
+  /** How many calls have not come back yet. */
+  get open(): number {
+    return this.running.size + this.tasks.size
+  }
+
   started(e: AgentToolEvent): void {
     if (typeof e.toolName !== 'string') return
     const key = typeof e.toolUseId === 'string' && e.toolUseId ? e.toolUseId : `unnamed ${++this.unnamed} ${e.toolName}`

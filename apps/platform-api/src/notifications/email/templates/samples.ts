@@ -126,6 +126,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.recovery_run.budget_low': { ...RECOVERY_RUN, spentUsd: 81.4, budgetUsd: 100 },
   'specs.recovery_run.paused': { ...RECOVERY_RUN, reason: 'budget' },
   'specs.recovery_run.ended': { ...RECOVERY_RUN, state: 'done', done: 38, failed: 2, documents: 12 },
+  'specs.agent_work.ended': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', chatId: '0195d8a4-6c1e-7a00-8000-0000000000eb', why: 'done', pages: 2, written: 14, left: 0, waiting: 2 },
   'specs.open_point.assigned': { ...OPEN_POINT, actorName: 'Dana Owner' },
   'specs.open_point.unassigned': { ...OPEN_POINT, actorName: 'Dana Owner' },
   'specs.open_point.due': { ...OPEN_POINT, dueOn: '2026-12-24' },

@@ -403,12 +403,12 @@ export const TABLE_FILES: Record<string, TableFile> = {
             from org_ai_policies where org_id = ${tx.orgId}`,
   },
   org_agent_limits: {
-    columns: ['org_id', 'specs_day_usd', 'recovery_day_usd', 'runs_day_usd', 'run_usd', 'runs_at_once', 'jobs_at_once', 'answers_per_person', 'version', 'updated_by', 'updated_at'],
+    columns: ['org_id', 'specs_day_usd', 'recovery_day_usd', 'request_usd', 'runs_day_usd', 'run_usd', 'runs_at_once', 'jobs_at_once', 'answers_per_person', 'version', 'updated_by', 'updated_at'],
     page: async (tx, after) =>
       after
         ? []
         : tx.named('privacy.export_t_org_agent_limits')<Row>`
-            select org_id, specs_day_usd, recovery_day_usd, runs_day_usd, run_usd, runs_at_once, jobs_at_once, answers_per_person, version, updated_by, updated_at
+            select org_id, specs_day_usd, recovery_day_usd, request_usd, runs_day_usd, run_usd, runs_at_once, jobs_at_once, answers_per_person, version, updated_by, updated_at
             from org_agent_limits where org_id = ${tx.orgId}`,
   },
   // SPC-13's part (#1132): the specs projects, with their documents, versions, comments, work items and approvals.
@@ -580,7 +580,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     feedback_theme_lives: ['theme_id', 'subject', 'words'],
     // agent-chats.json (SAG-09's part, specs/agent-chat/privacy.ts): the person's chats that are not deleted, with their messages
     spec_agent_chats: ['id', 'org_id', 'project_id', 'user_id', 'title', 'context', 'continued_from', 'created_at', 'updated_at', 'pinned_at', 'archived_at', 'last_read_at', 'model_connection', 'model_id'],
-    spec_agent_chat_messages: ['id', 'org_id', 'chat_id', 'role', 'text', 'status', 'error_code', 'citations', 'proposals', 'tools_unreachable', 'cost_usd', 'model', 'context', 'refs', 'questions', 'answers', 'attachments', 'skill_ids', 'delivery', 'steered_into', 'queued_at', 'todo', 'step_count', 'is_summary', 'edited_at', 'created_at', 'finished_at'],
+    spec_agent_chat_messages: ['id', 'org_id', 'chat_id', 'role', 'text', 'status', 'error_code', 'citations', 'proposals', 'tools_unreachable', 'cost_usd', 'model', 'context', 'refs', 'questions', 'answers', 'attachments', 'skill_ids', 'delivery', 'steered_into', 'queued_at', 'todo', 'written_pages', 'step_count', 'is_summary', 'edited_at', 'created_at', 'finished_at'],
     spec_agent_chat_steps: ['org_id', 'message_id', 'position', 'kind', 'tool', 'target_kind', 'target_id', 'target_path', 'target_line', 'target_commit', 'state', 'helper', 'started_at', 'ended_at'],
     spec_agent_chat_helpers: ['org_id', 'message_id', 'position', 'title', 'state', 'reason', 'cost_usd', 'result', 'stopped_by', 'started_at', 'ended_at'],
     // studio-chats.json (STU-3): the person's chats with Studio's assistant that are not deleted, with what it proposes in them

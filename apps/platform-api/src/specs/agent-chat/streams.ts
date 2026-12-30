@@ -20,8 +20,8 @@ interface Position {
   seq: number
   /** The text the page has; null when not known (sent whole again). */
   text: string | null
-  /** What went with the text when it was last sent (`extra` of the source, as JSON; null: nothing sent). */
-  extra?: string | null
+  /** What went with the text when it was last sent (`extra` of the source, each part as JSON). */
+  extra?: Readonly<Record<string, string>>
   /** `done` was sent (or the page had the answer final). */
   done: boolean
 }
@@ -41,6 +41,14 @@ export interface StreamedEvent {
   data: unknown
 }
 
+/** What a stream reads of a chat: see `AnswerSource.read`. */
+export interface ReadAnswers<A extends StreamedAnswer> {
+  answers: A[]
+  done: (answer: A) => unknown
+  events?: ReadonlyMap<string, readonly StreamedEvent[]>
+  extra?: (answer: A) => Record<string, unknown> | null
+}
+
 /** Where the answers of a chat stand: the chats of Specs (events.ts), and those of Studio's assistant (STU-3). */
 export interface AnswerSource<A extends StreamedAnswer> {
   /** What the log calls the streams, such as `specs.agent_chat`. */
@@ -55,8 +63,11 @@ export interface AnswerSource<A extends StreamedAnswer> {
    * answer carries. `events`: what else happened in each answer after `at` (from its beginning, for one the page does not follow yet) and
    * up to the `seq` it is read at, in order. Null: the chat is gone, or the person may not read it any more.
    */
-  read(tx: OrgTx, chat: { id: string; userId: string }, at: { messageId: string; seq: number; done: boolean } | null): Promise<{ answers: A[]; done: (answer: A) => unknown; events?: ReadonlyMap<string, readonly StreamedEvent[]> } | null>
-  /** What a `delta` carries besides the text. It is sent when it changed, also without new text. Null: nothing. */
+  read(tx: OrgTx, chat: { id: string; userId: string }, at: { messageId: string; seq: number; done: boolean } | null): Promise<ReadAnswers<A> | null>
+  /**
+   * What a `delta` carries besides the text: each part of it is sent when it changed, also without new text. Null: nothing. An `extra` that `read`
+   * answers takes its place: one that depends on who reads.
+   */
   extra(answer: A): Record<string, unknown> | null
 }
 
@@ -264,10 +275,10 @@ export class AnswerStreams<A extends StreamedAnswer> {
       stream.end()
       return
     }
-    for (const a of out.answers) this.sendAnswer(stream, a, out.done, out.events?.get(a.id) ?? [])
+    for (const a of out.answers) this.sendAnswer(stream, a, out, out.events?.get(a.id) ?? [])
   }
 
-  private sendAnswer(stream: Stream, a: A, done: (answer: A) => unknown, events: readonly StreamedEvent[]): void {
+  private sendAnswer(stream: Stream, a: A, out: Pick<ReadAnswers<A>, 'done' | 'extra'>, events: readonly StreamedEvent[]): void {
     const at = stream.at && stream.at.messageId === a.id ? stream.at : null
     if (at?.done) return
     // an answer older than the one the page follows is not sent (a new stream after it ended)
@@ -280,11 +291,12 @@ export class AnswerStreams<A extends StreamedAnswer> {
       // a text that does not begin with what the page has began again (a request to the model that was cut off): sent whole
       const goesOn = a.text.startsWith(at?.text ?? '')
       const offset = goesOn ? (at?.text?.length ?? 0) : 0
-      const more = this.source.extra(a)
-      const extra = more ? JSON.stringify(more) : null
-      const hasMoved = extra !== null && extra !== (at?.extra ?? null)
+      const all = Object.entries((out.extra ?? this.source.extra)(a) ?? {}).map(([name, value]) => ({ name, value, json: JSON.stringify(value) }))
+      const more = Object.fromEntries(all.filter((x) => x.json !== at?.extra?.[x.name]).map((x) => [x.name, x.value]))
+      const extra = { ...at?.extra, ...Object.fromEntries(all.map((x) => [x.name, x.json])) }
+      const hasMoved = Object.keys(more).length > 0
       const seq = a.text.length > offset || !goesOn || !at || hasMoved ? seqOfText(at?.seq ?? -1, a.seq, others) : null
-      const delta = () => seq !== null && send('delta', seq, { messageId: a.id, seq, offset, text: a.text.slice(offset), ...(hasMoved ? more : {}) })
+      const delta = () => seq !== null && send('delta', seq, { messageId: a.id, seq, offset, text: a.text.slice(offset), ...more })
       const after = seq === null ? others.length : others.findIndex((e) => e.seq > seq)
       for (const e of after < 0 ? others : others.slice(0, after)) send(e.event, e.seq, e.data)
       delta()
@@ -297,7 +309,7 @@ export class AnswerStreams<A extends StreamedAnswer> {
       return
     }
     for (const e of others) send(e.event, e.seq, e.data)
-    send('done', a.seq, done(a))
+    send('done', a.seq, out.done(a))
     stream.at = { messageId: a.id, seq: a.seq, text: a.text, done: true }
   }
 

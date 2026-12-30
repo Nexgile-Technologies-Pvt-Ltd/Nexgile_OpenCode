@@ -34,6 +34,9 @@ async function kindOf(tx: OrgTx, turn: AgentChatTurnStart): Promise<{ kind: Line
   return row?.automation ? { kind: 'automation', rank: 3 } : { kind: 'chat', rank: 1 }
 }
 
+/** A job holds ids and numbers only: what the parts of a longer answer (TIM-1) said is read again when it begins. */
+const withoutText = (turn: AgentChatTurnStart): AgentChatTurnStart => (turn.work ? { ...turn, work: { ...turn.work, text: '' } } : turn)
+
 /**
  * A place for the turn. `waiting`: the answer says so, and its instance has nothing to do any more. `waited`: it did wait, and its time counts from now.
  * Rejects when its workspace may not start at all.
@@ -48,7 +51,7 @@ export async function placeForTurn(env: AgentChatEnv, line: Line | undefined, tu
     ...(work ?? { kind: 'chat', rank: 1 }),
     userId: turn.userId,
     projectId: turn.projectId,
-    resume: { kind: AGENT_CHAT_LINE_JOB, payload: { turn }, maxAttempts: MAX_ATTEMPTS },
+    resume: { kind: AGENT_CHAT_LINE_JOB, payload: { turn: withoutText(turn) }, maxAttempts: MAX_ATTEMPTS },
     reason: 'platform_call',
     actor: { type: 'system', id: 'platform:specs-agent' },
   })
@@ -85,8 +88,14 @@ export function registerAgentChatLineJob(registry: JobRegistry, here: { shutting
       if (!env?.startTurn) throw new Error('Ask the agent is not configured in this process (configureAgentChat)')
       const state = await ctx.db.withOrg(
         ctx.orgId,
-        async (tx): Promise<'goes_on' | 'over' | 'deleted'> => {
-          if ((await readMessage(tx, turn.messageId))?.status === 'streaming') return (await isArchived(tx, turn.projectId)) ? 'deleted' : 'goes_on'
+        async (tx): Promise<AgentChatTurnStart | 'over' | 'deleted'> => {
+          const answer = await readMessage(tx, turn.messageId)
+          if (answer?.status === 'streaming') {
+            if (await isArchived(tx, turn.projectId)) return 'deleted'
+            if (turn.work === undefined) return turn
+            // TIM-1: another part of the answer began meanwhile
+            return answer.work?.part === turn.work.part ? { ...turn, work: { ...turn.work, text: answer.text, waited: true } } : 'over'
+          }
           await leaveLine(tx, chatSubject(turn.messageId), new Date(env.now()), 'gone')
           return 'over'
         },
@@ -94,7 +103,7 @@ export function registerAgentChatLineJob(registry: JobRegistry, here: { shutting
       )
       // nobody reads the answer in a project that was deleted while it waited
       if (state === 'deleted') await finishTurn(env, { orgId: turn.orgId, messageId: turn.messageId, status: 'canceled', queue: 'keep' })
-      if (state === 'goes_on' && !here.holds(turn.messageId)) env.startTurn(turn)
+      else if (state !== 'over' && !here.holds(turn.messageId)) env.startTurn(state)
     },
   })
 }

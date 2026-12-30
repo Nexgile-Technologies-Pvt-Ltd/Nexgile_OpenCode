@@ -90,6 +90,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('specs.recovery_run.budget_low', 'specs', true, true, false),
   entry('specs.recovery_run.paused', 'specs', true, true, false),
   entry('specs.recovery_run.ended', 'specs', true, true, false),
+  entry('specs.agent_work.ended', 'specs', true, true, false),
   entry('specs.closing.due', 'specs', true, true, false),
   entry('specs.feature_retirement.changed', 'specs', true, true, false),
   entry('specs.open_point.assigned', 'specs', true, true, false),

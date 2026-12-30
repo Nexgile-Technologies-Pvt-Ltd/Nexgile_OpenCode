@@ -46,6 +46,7 @@ import {
   type AgentChatMessageContext,
   type AgentChatReference,
   type AgentChatTask,
+  type AgentWorkEnd,
   type ApplyAgentChatProposalBody,
   type CreateAgentChatBody,
 } from '@nexgile/platform-client'
@@ -116,7 +117,10 @@ import { attachToQuestion, deleteChatFiles, messageAttachmentOf, takeableAttachm
 import { withLinksThatOpen } from './own-links.ts'
 import { checkedReferences } from './references.ts'
 import { requireReadableSkill } from './skills.ts'
-import { decideTurnCaps, longRunRead, taskReads, workflowOfTurn, type TurnCaps } from './workflow-caps.ts'
+import { asksForWriting, capsOfWork, decideTurnCaps, longRunRead, taskReads, workflowOfTurn, type LongRun, type TurnCaps } from './workflow-caps.ts'
+import { answerNow, enqueueWatch, goOnIn } from './go-on.ts'
+import { tellWorkEnded } from './work-notice.ts'
+import { goesOverParts, isAtWork, WORK_WATCH_MS, type StoredWork } from './work.ts'
 import { guestAgentUse, type GuestAgentUse } from './guest-limit.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import {
@@ -168,6 +172,8 @@ export interface AgentChatMetrics {
   proposalsApplied: Pick<Counter, 'inc'>
   /** `specs_agent_chat_tools_unreachable_total`: turns that ended without the Specs MCP tools. */
   toolsUnreachable: Pick<Counter, 'inc'>
+  /** TIM-1: `specs_agent_chat_writing_total{outcome}`: requests to write that ended, by what came of them. */
+  writing?: Pick<Counter, 'inc'>
   /** SAG-01's `specs_agent_limit_refusals_total{limit}` (`chat_turns_daily`, `chat_daily_cost`, `guest_turns_monthly`). */
   limitRefusals: Pick<Counter, 'inc'>
 }
@@ -210,6 +216,26 @@ export interface AgentChatTurnStart {
   recovery?: true
   /** LIV-6: it writes the summary with which the chat begins, from the chat before it (summary-turn.ts). */
   summary?: true
+  /**
+   * TIM-1: the part of a longer work (work.ts) that this turn is, and what the parts before it cost. `text`: what they wrote of the answer's words.
+   * `takesOver`: the server that held the part before is gone, so its turn is ended on the runner first.
+   */
+  work?: TurnPart
+}
+
+/** TIM-1: a part of a longer answer, and what the parts before it left. */
+export interface TurnPart {
+  part: number
+  /** When the work began: what the person did since may end it (go-on.ts `whyNotGoOn`). */
+  since: number
+  spentUsd: number
+  text: string
+  steps: number
+  helpers: number
+  /** The server that held the part before is gone: its turn is stopped first. What it said that it had cost. */
+  takesOver?: { costUsd: number }
+  /** TIM-4: it waited in line for its workspace: its time begins now. */
+  waited?: true
 }
 
 /** What a turn used, as its runner says. */
@@ -327,7 +353,7 @@ export function featureOff(env: AgentChatEnv, orgId: string, userId: string): bo
  * the chat names no model that is still offered (turns.ts decides the same when the turn starts). A chat on its own
  * model is held to the organisation's own limits, not to the hosted model's.
  */
-async function turnOnHostedModel(env: AgentChatEnv, tx: OrgTx, chat: AgentChatRow, userId: string, inUse: boolean): Promise<boolean> {
+export async function turnOnHostedModel(env: AgentChatEnv, tx: OrgTx, chat: AgentChatRow, userId: string, inUse: boolean): Promise<boolean> {
   if (!inUse) return false
   const choice = chat.modelConnection !== null && chat.modelId !== null ? { connection: chat.modelConnection, model: chat.modelId } : null
   if (choice === null) return true
@@ -468,7 +494,7 @@ export async function turnRoom(
   userId: string,
   skillId: string | null,
   nowMs: number,
-  { stored = 0, plans = false, task = null }: { stored?: number; plans?: boolean; task?: AgentChatTask | null } = {},
+  { stored = 0, plans = false, planOnly = false, task = null, text = null, answers = false }: { stored?: number; plans?: boolean; planOnly?: boolean; task?: AgentChatTask | null; text?: string | null; answers?: boolean } = {},
 ): Promise<{ caps: TurnCaps; fellBack: boolean }> {
   await refuseGuestWithoutAgent(tx, userId, nowMs)
   // ACC-2: the chat's turn runs in the project's agent workspace on the organisation's default AI connection
@@ -482,7 +508,7 @@ export async function turnRoom(
   const workflow = workflowSkillsOn(env, tx.orgId, userId) ? await workflowOfTurn(tx, { userId, projectId: chat.projectId, chatId: chat.id }, skillId, { plans, task }) : null
   const day = await agentDayLimit(tx, env, hosted)
   const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: hosted })
-  const { caps, spend, fellBack } = decideTurnCaps({ ...env.config, orgDailyCostUsd: day.limitUsd }, workflow, today.spentUsd, nowMs, today.heldUsd)
+  const { caps, spend, fellBack } = await capsFor(env, tx, { userId, projectId: chat.projectId, chatId: chat.id }, { workflow, planOnly, task, text, answers }, { limitUsd: day.limitUsd, ...today }, nowMs)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'chat_daily_cost')
     throw dayCostRefusal("The organisation's agents reached today's cost limit.", spend, day.raisable)
@@ -490,6 +516,29 @@ export async function turnRoom(
   if (hosted) await refusePastHostedPlanCap(env, tx, caps.maxCostUsd, null)
   return { caps, fellBack }
 }
+
+/** The caps of a turn that starts: with the switch `specs.full_depth`, those of a longer work for a request to write and for every long run that writes. */
+async function capsFor(
+  env: AgentChatEnv,
+  tx: OrgTx,
+  who: { userId: string; projectId: string; chatId: string },
+  asked: { workflow: LongRun | null; planOnly: boolean; task: AgentChatTask | null; text: string | null; answers: boolean },
+  day: { limitUsd: number; spentUsd: number; heldUsd: number },
+  nowMs: number,
+): Promise<ReturnType<typeof decideTurnCaps>> {
+  const config = { ...env.config, orgDailyCostUsd: day.limitUsd }
+  if (!asked.planOnly && fullDepth(env, tx.orgId, who.userId)) {
+    const workflow = asked.workflow ?? ((asked.text !== null || asked.answers || asked.task === 'go_on') && (await asksForWriting(tx, who, asked)) ? 'writing' : null)
+    const caps = workflow !== null && goesOverParts(workflow) ? capsOfWork(config, workflow, { requestUsd: await requestLimit(env, tx), spentUsd: day.spentUsd, nowMs }) : null
+    if (caps) return { caps, spend: { allowed: true, spentUsd: day.spentUsd }, fellBack: false }
+  }
+  return decideTurnCaps(config, asked.workflow, day.spentUsd, nowMs, day.heldUsd)
+}
+
+const fullDepth = (env: AgentChatEnv, orgId: string, userId: string): boolean => env.flagEnabled('specs.full_depth', { orgId, userId })
+
+/** What one request may cost, all its parts together: what the organisation set, else `SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD`. */
+const requestLimit = (env: AgentChatEnv, tx: OrgTx): Promise<number> => agentLimit(tx, 'requestUsd', env.config.chatRequestMaxCostUsd)
 
 const workflowSkillsOn = (env: AgentChatEnv, orgId: string, userId: string): boolean => env.flagEnabled('specs.agent_chat_skills', { orgId, userId }) && env.flagEnabled('specs.agent_workflows', { orgId, userId })
 
@@ -500,23 +549,39 @@ export const mayRaiseTurnCaps = (turn: AgentChatTurnStart): boolean => turn.time
  * #1346: a workflow's raised caps for a running turn whose agent took such a skill by itself (`read_skill`), kept on its
  * answer from now on (the day's cost reserves them); null when it took none, the day or the plan has no room, or it ended.
  */
-export async function raiseTurnCaps(env: AgentChatEnv, turn: AgentChatTurnStart): Promise<TurnCaps | null> {
+export async function raiseTurnCaps(env: AgentChatEnv, turn: AgentChatTurnStart, { writes = false }: { writes?: boolean } = {}): Promise<TurnCaps | null> {
   if (!mayRaiseTurnCaps(turn)) return null
+  const depth = fullDepth(env, turn.orgId, turn.userId)
   const workflows = workflowSkillsOn(env, turn.orgId, turn.userId)
   try {
     return await env.db.withOrg(
       turn.orgId,
       async (tx) => {
         const message = await lockMessageAndChat(tx, turn.messageId)
-        const workflow = message?.status === 'streaming' ? await longRunRead(tx, turn, { workflows }) : null
+        if (message?.status !== 'streaming' || message.work) return null
+        const workflow = await longRunRead(tx, turn, { workflows, writes: writes && depth })
         const chat = workflow === null ? null : await readChat(tx, turn.chatId)
         if (!chat) return null
         const hosted = await turnOnHostedModel(env, tx, chat, turn.userId, (await refuseWhenNotReady(tx, chat.projectId, env.hostedModel)).hostedModel)
         const nowMs = env.now()
         await lockOrgAgentJobs(tx)
         // what this answer holds already is part of what it gets
-        const spent = Math.max(0, (await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted })) - turn.maxCostUsd)
-        const { caps } = decideTurnCaps({ ...env.config, orgDailyCostUsd: (await agentDayLimit(tx, env, hosted)).limitUsd }, workflow, spent, nowMs)
+        const spent = Math.max(0, (await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted })) - (message.maxCostUsd ?? turn.maxCostUsd))
+        const config = { ...env.config, orgDailyCostUsd: (await agentDayLimit(tx, env, hosted)).limitUsd }
+        // TIM-1: what it writes goes on over several parts, which began with the answer
+        if (workflow !== null && depth && goesOverParts(workflow) && !message.planOnly) {
+          const longer = capsOfWork(config, workflow, { requestUsd: await requestLimit(env, tx), spentUsd: spent, nowMs: turn.startedAt })
+          if (!longer) return null
+          const maxCostUsd = Math.max(longer.maxCostUsd, message.maxCostUsd ?? 0)
+          if (hosted) await refusePastHostedPlanCap(env, tx, maxCostUsd, null)
+          const work = { ...longer.work, partUsd: maxCostUsd }
+          await tx.named('specs.agent_chat.work_begins')`
+            update spec_agent_chat_messages set work = ${JSON.stringify(work)}::text::jsonb, work_beat_at = ${new Date(nowMs)}, max_cost_usd = ${maxCostUsd}
+            where id = ${turn.messageId} and org_id = ${tx.orgId} and status = 'streaming'`
+          await enqueueWatch(tx, turn.messageId, 1, nowMs + WORK_WATCH_MS)
+          return { ...longer, maxCostUsd, work }
+        }
+        const { caps } = decideTurnCaps(config, workflow, spent, nowMs)
         if (caps.workflow === null) return null
         if (hosted) await refusePastHostedPlanCap(env, tx, caps.maxCostUsd, null)
         await keepMaxCost(tx, turn.messageId, caps.maxCostUsd)
@@ -537,16 +602,19 @@ export async function lowerTurnCaps(env: AgentChatEnv, turn: AgentChatTurnStart)
 }
 
 const keepMaxCost = (tx: OrgTx, messageId: string, maxCostUsd: number) => tx.named('specs.agent_chat.max_cost')`
-  update spec_agent_chat_messages set max_cost_usd = ${maxCostUsd} where id = ${messageId} and org_id = ${tx.orgId} and status = 'streaming'`
+  update spec_agent_chat_messages set max_cost_usd = ${maxCostUsd}, work = null, work_beat_at = null where id = ${messageId} and org_id = ${tx.orgId} and status = 'streaming'`
 
 /** Stores a turn's answer `streaming` and, with a runner, its watchdog (in the transaction of `turnRoom`). */
 export async function storeAnswer(env: AgentChatEnv, tx: OrgTx, chatId: string, answerId: string, caps: TurnCaps, nowMs: number, { planOnly = false, isSummary = false }: { planOnly?: boolean; isSummary?: boolean } = {}): Promise<void> {
   // AGT-3: the answer records skills as they reach the agent (the chosen one when the turn starts, turns.ts); GRN-7:
   // a Plan first answer says so, for its MCP calls (mcp/store.ts) and for the turn that carries out the pick; LIV-6: and a summary
+  const at = new Date(nowMs)
   await tx.named('specs.agent_chat.insert_answer')`
-    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, plan_only, is_summary, created_at)
-    values (${answerId}, ${tx.orgId}, ${chatId}, 'agent', '', 'streaming', ${caps.maxCostUsd}, ${planOnly}, ${isSummary}, ${new Date(nowMs)})`
-  if (env.startTurn) {
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, plan_only, is_summary, work, work_beat_at, created_at)
+    values (${answerId}, ${tx.orgId}, ${chatId}, 'agent', '', 'streaming', ${caps.maxCostUsd}, ${planOnly}, ${isSummary}, ${caps.work ? JSON.stringify(caps.work) : null}::text::jsonb, ${caps.work ? at : null}, ${at})`
+  // TIM-1: a longer answer is looked after all the time, not once at its end
+  if (env.startTurn && caps.work) await enqueueWatch(tx, answerId, 1, nowMs + WORK_WATCH_MS)
+  else if (env.startTurn) {
     // ends the answer `lost` if the instance that holds the turn goes away before it ends it
     await IN_TX.enqueue(
       watchdogOf(answerId, nowMs, caps.timeoutMs, '', caps.maxCostUsd),
@@ -557,8 +625,10 @@ export async function storeAnswer(env: AgentChatEnv, tx: OrgTx, chatId: string, 
 
 /** The turn `startTurn` gets for a stored question and answer. */
 export function turnStartOf(orgId: string, chat: Pick<AgentChatRow, 'id' | 'projectId'>, userId: string, questionId: string, answerId: string, caps: TurnCaps, startedAt: number): AgentChatTurnStart {
-  return { orgId, projectId: chat.projectId, chatId: chat.id, userId, questionId, messageId: answerId, maxCostUsd: caps.maxCostUsd, ...(caps.workflow ? { timeoutMs: caps.timeoutMs } : {}), startedAt }
+  return { orgId, projectId: chat.projectId, chatId: chat.id, userId, questionId, messageId: answerId, maxCostUsd: caps.maxCostUsd, ...(caps.workflow ? { timeoutMs: caps.timeoutMs } : {}), startedAt, ...(caps.work ? { work: firstTurnPart(caps.work) } : {}) }
 }
+
+export const firstTurnPart = (work: StoredWork): TurnPart => ({ part: 1, since: Date.parse(work.startedAt), spentUsd: 0, text: '', steps: 0, helpers: 0 })
 
 /** The `specs.agent_chat.turn_started` log line (BRN-1.1: the workflow whose raised caps the turn has, or why not). */
 function logTurnStarted(env: AgentChatEnv, turn: AgentChatTurnStart, caps: TurnCaps, fellBack: boolean): void {
@@ -568,6 +638,7 @@ function logTurnStarted(env: AgentChatEnv, turn: AgentChatTurnStart, caps: TurnC
     chat_id: turn.chatId,
     message_id: turn.messageId,
     max_cost_usd: caps.maxCostUsd,
+    ...(turn.work ? { part: turn.work.part } : {}),
     // `daily_cost` when it runs one but the day had no room
     workflow_caps: caps.workflow ?? (fellBack ? 'daily_cost' : 'none'),
   })
@@ -652,7 +723,7 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
         question = fitText(renderAgentChatAnswers(card.questions, answers), AGENT_CHAT_LIMITS.textChars)
       }
       const nowMs = env.now()
-      const { caps, fellBack } = await turnRoom(env, tx, chat, actor.userId, skillIds[0] ?? null, nowMs, { plans: planOnly || carriesOutPlan, task })
+      const { caps, fellBack } = await turnRoom(env, tx, chat, actor.userId, skillIds[0] ?? null, nowMs, { plans: planOnly || carriesOutPlan, planOnly, task, text: opts.answers ? null : question, answers: opts.answers !== undefined && opts.answers.skipped !== true })
       const questionId = Bun.randomUUIDv7()
       const answerId = Bun.randomUUIDv7()
       const at = new Date(nowMs)
@@ -962,6 +1033,12 @@ export interface FinishTurnInput {
    * they stay (`keep`: the chat is being deleted).
    */
   queue?: 'start' | 'later' | 'keep'
+  /** TIM-1: the part of a longer answer that ended: one that is over already changes nothing. */
+  part?: number
+  /** TIM-1: the part was asked to end because its time was over. */
+  partOver?: boolean
+  /** TIM-1: why a longer answer ends now, whatever is left. */
+  workEnds?: AgentWorkEnd
 }
 
 export interface FinishedTurn {
@@ -969,9 +1046,11 @@ export interface FinishedTurn {
   message: AgentChatMessageRow
   /**
    * AGT-9: the turn of the message that waited for this answer, stored in the same transaction; hand it to the runner
-   * with `startNext` once that committed, after the runner was told to stop this answer's turn (if it was).
+   * with `startNext` once that committed, after the runner was told to stop this answer's turn (if it was). TIM-1: or the next part of this answer.
    */
   next: QueuedStart | null
+  /** TIM-1: the answer streams on: only a part of it ended. */
+  goesOn?: true
   /** The metrics and the log line; call once the transaction committed. */
   observe: () => void
 }
@@ -1038,9 +1117,19 @@ function endOfSummary(ended: Omit<FinishTurnInput, 'orgId' | 'messageId'>, soFar
 /** `finishTurn` in the caller's transaction, for an answer the caller locked. Null when it is final already. */
 export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentChatMessageRow, ended: Omit<FinishTurnInput, 'orgId' | 'messageId'>): Promise<FinishedTurn | null> {
   if (message.role !== 'agent' || message.status !== 'streaming') return null
-  const input = message.isSummary ? endOfSummary(ended, message.text) : ended
+  // TIM-1: the server that held a part before this one comes too late
+  if (message.work && ended.part !== undefined && ended.part !== message.work.part) return null
+  let input = message.isSummary ? endOfSummary(ended, message.text) : ended
   const chat = await readChat(tx, message.chatId)
   if (!chat) return null
+  let work: StoredWork | null = message.work
+  if (isAtWork(work)) {
+    const goes = await goOnIn(env, tx, chat, message, work, input)
+    if (goes.on) return partEnded(env, await answerNow(tx, chat.id, message.id), work.part, input, goes.next)
+    input = goes.input
+    const { waitsUntil: _waits, takesOver: _takes, commits: _commits, ...stays } = goes.work
+    work = { ...stays, endedWhy: goes.ended, needsUsd: goes.needsUsd }
+  }
   let text = (input.text ?? message.text).replace(/\r\n?/g, '\n')
   let raw: AgentChatRawProposal[] = []
   // RPO-7.2: an area's answer proposes with its tools only
@@ -1092,7 +1181,8 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
       citations = ${JSON.stringify(citations)}::text::jsonb, proposals = ${JSON.stringify(proposals)}::text::jsonb,
       questions = case when ${input.status}::text = 'done' then questions end, code_read = ${codeRead}::text::jsonb,
       knowledge_read = ${knowledgeRead.length > 0 ? JSON.stringify(knowledgeRead) : null}::text::jsonb,
-      cost_usd = ${costUsd}::numeric, model = ${model}, tool_calls = ${toolCalls}::int, tools_unreachable = ${toolsUnreachable}, finished_at = ${at}
+      cost_usd = ${costUsd}::numeric, model = ${model}, tool_calls = ${toolCalls}::int, tools_unreachable = ${toolsUnreachable}, finished_at = ${at},
+      work = ${work ? JSON.stringify(work) : null}::text::jsonb, work_beat_at = null
     where id = ${message.id} and org_id = ${tx.orgId} returning seq`
   if (finished) await notifyAnswer(tx, chat.id, message.id, finished.seq)
   // TIM-4: its workspace is free for the next one
@@ -1100,6 +1190,8 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   await tx.named('specs.agent_chat.touch_finished')`update spec_agent_chats set updated_at = ${at} where id = ${chat.id} and org_id = ${tx.orgId}`
   // RVW-2: a review that went to its end
   if (input.status === 'done' && !recovery) await noteReview(tx, { audit: env.audit }, { chatId: chat.id, messageId: message.id, projectId: chat.projectId, userId: chat.userId, byAutomation: chat.automationRunId !== null, at })
+  // TIM-1: whoever closed the page is told that the work is over
+  if (work && !recovery) await tellWorkEnded(tx, chat, message, work.endedWhy, at)
   // AUTO-1: an automation's turn ended: its run ends with it now, not at the run's next 30-second look
   if (chat.automationRunId && chat.automationMessageId === message.id) await enqueueRunEndCheck(tx, chat.automationRunId, message.id)
   // RPO-7.2: the long run this answer worked on goes on now
@@ -1125,6 +1217,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
         proposal_count: proposals.length,
         question_count: input.status === 'done' ? (message.questions?.length ?? 0) : 0,
         duration_ms: durationMs,
+        ...(work ? { parts: work.part, work_ended: work.endedWhy } : {}),
       },
     },
     tx,
@@ -1154,6 +1247,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
     next,
     observe: () => {
       env.metrics.turns.inc({ outcome })
+      if (work) env.metrics.writing?.inc({ outcome: writingOutcome(row, input.status) })
       env.metrics.turnSeconds.observe({}, durationMs / 1000)
       if (costUsd !== null) env.metrics.cost.observe({}, costUsd)
       env.logger.info('Ask the agent turn finished', {
@@ -1167,11 +1261,39 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
         cost_usd: costUsd,
         tool_calls: toolCalls,
         tools_unreachable: toolsUnreachable,
+        ...(work ? { parts: work.part, work_ended: work.endedWhy } : {}),
       })
       if (toolsUnreachable) env.metrics.toolsUnreachable.inc()
       if (toolsUnreachable) env.logger.warn('Ask the agent answered without the Specs tools', { event: 'specs.agent_chat.tools_unreachable', org_id: tx.orgId, chat_id: chat.id, message_id: message.id })
     },
   }
+}
+
+/** TIM-1: a part of a longer answer ended, and the answer goes on. */
+function partEnded(env: AgentChatEnv, now: { chat: AgentChatRow; message: AgentChatMessageRow }, part: number, input: Pick<FinishTurnInput, 'status' | 'errorCode'>, next: QueuedStart | null): FinishedTurn {
+  return {
+    ...now,
+    next,
+    goesOn: true,
+    observe: () =>
+      env.logger.info('Ask the agent: a part of a longer answer ended, and the answer goes on', {
+        event: 'specs.agent_chat.part_ended',
+        org_id: now.message.orgId,
+        chat_id: now.chat.id,
+        message_id: now.message.id,
+        part,
+        status: input.status,
+        error_code: input.errorCode ?? null,
+        cost_usd: now.message.costUsd,
+        waits: next === null,
+      }),
+  }
+}
+
+/** What came of a request to write: `written`, `asked` (it ended with questions to the person), `stopped` (the person did), or `nothing`. */
+export function writingOutcome(answer: Pick<AgentChatMessageRow, 'proposals' | 'questions' | 'pages' | 'writes'>, status: FinishTurnInput['status']): 'written' | 'asked' | 'stopped' | 'nothing' {
+  if (answer.proposals.length > 0 || answer.writes > 0 || answer.pages.some((p) => p.written.length > 0)) return 'written'
+  return answer.questions !== null ? 'asked' : status === 'canceled' ? 'stopped' : 'nothing'
 }
 
 /** AGT-9: hands the turn of a message that waited to the runner, once its transaction committed (never throws). */

@@ -33,6 +33,7 @@ export function agentChatEnvOf(deps: AppDeps): AgentChatEnv {
     logger: deps.logger,
     metrics: {
       turns: m.specsAgentChatTurns,
+      writing: m.specsAgentChatWriting,
       turnSeconds: m.specsAgentChatTurnSeconds,
       firstToken: m.specsAgentChatFirstToken,
       cost: m.specsAgentChatCost,

@@ -2975,6 +2975,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#2261):** a long page can be handed in piece by piece: `propose_document` takes `outline` (the titles of all requirements or
+  parts that the page will have) and `goesOn` (this text is the next piece of the page that was proposed under the same type and title), and
+  `suggest_spec_change` takes `outline`. Some descriptions of `propose_document` are shorter; they say the same.
 - **2026-12 (#1865):** `read_what_waits` has the kind `reworded_item`: a work item that the person builds, whose requirement says something else than
   when the work on it began, with the action `read`. The kind `page_alert` can be about such work of others (`work_behind`).
 - **2026-12 (#1955):** `search_specs` answers a query of several words of which no text has all with what has the most of them, says so in its

@@ -53,6 +53,7 @@
  *   `/o/<slug>/specs/<KEY>/automations?sheet=proposal:<id>`;
  * - differences between code and documents (DFT-1, `specs.drift.*`): the one that waits, `/o/<slug>/specs/<KEY>/differences/<n>`, or the list
  *   of those that wait for the person when there are several; for somebody who may not answer any more, all that wait;
+ * - longer work of Ask the agent (TIM-1, `specs.agent_work.ended`): the chat, `/o/<slug>/specs/<KEY>/ask?chat=<id>`;
  * - long recovery runs (RPO-7.3, `specs.recovery_run.*`): the run, `/o/<slug>/specs/<KEY>/recovery?run=<id>`, or without a
  *   usable id the project's newest;
  * - document source types (SRC-5, `specs.knowledge_source.*`): the sources on the project's Knowledge page, or in the
@@ -89,7 +90,7 @@
 import { PAGE_ALERT_KINDS, THEME_KEY_PATTERN } from '@nexgile/platform-client'
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { alertHref, automationPath, automationRunPath, automationsPath, arrivingMeetingsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, givenItemsPath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, sharedDocumentPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, suggestionHref, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, workItemsPath } from './paths'
+import { alertHref, askPath, automationPath, automationRunPath, automationsPath, arrivingMeetingsPath, changePath, changesPath, closingPath, demandsPath, differencePath, differencesPath, documentFilePath, expertInterviewPath, featurePath, givenItemsPath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, sharedDocumentPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, suggestionHref, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, workItemsPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
@@ -272,6 +273,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const number = item.payload?.number
     if (typeof number === 'number' && Number.isSafeInteger(number) && number > 0) return differencePath(org.slug, key, number)
     return differencesPath(org.slug, key, item.type === 'specs.drift.differences_waiting' ? '?show=mine' : '')
+  }
+  // TIM-1: the agent wrote for a while, and is done or stopped
+  if (item.type === 'specs.agent_work.ended') {
+    const chatId = payloadString(item, 'chatId')
+    return askPath(org.slug, key, chatId && isDocumentId(chatId) ? chatId.toLowerCase() : null)
   }
   // RPO-7.3: a long run whose areas are ready, or that paused or ended
   if (item.type.startsWith('specs.recovery_run.')) {

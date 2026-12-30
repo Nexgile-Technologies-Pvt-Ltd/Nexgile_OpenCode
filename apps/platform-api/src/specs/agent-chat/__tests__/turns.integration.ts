@@ -111,7 +111,7 @@ let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
 const flags = { fullDepth: false, chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, topics: true, questionSets: true, goals: true, parity: true, cutover: true, closing: true, productMerge: true, places: true, programmes: true }
-const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
+const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatRequestTimeoutMs: 3_600_000, chatRequestMaxCostUsd: 10, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined; waitShownAfterMs: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined, waitShownAfterMs: undefined }
 const created: string[] = []
 /** The calls to `setAgentWorkspaceRepositories` (SAG-01 follow-up: the agent workspace follows the project's repositories). */
@@ -328,7 +328,9 @@ beforeAll(async () => {
                 ? flags.rules
                 : key === 'specs.agent_workflows'
                   ? flags.workflows
-                  : flags.chat,
+                  : key === 'specs.full_depth'
+                    ? flags.fullDepth
+                    : flags.chat,
     startTurn: (t) => turns.start(env, t),
     stopTurn: (t) => turns.stop(env, t),
   }

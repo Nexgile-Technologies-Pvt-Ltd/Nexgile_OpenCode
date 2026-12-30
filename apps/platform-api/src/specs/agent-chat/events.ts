@@ -11,7 +11,7 @@
  *   so the events of an answer go up in `seq` and a page that comes back gets those it did not have, each once; of the list it gets
  *   the last state. A page that knows neither ignores them.
  * - RPO-5.1: a delta also carries `codeRead` when what the answer read of the code changed (a repository is opened);
- *   its text may then be empty.
+ *   its text may then be empty. TIM-1: so it does `work` (how a longer answer stands: its part, cost and pages) and `proposals` (its cards).
  * - Delivery: the instance that holds a turn writes its text with `seq` + 1 and notifies `agent_chat` with
  *   `<chatId>:<messageId>:<seq>` in the same transaction (turns.ts; finishing does the same, service.ts). Each instance
  *   listens once and wakes the chat's streams, which read the row; every stream also reads every 5 s (notifications
@@ -26,15 +26,25 @@
 import type { OrgTx } from '@nexgile/db'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { turnChanges } from './changes.ts'
-import { answerForGuest, helperForGuest } from './guest-limit.ts'
+import { answerForGuest, helperForGuest, workForGuest } from './guest-limit.ts'
 import { progressSince, type ProgressEvent } from './steps.ts'
-import { AGENT_CHAT_CHANNEL, messageJson, ownChat, readChat, readMessage, type AgentChatMessageRow } from './store.ts'
+import { AGENT_CHAT_CHANNEL, messageJson, ownChat, readChat, readMessage, shownProposals, type AgentChatMessageRow } from './store.ts'
 import { AnswerStreams, type AnswerSource, type AnswerStreamsDeps } from './streams.ts'
+import { workJson } from './work.ts'
 
 export { CHAT_EVENT_ID, CHAT_EVENTS_HEARTBEAT_MS, CHAT_EVENTS_POLL_MS, CHAT_STREAMS_PER_PERSON, TooManyChatStreams } from './streams.ts'
 
 /** `connections`: `specs_agent_chat_sse_connections`. */
 export type AgentChatStreamsDeps = AnswerStreamsDeps
+
+/** What goes with the text of an answer while it is written. TIM-1: of a longer one how it stands, and its cards: a page is read while it grows. */
+function moving(a: AgentChatMessageRow, guest: boolean): Record<string, unknown> | null {
+  const work = a.work && workJson(a.work, a)
+  return {
+    ...(a.codeRead ? { codeRead: a.codeRead } : {}),
+    ...(work ? { work: guest ? workForGuest(work) : work, proposals: shownProposals(a.proposals) } : {}),
+  }
+}
 
 const SPECS_CHATS: AnswerSource<AgentChatMessageRow> = {
   name: 'specs.agent_chat',
@@ -74,9 +84,10 @@ const SPECS_CHATS: AnswerSource<AgentChatMessageRow> = {
         const message = messageJson(a, changes?.get(a.id))
         return { message: may.guest ? answerForGuest(message) : message }
       },
+      extra: (a) => moving(a, may.guest === true),
     }
   },
-  extra: ({ codeRead }) => (codeRead ? { codeRead } : null),
+  extra: (a) => moving(a, false),
 }
 
 /** The open answer streams of this instance, and the one listener that wakes them. */

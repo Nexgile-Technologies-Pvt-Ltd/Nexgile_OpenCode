@@ -10,6 +10,8 @@
  * read the current version of every skill tied to that kind (mcp/turn-rules.ts). KB-4: `at: 'end'` (an insert, no
  * quote) adds the text as whole blocks after the document's last one, through SPC-15's `createBlockSuggestion` (the
  * same checks, limits and record): an entry appended to a knowledge note's log, a row of a list, a new section.
+ * TIM-1: `outline` names all parts that the answer will suggest to the document: the person sees how many are there, and the next part of a long
+ * answer goes on with what is left.
  * KB-5: an addition at the end that would take the document past its kind's size (`documentByteLimit`: 200 KB for a
  * knowledge note) is refused `too_large` before anything is kept: accepted, it could not be stored (the collab store
  * keeps no text past the limit), so a running log that is full says so and a new note is started.
@@ -44,6 +46,9 @@ import { unconnectedNamesIn, unconnectedSentence } from '../../specs/design-docs
 import type { SuggestedSources } from '../../specs/requirement-sources.ts'
 import { readLiveDocument } from '../../specs/collab/index.ts'
 import { madeSuggestions } from '../../specs/made-suggestion-ids.ts'
+import { leftNote } from '../../specs/agent-chat/page-pieces.ts'
+import { notePiece, titlesLeft } from '../../specs/agent-chat/written-pages.ts'
+import { fullDepthOn } from '../../specs/full-depth.ts'
 import { suggestionJson, createBlockSuggestion, makeSuggestion, SuggestionTrialDone, trialEnv, withdrawOwn, type MadeSuggestion, type SuggestionsEnv } from '../../specs/suggestions.ts'
 import { agentTurnOf, checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
 import { checkTurnRules } from '../turn-rules.ts'
@@ -77,8 +82,8 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
     throw new McpToolFailure('invalid_input', 'quote: the _Requirements:_ and _Depends:_ lines of a task are its fields and no text, so no suggestion can add or change one. Nothing was suggested. Say in your answer which task has to say what, so that a person writes it into the document. When you propose the work items of these tasks, name there what each one waits for.')
   const where = await inOrg(deps, ctx, found.org, 'suggest_spec_change', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.suggest', { projectId: found.hit.projectId, documentId: found.hit.id })
-    const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null; name: string | null; sizeBytes: number }>`
-      select p.key as "projectKey", s.slug as "specSlug", case when d.spec_id is null or d.kind = 'contract' then d.name end as "name", d.size_bytes::int as "sizeBytes"
+    const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null; name: string | null; title: string; sizeBytes: number }>`
+      select d.title, p.key as "projectKey", s.slug as "specSlug", case when d.spec_id is null or d.kind = 'contract' then d.name end as "name", d.size_bytes::int as "sizeBytes"
       from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id and s.org_id = d.org_id
       where d.org_id = ${tx.orgId} and d.id = ${found.hit.id}`
     return rows[0] ?? null
@@ -159,11 +164,18 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
             )
           })
         })
+  // TIM-1: what an answer writes into a page that exists is counted for its person and for its next part
+  const turn = agentTurnOf(ctx)
+  const page =
+    turn && input.text !== undefined && kind !== 'knowledge' && fullDepthOn(deps.app.flags, found.org.id, ctx.principal.userId)
+      ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => notePiece(tx, turn, { page: { documentId: found.hit.id }, title: where.title, kind, text: input.text!, whole: false, outline: input.outline }))
+      : null
+  const left = page ? leftNote(titlesLeft(page)) : ''
   const urlOf = (id: string) => `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind, found.hit.id, where.name)}?suggestion=${id}`
   if ('there' in made)
     return {
       result: { suggestion: { id: made.there, status: 'pending' as const, url: urlOf(made.there) } },
-      text: `This chat suggested exactly this text at this place already, so it was not suggested a second time: it waits for a person to accept it: ${urlOf(made.there)}. To change it, name its id in insteadOf.`,
+      text: `This chat suggested exactly this text at this place already, so it was not suggested a second time: it waits for a person to accept it: ${urlOf(made.there)}. To change it, name its id in insteadOf.${left}`,
     }
   const s = suggestionJson(made.row)
   const url = urlOf(s.id)
@@ -177,6 +189,7 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
     evidence.length > 0 && !evidenceKept ? EVIDENCE_OFF_NOTE : '',
     states.kept ? '' : STATES_OFF_NOTE,
     markers,
+    left,
   ].join('')
   return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it${resolves}: ${url}${said ? `.${said}` : ''}` }
 }

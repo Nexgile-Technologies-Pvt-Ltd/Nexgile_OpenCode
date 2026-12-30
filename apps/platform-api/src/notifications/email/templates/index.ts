@@ -645,6 +645,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.recovery_run.budget_low': (data, ctx) => recoveryEmail('budget_low', data, ctx, { spent: usd(data.spentUsd), budget: usd(data.budgetUsd) }),
   'specs.recovery_run.paused': (data, ctx) => recoveryEmail(`paused.${data.reason}`, data, ctx, {}),
   'specs.recovery_run.ended': recoveryEndedEmail,
+  'specs.agent_work.ended': agentWorkEndedEmail,
   'specs.closing.due': closingDueEmail,
   'specs.feature_retirement.changed': featureRetirementEmail,
   'specs.open_point.assigned': (data, ctx) => openPointEmail('assigned', data, ctx, { actorName: data.actorName }),
@@ -960,6 +961,26 @@ function recoveryEndedEmail(data: NotificationPayload<'specs.recovery_run.ended'
       ...about('documents', data.documents),
       ...(data.rules ? [{ key: `${P}.specs.recovery_run.ended.rules`, params: { count: data.rules.agree } }, ...about('toAccept', data.rules.toAccept ?? 0), ...about('person', data.rules.person)] : []),
     ],
+  }
+}
+
+/** TIM-1: longer work of Ask the agent is done, waits for an answer, or stopped, and why. Never the name of a page. */
+function agentWorkEndedEmail(data: NotificationPayload<'specs.agent_work.ended'>, ctx: RenderContext): EmailBody {
+  const key = `${P}.specs.agent_work.ended`
+  const subject: Msg = { key: `${key}.subject.${data.why === 'done' || data.why === 'asks' ? data.why : 'stopped'}`, params: { projectKey: data.projectKey } }
+  const about = (part: string, count: number) => (count > 0 ? [{ key: `${key}.${part}`, params: { count } }] : [])
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [
+      ...(data.why === 'done' ? [] : [{ key: `${key}.why.${data.why}` }]),
+      ...about('pages', data.pages),
+      ...about('left', data.left),
+      ...(data.waiting > 0 ? [{ key: `${key}.waiting` }] : []),
+      ...(data.why === 'done' && data.pages + data.waiting === 0 ? [{ key: `${key}.look` }] : []),
+    ],
+    action: { label: { key: `${key}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/ask?chat=${enc(data.chatId)}` },
+    reason: reason(ctx),
   }
 }
 

@@ -60,6 +60,9 @@
  *   has one more request, for the answer itself. `specs:agentChatHelperStop` (workspaceId, SpecAgentChatHelperStop) →
  *   `{ stopped }` ends one of them. A kept session whose turns had helpers, or had none, is not used the other way.
  *
+ * - TIM-1: a turn with `part` is one of several of the same answer: shortly before its time or its money is over it ends after the
+ *   tool call that goes on (`endPart`), with `partOver`, instead of being asked for its last words.
+ *
  * Logs carry the chat id, session id, outcome, duration and cost; never a prompt, a token or an answer.
  */
 import { execFile } from 'child_process'
@@ -152,6 +155,8 @@ export interface SpecAgentChatHandlerOptions {
 
 interface RunningTurn {
   messageId: string
+  /** TIM-1: the part of a longer answer that it began as. */
+  part: number | undefined
   start: SpecAgentChatStart
   stop(reason: Exclude<SpecAgentChatError, 'turn_failed' | 'context_full'>): Promise<void>
   /** RPO-7.2: what the turn used, once it ended. */
@@ -160,7 +165,7 @@ interface RunningTurn {
   /** AGT-9: gives a message to the turn's session; false when the turn can no longer take it (nothing stays sent). */
   steer(text: string): Promise<boolean>
   /** #1346: more time and cost for the turn; false when it is ending already. */
-  extend(limits: Pick<SpecAgentChatLimits, 'maxCostUsd' | 'timeoutMs'>): boolean
+  extend(limits: Pick<SpecAgentChatLimits, 'maxCostUsd' | 'timeoutMs' | 'part'>): boolean
   /** LIV-3: ends one helper; false when there is none of that id that still works. */
   stopHelper(id: string): boolean
 }
@@ -179,7 +184,7 @@ interface KeptChat {
   idle: ReturnType<typeof setTimeout> | null
   running: RunningTurn | null
   /** RPO-7.2: the last answer that ended here, and what it used. */
-  last: { messageId: string; usage: SpecAgentChatUsage } | null
+  last: { messageId: string; part: number | undefined; usage: SpecAgentChatUsage } | null
 }
 
 /** Chats whose session this runner keeps, by chat id (one registration per server). */
@@ -240,7 +245,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
   const chats = new Map<string, KeptChat>()
   keptChats = chats
   /** Turns being set up (the probe, the source, the session), by chat id. */
-  const starting = new Map<string, { messageId: string; promise: Promise<SpecAgentChatStart> }>()
+  const starting = new Map<string, { messageId: string; part: number | undefined; promise: Promise<SpecAgentChatStart> }>()
   /** Chats canceled while their turn was set up: no turn runs for them. */
   const canceledWhileStarting = new Set<string>()
   /** Workspace folders whose leftover chat sources were removed. */
@@ -312,12 +317,12 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     const running = chats.get(req.chatId)?.running
     if (running) {
       // platform-api delivers at least once: the same answer again is the same turn
-      if (running.messageId === req.messageId) return running.start
+      if (running.messageId === req.messageId && running.part === req.part) return running.start
       throw new Error('A turn of this chat is still running.')
     }
     const pending = starting.get(req.chatId)
     if (pending) {
-      if (pending.messageId === req.messageId) return pending.promise
+      if (pending.messageId === req.messageId && pending.part === req.part) return pending.promise
       throw new Error('A turn of this chat is still running.')
     }
     if (req.workingDirectory && !isFolder(req.workingDirectory)) {
@@ -325,7 +330,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     }
     canceledWhileStarting.delete(req.chatId)
     const promise = startTurn(ctx.clientId, workspace.id, workspace.rootPath, workspaceId, req)
-    starting.set(req.chatId, { messageId: req.messageId, promise })
+    starting.set(req.chatId, { messageId: req.messageId, part: req.part, promise })
     try {
       return await promise
     } finally {
@@ -446,9 +451,11 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     const end = Promise.withResolvers<SpecAgentChatUsage>()
     const started = now()
     let seq = 0
+    /** TIM-1: which part of a longer answer the turn is; one that is given more time while it runs becomes the first. */
+    let part = req.part
     const push = (event: Omit<SpecAgentChatEvent, 'chatId' | 'messageId' | 'seq'>) => {
       try {
-        pushTyped(server, RPC_CHANNELS.specs.AGENT_CHAT_EVENT, { to: 'client', clientId }, workspaceId, { chatId: req.chatId, messageId: req.messageId, seq: ++seq, ...event })
+        pushTyped(server, RPC_CHANNELS.specs.AGENT_CHAT_EVENT, { to: 'client', clientId }, workspaceId, { chatId: req.chatId, messageId: req.messageId, seq: ++seq, ...(part !== undefined ? { part } : {}), ...event })
       } catch (err) {
         log.warn(`SPECS_AGENT_CHAT: chat ${req.chatId} event not delivered: ${errName(err)}`)
       }
@@ -463,6 +470,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     /** The answer as it was when the model began what it writes now: a request that is cut off is sent again from there. */
     let begun: { written: string; paragraph: boolean; wrote: boolean } | null = null
     let asked = false
+    /** TIM-1: the part's time or money was nearly over, and it ended after what the agent was doing: the next one goes on from here. */
+    let partOver = false
     // AGT-9: the main agent's final text of each part of the turn, and the steers the session read after a part
     const finals: string[] = []
     let readAfter = 0
@@ -528,7 +537,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     const offActivity = sessions.onSessionActivity(sessionId, (event) => {
       const e = (event ?? {}) as AgentToolEvent & { type?: string; text?: unknown; parentToolUseId?: unknown; error?: { code?: unknown } }
       // what the main agent does after its Questions card is not part of the answer
-      if (e.parentToolUseId || asked) return
+      if (e.parentToolUseId || asked || partOver) return
       if (e.type === 'tool_start') steps.started(e)
       else if (e.type === 'tool_result') steps.finished(e)
       if (e.type === 'tool_start' || e.type === 'tool_result') writing = false
@@ -550,10 +559,12 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         begun = null
         paragraph = true
         writesLast = false
-        if (timeIsShort) void askForLastWords()
+        if (timeIsShort && part === undefined) void askForLastWords()
       } else if (e.type === 'tool_result' && isSpecAgentChatAskTool(e.toolName, kept.slug) && e.isError !== true) {
         asked = true
         void endAfterQuestions()
+      } else if (e.type === 'tool_result' && part !== undefined && timeIsShort && steps.open === 0) {
+        void endPart()
       } else if (e.type === 'typed_error' && e.error?.code === 'context_full') {
         contextFull = true
       } else if (e.type === 'text_complete' && typeof e.text === 'string' && (event as { isIntermediate?: unknown }).isIntermediate !== true && e.text.trim()) {
@@ -588,13 +599,30 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       }
     }
     /**
+     * TIM-1: the time or money of this part is nearly over, and what the agent did last has come back: the turn ends here, and the next
+     * part of the answer goes on. Nothing is asked of the agent, and no call of it is cut off for this.
+     */
+    const endPart = async () => {
+      if (ended || stopReason || asked || partOver) return
+      partOver = true
+      log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} part ${part} ends after ${Math.round((now() - started) / 1000)} s; the next one goes on`)
+      const theirEnd = helpers?.end()
+      try {
+        await sessions.cancelProcessing(sessionId, true, { ownEnd: true })
+      } catch (err) {
+        log.warn(`SPECS_AGENT_CHAT: chat ${req.chatId} could not end session ${sessionId} after its part: ${errName(err)}`)
+      }
+      await theirEnd
+    }
+    /**
      * The turn's time is nearly over and the agent is still looking things up: what it does is stopped, and the session is
      * asked for the answer with what it has found (below). An answer that is being written is left alone; when the agent
      * goes back to its tools after it, it is asked then. Not for a turn that has to read all of an area (RPO-7.2): what it
      * did not get to is another try, and not a sentence in an answer.
      */
     const askForLastWords = async () => {
-      if (ended || stopReason || asked || lastWords || writing || req.reads) return
+      // TIM-1: a part ends after the call that goes on, or at its end
+      if (part !== undefined || ended || stopReason || asked || lastWords || writing || req.reads) return
       // LIV-3: they end now, and the agent goes on with what they found: it is asked when it still does not write then
       if (helpers && helpers.open > 0) return helpers.endAll('time')
       lastWords = true
@@ -609,7 +637,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     }
     /** AGT-9: the person's message, into the running turn (or read right after it, in the same answer). */
     const steer = async (text: string): Promise<boolean> => {
-      if (ended || stopReason || asked || sessions.getSessionSnapshot(sessionId)?.isProcessing !== true) return false
+      if (ended || stopReason || asked || partOver || sessions.getSessionSnapshot(sessionId)?.isProcessing !== true) return false
       let outcome: MessageAdmission | null = null
       await sessions.sendMessage(sessionId, text, undefined, undefined, undefined, undefined, undefined, (_id, admitted) => {
         outcome = admitted
@@ -636,11 +664,14 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       deadline = setTimeout(() => void stop('timeout'), left)
       lastWordsTimer = setTimeout(() => {
         timeIsShort = true
+        // TIM-1: what the helpers of a part found so far is what the agent has when it ends
+        if (part !== undefined && helpers && helpers.open > 0) void helpers.endAll('time')
         void askForLastWords()
       }, left - specAgentChatLastWordsMs(timeoutMs))
     }
-    const extend = (limits: Pick<SpecAgentChatLimits, 'maxCostUsd' | 'timeoutMs'>): boolean => {
-      if (ended || stopReason || asked || lastWords) return false
+    const extend = (limits: Pick<SpecAgentChatLimits, 'maxCostUsd' | 'timeoutMs' | 'part'>): boolean => {
+      if (ended || stopReason || asked || lastWords || partOver) return false
+      part = limits.part ?? part
       maxCostUsd = Math.max(maxCostUsd, limits.maxCostUsd)
       timeoutMs = Math.max(timeoutMs, limits.timeoutMs)
       timeIsShort = false
@@ -649,17 +680,22 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       return true
     }
     const stopHelper = (id: string) => !ended && !stopReason && helpers !== null && helpers.stop(id)
-    kept.running = { messageId: req.messageId, start, stop, steer, extend, stopHelper, ended: end.promise, usageNow }
+    kept.running = { messageId: req.messageId, part: req.part, start, stop, steer, extend, stopHelper, ended: end.promise, usageNow }
     log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} turn started in session ${sessionId} (${how.continued ? 'follow-up' : 'new session'}, ${how.reachable ? 'with' : 'without'} the Specs tools)`)
 
     let costSaid = -1
+    /** The most that one step of the cost was: a request to the model. */
+    let costliest = 0
     const poll = setInterval(() => {
       const usage = usageNow()
       if (usage.costUsd > costSaid) {
+        costliest = Math.max(costliest, usage.costUsd - Math.max(0, costSaid))
         costSaid = usage.costUsd
         push({ kind: 'usage', usage })
       }
       helpers?.watch()
+      // TIM-1: one more request would pass the part's money: it ends after the call that goes on
+      if (part !== undefined && usage.costUsd + costliest >= maxCostUsd) timeIsShort = true
       if (usage.costUsd >= maxCostUsd && !writesLast && !helpers?.open) void stop('cost_limit')
     }, pollMs)
     armTimers()
@@ -670,15 +706,15 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       const leftMs = () => timeoutMs + WAIT_GRACE_MS - (now() - started)
       const replyTo = (text: string) => {
         const waitMs = leftMs()
-        return waitForTurnReply(sessions, sessionId, () => sessions.sendMessage(sessionId, text), { idleMs: waitMs, maxMs: waitMs, leftMs, mayGoOn: () => !stopReason && !asked && !(writesLast && usageNow().costUsd >= maxCostUsd) })
+        return waitForTurnReply(sessions, sessionId, () => sessions.sendMessage(sessionId, text), { idleMs: waitMs, maxMs: waitMs, leftMs, mayGoOn: () => !stopReason && !asked && !partOver && !(writesLast && usageNow().costUsd >= maxCostUsd) })
       }
       try {
         reply = await replyTo(message).catch((err: unknown) => {
-          if (!lastWords || stopReason || asked) throw err
+          if (!lastWords || stopReason || asked || partOver) throw err
           return replyTo(SPEC_AGENT_CHAT_LAST_WORDS)
         })
         // a real model ended with its last tool call: once more, for the words. When they do not come either, what it did still counts
-        if (!reply.trim() && !written.trim() && steps.calls > 0 && !lastWords && !stopReason && !asked && !writesLast) reply = await replyTo(SPEC_AGENT_CHAT_NO_WORDS).catch(() => '')
+        if (!reply.trim() && !written.trim() && steps.calls > 0 && !lastWords && !stopReason && !asked && !partOver && !writesLast) reply = await replyTo(SPEC_AGENT_CHAT_NO_WORDS).catch(() => '')
       } catch (err) {
         failure = err
       } finally {
@@ -692,17 +728,17 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         await helpers?.end()
       }
       flush()
-      steps.close(stopReason || asked || failure !== undefined ? 'stopped' : 'done')
+      steps.close(stopReason || asked || partOver || failure !== undefined ? 'stopped' : 'done')
       const usage = usageNow()
-      if (!stopReason && usage.costUsd >= maxCostUsd && !(writesLast && (reply?.trim() || written.trim()))) stopReason = 'cost_limit'
+      if (!stopReason && !partOver && usage.costUsd >= maxCostUsd && !(writesLast && (reply?.trim() || written.trim()))) stopReason = 'cost_limit'
       let failed = false
       // GRN-2: an answer that asked is the text written before its card, however the session ended after it; AGT-9: one
       // whose session read a steer after a part of it is each part's final text; BRN-1: one whose final text is blank
       // (a real model wrote its summary before its last tool calls, then ended with nothing) is what it wrote, which the
       // person saw stream, rather than an empty answer
-      const answer = asked ? written : readAfter > 0 && finals.length > 1 ? finals.join('\n\n') : reply !== undefined && !reply.trim() && written.trim() ? written.trim() : reply
+      const answer = asked || partOver ? written : readAfter > 0 && finals.length > 1 ? finals.join('\n\n') : reply !== undefined && !reply.trim() && written.trim() ? written.trim() : reply
       if (stopReason) push({ kind: 'error', error: stopReason, usage, toolsUnreachable })
-      else if (answer === undefined || (!asked && failure !== undefined)) {
+      else if (answer === undefined || (!asked && !partOver && failure !== undefined)) {
         failed = true
         push({ kind: 'error', error: contextFull ? 'context_full' : 'turn_failed', detail: failureDetail(failure), usage, toolsUnreachable })
       } else if (answer.length > SPEC_AGENT_CHAT_REPLY_MAX_CHARS) {
@@ -717,13 +753,13 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         for (const { repository, commit } of deps.codeReading?.openOf(readingSession(req.chatId)) ?? []) if (commit) commits[repository] = commit
         // a turn that may read one area only is told of nothing outside it
         const quotes = req.workingDirectory && !req.reads ? await quotedCodeDifferences(answer, req.workingDirectory).catch(() => []) : []
-        push({ kind: 'done', text: answer, usage, toolsUnreachable, ...(Object.keys(commits).length > 0 ? { commits } : {}), ...(quotes.length > 0 ? { quotes } : {}) })
+        push({ kind: 'done', text: answer, usage, toolsUnreachable, ...(partOver ? { partOver: true as const } : {}), ...(Object.keys(commits).length > 0 ? { commits } : {}), ...(quotes.length > 0 ? { quotes } : {}) })
       }
       log.info(
-        `SPECS_AGENT_CHAT: chat ${req.chatId} ${stopReason ? `ended ${stopReason}` : failed ? 'failed' : asked ? 'answered with questions' : 'answered'} after ${Math.round((now() - started) / 1000)} s, cost ${usage.costUsd.toFixed(4)} USD, ${steps.calls} tool calls`,
+        `SPECS_AGENT_CHAT: chat ${req.chatId} ${stopReason ? `ended ${stopReason}` : failed ? 'failed' : asked ? 'answered with questions' : partOver ? 'ended its part' : 'answered'} after ${Math.round((now() - started) / 1000)} s, cost ${usage.costUsd.toFixed(4)} USD, ${steps.calls} tool calls`,
       )
       kept.running = null
-      kept.last = { messageId: req.messageId, usage }
+      kept.last = { messageId: req.messageId, part, usage }
       end.resolve(usage)
       // a session whose turn broke is not used again; any other is kept for a follow-up
       if (failed) await close(kept)
@@ -771,7 +807,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       log.info(`SPECS_AGENT_CHAT: chat ${id} canceled`)
       const waited = AbortSignal.timeout(STOPPED_USAGE_MS)
       const late = new Promise<SpecAgentChatUsage>((resolve) => waited.addEventListener('abort', () => resolve(running.usageNow()), { once: true }))
-      return { stopped: true, usage: await Promise.race([running.ended, late]) }
+      return { stopped: true, usage: await Promise.race([running.ended, late]), ...(running.part !== undefined ? { part: running.part } : {}) }
     }
     if (starting.has(id) && (only === null || starting.get(id)?.messageId === only)) {
       canceledWhileStarting.add(id)
@@ -779,7 +815,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       return { stopped: true, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, toolCalls: 0 } }
     }
     const last = chats.get(id)?.last
-    return { stopped: false, ...(last && last.messageId === only ? { usage: last.usage } : {}) }
+    return { stopped: false, ...(last && last.messageId === only ? { usage: last.usage, ...(last.part !== undefined ? { part: last.part } : {}) } : {}) }
   })
 }
 

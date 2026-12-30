@@ -922,6 +922,16 @@ export interface SpecsAgentConfig {
    * minutes).
    */
   chatWorkflowTimeoutMs: number
+  /**
+   * SPECS_AGENT_CHAT_REQUEST_TIMEOUT_MS (TIM-1): how long one request to write may go on, over all parts of its answer, each of at most
+   * SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS. Only with the switch `specs.full_depth`. Default 3600000 (an hour).
+   */
+  chatRequestTimeoutMs: number
+  /**
+   * SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD (TIM-1): what such a request may cost, all parts together. An organisation can set its own
+   * (`requestUsd` of its agent limits). At least SPECS_AGENT_CHAT_MAX_COST_USD. Default 10.
+   */
+  chatRequestMaxCostUsd: number
   /** SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: Ask the agent turns one person starts in an organisation in a UTC day. Default 60. */
   chatTurnsPerPersonPerDay: number
   /** SPECS_AGENT_CHAT_RETENTION_DAYS: days a chat not updated is kept before `agent_chat.purge` removes it. Default 180. */
@@ -953,6 +963,8 @@ export interface AgentLimitsMaxConfig {
   runsDayUsd: number
   /** AGENT_LIMITS_MAX_RUN_USD: the budget of one cloud run. Default 500. */
   runUsd: number
+  /** AGENT_LIMITS_MAX_REQUEST_USD: what one request to write in a chat may cost, all parts of its answer together. Default 200. */
+  requestUsd: number
   /** AGENT_LIMITS_MAX_RUNS_AT_ONCE: cloud runs at work at once. Default 100. */
   runsAtOnce: number
   /** AGENT_LIMITS_MAX_JOBS_AT_ONCE: agent jobs at once. Default 10. */
@@ -1513,12 +1525,15 @@ const EnvSchema = z.object({
   SPECS_AGENT_CHAT_TIMEOUT_MS: int(10_000, 3_600_000).default(180_000),
   SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD: usd(100).default(5),
   SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS: int(10_000, 900_000).default(900_000),
+  SPECS_AGENT_CHAT_REQUEST_TIMEOUT_MS: int(60_000, 14_400_000).default(3_600_000),
+  SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD: usd(1000).default(10),
   SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: int(1, 100_000).default(60),
   SPECS_RECOVERY_ORG_DAILY_COST_USD: usd(100_000).default(25),
   AGENT_LIMITS_MAX_SPECS_DAY_USD: usd(1_000_000).default(1000),
   AGENT_LIMITS_MAX_RECOVERY_DAY_USD: usd(1_000_000).default(1000),
   AGENT_LIMITS_MAX_RUNS_DAY_USD: usd(1_000_000).default(5000),
   AGENT_LIMITS_MAX_RUN_USD: usd(10_000).default(500),
+  AGENT_LIMITS_MAX_REQUEST_USD: usd(10_000).default(200),
   AGENT_LIMITS_MAX_RUNS_AT_ONCE: int(1, 10_000).default(100),
   AGENT_LIMITS_MAX_JOBS_AT_ONCE: int(1, 100).default(10),
   AGENT_LIMITS_MAX_ANSWERS_PER_PERSON: int(1, 100_000).default(500),
@@ -3106,6 +3121,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const notifications = parseNotifications(e, problems)
   // BRN-1.1: a workflow skill's turn gets more than a turn, never less
   if (e.SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD < e.SPECS_AGENT_CHAT_MAX_COST_USD) problems.push('SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD: must be at least SPECS_AGENT_CHAT_MAX_COST_USD')
+  if (e.SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD < e.SPECS_AGENT_CHAT_MAX_COST_USD) problems.push('SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD: must be at least SPECS_AGENT_CHAT_MAX_COST_USD')
   // RPO-7.2: else no area of a long recovery run would ever fit into a day
   if (e.SPECS_RECOVERY_ORG_DAILY_COST_USD < e.SPECS_RECOVERY_AREA_MAX_COST_USD) problems.push('SPECS_RECOVERY_ORG_DAILY_COST_USD: must be at least SPECS_RECOVERY_AREA_MAX_COST_USD')
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
@@ -3184,6 +3200,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       chatTimeoutMs: e.SPECS_AGENT_CHAT_TIMEOUT_MS,
       chatWorkflowMaxCostUsd: e.SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD,
       chatWorkflowTimeoutMs: e.SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS,
+      chatRequestTimeoutMs: e.SPECS_AGENT_CHAT_REQUEST_TIMEOUT_MS,
+      chatRequestMaxCostUsd: e.SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD,
       chatTurnsPerPersonPerDay: e.SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY,
       chatRetentionDays: e.SPECS_AGENT_CHAT_RETENTION_DAYS,
       chatSuggestionsPerTurn: e.SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN,
@@ -3196,6 +3214,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       recoveryDayUsd: e.AGENT_LIMITS_MAX_RECOVERY_DAY_USD,
       runsDayUsd: e.AGENT_LIMITS_MAX_RUNS_DAY_USD,
       runUsd: e.AGENT_LIMITS_MAX_RUN_USD,
+      requestUsd: e.AGENT_LIMITS_MAX_REQUEST_USD,
       runsAtOnce: e.AGENT_LIMITS_MAX_RUNS_AT_ONCE,
       jobsAtOnce: e.AGENT_LIMITS_MAX_JOBS_AT_ONCE,
       answersPerPerson: e.AGENT_LIMITS_MAX_ANSWERS_PER_PERSON,
@@ -3361,6 +3380,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     agent_limits_max_recovery_day_usd: config.agentLimitsMax.recoveryDayUsd,
     agent_limits_max_runs_day_usd: config.agentLimitsMax.runsDayUsd,
     agent_limits_max_run_usd: config.agentLimitsMax.runUsd,
+    agent_limits_max_request_usd: config.agentLimitsMax.requestUsd,
     agent_limits_max_runs_at_once: config.agentLimitsMax.runsAtOnce,
     agent_limits_max_jobs_at_once: config.agentLimitsMax.jobsAtOnce,
     agent_limits_max_answers_per_person: config.agentLimitsMax.answersPerPerson,

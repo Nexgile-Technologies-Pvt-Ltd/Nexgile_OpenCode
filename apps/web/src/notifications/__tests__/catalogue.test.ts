@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
 import { formatDate, formatDateTime } from '../../format'
 import { descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
@@ -487,6 +487,17 @@ describe('detailOf (RPO-7.3)', () => {
 
   test('a newer server, or a payload without what it needs, shows only the title', () => {
     for (const [type, payload] of [['paused', { reason: 'constructor' }], ['paused', {}], ['budget_low', { spentUsd: '4' }], ['areas_ready', {}], ['moved', { documents: 2 }]] as const) expect(said(type, payload)).toBeNull()
+  })
+})
+
+describe('the end of longer work of the agent (TIM-1)', () => {
+  const said = (payload: unknown) => detailOf({ type: 'specs.agent_work.ended', payload }, { somebody: 'somebody', locale: 'en' })
+
+  test('how many pages it wrote, or why it stopped', () => {
+    expect(said({ why: 'done', pages: 2, left: 0 })).toEqual({ key: 'web.notifications.inbox.agentWork.done', values: { count: 2 } })
+    expect(said({ why: 'done', pages: 0, left: 0 })).toBeNull()
+    for (const why of ['asks', ...AGENT_WORK_ENDS]) if (why !== 'done' && why !== 'stopped') expect(Object.hasOwn(en, said({ why, pages: 1 })!.key), why).toBe(true)
+    for (const payload of [{ why: 'constructor' }, {}, { why: 'done', pages: '2' }]) expect(said(payload)).toBeNull()
   })
 })
 

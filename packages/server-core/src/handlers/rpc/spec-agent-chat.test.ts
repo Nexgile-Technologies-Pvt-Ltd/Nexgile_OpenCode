@@ -24,7 +24,7 @@ import { readMcpServerSettings } from '@nexgile/shared/mcp-config/server-setting
 import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
 import { getSessionReadScope, isSessionKeptApart, isSpecsAgentSession, isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
-import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_LAST_WORDS, SPEC_AGENT_CHAT_NO_WORDS, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
+import { isOlderThanParts, isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_LAST_WORDS, SPEC_AGENT_CHAT_NO_WORDS, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import { AGENT_CHAT_COST_POLL_MS, HANDLED_CHANNELS, probeSpecsMcp, readGitCommit, specAgentChatSessions } from './spec-agent-chat'
 import { CHAT_WORKSPACE_ID, chatHarness, type ChatHarnessOptions, type FakeTurn } from './spec-agent-chat.test-support'
 import { GO_ON_AT_MOST, GO_ON_MESSAGE } from './tasks'
@@ -1100,6 +1100,111 @@ describe('specs:agentChatLimits', () => {
     expect(await bad(limits(id, { timeoutMs: 3_600_001 }))).toBe('timeoutMs must be a whole number from 1,000 to 3,600,000')
     expect(await bad(limits(id, { extra: 1 }))).toBe('agent chat limits have an unknown field: extra')
     await expect(h.call(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS, 'no-such-workspace', limits(id))).rejects.toThrow('Workspace not found')
+  })
+})
+
+// TIM-1: one answer over several turns: a deep document takes longer than a turn may
+describe('a turn that is a part of a longer answer', () => {
+  const call = (t: FakeTurn, tool: string, id: string) => t.activity({ type: 'tool_start', toolName: `mcp__specs-chat__${tool}`, toolUseId: id, input: { title: 'Orders' } })
+  const back = (t: FakeTurn, tool: string, id: string) => t.activity({ type: 'tool_result', toolName: `mcp__specs-chat__${tool}`, toolUseId: id, result: 'ok' })
+
+  it('ends after the call that goes on when its time is nearly over: the call is not cut off, and nobody asks for last words', async () => {
+    const id = ids()
+    const h = harness((t) => {
+      t.activity({ type: 'text_delta', text: 'I write the rules.' })
+      setTimeout(() => call(t, 'propose_document', 'c1'), 500)
+      setTimeout(() => call(t, 'list_specs', 'c2'), 600)
+      setTimeout(() => back(t, 'list_specs', 'c2'), 800)
+      setTimeout(() => back(t, 'propose_document', 'c1'), 880)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { timeoutMs: 1000, part: 2, idleMs: SHORT_IDLE }))
+    const end = await h.ended(id.messageId)
+    expect(end).toMatchObject({ kind: 'done', text: 'I write the rules.', partOver: true, part: 2 })
+    expect(h.sent.map((m) => m.message)).toEqual([PROMPT])
+    expect(h.ownEnds).toEqual(['s1'])
+    // both calls came back before it ended
+    expect(h.events(id.messageId).flatMap((e) => (e.kind === 'step' && e.step ? [`${e.step.id} ${e.step.state}`] : [])).sort()).toEqual(['s1 done', 's1 running', 's2 done', 's2 running'])
+    expect(h.events(id.messageId).every((e) => e.part === 2)).toBe(true)
+    // the session holds what it did: the next part goes on in it
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { timeoutMs: 1000, part: 3, idleMs: SHORT_IDLE }))
+    expect(h.sent.map((m) => m.message)).toEqual([PROMPT, FOLLOW_UP])
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId, id.messageId)
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('ends before one more request would pass its money, and at the latest at its limits', async () => {
+    const id = ids()
+    const h = harness((t) => {
+      call(t, 'propose_document', 'c1')
+      setTimeout(() => t.setUsage({ costUsd: 0.4 }), 20)
+      setTimeout(() => t.setUsage({ costUsd: 0.7 }), 80)
+      setTimeout(() => back(t, 'propose_document', 'c1'), 200)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { maxCostUsd: 1, part: 1, idleMs: SHORT_IDLE }))
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'done', partOver: true, usage: { costUsd: 0.7 } })
+
+    const slow = ids()
+    const s = harness((t) => {
+      call(t, 'propose_document', 'c1')
+    })
+    await s.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(slow, { timeoutMs: 1000, part: 1, idleMs: SHORT_IDLE }))
+    expect(await s.ended(slow.messageId)).toMatchObject({ kind: 'error', error: 'timeout', part: 1 })
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('ends as any turn when the agent is done, or asks the person', async () => {
+    const id = ids()
+    const h = harness((t) => void setTimeout(() => t.finish('All 14 are written.'), 20))
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { part: 4 }))
+    const end = await h.ended(id.messageId)
+    expect(end).toMatchObject({ kind: 'done', text: 'All 14 are written.' })
+    expect(end.partOver).toBeUndefined()
+
+    const asks = ids()
+    const a = harness((t) => {
+      t.activity({ type: 'text_delta', text: 'One thing first.' })
+      const ask = { toolName: `mcp__${specAgentChatSourceSlug(asks.chatId)}__ask_questions`, toolUseId: 'c1' }
+      t.activity({ type: 'tool_start', ...ask })
+      setTimeout(() => t.activity({ type: 'tool_result', ...ask, result: 'shown' }), 850)
+    })
+    await a.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(asks, { timeoutMs: 1000, part: 1 }))
+    const asked = await a.ended(asks.messageId)
+    expect(asked).toMatchObject({ kind: 'done', text: 'One thing first.' })
+    expect(asked.partOver).toBeUndefined()
+  })
+
+  it('a turn that gets more time while it runs is the first part from then on', async () => {
+    const id = ids()
+    const h = harness((t) => {
+      t.activity({ type: 'text_delta', text: 'I begin.' })
+      setTimeout(() => call(t, 'propose_document', 'c1'), 300)
+      setTimeout(() => back(t, 'propose_document', 'c1'), 1100)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { timeoutMs: 1000, idleMs: SHORT_IDLE }))
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS, WORKSPACE_ID, { chatId: id.chatId, messageId: id.messageId, maxCostUsd: 5, timeoutMs: 1300, part: 1 })).toEqual({ set: true })
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'done', text: 'I begin.', partOver: true, part: 1 })
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('the same part sent twice is one turn; another part waits until it ended', async () => {
+    const id = ids()
+    const h = harness(() => {})
+    const first = await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { part: 2, idleMs: SHORT_IDLE }))
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { part: 2, idleMs: SHORT_IDLE }))).toEqual(first)
+    await expect(h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { part: 3 }))).rejects.toThrow('still running')
+    expect(h.sent).toHaveLength(1)
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId, id.messageId)
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('refuses a part that is none, and one of a turn that reads an area only', async () => {
+    const h = harness(() => {})
+    const bad = (extra: Record<string, unknown>) => Promise.resolve(h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(ids(), extra))).then(() => 'accepted', (err: Error) => err.message)
+    for (const part of [0, 1.5, 1001, '2', null]) expect(await bad({ part })).toBe('part must be a whole number from 1 to 1,000')
+    expect(await bad({ part: 1, reads: { places: [] } })).toBe('part and reads do not go together')
+    expect(isOlderThanParts('agent chat request has an unknown field: part')).toBe(true)
+    expect(isOlderThanParts('agent chat limits have an unknown field: part')).toBe(true)
+    expect(isOlderThanParts('agent chat request has an unknown field: parts')).toBe(false)
   })
 })
 

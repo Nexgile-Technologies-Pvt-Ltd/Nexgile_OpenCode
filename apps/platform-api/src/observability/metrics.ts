@@ -346,6 +346,7 @@ export interface HttpMetrics {
    * first text and to the end of a turn; what a turn cost; the event streams open on this instance.
    */
   specsAgentChatTurns: Counter
+  specsAgentChatWriting: Counter
   specsAgentChatFirstToken: Histogram
   specsAgentChatTurnSeconds: Histogram
   specsAgentChatCost: Histogram
@@ -646,6 +647,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsAgentLimitRefusals: registry.counter('specs_agent_limit_refusals_total', 'Agent job requests, Ask the agent messages and the writes of a turn refused at a limit (person_rate, daily_cost, jobs_daily; SAG-01; chat_turns_daily, chat_daily_cost; SAG-09; chat_suggestions_per_turn, chat_documents_per_turn, chat_comments_per_turn; AGT-2.3; rules_not_read: a write before the skills tied to its kind were read, SSK-2.2).', ['limit']),
     specsAgentJobFailures: registry.counter('specs_agent_job_failures_total', 'Agent jobs that ended failed, by kind and error code (runner_unavailable, turn_failed, lost, no_document, …; SAG-01).', ['kind', 'error_code']),
     specsAgentChatTurns: registry.counter('specs_agent_chat_turns_total', 'Ask the agent turns that ended, by outcome (done, failed, canceled, cost_limit, timeout; SAG-09).', ['outcome']),
+    specsAgentChatWriting: registry.counter('specs_agent_chat_writing_total', 'Ask the agent answers with the time to write that ended, by what came of them (written, asked, stopped, nothing; TIM-1).', ['outcome']),
     specsAgentChatFirstToken: registry.histogram('specs_agent_chat_first_token_seconds', "Seconds from a person's message to the first text of the answer (SAG-09).", [], AGENT_CHAT_FIRST_TOKEN_BUCKETS),
     specsAgentChatTurnSeconds: registry.histogram('specs_agent_chat_turn_seconds', "Seconds from a person's message to the end of the answer (SAG-09).", [], AGENT_CHAT_TURN_BUCKETS),
     specsAgentChatCost: registry.histogram('specs_agent_chat_cost_usd', 'US dollars an Ask the agent turn cost, when the runner reported it (SAG-09).', [], AGENT_JOB_COST_BUCKETS),

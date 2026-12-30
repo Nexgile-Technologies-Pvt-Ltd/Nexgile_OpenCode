@@ -2960,6 +2960,16 @@ the same as a chat that is not there, to project members, admins and other organ
   `specs:agentChatLimits` on its runner; #1346), and so do the questions after it. It stores the question and a
   `streaming` answer and the answer's watchdog job, titles the chat with its first question, then hands the turn to the
   runner (`startTurn`). Without a runner the answer ends `failed` / `runner_unavailable` at once.
+- **Longer work** (TIM-1, migration `0588_answer_work.sql`, only with `specs.full_depth`): an answer that writes, by the words of its question
+  (`asksToWrite`), its first call of a writing tool or its own list, goes on over several turns ("parts") under one `streaming` row. `work.ts` has the
+  state (`work`: part, `until`, caps, what the parts cost) and decides what follows a part (`afterPart`); `go-on.ts` does it in the transaction that ends the
+  part (`goOnIn` from `finishTurnIn`): it keeps the part's text, proposals and steps, asks for the money of the next one under the organisation's agent lock
+  (`capOfPart`: at most 5 USD, a third of what is left of the day, and of the request), and hands it to the runner with a new token, or lets it wait
+  (15 s to 4 min) when the model or the workspace did not answer. The holder says every 15 s that it has the answer (`work_beat_at`), and asks every 10 s
+  whether its person may still write and has not signed out everywhere (`whyNotGoOn`); the watchdog job looks every 45 s, and takes over from a server that is
+  gone. A write of a part that is over changes nothing (`ofPart`). `written_pages` has the titles each page planned and has (`written-pages.ts`), from
+  `outline` of `propose_document` and `suggest_spec_change`; `goesOn` joins the next piece to the page on its card (`page-pieces.ts`). `work-notice.ts` tells who did not
+  see the end (`specs.agent_work.ended`). Metric `specs_agent_chat_writing_total{outcome}`.
 - **The turn** (turns.ts, the instance that stored it holds it): the prompt is made here (`agent-chat-prompt.ts`: the
   project, the chat's document with its text, the other documents the person reads with text within 120,000
   characters, the repositories, the conversation); with OPS-16's `specs.mcp` on, the person's internal agent token

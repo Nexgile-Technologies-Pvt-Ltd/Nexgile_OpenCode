@@ -28,6 +28,7 @@ import {
   ACCEPTED_DOCUMENTS,
   AGENT_CHAT_DOCUMENT_TYPES,
   AGENT_CHAT_PROPOSAL_KINDS,
+  AGENT_WORK_ENDS,
   AGENT_CHAT_TARGET_TYPES,
   AGENT_LIMIT_NAMES,
   AI_PERMISSION_MODES,
@@ -453,6 +454,9 @@ const AgentChatDetails = z.strictObject({
   count: Count.optional(),
   skipped_count: Count.optional(),
   message_count: Count.optional(),
+  /** TIM-1: an answer that went on over several turns: how many, and why its work ended. */
+  parts: Count.optional(),
+  work_ended: z.enum(AGENT_WORK_ENDS).optional(),
   /** AGT-6: a chat shared on a work item (the copy's id) and the item. */
   share_id: Uuid.optional(),
   work_item_id: Uuid.optional(),
