@@ -187,7 +187,9 @@ describe('a criterion does what a rule can', () => {
     expect((await looksWrong('AC-ORD-002.1')).status).toBe(201)
 
     const found = async (q: string) => good<{ items: Array<{ id: string; ref: string }> }>(await w.call(P.viewer, 'GET', `${org()}/spec-projects/${project}/test-cases/rules?${new URLSearchParams({ q })}`)).items.map((r) => r.ref)
-    expect(await found('ORD-002')).toEqual(['AC-ORD-002.1', 'AC-ORD-002.2', 'AC-ORD-002.3'])
+    // by the number or the title of the requirement too, though the title itself is not tested
+    for (const q of ['ORD-002', 'REQ-ORD-002', 'paid cannot cancelled']) expect([q, await found(q)]).toEqual([q, ['AC-ORD-002.1', 'AC-ORD-002.2', 'AC-ORD-002.3']])
+    expect(await found('req-ord-002 refuse')).toEqual(['AC-ORD-002.2'])
     const testCase = await inA((tx) => createTestCase(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, as(P.owner), project, { title: 'Refused after payment', steps: [{ action: 'Cancel', expected: 'Refused' }] }))
     good(await w.call(P.editor, 'PUT', `${org()}/test-cases/${testCase.id}/rules/${named(list, 'AC-ORD-002.2').id}`))
     expect(named(await rules(feature), 'AC-ORD-002.2').tests).toMatchObject({ cases: 1 })
