@@ -229,7 +229,9 @@ test('ART-45: Don\'t allow keeps the page read-only and asks again only after Re
   // The page ran on behind the tab: what the person ticked is still there, though nothing was saved
   await expect(frame(window).locator('#passport')).toBeChecked()
   await expect(frame(window).locator('#status')).toHaveText('read v1 Packing list #3')
-  await frame(window).locator('#passport').uncheck()
+  // Chromium passes a press on to the frame of a page only when it has drawn it again, some hundredths of a second after the tab: one
+  // that comes before reaches nothing. No person is that quick, so the test presses once more
+  await expect(async () => { await frame(window).locator('#passport').uncheck({ timeout: 2_000 }) }).toPass({ timeout: 20_000 })
   await expect(question(window)).toBeVisible()
   await shot(window, 'art45-question-dark')
   const violations = await scanAccessibility(window, '[data-testid="artifact-capability-question"]')
