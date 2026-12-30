@@ -71,7 +71,7 @@ function WaitingRow({ page, of, place, mayTake, isChanged, pages, onTake }: RowP
           </ShellLink>
         )}
         {canTake && (
-          <SecondaryButton className={ROW_BUTTON} disabled={isBusy} onClick={() => onTake(page)} aria-label={t(page.flags > 0 ? 'specs.takeOver.acceptFlagOf' : 'specs.takeOver.acceptOf', { title: page.title })} data-page-take="">
+          <SecondaryButton className={ROW_BUTTON} disabled={isBusy} onClick={() => onTake(page)} aria-label={isBusy ? undefined : t(page.flags > 0 ? 'specs.takeOver.acceptFlagOf' : 'specs.takeOver.acceptOf', { title: page.title })} data-page-take="">
             {t(isBusy ? 'specs.takeOver.accepting' : page.flags > 0 ? 'specs.takeOver.acceptFlag' : 'specs.takeOver.accept')}
           </SecondaryButton>
         )}
@@ -95,10 +95,21 @@ function useRows(total: number): { shown: number; more: ReactNode } {
   const { t } = useTranslation()
   const [rows, setRows] = useState(ROWS)
   const rest = total - rows
+  // the keyboard goes on at the first of the new ones, not behind them
+  const goOn = useRef<{ list: Element | null; at: number } | null>(null)
+  useEffect(() => {
+    const { list = null, at = 0 } = goOn.current ?? {}
+    goOn.current = null
+    list?.children[at]?.querySelector<HTMLElement>('a[href], button')?.focus()
+  }, [rows])
+  const more = (button: Element) => {
+    goOn.current = { list: button.closest('ul'), at: rows }
+    setRows(rows + ROWS)
+  }
   return {
     shown: rows,
     more: rest > 0 && (
-      <li className="py-3"><SecondaryButton className={ROW_BUTTON} onClick={() => setRows((n) => n + ROWS)} data-take-over-more={rest}>{t('specs.takeOver.more', { count: Math.min(rest, ROWS), n: formatNumber(Math.min(rest, ROWS)) })}</SecondaryButton></li>
+      <li className="py-3"><SecondaryButton className={ROW_BUTTON} onClick={(e) => more(e.currentTarget)} data-take-over-more={rest}>{t('specs.takeOver.more', { count: Math.min(rest, ROWS), n: formatNumber(Math.min(rest, ROWS)) })}</SecondaryButton></li>
     ),
   }
 }

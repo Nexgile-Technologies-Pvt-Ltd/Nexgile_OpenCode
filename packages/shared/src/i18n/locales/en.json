@@ -35635,7 +35635,7 @@
   "specs.takeOver.nothingWaits": "Nothing waits here any more.",
   "specs.takeOver.off": "Taking pages of the agent over is not switched on here.",
   "specs.takeOver.open": "Open it",
-  "specs.takeOver.openOf": "Open {{title}}",
+  "specs.takeOver.openOf": "Open it: {{title}}",
   "specs.takeOver.otherText": "The agent’s text is another one since you changed this page. Accept takes yours.",
   "specs.takeOver.own": "You changed this page. Accept takes your words.",
   "specs.takeOver.ownLeft_one": "You changed this page, and {{n}} requirement is left out.",

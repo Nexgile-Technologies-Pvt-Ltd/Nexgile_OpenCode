@@ -212,7 +212,9 @@ function keyFor(page: PageRef, text: string | undefined): string {
  */
 export async function takeOver(client: SpecsClient, orgId: string, page: PageToTake, own: OwnWords | null): Promise<Took> {
   if (page.state === 'text_waits') {
-    const { skipped } = await client.call('specs.suggestions.decide', { params: { orgId, documentId: page.created!.id }, body: { decision: 'accept', ids: page.suggestionIds } }, { idempotencyKey: createIdempotencyKey() })
+    // deciding twice changes nothing, so this route takes no key
+    const { decided, skipped } = await client.call('specs.suggestions.decide', { params: { orgId, documentId: page.created!.id }, body: { decision: 'accept', ids: page.suggestionIds } })
+    if (decided.length === 0 && skipped.every((s) => s.reason === 'already_decided')) return { is: 'there', ownWordsLeft: false }
     return { is: 'taken', short: skipped.filter((s) => s.reason !== 'already_decided').length, sourcesLeft: 0 }
   }
   const text = textToSend(own)
