@@ -17,7 +17,7 @@ import { noOrders } from './guard.ts'
 import { commentOf } from './issues.ts'
 import { PULL_PATH, pullAt, refOf } from './pulls.ts'
 
-const VERDICTS: Readonly<Record<string, string>> = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes_wanted', COMMENTED: 'commented', DISMISSED: 'dismissed' }
+export const VERDICTS: Readonly<Record<string, string>> = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes_wanted', COMMENTED: 'commented', DISMISSED: 'dismissed' }
 const COMMENTS_PATH = `${REPO_PATH}/pulls/comments`
 const pullIn = (input: JsonObject) => ({ ...repoOf(input.repo), pull: numberIn(input, 'pull') })
 

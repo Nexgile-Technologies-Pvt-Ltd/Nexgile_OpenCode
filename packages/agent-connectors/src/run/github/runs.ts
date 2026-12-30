@@ -31,7 +31,7 @@ const listWorkflows: AppFunction = async ({ input, ask, limit }) => ({
 })
 /** For whoever builds an agent and chooses one. */
 export const workflowsOf = async (parts: Asks, repo: string): Promise<Choice[]> => (await allWorkflows(parts, repoOf(repo))).map((one) => ({ value: workflowOf(one), title: String(one.name), about: String(one.path) }))
-function workflowIn(input: JsonObject): string {
+export function workflowIn(input: JsonObject): string {
   const value = isText(input.workflow) ? input.workflow.trim().replace(/^\/?\.github\/workflows\//, '') : ''
   if (!/^[^\s/\\?#%]+$/.test(value) || /^\.+$/.test(value)) throw new BadInput('"workflow" has to be the file of a workflow, such as "ci.yml", as "list-workflows" gives it.')
   return value
@@ -40,23 +40,26 @@ function workflowIn(input: JsonObject): string {
 // ── Their runs ───────────────────────────────────────────────────────────────
 
 const resultOf = ({ status, conclusion }: JsonObject): string => (status === 'completed' ? (RESULTS[String(conclusion)] ?? 'failed') : status === 'waiting' ? 'waits' : 'runs')
-const runFrom = (one: JsonObject): JsonObject => ({
+export const runFrom = (one: JsonObject): JsonObject => ({
   run: String(one.id), workflow: workflowOf({ id: one.workflow_id!, path: one.path ?? '' }), name: one.name ?? null, title: one.display_title ?? null, number: one.run_number!, attempt: one.run_attempt ?? 1, because: one.event!, by: loginOf(one.triggering_actor) ?? loginOf(one.actor),
   result: resultOf(one), branch: one.head_branch ?? null, commit: one.head_sha!, pulls: list<JsonObject>(one.pull_requests).map(({ number }) => number!), startedAt: one.run_started_at ?? one.created_at!, changedAt: one.updated_at!, link: one.html_url!,
 })
 /** GitHub takes one word for each question, and has several for what is the same to a person. */
 const STATES: Readonly<Record<string, readonly string[]>> = {
-  passed: ['success', 'neutral'], failed: ['failure', 'timed_out'], cancelled: ['cancelled', 'stale'], skipped: ['skipped'], waits: ['action_required', 'waiting'], runs: ['in_progress', 'queued', 'requested', 'pending'],
+  passed: ['success', 'neutral'], failed: ['failure', 'timed_out', 'startup_failure'], cancelled: ['cancelled', 'stale'], skipped: ['skipped'], waits: ['action_required', 'waiting'], runs: ['in_progress', 'queued', 'requested', 'pending'],
 }
 /** "This endpoint will return up to 1,000 results for each search" */
-const MOST_RUNS = 1_000
+export const MOST_RUNS = 1_000
+/** The conclusions with which nothing was reached. GitHub gives them for the same word "status", one at a time. */
+export const FAILURES = ['failure', 'timed_out', 'startup_failure'] as const
+export const runsPath = (workflow: string | null): string => (workflow === null ? `${ACTIONS}/runs` : `${ACTIONS}/workflows/{workflow}/runs`)
 const listRuns: AppFunction = async ({ input, ask, limit, note }) => {
   const { branch, commit, startedSince, by } = input
   const workflow = input.workflow === undefined ? null : workflowIn(input)
   const query = {
     ...(isText(branch) && { branch: '${input.branch}' }), ...(isText(commit) && { head_sha: '${input.commit}' }), ...(isText(by) && { actor: personFor(by, 'by') }), ...(isText(input.because) && { event: '${input.because}' }), ...(isText(startedSince) && { created: `>=${since(startedSince, 'startedSince')}` }),
   }
-  const path = workflow === null ? `${ACTIONS}/runs` : `${ACTIONS}/workflows/{workflow}/runs`
+  const path = runsPath(workflow)
   const values = { ...repoOf(input.repo), workflow, branch: branch ?? null, commit: commit ?? null, because: input.because ?? null }
   const all: JsonObject[] = []
   for (const status of isText(input.result) ? STATES[input.result]! : [null]) all.push(...(await pagesOf((page) => ask({ method: 'GET', path, query: { ...query, ...(status !== null && { status }), per_page: PAGE, page } }, values), { most: Math.min(MOST_RUNS, limit + 1) }, (value) => (value as JsonObject).workflow_runs)))

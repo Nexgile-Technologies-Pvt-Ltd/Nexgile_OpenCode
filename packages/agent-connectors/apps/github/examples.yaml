@@ -4190,7 +4190,7 @@ actions:
       request: { method: GET, path: /repos/acme/tools/actions/runs, query: { per_page: "100", page: "1" } }
       answer:
         workflow_runs:
-          - id: 5000012
+          - id: 5000013
             name: Tests
             head_branch: main
             head_sha: daef6664029108010585e9e443fbebb298572758
@@ -4201,13 +4201,13 @@ actions:
             event: push
             status: completed
             conclusion: failure
-            workflow_id: 5000009
-            html_url: https://github.com/acme/tools/actions/runs/5000012
+            workflow_id: 5000010
+            html_url: https://github.com/acme/tools/actions/runs/5000013
             pull_requests: []
             updated_at: "2027-03-28T11:01:01Z"
             triggering_actor: { login: mia }
             run_started_at: "2027-03-28T11:00:01Z"
-          - id: 5000008
+          - id: 5000009
             name: Tests
             head_branch: main
             head_sha: daef6664029108010585e9e443fbebb298572758
@@ -4218,14 +4218,14 @@ actions:
             event: push
             status: completed
             conclusion: success
-            workflow_id: 5000009
-            html_url: https://github.com/acme/tools/actions/runs/5000008
+            workflow_id: 5000010
+            html_url: https://github.com/acme/tools/actions/runs/5000009
             pull_requests: []
             updated_at: "2027-03-19T11:01:01Z"
             triggering_actor: { login: adam }
             run_started_at: "2027-03-19T11:00:01Z"
       output:
-        - run: "5000012"
+        - run: "5000013"
           workflow: ci.yml
           name: Tests
           title: Labels with a price
@@ -4239,8 +4239,8 @@ actions:
           pulls: []
           startedAt: "2027-03-28T11:00:01Z"
           changedAt: "2027-03-28T11:01:01Z"
-          link: https://github.com/acme/tools/actions/runs/5000012
-        - run: "5000008"
+          link: https://github.com/acme/tools/actions/runs/5000013
+        - run: "5000009"
           workflow: ci.yml
           name: Tests
           title: Wide labels
@@ -4254,7 +4254,7 @@ actions:
           pulls: []
           startedAt: "2027-03-19T11:00:01Z"
           changedAt: "2027-03-19T11:01:01Z"
-          link: https://github.com/acme/tools/actions/runs/5000008
+          link: https://github.com/acme/tools/actions/runs/5000009
     - title: Nothing has run
       input: { repo: acme/shop }
       request: { method: GET, path: /repos/acme/shop/actions/runs, query: { per_page: "100", page: "1" } }
@@ -4268,7 +4268,7 @@ actions:
         query: { branch: main, created: ">=2027-03-25T00:00:00Z", status: failure, per_page: "100", page: "1" }
       answer:
         workflow_runs:
-          - id: 5000012
+          - id: 5000013
             name: Tests
             head_branch: main
             head_sha: daef6664029108010585e9e443fbebb298572758
@@ -4279,14 +4279,14 @@ actions:
             event: push
             status: completed
             conclusion: failure
-            workflow_id: 5000009
-            html_url: https://github.com/acme/tools/actions/runs/5000012
+            workflow_id: 5000010
+            html_url: https://github.com/acme/tools/actions/runs/5000013
             pull_requests: []
             updated_at: "2027-03-28T11:01:01Z"
             triggering_actor: { login: mia }
             run_started_at: "2027-03-28T11:00:01Z"
       output:
-        - run: "5000012"
+        - run: "5000013"
           workflow: ci.yml
           name: Tests
           title: Labels with a price
@@ -4300,12 +4300,17 @@ actions:
           pulls: []
           startedAt: "2027-03-28T11:00:01Z"
           changedAt: "2027-03-28T11:01:01Z"
-          link: https://github.com/acme/tools/actions/runs/5000012
+          link: https://github.com/acme/tools/actions/runs/5000013
       then:
         - request:
             method: GET
             path: /repos/acme/tools/actions/workflows/ci.yml/runs
             query: { branch: main, created: ">=2027-03-25T00:00:00Z", status: timed_out, per_page: "100", page: "1" }
+          answer: { workflow_runs: [] }
+        - request:
+            method: GET
+            path: /repos/acme/tools/actions/workflows/ci.yml/runs
+            query: { branch: main, created: ">=2027-03-25T00:00:00Z", status: startup_failure, per_page: "100", page: "1" }
           answer: { workflow_runs: [] }
   read-workflow-run:
     - input: { repo: acme/tools, run: "5000012" }
@@ -6589,7 +6594,17 @@ starts:
           organization: { login: acme }
           sender: { login: mia }
       ask:
-        before: [ { request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }, answer: { data: { viewer: { login: eddie } } } } ]
+        before:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+                variables: { owner: acme, name: shop }
+            answer:
+              data:
+                viewer: { login: eddie }
+                repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } }
         request: { method: GET, path: /repos/acme/shop/issues, query: { state: all, sort: created, direction: desc, per_page: "100", page: "1" } }
         answer:
           - id: 9001039
@@ -6966,7 +6981,17 @@ starts:
           organization: { login: acme }
           sender: { login: mia }
       ask:
-        before: [ { request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }, answer: { data: { viewer: { login: eddie } } } } ]
+        before:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+                variables: { owner: acme, name: shop }
+            answer:
+              data:
+                viewer: { login: eddie }
+                repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } }
         request: { method: GET, path: /repos/acme/shop/issues/comments, query: { sort: created, direction: desc, per_page: "100", page: "1" } }
         answer:
           - id: 70001039
@@ -7032,7 +7057,17 @@ starts:
           organization: { login: acme }
           sender: { login: mia }
       ask:
-        before: [ { request: { method: POST, path: /graphql, body: { query: "{ viewer { login } }", variables: {} } }, answer: { data: { viewer: { login: eddie } } } } ]
+        before:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+                variables: { owner: acme, name: shop }
+            answer:
+              data:
+                viewer: { login: eddie }
+                repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } }
         request: { method: GET, path: /repos/acme/shop/pulls, query: { state: all, sort: created, direction: desc, per_page: "100", page: "1" } }
         answer:
           - id: 9001039
@@ -7095,6 +7130,360 @@ starts:
         link: https://github.com/acme/shop/pull/6
         from: acme:round
         into: main
+  review-written:
+    - input: { repo: acme/shop }
+      event:
+        body:
+          action: submitted
+          review:
+            id: 5000014
+            user: { id: 1002, login: adam, type: User }
+            state: changes_requested
+            body: Please round it to the cent.
+            html_url: https://github.com/acme/shop/pull/5#pullrequestreview-5000014
+            submitted_at: "2027-03-30T10:20:00Z"
+          pull_request:
+            id: 9001032
+            html_url: https://github.com/acme/shop/pull/5
+            number: 5
+            state: open
+            title: Round the total
+            user: { id: 1003, login: eddie, type: User }
+          repository: { id: 1, name: shop, full_name: acme/shop }
+          organization: { login: acme }
+          sender: { login: adam }
+      ask:
+        request:
+          method: POST
+          path: /graphql
+          body:
+            query: "query ($owner: String!, $name: String!, $after: String) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner\n    pullRequests(first: 30, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) { pageInfo { hasNextPage endCursor }\n    nodes { number title updatedAt author { login } headRefName baseRefName reviews(last: 50) { pageInfo { hasPreviousPage startCursor } nodes { url state body submittedAt author { login } comments { totalCount } } } } } } }"
+            variables: { owner: acme, name: shop, after: null }
+        answer:
+          data:
+            viewer: { login: eddie }
+            repository:
+              nameWithOwner: acme/shop
+              pullRequests:
+                pageInfo: { hasNextPage: false, endCursor: MA== }
+                nodes:
+                  - number: 5
+                    title: Round the total
+                    updatedAt: "2027-03-30T10:20:00Z"
+                    author: { login: eddie }
+                    headRefName: round
+                    baseRefName: main
+                    reviews:
+                      pageInfo: { hasPreviousPage: false, startCursor: MA== }
+                      nodes:
+                        - url: https://github.com/acme/shop/pull/5#pullrequestreview-5000001
+                          state: CHANGES_REQUESTED
+                          body: Please add a test.
+                          submittedAt: "2027-03-26T10:20:00Z"
+                          author: { login: adam }
+                          comments: { totalCount: 0 }
+                        - url: https://github.com/acme/shop/pull/5#pullrequestreview-5000003
+                          state: COMMENTED
+                          body: ""
+                          submittedAt: "2027-03-26T10:20:00Z"
+                          author: { login: adam }
+                          comments: { totalCount: 1 }
+                        - url: https://github.com/acme/shop/pull/5#pullrequestreview-5000014
+                          state: CHANGES_REQUESTED
+                          body: Please round it to the cent.
+                          submittedAt: "2027-03-30T10:20:00Z"
+                          author: { login: adam }
+                          comments: { totalCount: 0 }
+        nothing:
+          data: { viewer: { login: eddie }, repository: { nameWithOwner: acme/shop, pullRequests: { pageInfo: { hasNextPage: false, endCursor: MA== }, nodes: [] } } }
+      output:
+        repo: acme/shop
+        pull: 5
+        title: Round the total
+        author: eddie
+        from: round
+        into: main
+        review: "5000014"
+        verdict: changes_wanted
+        text: Please round it to the cent.
+        remarks: 0
+        by: adam
+        at: "2027-03-30T10:20:00Z"
+        link: https://github.com/acme/shop/pull/5#pullrequestreview-5000014
+  commits-pushed:
+    - input: { repo: acme/shop, branch: main }
+      event:
+        body:
+          ref: refs/heads/main
+          before: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+          after: d2260a81ee935770377f3906c404203ca636858e
+          created: false
+          deleted: false
+          forced: false
+          repository: { id: 1, name: shop, full_name: acme/shop }
+          organization: { login: acme }
+          sender: { login: mia }
+      ask:
+        before:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+                variables: { owner: acme, name: shop }
+            answer:
+              data:
+                viewer: { login: eddie }
+                repository: { nameWithOwner: acme/shop, url: https://github.com/acme/shop, isArchived: false, defaultBranchRef: { name: main } }
+        request: { method: GET, path: /repos/acme/shop/activity, query: { per_page: "100", ref: refs/heads/main } }
+        answer:
+          - id: 7000021
+            node_id: PSH_7000021
+            before: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+            after: d2260a81ee935770377f3906c404203ca636858e
+            ref: refs/heads/main
+            timestamp: "2027-03-30T10:20:00Z"
+            activity_type: push
+            actor: { id: 1004, login: mia, type: User }
+          - id: 7000004
+            node_id: PSH_7000004
+            before: "85f8a6aad314121559ec0ebb7b40ddfe37456d72"
+            after: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+            ref: refs/heads/main
+            timestamp: "2026-11-30T10:20:00Z"
+            activity_type: push
+            actor: { id: 1004, login: mia, type: User }
+        nothing: []
+      output:
+        repo: acme/shop
+        branch: main
+        isMain: true
+        kind: written
+        push: "7000021"
+        before: "3d1738f68283bf380462bef659c4bc214ff2ebc7"
+        commit: d2260a81ee935770377f3906c404203ca636858e
+        by: mia
+        at: "2027-03-30T10:20:00Z"
+        link: https://github.com/acme/shop/compare/3d1738f68283bf380462bef659c4bc214ff2ebc7...d2260a81ee935770377f3906c404203ca636858e
+  workflow-run-failed:
+    - input: { repo: acme/tools, workflow: ci.yml }
+      event:
+        body:
+          action: completed
+          workflow_run:
+            id: 5000015
+            name: Tests
+            path: ".github/workflows/ci.yml"
+            display_title: Wide labels
+            run_number: 3
+            run_attempt: 1
+            event: push
+            status: completed
+            conclusion: failure
+            workflow_id: 5000010
+            head_branch: main
+            head_sha: daef6664029108010585e9e443fbebb298572758
+            html_url: https://github.com/acme/tools/actions/runs/5000015
+          repository: { id: 1, name: tools, full_name: acme/tools }
+          organization: { login: acme }
+          sender: { login: mia }
+      ask:
+        before:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+                variables: { owner: acme, name: tools }
+            answer:
+              data:
+                viewer: { login: eddie }
+                repository: { nameWithOwner: acme/tools, url: https://github.com/acme/tools, isArchived: false, defaultBranchRef: { name: main } }
+        request: { method: GET, path: /repos/acme/tools/actions/workflows/ci.yml/runs, query: { created: ">=2027-02-27", status: failure, per_page: "100", page: "1" } }
+        answer:
+          total_count: 2
+          workflow_runs:
+            - id: 5000015
+              name: Tests
+              node_id: WFR_5000015
+              head_branch: main
+              head_sha: daef6664029108010585e9e443fbebb298572758
+              path: ".github/workflows/ci.yml"
+              display_title: Wide labels
+              run_number: 3
+              run_attempt: 1
+              event: push
+              status: completed
+              conclusion: failure
+              workflow_id: 5000010
+              url: https://api.github.com/repos/acme/tools/actions/runs/5000015
+              html_url: https://github.com/acme/tools/actions/runs/5000015
+              pull_requests: []
+              created_at: "2027-03-30T10:20:00Z"
+              updated_at: "2027-03-30T10:21:00Z"
+              actor: { id: 1004, login: mia, type: User }
+              triggering_actor: { id: 1004, login: mia, type: User }
+              run_started_at: "2027-03-30T10:20:00Z"
+              jobs_url: https://api.github.com/repos/acme/tools/actions/runs/5000015/jobs
+              logs_url: https://api.github.com/repos/acme/tools/actions/runs/5000015/logs
+              artifacts_url: https://api.github.com/repos/acme/tools/actions/runs/5000015/artifacts
+              repository: { full_name: acme/tools }
+              head_repository: { full_name: acme/tools }
+            - id: 5000013
+              name: Tests
+              node_id: WFR_5000013
+              head_branch: main
+              head_sha: daef6664029108010585e9e443fbebb298572758
+              path: ".github/workflows/ci.yml"
+              display_title: Labels with a price
+              run_number: 2
+              run_attempt: 1
+              event: push
+              status: completed
+              conclusion: failure
+              workflow_id: 5000010
+              url: https://api.github.com/repos/acme/tools/actions/runs/5000013
+              html_url: https://github.com/acme/tools/actions/runs/5000013
+              pull_requests: []
+              created_at: "2027-03-28T10:20:00Z"
+              updated_at: "2027-03-28T10:21:00Z"
+              actor: { id: 1004, login: mia, type: User }
+              triggering_actor: { id: 1004, login: mia, type: User }
+              run_started_at: "2027-03-28T10:20:00Z"
+              jobs_url: https://api.github.com/repos/acme/tools/actions/runs/5000013/jobs
+              logs_url: https://api.github.com/repos/acme/tools/actions/runs/5000013/logs
+              artifacts_url: https://api.github.com/repos/acme/tools/actions/runs/5000013/artifacts
+              repository: { full_name: acme/tools }
+              head_repository: { full_name: acme/tools }
+        then:
+          - request:
+              method: GET
+              path: /repos/acme/tools/actions/workflows/ci.yml/runs
+              query: { created: ">=2027-02-27", status: timed_out, per_page: "100", page: "1" }
+            answer: { total_count: 0, workflow_runs: [] }
+          - request:
+              method: GET
+              path: /repos/acme/tools/actions/workflows/ci.yml/runs
+              query: { created: ">=2027-02-27", status: startup_failure, per_page: "100", page: "1" }
+            answer: { total_count: 0, workflow_runs: [] }
+        nothing: { total_count: 0, workflow_runs: [] }
+      output:
+        repo: acme/tools
+        run: "5000015"
+        workflow: ci.yml
+        name: Tests
+        title: Wide labels
+        number: 3
+        attempt: 1
+        because: push
+        by: mia
+        result: failed
+        branch: main
+        commit: daef6664029108010585e9e443fbebb298572758
+        pulls: []
+        startedAt: "2027-03-30T10:20:00Z"
+        changedAt: "2027-03-30T10:21:00Z"
+        link: https://github.com/acme/tools/actions/runs/5000015
+        at: "2027-03-30T10:21:00Z"
+  release-published:
+    - input: { repo: acme/tools }
+      event:
+        body:
+          action: published
+          release:
+            id: 5000014
+            tag_name: v2.1.0
+            name: Wide labels
+            draft: false
+            prerelease: false
+            html_url: https://github.com/acme/tools/releases/tag/v2.1.0
+            published_at: "2027-03-30T10:20:00Z"
+          repository: { id: 1, name: tools, full_name: acme/tools }
+          organization: { login: acme }
+          sender: { login: olivia }
+      ask:
+        before:
+          - request:
+              method: POST
+              path: /graphql
+              body:
+                query: "query ($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name } } }"
+                variables: { owner: acme, name: tools }
+            answer:
+              data:
+                viewer: { login: eddie }
+                repository: { nameWithOwner: acme/tools, url: https://github.com/acme/tools, isArchived: false, defaultBranchRef: { name: main } }
+        request: { method: GET, path: /repos/acme/tools/releases, query: { per_page: "100", page: "1" } }
+        answer:
+          - id: 5000014
+            node_id: RE_5000014
+            url: https://api.github.com/repos/acme/tools/releases/5000014
+            html_url: https://github.com/acme/tools/releases/tag/v2.1.0
+            assets_url: https://api.github.com/repos/acme/tools/releases/5000014/assets
+            upload_url: https://uploads.github.com/repos/acme/tools/releases/5000014/assets{?name,label}
+            tag_name: v2.1.0
+            target_commitish: main
+            name: Wide labels
+            body: Labels can be 100 mm wide.
+            draft: false
+            prerelease: false
+            immutable: false
+            author: { id: 1001, login: olivia, type: User }
+            created_at: "2027-03-30T10:20:00Z"
+            updated_at: "2027-03-30T10:20:00Z"
+            published_at: "2027-03-30T10:20:00Z"
+            assets: []
+            tarball_url: null
+            zipball_url: null
+          - id: 5000004
+            node_id: RE_5000004
+            url: https://api.github.com/repos/acme/tools/releases/5000004
+            html_url: https://github.com/acme/tools/releases/tag/v1.0.0
+            assets_url: https://api.github.com/repos/acme/tools/releases/5000004/assets
+            upload_url: https://uploads.github.com/repos/acme/tools/releases/5000004/assets{?name,label}
+            tag_name: v1.0.0
+            target_commitish: main
+            name: The first one
+            body: It prints labels.
+            draft: false
+            prerelease: false
+            immutable: false
+            author: { id: 1001, login: olivia, type: User }
+            created_at: "2027-01-09T10:20:00Z"
+            updated_at: "2027-01-19T10:20:00Z"
+            published_at: "2027-01-19T10:20:00Z"
+            assets:
+              - id: 5000005
+                node_id: RA_5000005
+                url: https://api.github.com/repos/acme/tools/releases/assets/5000005
+                browser_download_url: https://github.com/acme/tools/releases/download/v1.0.0/tools-1.0.0.txt
+                name: tools-1.0.0.txt
+                label: ""
+                state: uploaded
+                content_type: text/plain
+                size: 25
+                digest: sha256:b32fffed59b8520c2a97a168c44fc4f6f52df48293cf0e87310f4b2ff8b04018
+                download_count: 0
+                created_at: "2027-01-19T10:20:00Z"
+                updated_at: "2027-01-19T10:20:00Z"
+                uploader: { id: 1001, login: olivia, type: User }
+            tarball_url: null
+            zipball_url: null
+        nothing: []
+      output:
+        repo: acme/tools
+        release: "5000014"
+        tag: v2.1.0
+        title: Wide labels
+        isDraft: false
+        isPreview: false
+        from: main
+        by: olivia
+        publishedAt: "2027-03-30T10:20:00Z"
+        files: 0
+        link: https://github.com/acme/tools/releases/tag/v2.1.0
+        text: Labels can be 100 mm wide.
+        at: "2027-03-30T10:20:00Z"
 tasks:
   - { language: en, text: "Which bugs of the shop are still open, and who has them?", finds: find-issues }
   - { language: en, text: Make an issue in GitHub for this error, finds: make-issue }

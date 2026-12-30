@@ -61,7 +61,7 @@ type Repository implements Node {
   defaultBranchRef: Ref
   ref(qualifiedName: String!): Ref
   object(expression: String, oid: GitObjectID): GitObject
-  pullRequests(after: String, baseRefName: String, first: Int, headRefName: String, states: [PullRequestState!]): PullRequestConnection!
+  pullRequests(after: String, baseRefName: String, first: Int, headRefName: String, orderBy: IssueOrder, states: [PullRequestState!]): PullRequestConnection!
   pullRequest(number: Int!): PullRequest
   hasIssuesEnabled: Boolean!
   hasDiscussionsEnabled: Boolean!
@@ -158,6 +158,9 @@ type PullRequest implements Node {
   repository: Repository!
   assignees(after: String, first: Int): UserConnection!
   mergeable: MergeableState!
+  author: Actor
+  updatedAt: DateTime!
+  reviews(after: String, before: String, first: Int, last: Int): PullRequestReviewConnection
   reviewThreads(after: String, first: Int): PullRequestReviewThreadConnection!
 }
 
@@ -171,6 +174,31 @@ type PullRequestReviewThreadConnection {
   totalCount: Int!
   pageInfo: PageInfo!
   nodes: [PullRequestReviewThread]
+}
+
+type PullRequestReviewConnection {
+  totalCount: Int!
+  pageInfo: PageInfo!
+  nodes: [PullRequestReview]
+}
+
+enum PullRequestReviewState {
+  APPROVED
+  CHANGES_REQUESTED
+  COMMENTED
+  DISMISSED
+  PENDING
+}
+
+type PullRequestReview implements Node {
+  id: ID!
+  fullDatabaseId: BigInt
+  url: URI!
+  state: PullRequestReviewState!
+  body: String!
+  submittedAt: DateTime
+  author: Actor
+  comments(after: String, before: String, first: Int, last: Int): PullRequestReviewCommentConnection!
 }
 
 type PullRequestReviewThread implements Node {

@@ -210,10 +210,19 @@ export function pullsOfGithub(inside: GithubInside, more: More) {
     const wrong = above ? null : wrongPlace(pull, body)
     if (wrong) return wrong
     const one = above ? { ...remarkFrom(who, { ...above, body: body.body }), answers: above.id } : remarkFrom(who, body)
-    pull.remarks.push(one)
+    reviewed(issue, pull, { by: who, verdict: 'COMMENTED', body: '', at: now() }, [one])
     wrote(issue, 'remark', `${one.path}:${one.line ?? 'file'}${above ? ` (answers ${above.id})` : ''}: ${one.body}`, who)
     inside.tell('pull_request_review_comment', issue.repo, { action: 'created', comment: remarkBody(issue, one), pull_request: bodyOf(issue, pull) }, who)
     return { status: 201, body: remarkBody(issue, one) }
+  }
+  /** Every remark belongs to a review: one that stands alone, and an answer, get one without a text, as it is there. */
+  function reviewed(issue: GithubIssue, pull: Pull, { by, verdict, body, at }: Omit<Pull['reviews'][number], 'id' | 'remarks'>, remarks: readonly Remark[] = []): Pull['reviews'][number] {
+    const one = { id: more.newId(), by, verdict, body, at, remarks: remarks.map(({ id }) => id) }
+    pull.reviews.push(one)
+    pull.remarks.push(...remarks)
+    issue.updatedAt = Math.max(at, issue.updatedAt)
+    if (verdict !== 'PENDING') inside.tell('pull_request_review', issue.repo, { action: 'submitted', review: { ...reviewBody(issue, one), state: verdict.toLowerCase() }, pull_request: bodyOf(issue, pull) }, by)
+    return one
   }
   function review(issue: GithubIssue, pull: Pull, who: GithubPerson, { event, body, comments = [] }: Record<string, any>): SourceAnswer {
     const verdict = event === undefined ? 'PENDING' : VERDICTS[String(event)]
@@ -221,12 +230,9 @@ export function pullsOfGithub(inside: GithubInside, more: More) {
     if ((verdict === 'COMMENTED' || verdict === 'CHANGES_REQUESTED') && (typeof body !== 'string' || body === '')) return problem(422, 'Unprocessable Entity', ['Review body is required'])
     if (issue.by === who && verdict !== 'COMMENTED' && verdict !== 'PENDING') return problem(422, 'Unprocessable Entity', [`Review Can not ${verdict === 'APPROVED' ? 'approve' : 'request changes on'} your own pull request`])
     for (const one of comments as Array<Record<string, any>>) if (wrongPlace(pull, one)) return problem(422, 'Unprocessable Entity', ['Pull request review thread line must be part of the diff'])
-    const one = { id: more.newId(), by: who, verdict, body: String(body ?? ''), at: now() }
-    pull.reviews.push(one)
-    pull.remarks.push(...(comments as Array<Record<string, any>>).map((each) => remarkFrom(who, each)))
+    const one = reviewed(issue, pull, { by: who, verdict, body: String(body ?? ''), at: now() }, (comments as Array<Record<string, any>>).map((each) => remarkFrom(who, each)))
     pull.reviewers = pull.reviewers.filter((each) => each !== who)
     wrote(issue, 'review', `${verdict}: ${one.body}${comments.length > 0 ? ` (${comments.length} remarks)` : ''}`, who)
-    inside.tell('pull_request_review', issue.repo, { action: 'submitted', review: { ...reviewBody(issue, one), state: verdict.toLowerCase() }, pull_request: bodyOf(issue, pull) }, who)
     return { status: 200, body: reviewBody(issue, one) }
   }
   function asks(issue: GithubIssue, pull: Pull, who: GithubPerson, method: string, { reviewers = [], team_reviewers: teams = [] }: Record<string, any>): SourceAnswer {
@@ -314,12 +320,18 @@ export function pullsOfGithub(inside: GithubInside, more: More) {
     return {
       ...more.beside(issue, token), __typename: 'PullRequest', id: `PR_${issue.id}`, number: issue.number, title: issue.title, isDraft: pull.isDraft, state: pull.mergedAt !== null ? 'MERGED' : issue.state.toUpperCase(), url: linkOf(issue), headRefName: pull.from, headRefOid: pull.head.sha, baseRefName: pull.into,
       headRepository: { id: `R_${home}`, name: repo.name, nameWithOwner: home }, isCrossRepository: home !== pathOf(repo), mergeable: () => { const can = fits(repo, pull); return can === null ? 'UNKNOWN' : can ? 'MERGEABLE' : 'CONFLICTING' },
+      author: inside.actor(issue.by), updatedAt: stamp(issue.updatedAt),
+      reviews: (page: object) => pageOf(pull.reviews.filter(({ verdict, by }) => verdict !== 'PENDING' || by === token.person).map((one) => ({
+        id: `PRR_${one.id}`, fullDatabaseId: String(one.id), url: `${linkOf(issue)}#pullrequestreview-${one.id}`, state: one.verdict, body: one.body, submittedAt: one.verdict === 'PENDING' ? null : stamp(one.at), author: inside.actor(one.by),
+        comments: { totalCount: one.remarks.filter((id) => pull.remarks.some((each) => each.id === id)).length },
+      })), page),
       reviewThreads: (page: object) => pageOf(talks.map((one) => ({ id: `PRRT_${one.id}`, isResolved: one.isSettled === true, path: one.path, line: one.line, comments: (inner: object) => pageOf([one, ...pull.remarks.filter(({ answers }) => answers === one.id)].map(commented), inner) })), page),
     }
   }
-  const pullsOf = (repo: GithubRepo, token: GithubToken, { states, baseRefName, headRefName, ...page }: { states?: string[]; baseRefName?: string; headRefName?: string }, isWanted = (_: Pull) => true) => {
+  const pullsOf = (repo: GithubRepo, token: GithubToken, { states, baseRefName, headRefName, orderBy, ...page }: { states?: string[]; baseRefName?: string; headRefName?: string; orderBy?: { field: string; direction: string } }, isWanted = (_: Pull) => true) => {
     if (!more.mayRead(token, 'pulls')) throw refusal('FORBIDDEN', `Resource not accessible by ${token.isInstalled ? 'integration' : 'personal access token'}`)
     const all = [...repo.code.pulls.keys()].map((number) => numbered(repo, number)!).filter(({ pull }) => isWanted(pull) && (baseRefName === undefined || pull.into === baseRefName) && (headRefName === undefined || pull.from === headRefName))
+    if (orderBy) all.sort((a, b) => (orderBy.field === 'UPDATED_AT' ? a.issue.updatedAt - b.issue.updatedAt || a.issue.number - b.issue.number : a.issue.number - b.issue.number) * (orderBy.direction === 'DESC' ? -1 : 1))
     return pageOf(all.map((one) => node(one, token)).filter(({ state }) => states === undefined || states.includes(state)), page)
   }
   function nodes(repo: GithubRepo, token: GithubToken): Record<string, unknown> {
@@ -345,5 +357,5 @@ export function pullsOfGithub(inside: GithubInside, more: More) {
     }
     return { convertPullRequestToDraft: draft(true), markPullRequestReadyForReview: draft(false) }
   }
-  return { answer, nodes, pullsOf, changes, bodyOf, open, settle, node: (issue: GithubIssue, token: GithubToken) => node(numbered(issue.repo, issue.number)!, token) }
+  return { answer, reviewed, nodes, pullsOf, changes, bodyOf, open, settle, node: (issue: GithubIssue, token: GithubToken) => node(numbered(issue.repo, issue.number)!, token) }
 }

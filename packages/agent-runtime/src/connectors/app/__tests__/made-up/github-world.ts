@@ -5,6 +5,7 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import { attemptOf } from '@nexgile/agent-connectors/testing'
 import { type FakeApps, githubToken, startFakeApps } from '../../../../../../../infra/dev/fake-apps.ts'
 import type { JsonObject, ToolCall, ToolOutcome } from '../../../../contracts/index.ts'
+import type { AskedForStart } from '../../../../contracts/index.ts'
 import { type AppConnector, createAppConnector } from '../../index.ts'
 import { type Line, lineTo } from './line.ts'
 
@@ -105,6 +106,14 @@ export class AtGithub {
       this.be(person)
     }
   }
+  /** What a start hears of, in the hour after `START` when nobody says another time. */
+  async started(start: string, chosen: JsonObject = {}, { since = START, until = new Date(START.getTime() + 60 * 60_000) }: { since?: Date; until?: Date } = {}): Promise<AskedForStart & { ok: true }> {
+    const found = await this.connector.happened({ areaId: 'office', connection: 'mine', app: 'github', start, version: '1', chosen: { repo: SHOP, ...chosen }, since, until } as never)
+    if (!found.ok) throw new Error(`${start}: ${JSON.stringify(found)}`)
+    return found
+  }
+  /** Only what the workflow would get. */
+  async heard(start: string, chosen?: JsonObject, between?: { since?: Date; until?: Date }): Promise<any[]> { return (await this.started(start, chosen, between)).entries.map(({ output }) => output) }
   /** What stands in a file of a branch. Null: there is none. */
   async file(path: string, branch: string): Promise<string | null> {
     const outcome = await this.connector.read(this.call('read-file', { repo: SHOP, path, branch }))

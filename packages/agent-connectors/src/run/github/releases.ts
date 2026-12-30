@@ -17,7 +17,7 @@ import { isBranchName, noSecretIn } from './guard.ts'
 import { canBeChanged, COMMIT_BEHIND, commitBehind, placeOf } from './place.ts'
 import { fromStore } from './stores.ts'
 
-const RELEASES = `${REPO_PATH}/releases`
+export const RELEASES = `${REPO_PATH}/releases`
 const RELEASE = `${RELEASES}/{release}`
 const FILE = `${RELEASES}/assets/{file}`
 
@@ -36,7 +36,7 @@ const filesOf = (one: JsonObject): JsonObject[] => list<JsonObject>(one.assets)
 /** "starter": an upload that broke off. */
 const isThere = ({ state }: JsonObject): boolean => state === undefined || state === 'uploaded'
 const fileFrom = (one: JsonObject): JsonObject => ({ file: String(one.id), name: one.name!, title: isText(one.label) ? one.label : null, bytes: one.size!, type: one.content_type ?? null, downloads: one.download_count ?? 0 })
-const releaseFrom = (one: JsonObject): JsonObject => ({
+export const releaseFrom = (one: JsonObject): JsonObject => ({
   release: String(one.id), tag: one.tag_name!, title: isText(one.name) ? one.name : null, isDraft: one.draft === true, isPreview: one.prerelease === true, from: one.target_commitish ?? null, by: loginOf(one.author), publishedAt: one.published_at ?? null, files: filesOf(one).filter(isThere).length, link: one.html_url!,
 })
 

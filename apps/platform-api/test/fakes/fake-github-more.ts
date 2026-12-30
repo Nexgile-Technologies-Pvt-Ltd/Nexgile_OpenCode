@@ -14,7 +14,7 @@
 import { createHash } from 'node:crypto'
 import type { GithubInside, GithubIssue, GithubPerson, GithubRepo, GithubToken } from './fake-github-issues.ts'
 import { careOfGithub, type GithubAbout, newAbout } from './fake-github-care.ts'
-import { codeOfGithub, type GithubGit, newGit } from './fake-github-code.ts'
+import { codeOfGithub, type GithubActivity, type GithubGit, newGit } from './fake-github-code.ts'
 import { changesIn, pullsOfGithub, type Remark } from './fake-github-pulls.ts'
 import { type ProjectEntry, projectsOfGithub, type SayProject } from './fake-github-projects.ts'
 import { githubStores, type Release, type ReleaseFile, releasesOfGithub } from './fake-github-releases.ts'
@@ -61,7 +61,7 @@ export interface Pull {
   canMerge: boolean | null
   reviewers: GithubPerson[]
   teams: string[]
-  reviews: Array<{ id: number; by: GithubPerson; verdict: GithubVerdict; body: string; at: number }>
+  reviews: Array<{ id: number; by: GithubPerson; verdict: GithubVerdict; body: string; at: number; /** The numbers of its remarks. */ remarks: number[] }>
   remarks: Remark[]
 }
 export interface GithubCode {
@@ -236,7 +236,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
 
   // ── files ────────────────────────────────────────────────────────────────────
 
-  function put(repo: GithubRepo, branch: string, change: ReadonlyMap<string, File | null>, message: string, by: GithubPerson, at: number, also: Commit | null = null): Commit {
+  function put(repo: GithubRepo, branch: string, change: ReadonlyMap<string, File | null>, message: string, by: GithubPerson, at: number, also: Commit | null = null, kind?: GithubActivity): Commit {
     const before = repo.code.branches.get(branch) ?? repo.code.branches.get(repo.code.branch) ?? null
     const files = new Map(before?.files)
     for (const [path, file] of change) if (file === null) files.delete(path); else files.set(path, file)
@@ -244,7 +244,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     commit.touched = [...change.keys()]
     // whoever makes a branch with a commit makes the branch first
     if (before && !repo.code.branches.has(branch)) code.moved(repo, branch, before, by, at)
-    code.moved(repo, branch, commit, by, at)
+    code.moved(repo, branch, commit, by, at, kind)
     return commit
   }
   const entryOf = (repo: GithubRepo, path: string, file: File, ref: string) => ({
@@ -300,7 +300,6 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
     const file = method === 'PUT' ? fileOf(Buffer.from(String(body.content), 'base64')) : null
     const commit = put(repo, branch, new Map([[path, file]]), body.message, who, now())
     inside.wrote(`${pathOf(repo)}:${path}`, 'file', `${file ? (there ? 'changed' : 'made') : 'deleted'} in ${branch}: ${body.message}`, who.login)
-    inside.tell('push', repo, { ref: `refs/heads/${branch}`, after: commit.sha }, who)
     return { status: file && !there ? 201 : 200, body: { content: file && entryOf(repo, path, file, branch), commit: { ...code.commitBody(repo, commit).commit, sha: commit.sha, html_url: code.commitBody(repo, commit).html_url } } }
   }
 
@@ -504,7 +503,7 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
         const { title, state } = issues.find((each) => each.number === number)!
         return {
           number, title, from: one.label, into: one.into, isDraft: one.isDraft, state: one.mergedAt === null ? state : 'merged', commit: one.head.sha, asked: [...one.reviewers.map(({ login }) => login), ...one.teams],
-          reviews: one.reviews.map(({ by, verdict, body }) => ({ by: by.login, verdict, text: body })), remarks: one.remarks.map(({ id, by, path: file, line, body, answers }) => ({ id: String(id), by: by.login, path: file, line, text: body, answers: answers === undefined ? null : String(answers) })),
+          reviews: one.reviews.filter(({ verdict, body }) => verdict !== 'COMMENTED' || body !== '').map(({ by, verdict, body }) => ({ by: by.login, verdict, text: body })), remarks: one.remarks.map(({ id, by, path: file, line, body, answers }) => ({ id: String(id), by: by.login, path: file, line, text: body, answers: answers === undefined ? null : String(answers) })),
         }
       })
     },
@@ -518,12 +517,16 @@ export function moreOfGithub(inside: GithubInside): GithubMore {
       Object.assign(pull, { mergedAt: now(), mergedBy: inside.person(by) })
       inside.change(issue, { closed: 'completed' }, inside.person(by))
       issue.reason = null
-      put(repo, pull.into, new Map([...new Set([...pull.base.files.keys(), ...pull.head.files.keys()])].filter((name) => pull.base.files.get(name)?.sha !== pull.head.files.get(name)?.sha).map((name) => [name, pull.head.files.get(name) ?? null])), `Merge pull request #${number}`, inside.person(by), now(), pull.head)
+      put(repo, pull.into, new Map([...new Set([...pull.base.files.keys(), ...pull.head.files.keys()])].filter((name) => pull.base.files.get(name)?.sha !== pull.head.files.get(name)?.sha).map((name) => [name, pull.head.files.get(name) ?? null])), `Merge pull request #${number}`, inside.person(by), now(), pull.head, 'pr_merge')
     },
-    review: (path, number, { by, verdict, body = '', at = now() }) => void pullOf(path, number).pull.reviews.push({ id: ++ids, by: inside.person(by), verdict, body, at }),
+    review(path, number, { by, verdict, body = '', at = now() }) {
+      const { issue, pull } = pullOf(path, number)
+      pulls.reviewed(issue, pull, { by: inside.person(by), verdict, body, at })
+    },
     remark(path, number, { by, path: file, line, body, at = now(), answers }) {
+      const { issue, pull } = pullOf(path, number)
       const one: Remark = { id: ++ids, by: inside.person(by), path: file, line, side: 'RIGHT', body, at, ...(answers !== undefined && { answers }) }
-      pullOf(path, number).pull.remarks.push(one)
+      pulls.reviewed(issue, pull, { by: one.by, verdict: 'COMMENTED', body: '', at }, [one])
       return one.id
     },
     settle(path, number, remark) {

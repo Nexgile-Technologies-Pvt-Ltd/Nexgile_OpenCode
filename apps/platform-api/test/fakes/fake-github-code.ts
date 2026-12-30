@@ -105,6 +105,8 @@ export function codeOfGithub(inside: GithubInside, more: More) {
     if (to) code.branches.set(branch, to)
     else code.branches.delete(branch)
     code.git.activity.unshift({ id: ++ids, ref: `refs/heads/${branch}`, kind: kind ?? (!from ? 'branch_creation' : to ? 'push' : 'branch_deletion'), by, at, before: from?.sha ?? NOBODY, after: to?.sha ?? NOBODY })
+    // "This event occurs when there is a push to a repository branch. This includes when a commit is pushed, … when a branch is deleted, … or when a repository is created from a template"
+    inside.tell('push', repo, { ref: `refs/heads/${branch}`, before: from?.sha ?? NOBODY, after: to?.sha ?? NOBODY, created: !from, deleted: !to, forced: kind === 'force_push' }, by)
     for (const [number, pull] of code.pulls) {
       const issue = repo.issues.find((one) => one.number === number)!
       if (issue.state !== 'open') continue
@@ -214,7 +216,6 @@ export function codeOfGithub(inside: GithubInside, more: More) {
         if (body.force !== true && !historyOf(commit).has(there)) return problem(422, 'Update is not a fast forward')
         moved(repo, branch, commit, token.person, now(), body.force === true ? 'force_push' : 'push')
         inside.wrote(`${pathOf(repo)}@${branch}`, 'commit', `${commit.touched.length} files: ${commit.message}`, token.person.login)
-        inside.tell('push', repo, { ref: `refs/heads/${branch}`, before: there.sha, after: commit.sha }, token.person)
         return { status: 200, body: refBody(branch, commit) }
       }
       case 'DELETE refs': {
@@ -245,7 +246,16 @@ export function codeOfGithub(inside: GithubInside, more: More) {
     if (where === 'activity') {
       const [ref, kind] = [url.searchParams.get('ref'), url.searchParams.get('activity_type')]
       const wanted = code.git.activity.filter((one) => (ref === null || plain(one.ref) === plain(ref)) && (kind === null || one.kind === kind))
-      return paged(wanted, url, (page) => page.map(({ id, ref: at, kind: activity_type, by, at: time, before, after }) => ({ id, node_id: `RA_${id}`, before, after, ref: at, timestamp: stamp(time), activity_type, actor: person(by) })))
+      // it goes on after a sign that the header gives, and knows no numbers of pages
+      const [size, cursor] = [Math.min(100, Number(url.searchParams.get('per_page') ?? 30)), url.searchParams.get('after')]
+      const start = cursor === null ? 0 : wanted.findIndex(({ id }) => `cursor:${id}` === Buffer.from(cursor, 'base64url').toString()) + 1
+      const page = wanted.slice(start, start + size)
+      const next = new URL(url)
+      next.searchParams.set('after', Buffer.from(`cursor:${page.at(-1)?.id}`).toString('base64url'))
+      return {
+        status: 200, ...(start + size < wanted.length && { headers: { link: `<${next.href}>; rel="next"` } }),
+        body: page.map(({ id, ref: at, kind: activity_type, by, at: time, before, after }) => ({ id, node_id: `PSH_${id}`, before, after, ref: at, timestamp: stamp(time), activity_type, actor: person(by) })),
+      }
     }
     if (where === 'compare') {
       const [from, to] = decodeURIComponent(below.slice(1)).split('...').map((name) => commitAt(repo, name))

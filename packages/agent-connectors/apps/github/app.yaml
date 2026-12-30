@@ -2770,3 +2770,120 @@ starts:
     only: { into: into }
     event: { <<: *event, is: { at: action, one_of: [opened] } }
     ask: { every: 5m, id: "{repo}#{pull}", time: madeAt, code: new-pulls, answer: { list: pulls } }
+
+  review-written:
+    version: "1"
+    title: { en: A review was written, de: Ein Review wurde geschrieben }
+    about: { en: "An answer to a remark is a review too, without a text of its own: \"remarks\" says how many there are, and \"read-reviews\" gives them.", de: "Auch eine Antwort auf eine Anmerkung ist ein Review, ohne eigenen Text: „remarks“ sagt, wie viele es sind, und „read-reviews“ gibt sie." }
+    words:
+      en: [when somebody reviews, pull request approved, changes requested, answer to a review, new review]
+      de: [wenn jemand ein Review schreibt, Pull Request freigegeben, Änderungen verlangt, Antwort auf ein Review, neues Review]
+    docs: https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request_review
+    right: *pulls
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        verdict: { type: string, title: Only when the review says this, enum: [approved, changes_wanted, commented, dismissed] }
+        into: { type: string, title: Only for pull requests into this branch, maxLength: 250 }
+        onlyOwn: { type: boolean, title: Only for pull requests that the account of the connection has made }
+        alsoOwn: *alsoOwn
+      required: [repo]
+    output:
+      type: object
+      properties:
+        repo: *inrepo
+        pull: { type: integer, title: Number of the pull request }
+        title: { type: string, title: Title of the pull request }
+        author: { type: string, title: Who has made the pull request, nullable: true }
+        from: { type: string, title: Branch that it comes from }
+        into: *base
+        review: { type: string, title: Number of the review }
+        verdict: { type: string, title: What the review says, enum: [approved, changes_wanted, commented, dismissed] }
+        text: { type: string, title: "Text, as Markdown" }
+        remarks: { type: integer, title: How many remarks to lines it has }
+        by: { type: string, title: Who wrote it, nullable: true }
+        at: { type: string, title: Written at, format: date-time }
+        link: *link
+      required: [repo, pull, title, from, into, review, verdict, text, remarks, at, link]
+    fields: *change_from
+    only: { verdict: verdict, into: into }
+    event: { <<: *event, is: { at: action, one_of: [submitted] } }
+    ask: { every: 5m, id: "{review}", time: at, code: new-reviews, answer: { list: reviews } }
+
+  commits-pushed:
+    version: "1"
+    title: { en: There are new commits in a branch, de: Es gibt neue Commits in einem Branch }
+    about: { en: "Also when a pull request was merged, a branch was made, or its commits were replaced by others. Not when a branch or a tag goes away.", de: "Auch wenn ein Pull Request zusammengeführt, ein Branch angelegt oder seine Commits durch andere ersetzt wurden. Nicht, wenn ein Branch oder Tag gelöscht wird." }
+    words:
+      en: [on push, when code was pushed, main branch has changed, pull request was merged, new branch]
+      de: [bei einem Push, wenn Code hochgeladen wurde, Hauptbranch hat sich geändert, Pull Request wurde zusammengeführt, neuer Branch]
+    docs: https://docs.github.com/en/webhooks/webhook-events-and-payloads#push
+    right: *files
+    choices: { repo: repo }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        branch: { type: string, title: "Only in this branch, such as main", minLength: 1, maxLength: 250 }
+        kind: { type: string, title: Only when it came like this, enum: [written, merged, made, replaced] }
+        alsoOwn: *alsoOwn
+      required: [repo]
+    output:
+      type: object
+      properties:
+        repo: *inrepo
+        branch: *isbranch
+        isMain: { type: boolean, title: It is the main branch }
+        kind: { type: string, title: "How they came: written, merged, with a new branch, or in place of others", enum: [written, merged, made, replaced] }
+        push: { type: string, title: Number of the push }
+        before: { type: string, title: "Last commit before. Empty for a new branch", nullable: true }
+        commit: *last
+        by: { type: string, title: Who did it, nullable: true }
+        at: { type: string, title: Written at, format: date-time }
+        link: *link
+      required: [repo, branch, isMain, kind, push, commit, at, link]
+    fields: *change_from
+    only: { kind: kind }
+    event: { <<: *event, is: { at: ref, begins_with: refs/heads/ } }
+    ask: { every: 5m, id: "{push}", time: at, code: new-pushes, answer: { list: pushes } }
+
+  workflow-run-failed:
+    version: "1"
+    title: { en: A workflow run failed, de: Ein Lauf eines Workflows ist fehlgeschlagen }
+    about: { en: "One that the account of the connection has set off, such as by its commit, counts only with \"alsoOwn\".", de: "Ein Lauf, den das Konto der Verbindung ausgelöst hat, etwa durch seinen Commit, zählt nur mit „alsoOwn“." }
+    words:
+      en: [when the build fails, tests are red, pipeline failed, workflow broken, CI failed]
+      de: [wenn der Build fehlschlägt, Tests sind rot, Pipeline fehlgeschlagen, Workflow kaputt, CI fehlgeschlagen]
+    docs: https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_run
+    right: *readsruns
+    choices: { repo: repo, workflow: workflow }
+    input:
+      type: object
+      properties:
+        repo: *repo
+        workflow: { type: string, title: "Only of this workflow: its file, such as ci.yml", maxLength: 200 }
+        branch: { type: string, title: Only of this branch, minLength: 1, maxLength: 250 }
+        alsoOwn: { type: boolean, title: Also runs that the account of the connection has set off itself }
+      required: [repo]
+    output: { type: object, properties: { repo: *inrepo, <<: *run, at: { type: string, title: Failed at, format: date-time } }, required: [repo, run, workflow, number, attempt, because, result, commit, pulls, startedAt, changedAt, link, at] }
+    fields: { at: { time: at }, startedAt: { time: startedAt }, changedAt: { time: changedAt } }
+    event: { <<: *event, is: { at: workflow_run.conclusion, one_of: [failure, timed_out, startup_failure] } }
+    ask: { every: 5m, id: "{run}/{attempt}", time: at, code: failed-runs, answer: { list: runs } }
+
+  release-published:
+    version: "1"
+    title: { en: A release was published, de: Ein Release wurde veröffentlicht }
+    about: { en: "Whoever has made the draft counts as the one who did it, also when somebody else publishes it.", de: "Es zählt, wer den Entwurf angelegt hat, auch wenn jemand anders ihn veröffentlicht." }
+    words:
+      en: [new version is out, when a version is released, new release, release went out]
+      de: [neue Version ist da, wenn eine Version erscheint, neues Release, Release ist erschienen]
+    docs: https://docs.github.com/en/webhooks/webhook-events-and-payloads#release
+    right: *files
+    choices: { repo: repo }
+    input: { type: object, properties: { repo: *repo, alsoPreviews: { type: boolean, title: Also previews that are not finished }, alsoOwn: *alsoOwn }, required: [repo] }
+    output: { type: object, properties: { repo: *inrepo, <<: *release, text: { type: string, title: "Text, as Markdown" }, at: { type: string, title: Published at, format: date-time } }, required: [repo, release, tag, isDraft, isPreview, files, link, text, at] }
+    fields: { at: { time: at }, publishedAt: { time: publishedAt } }
+    event: { <<: *event, is: { at: action, one_of: [published] } }
+    ask: { every: 5m, id: "{release}", time: at, code: new-releases, answer: { list: releases } }
