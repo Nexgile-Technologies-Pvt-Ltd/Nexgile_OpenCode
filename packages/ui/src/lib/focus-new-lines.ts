@@ -4,6 +4,9 @@
  *
  * Inside `root` the first new line gets the focus then, not a link in it: a second Enter would open that. Nothing happens while the button
  * is still in sight, when a mouse or a finger pressed it, when no line came to its place, or once the person goes on.
+ *
+ * Safari brings into sight what got the focus a moment later, not at once. A press that comes in the same moment (a screen reader, an
+ * access key) finds the button far away, and the page scrolls to it only after that, before or after the lines have come.
  */
 import { isFocusLost } from './focus-soon'
 
@@ -23,14 +26,28 @@ function isInSight(element: Element): boolean {
   return there !== null && (element.contains(there) || there.contains(element))
 }
 
-/** It goes on a list that was there. */
-const follows = (line: Element, came: ReadonlySet<Element>): boolean => {
+/** The new lines, each with what came: the line itself, or a group, such as a day, of which only the first line counts. */
+type Came = ReadonlyMap<Element, Element>
+
+/** It goes on a list that was there, or it is the first of a group behind one that was there. */
+const follows = (line: Element, came: Came): boolean => {
   const before = line.previousElementSibling
-  return before !== null && before.matches(LINE) && !came.has(before)
+  if (before?.matches(LINE)) return !came.has(before)
+  const group = came.get(line)
+  if (!group || group === line) return false
+  const there = group.previousElementSibling?.querySelector(LINE)
+  return there != null && !came.has(there)
+}
+
+/** What may scroll with the button in it, and how far each has scrolled. */
+const scrollersOf = (button: Element): Array<{ scroller: Element; from: number }> => {
+  const all = []
+  for (let scroller = button.parentElement; scroller; scroller = scroller.parentElement) all.push({ scroller, from: scroller.scrollTop })
+  return all
 }
 
 /** Nothing is left of what the list had: only the place of the button says where the new lines begin. */
-const isDrawnAnew = (line: Element, came: ReadonlySet<Element>): boolean => [...(line.parentElement?.children ?? [])].every((one) => !one.matches(LINE) || came.has(one))
+const isDrawnAnew = (line: Element, came: Came): boolean => [...(line.parentElement?.children ?? [])].every((one) => !one.matches(LINE) || came.has(one))
 
 /** Starts to look after it. Returns its end. */
 export function focusNewLinesIn(root: HTMLElement): () => void {
@@ -42,17 +59,27 @@ export function focusNewLinesIn(root: HTMLElement): () => void {
     if (!button || !root.contains(button)) return
     forget?.()
     const { top } = button.getBoundingClientRect()
-    const came = new Set<Element>()
+    const wasInSight = isInSight(button)
+    const scrollers = scrollersOf(button)
+    const came = new Map<Element, Element>()
     let drawn: ReturnType<typeof setTimeout> | undefined
     const look = () => {
-      const lines = [...came].filter((line) => line.isConnected && line.checkVisibility())
+      const scrolled = scrollers.map(({ scroller, from }) => ({ scroller, by: scroller.scrollTop - from })).filter(({ by }) => by !== 0)
+      /** From where the button was: in the window, or in the page when that has scrolled since. A browser also scrolls to keep the place in the window. */
+      const awayOf = (line: Element) => {
+        const away = line.getBoundingClientRect().top - top
+        return Math.min(Math.abs(away), Math.abs(away + scrolled.reduce((sum, { scroller, by }) => (scroller.contains(line) ? sum + by : sum), 0)))
+      }
+      const lines = [...came.keys()].filter((line) => line.isConnected && line.checkVisibility())
       const first = lines
         .filter((line) => !button.isConnected || (line.compareDocumentPosition(button) & (Node.DOCUMENT_POSITION_FOLLOWING | Node.DOCUMENT_POSITION_CONTAINED_BY)) === Node.DOCUMENT_POSITION_FOLLOWING)
-        .map((line) => ({ line, away: Math.abs(line.getBoundingClientRect().top - top) }))
+        .map((line) => ({ line, away: awayOf(line) }))
         .filter(({ line, away }) => (away <= BELOW_THE_LIST && follows(line, came)) || (away <= AWAY && isDrawnAnew(line, came)))
         .toSorted((a, b) => a.away - b.away || (a.line.compareDocumentPosition(b.line) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))[0]?.line
       if (!(first instanceof HTMLElement)) return
-      const mayMove = button.isConnected ? (document.activeElement === button || isFocusLost()) && !isInSight(button) : isFocusLost() && follows(first, came)
+      // In sight again only because the browser went to it after the lines had come: these are out of sight then
+      const isInSightStill = isInSight(button) && (wasInSight || isInSight(first))
+      const mayMove = button.isConnected ? (document.activeElement === button || isFocusLost()) && !isInSightStill : isFocusLost() && follows(first, came)
       forget?.()
       if (!mayMove) return
       if (!first.hasAttribute('tabindex')) {
@@ -67,7 +94,7 @@ export function focusNewLinesIn(root: HTMLElement): () => void {
         for (const node of addedNodes) {
           if (!(node instanceof Element)) continue
           const line = node.matches(LINE) ? node : node.querySelector(LINE)
-          if (line) came.add(line)
+          if (line) came.set(line, node)
         }
       }
       if (came.size === had) return

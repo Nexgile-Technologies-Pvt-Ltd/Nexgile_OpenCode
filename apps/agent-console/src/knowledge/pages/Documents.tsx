@@ -56,6 +56,11 @@ export function Documents(of: OfBase) {
   useEffect(() => {
     if (done > 0) void refresh.current()
   }, [done])
+  // the card about what this person adds names those that it has just added, and nobody reads them twice
+  const named = adding?.count.unreadable ?? 0
+  // once there it stays: the base can say that none is left before the list does, and the list has to say what became of the last one
+  const hasUnread = useRef(false)
+  hasUnread.current ||= base.unreadable > named
   const isNothingYet = base.latest === 0 && base.waiting === 0 && base.unreadable === 0 && adding === null
   return (
     <>
@@ -64,8 +69,7 @@ export function Documents(of: OfBase) {
           {arrived.length > 0 && <ArrivedCard desk={desk} arrived={arrived} />}
           <DropPlace desk={desk} isFirst={isNothingYet} everyKind={area.features?.includes('files') ?? false} />
           {adding && <AddingCard desk={desk} adding={adding} needsApproval={base.needsApproval && !may.approve} />}
-          {/* the card above names those that this person has just added, and nobody reads them twice */}
-          {base.unreadable > (adding?.count.unreadable ?? 0) && <Unreadable {...of} />}
+          {hasUnread.current && <Unreadable {...of} named={named} />}
         </>
       )}
       {!may.change && !may.search ? (
@@ -342,7 +346,7 @@ function Title({ document: { name, title, source }, to }: { document: Pick<List[
 const MOST_UNREAD = 100
 
 /** Those that nobody could read, with the reason and what to do. One goes from the list when its file comes again, or when somebody has seen it. */
-function Unreadable({ area, base, known: ofBase }: OfBase) {
+function Unreadable({ area, base, known: ofBase, named }: OfBase & { named: number }) {
   const texts = useTexts()
   const { t } = texts
   const { client, voice } = useConsole()
@@ -377,7 +381,7 @@ function Unreadable({ area, base, known: ofBase }: OfBase) {
     }
     await Promise.all([known.refresh(), ofBase.refresh()])
   }
-  if (!documents || documents.length === 0) return null
+  if (!documents || documents.length === 0 || count <= named) return null
   const isBusy = typeof state === 'string'
   return (
     <section ref={list} aria-labelledby={id} className="mb-4 rounded-lg border border-destructive/40 bg-destructive-tint px-4 py-3 text-label">

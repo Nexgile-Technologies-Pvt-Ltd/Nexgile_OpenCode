@@ -91,7 +91,8 @@ test('a person says what the workflow keeps, and makes a step that adds one to i
   await form.getByRole('heading', { level: 3 }).click()
   await page.keyboard.press('ControlOrMeta+z')
   await expect(step(page, 'count-the-rounds')).toContainText('Adds 1 to “rounds”')
-  // the step names it: it cannot lose its name in silence
+  // the step names it: it cannot lose its name in silence. Whoever leaves before it is saved is asked first whether to go on with it
+  await isSaved(page)
   await page.goto(projectPath(org, project, { workflow: 'refund', thing: 'workflows/refund' }))
   await expect(thing).toBeVisible()
   await field(thing, 'kept').getByRole('button', { name: en('studio.form.takeEntry', { name: 'rounds' }) }).click()

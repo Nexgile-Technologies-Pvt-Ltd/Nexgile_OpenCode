@@ -186,6 +186,8 @@ function useScrolling(messages: TalkState['messages']) {
   }
 }
 
+const failedAt = ({ state, at }: AnswerMessage): string | null => (state === 'failed' ? at : null)
+
 /**
  * Reads out each answer once, when it is whole, and each new card. What was there when the page came is not read out. An answer is no aside of what the
  * person has just done: it can come in the same moment as "You said yes", and is what they wait for.
@@ -193,12 +195,12 @@ function useScrolling(messages: TalkState['messages']) {
 function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place: TalkPlace): void {
   const texts = useTexts()
   const { voice } = useConsole()
-  const known = useRef<Map<number, { isOver: boolean; length: number; asked: Set<string> }> | null>(null)
+  const known = useRef<Map<number, { isOver: boolean; failedAt: string | null; heard: string; asked: Set<string> }> | null>(null)
   useEffect(() => {
     if (messages.length === 0) return
     const answers = messages.filter((one): one is AnswerMessage => one.role === 'agent')
     const before = known.current
-    known.current = new Map(answers.map((one) => [one.turn, { isOver: isOver(one), length: isOver(one) ? textOf(one).length : (before?.get(one.turn)?.length ?? 0), asked: new Set([...partsOf(one, 'approval'), ...partsOf(one, 'question')].map(({ id }) => id)) }]))
+    known.current = new Map(answers.map((one) => [one.turn, { isOver: isOver(one), failedAt: failedAt(one), heard: isOver(one) ? textOf(one) : (before?.get(one.turn)?.heard ?? ''), asked: new Set([...partsOf(one, 'approval'), ...partsOf(one, 'question')].map(({ id }) => id)) }]))
     if (!before) return
     const oldest = Math.min(...before.keys())
     for (const answer of answers.filter(({ turn }) => turn >= oldest)) {
@@ -208,9 +210,10 @@ function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place
         const title = one.kind === 'approval' ? deedOf(texts, { title: one.title ?? texts.t('inbox.approval'), amount: one.amount }) : titleOfQuestion(texts, one.title ?? '') || texts.t('inbox.question')
         voice.say(`${title}. ${standingOf(texts, one).words}.`, { from: one.id })
       }
-      if (!isOver(answer) || was?.isOver) continue
+      // one that had failed can be over again without a word in between: it was tried once more while the page was cut off
+      if (!isOver(answer) || (was?.isOver && was.failedAt === failedAt(answer))) continue
       // whoever hears it cannot see which sentences are marked. What they have heard already is not said once more
-      const words = was?.length ? spoken(textOf(answer).slice(was.length)) : spoken(inWords(texts, answer))
+      const words = was?.heard && textOf(answer).startsWith(was.heard) ? spoken(textOf(answer).slice(was.heard.length)) : spoken(inWords(texts, answer))
       const why = answer.state === 'failed' && answer.problem ? problemWords(texts, answer.problem) : answer.state === 'stopped' ? texts.t('chat.state.stopped') : ''
       voice.say([`${visible(agentTitle)}:`, visible(words), why].filter((part) => part !== '').join(' '), { from: `answer ${answer.turn}` })
     }

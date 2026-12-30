@@ -19,6 +19,11 @@ import { DOCUMENT, documentGoals, id, link } from './fixtures'
 const ORG = id(100)
 const PROJECT = id(101)
 const tick = (ms = 5) => new Promise((done) => setTimeout(done, ms))
+/** Looks until it reads what is wanted, two seconds at most: a busy machine takes longer than a fixed wait. */
+async function until<T>(read: () => T, wanted: T): Promise<void> {
+  for (const end = Date.now() + 2000; !Bun.deepEquals(read(), wanted) && Date.now() < end; ) await tick()
+  expect(read()).toEqual(wanted)
+}
 const t = (key: string, values?: Record<string, unknown>) => en(key, values)
 /** `text()` has one requirement: this one. */
 const answer = (links: GoalLink[], over: Partial<DocumentGoals> = {}, title = 'Request a refund') =>
@@ -140,12 +145,10 @@ describe('the marks in the text', () => {
     expect([at.dispatched(), at.labels()]).toEqual([0, []])
     now.value = answer([link(1, 'serves'), link(2, 'open')])
     w.event('goals.changed')
-    await tick(15)
-    expect(at.labels()).toEqual(['Requirement 1 serves GOAL-1, GOAL-2. GOAL-2 changed since: decide whether it still does.'])
+    await until(at.labels, ['Requirement 1 serves GOAL-1, GOAL-2. GOAL-2 changed since: decide whether it still does.'])
     now.value = NO_GOALS
     w.event('goals.changed')
-    await tick(15)
-    expect(at.labels()).toEqual([])
+    await until(at.labels, [])
     stop()
     unfollow()
     expect(at.listeners.size).toBe(0)

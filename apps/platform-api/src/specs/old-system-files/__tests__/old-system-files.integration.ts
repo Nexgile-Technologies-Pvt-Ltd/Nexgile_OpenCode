@@ -275,7 +275,7 @@ describe('what is in the files', () => {
     const before = await dataOf((await published(s, { forms: ['json'] })).id)
     expect(before.differences.map((x) => x.today.changed)).toEqual(before.differences.map(() => false))
     const age = before.rules.find((r) => r.ref === refOf('age'))!
-    const [{ markdown }] = (await w.t.admin<{ markdown: string }[]>`select markdown from spec_documents where id = ${s.feature}`) as [{ markdown: string }]
+    const [{ markdown }] = (await w.t.admin<{ markdown: string }[]>`select markdown from spec_documents where id = ${s.feature}`) as unknown as [{ markdown: string }]
     expect(markdown).toContain(age.text)
     await write(s.feature, markdown.replace(age.text, 'A locker is for people of 21 and older.'))
     const second = await published(s, { forms: ['json', 'excel'] })

@@ -278,7 +278,8 @@ async function runAll({ page, browser: engine, specsTeam, fakeGithub, scriptedMo
     const ids: string[] = []
     for (const i of runs.keys()) ids.push((await client.call('specs.cloudRuns.create', { params: { orgId: org.id, key: keyOf(i) }, body: { workspaceId: workspace.id, repositoryId: repo.id, openPullRequest: false } })).run.id)
     const now = () => Promise.all(ids.map((id) => runOf(client, org, id)))
-    await expect.poll(async () => (await now()).filter((run) => run.status !== 'finished').map((run) => `${run.itemKey} ${run.status}`), { timeout: 780_000, intervals: [3_000] }).toEqual([])
+    // the last word of a run's steps comes a moment after the run's own end; when it never comes, the API says "stopped" and the test sees it
+    await expect.poll(async () => (await now()).filter((run) => run.status !== 'finished' || tryStep(run).state === 'running').map((run) => `${run.itemKey} ${run.status}`), { timeout: 780_000, intervals: [3_000] }).toEqual([])
     const ended = await now()
     for (const [i, run] of ended.entries()) test.info().annotations.push({ type: runs[i]!.title, description: `${run.tries[0]?.state}, ${tryStep(run).seconds} s: ${tryStep(run).summary}` })
     await look(ended, (i) => openShown(page, team, `${specsPaths.item(org.slug, KEY, keyOf(i))}/runs/${ids[i]}`, page.locator('[data-run-did]')))

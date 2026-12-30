@@ -2,7 +2,7 @@
 name: prototype-to-product
 description: "Use when the person wants to make a product out of a prototype, a demo or a proof of concept, or calls one version 1: writes the specs of the product's first version, which keep what people liked, and finds each shortcut of the prototype with its file and line (fixed data, missing rights, no error handling, no tests, keys in the code, one user only, no storage, copied screens), so that each becomes a requirement or a decision. For code that people work with today, use reverse engineering instead."
 category: general
-version: 1
+version: 2
 ---
 
 # Prototype to product
@@ -71,7 +71,7 @@ Write in your answer:
 
 Save `{ step: 'scope', mode: 'prototype', scope: { areas, leftOut, confirmed: false }, features, featureTreeConfirmed: false, note }`. `features` has one entry for each spec: `name` is the title in lower case with dashes (`repairs-board`), which will be the spec's address, with its `paths` and `step: 'feature_document'`.
 
-Then end the answer with one `ask_questions` card:
+Then, with both lists written, end the answer with one `ask_questions` card, called once as the last thing you do. The card is that call: an answer that only asks in words shows the person nothing to confirm, and a card without the lists above it asks them to confirm what they have not seen. It asks:
 
 1. "Is this what version 1 keeps, and what it needs instead of the shortcuts?", with the options **Yes, write the specs** (recommended) and **Change it**, and `other: true`.
 2. After it, at most five decisions that only people can take, those a wrong guess would cost most: who works with version 1 and what each may do, where the real data comes from, what happens when a message does not arrive, how long something is kept, what has to be tested before the first customer uses it. Ask only what a shortcut opens and no document answers, each with two to four options that differ in what is built.

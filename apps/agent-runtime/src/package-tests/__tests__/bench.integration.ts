@@ -78,6 +78,27 @@ describe('rooms and time', () => {
     }
   }, 60_000)
 
+  test('a program that needs longer to start than a test may be late starts once, and not again for ever', async () => {
+    const at = '2026-01-15T12:00:00.000Z'
+    const now = Date.now
+    let starts = 0
+    // a start of 40 seconds, as with a database far away: the clock of the program goes on while it begins
+    const slow = world.bench({
+      around: (client) => {
+        if (++starts > 3) throw new Error('It starts again and again.')
+        const before = Date.now
+        Date.now = () => before() + 40_000
+        return client
+      },
+    })
+    try {
+      expect(saysOf(await run(slow, withTests({ ...small, id: 'one', at }, { ...small, id: 'two', at })))).toEqual(['one', 'two'].map((id) => [id, 'passed', null, []]))
+      expect(starts).toBe(1)
+    } finally {
+      Date.now = now
+    }
+  }, 60_000)
+
   test('a check of the company is asked with a signature of today, whatever day the test has', async () => {
     const theirs = await companyServer(() => ({ decision: 'go_on' }))
     world.installation.env.CHECK_SECRET = COMPANY_SECRET
@@ -127,6 +148,38 @@ test('when a test is over, no model is asked for it any more, also when its runs
     expect(await own.judge.ask({ question: 'Is it polite?', input: {}, output: {} }, AbortSignal.timeout(20_000))).toMatchObject({ yes: true, reason: 'It is.' })
   } finally {
     slow.mockRestore()
+  }
+}, 60_000)
+
+test('a run that cannot be ended, as when the database is away, holds up its own test for a moment only, and none of the others', async () => {
+  const large = REFUND.tests['large-refund']!
+  const { answers: _, ...open } = large
+  const { cancel } = PostgresEngine.prototype
+  // the first one that ends stays with the engine for ever
+  let ends = 0
+  const never = spyOn(PostgresEngine.prototype, 'cancel').mockImplementation(async function (this: PostgresEngine, ...given) {
+    if (++ends === 1) await new Promise(() => {})
+    return cancel.apply(this, given)
+  })
+  // in the other one nobody answers for days: the time goes on only when every room that is open waits
+  const days: PackageTest = { ...large, id: 'days', answers: [{ step: 'book', answer: 'none' }, { step: 'ask-finance', answer: 'none' }], expect: { state: 'failed', actions: [{ action: 'book-refund', times: 0 }] } }
+  try {
+    const began = performance.now()
+    const report = await run(world.bench({ endRunsMs: 2_000 }), withTests({ ...open, id: 'open', expect: { state: 'waiting', actions: [{ action: 'book-refund', times: 0 }] } }, days), { longestMs: 40_000 })
+    expect(saysOf(report)).toEqual([['open', 'passed', null, []], ['days', 'passed', null, []]])
+    expect(report.results.map(({ notes }) => notes)).toEqual([['The area of the test was not taken away: its runs were not ended within 2 seconds, as when the database is away'], []])
+    expect(performance.now() - began).toBeLessThan(30_000)
+    expect(await world.worldsOpen()).toBe(0)
+    const { areaId } = report.results[0]!
+    const stateOf = async () => ((await world.installation.owner`select state from runs where area_id = ${areaId}`) as Array<{ state: string }>).map(({ state }) => state)
+    expect(await stateOf()).toEqual(['waiting'])
+    // the next program finds it, begins all the same, and ends it
+    await bench!.close()
+    expect(saysOf(await run(world.bench(), withTests(small)))).toEqual([['small-refund', 'passed', null, []]])
+    for (let look = 0; look < 100 && (await stateOf())[0] === 'waiting'; look++) await Bun.sleep(100)
+    expect(await stateOf()).toEqual(['canceled'])
+  } finally {
+    never.mockRestore()
   }
 }, 60_000)
 
@@ -216,6 +269,29 @@ describe('could not run is no result', () => {
     }
     // the program goes on, and so does the next test
     expect(saysOf(await runTests(bench!, withTests(small)))).toEqual([['small-refund', 'passed', null, []]])
+  }, 60_000)
+
+  test.each([['all at once', 20], ['one after the other', 1]])('a database that lets nobody in: all tests wait for it once, and not each of them (%s)', async (_, atOnce) => {
+    const { owner, env, lines } = world.installation
+    const mayHave = (connections: number) => owner.unsafe(`alter role ${new URL(env.DB_URL!).username} connection limit ${connections}`)
+    // nobody answers for days, so the next test needs another program: it is now for it
+    const days: PackageTest = { ...REFUND.tests['large-refund']!, id: 'days', answers: [{ step: 'book', answer: 'none' }, { step: 'ask-finance', answer: 'none' }], expect: { state: 'failed', actions: [{ action: 'book-refund', times: 0 }] } }
+    const others = ['one', 'two', 'three', 'four', 'five', 'six'].map((id) => ({ ...small, id }))
+    const bench = world.bench({ waitForDatabaseMs: 3_000 })
+    expect(saysOf(await run(bench, withTests(days)))).toEqual([['days', 'passed', null, []]])
+    const before = lines.length
+    await mayHave(0)
+    try {
+      const report = await run(bench, withTests(...others), { atOnce })
+      expect(saysOf(report)).toEqual(others.map(({ id }) => [id, 'could_not_run', 'no_database', []]))
+      expect(report.results.at(-1)!.problem!.message).toBe('The database server takes no more connections (a test of a package). This says nothing about the case. Run the tests again.')
+      // it says so once a second. Six waits of three seconds would say it 18 times
+      expect(lines.slice(before).filter(({ event }) => event === 'database_does_not_answer').length).toBeWithin(1, 5)
+    } finally {
+      await mayHave(-1)
+    }
+    // it is back: nobody has to start the command anew
+    expect(saysOf(await run(bench, withTests(...others.slice(0, 2)), { atOnce }))).toEqual([['one', 'passed', null, []], ['two', 'passed', null, []]])
   }, 60_000)
 
   test('a start that the system cannot have, and a mistake in the package', async () => {

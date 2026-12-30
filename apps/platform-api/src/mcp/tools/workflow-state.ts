@@ -353,13 +353,14 @@ function reverseEngineeringLines(s: ReverseEngineeringState, held: HeldDocuments
 /**
  * What the agent just saved for the person to confirm, but did not show them: only the text of its answer and the card
  * reach them. A model that saves the scope and asks "Is this the scope to analyse?" without a word of it asks for a blind
- * yes. Null once it is confirmed, and in a mode that asks nothing.
+ * yes; one that writes "the card asks you to confirm" and calls none leaves them nothing to press. Both happened in real
+ * runs, of a prototype too. Null once it is confirmed, and in a mode that asks nothing.
  */
 export function showItFirst(s: ReverseEngineeringState): string | null {
-  if (s.mode !== 'cooperative') return null
-  const what = s.scope && !s.scope.confirmed ? 'scope' : s.scope && s.features?.length && !s.featureTreeConfirmed ? 'feature tree' : null
+  if (s.mode !== 'cooperative' && s.mode !== 'prototype') return null
+  const what = s.scope && !s.scope.confirmed ? (s.mode === 'prototype' ? 'scope (what version 1 keeps, and the shortcuts)' : 'scope') : s.scope && s.features?.length && !s.featureTreeConfirmed ? 'feature tree' : null
   if (!what) return null
-  return `The person does not see what you saved. Before you ask them to confirm the ${what}, it must stand in the text of this answer: when you have not written it yet, write it now, then call ask_questions.`
+  return `The person does not see what you saved. Before you ask them to confirm the ${what}, it must stand in the text of this answer: when you have not written it yet, write it now, then call ask_questions. An answer that only says that questions follow shows them none.`
 }
 
 /**

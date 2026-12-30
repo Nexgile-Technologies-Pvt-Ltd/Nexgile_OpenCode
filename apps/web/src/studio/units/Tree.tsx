@@ -67,7 +67,7 @@ export function Tree({ units, chosen, orgName, orgSlug }: TreeProps) {
           ) : <span className="size-9 shrink-0 max-md:size-11" />}
           {linkTo(unit)}
         </div>
-        {below.length > 0 && open && <ul role="list" id={`${id}-${unit.id}`} className="ms-4 min-w-0 border-s border-border ps-1">{below.map(branch)}</ul>}
+        {below.length > 0 && open && <ul role="list" id={`${id}-${unit.id}`} className="ms-4 min-w-0 border-s border-border ps-1 max-md:ms-2">{below.map(branch)}</ul>}
       </li>
     )
   }

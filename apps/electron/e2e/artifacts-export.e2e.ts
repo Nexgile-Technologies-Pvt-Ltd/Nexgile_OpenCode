@@ -13,7 +13,7 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { clipboardImageSize, clipboardText } from './support/clipboard'
@@ -21,6 +21,7 @@ import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
 import { sendPrompt, setUpFakeModel } from './support/chat'
 import { startFakeLlmServer, toolCallsOnPrompt, toolResultTexts, type FakeLlmServer } from './support/fake-llm-server'
+import { isWritten } from './support/files'
 import {
   TYPE_FIXTURES,
   artifactFixture,
@@ -320,7 +321,7 @@ test.describe('the agent', () => {
     await sendPrompt(window, 'Please save it after all EXPORT_NOW')
     await expect(visible(window.getByText(/Export artifact .* as md into/))).toBeVisible({ timeout: 90_000 })
     await visible(window.getByRole('button', { name: 'Yes', exact: true })).click()
-    await expect.poll(() => existsSync(join(target, 'Launch plan.md')), { timeout: 60_000 }).toBe(true)
+    await expect.poll(() => isWritten(join(target, 'Launch plan.md')), { timeout: 60_000 }).toBe(true)
     expect(readFileSync(join(target, 'Launch plan.md'), 'utf8')).toBe(artifactFixture('doc').content)
     await expect.poll(() => llm.requests.slice(before).some(r => toolResultTexts(r.body).some(t => t.includes('Exported "Launch plan" version 1 as md'))), { timeout: 60_000 }).toBe(true)
     expect(pageErrors).toEqual([])

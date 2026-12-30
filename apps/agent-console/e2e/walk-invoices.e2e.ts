@@ -345,14 +345,75 @@ test('company E, the bad day: each system away at each step, answers that get lo
     expect(await inTheBooks()).toEqual(paid.map(({ invoice, owed }) => `${invoice.number} ${owed}`).sort())
   })
 
+  /** Accounts is asked about the one that came second, says no, and the books stay as they are. */
+  const refusedAsTwice = async (run: string): Promise<void> => {
+    const { state, result, error, waitsFor: [wait] } = await ends(run)
+    expect({ state, result, error, about: wait?.about, role: wait?.role }).toEqual({ state: 'waiting', result: null, error: null, ...WITH.person })
+    expect((await mia.call('GET', `${FINANCE}/questions/${wait!.id}`)).text).toContain('An invoice with this number is in the books already.')
+    expect(await inTheBooks()).toEqual(paid.map(({ invoice, owed }) => `${invoice.number} ${owed}`).sort())
+    expect((await mia.call('POST', `${FINANCE}/questions/${wait!.id}/answer`, { answer: { answer: 'refuse' } })).outcome).toBe('taken')
+    await expect.poll(async () => { const one = await desk.stand(run); return [one.state, one.result] }, { timeout: 60_000 }).toEqual(['done', 'refused'])
+    expect(await inTheBooks()).toEqual(paid.map(({ invoice, owed }) => `${invoice.number} ${owed}`).sort())
+  }
+  // The finance system looks at once and answers later. So the steps below say who has heard "not there yet" before the first one books, and not the speed of the machine
+  const looks = { service: 'sap', fault: 'slow', method: 'GET', path: 'A_SupplierInvoice' }
   await step('Mia and Adam', 'hand over the same invoice at the same moment, and it is in the books once', async () => {
     const one = next()
     const papers = await papersOf(drawing, company, one)
+    await company.tell('fault', { ...looks, ms: 2000, times: 100 })
     const runs = await Promise.all([handOver(company, mia, `${one.mark}-M`, papers), handOver(company, adam, `${one.mark}-A`, papers)])
     const [first, second] = await Promise.all(runs.map(ends))
+    await allWell()
     // whoever comes second finds the booking of the first, and both hear that it is paid
     for (const run of [first, second]) expect(run).toMatchObject({ state: 'done', result: 'booked', error: null })
     expect(await inTheBooks()).toEqual(paid.map(({ invoice, owed }) => `${invoice.number} ${owed}`).sort())
+  })
+  const slowOnes = async (method: 'GET' | 'POST'): Promise<number> => (await company.tell('calls', { service: 'sap' })).filter(({ what, fault }: { what: string; fault: string | null }) => fault === 'slow' && what.startsWith(`${method} `)).length
+  /** Adam's run has looked whether it is there, and what was billed for the order. The second answer comes eight seconds late, and is old by then. */
+  const adamHasLooked = async (one: InvoiceCase, papers: Awaited<ReturnType<typeof papersOf>>): Promise<string> => {
+    const before = await slowOnes('GET')
+    await company.tell('fault', { ...looks, ms: 0, times: 1 })
+    await company.tell('fault', { ...looks, ms: 8000, times: 1 })
+    const run = await handOver(company, adam, `${one.mark}-A`, papers)
+    await expect.poll(() => slowOnes('GET'), { timeout: 30_000, intervals: [50] }).toBe(before + 2)
+    return run
+  }
+  await step('Mia and Adam', 'do it again, and whoever comes second hears that it is paid, or a person is asked', async () => {
+    const one = next()
+    const papers = await papersOf(drawing, company, one)
+    const runs = await Promise.all([handOver(company, mia, `${one.mark}-M`, papers), handOver(company, adam, `${one.mark}-A`, papers)])
+    const all = await Promise.all(runs.map(ends))
+    // nothing holds the two here. When the first booking arrives between the last look of the second and its own, that look has changed, and it asks
+    const waiting = runs.filter((_, at) => all[at]!.state === 'waiting')
+    expect(waiting.length).toBeLessThan(2)
+    for (const seen of all.filter(({ state }) => state !== 'waiting')) expect(seen).toMatchObject({ state: 'done', result: 'booked', error: null })
+    for (const run of waiting) await refusedAsTwice(run)
+    expect(await inTheBooks()).toEqual(paid.map(({ invoice, owed }) => `${invoice.number} ${owed}`).sort())
+  })
+  await step('Adam', 'has looked before the same invoice of Mia is booked, and hears that it is paid, without a second booking', async () => {
+    const one = next()
+    const papers = await papersOf(drawing, company, one)
+    const late = await adamHasLooked(one, papers)
+    expect(await ends(await handOver(company, mia, `${one.mark}-M`, papers))).toMatchObject({ state: 'done', result: 'booked', error: null })
+    expect((await desk.stand(late)).state).toBe('running')
+    expect(await ends(late)).toMatchObject({ state: 'done', result: 'booked', error: null })
+    expect(await inTheBooks()).toEqual(paid.map(({ invoice, owed }) => `${invoice.number} ${owed}`).sort())
+  })
+  await step('Adam', 'comes to the booking while the one of Mia is in the books and its answer is still on the way, and waits for that answer', async () => {
+    const one = next()
+    const papers = await papersOf(drawing, company, one)
+    const late = await adamHasLooked(one, papers)
+    const before = await slowOnes('POST')
+    await company.tell('fault', { service: 'sap', fault: 'slow', method: 'POST', path: 'A_SupplierInvoice', ms: 12_000, times: 1 })
+    const first = await handOver(company, mia, `${one.mark}-M`, papers)
+    await expect.poll(() => slowOnes('POST'), { timeout: 30_000, intervals: [50] }).toBe(before + 1)
+    expect((await desk.stand(late)).state).toBe('running')
+    for (const run of [first, late]) expect(await ends(run)).toMatchObject({ state: 'done', result: 'booked', error: null })
+    expect(await inTheBooks()).toEqual(paid.map(({ invoice, owed }) => `${invoice.number} ${owed}`).sort())
+  })
+  await step('Adam', 'hands over once more what is in the books, and a person is asked', async () => {
+    const one = paid.at(-1)!
+    await refusedAsTwice(await send(one, adam, `${one.mark}-B`))
   })
 
   await step('Olivia, finance lead', 'is asked in Slack once Slack is there again, and says yes there', async () => {

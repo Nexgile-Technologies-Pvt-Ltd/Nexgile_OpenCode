@@ -392,14 +392,17 @@ test('Ctrl+S says that what was written is saved, and stores no web page; for a 
   await expect(said(viewer)).toHaveCount(0)
 })
 
-test('Undo of the browser’s menu takes back what was written, as the keys do, in Editing and in Suggesting, and leaves the rest alone', async ({ browser, specsTeam }) => {
+test('Undo of the browser’s menu takes back what was written, as the keys do, in Editing and in Suggesting, and leaves the rest alone', async ({ browser, browserName, specsTeam }) => {
   const team = await specsTeam(browser, [])
   const target = await editorSpec(team, {})
   const documentId = target.documents.design!
   const { page } = team.owner
-  const tools = await page.context().newCDPSession(page)
-  /** What the Edit menu asks for, which no key and no script can. */
-  const menuUndo = () => tools.send('Input.dispatchKeyEvent', { type: 'keyDown', commands: ['undo'] } as Parameters<typeof tools.send<'Input.dispatchKeyEvent'>>[1])
+  const tools = browserName === 'chromium' ? await page.context().newCDPSession(page) : null
+  /** What the Edit menu asks for, which no key and no script can. The other browsers have no way in for a test: there the page hears of it as from them. */
+  const menuUndo = () =>
+    tools
+      ? tools.send('Input.dispatchKeyEvent', { type: 'keyDown', commands: ['undo'] } as Parameters<typeof tools.send<'Input.dispatchKeyEvent'>>[1])
+      : page.locator('[data-spec-editor-content]').evaluate((element) => void element.dispatchEvent(new InputEvent('beforeinput', { inputType: 'historyUndo', bubbles: true, cancelable: true })))
   const text = () => documentText(page)
   const until = async (wanted: string, step: () => Promise<unknown>) => {
     await expect(async () => {

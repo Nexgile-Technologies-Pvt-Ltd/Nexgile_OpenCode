@@ -524,23 +524,19 @@ test('stream event to visible count: under 3 s at p95 over 50 events @slow', asy
 })
 
 /**
- * 500 items in pages of 25 (from `page.route`: PLT-12 allows 10 notifications a minute per type and person), paged
- * into the inbox at 390 px with "Load more" pressed from the keyboard: the focus goes on at the first item of each
- * page, which came where the button was (`focusNewLinesIn` of @nexgile/ui), and with the last page, which takes the
- * button away, to the first control of it. Returns the longest gap between two animation frames while each page was
- * added (every browser) and Chromium's long tasks (over 50 ms).
+ * The inbox at 390 px with `count` items in pages of 25 (from `page.route`: PLT-12 allows 10 notifications a minute per type and
+ * person); `at` says when the n-th was made
  */
-async function pageThroughSyntheticInbox(page: Page, org: TestOrg): Promise<{ gaps: number[]; longTasks: number[] }> {
-  const now = Date.now()
-  const all = Array.from({ length: 500 }, (_, n) => ({
+async function openSyntheticInbox(page: Page, org: TestOrg, count: number, at: (n: number) => number): Promise<void> {
+  const all = Array.from({ length: count }, (_, n) => ({
     id: randomUUID(),
     orgId: org.id,
     type: 'git.token_expiring',
-    createdAt: new Date(now - n * 60_000).toISOString(),
+    createdAt: new Date(at(n)).toISOString(),
     readAt: null,
     actor: null,
     resource: null,
-    payload: { installationId: randomUUID(), host: 'gitlab.example.test', label: `Synthetic ${n + 1}`, expiresAt: new Date(now + 86_400_000).toISOString() },
+    payload: { installationId: randomUUID(), host: 'gitlab.example.test', label: `Synthetic ${n + 1}`, expiresAt: new Date(Date.now() + 86_400_000).toISOString() },
   }))
   await page.route(/\/api\/v1\/me\/notifications\?/, async (route) => {
     const url = new URL(route.request().url())
@@ -551,6 +547,17 @@ async function pageThroughSyntheticInbox(page: Page, org: TestOrg): Promise<{ ga
   await page.setViewportSize({ width: 390, height: 844 })
   await openAgents(page, org)
   await gotoReady(page, '/inbox', () => expect(inboxItems(page)).toHaveCount(25))
+}
+
+/**
+ * 500 items, paged into the inbox at 390 px with "Load more" pressed from the keyboard: the focus goes on at the first item of each
+ * page, which came where the button was (`focusNewLinesIn` of @nexgile/ui), and with the last page, which takes the
+ * button away, to the first control of it. Returns the longest gap between two animation frames while each page was
+ * added (every browser) and Chromium's long tasks (over 50 ms).
+ */
+async function pageThroughSyntheticInbox(page: Page, org: TestOrg): Promise<{ gaps: number[]; longTasks: number[] }> {
+  const now = Date.now()
+  await openSyntheticInbox(page, org, 500, (n) => now - n * 60_000)
   await page.evaluate(() => {
     const w = window as unknown as { __longTasks: number[]; __maxFrameGap: number; __frames: boolean }
     w.__longTasks = []
@@ -599,6 +606,20 @@ test('500 items: "Load more" from the keyboard adds each page and goes on at its
   test.setTimeout(180_000)
   const { gaps, longTasks } = await pageThroughSyntheticInbox(page, org)
   console.log(`[web-e2e] ${browserName}: 500 items; longest frame gap per page ${JSON.stringify(gaps)}; long tasks ${JSON.stringify(longTasks)}`)
+})
+
+// A new day is a list of its own under its own heading: its first item is no neighbour of the items that were there
+test('"Load more" from the keyboard goes on at the first item of the page that begins a new day', async ({ page, org }) => {
+  const noon = Math.floor(Date.now() / 86_400_000) * 86_400_000 - 3.5 * 86_400_000
+  await openSyntheticInbox(page, org, 75, (n) => noon - Math.floor(n / 25) * 86_400_000 - n * 1_000)
+  const more = page.getByRole('button', { name: en('web.notifications.inbox.loadMore'), exact: true })
+  await more.focus()
+  await page.keyboard.press('Enter')
+  await expect(inboxItems(page)).toHaveCount(50)
+  await expect(page.locator('main section')).toHaveCount(2)
+  await expect(inboxItems(page).nth(25)).toBeFocused()
+  await expect(inboxItems(page).nth(25)).toBeInViewport()
+  await expect(more).not.toBeInViewport()
 })
 
 // The budget is the built app's (the production bundle people get): CI runs @perf against `cloud:dev --web=dist` in

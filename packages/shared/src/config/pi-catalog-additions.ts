@@ -21,22 +21,14 @@ export interface PiCatalogAddition {
 }
 
 /**
- * Checked 2026-12-21 against Anthropic's "Claude on Amazon Bedrock" page (Opus 5.6 and Sonnet 5.6:
- * `us.` and `global.` inference profiles, the prices of the 5.5 models) and GitHub's supported
- * models page (Copilot: both generally available).
+ * None at present: Pi 1.12 lists Opus 5.6 and Sonnet 5.6 for Amazon Bedrock and GitHub Copilot itself, with the names,
+ * prices and limits that the entries here gave them.
  */
-export const PI_CATALOG_ADDITIONS: readonly PiCatalogAddition[] = [
-  { provider: 'amazon-bedrock', id: 'us.anthropic.claude-opus-5-6', name: 'Claude Opus 5.6 (US)', sibling: 'us.anthropic.claude-opus-5-5' },
-  { provider: 'amazon-bedrock', id: 'global.anthropic.claude-opus-5-6', name: 'Claude Opus 5.6 (Global)', sibling: 'global.anthropic.claude-opus-5-5' },
-  { provider: 'amazon-bedrock', id: 'us.anthropic.claude-sonnet-5-6', name: 'Claude Sonnet 5.6 (US)', sibling: 'us.anthropic.claude-sonnet-5-5' },
-  { provider: 'amazon-bedrock', id: 'global.anthropic.claude-sonnet-5-6', name: 'Claude Sonnet 5.6 (Global)', sibling: 'global.anthropic.claude-sonnet-5-5' },
-  { provider: 'github-copilot', id: 'claude-opus-5.6', name: 'Claude Opus 5.6', sibling: 'claude-opus-5.5' },
-  { provider: 'github-copilot', id: 'claude-sonnet-5.6', name: 'Claude Sonnet 5.6', sibling: 'claude-sonnet-5.5' },
-];
+export const PI_CATALOG_ADDITIONS: readonly PiCatalogAddition[] = [];
 
 /** `models` (the Pi catalog of `provider`, a Pi SDK id) with the additions it lacks, each after its sibling. */
-export function withCatalogAdditions<T extends { id: string; name: string }>(provider: string, models: readonly T[]): T[] {
-  const additions = PI_CATALOG_ADDITIONS.filter(a => a.provider === provider && !models.some(m => m.id === a.id));
+export function withCatalogAdditions<T extends { id: string; name: string }>(provider: string, models: readonly T[], entries = PI_CATALOG_ADDITIONS): T[] {
+  const additions = entries.filter(a => a.provider === provider && !models.some(m => m.id === a.id));
   if (additions.length === 0) return [...models];
   return models.flatMap(model => [
     model,
@@ -45,6 +37,6 @@ export function withCatalogAdditions<T extends { id: string; name: string }>(pro
 }
 
 /** The addition for a model id of a provider (Pi SDK ids), or undefined. */
-export function findCatalogAddition(provider: string, id: string): PiCatalogAddition | undefined {
-  return PI_CATALOG_ADDITIONS.find(a => a.provider === provider && a.id === id);
+export function findCatalogAddition(provider: string, id: string, entries = PI_CATALOG_ADDITIONS): PiCatalogAddition | undefined {
+  return entries.find(a => a.provider === provider && a.id === id);
 }

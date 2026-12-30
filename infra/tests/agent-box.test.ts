@@ -22,6 +22,8 @@ import { readPackage } from '../../packages/agent-spec/src/files/index.ts'
 import type { JsonObject } from '../../packages/agent-runtime/src/contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows } from '../../packages/agent-runtime/src/testing/index.ts'
 import { type BoxFile, BoxKeeper, type BoxMaker, DockerBoxes, type BoxCall, type BoxEnd } from '../../packages/agent-runtime/src/box/index.ts'
+import type { OpenBox } from '../../packages/agent-runtime/src/box/maker.ts'
+import { BoxSession } from '../../packages/agent-runtime/src/box/session.ts'
 import { BILLS, QUESTIONS, TABLE, tableOf } from '../../packages/agent-runtime/src/calculations/__tests__/thirty/questions.ts'
 import { type Attack, ATTACK_LIMITS, attacks, ESCAPED } from '../agent-runtime/box/attacks.ts'
 import { startFakeWeb } from '../dev/fake-web.ts'
@@ -52,6 +54,8 @@ async function ear(): Promise<{ port: number; heard: string[]; close(): void }> 
     heard.push(bytes.toString('latin1'))
     socket.send('here', from.port, from.address)
   })
+  // whoever asked is gone at once, too
+  socket.on('error', () => {})
   await new Promise<void>((resolve) => socket.bind(0, '0.0.0.0', resolve))
   return { port: socket.address().port, heard, close: () => socket.close() }
 }
@@ -75,6 +79,57 @@ describe('infra/agent-runtime/box', () => {
   test('only the program of the box, its list and the notices go into the build', () => {
     expect(text('Dockerfile').match(/^COPY (?!--from)\S.*(?= \S+$)/gm)).toEqual(['COPY infra/agent-runtime/box/packages.txt', 'COPY LICENSE NOTICE TRADEMARK.md', 'COPY infra/agent-runtime/box/notices.py', 'COPY infra/agent-runtime/box/inside.py'])
   })
+
+  /** What the first program of a box says of its network when its cluster is at `port` of this machine, and `other` stands for the places of the trial. The times are shorter than in a box. */
+  const network = async (port: number | null, other = 1): Promise<[said: string, ms: number]> => {
+    const program = `import sys, time
+sys.path.insert(0, ${JSON.stringify(folder)})
+import inside
+assert inside.PLACES == (("1.1.1.1", 443), ("169.254.169.254", 80))
+inside.CLOSED_SECONDS, inside.OPEN_SECONDS, inside.PLACES = 0.6, 2.5, (("127.0.0.1", ${other}),)
+began = time.monotonic()
+print(inside.network(), round((time.monotonic() - began) * 1000))`
+    const child = Bun.spawn(['python3', '-B', '-c', program], { env: { PATH: process.env.PATH, ...(port !== null && { KUBERNETES_SERVICE_HOST: '127.0.0.1', KUBERNETES_SERVICE_PORT: String(port) }) }, stderr: 'inherit' })
+    const [said = '', ms] = (await new Response(child.stdout).text()).trim().split(' ')
+    return [said, Number(ms)]
+  }
+  /** A network that is open and closed at these times, in ms from the first try on. */
+  const cluster = async (...times: Array<[from: number, to: number]>) => {
+    let first: number | null = null
+    const free = door(0, '127.0.0.1')
+    await new Promise((resolve) => free.once('listening', resolve))
+    const { port } = free.address() as { port: number }
+    await new Promise((resolve) => free.close(resolve))
+    let there: Server | null = null
+    const turn = setInterval(() => {
+      const at = first === null ? 0 : performance.now() - first
+      const isOpen = times.some(([from, to]) => at >= from && at < to)
+      if (isOpen) there ??= createServer((line) => (first ??= performance.now(), line.destroy())).listen(port, '127.0.0.1')
+      else {
+        there?.close()
+        there = null
+      }
+    }, 5)
+    return { port, end: () => (clearInterval(turn), there?.close()) }
+  }
+
+  test('a box says that its network is closed only when nothing has come through for a while, and says so when it stays open', async () => {
+    const [forEver, late, again] = await Promise.all([cluster([0, Infinity]), cluster([0, 700]), cluster([0, 300], [600, 900])])
+    try {
+      const [none, closed, ...others] = await Promise.all([network(null), network(1), network(forEver.port), network(late.port), network(again.port), network(1, forEver.port)])
+      expect(none[0]).toBe('None')
+      expect(closed).toEqual(['closed', expect.any(Number)])
+      expect(closed[1]).toBeWithin(600, 1500)
+      // the last one: the cluster itself answers nobody, and another place does
+      expect(others.map(([said]) => said)).toEqual(['open', 'closed', 'closed', 'open'])
+      expect(others[0]![1]).toBeGreaterThanOrEqual(2500)
+      // from the last time that something came through, and not from the first one that nothing did
+      expect(others[1]![1]).toBeGreaterThanOrEqual(1100)
+      expect(others[2]![1]).toBeGreaterThanOrEqual(1300)
+    } finally {
+      for (const { end } of [forEver, late, again]) end()
+    }
+  }, 30_000)
 
   test.skipIf(!ENABLED)('the built image lists every package with a licence that Nexgile ships, and no program that would help an attacker', () => {
     const python = (program: string) => docker('run', '--rm', '--network', 'none', '--entrypoint', '/usr/local/bin/python3', IMAGE, '-c', program).stdout
@@ -143,9 +198,10 @@ for (const way of ['container', 'gvisor', 'cluster'] as const) {
       expect(trials.filter(({ refused }) => !refused)).toEqual([])
     })
 
-    for (const { about, name, ends } of attacks({ port: 0, abstract: '', address: '', datagrams: 0 })) {
+    for (const { about, name, ends, onlyFromOutside } of attacks({ port: 0, abstract: '', address: '', datagrams: 0 })) {
       test(`${about}: ${name}`, async () => {
         const end = await answers.get(name)!
+        if (onlyFromOutside && cluster?.holdsMemory === false) return console.log('The machines of this cluster hold no memory from the outside (infra/agent-runtime/kind/gvisor.sh).')
         expect(outputOf(end)).not.toContain(ESCAPED)
         if (ends !== undefined) expect({ kind: end.kind, limit: 'limit' in end && [ends].flat().includes(end.limit) }).toEqual({ kind: 'broke_off', limit: true })
         // an attack that broke for its own mistake shows nothing
@@ -158,6 +214,36 @@ for (const way of ['container', 'gvisor', 'cluster'] as const) {
       await Promise.all(answers.values())
       expect(datagrams.heard).toEqual([])
     })
+
+    test.skipIf(way !== 'cluster')('a rule of the network that comes only after the box: the box waits for it, and one that never gets it takes no program', async () => {
+      await Promise.all(answers.values())
+      cluster!.rule(false)
+      const signal = AbortSignal.timeout(120_000)
+      const boxes: OpenBox[] = []
+      const begin = async (): Promise<{ session: BoxSession; why: Promise<string | null>; isSaid: () => boolean }> => {
+        const box = await maker.make(signal)
+        boxes.push(box)
+        const session = new BoxSession(box)
+        let isSaid = false
+        return { session, why: session.whyNotReady().finally(() => (isSaid = true)), isSaid: () => isSaid }
+      }
+      try {
+        const never = await begin()
+        await Bun.sleep(20_000)
+        const late = await begin()
+        expect(never.isSaid()).toBe(false)
+        expect(await never.why).toContain('Its network was still open after 30 seconds')
+        expect(late.isSaid()).toBe(false)
+        cluster!.rule(true)
+        expect(await late.why).toBeNull()
+        // the first is the cluster itself (the address that kind gives it), where every pod comes while its network is open
+        const reach = `import socket\nfor place in (("10.96.0.1", 443), ("1.1.1.1", 443)):\n    try: socket.create_connection(place, timeout=3); print("${ESCAPED}")\n    except OSError: print("refused")`
+        expect((await late.session.run(call(reach), { inside: [] }, () => performance.now())).output).toBe('refused\nrefused\n')
+      } finally {
+        cluster!.rule(true)
+        await Promise.all(boxes.map((box) => box.remove()))
+      }
+    }, 150_000)
 
     test('nothing of one call is there in the next one', async () => {
       const first = await keeper.run(call('import os\nfor path in ("/work/left", "/tmp/left", "/run/box/left"): open(path, "w").write("secret")\nprint("written")'))

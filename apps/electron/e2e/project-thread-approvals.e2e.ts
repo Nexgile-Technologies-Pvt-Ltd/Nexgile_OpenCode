@@ -22,6 +22,7 @@ import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, messageText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { closeProjectPanel, openProjectPanel, startThreadsWithoutAsking } from './support/project-page'
+import { isWritten } from './support/files'
 
 let llm: FakeLlmServer
 
@@ -212,7 +213,7 @@ test('a thread asking to run a non-allowed command waits under Needs you and goe
   await rowAsk.getByRole('button', { name: 'Approve', exact: true }).click()
   await expect(waiting).toHaveCount(0, { timeout: 60_000 })
   await expect(window.getByTestId('threads-panel').locator('li[data-thread-id]').filter({ hasText: 'Run checks' })).toHaveAttribute('data-thread-state', 'finished', { timeout: 60_000 })
-  await expect.poll(() => existsSync(join(folder, 'approved.txt'))).toBe(true)
+  await expect.poll(() => isWritten(join(folder, 'approved.txt'))).toBe(true)
   expect(readFileSync(join(folder, 'approved.txt'), 'utf8')).toBe('approved\n')
   await screenshot(window, 'thr22-2-approved-finished')
 

@@ -5,6 +5,7 @@ import { type FileToWrite, StoredWrittenFiles } from '@nexgile/agent-runtime/wri
 import type { JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { eventOfFile } from '@nexgile/agent-runtime/files'
 import { DOTS, madeUpDrawing, markPicture, type PictureSize } from '@nexgile/agent-runtime/pictures'
+import { pdfFile } from '@nexgile/agent-runtime/testing'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import type { Program } from '../program.ts'
 import type { TestCaller } from './callers.ts'
@@ -73,11 +74,14 @@ export interface Writing {
   pdf?: boolean
 }
 
+/** For an installation without the service for Office programs: no test needs such a program on its machine. */
+const PRINTS = { print: async () => ({ ok: true as const, pdf: pdfFile([{ lines: ['Made of a file'] }]) }) }
+
 /** A step of this run writes a file out of a text, or out of rows with `content` as the name of the sheet, as the engine has it done. Another text with the same name in the same case is the next version. */
 export async function writeIn(program: Program, run: string, content: string, { area = 'finance', name = 'Letter', as = 'docx', agent, data = {}, template, pdf = false }: Writing = {}): Promise<FileRow> {
   const { store, files, clock, settings } = program.runtime
   const caseId = (await store.inArea(area, (tx) => getRun(tx, run), 'test'))!.caseId
-  const writer = new StoredWrittenFiles({ store, keys: settings.encryptionKeys, clock, files, isOn: () => true, office: null, printer: files.printer, countPages: (bytes) => files.shower.count(bytes, 'pdf') })
+  const writer = new StoredWrittenFiles({ store, keys: settings.encryptionKeys, clock, files, isOn: () => true, office: null, printer: settings.office ? files.printer : PRINTS, countPages: (bytes) => files.shower.count(bytes, 'pdf') })
   const by = { scope: { areaId: area, runId: run, caseId, releaseDigest: 'none' }, by: agent === undefined ? { kind: 'workflow' as const, id: 'letters' } : { kind: 'agent' as const, id: agent }, step: 'write' }
   const written = await writer.write(by, { name, as, template: template ?? null, order: { source: as === 'xlsx' || as === 'csv' ? { way: 'rows', as, name: content } : { way: 'content', as, text: content }, data, type: { kind: 'unknown' }, timeZone: 'Europe/Berlin' } })
   if (written.kind === 'refused') throw new Error(written.message)

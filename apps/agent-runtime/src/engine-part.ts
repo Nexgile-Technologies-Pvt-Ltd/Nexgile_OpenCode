@@ -50,8 +50,8 @@ function write(log: Log, notice: EngineNotice): void {
   }
 }
 
-export function createEngine(base: { settings: Settings; objects: ObjectStore; log: Log; clock: Clock; onRetry: EngineSettings['onRetry'] }): PostgresEngine {
-  const { settings, objects, log, clock, onRetry } = base
+export function createEngine(base: { settings: Settings; objects: ObjectStore; log: Log; clock: Clock; onRetry: EngineSettings['onRetry']; awayWhileOpeningMs: number }): PostgresEngine {
+  const { settings, objects, log, clock, onRetry, awayWhileOpeningMs } = base
   return new PostgresEngine({
     databaseUrl: settings.database.url,
     // The engine needs three to work at all
@@ -61,6 +61,7 @@ export function createEngine(base: { settings: Settings; objects: ObjectStore; l
     objects,
     clock,
     onRetry,
+    awayWhileOpeningMs,
     onNotice: (notice) => write(log, notice),
   })
 }

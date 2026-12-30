@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { getManagedSettings } from '@nexgile/shared/managed-settings'
 import { setManagedSettingsProvider } from '@nexgile/shared/managed-settings/runtime'
 import { getSourcePath, loadSource, saveSourceConfig, SourceServerBuilder, type FolderSourceConfig, type LoadedSource } from '@nexgile/shared/sources'
 import { makeSpecsMcpSource, removeSpecsMcpSource } from './specs-mcp-source'
@@ -30,6 +31,8 @@ beforeAll(() => {
 })
 afterAll(() => {
   rmSync(root, { recursive: true, force: true })
+  // As the loader registers it: test files after this one read the policy that they set
+  setManagedSettingsProvider(() => getManagedSettings())
 })
 beforeEach(() => {
   // an organisation that allows one server of its own, and nothing else

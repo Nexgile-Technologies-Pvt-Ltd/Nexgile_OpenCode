@@ -5,13 +5,14 @@
  * The native save dialog can't be driven by Playwright, so the test answers it
  * from the main process with a path in the test profile.
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { breakKnownFolders } from './support/app'
 import { lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
+import { isWritten } from './support/files'
 
 const REPLY = 'Here is the summary you asked for.'
 
@@ -69,7 +70,7 @@ test('exports a chat, with its tool calls, to a Markdown file from the session m
   await window.getByRole('menuitem', { name: 'Export as Markdown…' }).click()
   await expect(window.getByText('Chat exported')).toBeVisible()
 
-  await expect.poll(() => existsSync(target)).toBe(true)
+  await expect.poll(() => isWritten(target)).toBe(true)
   const markdown = readFileSync(target, 'utf-8')
   // Title, then each speaker with what they said
   expect(markdown).toMatch(/^# .+\n/)

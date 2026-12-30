@@ -53,7 +53,7 @@ import { markWords } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { testsProblem, type TestsProblem } from './errors'
 import { bulkInGroups, casesBackOf, filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, isTestEvent, labelsOfPage, listQuery, NO_FILTERS, parseLabelLine, readAsLong, STATUS_KEYS, testsRights, type CaseFilters, type CasesBack, type CasesBulkChange, type TestsRights } from './model'
-import { useAgain } from './use-again'
+import { isReadEmpty, isUnread, type ListNow, useAgain, whileRead } from './use-again'
 import { ImportCasesDialog } from './ImportCasesDialog'
 import { NewTestCaseDialog } from './NewTestCaseDialog'
 import { DraftFromRequirementsDialog, type DraftableSpec } from './DraftFromRequirementsDialog'
@@ -65,16 +65,13 @@ const SEARCH_SETTLE_MS = 300
 /** Roles that may be a case's default assignee (`tests.write`). */
 export const WRITER_ROLES: readonly string[] = ['owner', 'admin', 'editor']
 
-export interface CasesList {
-  status: 'loading' | 'ready' | 'error'
+export interface CasesList extends ListNow {
   items: readonly TestCaseSummary[]
   next: string | null
   total: number
   groups: readonly TestCaseGroupCount[]
   allowed: readonly TestsAction[]
   problem: TestsProblem | null
-  /** A "Show more" read is on its way. */
-  more: boolean
 }
 
 export interface Person {
@@ -412,7 +409,7 @@ export function TestCasesView(props: TestCasesViewProps) {
   }
   const grouped = filters.group !== 'none'
   // HLP-3: a project without a test says what this place is for
-  const isBare = list.status === 'ready' && list.items.length === 0 && !hasFilters(filters)
+  const isBare = isReadEmpty(list) && !hasFilters(filters)
   const nav = !props.part && <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="cases" />
   const total = <p className="text-label-sm text-foreground/70" data-tests-total={list.total}>{t('specs.tests.list.total', { count: list.total })}</p>
   const selectAll = tick && (
@@ -461,7 +458,7 @@ export function TestCasesView(props: TestCasesViewProps) {
         {isChoosing && <BulkBar count={selected.size} people={people} labels={selectedLabels} rights={rights} busy={Boolean(props.bulkBusy)} onBulk={props.onBulk} onDelete={props.onDelete} onClear={() => props.onToggleAll(false)} />}
       </AtFoot>
       <FoundSaid isFiltered={hasFilters(filters)} words={list.status !== 'ready' ? null : list.items.length > 0 ? t('specs.tests.list.total', { count: list.total }) : ''} />
-      {list.status === 'loading' && list.items.length === 0 ? (
+      {isUnread(list) ? (
         <SkeletonRows rows={4} label={t('specs.tests.list.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (
         <div className="flex flex-col items-start gap-2">
@@ -592,9 +589,9 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   }
 
   const load = useCallback(
-    async (f: CaseFilters, shown: () => number = () => 0) => {
+    async (f: CaseFilters, shown?: () => number) => {
       const n = ++read.current
-      setList((current) => ({ ...current, status: 'loading', problem: null }))
+      setList((current) => whileRead(current, shown !== undefined))
       try {
         const { first, items, next } = await readAsLong(shown, async (cursor) => {
           const page = await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQuery(f, cursor) as unknown as TestCaseListFilters })
@@ -694,7 +691,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   }
 
   // a project without a test has the ways on in its empty place
-  const isBare = list.status === 'ready' && list.items.length === 0 && !hasFilters(filters)
+  const isBare = isReadEmpty(list) && !hasFilters(filters)
   const mayWrite = rights.write && !isBare
   const newCase = () => {
     newButton.current = document.activeElement as HTMLElement | null

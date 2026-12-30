@@ -342,8 +342,16 @@ function transcript(run: SkillRun): string {
   return [one(run.answers), ...(run.second ? ['## Second run', one(run.second)] : []), ...(run.clean ? ['## Clean run', one(run.clean)] : [])].join('\n\n')
 }
 
-/** One question to the judge model: the same real model through its proxy. `content` is empty when it gave no answer. */
+/**
+ * One question to the judge model: the same real model through its proxy. `content` is empty when it gave no answer.
+ * A model asked for JSON answers with nothing now and then (its vendor says so): that is no verdict, so it is asked once more.
+ */
 async function askJudge(realModel: RealModel, system: string, user: string): Promise<{ status: number; content: string }> {
+  const first = await askJudgeOnce(realModel, system, user)
+  return first.status === 200 && first.content.trim() === '' ? askJudgeOnce(realModel, system, user) : first
+}
+
+async function askJudgeOnce(realModel: RealModel, system: string, user: string): Promise<{ status: number; content: string }> {
   const response = await fetch(`${realModel.proxy.baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

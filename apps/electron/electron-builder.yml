@@ -24,7 +24,7 @@ fileAssociations:
     mimeType: application/x-nexgile-artifact
     role: Viewer
 
-electronVersion: "45.5.0"
+electronVersion: "45.8.2"
 
 # Hook to compile macOS 26+ Liquid Glass icon after packaging
 afterPack: scripts/afterPack.cjs
@@ -357,11 +357,13 @@ linux:
   maintainer: "Nexgile <support@nexgile.com>"
   # The Linux build installs to /opt/nexgile-code (scripts/build/linux.ts sets the
   # file-system name; a space in the path breaks Chromium's setuid sandbox). The menu
-  # entry keeps the product name, and the window class matches app.setName().
+  # entry keeps the product name. Electron names the windows' class (X11) and app id (Wayland) after
+  # "desktopName" in package.json, not after app.setName(): the entry must say the same, or the running
+  # app stands in the dock as a second, nameless icon beside the one it was started from.
   desktop:
     entry:
       Name: Nexgile Code
-      StartupWMClass: Nexgile Code
+      StartupWMClass: nexgile-code
       Keywords: AI;agent;code;chat;
   synopsis: Desktop app for working with AI agents
   description: Nexgile Code is a desktop app for working with AI agents on your code and documents.

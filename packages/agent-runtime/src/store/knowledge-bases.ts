@@ -593,7 +593,7 @@ export async function itemHasPictures(tx: AreaTx, id: string, holder: string): P
     update knowledge_items set pictures = true, held_by = null, held_until = null, tries = greatest(0, tries - 1) where area_id = ${tx.area} and id = ${id}::uuid and held_by = ${holder} and state = 'waiting'`
 }
 
-/** Some of its pages are recognised and kept, so the attempts begin anew. False: another program has it now, or it was taken out. */
+/** A page of it is recognised and kept, so the attempts begin anew. False: another program has it now, or it was taken out. */
 export async function itemWentOn(tx: AreaTx, id: string, holder: string): Promise<boolean> {
   return (await sqlOf(tx)`update knowledge_items set tries = 1 where area_id = ${tx.area} and id = ${id}::uuid and held_by = ${holder} and state = 'waiting' returning id`).length > 0
 }

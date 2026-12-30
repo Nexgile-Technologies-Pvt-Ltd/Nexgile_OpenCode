@@ -7,7 +7,7 @@ import { ROOT } from '../image-rules.ts'
 
 const run = (command: string, args: string[], input = '') => spawnSync(command, args, { input, encoding: 'utf8', maxBuffer: 32 << 20 })
 
-export interface ClusterBoxes { maker: BoxMaker; /** The machines hold the memory of a box from the outside: gvisor.sh says where they cannot. */ holdsMemory: boolean; left(): string; end(): void }
+export interface ClusterBoxes { maker: BoxMaker; /** The machines hold the memory of a box from the outside: gvisor.sh says where they cannot. */ holdsMemory: boolean; /** Takes the rule that closes the network of the boxes away, and gives it back. */ rule(isThere: boolean): void; left(): string; end(): void }
 
 /**
  * Pods with the rules, the rights and the name space that the chart makes, and nothing else of it.
@@ -40,6 +40,10 @@ export function clusterBoxes({ cluster: name, release, image, as, ...options }: 
   return {
     maker: new KubernetesBoxes({ ...options, image: as, installation: release, namespace: boxes, runtimeClass: 'gvisor', requests: { memory: 64 * 1024 * 1024, processors: 0.1 }, api }),
     holdsMemory: run('docker', ['exec', node, 'test', '-e', '/usr/local/bin/runsc-here']).status === 1,
+    rule: (isThere) => {
+      const rule = JSON.stringify(rules.find((one) => one!.kind === 'NetworkPolicy'))
+      kubectl(isThere ? ['apply', '-f', '-'] : ['delete', '-f', '-'], rule)
+    },
     left: () => kubectl(['--namespace', boxes, 'get', 'pods', '--output', 'name']).trim(),
     end: () => void kubectl(['delete', 'namespace', release, boxes, '--wait=false']),
   }

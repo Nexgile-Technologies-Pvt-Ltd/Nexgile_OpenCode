@@ -25,12 +25,12 @@ describe.skipIf(fixture.isMissing)('the heading of a page', () => {
   beforeAll(() => fixture.start(), 60_000)
   afterAll(() => fixture.stop(), 30_000)
 
-  test.each(['page', 'late'] as const)('%s: takes the focus from a button, not from a field, a menu or the agent', async (shown) => {
-    expect(await Promise.all(['button', 'field', 'entry', 'drawer'].map((from) => after(from, shown)))).toEqual([shown, 'field', 'entry', 'drawer'])
+  test.each(['page', 'late'] as const)('%s: takes the focus from a button, not from a field, a menu, the agent or the button that it was closed to', async (shown) => {
+    expect(await Promise.all(['button', 'field', 'entry', 'drawer', 'agent'].map((from) => after(from, shown)))).toEqual([shown, 'field', 'entry', 'drawer', 'agent'])
   }, 60_000)
 
-  test('it takes the focus from the entry of a menu or the link of an answer that led to it', async () => {
-    expect(await Promise.all(['entry', 'cited'].map((from) => after(from, 'late', true)))).toEqual(['late', 'late'])
+  test('it takes the focus from the entry of a menu or the link of an answer that led to it, and from the agent’s button of the page before', async () => {
+    expect(await Promise.all(['entry', 'cited', 'agent'].map((from) => after(from, 'late', true)))).toEqual(['late', 'late', 'late'])
   }, 60_000)
 
   test('it takes the focus inside the sheet that it stands in', async () => {

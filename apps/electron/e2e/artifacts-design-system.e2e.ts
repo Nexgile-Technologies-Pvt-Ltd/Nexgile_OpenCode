@@ -10,7 +10,7 @@
  *   variables, a deck written without a "theme" gets the design system's and draws in it, and the
  *   render check names a colour the page uses that the design system does not have.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, systemPromptText, toolResultTexts, type FakeLlmServer, type RecordedRequest } from './support/fake-llm-server'
@@ -18,6 +18,7 @@ import { openArtifactPage } from './support/artifacts'
 import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
 import { pickMode } from './support/modes'
 import { openSettingsPage, closeSettings } from './support/settings-dialog'
+import { isWritten } from './support/files'
 
 let llm: FakeLlmServer | undefined
 
@@ -97,7 +98,7 @@ test('design system: the UI Designer is told the folder\'s tokens; Settings list
   await dialog.getByRole('button', { name: 'Save as my default' }).click()
   await expect(dialog.getByRole('status')).toContainText('Saved as your default')
   const userTokens = join(profile.configDir, 'design-system', 'tokens.json')
-  await expect.poll(() => existsSync(userTokens)).toBe(true)
+  await expect.poll(() => isWritten(userTokens)).toBe(true)
   expect(JSON.parse(readFileSync(userTokens, 'utf-8')).themes.light.primary).toBe('#0f766e')
 
   // A folder without tokens now uses the saved default

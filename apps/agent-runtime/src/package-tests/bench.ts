@@ -31,6 +31,7 @@ import { SettingsError, type AreaSettings, type Settings } from '../settings.ts'
 import { SharedTime, TestClock } from './clock.ts'
 import { basesOf, furnishBase, type TestBase } from './bases.ts'
 import { type Shelf, TestDocuments } from './documents.ts'
+import { OneWait } from './one-wait.ts'
 import { TestPages } from './pages.ts'
 import { type Tested, TestReleases, throwawayKey, type TestKey } from './release.ts'
 import { openRunsOf, ProgramRoom } from './room.ts'
@@ -45,14 +46,18 @@ export interface ProgramBenchOptions extends Pick<ProgramOptions, 'log' | 'env' 
   workers?: TestWorkers | null
   /** Other packages whose flows and agents the tested ones may use, by their names. Without one, a test answers itself in its place. */
   others?: ReadonlyMap<string, AgentPackage>
+  /** How long the end of a test may take, once it is over. */
+  endRunsMs?: number
   /** Around every model that this program asks, such as the limit of money of a round (QUA-4). */
   around?(client: ModelClient): ModelClient
 }
 
 const ROOMS = 100
+/** Usually a moment. */
+const END_RUNS_MS = 30_000
 /** A made-up system gets links to files as the real one does, whatever the area allows. */
 const LINK_MINUTES = 10
-/** A test that says what time it is begins at most so much later. */
+/** A test that says what time it is begins at most so much later, and later by what the start of the program took. */
 const LATE_MS = 30_000
 /** One that says nothing begins now, or later by what the others let pass: after an approval that took hours, the program does not start anew. */
 const LATE_TODAY_MS = 86_400_000
@@ -77,6 +82,8 @@ interface Running {
   judgeArea: string
   /** The areas that no test has had. */
   free: string[]
+  /** How long its start took. Without it, no program would ever be there in time where a start takes longer than a test may be late, such as with a database far away. */
+  startMs: number
   /** The people that the program knows, or is told about right now: rooms that need the same ones wait for one another. */
   people: Map<string, Promise<void>>
 }
@@ -146,6 +153,20 @@ async function endRuns({ store, workflows }: Runtime, areaId: string): Promise<v
   for (const { id, parentRunId } of open) await workflows.cancel({ areaId, runId: id, parentRunId, reason: 'The test is over.' })
 }
 
+/**
+ * The engine cancels a run as soon as its database is there, and waits for it without a limit (#1764). Until then the room would stay open, and
+ * the time of all others stand still. After the limit it goes on doing so by itself: nothing begins in an area whose test is over.
+ */
+async function inTime(ending: Promise<void>, ms: number): Promise<void> {
+  const late = Promise.withResolvers<never>()
+  const timer = setTimeout(() => late.reject(new Error(`its runs were not ended within ${Math.round(ms / 1000)} seconds, as when the database is away`)), ms)
+  try {
+    await Promise.race([ending, late.promise])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** The parts without which nothing is missing in a test. What is due in the inbox is done by each room itself, at the moment when it is. */
 const partsOf = (base: PartsBase): Part[] => [releasesPart(base), base.actions, base.workers, enginePart(base.engine, base.clock), base.stopKeeper, base.otherAgents, base.startKeeper]
 
@@ -166,18 +187,23 @@ export function areaIn({ development, areas }: Settings): AreaSettings {
   return area
 }
 
-/** The program closes every area that its settings do not name, and its engine goes on with every run that it finds. */
-async function assertDatabaseForTests({ database: { ownerUrl } }: Settings): Promise<void> {
-  if (!ownerUrl) return
-  const others = (await usedBy(ownerUrl)).areas.filter(({ id }) => !id.startsWith(AREAS))
-  if (others.length > 0) throw new SettingsError([{ field: 'database', message: `belongs to a Runtime with the area ${JSON.stringify(others[0]!.id)}. Tests take a database of their own` }])
+/**
+ * The program closes every area that its settings do not name, and its engine goes on with every run that it finds. So the database has to be one for
+ * tests. The answer: the areas of tests that are over and whose runs could not be ended. No program starts without them.
+ */
+async function areasLeftIn({ database: { ownerUrl } }: Settings): Promise<string[]> {
+  if (!ownerUrl) return []
+  const { areas } = await usedBy(ownerUrl)
+  const other = areas.find(({ id }) => !id.startsWith(AREAS))
+  if (other) throw new SettingsError([{ field: 'database', message: `belongs to a Runtime with the area ${JSON.stringify(other.id)}. Tests take a database of their own` }])
+  return areas.flatMap(({ id, isAtWork }) => (isAtWork ? [id] : []))
 }
 
 export class ProgramBench implements Bench {
   /** The models of the area, for whoever judges or plays beside the agents. A request names no area. */
   readonly asked: Pick<ModelClient, 'call'> = {
     call: async (request, signal, watch) => {
-      if (!this.running) await this.inTurn(async () => this.running ?? (await this.begin(null)))
+      if (!this.running) await this.inTurn(async (turn) => this.running ?? (await this.begin(null, turn)))
       const { program, judgeArea } = this.running!
       return await program.runtime.models.call({ ...request, areaId: judgeArea }, signal, watch)
     },
@@ -206,6 +232,9 @@ export class ProgramBench implements Bench {
   /** What the vendors called their models, by the role that asked, and by its level where it has some: `main easy`. */
   private readonly versions = new Map<string, string>()
   private last: Promise<unknown> = Promise.resolve()
+  /** How many have asked for a turn until now. */
+  private turns = 0
+  private readonly wait: OneWait
   /** The areas of an earlier bench stay in the database, with everything that happened in them. */
   private readonly prefix = `${AREAS}${crypto.randomUUID().slice(0, 8)}-`
   private areas = 0
@@ -218,6 +247,7 @@ export class ProgramBench implements Bench {
     private readonly options: ProgramBenchOptions = {},
   ) {
     this.area = areaIn(settings)
+    this.wait = new OneWait(options.waitForDatabaseMs)
     this.connections = this.area.connections.filter(({ kind, test }) => test !== undefined && !IN_TEST.has(kind))
   }
 
@@ -297,7 +327,7 @@ export class ProgramBench implements Bench {
     // whoever takes the turn hears of it
     prepared.catch(() => {})
     // in the order in which the tests come: one with a time of its own must not overtake those for which it is now
-    const { archive, inTest, workflow, outputOf, functions, others, before, areaId, program: { runtime }, time, inbox, people, leave } = await this.inTurn(async () => ({ ...(await prepared), ...(await this.place(test.at === undefined ? null : new Date(test.at))) }))
+    const { archive, inTest, workflow, outputOf, functions, others, before, areaId, program: { runtime }, time, inbox, people, leave } = await this.inTurn(async (turn) => ({ ...(await prepared), ...(await this.place(test.at === undefined ? null : new Date(test.at), turn)) }))
     try {
       const own = recordedConnections(pkg, test)
       const answered = [...own, ...(others.releases.length > 0 ? [ANSWERS_OF_THE_TEST] : [])]
@@ -341,7 +371,7 @@ export class ProgramBench implements Bench {
           close: async () => {
             this.over.add(areaId)
             try {
-              await endRuns(runtime, areaId).finally(() => workers?.close()).finally(() => systems.close())
+              await inTime(endRuns(runtime, areaId), this.options.endRunsMs ?? END_RUNS_MS).finally(() => workers?.close()).finally(() => systems.close())
             } finally {
               this.writes.delete(areaId)
               leave()
@@ -424,17 +454,17 @@ export class ProgramBench implements Bench {
   // --- The program ----------------------------------------------------------------------------------------------------------------------------
 
   /** An area at the right time. Only in turn, so that nobody comes in while the program starts anew. */
-  private async place(at: Date | null): Promise<Running & { areaId: string; leave(): void }> {
+  private async place(at: Date | null, turn: number): Promise<Running & { areaId: string; leave(): void }> {
     for (;;) {
       const wanted = at ?? new Date()
       const now = this.running?.time.clock.now().getTime() ?? 0
-      const isLate = now > wanted.getTime() + (at ? LATE_MS : LATE_TODAY_MS)
+      const isLate = now > wanted.getTime() + (at ? LATE_MS + (this.running?.startMs ?? 0) : LATE_TODAY_MS)
       const isEarly = now < wanted.getTime()
       if (this.running && this.running.free.length > 0 && !isLate && !isEarly) break
       // nobody's time is set while they are at work
       if (this.inside > 0) await this.empty.promise
       else if (this.running && this.running.free.length > 0 && isEarly) this.running.time.set(wanted)
-      else await this.begin(at)
+      else await this.begin(at, turn)
     }
     const running = this.running!
     const leaveTime = running.time.enter()
@@ -454,14 +484,21 @@ export class ProgramBench implements Bench {
     }
   }
 
-  private async begin(at: Date | null): Promise<void> {
+  private async begin(at: Date | null, turn: number): Promise<void> {
     await this.stop()
-    const { rooms = ROOMS, workers, around: _, ...options } = this.options
+    this.running = await this.wait.start(turn, () => this.turns, (waitForDatabaseMs) => this.programAt(at, waitForDatabaseMs))
+  }
+
+  private async programAt(at: Date | null, waitForDatabaseMs: number): Promise<Running> {
+    const { rooms = ROOMS, workers, endRunsMs: _ms, around: _, ...options } = this.options
     const { settings, area } = this
     const areas = Array.from({ length: rooms + 1 }, () => `${this.prefix}${++this.areas}`)
     const [judgeArea, ...free] = areas as [string, ...string[]]
     const clock = new TestClock(at ?? undefined)
-    await assertDatabaseForTests(settings)
+    const began = clock.now().getTime()
+    const left = await areasLeftIn(settings)
+    for (const id of left) this.over.add(id)
+    areas.push(...left)
     // a test can talk with an agent and begin with a file, and says what stands in a knowledge base and in the tables, whatever the area itself has. A script fails by itself where there is no box
     const features = [...new Set([...area.features, 'chat' as const, 'files' as const, 'knowledge' as const, 'knowledge_facts' as const, 'sealed_box' as const, 'web' as const, 'flows' as const, 'questions' as const])]
     const own: Settings = {
@@ -475,9 +512,10 @@ export class ProgramBench implements Bench {
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])), areaConnections: Object.fromEntries(areas.map((id) => [id, settings.models.areaConnections?.[area.id] ?? {}])) },
       areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, files: { ...area.files, linkMinutes: area.files.linkMinutes ?? LINK_MINUTES }, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, pictureModels: new MadeUpPictures(), computers: this.pages.computers, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
+    const program = await startProgram(own, { ...options, waitForDatabaseMs, pictureModels: new MadeUpPictures(), computers: this.pages.computers, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime
-    this.running = { program, judgeArea, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
+    for (const id of left) inTime(endRuns(program.runtime, id), this.options.endRunsMs ?? END_RUNS_MS).catch(() => {})
+    return { program, judgeArea, free, startMs: clock.now().getTime() - began, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
   }
 
   /** Around each call of the program: what a write changes belongs to its attempt. */
@@ -541,8 +579,9 @@ export class ProgramBench implements Bench {
     this.shelves.clear()
   }
 
-  private inTurn<T>(work: () => Promise<T>): Promise<T> {
-    const mine = this.last.then(work)
+  private inTurn<T>(work: (turn: number) => Promise<T>): Promise<T> {
+    const turn = ++this.turns
+    const mine = this.last.then(() => work(turn))
     this.last = mine.catch(() => {})
     return mine
   }

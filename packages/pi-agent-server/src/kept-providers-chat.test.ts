@@ -138,7 +138,7 @@ describe('kept providers chat through the Pi SDK (PRV-05)', () => {
       const registry = new ModelRegistry(runtime);
       const override = providerBaseUrlOverride(toPiProviderId(kept.provider), kept.baseUrl);
       if (override) registry.registerProvider(override.provider, { baseUrl: override.baseUrl });
-      // As the subprocess resolves it: Copilot's default is not in the Pi catalog yet (config/pi-catalog-additions.ts)
+      // As the subprocess resolves it: a model that the Pi catalog lacks comes from config/pi-catalog-additions.ts
       const model = resolvePiModel(registry, defaultModel, toPiProviderId(kept.provider), false);
       expect(model).toBeDefined();
       const message = await (runtime as unknown as { streamSimple: Function })

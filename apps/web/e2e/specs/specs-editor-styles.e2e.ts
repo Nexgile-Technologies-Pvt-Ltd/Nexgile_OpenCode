@@ -20,7 +20,8 @@ const sheetsWith = (page: Page, selector: string) => page.evaluate((wanted) => {
 }, selector)
 
 for (const isAhead of [false, true]) {
-  test(`the styles of the editor come ${isAhead ? 'when Specs is fetched ahead' : 'with the first document'}, right behind the app's own, whatever was open before`, async ({ page, browser, specsTeam }) => {
+  test(`the styles of the editor come ${isAhead ? 'when Specs is fetched ahead' : 'with the first document'}, right behind the app's own, whatever was open before`, async ({ page, browser, browserName, specsTeam }) => {
+    test.skip(isAhead && browserName === 'webkit', 'Safari tells a page of no idle time, so nothing is fetched ahead there: the test before this one is its way')
     // Without idle time, as in Safari, nothing is fetched ahead
     if (!isAhead) await page.addInitScript(() => Object.defineProperty(window, 'requestIdleCallback', { value: undefined }))
     const team = await specsTeam(browser, [])

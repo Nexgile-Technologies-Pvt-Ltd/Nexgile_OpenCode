@@ -38,8 +38,10 @@ const AT_ONCE = 3
 const LOOKED_WITHIN_MS = 30_000
 /** Nobody could look into the file: so long somebody waits before the next one tries. */
 const LOOK_AGAIN_MS = 30_000
-/** So many programs have ended while they read it. The next one would, too. */
+/** So many programs have ended while they read it, and none has kept a page of it. The next one would, too. */
 const MOST_TRIES = 5
+/** Of a document with pages to recognise. Each page counts its own attempts, and is left out after five: that has to come before the whole document is given up. */
+const MOST_TRIES_WITH_PICTURES = 2 * MOST_TRIES
 /** So many pages of one document are recognised, which takes an hour. */
 export const MOST_PICTURES = 1_000
 /** After so many the reader looks whether it may still go on. */
@@ -199,7 +201,7 @@ export class BaseKeeper {
     const hold = (until: Date) => store.inArea(areaId, (tx) => holdItem(tx, item.id, this.holder, until), 'bases.hold')
     return whileHeld({ clock, heldMs: this.heldMs }, outer, { hold, letGo: () => store.inArea(areaId, (tx) => letGoItems(tx, this.holder, item.id), 'bases.let_go') }, async (signal, until) => {
       const settings = (await store.inArea(areaId, (tx) => getBase(tx, item.base), 'bases.settings'))?.settings ?? null
-      const found = item.tries > MOST_TRIES ? ({ kind: 'unreadable', why: 'too_much' } as const) : await this.textOf(areaId, item.file, cuttingOf(settings), signal, item.pictures ? async () => void (await store.inArea(areaId, (tx) => itemWentOn(tx, item.id, this.holder), 'bases.went_on')) : null)
+      const found = item.tries > (item.pictures ? MOST_TRIES_WITH_PICTURES : MOST_TRIES) ? ({ kind: 'unreadable', why: 'too_much' } as const) : await this.textOf(areaId, item.file, cuttingOf(settings), signal, item.pictures ? async () => void (await store.inArea(areaId, (tx) => itemWentOn(tx, item.id, this.holder), 'bases.went_on')) : null)
       signal.throwIfAborted()
       if (found.kind === 'later') {
         await store.inArea(areaId, (tx) => letGoItems(tx, this.holder, item.id, new Date(clock.now().getTime() + LOOK_AGAIN_MS)), 'bases.later')
@@ -245,7 +247,7 @@ export class BaseKeeper {
     })
   }
 
-  /** `goesOn`: is told when some of its pages are recognised. Null: nobody recognises them now, and `pictures` says that there are some. */
+  /** `goesOn`: is told after each page that is recognised. Null: nobody recognises them now, and `pictures` says that there are some. */
   private async textOf(
     areaId: string, id: string, cutting: Cutting, signal: AbortSignal, goesOn: (() => Promise<void>) | null,
   ): Promise<{ kind: 'text'; file: FileRow; title: string | null; fields: Record<string, string[]>; parts: Array<{ place: string; text: string }>; left: LeftOut } | { kind: 'unreadable'; why: string } | { kind: 'later' } | { kind: 'pictures' }> {
@@ -296,8 +298,7 @@ export class BaseKeeper {
     if (missing.length > 0 && goesOn === null) return { kind: 'pictures' }
     for (let at = 0; at < missing.length; at += PICTURES_AT_ONCE) {
       if (at > 0 && (await this.parts.isStopped(areaId))) return { kind: 'later' }
-      for (const page of await pictures.read(owner, { id: file.id, bytes, papers }, missing.slice(at, at + PICTURES_AT_ONCE), signal)) known.set(page.page, page)
-      await goesOn!()
+      for (const page of await pictures.read(owner, { id: file.id, bytes, papers }, missing.slice(at, at + PICTURES_AT_ONCE), signal, goesOn!)) known.set(page.page, page)
     }
     const { scans: _, about, files, papers: __, ...read } = whole ?? { kind: 'unreadable' as const, why: 'scan' as const, about: { holds: {}, noticed: [] } }
     const all: Pick<ReadPages, 'read'> = { read: async (_owner, _file, pages) => pages.flatMap((page) => known.get(page) ?? []) }

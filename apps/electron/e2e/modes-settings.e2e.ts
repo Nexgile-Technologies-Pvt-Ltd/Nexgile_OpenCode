@@ -21,6 +21,7 @@ import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
 import { trustFolder } from './support/trust'
 import { composerForm, openSlashMenu, slashMenu, slashModeRow } from './support/modes'
+import { isWritten } from './support/files'
 
 let llm: FakeLlmServer
 
@@ -165,7 +166,7 @@ test('Settings → Modes: create, rename, delete, reset, preview, export and imp
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog
   }, exportPath)
   await window.getByTestId('export-mode-toolbar-button').click()
-  await expect.poll(() => existsSync(exportPath)).toBe(true)
+  await expect.poll(() => isWritten(exportPath)).toBe(true)
   const exported = readFileSync(exportPath, 'utf-8')
   expect(exported).toContain('customModes:')
   expect(exported).toContain('slug: docs-writer')

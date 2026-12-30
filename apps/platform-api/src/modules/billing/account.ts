@@ -6,7 +6,7 @@
  * - `planList`: the plans that are not archived, with their price and whether they can be bought;
  * - `startCheckout`, `openPortal`, `setBillingEmail`: the provider calls, each given up after 10 s (503).
  *
- * Provider calls run outside any transaction; the customer row is created once (`insert … on conflict (org_id) do
+ * Provider calls run outside any transaction; the customer row is created once (`insert … on conflict do
  * nothing`, then read), and the provider gives one customer per organisation (idempotency key `customer:<orgId>`).
  * Return URLs are built here from PLATFORM_PUBLIC_URL, never taken from the request.
  */

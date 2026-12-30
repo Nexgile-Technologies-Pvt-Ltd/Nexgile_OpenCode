@@ -370,7 +370,9 @@ test('the only one who could approve it has approved, and leaves: the owner sign
   await expect(state(page)).toHaveAttribute('data-state', 'published')
 })
 
-test('a second person hears that it waits, opens it from the inbox and approves it, and whoever asked hears that', async ({ page, org, addMember, browser }) => {
+test('a second person hears that it waits, opens it from the inbox and approves it, and whoever asked hears that', async ({ page, org, addMember, browser, consoleGuard }) => {
+  // The page asks for the parts of each organisation of the person; another test may just have deleted one of its own
+  consoleGuard.allow(/\/api\/v1\/orgs\/[0-9a-f-]{36}\/flags$/)
   const project = await readyProject(page, org, addMember)
   await addReport(page.request, org, project)
   const waits = (on: Page): Locator => on.locator('[data-inbox-item]').filter({ hasText: en('web.notifications.types.studio.release.waits.title') })

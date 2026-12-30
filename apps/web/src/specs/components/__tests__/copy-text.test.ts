@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { copyTable, copyText } from '../copy-text'
 
 /** A document as far as copying goes: `execCommand('copy')` tells whoever listens, as a browser does. */
-function pageThat(old: 'copies' | 'refuses' | 'breaks' | 'tells nobody' | 'has none') {
+function pageThat(old: 'copies' | 'copies and says no' | 'refuses' | 'breaks' | 'tells nobody' | 'has none') {
   const listeners = new Set<(event: ClipboardEvent) => void>()
   let held: string | null = null
   let table: string | null = null
@@ -16,7 +16,7 @@ function pageThat(old: 'copies' | 'refuses' | 'breaks' | 'tells nobody' | 'has n
         if (old === 'refuses') return false
         if (old === 'tells nobody') return true
         for (const listener of listeners) listener({ clipboardData: { setData: (type: string, words: string) => void (type === 'text/html' ? (table = words) : (held = words)) }, preventDefault() {}, stopImmediatePropagation: () => void (isStopped = true) } as unknown as ClipboardEvent)
-        return true
+        return old === 'copies'
       },
     }),
   }
@@ -57,6 +57,13 @@ describe('copyText', () => {
     })
   }
 
+  it('counts what is on the clipboard, and not the answer: Safari says no where nothing is marked', async () => {
+    const page = pageThat('copies and says no')
+    use(page, refused)
+    await copyText('an address')
+    expect([page.held(), page.listeners.size]).toEqual(['an address', 0])
+  })
+
   for (const old of ['refuses', 'breaks', 'tells nobody', 'has none'] as const) {
     it(`says that nothing was copied when the older way ${old} too`, async () => {
       const page = pageThat(old)
@@ -76,6 +83,14 @@ describe('copyTable', () => {
     use(page, { writeText: async (words: string) => void written.push(words) })
     await copyTable(table)
     expect([page.held(), page.table(), written, page.listeners.size]).toEqual([table.text, table.html, [], 0])
+  })
+
+  it('writes no text over the table where the browser copied and says no, as Safari does', async () => {
+    const page = pageThat('copies and says no')
+    const written: string[] = []
+    use(page, { writeText: async (words: string) => void written.push(words) })
+    await copyTable(table)
+    expect([page.held(), page.table(), written]).toEqual([table.text, table.html, []])
   })
 
   for (const old of ['refuses', 'breaks', 'tells nobody', 'has none'] as const) {

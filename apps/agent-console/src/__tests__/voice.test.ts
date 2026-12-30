@@ -176,6 +176,23 @@ describe('the voice of the Console', () => {
     expect(heard).toEqual([])
   })
 
+  test('leaves out what holds no longer when its moment comes, and then says what the page has changed', () => {
+    let isDone = false
+    voice.say('Nothing was done: send it once more.', { isOutdated: () => isDone })
+    goOn(200)
+    isDone = true
+    voice.say('Mia took it back.', { isAside: true })
+    goOn(60_000)
+    expect(heard).toEqual(['550: Mia took it back.'])
+    voice.say('Nothing was done: send it once more.', { isOutdated: () => false })
+    voice.say('Three more came.', { isAside: true })
+    goOn(60_000)
+    expect(heard.slice(1).map((one) => one.replace(/^\d+: /, ''))).toEqual(['Nothing was done: send it once more.'])
+    voice.say('Nothing was done: send it once more.', { isOutdated: () => true })
+    goOn(60_000)
+    expect(heard).toHaveLength(2)
+  })
+
   test('leaves out what the page has changed by itself when the person hears what became of what they did', () => {
     voice.say('Ada took it back.', { isAside: true })
     voice.say('You took it back.')

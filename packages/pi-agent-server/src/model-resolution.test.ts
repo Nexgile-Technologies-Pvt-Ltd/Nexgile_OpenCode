@@ -104,9 +104,33 @@ describe('resolvePiModel', () => {
         expect(sibling).toBeDefined();
         expect(model).toEqual({ ...sibling!, id: addition.id, name: addition.name });
       }
+      // The catalog has these itself since Pi 1.12
+      for (const [provider, id] of [['amazon-bedrock', 'us.anthropic.claude-opus-5-6'], ['github-copilot', 'claude-opus-5.6'], ['github-copilot', 'claude-sonnet-5.6']] as const) {
+        expect(resolvePiModel(modelRegistry, `pi/${id}`, provider, false)).toMatchObject({ id, provider });
+      }
       expect(resolvePiModel(modelRegistry, 'us.anthropic.claude-opus-5-6', 'openai', false)).toBeUndefined();
       // A custom endpoint labelled with the provider never gets the provider's model
       expect(resolvePiModel(modelRegistry, 'claude-opus-5.6', 'github-copilot', true)).toBeUndefined();
+    });
+  });
+
+  describe('Bedrock without cross-region inference', () => {
+    it('a model that the Pi catalog lists only for a geography runs under its plain id', async () => {
+      const { modelRegistry } = await createTestPiRuntime();
+      for (const id of [
+        'anthropic.claude-sonnet-4-5-20250929-v1:0', 'anthropic.claude-haiku-4-5-20251001-v1:0', 'anthropic.claude-opus-4-1-20250805-v1:0',
+        'anthropic.claude-fable-5-1', 'anthropic.claude-fable-5-2', 'amazon.nova-2-lite-v1:0', 'meta.llama4-scout-17b-instruct-v1:0', 'writer.palmyra-x5-v1:0',
+      ]) {
+        const regional = modelRegistry.find('amazon-bedrock', `us.${id}`)!;
+        const { name, ...rest } = resolvePiModel(modelRegistry, `pi/${id}`, 'amazon-bedrock', false)!;
+        expect({ ...rest, name: `${name} (US)` }, id).toEqual({ ...regional, id });
+      }
+      // One of the catalog's own stays as it is, and so does the choice of a geography
+      for (const id of ['anthropic.claude-fable-5', 'eu.anthropic.claude-sonnet-4-5-20250929-v1:0']) {
+        expect(resolvePiModel(modelRegistry, id, 'amazon-bedrock', false)).toEqual(modelRegistry.find('amazon-bedrock', id));
+      }
+      expect(resolvePiModel(modelRegistry, 'anthropic.claude-none', 'amazon-bedrock', false)).toBeUndefined();
+      expect(resolvePiModel(modelRegistry, 'anthropic.claude-sonnet-4-5-20250929-v1:0', 'anthropic', false)).toBeUndefined();
     });
   });
 

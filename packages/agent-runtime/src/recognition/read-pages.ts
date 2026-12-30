@@ -85,8 +85,8 @@ export class ReadPages {
     this.leaseMs = options.leaseMs ?? LEASE_MS
   }
 
-  /** These pages of a file, in their order. Those that nobody has read are read now. Rejects when `signal` ends it, and with `NoRoomToRead`. */
-  async read(owner: OwnerOfFile | OwnerOfBaseFile, file: GivenPages, pages: readonly number[], signal?: AbortSignal): Promise<PageOfFile[]> {
+  /** These pages of a file, in their order. Those that nobody has read are read now. Rejects when `signal` ends it, and with `NoRoomToRead`. `onKept`: after each page that is done here. */
+  async read(owner: OwnerOfFile | OwnerOfBaseFile, file: GivenPages, pages: readonly number[], signal?: AbortSignal, onKept?: () => Promise<void>): Promise<PageOfFile[]> {
     const known = await this.kept(owner, file.id)
     const missing = pages.filter((page) => !known.has(page))
     // the first failure ends the others too, and all of them are over before it is told
@@ -96,9 +96,9 @@ export class ReadPages {
     const ofOthers: number[] = []
     const lanes = await Promise.allSettled(Array.from({ length: Math.min(AT_ONCE, missing.length) }, async () => {
       try {
-        for (const page of next) if (!(await this.readOnce(owner, file, page, all))) ofOthers.push(page)
+        for (const page of next) if (!(await this.readOnce(owner, file, page, all, onKept))) ofOthers.push(page)
         // somebody else reads these, and gives them back when it ends too early
-        for (let page = ofOthers.shift(); page !== undefined; page = ofOthers.shift()) while (!(await this.readOnce(owner, file, page, all))) await pause(this.options.clock, LOOK_MS, all)
+        for (let page = ofOthers.shift(); page !== undefined; page = ofOthers.shift()) while (!(await this.readOnce(owner, file, page, all, onKept))) await pause(this.options.clock, LOOK_MS, all)
       } catch (error) {
         failed.abort(error)
         throw error
@@ -120,7 +120,7 @@ export class ReadPages {
   }
 
   /** Reads the page, unless it is read already. False: somebody else reads it now. */
-  private async readOnce(owner: OwnerOfFile | OwnerOfBaseFile, file: GivenPages, page: number, signal: AbortSignal): Promise<boolean> {
+  private async readOnce(owner: OwnerOfFile | OwnerOfBaseFile, file: GivenPages, page: number, signal: AbortSignal, onKept?: () => Promise<void>): Promise<boolean> {
     const { store, clock, languagesOf } = this.options
     const { areaId } = owner
     const runId = 'file' in owner ? null : owner.runId
@@ -135,6 +135,7 @@ export class ReadPages {
     }
     if (tries > MOST_TRIES) {
       await this.put(owner, fileId, page, { state: 'failed', why: 'too_much', at: now })
+      await onKept?.()
       return true
     }
 
@@ -155,6 +156,7 @@ export class ReadPages {
       const at = clock.now()
       await this.put(owner, fileId, page, answer.ok ? { ...answer.read, state: 'found', at } : { state: 'failed', why: answer.why, at })
       isKept = true
+      await onKept?.()
       return true
     } catch (error) {
       // another program has the page now

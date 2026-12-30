@@ -172,7 +172,8 @@ function eventOf({ support, made, left, problem }: IndexesMade): MigrationEvent 
 /** What is in a database before anything is changed there: other tables than those of a Runtime, and the areas of the one that used it, of any version. */
 export interface UsedBy {
   others: boolean
-  areas: Array<{ id: string; settings: Json }>
+  /** `isAtWork`: runs in it are not over. */
+  areas: Array<{ id: string; settings: Json; isAtWork: boolean }>
 }
 
 /** For whoever must not touch a database that somebody works with. It asks and changes nothing. */
@@ -185,8 +186,10 @@ export async function usedBy(ownerUrl: string): Promise<UsedBy> {
           exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('r', 'p') and n.nspname !~ '^pg_' and n.nspname <> 'information_schema') as any`) as Array<{ ours: boolean; any: boolean }>
       if (!there!.ours) return { others: there!.any, areas: [] }
       await tx`select set_config('agent_runtime.area_id', '*', true)`
-      const rows = (await tx`select id, settings::text as settings from public.areas order by id`) as Array<{ id: string; settings: string }>
-      return { others: false, areas: rows.map(({ id, settings }) => ({ id, settings: JSON.parse(settings) as Json })) }
+      const rows = (await tx`
+        select id, settings::text as settings, exists (select 1 from public.runs r where r.area_id = a.id and r.ended_at is null) as at_work
+        from public.areas a order by id`) as Array<{ id: string; settings: string; at_work: boolean }>
+      return { others: false, areas: rows.map(({ id, settings, at_work }) => ({ id, settings: JSON.parse(settings) as Json, isAtWork: at_work })) }
     })
   } catch (err) {
     throw openingError(err, 'used by')

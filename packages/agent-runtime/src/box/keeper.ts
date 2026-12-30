@@ -229,10 +229,11 @@ export class BoxKeeper implements Boxes {
     const stop = () => void this.takeAway(session)
     until.addEventListener('abort', stop, { once: true })
     try {
-      if (await session.isReady()) return session
+      const why = await session.whyNotReady()
+      if (why === null) return session
       this.takeAway(session)
       until.throwIfAborted()
-      throw new NoBox('A new box ended before it began.')
+      throw new NoBox(why)
     } finally {
       until.removeEventListener('abort', stop)
     }
@@ -304,7 +305,8 @@ export class BoxKeeper implements Boxes {
   }
 
   private doesNotWork(why: string): void {
-    if (this.why === null) this.options.log.warn('boxes_do_not_work', { why })
+    // once for each reason, and at the first start too: the log is where an administrator looks first
+    if (this.why !== why) this.options.log.warn('boxes_do_not_work', { why })
     this.why = why
     for (const { session } of this.warm.splice(0)) this.takeAway(session)
   }

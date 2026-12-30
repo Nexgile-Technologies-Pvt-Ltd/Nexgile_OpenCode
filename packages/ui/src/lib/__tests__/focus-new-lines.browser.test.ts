@@ -72,6 +72,36 @@ describe.skipIf(typeof browser === 'string')('what has the focus after "Show mor
     // the button is locked while it is answered, and a browser takes the focus from it
     expect(await focusedAfter(`more(() => { by('more').disabled = true; setTimeout(() => { by('more').disabled = false; by('list').append(...lines(20)) }, 200) })`)).toBe('new0')
   })
+  test('a press before the browser has brought the button into sight (Safari does that a moment after the focus)', async () => {
+    const outOfSight = `by('list').append(...lines(30, 'old')); const toButton = () => by('more').scrollIntoView({ block: 'nearest' })`
+    const atOnce = async (page: Page) => {
+      await page.evaluate(() => document.getElementById('more')!.focus({ preventScroll: true }))
+      expect(await page.evaluate(() => document.getElementById('more')!.getBoundingClientRect().top)).toBeGreaterThan(1_000)
+      await page.keyboard.press('Enter')
+    }
+    const isShown = async (page: Page) => expect(await page.locator('#new0').evaluate((line) => line.contains(document.elementFromPoint(200, line.getBoundingClientRect().top + 20)))).toBe(true)
+    // the page goes to the button before the lines come, and after that
+    expect(await focusedAfter(`${outOfSight}; more(() => { setTimeout(toButton, 20); setTimeout(() => by('list').append(...lines(20)), 80) })`, atOnce, isShown)).toBe('new0')
+    expect(await focusedAfter(`${outOfSight}; more(() => { by('list').append(...lines(20)); setTimeout(toButton, 20) })`, atOnce, isShown)).toBe('new0')
+    // a list that scrolls by itself, with its button below it
+    expect(await focusedAfter(`by('list').style.cssText = 'height: 200px; overflow: auto'; by('list').append(...lines(30, 'old')); by('list').scrollTop = 9999; more(() => by('list').append(...lines(20)))`)).toBe('more')
+    // a browser that scrolls to keep the place, because something above it has grown
+    expect(await focusedAfter(`${outOfSight}; const main = document.querySelector('main'); main.style.overflowAnchor = 'none'; toButton(); more(() => { by('status').style.height = '300px'; main.scrollTop += 300; by('list').append(...lines(20)) })`)).toBe('new0')
+    // few lines: both are in sight then
+    expect(await focusedAfter(`${outOfSight}; more(() => { by('list').append(...lines(2)); setTimeout(toButton, 20) })`, atOnce, isShown)).toBe('more')
+  })
+  test('a group that comes as a whole, such as a new day', async () => {
+    const day = `const day = (n, name) => { const one = document.createElement('section'); one.innerHTML = '<h2 style="height: 70px">' + name + '</h2><ul></ul>'; one.lastChild.append(...lines(n, name)); return one }
+      by('list').replaceWith(day(3, 'today'))`
+    expect(await focusedAfter(`${day}; more(() => by('more').before(day(20, 'yesterday')))`)).toBe('yesterday0')
+    expect(await focusedAfter(`${day}; more(() => by('more').before(day(2, 'yesterday'), day(20, 'before')))`)).toBe('yesterday0')
+    // the rest of the day that was there comes first
+    expect(await focusedAfter(`${day}; more(() => { document.querySelector('section ul').append(...lines(2)); by('more').before(day(20, 'yesterday')) })`)).toBe('new0')
+    // a line with lines in it is one line
+    expect(await focusedAfter(`${day}; more(() => { const one = day(20, 'yesterday'); one.querySelector('li').innerHTML = '<ul><li id="inside">1</li></ul>'; by('more').before(one) })`)).toBe('yesterday0')
+    // a group in the place of another list says nothing about this one
+    expect(await focusedAfter(`${day}; more(() => by('title').before(day(20, 'yesterday')))`)).toBe('more')
+  })
   test('from there Tab goes to what can be pressed in it, a second Enter opens nothing, and the line keeps no trace', async () => {
     await focusedAfter(`more(() => by('list').append(...lines(20)))`, byKey, async (page) => {
       await page.keyboard.press('Enter')

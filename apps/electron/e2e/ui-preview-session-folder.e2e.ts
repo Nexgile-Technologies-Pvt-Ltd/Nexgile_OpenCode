@@ -25,6 +25,7 @@ import {
 } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
 import { pickMode } from './support/modes'
+import { isWritten } from './support/files'
 
 let llm: FakeLlmServer | undefined
 
@@ -127,7 +128,7 @@ test('session-folder previews stay out of the project until Save to folder', asy
   await save.click()
   const saved = join(project, 'agent_generated', 'ui-preview', 'pricing-card.html')
   await expect(window.getByText('Saved to the folder')).toBeVisible({ timeout: 15_000 })
-  await expect.poll(() => existsSync(saved)).toBe(true)
+  await expect.poll(() => isWritten(saved)).toBe(true)
   expect(readFileSync(saved, 'utf8')).toBe(CARD_HTML)
   expect(git('status', '--porcelain', '-uall')).toBe('?? agent_generated/ui-preview/pricing-card.html\n')
   await window.keyboard.press('Escape')

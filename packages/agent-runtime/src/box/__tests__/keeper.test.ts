@@ -144,9 +144,16 @@ describe('the walls', () => {
     const maker = new MadeUpMaker()
     maker.hole = '/var/run/docker.sock'
     const keeper = await keeperOf(maker, {}, false)
-    await until(() => maker.trials > 0 && keeper.state.trials.length > 0 && log.some((line) => line.startsWith('boxes_do')) === false && keeper.state.why!.includes('hole'))
+    await until(() => maker.trials > 0 && keeper.state.trials.length > 0 && keeper.state.why!.includes('hole'))
     expect(keeper.state).toMatchObject({ way: null, why: 'The walls of the box have a hole. From the inside it could reach or do: /var/run/docker.sock.' })
     expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'refused', code: 'no_box' })
+    // the log says it too, although no box has ever worked here. Each reason stands there once, however often it looks again
+    const tried = maker.trials
+    await until(() => maker.trials > tried + 2)
+    expect(log).toEqual(['boxes_do_not_work: The walls of the box have a hole. From the inside it could reach or do: /var/run/docker.sock.'])
+    maker.hole = 'example.com'
+    await until(() => keeper.state.why!.includes('example.com'))
+    expect(log).toEqual([expect.any(String), 'boxes_do_not_work: The walls of the box have a hole. From the inside it could reach or do: example.com.'])
     maker.hole = null
     await until(() => keeper.state.way === 'gvisor')
     expect(textOf(await keeper.run(callOf('x')))).toBe('x')

@@ -9,9 +9,12 @@ const LABEL = 'nexgile-agents.dev'
 
 const problem = (code: string, message: string): CommandError => new CommandError(EXIT.problem, code, message)
 
+/** The last words of Docker after each command that failed. They say nothing of the reason, which stands above them. */
+const SEE_HELP = /^Run 'docker .*--help' for more information$/
+
 /** The line of a log that says most, for a message of one line. */
 export function lastWords(log: string): string {
-  const lines = log.trim().split('\n')
+  const lines = log.trim().split('\n').filter((line) => line.trim() !== '' && !SEE_HELP.test(line.trim()))
   return (lines.findLast((line) => /\b(?:fatal|panic|error)\b/i.test(line)) ?? lines.at(-1) ?? '').trim().slice(0, 500)
 }
 

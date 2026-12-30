@@ -3,7 +3,9 @@
  * other way: a pod shares the kernel of its node with everything else there, and that is not enough for code that nobody knows.
  *
  * A pod always has a network, and the rules of the chart close it. Whether the network of this cluster keeps such rules, the trial from the
- * inside shows (`probe.ts`). The service has the right to make, see and delete pods in its own name space, and to speak to them, and no other.
+ * inside shows (`probe.ts`). Some networks begin with it only when the pod is there already, so each box looks for itself before it says that it
+ * is ready (`network` in infra/agent-runtime/box/inside.py). The service has the right to make, see and delete pods in its own name space, and
+ * to speak to them, and no other.
  */
 import { readFile } from 'node:fs/promises'
 import { type BoxMaker, BOX_USER, type MakerOptions, memoryOf, NoBox, type OpenBox, TEMPORARY } from './maker.ts'
@@ -72,7 +74,7 @@ export class KubernetesBoxes implements BoxMaker {
       signal.throwIfAborted()
       await this.untilItRuns(name, signal)
       const line = await this.attach(name, signal)
-      return { name, output: line.output(), write: line.write, remove: () => this.remove(name, line) }
+      return { name, hasNetwork: true, output: line.output(), write: line.write, remove: () => this.remove(name, line) }
     } catch (error) {
       await this.delete(name)
       throw error

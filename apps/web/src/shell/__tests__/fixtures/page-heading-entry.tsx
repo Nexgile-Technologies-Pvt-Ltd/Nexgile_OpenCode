@@ -21,6 +21,7 @@ function Page() {
       <aside data-agent-drawer=""><h2 id="drawer" tabIndex={-1}>Ask the agent</h2><button type="button" id="cited">A page</button></aside>
       <input id="field" aria-label="Search" />
       <button type="button" id="button">Button</button>
+      <button type="button" id="agent" data-agent-drawer-toggle="">Ask the agent</button>
       {shown === 'page' && <Heading />}
       {shown === 'late' && <LateHeading />}
       {/* a page in a sheet over the list: its heading is part of what is open */}

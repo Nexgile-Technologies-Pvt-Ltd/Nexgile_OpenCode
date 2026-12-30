@@ -10,16 +10,30 @@ import { steady } from '../../support/waits.ts'
 const FIELDS_MAX = 12
 /** So long after the minute no answer has changed anything any more. */
 const STILL_MS = 700
+/** A field that the page has taken away is waited for so long, and then named. Without a limit the walk stood still until its test ended. */
+const FIELD_MS = 10_000
+const LIMIT = { timeout: FIELD_MS }
 
 export async function typedIsLost(page: Page): Promise<string[]> {
   const fields = page.locator('main :is(textarea, input:is(:not([type]), [type="text"], [type="url"], [type="number"]))').filter({ visible: true })
   const typed: number[] = []
   for (let at = 0; at < Math.min(await fields.count(), FIELDS_MAX); at++) {
     const field = fields.nth(at)
-    if (!(await field.isEditable())) continue
-    await field.fill((await field.getAttribute('type')) === 'number' ? '7' : 'Words of mine')
-    // a field may write them in its own way, such as the key of a project
-    await field.evaluate((one: HTMLInputElement, at) => Object.assign(one.dataset, { typed: one.value, typedAt: at }), at)
+    const isEditable = await field.isEditable(LIMIT).catch(async (error: unknown) => {
+      // one that went before anybody wrote in it takes no words along, such as the agent's question box when it turns out that no AI is
+      // connected
+      if (await fields.count() <= at) return false
+      throw error
+    })
+    if (!isEditable) continue
+    try {
+      await field.fill((await field.getAttribute('type', LIMIT)) === 'number' ? '7' : 'Words of mine', LIMIT)
+      // a field may write them in its own way, such as the key of a project
+      await field.evaluate((one: HTMLInputElement, at) => Object.assign(one.dataset, { typed: one.value, typedAt: at }), at, LIMIT)
+    } catch (error) {
+      if (await fields.count() > at) throw error
+      return [`field ${at + 1} went away while somebody wrote in it`]
+    }
     typed.push(at)
   }
   if (typed.length === 0) return []

@@ -34,7 +34,9 @@ const NAMED = STUDIO_ACTIONS.filter(action => action !== 'studio.skill.approve')
 const EVERY = Object.fromEntries(NAMED.map(action => [action, true]))
 const startPage = (page: Page) => page.locator('[data-studio-home][data-ready]')
 
-test('off by default: no link, the address says so without showing the page first, and the route is refused with the flag', async ({ page, org }) => {
+test('off by default: no link, the address says so without showing the page first, and the route is refused with the flag', async ({ page, org, consoleGuard }) => {
+  // The page asks for the parts of each organisation of the person; another test may just have deleted one of its own
+  consoleGuard.allow(/\/api\/v1\/orgs\/[0-9a-f-]{36}\/flags$/)
   await page.goto(`/o/${org.slug}/agents`)
   await expect(productLink(page, 'specs')).toBeVisible()
   // Who is signed in says which products are on, so a slow answer about the other switches holds nothing up and shows nothing of Studio

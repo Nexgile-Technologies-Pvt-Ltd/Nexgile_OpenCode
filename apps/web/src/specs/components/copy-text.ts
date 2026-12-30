@@ -34,10 +34,12 @@ function copyTheOldWay(words: string, html?: string): boolean {
   }
   document.addEventListener('copy', give, true)
   try {
-    return document.execCommand('copy') && isTaken
+    // its answer says little: Safari's engine says no where nothing is marked, with the words on the clipboard. A browser that refuses asks nobody for them
+    document.execCommand('copy')
   } catch {
-    return false
+    // no copying in this browser
   } finally {
     document.removeEventListener('copy', give, true)
   }
+  return isTaken
 }

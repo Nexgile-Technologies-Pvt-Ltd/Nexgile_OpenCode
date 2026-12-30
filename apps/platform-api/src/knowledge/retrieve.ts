@@ -358,10 +358,10 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     const kept = (await keepsAny(tx)) ? await keptAmong(tx, (await tx.readForModel(null, () => read(counts ? 'counts' : null, limit))).map((r) => r.fileId)) : []
 
     // SRC-6.3: words of a file only when its source said lately who may open it
-    const late = await unchecked(tx, rows.map((r) => r.fileId))
+    const reader = readerOfCaller(viewerId)
+    const late = await unchecked(tx, reader, rows.map((r) => r.fileId))
     rows = rows.filter((r) => !late.has(r.fileId))
     // KNW-3: who is shown words of a file has opened it
-    const reader = readerOfCaller(viewerId)
     await noteFilesOpened(tx, typeof reader === 'string' ? null : reader.userId, [...new Set(rows.map((r) => r.fileId))])
 
     const each = Math.max(1, Math.floor(maxChars / limit))
@@ -388,7 +388,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
       ...originFields(origins.get(r.fileId)),
       ...(isPrivate ? { private: true as const } : {}),
     }))
-    return { hits, leftOut, rows, asked: { questions, languages, scopes }, notChecked: [...new Set(late.values())].sort((a, b) => a.localeCompare(b, 'en')), kept }
+    return { hits, leftOut, rows, asked: { questions, languages, scopes }, notChecked: [...new Set(late.values())].filter((source) => source !== null).sort((a, b) => a.localeCompare(b, 'en')), kept }
   }
 
   /** What each place answers, one after the other in the reader's transaction, and how long all of it took. */

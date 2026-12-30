@@ -8,7 +8,7 @@ import { BOX_LIMITS, type BoxCall, type BoxFile, type BoxLimit, BROWSER, COMPUTE
 
 const Line = z.int().min(1)
 const Said = z.discriminatedUnion('is', [
-  z.object({ is: z.literal('ready') }),
+  z.object({ is: z.literal('ready'), network: z.enum(['closed', 'open']).optional() }),
   z.object({ is: z.literal('begun') }),
   z.object({ is: z.literal('output'), of: z.enum(['out', 'err']) }),
   z.object({ is: z.literal('file'), name: z.string() }),
@@ -21,6 +21,8 @@ type Said = z.output<typeof Said>
 
 /** So much longer than its limit a program may take before the box is ended from here: until then the box says itself what happened. */
 export const GRACE_MS = 3_000
+
+const ENDED = 'A new box ended before it began.'
 
 export interface SessionEnd {
   /** Null: the box ended or said what no box says, and nobody knows what the program did. */
@@ -40,14 +42,20 @@ export class BoxSession {
     this.said = this.listen()
   }
 
-  /** The first program of the box is there. False: it is not, and never will be. */
-  async isReady(): Promise<boolean> {
+  /**
+   * Null: the first program of the box is there, and no program of a call is in it yet, so what it says of its network can be believed.
+   * Else why the box gets no call.
+   */
+  async whyNotReady(): Promise<string | null> {
     try {
       // it is asked, because a cluster gives the line to a box that has begun already
       void this.box.write(frameOf({ do: 'hello' }))
-      return (await this.said.next()).value?.said.is === 'ready'
+      const first = (await this.said.next()).value?.said
+      if (first?.is !== 'ready') return ENDED
+      if (first.network === 'open') return 'The walls of the box have a hole. Its network was still open after 30 seconds: the network of this cluster does not keep the rules of pods (NetworkPolicy).'
+      return this.box.hasNetwork && first.network !== 'closed' ? 'The box does not say whether its network is closed. Its image is older than this service: take the image of the same release.' : null
     } catch {
-      return false
+      return ENDED
     }
   }
 

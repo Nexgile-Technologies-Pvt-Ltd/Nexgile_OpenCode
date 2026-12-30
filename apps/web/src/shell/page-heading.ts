@@ -2,7 +2,8 @@
  * Focus moves to the page's heading when a shell page shows (WEB-01 accessibility), unless the person is already typing
  * in a field: a heading drawn once the page's data has arrived must not take the cursor out of, say, the Specs search
  * box that Ctrl+Shift+F put it in meanwhile (SPC-14). Nor out of what somebody opened meanwhile, over the page or beside it: a menu
- * closes when the focus leaves it, and the agent's drawer waits there for its question box (SHL-6).
+ * closes when the focus leaves it, and the agent's drawer waits there for its question box (SHL-6). Nor from the agent's button, which
+ * has the focus back when the agent was opened and closed again meanwhile.
  */
 import { useCallback, useEffect, useRef } from 'react'
 
@@ -18,6 +19,8 @@ export function typingIn(element: Element | null): boolean {
 
 /** What somebody opens over a page or beside it. */
 const OPENED = '[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], dialog[open], [data-agent-drawer]'
+/** Its button leads to no other page: whoever stands on it since this page was asked for has closed the agent here. */
+const AGENT_BUTTON = '[data-agent-drawer-toggle]'
 /** The address at which the focus went where it is now: a link of a menu or of the drawer had it before the page that it leads to. */
 let focusedAt: string | null = null
 if (typeof document !== 'undefined') document.addEventListener?.('focusin', () => { focusedAt = window.location.pathname }, true)
@@ -29,8 +32,9 @@ if (typeof document !== 'undefined') document.addEventListener?.('focusin', () =
 export function isBusyElsewhere(heading: Element | null): boolean {
   const { activeElement } = document
   if (typingIn(activeElement)) return true
+  if (focusedAt !== window.location.pathname) return false
   const opened = activeElement?.closest?.(OPENED)
-  return opened != null && !opened.contains(heading) && focusedAt === window.location.pathname
+  return opened ? !opened.contains(heading) : activeElement?.matches?.(AGENT_BUTTON) === true
 }
 
 export function usePageHeadingFocus<T extends HTMLElement = HTMLHeadingElement>() {

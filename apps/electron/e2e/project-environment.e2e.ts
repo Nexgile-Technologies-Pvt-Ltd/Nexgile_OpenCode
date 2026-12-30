@@ -14,6 +14,7 @@ import { startFakeLlmServer, toolCallsOnPrompt, type FakeLlmServer } from './sup
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { findSessionDirs } from './support/session-dirs'
 import { closeProjectSettings, newProjectChat, openProjectSettings } from './support/project-page'
+import { isWritten } from './support/files'
 
 const SECRET = `s3cret-${Math.random().toString(36).slice(2)}-value`
 const TRIGGER = 'Show the project variables'
@@ -159,7 +160,7 @@ test('PRJ-07: a project secret reaches a session\'s shell command but no file or
   const allow = window.getByRole('button', { name: 'Yes', exact: true })
   if (await allow.waitFor({ timeout: 20_000 }).then(() => true, () => false)) await allow.click()
   await expect(transcriptMessage(window, /^Tool result:/)).toBeVisible({ timeout: 60_000 })
-  await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true)
+  await expect.poll(() => isWritten(outFile), { timeout: 30_000 }).toBe(true)
   expect(readFileSync(outFile, 'utf-8')).toBe(`${SECRET}\nstaging\n`)
   const sessionDir = findSessionDirs(profile.configDir).find(d => !before.has(d))!
   expect(JSON.parse(readFileSync(join(sessionDir, 'session.jsonl'), 'utf-8').split('\n')[0]!).projectId).toBe(saved.id)

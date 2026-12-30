@@ -9,7 +9,7 @@
  * - An answer that a person may not have is not a fault: nothing is said about it.
  * - A laptop without a network: what a page heard of and asked for in vain is there once the network is.
  */
-import type { Page, Route } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { NEEDS_LOCAL_STACK, localStack } from '../support/notifications.ts'
@@ -48,6 +48,18 @@ const again = (page: Page) => main(page).getByRole('button', { name: en('specs.p
 const readOf = (projectId: string, read: string) => new RegExp(`/spec-projects/${projectId}/${read}(\\?|$)`)
 const refuse = (status: number, code: string) => (route: Route) =>
   route.request().method() === 'GET' ? route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ error: { code, message: 'made up' } }) }) : route.fallback()
+/** The press from which on the answers at `ats` come. Not before it: a page also reads again by itself, when its line to the server opens, and then there is nothing left to press. */
+const pressAndAnswer = async (page: Page, button: Locator, ...ats: RegExp[]) => {
+  await page.evaluate(() => {
+    const at = window as unknown as { pressed: boolean }
+    at.pressed = false
+    document.addEventListener('click', () => (at.pressed = true), { capture: true, once: true })
+  })
+  // stays for the pages after this one, which have no press to wait for: taken away now, it would drop the answer that is on its way
+  const waits = () => page.evaluate(() => (window as unknown as { pressed?: boolean }).pressed === false).catch(() => false)
+  for (const at of ats) await page.route(at, async (route) => ((await waits()) ? refuse(500, 'internal')(route) : route.continue()))
+  await button.click()
+}
 
 for (const part of [0, 1, 2])
   test(`a page whose list cannot be read says so in the page, and one press reads it again (${part + 1} of 3)`, async ({ page, browser, specsTeam }) => {
@@ -66,8 +78,7 @@ for (const part of [0, 1, 2])
         await expect(said.first()).toBeVisible()
         // never both: a list that is not known is not an empty one
         await expect(main(page).locator('[data-place-empty]')).toHaveCount(0)
-        await page.unroute(at)
-        await again(page).first().click()
+        await pressAndAnswer(page, again(page).first(), at)
         await expect(said).toHaveCount(0)
         await expect(again(page)).toHaveCount(0)
       })
@@ -95,8 +106,7 @@ test('Scope says which half of its choice is missing, and reads it again', async
     // still not there: it is still said
     await missing.getByRole('button').click()
     await expect(missing).toBeVisible()
-    await page.unroute(at)
-    await missing.getByRole('button').click()
+    await pressAndAnswer(page, missing.getByRole('button'), at)
     await expect(missing).toHaveCount(0)
     await expect(board(`release:${release.id}`)).toBeVisible()
   })
@@ -107,8 +117,7 @@ test('Scope says which half of its choice is missing, and reads it again', async
     await page.goto(scope)
     await expect(board(`release:${release.id}`)).toBeVisible({ timeout: 30_000 })
     await expect(missing).toContainText(en('specs.scope.specsMissing'))
-    await page.unroute(at)
-    await missing.getByRole('button').click()
+    await pressAndAnswer(page, missing.getByRole('button'), at)
     await expect(missing).toHaveCount(0)
     await expect(choice.locator('option', { hasText: 'Pay later' })).toHaveCount(1)
   })
@@ -118,8 +127,7 @@ test('Scope says which half of its choice is missing, and reads it again', async
     await page.goto(scope)
     await expect(again(page)).toHaveCount(1, { timeout: 30_000 })
     await expect(missing).toHaveCount(0)
-    for (const read of ['specs', 'releases']) await page.unroute(readOf(project.id, read))
-    await again(page).click()
+    await pressAndAnswer(page, again(page), readOf(project.id, 'specs'), readOf(project.id, 'releases'))
     await expect(board(`release:${release.id}`)).toBeVisible()
     await expect(again(page)).toHaveCount(0)
   })
@@ -150,8 +158,7 @@ test('What happened says when it cannot name the documents, and names them after
   await expect(row).toContainText(en('specs.versions.timeline.unknownDocument'), { timeout: 30_000 })
   await expect(missing).toContainText(en('specs.versions.timeline.namesMissing'))
   await expectNoSeriousViolations(page)
-  await page.unroute(at)
-  await missing.getByRole('button').click()
+  await pressAndAnswer(page, missing.getByRole('button'), at)
   await expect(row).toContainText('Pay later')
   await expect(missing).toHaveCount(0)
 
@@ -163,8 +170,7 @@ test('What happened says when it cannot name the documents, and names them after
   await page.reload()
   await expect(missing).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('[data-history-row]', { hasText: 'Pay later' }).first()).toBeVisible()
-  await page.unroute(readOf(project.id, 'documents'))
-  await missing.getByRole('button').click()
+  await pressAndAnswer(page, missing.getByRole('button'), readOf(project.id, 'documents'))
   await expect(row).toContainText('Who buys here')
   await expect(missing).toHaveCount(0)
 
@@ -202,8 +208,7 @@ test('Work does not say that a project has no phases when they could not be read
   await page.goto(`${specsPaths.project(team.orgSlug, 'SHOP')}/items`)
   await expect(failed).toBeVisible({ timeout: 30_000 })
   await expectNoSeriousViolations(page)
-  await page.unroute(at)
-  await failed.getByRole('button').click()
+  await pressAndAnswer(page, failed.getByRole('button'), at)
   await expect(failed).toHaveCount(0)
   await expect(page.locator('main')).toContainText('Foundation')
 })
