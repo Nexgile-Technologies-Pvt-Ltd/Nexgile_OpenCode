@@ -39,6 +39,11 @@ const inLibrary = (tx: OrgTx) => tx.fragment`
     from studio_texts t join lateral (select e.title, e.file from studio_text_versions e where e.org_id = t.org_id and e.text_id = t.id order by (e.state <> 'refused') desc, e.version desc limit 1) v on true
     where t.org_id = ${tx.orgId}) l`
 
+export async function countLibrary(tx: OrgTx): Promise<number> {
+  const [row] = await tx.named('studio.ready.library')<{ n: number }>`select count(*)::int as n from studio_texts where org_id = ${tx.orgId}`
+  return row!.n
+}
+
 export interface PlaceRow {
   in: 'library' | 'project'
   id: string

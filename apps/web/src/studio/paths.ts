@@ -26,6 +26,9 @@
  *   skills/:textId                 one of them, in its newest version or in `?version=`, with the file `?file=`
  *   skills/:textId/change          the form for its next version
  *   skills/:textId/compare         what is different between its versions `?from=` and `?to=`
+ *   skills/ready[/:readyId]        the ready skills that come with Studio (BLD-6), with one of them open; `?search=` and `?area=` find some, `?language=` says in which language
+ *   skills/ready/:readyId/in/:projectId/:name   what would be different in the newer version of a copy that a project has, with the file `?file=`
+ *   skills/:textId/ready           the same for a copy in the library
  *   skills/address                 skills from a Git address (BLD-7), with the link `?address=` in its field
  *   skills/:textId/together        those that came in with this one and wait, to decide about all of them
  *   skills/:textId/newer           what would be different in the newer version at its source, with the file `?file=`
@@ -47,11 +50,13 @@
 export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git', 'members'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'skillsAddress' } | { page: 'skillsTogether'; textId: string } | { page: 'newerSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+/** Where a copy of a ready skill stands. */
+export type ReadyCopyAt = { in: 'library'; textId: string } | { in: 'project'; projectId: string; name: string }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'allRuntimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'skillsAddress' } | { page: 'readySkills'; readyId: string | null } | { page: 'newerReadySkill'; at: ReadyCopyAt } | { page: 'skillsTogether'; textId: string } | { page: 'newerSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
-/** The id of a ready project: its page says whether there is one. */
+/** The id of a ready project or a ready skill, and the name of a skill in a project: the page says whether there is one. */
 const READY_ID = /^[a-z][a-z0-9-]{0,63}$/
 const isView = (name: string): name is ProjectView => (PROJECT_VIEWS as readonly string[]).includes(name)
 
@@ -94,9 +99,15 @@ export function matchStudioRoute(rest: string): StudioRoute {
     if (parts.length === 1) return { page: 'skills', textId: null }
     if (parts.length === 2 && first === 'new') return { page: 'newSkill' }
     if (parts.length === 2 && first === 'address') return { page: 'skillsAddress' }
+    if (first === 'ready') {
+      const [, , readyId = null, within, projectId, name] = parts
+      if (readyId !== null && !READY_ID.test(readyId)) return { page: 'notFound' }
+      if (parts.length <= 3) return { page: 'readySkills', readyId }
+      return parts.length === 6 && within === 'in' && isId(projectId!) && READY_ID.test(name!) ? { page: 'newerReadySkill', at: { in: 'project', projectId: projectId!.toLowerCase(), name: name! } } : { page: 'notFound' }
+    }
     if (parts.length > 3 || !isId(first!)) return { page: 'notFound' }
     const textId = first!.toLowerCase()
-    return view === undefined ? { page: 'skills', textId } : view === 'change' ? { page: 'changeSkill', textId } : view === 'compare' ? { page: 'compareSkill', textId } : view === 'together' ? { page: 'skillsTogether', textId } : view === 'newer' ? { page: 'newerSkill', textId } : { page: 'notFound' }
+    return view === undefined ? { page: 'skills', textId } : view === 'change' ? { page: 'changeSkill', textId } : view === 'compare' ? { page: 'compareSkill', textId } : view === 'together' ? { page: 'skillsTogether', textId } : view === 'newer' ? { page: 'newerSkill', textId } : view === 'ready' ? { page: 'newerReadySkill', at: { in: 'library', textId } } : { page: 'notFound' }
   }
   if (parts[0] === 'decision-tables') {
     if (parts.length === 1) return { page: 'tableLibrary', tableId: null }
@@ -162,6 +173,11 @@ export const studioTextPath = (orgSlug: string, textId: string): string => `${st
 /** `place`: what is searched there, and for one of them its version and its open file. */
 export const studioSkillsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/skills${queryOf(place)}`
 export const studioSkillsAddressPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/skills/address${queryOf(place)}`
+export const studioReadySkillsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/skills/ready${queryOf(place)}`
+export const studioReadySkillPath = (orgSlug: string, readyId: string, place: Place = {}): string => `${studioPath(orgSlug)}/skills/ready/${readyId}${queryOf(place)}`
+/** What is new for a copy of a ready skill: in the library, or in a project. */
+export const studioNewerReadyPath = (orgSlug: string, readyId: string, at: ReadyCopyAt, place: Place = {}): string =>
+  `${studioPath(orgSlug)}/skills/${at.in === 'library' ? `${at.textId}/ready` : `ready/${readyId}/in/${at.projectId}/${at.name}`}${queryOf(place)}`
 export const studioNewSkillPath = (orgSlug: string): string => `${studioPath(orgSlug)}/skills/new`
 export const studioSkillPath = (orgSlug: string, textId: string, place: Place = {}, view: '' | '/change' | '/compare' | '/together' | '/newer' = ''): string => `${studioPath(orgSlug)}/skills/${textId}${view}${queryOf(place)}`
 /** The library of decision tables, or one of its tables. `place`: what is searched there, and for one of them its version. */

@@ -127,7 +127,7 @@ export const StudioSkillInfo = z.strictObject({
 })
 export type StudioSkillInfo = z.infer<typeof StudioSkillInfo>
 
-export const StudioSkillList = z.strictObject({ skills: z.array(StudioSkillInfo), limit: Count, /** Projects that the person sees: a skill that all of them have says so. */ projects: Count })
+export const StudioSkillList = z.strictObject({ skills: z.array(StudioSkillInfo), limit: Count, /** Projects that the person sees: a skill that all of them have says so. */ projects: Count, /** The ready skills that come with the service (BLD-6). Left out by one from before them. */ ready: Count.optional() })
 export type StudioSkillList = z.infer<typeof StudioSkillList>
 
 export const StudioSkillFile = z.strictObject({

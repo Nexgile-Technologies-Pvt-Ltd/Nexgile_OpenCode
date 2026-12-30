@@ -75,7 +75,7 @@ export const StudioReadySkill = z.strictObject({
 })
 export type StudioReadySkill = z.infer<typeof StudioReadySkill>
 /** In the order of the page. */
-export const StudioReadySkills = z.strictObject({ skills: z.array(StudioReadySkill) })
+export const StudioReadySkills = z.strictObject({ skills: z.array(StudioReadySkill), /** All skills of the library that the person sees, those from elsewhere too. */ library: Count })
 export type StudioReadySkills = z.infer<typeof StudioReadySkills>
 
 export const StudioReadyCopy = z.strictObject({

@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { wordsOf } from '@nexgile/agent-spec/files'
+import { READY_SKILLS } from '@nexgile/agent-spec/skills/ready'
 import { ORG_ROLES, STUDIO_SKILL_LIMITS as L, StudioSkill, StudioSkillFileContent, StudioSkillList, StudioText, StudioTextList, type STUDIO_SKILL_ROUTES } from '@nexgile/platform-client'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import { byHand, errorOf, type Folder, LETTERS, PICTURE, sent, skillsWorld, textOf, zipOf, type SkillsWorld } from './skills-world.ts'
@@ -46,7 +47,7 @@ describe('who may do what', () => {
       for (const person of Object.values(c.members.B)) {
         expect((await w.call(person, call.method, `${base}${call.path(id)}`, body)).status).toBe(404)
         const mixed = await w.call(person, call.method, `/api/v1/orgs/${c.orgB.id}/studio${call.path(id)}`, body)
-        if (route === 'studio.skills.list') expect(mixed.body).toEqual({ skills: [], limit: L.skills, projects: 0 })
+        if (route === 'studio.skills.list') expect(mixed.body).toEqual({ skills: [], limit: L.skills, projects: 0, ready: READY_SKILLS.length })
         else if (route !== 'studio.skills.create') expect([403, 404]).toContain(mixed.status)
         expect(mixed.text).not.toContain('Refund letters')
       }

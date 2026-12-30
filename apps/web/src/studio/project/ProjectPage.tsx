@@ -45,6 +45,7 @@ const OriginNote = lazy(() => import('../store/OriginNote').then(({ OriginNote: 
 const LockBanner = lazy(() => import('../locks/LockBanner'))
 const ProtectedNote = lazy(() => import('../branches/ProtectedNote'))
 const BranchSwitch = lazy(() => import('../branches/BranchSwitch').then(({ BranchSwitch: button }) => ({ default: button })))
+const ReadyNote = lazy(() => import('../skills/ready/ReadyNote').then(({ ReadyNote: note }) => ({ default: note })))
 const TextsNote = lazy(() => import('../texts/TextsNote').then(({ TextsNote: note }) => ({ default: note })))
 
 const LINK = 'inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-label-sm font-medium text-secondary hover:bg-accent-tint hover:text-accent'
@@ -211,7 +212,8 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
 
   const hasAccess = useGap('org', org.orgId) && !org.personal
   const hasFiles = useGap('flw', org.orgId)
-  const hasBranches = useGap('lib', org.orgId)
+  /** The library, with the branches and the ready skills. */
+  const hasLibrary = useGap('lib', org.orgId)
   const { value: far, again: lookHowFar } = useProgress(client, org.orgId, { project: projectId, version: open?.version, place: view })
   const progress = far?.projects[0] ?? null
   const { isLive, load } = VIEWS[view]
@@ -269,7 +271,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
         <OpenProjectView
           open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onlyLooks={!mayEdit && !isProtected && roleAllows(org.role, 'studio.package.edit')} hasMembers={hasAccess} onReload={() => store.read()} onStep={lookHowFar} history={history} progress={progress} asFile={asFile}
           menu={<ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} actions={actions} action={asked} onAction={setAsked} project={open.project} version={open.version} files={open.files} onChanged={() => store.readAfter()} />}
-          branch={hasBranches && branch && branch.count > 1 && <Suspense><BranchSwitch client={client} orgId={org.orgId} orgSlug={org.slug} projectId={projectId} view={view} branch={branch} /></Suspense>}
+          branch={hasLibrary && branch && branch.count > 1 && <Suspense><BranchSwitch client={client} orgId={org.orgId} orgSlug={org.slug} projectId={projectId} view={view} branch={branch} /></Suspense>}
           locks={<>{isProtected && <Suspense><ProtectedNote name={branch.name} orgSlug={org.slug} projectId={projectId} isOnGit={view === 'git'} /></Suspense>}{hasAccess && open.project.locks && open.project.locks.length > 0 && (
             <Suspense>
               <LockBanner
@@ -282,6 +284,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
             <Suspense>
               <OriginNote client={client} project={open.project} version={open.version} onTaken={() => store.readAfter()} />
               <TextsNote client={client} project={open.project} version={open.version} files={open.files} onTaken={() => store.readAfter()} />
+              {hasLibrary && <ReadyNote client={client} projectId={open.project.id} version={open.version} />}
             </Suspense>
           )}
         />

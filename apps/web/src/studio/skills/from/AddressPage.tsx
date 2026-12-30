@@ -278,7 +278,7 @@ function OpenAddress({ client }: { client: StudioClient }) {
           <p className={PAGE_DESCRIPTION}>{t('studio.skills.intro')}</p>
         </div>
       </header>
-      <SkillTabs open="address" count={list?.skills.length ?? null} />
+      <SkillTabs open="address" count={list?.skills.length ?? null} ready={list?.ready ?? null} />
       {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       <section aria-labelledby={id} className={CARD}>
         <h2 id={id} className={SECTION_TITLE}>{t('studio.skills.from.title')}</h2>

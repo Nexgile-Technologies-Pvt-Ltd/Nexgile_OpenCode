@@ -43,7 +43,7 @@ function skillJson({ id, version, areas, needs, words, search, programs, cases, 
 
 export async function listReady(tx: OrgTx): Promise<StudioReadySkills> {
   const counts = await db.countCopies(tx)
-  return { skills: readySkills().map((skill) => skillJson(skill, counts)) }
+  return { skills: readySkills().map((skill) => skillJson(skill, counts)), library: await db.countLibrary(tx) }
 }
 
 const listOf = (files: Readonly<Record<string, string>>) => {

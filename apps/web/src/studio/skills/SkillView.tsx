@@ -1,5 +1,5 @@
 /** One skill beside the list (LIB-2): its files, what the look at it has found with the approval, the projects that have it, and its versions. */
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CodeXml, FileText } from 'lucide-react'
 import { isNoText } from '@nexgile/agent-spec/files'
@@ -18,7 +18,7 @@ import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE } from '../layout'
 import { usePress } from '../meanwhile'
 import { useOnce } from '../once'
-import { studioProjectPath, studioSkillPath } from '../paths'
+import { studioNewerReadyPath, studioProjectPath, studioReadySkillPath, studioSkillPath } from '../paths'
 import { useStep } from '../release/parts'
 import { untilGone } from '../studio-errors'
 import { VersionMark } from '../texts/parts'
@@ -28,6 +28,7 @@ import { LookedAt } from './LookedAt'
 import { Refused, VersionBadge } from './parts'
 import { ShareDialog } from './ShareDialog'
 import { ownerName, skillProblem, sourceWords } from './skill-words'
+import { Words } from './Words'
 
 export interface SkillViewProps {
   client: StudioClient
@@ -47,22 +48,6 @@ export interface SkillViewProps {
 }
 
 // ── the files ────────────────────────────────────────────────────────────────
-
-const PRE = `max-h-[32rem] min-h-48 min-w-0 overflow-auto rounded-lg border border-border bg-sunken p-3 font-mono text-label-sm whitespace-pre-wrap [font-variant-ligatures:none] wrap-anywhere ${FOCUS}`
-
-/** A text, with the line that a notice speaks of. */
-function Words({ children, label, line }: { children: string; label: string; line: number | null }) {
-  const mark = useRef<HTMLElement>(null)
-  // In braces: a browser of today answers scrolling with a promise, and React takes what an effect gives back for its end
-  useEffect(() => { mark.current?.scrollIntoView({ block: 'nearest' }) }, [line, children])
-  const lines = line === null ? [] : children.split('\n')
-  const isThere = line !== null && line <= lines.length
-  return (
-    <pre dir="auto" tabIndex={0} aria-label={label} className={PRE} data-skill-words="">
-      {isThere ? <>{written(lines.slice(0, line - 1).map((one) => `${one}\n`).join(''))}<mark ref={mark} className="block rounded-xs bg-accent-tint text-foreground outline-1 outline-accent" data-skill-line={line}>{written(lines[line - 1]!) || ' '}</mark>{written(lines.slice(line).join('\n'))}</> : written(children)}
-    </pre>
-  )
-}
 
 function OtherFile({ client, textId, version, file: { path }, line }: { client: StudioClient; textId: string; version: number; file: StudioSkillFile; line: number | null }) {
   const { t } = useTranslation()
@@ -148,6 +133,21 @@ function Uses({ client, now: { skill, uses }, mayTake, onTaken }: { client: Stud
           ))}
         </ul>
       )}
+    </Part>
+  )
+}
+
+/** It is a copy of a ready skill (BLD-6): of which version, and the way to a newer one. */
+function OfReady({ copy: { id, version, language, newer }, textId, mayChange }: { copy: NonNullable<StudioSkill['skill']['ready']>; textId: string; mayChange: boolean }) {
+  const { t } = useTranslation()
+  const { slug } = useCurrentOrg()
+  return (
+    <Part name="ready" title={t('studio.skills.ready.part.title')}>
+      <p className="text-label" data-skill-ready={`${id} ${version} ${language}`} data-skill-ready-newer={newer ?? undefined}>{newer === null ? t('studio.skills.ready.part.newest', { version }) : t('studio.skills.ready.copy.newer', { newer, version })}{newer !== null && '.'}</p>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        {newer !== null && mayChange && <ShellLink href={studioNewerReadyPath(slug, id, { in: 'library', textId })} className={LINK_BUTTON} data-skill-ready-look="">{t('studio.skills.ready.copy.difference')}</ShellLink>}
+        <ShellLink href={studioReadySkillPath(slug, id)} className={`${LINK} inline-flex min-h-8 items-center`}>{t('studio.skills.ready.next.toReady')}</ShellLink>
+      </div>
     </Part>
   )
 }
@@ -252,6 +252,7 @@ export function SkillView({ client, textId, stamp, version, file, line, pathOf, 
         onChanged={(next) => renew(next === null ? null : next.shown.state === 'open' ? t('studio.skills.decide.approved', { version: formatNumber(next.shown.version) }) : t('studio.skills.decide.refused', { version: formatNumber(next.shown.version) }), next)}
       >{shown.state === 'waits' && shown.source.kind === 'git' && <CameWith client={client} textId={textId} version={shown.version} />}</LookedAt>
       {skill.follows && <Source client={client} of={now} follows={skill.follows} onChanged={renew} />}
+      {skill.ready && <OfReady copy={skill.ready} textId={textId} mayChange={mayChange} />}
       <Uses client={client} now={now} mayTake={mayChange} onTaken={renew} />
       <Versions now={now} pathOf={pathOf} />
       {mayChange && <DangerButton onClick={() => setDialog('delete')} className="self-start" data-skill-delete="">{t('studio.skills.remove.open')}</DangerButton>}

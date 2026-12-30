@@ -135995,10 +135995,16 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "library": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
-                    "skills"
+                    "skills",
+                    "library"
                   ],
                   "additionalProperties": false
                 }
@@ -147315,6 +147321,11 @@
                       "maximum": 9007199254740991
                     },
                     "projects": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "ready": {
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
