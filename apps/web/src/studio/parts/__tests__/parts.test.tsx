@@ -55,10 +55,10 @@ describe('a row', () => {
   test('not open: the button to ask, or what was asked for', () => {
     const shown = row(part('mem', { standing: 'closed' }))
     expect([shown.includes('data-part-ask'), shown.includes('data-part-switch')]).toEqual([true, false])
-    expect(words(shown)).toEndWith('Not open yet Ask for it')
+    expect(words(shown)).toEndWith('Not open yet Ask for it : Memory')
     const asked = words(row(part('mem', { standing: 'closed', asked: { by: OLIVIA, at: AT, for: 'Answers\nabout orders' } })))
     expect(asked).toContain('Asked for on Dec 30, 2026 by Olivia Owner: Answers about orders')
-    expect(asked).toEndWith('Not open yet Change what you wrote')
+    expect(asked).toEndWith('Not open yet Change what you wrote : Memory')
   })
   test('open, and this installation has no place for it: no switch, and it says why', () => {
     const shown = row(part('hst', { lacks: 'place' }))

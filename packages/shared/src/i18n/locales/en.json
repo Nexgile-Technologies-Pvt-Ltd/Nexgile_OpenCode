@@ -46830,7 +46830,6 @@
   "studio.parts.askFor.missing": "Write what you want to do with it, in a sentence.",
   "studio.parts.askFor.title": "Ask for “{{name}}”",
   "studio.parts.askFor.what": "What do you want to do with it?",
-  "studio.parts.askOf": "Ask for “{{name}}”",
   "studio.parts.asked": "Asked for on {{date}} by {{name}}:",
   "studio.parts.byUs": "We turned it on for you.",
   "studio.parts.closed": "Not open yet",

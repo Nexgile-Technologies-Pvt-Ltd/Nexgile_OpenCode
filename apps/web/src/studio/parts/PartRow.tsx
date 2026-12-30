@@ -68,7 +68,7 @@ export function PartRow({ part: { name, about, now }, mayTurn, onTurn, onAsk }: 
         {!mayTurn || state === 'no_place' ? Label : state === 'closed' ? (
           <>
             {Label}
-            <SecondaryButton className="min-h-9" onClick={onAsk} aria-label={t('studio.parts.askOf', { name: about.title })} data-part-ask="">{t(now.asked === null ? 'studio.parts.askFor.button' : 'studio.parts.askAgain')}</SecondaryButton>
+            <SecondaryButton className="min-h-9" onClick={onAsk} data-part-ask="">{t(now.asked === null ? 'studio.parts.askFor.button' : 'studio.parts.askAgain')}<span className="sr-only">: {about.title}</span></SecondaryButton>
           </>
         ) : (
           <span className="inline-flex min-h-9 items-center gap-2">
