@@ -190,8 +190,8 @@ export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pages
       {worked && !isCheck && (
         <Fact label={t('specs.recovery.facts.documents')} data-recovery-documents-of={`${run.created}/${run.documents}`}>
           {t('specs.recovery.facts.proposed', { count: run.documents, documents: formatNumber(run.documents), created: formatNumber(run.created) })}
-          {toReview.areas > 0 && <button type="button" className="block text-start underline underline-offset-2 hover:text-accent" onClick={onReview} data-recovery-review={toReview.areas}>{t('specs.recovery.facts.toReview', { count: toReview.areas, areas: formatNumber(toReview.areas) })}</button>}
-          {pagesHref && run.documents > 0 && <ShellLink href={pagesHref} className="block w-fit underline underline-offset-2 hover:text-accent" data-recovery-pages={run.documents}>{t('specs.recovery.facts.readPages')}</ShellLink>}
+          {toReview.areas > 0 && <button type="button" className="block min-h-6 text-start underline underline-offset-2 hover:text-accent" onClick={onReview} data-recovery-review={toReview.areas}>{t('specs.recovery.facts.toReview', { count: toReview.areas, areas: formatNumber(toReview.areas) })}</button>}
+          {pagesHref && run.documents > 0 && <ShellLink href={pagesHref} className="block min-h-6 w-fit content-center underline underline-offset-2 hover:text-accent" data-recovery-pages={run.documents}>{t('specs.recovery.facts.readPages')}</ShellLink>}
         </Fact>
       )}
       {run.map && (
