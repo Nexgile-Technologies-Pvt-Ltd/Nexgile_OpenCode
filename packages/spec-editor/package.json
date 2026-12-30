@@ -11,7 +11,7 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit",
     "lint": "eslint src/"
   },
   "dependencies": {

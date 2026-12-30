@@ -9,7 +9,7 @@
   "scripts": {
     "start": "bun run src/index.ts",
     "dev": "bun run --cwd ../.. server:build:subprocess && NEXGILE_RUNNER_MODE=dev bun run src/index.ts",
-    "typecheck": "NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit",
+    "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit",
     "lint": "eslint src/"
   },
   "dependencies": {

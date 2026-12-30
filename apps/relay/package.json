@@ -9,7 +9,7 @@
   "scripts": {
     "start": "bun run src/main.ts run",
     "build": "bun scripts/build.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit",
     "test": "bun test",
     "lint": "eslint src/"
   },

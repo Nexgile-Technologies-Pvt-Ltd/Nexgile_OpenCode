@@ -21,7 +21,6 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false,
-    "baseUrl": ".",
     "paths": {
       "@nexgile/core": ["../core/src/index.ts"],
       "@nexgile/core/*": ["../core/src/*"],

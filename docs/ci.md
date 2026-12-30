@@ -525,6 +525,13 @@ These checks keep CI covering the repository as it grows. They run in plain
   not. To check a part only is no longer worth it. The four of the Runtime (`packages/agent-runtime`,
   `apps/agent-runtime`, `apps/agent-console`, `packages/agent-connectors`) are checked with it too: 17, 23, 7 and 2
   seconds in place of up to three minutes each.
+  Since 30 December 2026 also `packages/shared`, `packages/server-core` and `packages/server` (with TypeScript 5 they
+  had come to 4 to 5 GB, and Node takes 4 GB by itself on GitHub's machine, so Validate ended there), and what was slow:
+  `apps/electron` with its end-to-end tests, `apps/cli`, `apps/cloud-runner`, `apps/relay`, `packages/app-ui`,
+  `packages/protocol`, `packages/platform-client`, `packages/spec-editor`, `packages/browser-host` and
+  `packages/pi-agent-server`. `packages/ui` stays with TypeScript 5 and gets 8 GB: it uses almost 4,
+  and TypeScript 7 would need more settings there (`types`, `rootDir`, imports of CSS). TypeScript 7 knows no
+  `baseUrl`: write each of the `paths` from the folder of its `tsconfig.json`, with `./` or `../` in front.
 - **What the agent Runtime may import**
   (`scripts/ci/agent-packages-scope.ts`,
   `scripts/__tests__/agent-packages-scope.test.ts`, ADR 0033). The Runtime

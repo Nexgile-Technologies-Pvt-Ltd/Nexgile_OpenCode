@@ -19,7 +19,7 @@
     "./studio-routes": "./src/studio-routes.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc --noEmit -p test/tsconfig.json",
+    "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit && bun ../../node_modules/typescript-7/bin/tsc --noEmit -p test/tsconfig.json",
     "test": "bun test",
     "lint": "eslint src/"
   },
