@@ -52,7 +52,7 @@ const WHY: Readonly<Record<string, TextKey>> = {
   // no run came of it
   no_such_workflow: 'addresses.why.gone', not_started_this_way: 'addresses.why.gone', not_open: 'addresses.why.not_open', case_taken: 'addresses.why.case_taken', say_which: 'addresses.why.case_taken', release_revoked: 'addresses.why.release',
   release_unusable: 'addresses.why.release', input_wrong: 'addresses.why.input_wrong', no_case_key: 'addresses.why.no_case_key', case_key_hidden: 'addresses.why.case_key_hidden', content_refused: 'addresses.why.content_refused',
-  header_wrong: 'addresses.why.header_wrong', other_input: 'addresses.why.other_input', busy: 'addresses.why.busy', files_wait: 'addresses.why.files_wait', budget_over: 'addresses.why.budget_over',
+  header_wrong: 'addresses.why.header_wrong', other_input: 'addresses.why.other_input', busy: 'addresses.why.busy', files_wait: 'addresses.why.files_wait', budget_over: 'addresses.why.budget_over', runtime_full: 'addresses.why.runtime_full',
 }
 /** Of a value of the run that does not fit: these need its place. */
 const OF_VALUE: Readonly<Record<string, TextKey>> = { missing: 'addresses.why.value.missing', wrong_type: 'addresses.why.value.wrong_type', unknown_field: 'addresses.why.value.unknown_field' }

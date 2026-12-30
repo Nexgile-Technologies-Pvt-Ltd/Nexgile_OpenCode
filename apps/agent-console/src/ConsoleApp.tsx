@@ -2,7 +2,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Answer } from './api/client.ts'
 import { withLateTexts } from './i18n/index.ts'
-import { beginsAtWork, hasWork, mayOpen, PAGES, type AreaOfMe } from './pages/index.ts'
+import { areaToStartIn, beginsAtWork, hasWork, mayOpen, PAGES, type AreaOfMe } from './pages/index.ts'
 import { NoSuchPage } from './shell/NoSuchPage.tsx'
 import { Frame, LanguageChoice } from './shell/Frame.tsx'
 import { Notices, SignedOutDialog } from './shell/Notices.tsx'
@@ -136,7 +136,7 @@ function ForPerson({ me }: { me: Me }) {
 
   // The start goes on to an area: the last one here, or the only one. The address without a page goes to the first page
   const last = memory.get('area')
-  const start = place.kind === 'start' ? (areas.find((one) => one.id === last) ?? (areas.length === 1 ? areas[0] : undefined)) : undefined
+  const start = place.kind === 'start' ? areaToStartIn(areas, last) : undefined
   const first = area && wanted === '' ? pages[0] : undefined
   // an email or a bookmark leads whoever works on the pages for employees to the same thing there
   const atWork = area && beginsAtWork(area) ? pathAtWork(address.here(), area.id) : null

@@ -25,7 +25,7 @@ import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
   addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, countTurns, emptyConversation, endConversation, findBegun, findTurnTool, foldTurn, forgetHiddenValues, getConversation, getTurn,
   giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, keepsAllAfterRestore, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listHeard, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
-  renameConversation, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, takeHeard, type TalkEventRow, type TalkWords, type TurnRow,
+  renameConversation, RUNTIME_FULL, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, takeHeard, type TalkEventRow, type TalkWords, type TurnRow,
 } from '../store/index.ts'
 import { checkedStart } from '../triggers/checked-start.ts'
 import { headersOfStart, hiddenHeader, isEmpty, type PassedOn } from '../triggers/passed-on.ts'
@@ -142,6 +142,7 @@ export class Conversations {
     // the same request again gets the first answer, whatever has become of the agent since then
     if (begun) return !begun.turn ? NO_SUCH_CONVERSATION : begun.row.package === name && begun.row.agent === agent ? this.sameAgain(begun.row.id, begun.turn, text, handed) : OTHER_MESSAGE
     if (!active || !isOpenTo(active, person)) return NO_SUCH_AGENT
+    if (this.options.room?.hasRoom() === false) return RUNTIME_FULL
     if (active.releaseState !== 'installed') return RELEASE_REVOKED
     const wrong = handed.refusal ?? wrongText(text, handed.ids.length + (before?.length ?? 0))
     if (wrong) return wrong
@@ -208,6 +209,7 @@ export class Conversations {
     if (same) return this.sameAgain(conversation, same, text, handed)
     if (row.state === 'ended') return ENDED
     if (!active || !isOpenTo(active, person)) return NO_MORE_TALKS
+    if (this.options.room?.hasRoom() === false) return RUNTIME_FULL
     const wrong = handed.refusal ?? wrongText(text, handed.ids.length + (request.before?.length ?? 0))
     if (wrong) return wrong
     const brought = headersOfStart(this.options.passesOn?.(areaId) ?? [], request.headers)

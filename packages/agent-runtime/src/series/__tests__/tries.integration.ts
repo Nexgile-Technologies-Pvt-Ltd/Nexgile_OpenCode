@@ -404,6 +404,23 @@ describe('what lies between two tries', () => {
     expect(given()).toHaveLength(1)
   })
 
+  test('the storage of the whole Runtime is full: the try begins as soon as there is room, and not after the last moment', async () => {
+    await waits({}, '{ times: 3, pause: 1h, not_after: 3h }')
+    area.hasRoom = false
+    await until('2027-01-04T02:30:00Z', { step: 10 * MINUTE })
+    expect(given()).toHaveLength(1)
+    expect(await area.program.series.tryNow(area.id, last(), OLGA)).toMatchObject({ kind: 'refused', reason: 'runtime_full' })
+    expect(await series()).toMatchObject({ state: 'waits', why: null })
+    area.hasRoom = true
+    await round()
+    expect(given()).toHaveLength(2)
+    area.hasRoom = false
+    await fails()
+    await until('2027-01-04T04:10:00Z', { step: 10 * MINUTE })
+    expect(given()).toHaveLength(2)
+    expect(await series()).toMatchObject({ state: 'over', why: 'too_late' })
+  })
+
   test('a schedule that somebody has paused: its tries wait too, and one by hand begins', async () => {
     await waits()
     await area.program.schedules.pause(area.id, NIGHTLY, OLGA)

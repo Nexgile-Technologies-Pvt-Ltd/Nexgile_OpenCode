@@ -8,6 +8,7 @@
 import { parseDocument } from 'yaml'
 import { z } from 'zod'
 import { parseSettings, type Settings, SettingsError, type SettingsProblem } from '../settings.ts'
+import { CHECK_KEY } from './check-release.ts'
 
 /** The names of variables that only this program sets, for itself. */
 export const ENV = { database: 'NEXGILE_HOSTED_DATABASE_URL', owner: 'NEXGILE_HOSTED_DATABASE_OWNER_URL', client: 'NEXGILE_HOSTED_SIGN_IN_SECRET', bucketId: 'NEXGILE_HOSTED_BUCKET_ID', bucketKey: 'NEXGILE_HOSTED_BUCKET_KEY', key: 'NEXGILE_HOSTED_KEY_' } as const
@@ -17,6 +18,8 @@ export const OURS = ['address', 'listen', 'clientCertificateHeader', 'database',
 const STUDIO_OURS = ['address', 'testDatabase'] as const
 /** Of a secret of the customer. */
 export const SECRET_NAME = /^(?!NEXGILE_)[A-Z][A-Z0-9_]{0,63}$/
+/** The area in which it is looked whether the Runtime works. It is ours, and the customer's part names none like it. */
+export const CHECK_AREA = 'nexgile-check'
 /** Below it lie the files of the Runtime in its bucket. What the platform keeps there of an export lies beside it. */
 export const OBJECTS_PREFIX = 'runtime/'
 
@@ -89,6 +92,7 @@ function readOwnPart(text: string, secrets: Readonly<Record<string, string>>): R
   if (!isGroup(value)) throw new SettingsError([{ field: 'the file', message: 'has no settings' }])
   const problems: SettingsProblem[] = []
   for (const name of OURS) if (name in value) problems.push({ field: name, message: 'is set by Nexgile for a hosted Runtime. Take it out of here' })
+  if (isGroup(value.areas) && CHECK_AREA in value.areas) problems.push({ field: `areas.${CHECK_AREA}`, message: 'is the area in which Nexgile looks whether the Runtime works. Give yours another name' })
   if (isGroup(value.studio)) for (const name of STUDIO_OURS) if (name in value.studio) problems.push({ field: `studio.${name}`, message: 'is set by Nexgile for a hosted Runtime. Take it out of here' })
   const look = (at: unknown, path: string): void => {
     if (Array.isArray(at)) return at.forEach((one, i) => look(one, `${path}.${i}`))
@@ -119,8 +123,8 @@ export function hostedSettings(spec: Spec, here: Here): { settings: Settings; en
     ...(spec.signIn?.clientSecret && { [ENV.client]: spec.signIn.clientSecret }),
     ...(spec.bucket && { [ENV.bucketId]: spec.bucket.accessKeyId, [ENV.bucketKey]: spec.bucket.secretAccessKey }),
   }
-  const text = JSON.stringify({
-    ...own,
+  const textWith = (areas: unknown) => JSON.stringify({
+    ...own, areas,
     address: spec.address,
     listen: `127.0.0.1:${here.port}`,
     database: { url: { env: ENV.database }, ownerUrl: { env: ENV.owner } },
@@ -130,10 +134,18 @@ export function hostedSettings(spec: Spec, here: Here): { settings: Settings; en
     encryptionKeys: spec.encryptionKeys.map(({ id }, i) => ({ id, key: { env: `${ENV.key}${i}` } })),
     signIn: signInOf(spec),
     studio: { ...(isGroup(own.studio) && own.studio), address: spec.studio.address },
-    ...(spec.studio.keys.length > 0 && { releases: { keys: spec.studio.keys } }),
+    releases: { keys: [...spec.studio.keys, { name: CHECK_KEY_NAME, publicKey: CHECK_KEY }] },
   }, null, 2)
-  return { settings: parseSettings(text, { folder: here.folder, env }), env, text }
+  const at = { folder: here.folder, env }
+  // what is wrong in the customer's part is said of that part alone
+  const holders = administratorsOf(parseSettings(textWith(own.areas), at))
+  const text = textWith({ ...(own.areas as object), [CHECK_AREA]: { ...CHECK_SETTINGS, ...(holders.groups.length + holders.people.length > 0 && { roles: { administrator: holders, operator: holders } }) } })
+  return { settings: parseSettings(text, at), env, text }
 }
+
+const CHECK_KEY_NAME = 'Nexgile: does this Runtime work?'
+/** A day is enough to look at what it did. It is for tests, so nobody takes what lies there for work. */
+const CHECK_SETTINGS = { name: 'Does this Runtime work? (Nexgile)', timeZone: 'UTC', forTests: true, recordDays: 1, observationDays: 1, features: ['flows', 'runs'] }
 
 /** Before the customer says how their people sign in, the settings are read as if somebody had: only then is everything else in them checked. */
 const NO_SIGN_IN = { issuer: 'https://sign-in.invalid', clientId: 'nobody' }

@@ -1,0 +1,66 @@
+/** How much the storage of a hosted Runtime takes (RDY-8), on a real PostgreSQL. */
+import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { randomBytes } from 'node:crypto'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { SQL } from 'bun'
+import { until } from '@nexgile/agent-runtime/testing'
+import { dropDatabase, prepareDatabase } from '../../trial/database.ts'
+import { inFolder } from '../export.ts'
+import { bytesOf, databaseMeter } from '../storage.ts'
+
+const adminUrl = process.env.TEST_DATABASE_URL!
+const name = `hosted_test_${randomBytes(6).toString('hex')}`
+const MB = 1_000_000
+let ownerUrl: string
+let owner: SQL
+beforeAll(async () => {
+  ;({ ownerUrl } = await prepareDatabase(adminUrl, name, { admin: '', owner: 'a'.repeat(40), program: 'b'.repeat(40) }))
+  owner = new SQL(ownerUrl, { max: 1 })
+})
+afterAll(async () => {
+  await owner?.close()
+  await dropDatabase(adminUrl, name)
+})
+
+test('what was deleted counts no more as soon as its room can be used again, also of long texts, and nothing of the look stays', async () => {
+  const measure = () => databaseMeter(adminUrl, name)()
+  const empty = await measure()
+  await owner`create table letters (id int primary key, words text)`
+  // long ones lie beside the table, and this one cannot be made shorter
+  await owner`insert into letters select n, case when n % 100 = 0 then (select string_agg(md5(m::text || random()::text), '') from generate_series(1, 2000) m) else repeat(md5(n::text), 10) end from generate_series(1, 20000) n`
+  await owner`vacuum letters`
+  const full = await measure()
+  expect(full - empty).toBeGreaterThan(15 * MB)
+  await owner`delete from letters where id < 19000`
+  await owner`vacuum (truncate false) letters`
+  const [{ size }] = (await owner`select pg_database_size(current_database())::float8 as size`) as [{ size: number }]
+  expect(size).toBeGreaterThan(full - MB)
+  const less = await measure()
+  expect(less - empty).toBeLessThan((full - empty) / 5)
+  await until('the connection of the look is over', async () => ((await owner`select count(*)::int as n from pg_proc where proname = 'free_room'`) as [{ n: number }])[0].n === 0)
+})
+
+test('without the right to ask for the room, the files count as they are, and it is said', async () => {
+  const problems: unknown[] = []
+  const measure = databaseMeter(ownerUrl, name, (err) => problems.push(err))
+  const [{ size }] = (await owner`select pg_database_size(current_database())::float8 as size`) as [{ size: number }]
+  expect(Math.abs((await measure()) - size)).toBeLessThan(MB)
+  expect(problems).toHaveLength(1)
+})
+
+test('the pages of a large database are looked through seldom, and its size is always new', async () => {
+  const measure = databaseMeter(adminUrl, name)
+  const before = await measure()
+  await owner`create table more as select md5(n::text) as words from generate_series(1, 100000) n`
+  expect((await measure()) - before).toBeGreaterThan(5 * MB)
+})
+
+test('files are counted in a folder with all below it, and a folder that is not there has none', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'nexgile-storage-'))
+  await mkdir(join(folder, 'a/b'), { recursive: true })
+  await Promise.all([writeFile(join(folder, 'one'), 'x'.repeat(10)), writeFile(join(folder, 'a/b/two'), 'x'.repeat(5))])
+  expect([await bytesOf(inFolder(folder)), await bytesOf(inFolder(join(folder, 'none')))]).toEqual([15, 0])
+  await rm(folder, { recursive: true })
+})

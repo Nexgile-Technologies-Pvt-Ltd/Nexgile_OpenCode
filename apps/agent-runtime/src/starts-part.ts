@@ -20,6 +20,7 @@ import type { PartsInProgram } from './area-settings-part.ts'
 import { AfterParts, onParts } from './new-parts/where-on.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
+import type { Whole } from './whole-part.ts'
 
 export interface StartsBase {
   settings: Pick<Settings, 'areas' | 'development' | 'encryptionKeys'>
@@ -43,6 +44,8 @@ export interface StartsBase {
   /** Nobody asks a system in the tests of a package, where a test says what begins, and while a recording is played. */
   asks: boolean
   budgets: BudgetDesk
+  /** The limits of the whole Runtime, where it has some. */
+  whole: Pick<Whole, 'places' | 'hasRoom'> | null
   others: StartsOptions['others']
   clock: Clock
   log: Log
@@ -52,9 +55,9 @@ export interface StartsBase {
 /** How a run gets to the engine whose rows are written, and how the keeper hears of one that has to wait for another. */
 export type StartLine = Pick<StartsOptions, 'onReady' | 'onWaits'>
 
-export function createStarts({ settings, areaSettings, newParts, connectionsNow, store, record, releases, content, hidesInName, holdsNotKept, harm, engine, workflows, stops, files, secretsOf, apps, asks, budgets, others, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; schedules: ScheduleDesk; repeats: Repeats; series: RunSeries; line: StartLine; eventDoor: EventDoor; addressDoor: AddressDoor; eventAddresses: AddressDesk; appAsker: AppAsker; appEventDoor: AppEventDoor } {
+export function createStarts({ settings, areaSettings, newParts, connectionsNow, store, record, releases, content, hidesInName, holdsNotKept, harm, engine, workflows, stops, files, secretsOf, apps, asks, budgets, whole, others, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; schedules: ScheduleDesk; repeats: Repeats; series: RunSeries; line: StartLine; eventDoor: EventDoor; addressDoor: AddressDoor; eventAddresses: AddressDesk; appAsker: AppAsker; appEventDoor: AppEventDoor } {
   const isTest = settings.development !== null
-  const keeper = new StartKeeper({ store, engine, clock, log, isTest, budgets, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), tryAgain: (areaId) => series.round(areaId), openAnswers: () => starts.openAnswers })
+  const keeper = new StartKeeper({ store, engine, clock, log, isTest, budgets, places: whole?.places, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), tryAgain: (areaId) => series.round(areaId), openAnswers: () => starts.openAnswers })
   /** The pages and the clock of the tries belong to the part of the schedules, also for the runs that something else has started. */
   const triesAgain = (area: string): boolean => hasFeature(settings, area, 'schedules')
   const stopped = new AbortController()
@@ -78,12 +81,13 @@ export function createStarts({ settings, areaSettings, newParts, connectionsNow,
     passesOn: headersPassedOn(connectionsNow),
     ...line,
     budgets,
+    room: whole ?? undefined,
     others,
     isTest,
     onNew,
     triesAgain,
   })
-  const repeats = new Repeats({ store, record, releases, content, clock, budgets, isTest, ...line, onRepeated: (tx, runs) => series.repeated(tx, runs) })
+  const repeats = new Repeats({ store, record, releases, content, clock, budgets, room: whole ?? undefined, isTest, ...line, onRepeated: (tx, runs) => series.repeated(tx, runs) })
   const series = new RunSeries({ store, clock, repeats, releases, stops, isOn: triesAgain, log })
   const schedules = new Schedules({ store, clock, starts, stops, keepsHistory: (area) => hasFeature(settings, area, 'schedules'), log })
   const scheduleDesk = new ScheduleDesk({ store, clock, releases, starts, stops, series })

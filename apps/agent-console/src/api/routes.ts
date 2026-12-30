@@ -82,6 +82,7 @@ export interface ApiRoutes {
           studio?: boolean
         }
         features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+        isCheck?: true
       }>
       version: string
       development: boolean
@@ -5317,7 +5318,7 @@ export interface ApiRoutes {
       }
       isEarlier: boolean
       whyNot: {
-        reason: "run_open" | "repeat_open" | "not_repeatable" | "done_anew" | "begins_unknown" | "data_deleted" | "results_left" | "release_retired" | "release_revoked" | "release_unusable" | "steps_differ" | "input_differs" | "in_their_name" | "release_changed" | "no_values" | "input_wrong" | "content_refused" | "other_input" | "budget_over" | "no_such_run" | "no_such_step"
+        reason: "run_open" | "repeat_open" | "not_repeatable" | "done_anew" | "begins_unknown" | "data_deleted" | "results_left" | "release_retired" | "release_revoked" | "release_unusable" | "steps_differ" | "input_differs" | "in_their_name" | "release_changed" | "no_values" | "input_wrong" | "content_refused" | "other_input" | "budget_over" | "runtime_full" | "no_such_run" | "no_such_step"
         message: string
         runId?: string
         step?: string
@@ -5327,7 +5328,7 @@ export interface ApiRoutes {
         version: string
         isSame: boolean
         whyNot: {
-          reason: "run_open" | "repeat_open" | "not_repeatable" | "done_anew" | "begins_unknown" | "data_deleted" | "results_left" | "release_retired" | "release_revoked" | "release_unusable" | "steps_differ" | "input_differs" | "in_their_name" | "release_changed" | "no_values" | "input_wrong" | "content_refused" | "other_input" | "budget_over" | "no_such_run" | "no_such_step"
+          reason: "run_open" | "repeat_open" | "not_repeatable" | "done_anew" | "begins_unknown" | "data_deleted" | "results_left" | "release_retired" | "release_revoked" | "release_unusable" | "steps_differ" | "input_differs" | "in_their_name" | "release_changed" | "no_values" | "input_wrong" | "content_refused" | "other_input" | "budget_over" | "runtime_full" | "no_such_run" | "no_such_step"
           message: string
           runId?: string
           step?: string

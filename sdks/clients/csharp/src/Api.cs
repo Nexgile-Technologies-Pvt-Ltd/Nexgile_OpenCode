@@ -276,6 +276,7 @@ public sealed record MeAreas
     [JsonPropertyName("sees")] public MeAreasSees Sees { get; init; } = null!;
     /// <summary>a2a, alerts, answer_sources, budgets, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench</summary>
     [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
+    [JsonPropertyName("isCheck")] public JsonElement? IsCheck { get; init; }
 }
 
 /// <summary>Of <c>me.get</c>.</summary>

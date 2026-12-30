@@ -17,9 +17,9 @@ import { idempotencyKey } from './starts.ts'
 
 const REASONS = [
   'run_open', 'repeat_open', 'not_repeatable', 'done_anew', 'begins_unknown', 'data_deleted', 'results_left', 'release_retired', 'release_revoked', 'release_unusable', 'steps_differ', 'input_differs', 'in_their_name', 'release_changed', 'no_values', 'input_wrong',
-  'content_refused', 'other_input', 'budget_over', 'no_such_run', 'no_such_step',
+  'content_refused', 'other_input', 'budget_over', 'runtime_full', 'no_such_run', 'no_such_step',
 ] as const satisfies readonly RepeatRefusal[]
-const CODES: Partial<Record<RepeatRefusal, HttpErrorCode>> = { no_such_run: 'not_found', no_such_step: 'not_found', input_wrong: 'bad_request', content_refused: 'bad_request', no_values: 'bad_request', budget_over: 'too_many' }
+const CODES: Partial<Record<RepeatRefusal, HttpErrorCode>> = { no_such_run: 'not_found', no_such_step: 'not_found', input_wrong: 'bad_request', content_refused: 'bad_request', no_values: 'bad_request', budget_over: 'too_many', runtime_full: 'unavailable' }
 const refusedRepeat = ({ reason, message, fields, stop }: RepeatRefused): HttpError => new HttpError(CODES[reason] ?? 'conflict', message, { reason, ...(fields && { fields }), ...(stop && overBudget(stop)) })
 
 const WhyNot = z.object({

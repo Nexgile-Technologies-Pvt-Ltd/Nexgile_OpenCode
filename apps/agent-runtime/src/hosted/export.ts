@@ -6,7 +6,7 @@
  */
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { readdir, readFile } from 'node:fs/promises'
+import { readFile, readdir, stat } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import type { Bucket } from './bucket.ts'
 import { inParts } from './bucket.ts'
@@ -132,15 +132,23 @@ export async function* exportOf(of: ExportOf, sum: (done: ExportSum) => void = (
   sum({ bytes, files, sha256: all.digest('hex') })
 }
 
+export interface StoredFiles {
+  list(): AsyncIterable<{ path: string; bytes: number; read(): Promise<Uint8Array> }>
+}
+
 /** The files in a bucket below `prefix`, or in a folder. */
-export const inBucket = (bucket: Bucket, prefix: string): ExportOf['files'] => ({
+export const inBucket = (bucket: Bucket, prefix: string): StoredFiles => ({
   async *list() {
-    for await (const { key } of bucket.list(prefix)) yield { path: key.slice(prefix.length), read: () => bucket.read(key) }
+    for await (const { key, bytes } of bucket.list(prefix)) yield { path: key.slice(prefix.length), bytes, read: () => bucket.read(key) }
   },
 })
-export const inFolder = (folder: string): ExportOf['files'] => ({
+export const inFolder = (folder: string): StoredFiles => ({
   async *list() {
     if (!existsSync(folder)) return
-    for (const one of (await readdir(folder, { recursive: true, withFileTypes: true })).filter((file) => file.isFile()).map((file) => join(file.parentPath, file.name)).sort()) yield { path: relative(folder, one), read: () => readFile(one) }
+    for (const one of (await readdir(folder, { recursive: true, withFileTypes: true })).filter((file) => file.isFile()).map((file) => join(file.parentPath, file.name)).sort()) {
+      // one that was deleted in the meantime takes nothing
+      const bytes = await stat(one).then(({ size }) => size, () => null)
+      if (bytes !== null) yield { path: relative(folder, one), bytes, read: () => readFile(one) }
+    }
   },
 })

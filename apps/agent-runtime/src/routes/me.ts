@@ -33,6 +33,8 @@ const Area = z.object({
   /** `starts`: there are starts that they see. `runs`: there are runs that they may see, or that they can start. Somebody whose roles only a package names may have neither. */
   sees: z.object({ starts: z.boolean(), runs: z.boolean(), /** Knowledge bases, in an area with this part: for whoever sees which there are, and for whoever has a role that one of them names. */ bases: z.boolean().optional(), /** Alerts, in an area with this part: for whoever sees them all, and for whoever was told of one. */ alerts: z.boolean().optional(), /** The page "Studio", where the settings file has it: for administrators. */ studio: z.boolean().optional() }),
   features: Features,
+  /** In it, whoever runs this Runtime for you looks whether it works. Nothing in it is work of yours, and it stands last. */
+  isCheck: z.literal(true).optional(),
 })
 type Area = z.output<typeof Area>
 
@@ -174,13 +176,14 @@ export const meRoutes = [
         return { kind: 'access_key' as const, id: caller.id, name: caller.name, email: null, areas: area ? [{ id: area.id, name: area.name, roles: [caller.role], sees: { starts: true, runs: true }, ...featuresOf(runtime, area.id) }] : [], version, development }
       }
       if (caller.kind !== 'person') throw new HttpError('not_signed_in', 'Sign in first.')
+      const isCheck = (id: string): boolean => runtime.whole?.places.without.includes(id) ?? false
       const areas = new Map<string, { id: string; name: string; roles: string[] }>()
       for (const { area, areaName, role } of await store.asAdministrator((tx) => rolesInAreas(tx, caller.id))) {
         const entry = areas.get(area) ?? { id: area, name: areaName, roles: [] }
         entry.roles.push(role)
         areas.set(area, entry)
       }
-      return { kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, areas: await Promise.all([...areas.values()].map(async (one) => ({ ...one, sees: await whatTheySee(runtime, one.id, one.roles, caller.id), ...featuresOf(runtime, one.id) }))), version, development }
+      return { kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, areas: await Promise.all([...areas.values()].toSorted((a, b) => Number(isCheck(a.id)) - Number(isCheck(b.id))).map(async (one) => ({ ...one, ...(isCheck(one.id) && { isCheck: true as const }), sees: await whatTheySee(runtime, one.id, one.roles, caller.id), ...featuresOf(runtime, one.id) }))), version, development }
     },
   }),
   route({

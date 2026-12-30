@@ -418,7 +418,10 @@ describe('for administrators', () => {
     await until('it is called', () => ofRun().length > 0)
     const [got] = ofRun()
     expect([got!.body.type, isSigned(got!, secret, new Date()), isSigned(got!, renewed, new Date())]).toEqual(['run.done', 'right', 'right'])
-    const [sent] = (await ask('GET', `/api/v1/areas/finance/webhook-calls?webhook=${id}&run=${run}`)).body.calls
+    const callOf = async () => (await ask('GET', `/api/v1/areas/finance/webhook-calls?webhook=${id}&run=${run}`)).body.calls[0]
+    // the receiver has it a moment before its answer is written down
+    await until('its answer is written down', async () => (await callOf()).state !== 'waits')
+    const sent = await callOf()
     expect(sent).toMatchObject({ event: 'run.done', state: 'sent', status: 200, tries: 1, canSendAgain: true })
     expect((await ask('POST', `/api/v1/areas/finance/webhook-calls/${sent.id}/again`, {}, olga)).status).toBe(200)
     await until('it comes again', () => ofRun().length === 2)

@@ -11,7 +11,8 @@ import { pause } from '../clock/index.ts'
 import type { Clock, DurableEngine, Json, JsonObject } from '../contracts/index.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import { PROGRAM, type RunStart } from '../interpreter/index.ts'
-import { areasWithStarts, getRun, letStartsIn, letTurnsIn, listLines, listStartsToGive, listTriggers, markStartsGiven, type StartToGive, type Store, StoreError } from '../store/index.ts'
+import { areasWithStarts, getRun, letStartsIn, letTurnsIn, listLines, listStartsToGive, listTriggers, markStartsGiven, startsForPlaces, type StartToGive, type Store, StoreError } from '../store/index.ts'
+import type { RunPlaces } from './places.ts'
 import { limitOf } from './rows.ts'
 import { runStart } from './starts.ts'
 
@@ -46,6 +47,8 @@ export interface StartKeeperOptions {
   tryAgain?(areaId: string): Promise<void>
   /** The budgets of the areas (ORG-2). Left out: no area has one. */
   budgets?: Pick<BudgetDesk, 'isOn' | 'letIn'>
+  /** The places of the whole Runtime, over all areas. Left out: it works on as many runs at a time as there are. */
+  places?: RunPlaces | undefined
   /** How many starts are asked for at this moment and have no answer yet. */
   openAnswers?(): number
   pauseMs?: number
@@ -94,8 +97,11 @@ export class StartKeeper {
   /** Gives a run to the engine as soon as there is a place. Its rows are written, so nothing is lost when this fails. */
   give(start: RunStart): void {
     if (this.ready.length >= MOST_READY) return
+    const { runId, areaId } = start.scope
+    // without a place it waits in the database, behind those that came before it
+    if (this.needsPlace(areaId) && !(this.options.places!.waiting === 0 && this.options.places!.take(runId))) return this.wake()
     this.ready.push(start)
-    this.mine.add(start.scope.runId)
+    this.mine.add(runId)
     while (this.atWork.size < AT_ONCE && this.ready.length > 0) {
       const work = this.giveAll().finally(() => this.atWork.delete(work))
       this.atWork.add(work)
@@ -119,13 +125,43 @@ export class StartKeeper {
         const { letIn, waiting } = await this.moveLines(areaId)
         done.letIn += letIn.length
         done.waiting += waiting
+        if (this.needsPlace(areaId)) continue
         if (letIn.length > 0) done.given += await this.giveRows(areaId, await store.inArea(areaId, (tx) => listStartsToGive(tx, { runIds: letIn }), 'starts.to_give'), signal)
         done.given += await this.giveLeftBehind(areaId, signal)
       } catch (error) {
         log.warn('starts.area_failed', { area: areaId, error: nameOfError(error) })
       }
     }
+    if (this.options.places) {
+      const { given, waiting } = await this.givePlaces(this.options.places, signal)
+      done.given += given
+      done.waiting += waiting
+    }
     return done
+  }
+
+  // --- The places of the whole Runtime ----------------------------------------------------------------------------------------------------
+
+  private needsPlace(areaId: string): boolean {
+    return this.options.places !== undefined && !this.options.places.needsNone(areaId)
+  }
+
+  /** Those that may begin, as many as there are places. */
+  private async givePlaces(places: RunPlaces, signal?: AbortSignal): Promise<{ given: number; waiting: number }> {
+    const { store, clock } = this.options
+    const free = await places.free()
+    // those that `give` got a moment ago have their place, and are on their way
+    const { next, over, waiting } = await store.asAdministrator((tx) => startsForPlaces(tx, { free: free + this.mine.size, without: places.without, most: PAGE, now: clock.now() }), 'starts.places')
+    const mine = next.filter(({ runId }) => this.mine.has(runId)).length
+    const taken = next.filter(({ runId }) => !this.mine.has(runId) && places.take(runId))
+    places.waiting = Math.max(0, waiting - mine - taken.length)
+    const all = [...over.filter(({ runId }) => !this.mine.has(runId)), ...taken]
+    let given = 0
+    for (const areaId of new Set(all.map((one) => one.areaId))) {
+      const runIds = all.filter((one) => one.areaId === areaId).map(({ runId }) => runId)
+      given += await this.giveRows(areaId, await store.inArea(areaId, (tx) => listStartsToGive(tx, { runIds }), 'starts.to_give'), signal)
+    }
+    return { given, waiting: places.waiting }
   }
 
   // --- The line ---------------------------------------------------------------------------------------------------------------------------
@@ -185,6 +221,7 @@ export class StartKeeper {
       const value = (await store.load(areaId, input)) as JsonObject
       return await this.giveOne(runStart({ areaId, ...start, input: value, content: content as unknown as ContentNote | null }))
     } catch (error) {
+      this.options.places?.giveBack(runId)
       log.warn('starts.run_not_given', { area: areaId, run: runId, error: nameOfError(error) })
       if (!(error instanceof StoreError && error.code === 'value_lost')) return false
       await cancel({ areaId, runId, parentRunId: null, reason: 'Its input is not in the object store any more.' })
@@ -207,7 +244,7 @@ export class StartKeeper {
   }
 
   private async giveOne(start: RunStart): Promise<boolean> {
-    const { store, engine, clock, log, isTest = false } = this.options
+    const { store, engine, clock, log, isTest = false, places } = this.options
     const { areaId, runId } = start.scope
     await this.answersFirst()
     try {
@@ -218,8 +255,10 @@ export class StartKeeper {
       }, 'starts.given')
       // Somebody canceled it while the engine did not know it yet
       if (row?.state === 'canceled') await engine.cancel(runId, 'The run was canceled before it began.')
+      places?.hasBegun(runId)
       return true
     } catch (error) {
+      places?.giveBack(runId)
       log.warn('starts.run_not_given', { area: areaId, run: runId, error: nameOfError(error) })
       return false
     }

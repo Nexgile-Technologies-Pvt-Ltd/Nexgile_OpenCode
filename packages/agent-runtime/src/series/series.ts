@@ -264,6 +264,8 @@ export class RunSeries {
       return { kind: 'not_waiting' }
     }
     if (result.reason === 'repeat_open') return { kind: 'not_waiting' }
+    // its time has come, and it begins as soon as the Runtime has room again
+    if (result.reason === 'runtime_full') return { kind: 'refused', reason: result.reason, message: result.message }
     await this.give(areaId, series, 'over', WHY_REFUSED[result.reason] ?? 'release_gone')
     return { kind: 'refused', reason: result.reason, message: result.message }
   }

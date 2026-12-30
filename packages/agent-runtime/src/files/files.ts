@@ -13,7 +13,7 @@ import type { Clock } from '../contracts/index.ts'
 import { orLater } from '../engine/outage.ts'
 import { addAreaEvent, type RuntimeKeys } from '../record/index.ts'
 import {
-  addFile, addFilePart, addTrouble, type AreaActor, type AreaTx, dropFile, dropOldFiles, endFile, endLook, type FileFound, type FileGiver, type FileRow, getFile, getFiles, keepLook, letGoOfLook, settleTroubles, type Store, takeLook, type ToldFile,
+  RUNTIME_FULL, type WholeRoom, addFile, addFilePart, addTrouble, type AreaActor, type AreaTx, dropFile, dropOldFiles, endFile, endLook, type FileFound, type FileGiver, type FileRow, getFile, getFiles, keepLook, letGoOfLook, settleTroubles, type Store, takeLook, type ToldFile,
 } from '../store/index.ts'
 import { sha256 } from '../store/objects.ts'
 import { folderOfFile, forgetGoneFiles, forgetOne } from './gone.ts'
@@ -33,6 +33,8 @@ export type FileProblem =
   | 'too_many_files'
   /** The files of the area take all the room that its settings give them. */
   | 'area_full'
+  /** The storage of the whole Runtime is full, where it has a limit. */
+  | 'runtime_full'
   /** Nobody gave this caller such a file, or its time is over. */
   | 'file_unknown'
   /** The bytes do not go on where the last ones ended. */
@@ -57,6 +59,8 @@ export interface FilesOptions {
   rulesOf(areaId: string): FileRules
   /** Whether a file of this size still has room in the area. Left out: it always has. */
   hasRoom?(areaId: string, size: number): Promise<boolean>
+  /** That of the whole Runtime, where it has a limit. */
+  room?: WholeRoom | undefined
   /** A look that broke for a reason that is none of the file. */
   onError(error: unknown, file: { areaId: string; id: string }): void
 }
@@ -115,7 +119,10 @@ export class Files {
     const name = fileName(given)
     if (name === null) return refused('file_name', 'This file has no name that can be saved. Rename it, and choose it again.')
     // what a case at work gets and makes comes in in any case: no run ends because the room is full
-    if (told === null && (FROM_OUTSIDE.has(by.kind) || forBase) && (await this.options.hasRoom?.(areaId, size)) === false) return AREA_FULL
+    if (told === null && (FROM_OUTSIDE.has(by.kind) || forBase)) {
+      if (this.options.room?.hasRoom(size) === false) return RUNTIME_FULL
+      if ((await this.options.hasRoom?.(areaId, size)) === false) return AREA_FULL
+    }
     const at = clock.now()
     const file = await store.inArea(areaId, async (tx) => {
       const row = { id, name, type: safeType(type), size, digest: digest ?? null, told, givenBy: by, addedAt: at, dataKey: newFileKey(keys, areaId, id), until: this.until(areaId, at) }

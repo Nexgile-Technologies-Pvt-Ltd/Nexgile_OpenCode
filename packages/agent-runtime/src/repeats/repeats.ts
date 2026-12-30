@@ -20,7 +20,7 @@ import type { StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/inner-runs.ts'
 import {
   addRun, addStart, type AreaTx, FINAL_RUN_STATES, findActiveDigest, findReleaseByDigest, getRelease, getRun, giveCaseTo, holdRelease, holdRun, isRunDeleted, type Kept, listRuns, listSameWork, listTriggers, releaseForNewRun, type ReleaseRow,
-  type RepeatOf, type RunRow, type RunState, startOfRun, stepsThatLeft,
+  type RepeatOf, type RunRow, type RunState, RUNTIME_FULL, startOfRun, stepsThatLeft,
 } from '../store/index.ts'
 import { hasLimit } from '../triggers/rows.ts'
 import { runStart } from '../triggers/starts.ts'
@@ -64,6 +64,7 @@ export type RepeatRefusal =
   | 'content_refused'
   | 'other_input'
   | 'budget_over'
+  | 'runtime_full'
 
 export interface RepeatRefused {
   kind: 'refused'
@@ -125,7 +126,7 @@ export type RepeatResult =
   | { kind: 'started'; runId: string; isNew: boolean; waitsFor?: BudgetStopTold }
   | RepeatRefused
 
-export interface RepeatsOptions extends Pick<StartsOptions, 'store' | 'releases' | 'content' | 'clock' | 'budgets' | 'onReady' | 'onWaits' | 'isTest'> {
+export interface RepeatsOptions extends Pick<StartsOptions, 'store' | 'releases' | 'content' | 'clock' | 'budgets' | 'onReady' | 'onWaits' | 'isTest' | 'room'> {
   record: Pick<StoredRunRecord, 'read' | 'appendIn'>
   /** A person repeats the run `from` as `to`: in the same transaction. */
   onRepeated?(tx: AreaTx, runs: { from: string; to: string; by: string }): Promise<void>
@@ -200,6 +201,7 @@ export class Repeats {
     const again = await this.sameAgain(areaId, runId, asked, look)
     if (again) return again
     if (look.whyNot) return look.whyNot
+    if (this.options.room?.hasRoom() === false) return RUNTIME_FULL
     const wanted = look.releases.find(({ digest, isSame }) => (asked.release === undefined ? isSame : digest === asked.release))
     if (!wanted) return refused('release_changed', 'Another release is active now than when you looked. Look again.')
     if (wanted.whyNot) return { kind: 'refused', ...wanted.whyNot }
@@ -226,6 +228,7 @@ export class Repeats {
   async again(asked: TryRequest): Promise<TryResult> {
     const { record } = this.options
     const { areaId, step, number, by } = asked
+    if (this.options.room?.hasRoom() === false) return RUNTIME_FULL
     const found = step === null ? await this.whole(asked) : await this.find({ ...asked, step })
     if ('kind' in found) return found
     const { outer, start, release, accessKey, look } = found

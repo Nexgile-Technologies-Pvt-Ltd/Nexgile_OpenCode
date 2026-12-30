@@ -9,7 +9,7 @@ import type { RunStart } from '../interpreter/index.ts'
 import type { StoredOthers } from '../others/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { TryAgainSetting } from '../series/index.ts'
-import type { AreaTx, FileGiver, Store, TriggerKind } from '../store/index.ts'
+import type { AreaTx, FileGiver, Store, TriggerKind, WholeRoom } from '../store/index.ts'
 import type { FieldCode } from './field-code.ts'
 import type { HeadersOfStart } from './passed-on.ts'
 
@@ -47,6 +47,8 @@ export type StartRefusal =
   | 'budget_over'
   /** What the request says about tries (`StartRequest.tryAgain`) cannot be: the area has none, or the package calls this way to begin them not safe. */
   | 'tries_wrong'
+  /** The storage of the whole Runtime is full, where it has a limit. */
+  | 'runtime_full'
 
 export interface StartRefused {
   kind: 'refused'
@@ -199,6 +201,8 @@ export interface StartsOptions {
   }
   /** The budgets of the areas (ORG-2). Left out: no area has one. */
   budgets?: BudgetDesk
+  /** The storage of the whole Runtime, where it has a limit. */
+  room?: WholeRoom | undefined
   /** What a workflow calls of other packages. Left out: a form does not say what these need of the person who fills it in. */
   others?: Pick<StoredOthers, 'personNeed'>
   /** Whether the area tries a run again that failed, when its start says so (STP-5). Left out: none does. */

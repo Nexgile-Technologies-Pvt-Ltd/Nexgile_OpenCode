@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { currentRoutesText, ROUTES_FILE } from '../../scripts/api-routes.ts'
 import { startSize } from '../../scripts/size-budget.ts'
 import { API_ROUTES } from '../api/routes.ts'
-import { type AreaOfMe, beginsAtWork, isInNavigation, maySee, PAGE_GROUPS, PAGES, seesAllRuns } from '../pages/index.ts'
+import { type AreaOfMe, areaToStartIn, beginsAtWork, isInNavigation, maySee, PAGE_GROUPS, PAGES, seesAllRuns } from '../pages/index.ts'
 
 const SRC = join(import.meta.dir, '..')
 const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
@@ -160,4 +160,15 @@ test('who begins on the pages for employees: whoever has only roles that a packa
   expect([begins(['employee'], ['chat']), begins(['employee', 'finance-lead'], ['files', 'chat'])]).toEqual([true, true])
   expect([begins(['employee'], ['files']), begins(['employee', 'approver'], ['chat'])]).toEqual([false, false])
   for (const role of ['administrator', 'operator', 'builder', 'approver', 'auditor']) expect([role, begins([role], ['chat'])]).toEqual([role, false])
+})
+
+test('whoever has work in one area begins there, also beside the area in which the host of the Runtime looks whether it works', () => {
+  const [sales, finance, check] = [{ id: 'sales' }, { id: 'finance' }, { id: 'nexgile-check', isCheck: true as const }]
+  expect(areaToStartIn([sales, check], null)).toBe(sales)
+  expect(areaToStartIn([check], null)).toBe(check)
+  expect(areaToStartIn([sales, finance, check], null)).toBeUndefined()
+  expect(areaToStartIn([sales, finance, check], 'finance')).toBe(finance)
+  expect(areaToStartIn([sales, check], 'nexgile-check')).toBe(check)
+  expect(areaToStartIn([sales, check], 'gone')).toBe(sales)
+  expect(areaToStartIn([], null)).toBeUndefined()
 })

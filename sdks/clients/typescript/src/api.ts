@@ -263,6 +263,7 @@ export interface MeAreas {
   roles: Array<string>
   sees: MeAreasSees
   features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'budgets' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
+  isCheck?: unknown
 }
 
 /** Of `me.get`. */

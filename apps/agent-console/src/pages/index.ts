@@ -17,6 +17,8 @@ export interface AreaOfMe {
   sees: { starts: boolean; runs: boolean; /** Whether there is a knowledge base for them, or they may make one. Left out where the area has none of it. */ bases?: boolean | undefined; /** Whether they see the alerts, or were told of one. Left out where the area has none. */ alerts?: boolean | undefined; /** Whether they are an administrator, where the page "Studio" is on. Left out elsewhere. */ studio?: boolean | undefined }
   /** The new parts that are on in this area. */
   features?: readonly Feature[] | undefined
+  /** Whoever runs this Runtime looks there whether it works. Nobody has work in it. */
+  isCheck?: true | undefined
 }
 
 export interface ConsolePageProps {
@@ -102,5 +104,10 @@ export const seesAllRuns = (roles: readonly string[]): boolean => maySee({ needs
 
 /** Whether the pages for employees are there (`src/work`): whoever has a role in the area may talk with its agents, where that is on. */
 export const hasWork = (area: Pick<AreaOfMe, 'features'>): boolean => isHere({ feature: 'chat' }, area)
+/** The last one here, or the only one in which there is work. Undefined: the person chooses. */
+export function areaToStartIn<Area extends Pick<AreaOfMe, 'id' | 'isCheck'>>(areas: readonly Area[], last: string | null): Area | undefined {
+  const [first, ...others] = areas.toSorted((a, b) => Number(a.isCheck ?? false) - Number(b.isCheck ?? false))
+  return areas.find(({ id }) => id === last) ?? (others.every(({ isCheck }) => isCheck) ? first : undefined)
+}
 /** Whoever has only roles that a package names works on the pages for employees, and does not begin on those for whoever looks after the area. */
 export const beginsAtWork = (area: Pick<AreaOfMe, 'features' | 'roles'>): boolean => hasWork(area) && !seesAllRuns(area.roles)

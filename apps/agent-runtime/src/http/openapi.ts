@@ -69,6 +69,8 @@ function errorsOf(route: Route): HttpErrorCode[] {
   // the key of a worker or of an agent of another kit opens nothing else, and a session does nothing for another site
   if (who.kind === 'worker' || who.kind === 'outside_agent' || who.kind === 'signed_in') codes.push('forbidden')
   if (body || bytesOf(route)) codes.push('too_large', 'wrong_type')
+  // a Runtime that somebody runs for others takes so many requests of programs in a minute, and no more (whole-part.ts)
+  if (who.kind === 'outside_agent' || ((who.kind === 'signed_in' || who.kind === 'roles' || who.kind === 'any_role') && !who.people)) codes.push('too_many')
   return [...codes, ...(route.errors ?? []), 'internal', 'unavailable']
 }
 

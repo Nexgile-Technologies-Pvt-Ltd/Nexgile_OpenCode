@@ -45,6 +45,7 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
   files_wait: 'unavailable',
   budget_over: 'too_many',
   tries_wrong: 'bad_request',
+  runtime_full: 'unavailable',
 }
 
 export const refusedStart = ({ reason, message, fields, stop, say }: StartRefused): HttpError =>
@@ -112,6 +113,8 @@ const ACK = '<?xml version="1.0" encoding="UTF-8"?>\n<soapenv:Envelope xmlns:soa
 /** At an address that people of the area look after (FLW-2). What the other system is told says nothing about what it does not know already. */
 async function takeAtAddress(runtime: Runtime, { areaId, trigger, headers, query, body }: { areaId: string; trigger: string; headers: Headers; query: Record<string, string | undefined>; body: Uint8Array }): Promise<Response> {
   const { clientCertificateHeader } = runtime.settings
+  runtime.whole?.askForCall()
+  let hasKey = false
   const certificate = clientCertificateHeader === null ? null : headers.get(clientCertificateHeader)
   const answer = await runtime.addressDoor.take({
     areaId, trigger,
@@ -120,6 +123,7 @@ async function takeAtAddress(runtime: Runtime, { areaId, trigger, headers, query
     async accessKey() {
       const key = await keyCaller(runtime, headers.get('authorization'))
       if (!key) return null
+      hasKey = true
       if (key.area !== areaId) throw notProven()
       if (!MAY_START.some((role) => role === key.role)) throw new HttpError('forbidden', `This needs an access key with the role ${MAY_START.join(' or ')}.`)
       const id = headers.get('webhook-id')
@@ -131,6 +135,7 @@ async function takeAtAddress(runtime: Runtime, { areaId, trigger, headers, query
     throw err
   })
   if (answer === null || answer.kind === 'not_proven') throw notProven()
+  if (!hasKey) runtime.whole?.countCall()
   if (answer.kind === 'too_many') throw new HttpError('too_many', 'More events came to this address than it takes in a minute. Send this one again later.', { headers: { 'retry-after': String(answer.seconds) } })
   if (answer.kind === 'question') return new Response(answer.text, { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' } })
   const { status, form, events } = answer
@@ -463,6 +468,7 @@ export const startRoutes = [
       const { headers } = request
       const { areaId, trigger } = placeOfEvent(params.address)
       if (hasFeature(runtime.settings, areaId, 'event_addresses')) return takeAtAddress(runtime, { areaId, trigger, headers, query, body })
+      runtime.whole?.askForCall()
       const key = await keyCaller(runtime, headers.get('authorization'))
       if (key && key.area !== areaId) throw notProven()
       if (key && !MAY_START.some((role) => role === key.role)) throw new HttpError('forbidden', `This needs an access key with the role ${MAY_START.join(' or ')}.`)
@@ -476,6 +482,7 @@ export const startRoutes = [
         throw err
       })
       if (result.kind === 'not_proven') throw notProven()
+      if (!key) runtime.whole?.countCall()
       if (result.kind === 'refused') throw refusedStart(result)
       return Response.json(Started.parse(result), { status: 202 })
     },
@@ -505,8 +512,10 @@ export const startRoutes = [
         if (answer === null) throw notProven()
         return new Response(answer, { headers: { 'content-type': 'text/plain; charset=utf-8' } })
       }
+      runtime.whole?.askForCall()
       const result = await runtime.appEventDoor.take({ areaId: area, connection, body, address: addressOfEvents(runtime.settings, area, connection), headerOf: (name) => headers.get(name) }).catch(unread)
       if (result.kind === 'not_proven') throw notProven()
+      runtime.whole?.countCall()
       if (result.kind === 'not_json') throw new HttpError('bad_request', 'The body of the event is not JSON in UTF-8.')
       if (result.kind === 'later') throw later()
       return Response.json({ runs: result.runs.length })

@@ -294,11 +294,12 @@ public final class Api {
     /**
      * Of {@code me.get}.
      * @param features a2a, alerts, answer_sources, budgets, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench; can be null
+     * @param isCheck can be null
      */
-    public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features) {
+    public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features, Object isCheck) {
         static MeAreas of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new MeAreas(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "roles", As.list(As::text)), As.read(it, "sees", MeAreasSees::of), As.read(it, "features", As.list(As::text)));
+            return new MeAreas(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "roles", As.list(As::text)), As.read(it, "sees", MeAreasSees::of), As.read(it, "features", As.list(As::text)), As.read(it, "isCheck", As::any));
         }
     }
 

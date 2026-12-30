@@ -25,7 +25,7 @@ import { contentOf, lengthOf, refusedFile } from './files.ts'
 import { namesIn, personOf } from './people.ts'
 
 const CODES: Record<BaseRefusal, HttpErrorCode> = {
-  not_there: 'not_found', not_allowed: 'forbidden', exists: 'conflict', too_many: 'too_many', too_many_files: 'too_many', area_full: 'conflict', in_use: 'conflict', has_index: 'conflict', bad_file: 'bad_request', file_too_large: 'too_large', twice: 'bad_request',
+  not_there: 'not_found', not_allowed: 'forbidden', exists: 'conflict', too_many: 'too_many', too_many_files: 'too_many', area_full: 'conflict', runtime_full: 'conflict', in_use: 'conflict', has_index: 'conflict', bad_file: 'bad_request', file_too_large: 'too_large', twice: 'bad_request',
   not_waiting: 'conflict', is_gone: 'conflict', no_difference: 'conflict', bad_day: 'bad_request', bad_settings: 'bad_request', changed: 'conflict', bad_question: 'bad_request', bad_place: 'bad_request', too_many_questions: 'too_many', nothing_to_measure: 'conflict', bad_source: 'bad_request', host_inside: 'bad_request', host_never: 'bad_request', bad_sign_in: 'bad_request', source_exists: 'conflict', too_many_sources: 'too_many', from_source: 'conflict', stands_outside: 'conflict', index_away: 'unavailable', index_wrong: 'conflict', system_away: 'unavailable', system_wrong: 'conflict', place_gone: 'conflict', rights_there: 'conflict', no_browser: 'unavailable', area_stopped: 'conflict', too_many_tries: 'too_many',
 }
 /** What the desk refuses, as an answer of this program. `reason` says to programs what it was. */

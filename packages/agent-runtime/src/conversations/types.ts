@@ -10,7 +10,7 @@ import type { CancelRequest, RunStart } from '../interpreter/index.ts'
 import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
 import type { MayAnswer, Seen } from '../people/index.ts'
 import type { MayNot } from '../people/who.ts'
-import type { ApprovalRowState, AreaActor, AreaTx, ConversationRow, QuestionRowState, Store } from '../store/index.ts'
+import type { ApprovalRowState, AreaActor, AreaTx, ConversationRow, QuestionRowState, Store, WholeRoom } from '../store/index.ts'
 import type { HeadersOfStart } from '../triggers/passed-on.ts'
 import type { FilesOfPeople } from './handed.ts'
 import type { HeldPart } from './held.ts'
@@ -66,6 +66,8 @@ export type TalkRefusal =
   | 'busy'
   /** A budget of the area has nothing free, and it says that new runs are refused then. */
   | 'budget_over'
+  /** The storage of the whole Runtime is full, where it has a limit. */
+  | 'runtime_full'
   /** It has to stay for a legal case, so nobody deletes it. */
   | 'held'
 
@@ -430,6 +432,8 @@ export interface ConversationsOptions {
   settingsOf(areaId: string): AreaOfTalks
   /** The budgets of the areas (ORG-2). Left out: no area has one. */
   budgets?: BudgetDesk
+  /** The storage of the whole Runtime, where it has a limit. */
+  room?: WholeRoom | undefined
   /** The headers that the connections of an area pass on from a message (`pass_on`). Left out: none. */
   passesOn?(areaId: string): readonly string[]
   /** Gets a run whose rows are written and that may begin now. */

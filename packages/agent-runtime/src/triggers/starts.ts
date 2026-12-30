@@ -23,7 +23,7 @@ import { tellOfRefused } from '../people/harm.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
   addRun, addSeries, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
-  type RepeatOf, type TriggerEventRow, type TriggerKind,
+  type RepeatOf, RUNTIME_FULL, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
 import { fieldCode, type FieldCode } from './field-code.ts'
@@ -341,6 +341,7 @@ export class Starts {
       return findCase(tx, { ...place, at })
     }, 'starts.look')
     if (there?.isHeld && !asked.name) return { kind: 'started', runId: there.runId, isNew: false }
+    if (!there?.isHeld && this.options.room?.hasRoom() === false) return this.refuse(asked, row.id, RUNTIME_FULL.reason, RUNTIME_FULL.message)
     if (!there?.isHeld) {
       if (problems.length > 0) return this.refuseFiles(asked, row, problems)
       if (isWaiting(files.places, files.found)) return FILES_WAIT

@@ -79,6 +79,22 @@ What is wrong is said before anything changes, with its place. When the Runtime 
 
 Another size is another machine with the same volume. Whoever comes meanwhile waits for some seconds and is not refused. Runs that are under way go on where they were. In our test with a real database the pause was 6 seconds; it is made to stay under a minute.
 
+## Limits
+
+What a size takes at most, over all areas together:
+
+| | Small | Medium | At the limit |
+| --- | --- | --- | --- |
+| Runs at a time | 25 | 100 | The next ones wait in line and begin by themselves as soon as others are over. None is lost |
+| Storage: the database and the files | 20 GB | 35 GB | Nothing new begins and no file is taken in, and whoever tries reads why. What is at work goes on, and everything can be read and deleted |
+| People who used it within 30 days | 50 | 200 | The next one cannot sign in and reads why. Whoever is among them can, and an administrator always can |
+| Requests of programs in a minute | 600 | 2,400 | The next one gets the answer 429 with the seconds until it may come again (`Retry-After`) |
+
+- A run that waits for a person, for a time or because somebody has stopped it takes no place meanwhile. When it goes on it does not wait for one, so for a moment there can be more at work than the limit. Runs of tests take none.
+- Storage counts what is really kept. What was deleted counts no more as soon as the database can use its room again, mostly within some minutes. It is measured each minute for the database and at least each hour for the files.
+- Requests of people in the Console do not count, and neither do those of the action workers: they belong to runs that are at work.
+- The limits of the volume and of the bucket are higher than these, so that a restore and an export always have room.
+
 ## Keys
 
 Every secret of the Runtime, and what it encrypts in its database, is encrypted with keys that nobody else has. You choose what encrypts these keys:

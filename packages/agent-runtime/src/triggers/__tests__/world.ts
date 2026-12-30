@@ -16,7 +16,7 @@ import { StoredStops } from '../../stops/index.ts'
 import { addAccessKey, type AreaTx, getRun, listRuns, listTroubles, moveRun, type RunError, type RunRow, type RunState } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
-import { AppAsker, AppEventDoor, EventDoor, type EventFromSender, type EventResult, followArea, followAreaAddress, keyOfSecret, ScheduleDesk, Schedules, signatureOf, StartKeeper, Starts, type StartRequest, type StartResult, type StartsOptions } from '../index.ts'
+import { AppAsker, AppEventDoor, EventDoor, type EventFromSender, type EventResult, followArea, followAreaAddress, keyOfSecret, type RunPlaces, ScheduleDesk, Schedules, signatureOf, StartKeeper, Starts, type StartRequest, type StartResult, type StartsOptions } from '../index.ts'
 import { packageOf, workflow } from '../testing/index.ts'
 
 export { workflow } from '../testing/index.ts'
@@ -95,6 +95,8 @@ export class TestArea {
   passesOn: string[] = []
   /** The area has the part `schedules`. */
   looksAfterSchedules = false
+  /** The storage of the whole Runtime has room. */
+  hasRoom = true
   /** Where an address names no limit of its own. */
   mostOfAnEvent = 1024 * 1024
   /** Null: the area has the part not at all. */
@@ -138,7 +140,7 @@ export class TestArea {
   }
 
   /** `isNewProcess`: it has read no release yet. `isTest`: it is that of a developer. */
-  newProgram({ isNewProcess = false, isTest = false, onNew, keys = KEYS }: { isNewProcess?: boolean; isTest?: boolean; onNew?: StartsOptions['onNew']; keys?: RuntimeKeys } = {}): TestProgram {
+  newProgram({ isNewProcess = false, isTest = false, onNew, keys = KEYS, places }: { isNewProcess?: boolean; isTest?: boolean; onNew?: StartsOptions['onNew']; keys?: RuntimeKeys; places?: RunPlaces } = {}): TestProgram {
     const { store } = this.world.t
     const { clock } = this
     const releases = isNewProcess ? this.newReleases() : this.releases
@@ -168,6 +170,7 @@ export class TestArea {
       startSchedules: (areaId) => schedules.startDue(areaId),
       tryAgain: (areaId) => series.round(areaId),
       openAnswers: () => program.openAnswers,
+      places,
     })
     const policies = new StoredPolicies({ store, ofArea: () => this.policy, load: (...args) => releases.load(...args) })
     const policyOf = (...args: Parameters<StoredPolicies['of']>) => policies.of(...args)
@@ -177,7 +180,7 @@ export class TestArea {
     const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(policyOf, meanings), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), budgets, isTest, onNew, triesAgain: () => this.looksAfterSchedules })
     const stops = new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } })
     const record = new StoredRunRecord({ store, keys, clock })
-    const repeats = new Repeats({ store, record, releases, content, clock, budgets, isTest, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), onRepeated: (tx, runs) => series.repeated(tx, runs) })
+    const repeats = new Repeats({ store, record, releases, content, clock, budgets, room: { hasRoom: () => this.hasRoom }, isTest, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), onRepeated: (tx, runs) => series.repeated(tx, runs) })
     const series = new RunSeries({ store, clock, repeats, releases, stops, isOn: () => this.looksAfterSchedules, log: { ...log, info: () => {} } })
     const schedules = new Schedules({ store, clock, starts, stops, keepsHistory: () => this.looksAfterSchedules, log })
     const asker = new AppAsker({ store, clock, starts, stops, // a program looks after all areas, also after those of the tests before

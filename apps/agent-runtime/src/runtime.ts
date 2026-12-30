@@ -80,9 +80,12 @@ import type { Tape } from './recording/tape.ts'
 import type { Settings } from './settings.ts'
 import type { SessionChecks } from './sign-in/checks.ts'
 import type { SignInService } from './sign-in/service.ts'
+import type { Whole } from './whole-part.ts'
 
 export interface Runtime {
   readonly settings: Settings
+  /** What the whole Runtime may take at most. Null: it has no such limits. */
+  readonly whole: Whole | null
   /** The settings of an area that people may change in the Console, as they hold now. Whoever needs one of them asks here and not `settings`. */
   readonly areaSettings: AreaSettingsNow
   /** Where administrators change them. */

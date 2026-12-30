@@ -7,7 +7,7 @@ import { type ActionBefore, actionWords, asksPeople, type LookedAt, lookWords, t
 type Reason = Exclude<NonNullable<RepeatLook['whyNot']>['reason'], 'no_such_run' | 'other_input' | 'budget_over'>
 const REASONS: Record<Reason, true> = {
   not_repeatable: true, run_open: true, repeat_open: true, data_deleted: true, results_left: true, no_such_step: true, begins_unknown: true, done_anew: true, release_unusable: true, release_retired: true, release_revoked: true,
-  release_changed: true, steps_differ: true, input_differs: true, in_their_name: true, no_values: true, input_wrong: true, content_refused: true,
+  release_changed: true, steps_differ: true, input_differs: true, in_their_name: true, no_values: true, input_wrong: true, content_refused: true, runtime_full: true,
 }
 const STATES: Record<ActionBefore['state'], string> = { done: 'good', taken_back: 'waiting', failed: 'bad', unknown: 'waiting', sent: 'waiting', claimed: 'plain' }
 const at = () => '4 Dec 2026, 09:00'

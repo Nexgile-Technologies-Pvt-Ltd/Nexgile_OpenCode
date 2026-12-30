@@ -91,6 +91,18 @@ export async function putPerson(tx: AdminTx, person: { id: string; issuer: strin
   return row!
 }
 
+/**
+ * How many people of this sign-in service were here since then, and whether this one was. Whoever asks keeps the others waiting until the end of the transaction: of two who come at the same moment, one gets
+ * the last place.
+ */
+export async function countPeopleSince(tx: AdminTx, { issuer, since }: { issuer: string; since: Date }, comes?: { subject: string }): Promise<{ people: number; isAmong: boolean }> {
+  const sql = sqlOf(tx)
+  if (comes) await sql`select pg_advisory_xact_lock(hashtextextended('places of people', 0))`
+  const row = one(await sql<{ people: number; isAmong: boolean }>`
+    select count(*)::int as people, coalesce(bool_or(subject = ${comes?.subject ?? null}::text), false) as "isAmong" from people where issuer = ${issuer} and last_seen_at >= ${since} and deactivated_at is null`)
+  return row!
+}
+
 /** Whom the sign-in service names in a token: by its own number for them, or by theirs in the directory of Microsoft Entra. Null: nobody who was ever here. */
 export async function findPersonOfToken(tx: AdminTx, { issuer, subject, directoryId }: { issuer: string; subject: string; directoryId: string | null }): Promise<PersonRow | null> {
   const rows = await sqlOf(tx)<PersonRow>`
@@ -417,6 +429,31 @@ export async function areasWithStarts(tx: AdminTx, now: Date): Promise<string[]>
       or (a.closed_at is null and exists (select 1 from run_series q where q.area_id = a.id and q.state = 'waits' and q.next_at <= ${now}))
       or (a.closed_at is null and exists (select 1 from run_series q join runs r on r.area_id = q.area_id and r.id = q.run_id where q.area_id = a.id and q.state = 'runs' and r.ended_at is not null))
     order by a.id`).map((row) => row.id)
+}
+
+/** How many runs are at work in the whole Runtime: the engine has them, and they do not only wait. Without tests, those that another run has started, those of outside agents, which work elsewhere, and those of the areas `without`. */
+export async function countRunsAtWork(tx: AdminTx, without: readonly string[]): Promise<number> {
+  const row = one(await sqlOf(tx)<{ n: number }>`
+    select count(*)::int as n from runs r join starts s on s.area_id = r.area_id and s.run_id = r.id and s.given_at is not null
+    where r.ended_at is null and r.state in ('queued', 'running') and r.parent_run_id is null and not r.is_test and not (r.area_id = any(array(select jsonb_array_elements_text(${JSON.stringify(without)}::text::jsonb))))`)
+  return row!.n
+}
+
+/**
+ * Starts that may begin and wait for one of the places of the whole Runtime (`RunPlaces`). `next`: at most `free`, the oldest of each area by turns, so that one area with a long line does not hold up the
+ * others. `over`: those that ended in the line or whose time is over begin only to end, and need no place. `waiting`: how many there are, up to a page of each area.
+ */
+export async function startsForPlaces(tx: AdminTx, { free, without, most, now }: { free: number; without: readonly string[]; most: number; now: Date }): Promise<{ next: Array<{ areaId: string; runId: string }>; over: Array<{ areaId: string; runId: string }>; waiting: number }> {
+  const rows = all(await sqlOf(tx)<{ areaId: string; runId: string; isOver: boolean; turn: number }>`
+    select w.area_id as "areaId", w.run_id as "runId", w.is_over as "isOver", (row_number() over (partition by w.area_id, w.is_over order by w.begun_at, w.run_id))::int as turn
+    from areas a cross join lateral (
+      select s.area_id, s.run_id, s.begun_at, r.ended_at is not null or coalesce(r.deadline_at <= ${now}, false) as is_over from starts s join runs r on r.area_id = s.area_id and r.id = s.run_id
+      where s.area_id = a.id and s.begun_at is not null and s.given_at is null order by s.begun_at, s.run_id limit ${most}
+    ) w
+    where not (a.id = any(array(select jsonb_array_elements_text(${JSON.stringify(without)}::text::jsonb)))) order by turn, w.begun_at, w.run_id`)
+  const place = ({ areaId, runId }: { areaId: string; runId: string }) => ({ areaId, runId })
+  const next = rows.filter(({ isOver }) => !isOver)
+  return { next: next.slice(0, Math.max(0, free)).map(place), over: rows.filter(({ isOver }) => isOver).map(place), waiting: next.length }
 }
 
 /** Whose time to ask has come, in all areas that are open. Those that wait longest come first. */

@@ -2,9 +2,10 @@
  * What the machine of a hosted Runtime answers, from its first second on (RDY-6). Every request has to show the key of the door, which only the platform and this machine know. What comes
  * through goes on to the Runtime in the same machine, which signs people and programs in by itself and has no other way in.
  *
- * Below `/.nexgile` is what the platform says and asks: `spec` (what the Runtime shall be), `state` (how far it is) and `exports` (everything that the customer takes along).
+ * Below `/.nexgile` is what the platform says and asks: `spec` (what the Runtime shall be), `state` (how far it is), `exports` (everything that the customer takes along) and `check` (whether it works).
  */
 import { createHash, timingSafeEqual } from 'node:crypto'
+import type { CheckAnswer } from './check.ts'
 import type { State, Told } from './machine.ts'
 
 export const DOOR_KEY_HEADER = 'x-nexgile-door'
@@ -22,6 +23,8 @@ export interface GateOf {
   makeExport(id: string): boolean
   /** The file of one that lies on the volume. */
   readExport(id: string): string | null
+  /** One small run, to see whether the Runtime works. Null: it does not run now. */
+  check(): Promise<CheckAnswer> | null
   /** Where the Runtime answers. Null: it does not within the time that somebody waits. */
   runtime(signal: AbortSignal): Promise<string | null>
 }
@@ -33,11 +36,16 @@ const NOT_BACK = ['connection', 'keep-alive', 'transfer-encoding']
 const digest = (text: string): Buffer => createHash('sha256').update(text).digest()
 const notReady = (): Response => new Response('Not ready', { status: 503, headers: { 'retry-after': '1' } })
 
-export function createGate({ doorKey, state, tell, makeExport, readExport, runtime }: GateOf): (request: Request) => Promise<Response> {
+export function createGate({ doorKey, state, tell, makeExport, readExport, check, runtime }: GateOf): (request: Request) => Promise<Response> {
   const key = digest(doorKey)
   const own = async (request: Request, url: URL): Promise<Response> => {
     const what = `${request.method} ${url.pathname.slice(OWN_PATHS.length)}`
     if (what === 'GET /state') return Response.json(await state())
+    if (what === 'GET /check') {
+      if ((await runtime(request.signal)) === null) return notReady()
+      const answer = await check()
+      return answer ? Response.json(answer, { headers: { 'cache-control': 'no-store' } }) : notReady()
+    }
     if (what === 'PUT /spec') {
       if (Number(request.headers.get('content-length') ?? 0) > MOST_SPEC_BYTES) return new Response('Too large', { status: 413 })
       const told = await tell(await request.json().catch(() => null), url.searchParams.get('check') === '1')

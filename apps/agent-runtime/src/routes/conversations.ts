@@ -42,6 +42,7 @@ const CODES: Record<TalkRefusal, HttpErrorCode> = {
   result_unknown: 'conflict',
   busy: 'unavailable',
   budget_over: 'too_many',
+  runtime_full: 'unavailable',
   no_such_summary: 'not_found',
   summary_changed: 'conflict',
   no_such_sheet: 'not_found',

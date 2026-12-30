@@ -22,10 +22,13 @@ import { SettingsError, type Settings } from '../settings.ts'
 import { studioCommand } from '../studio-command.ts'
 import { type Passwords, prepareDatabase, type Server, startServer } from '../trial/database.ts'
 import { VERSION } from '../version.ts'
+import type { WholeLimits, WholeOptions, WholeUse } from '../whole-part.ts'
 import { Bucket } from './bucket.ts'
 import { exportOf, inBucket, inFolder } from './export.ts'
 import { createGate, HOLD_MS } from './gate.ts'
-import { administratorsOf, hostedSettings, OBJECTS_PREFIX, Spec } from './settings.ts'
+import { HostedCheck } from './check.ts'
+import { administratorsOf, CHECK_AREA, hostedSettings, OBJECTS_PREFIX, Spec } from './settings.ts'
+import { databaseMeter, measureOf } from './storage.ts'
 
 const Given = z.strictObject({ door: z.string().min(32) })
 
@@ -36,15 +39,19 @@ export interface MachineOf {
   listen: { host: string; port: number; tls?: { cert: string; key: string } }
   /** The platform's way to see that a machine lives. Null: it has none. */
   healthPort: number | null
-  database: { bin: string; size: Size } | { bin: string; adminUrl: string; name: string }
+  /** That the customer has ordered. */
+  size: Size
+  /** Null: the PostgreSQL of the machine. */
+  database: { bin: string; adminUrl: string | null; name: string }
   program?: ProgramOptions
 }
 
-/** What the database takes of the machine, by the size that the customer chose. */
+const GB = 1_000_000_000
+/** By the size that the customer chose: what the database takes of the machine, and what the Runtime may take at most. The page of Studio shows the same limits (`STUDIO_HOSTED_MOST` of packages/platform-client). */
 export const SIZES = {
-  small: { max_connections: 60, shared_buffers: '256MB', effective_cache_size: '768MB' },
-  medium: { max_connections: 120, shared_buffers: '1GB', effective_cache_size: '3GB' },
-} as const
+  small: { tuning: { max_connections: 60, shared_buffers: '256MB', effective_cache_size: '768MB' }, limits: { runs: 25, bytes: 20 * GB, people: 50, callsInAMinute: 600 } },
+  medium: { tuning: { max_connections: 120, shared_buffers: '1GB', effective_cache_size: '3GB' }, limits: { runs: 100, bytes: 35 * GB, people: 200, callsInAMinute: 2_400 } },
+} as const satisfies Record<string, { tuning: Record<string, string | number>; limits: WholeLimits }>
 export type Size = keyof typeof SIZES
 
 const Env = z.object({
@@ -71,7 +78,8 @@ export async function readMachine(env: Record<string, string | undefined>): Prom
     folder: read.NEXGILE_HOSTED_FOLDER,
     listen: cert && key ? { host: read.NEXGILE_RPC_HOST, port: read.NEXGILE_RPC_PORT, tls: { cert: await readFile(cert, 'utf8'), key: await readFile(key, 'utf8') } } : { host: '127.0.0.1', port: read.NEXGILE_RPC_PORT },
     healthPort: read.NEXGILE_HEALTH_PORT ?? null,
-    database: adminUrl && name ? { bin, adminUrl, name } : { bin, size: read.NEXGILE_HOSTED_SIZE },
+    size: read.NEXGILE_HOSTED_SIZE,
+    database: { bin, adminUrl: adminUrl ?? null, name: name ?? 'hosted' },
   }
 }
 
@@ -101,6 +109,8 @@ export interface State {
   /** The spec that could not be used, and why. The Runtime goes on with the one of before. */
   refused: Told | null
   exported: { id: string; state: 'making' | 'made' | 'failed'; bytes: number; files: number; sha256: string | null } | null
+  /** What it takes, beside the limits of its size. Null: it does not run now. */
+  used: WholeUse | null
 }
 
 export interface Machine {
@@ -159,6 +169,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
   let now: { spec: Spec; settings: Settings; env: Record<string, string>; program: Program | null } | null = null
   let server: Server | null = null
   let logins: { url: string; ownerUrl: string } | null = null
+  let measure: (() => Promise<number>) | null = null
   let refused: Told | null = null
   let connected = false
   let signIn: { issuer: string; ok: boolean; at: number } | null = null
@@ -177,21 +188,27 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
     if (logins) return
     await mkdir(folder, { recursive: true, mode: 0o700 })
     const passwords = passwordsOf(seed)
-    if ('adminUrl' in of.database) logins = await prepareDatabase(of.database.adminUrl, of.database.name, passwords)
-    else {
-      server = await startServer({ folder, bin: of.database.bin, password: passwords.admin, admin: ADMIN, tuning: SIZES[of.database.size] })
+    const { adminUrl: given, name, bin } = of.database
+    if (given === null) {
+      server = await startServer({ folder, bin, password: passwords.admin, admin: ADMIN, tuning: SIZES[of.size].tuning })
       void server.exited.then((code) => broken.resolve(`the database ended with ${code}`))
-      logins = await prepareDatabase(server.adminUrl, 'hosted', passwords)
     }
+    const adminUrl = given ?? server!.adminUrl
+    measure = databaseMeter(adminUrl, name, (err) => log.warn('hosted_room_not_measured', errorWords(err)))
+    logins = await prepareDatabase(adminUrl, name, passwords)
     log.info('hosted_database')
   }
+
+  const check = new HostedCheck(log)
+  const filesOf = (bucket: Bucket | null) => (bucket ? inBucket(bucket, OBJECTS_PREFIX) : inFolder(objectsFolder))
+  const whole = ({ bucket }: Spec): WholeOptions => ({ limits: SIZES[of.size].limits, without: [CHECK_AREA], measure: measureOf(measure!, filesOf(bucket && new Bucket(bucket))) })
 
   /** The Runtime with this spec. */
   const run = async (spec: Spec): Promise<typeof now> => {
     const { settings, env } = read(spec)
     if (!runs(spec)) return { spec, settings, env, program: null }
     const all = { ...process.env, ...env }
-    return { spec, settings, env, program: await startProgram(settings, { log, env: all, signal: ending.signal, stopMs: STOP_MS, ...of.program }) }
+    return { spec, settings, env, program: await startProgram(settings, { log, env: all, signal: ending.signal, stopMs: STOP_MS, whole: whole(spec), ...of.program }) }
   }
 
   /** Until our own services answer, or somebody wants something else. */
@@ -229,6 +246,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
       const isWanted = (): boolean => latest === spec.generation
       // another bucket than the one that worked is a change like any other, and can be refused
       const isSamePlace = !before || JSON.stringify(before.spec.bucket) === JSON.stringify(spec.bucket)
+      await check.settled()
       await before?.program?.stop()
       try {
         now = await started(spec, () => isSamePlace && isWanted())
@@ -312,8 +330,14 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
     }
   }
 
+  const askUse = async (): Promise<WholeUse | null> => {
+    const { program = null, settings } = now ?? {}
+    return (await program?.runtime.whole?.used(settings!.signIn?.issuer ?? null).catch((err: unknown) => void log.warn('hosted_use_not_read', errorWords(err)))) ?? null
+  }
+
   const state = async (): Promise<State> => ({
     version: VERSION, generation: now?.spec.generation ?? 0, database: logins !== null, answers: (now?.program ?? null) !== null && changing === null, signIn: await askSignIn(), connected, administratorAt: await askAdministrator(), refused, exported,
+    used: await askUse(),
   })
 
   /** Begins once for each id. It lies in the customer's bucket, or in a folder of the volume. */
@@ -325,7 +349,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
     const mine: NonNullable<State['exported']> = { id, state: 'making', bytes: 0, files: 0, sha256: null }
     exported = mine
     const bytes = exportOf(
-      { bin: of.database.bin, ownerUrl: logins.ownerUrl, files: bucket ? inBucket(bucket, OBJECTS_PREFIX) : inFolder(objectsFolder), settings: spec.settings, secrets: Object.keys(spec.secrets).sort(), version: VERSION, at: new Date() },
+      { bin: of.database.bin, ownerUrl: logins.ownerUrl, files: filesOf(bucket), settings: spec.settings, secrets: Object.keys(spec.secrets).sort(), version: VERSION, at: new Date() },
       (sum) => Object.assign(mine, sum),
     )
     line = line.then(() => (bucket ? bucket.write(exportKey(id), bytes) : writeFileOf(exportsFolder, `${id}.tar`, bytes))).then(
@@ -347,7 +371,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
 
   const gate = Bun.serve({
     hostname: listen.host, port: listen.port, idleTimeout: 0, ...(listen.tls && { tls: listen.tls }),
-    fetch: createGate({ doorKey: of.door, state, tell, makeExport, readExport: (id) => fileOf(exportsFolder, id), runtime }),
+    fetch: createGate({ doorKey: of.door, state, tell, makeExport, readExport: (id) => fileOf(exportsFolder, id), check: () => (now?.program ? check.ask(now.program) : null), runtime }),
   })
   const health = healthPort === null ? null : Bun.serve({ hostname: listen.host, port: healthPort, fetch: ({ url }) => (new URL(url).pathname === '/health' ? new Response('ok') : new Response(null, { status: 404 })) })
   return {
@@ -356,6 +380,7 @@ export async function startMachine(of: MachineOf, log: Log): Promise<Machine> {
     async stop() {
       ending.abort()
       await line
+      await check.settled()
       await now?.program?.stop()
       await server?.stop()
       await Promise.all([gate.stop(true), health?.stop(true)])

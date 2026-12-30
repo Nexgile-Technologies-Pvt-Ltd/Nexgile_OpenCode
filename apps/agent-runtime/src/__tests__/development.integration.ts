@@ -77,7 +77,8 @@ describe('coming in', () => {
     const [session] = (await t.owner`select max(ends_at - started_at) as lasts, count(*)::int as sessions, count(*) filter (where ended_at is null)::int as open from sign_ins`) as Array<{ lasts: string; sessions: number; open: number }>
     // the session of the colleague ended when the same browser became the developer
     expect(session).toEqual({ lasts: '30 days', sessions: 2, open: 1 })
-    expect(t.lines.filter((line) => line.event === 'part_started')).toEqual([])
+    // no part works beside it; the indexes of the search are made ready once, when the program starts
+    expect(t.lines.filter((line) => line.event === 'part_started').map(({ part }) => part)).toEqual(['search_indexes'])
   })
 
   test('a program comes in with one request', async () => {

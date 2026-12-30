@@ -121,7 +121,7 @@ export async function takeMessage(asking: Asking, message: Message, alsoWrite?: 
 const CODES: Record<StartRefusal, AskedCode> = {
   no_such_workflow: 'NOT_THERE', not_started_this_way: 'NOT_THERE', not_open: 'NOT_ALLOWED', case_taken: 'UNSUPPORTED_OPERATION', say_which: 'INVALID_PARAMS', release_revoked: 'AWAY', release_unusable: 'AWAY',
   input_wrong: 'INVALID_PARAMS', no_case_key: 'INVALID_PARAMS', case_key_hidden: 'INVALID_PARAMS', content_refused: 'INVALID_PARAMS', header_wrong: 'INVALID_PARAMS', no_json: 'INVALID_PARAMS', other_input: 'INVALID_PARAMS', tries_wrong: 'INVALID_PARAMS',
-  busy: 'AWAY', files_wait: 'AWAY', budget_over: 'TOO_MANY',
+  busy: 'AWAY', files_wait: 'AWAY', budget_over: 'TOO_MANY', runtime_full: 'AWAY',
 }
 function refusedStart({ reason, message, fields, stop, say }: StartRefused, meant: Meant): AskedError {
   const headers = stop ? overBudget(stop).headers : reason === 'busy' || reason === 'files_wait' ? { 'retry-after': '10' } : undefined
@@ -161,7 +161,7 @@ async function withFiles<T>({ runtime, offer: { area } }: Asking, sent: readonly
   const files: FileBeside[] = []
   let areUsed = false
   const refuse = ({ reason, message }: { reason: string; message: string }, at: string) =>
-    reason === 'file_too_large' ? new AskedError('TOO_LARGE', message, { about: { reason } }) : reason === 'too_many_files' || reason === 'area_full' ? new AskedError('TOO_MANY', message, { about: { reason } }) : invalid([{ field: at, description: message }])
+    reason === 'file_too_large' ? new AskedError('TOO_LARGE', message, { about: { reason } }) : reason === 'too_many_files' || reason === 'area_full' || reason === 'runtime_full' ? new AskedError('TOO_MANY', message, { about: { reason } }) : invalid([{ field: at, description: message }])
   try {
     for (const { field, name, type, bytes, at } of sent) {
       const begun = await runtime.files.begin({ areaId: area, by, name, type, size: bytes.byteLength })
@@ -187,7 +187,7 @@ async function* once(bytes: Uint8Array): AsyncIterable<Uint8Array> {
 const TALK_CODES: Record<TalkRefusal, AskedCode> = {
   no_such_agent: 'NOT_ALLOWED', no_such_conversation: 'UNSUPPORTED_OPERATION', release_revoked: 'AWAY', release_unusable: 'AWAY', ended: 'UNSUPPORTED_OPERATION', too_many_messages: 'UNSUPPORTED_OPERATION', empty: 'INVALID_PARAMS', too_long: 'INVALID_PARAMS',
   content_refused: 'INVALID_PARAMS', header_wrong: 'INVALID_PARAMS', files_wrong: 'INVALID_PARAMS', files_wait: 'AWAY', other_message: 'INVALID_PARAMS', not_failed: 'UNSUPPORTED_OPERATION', no_such_summary: 'UNSUPPORTED_OPERATION',
-  summary_changed: 'UNSUPPORTED_OPERATION', result_unknown: 'UNSUPPORTED_OPERATION', busy: 'AWAY', budget_over: 'TOO_MANY', held: 'UNSUPPORTED_OPERATION',
+  summary_changed: 'UNSUPPORTED_OPERATION', result_unknown: 'UNSUPPORTED_OPERATION', busy: 'AWAY', budget_over: 'TOO_MANY', runtime_full: 'AWAY', held: 'UNSUPPORTED_OPERATION',
   no_such_sheet: 'UNSUPPORTED_OPERATION', sheet_changed: 'UNSUPPORTED_OPERATION', sheet_wrong: 'INVALID_PARAMS', sheet_full: 'UNSUPPORTED_OPERATION',
 }
 function refusedTalk({ reason, message, fields, stop }: TalkRefused, files: readonly SentFile[]): AskedError {

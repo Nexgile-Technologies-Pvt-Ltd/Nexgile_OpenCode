@@ -112,8 +112,8 @@ export interface PaperShop {
   close(): Promise<void>
 }
 
-/** `inArea`: more lines of the settings of the area. `daysAgo`: it opens in the past. */
-export async function openPaperShop({ features = ['files', 'settings'], inArea = '', daysAgo = 0 }: { features?: AreaFeature[]; inArea?: string; daysAgo?: number } = {}): Promise<PaperShop> {
+/** `inArea`: more lines of the settings of the area. `daysAgo`: it opens in the past. `program`: more options of its program. */
+export async function openPaperShop({ features = ['files', 'settings'], inArea = '', daysAgo = 0, program: options = {} }: { features?: AreaFeature[]; inArea?: string; daysAgo?: number; program?: ProgramOptions } = {}): Promise<PaperShop> {
   const model = startScriptedModel()
   const heard: Asked[] = []
   model.script = (asked) => {
@@ -131,7 +131,7 @@ export async function openPaperShop({ features = ['files', 'settings'], inArea =
   let later = -daysAgo * DAY
   const clock: Clock = { now: () => new Date(Date.now() + later), waitUntil: (time, signal) => systemClock.waitUntil(new Date(time.getTime() - later), signal) }
   const start = (more: ProgramOptions = {}) => t.start({ clock, sharedTime: async () => clock.now(), fetch: (url, init) => (String(url).startsWith(model.url) ? fetch(url, init) : quietSignInService(url, init)), ...more })
-  const program = await start()
+  const program = await start(options)
   const endsAt = new Date(clock.now().getTime() + 3650 * DAY)
   for (const [name, more] of [['papers', ''], ['short', 'keep_files: 10d\n']] as const) {
     const files = name === 'papers' ? PAPERS : SHORT

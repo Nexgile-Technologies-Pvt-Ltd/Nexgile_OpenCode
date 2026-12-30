@@ -75,10 +75,15 @@ export async function keyCaller(runtime: Runtime, header: string | null): Promis
 }
 
 /** The program with this hash, when its row still holds. */
-export async function callerByHash({ store, clock }: Pick<Runtime, 'store' | 'clock'>, hash: string): Promise<KeyCaller | null> {
+export async function callerByHash({ store, clock, whole }: Pick<Runtime, 'store' | 'clock' | 'whole'>, hash: string): Promise<KeyCaller | null> {
   const now = clock.now()
   const found = await store.asAdministrator((tx) => findAccessKey(tx, hash, now), 'access_key')
   if (!found) return null
+  // an action worker works for runs that are at work, and those are never held up
+  if (whole && found.role !== 'worker') {
+    whole.askForCall()
+    whole.countCall()
+  }
   if (!found.lastUsedAt || now.getTime() - found.lastUsedAt.getTime() > TOUCH_MS) await store.asAdministrator((tx) => touchAccessKey(tx, found.area, found.id, now), 'access_key.used')
   return { kind: 'access_key', id: found.id, name: found.name, area: found.area, role: found.role, worker: found.worker, agent: found.agent, madeBy: found.createdBy }
 }
