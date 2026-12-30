@@ -20,6 +20,9 @@ const NETWORK = '      network:\n        connection: computers\n'
 const WITH_SITE: Change = [NETWORK, `${NETWORK}        sites: [files.example.test]\n`]
 const NOBODY: Change = ['      ask: { to: role:data-team, deadline: 4h, stand_in: role:data-head }\n', '']
 
+/** Of a mirror that nobody has. */
+const MIRROR_PASSWORD = 'pretend-mirror-4711'
+
 describe.skipIf(!hasOwnBenches)('the rules of a workbench', () => {
   let desk: DeliveryDesk
   let t: TestInstallation
@@ -31,13 +34,14 @@ describe.skipIf(!hasOwnBenches)('the rules of a workbench', () => {
 
   beforeAll(async () => {
     desk = DeliveryDesk.open()
-    const packages = 'packages: { pypi: { address: "https://pypi.example.test", only: [charset-normalizer, tabulate] } }'
+    const packages = 'packages: { pypi: { address: "https://pypi.example.test", only: [charset-normalizer, tabulate], login: { name: puller } } }'
     t = await createInstallation((text) => desk.settings({ connection: `{ sites: [files.example.test, "*.example.org"], never: [secret.example.org], hide: [iban, card, email, secret], programs: true, ${packages} }` })(text)
+      .replace(/^( {6}computers: \{ .*) \}$/m, '$1, secrets: { "packages.pypi": { env: MADE_UP_MIRROR } } }')
       .replace('      computers: {', '      without: { kind: web, settings: { sites: [files.example.test] } }\n$&')
       .replace(/(name: Finance\n {4}features: .*\n)/, '$1    content: { own: [{ name: Code names, words: [Falkenhorst], then: note, places: { to_system: refuse } }, { name: A rival, words: [Habichtswald], then: note, places: { from_outside: refuse } }] }\n')
       .replace(/(name: Sales\n {4}features: \[chat), files, web, sealed_box, workbench(.*\n)/, '$1, files, web, sealed_box$2    connections: { computers: { kind: web, settings: { sites: [files.example.test] } } }\n')
       .replace(/^ {4}finance: (\{ main: .*)$/m, '$&\n    sales: $1'))
-    program = await t.start({ fetch: desk.world.fetch, env: t.env, benches: desk.benches.keeper, clock: { ...systemClock, now: () => new Date(Date.now() + later) } })
+    program = await t.start({ fetch: desk.world.fetch, env: { ...t.env, MADE_UP_MIRROR: MIRROR_PASSWORD }, benches: desk.benches.keeper, clock: { ...systemClock, now: () => new Date(Date.now() + later) } })
     who.olga = await addPerson(program, 'Olga', { finance: ['operator'] })
     who.dora = await addPerson(program, 'Dora', { finance: ['data-team'] })
     who.ada = await addPerson(program, 'Ada', { finance: ['approver'] })
@@ -54,6 +58,12 @@ describe.skipIf(!hasOwnBenches)('the rules of a workbench', () => {
   })
 
   let nth = 0
+  /** The tables where a word stands as it is. */
+  const tablesWith = async (word: string): Promise<string[]> => {
+    const tables = await t.owner.unsafe("select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'")
+    const found = await Promise.all(tables.map(async ({ name }: { name: string }) => ((await t.owner.unsafe(`select 1 from "${name}" x where x::text like $1 limit 1`, [`%${word}%`])).length > 0 ? [name] : [])))
+    return found.flat().toSorted()
+  }
   const begin = async (changes: readonly Change[], ...steps: Array<Says | ((heard: Heard) => Says | Promise<Says>)>): Promise<string> => {
     await deliveryIn(program, deliveryFilesWith(...changes))
     few = await runs.give('few.zip', zipOf(filesOfDelivery(3, {})))
@@ -270,6 +280,18 @@ describe.skipIf(!hasOwnBenches)('the rules of a workbench', () => {
       }
     }, 60_000)
   })
+
+  test('the password of the mirror goes to the mirror alone, and no word of a case stands where it does not belong', async () => {
+    desk.logins.clear()
+    const word = 'Tagpfauenauge'
+    const { state, run } = await through([], shell('curl -sS http://packages.box/pypi/simple/charset-normalizer/; env; cat /proc/self/environ | tr "\\0" "\\n"'), shell('printf "Tag%sauge" pfauen | tee kept.txt'), uses('write_file', { path: `${word}.txt`, content: word }))
+    expect([state, [...desk.logins]]).toEqual(['done', [`Basic ${Buffer.from(`puller:${MIRROR_PASSWORD}`).toString('base64')}`]])
+    const all = JSON.stringify([desk.world.heard, await runs.events(run), t.lines])
+    for (const secret of [MIRROR_PASSWORD, Buffer.from(`puller:${MIRROR_PASSWORD}`).toString('base64')]) expect([secret, all.includes(secret), await tablesWith(secret)]).toEqual([secret, false, []])
+    // what a command printed and what a file holds stand in the record of the run and in the folder, both encrypted
+    expect([told()[1]!.includes(word), JSON.stringify(t.lines).includes(word)]).toEqual([true, false])
+    expect(await tablesWith(word)).toEqual([])
+  }, 60_000)
 
   test('a workbench that somebody took and left alone goes back by itself after half an hour, and not before', async () => {
     const left = async (minutes: number) => {

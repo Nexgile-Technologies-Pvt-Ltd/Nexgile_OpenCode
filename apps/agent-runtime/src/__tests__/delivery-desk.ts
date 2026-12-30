@@ -42,6 +42,8 @@ export class DeliveryDesk {
   /** What the mirror has, by its path. */
   readonly mirror = new Map<string, string>()
   isMirrorAway = false
+  /** The sign-ins that the mirror saw. */
+  readonly logins = new Set<string | null>()
   /** The one site outside that commands may reach, when a package names it: what was sent to it. A real one speaks on port 443. */
   readonly sent: string[] = []
   readonly #site = Bun.serve({
@@ -57,9 +59,10 @@ export class DeliveryDesk {
     const desk = new DeliveryDesk()
     desk.world.script = (heard) => dataTeam(heard) as Says
     desk.benches = ownBenches({
-      fetch: async (url) => {
+      fetch: async (url, init) => {
         const { pathname } = new URL(url)
         desk.asked.push(pathname)
+        desk.logins.add(new Headers(init?.headers).get('authorization'))
         if (desk.isMirrorAway) throw new TypeError('fetch failed')
         const has = desk.mirror.get(pathname)
         return has === undefined ? new Response('nothing', { status: 404 }) : new Response(has, { headers: { 'content-type': pathname.endsWith('/') ? 'application/vnd.pypi.simple.v1+json' : 'application/octet-stream' } })
