@@ -20,7 +20,7 @@ import { isOther, writtenOther, type OtherWorkflow } from './others.ts'
 import { CLASSIFY_FIELDS, classifyFields, IMPROVE_FIELDS, improveFields, RANK_FIELDS, rankFields, type Classified, type Classifying, type Improved, type Improving, type Ranked, type Ranking } from './scores.ts'
 import type { ScriptEntry } from './scripts.ts'
 import { BROWSER_FIELDS, COMPUTER_FIELDS, computerFields, type ComputerWork, type WorkedOn } from './computers.ts'
-import { WORKBENCH_FIELDS, WORKBENCH_NETWORK_FIELDS, WORKBENCH_WORK_FIELDS, workbenchFields, type WorkbenchWork, type WorkedAt } from './workbenches.ts'
+import { WORKBENCH_CHECKS_FIELDS, WORKBENCH_FIELDS, WORKBENCH_NETWORK_FIELDS, WORKBENCH_REPOSITORY_FIELDS, WORKBENCH_WORK_FIELDS, workbenchFields, type WorkbenchSpec, type WorkbenchWork, type WorkedAt } from './workbenches.ts'
 import { PLAN_FIELDS, planFields, type Planned, type Planning } from './plans.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 import { givenByWriting, WRITTEN_FIELDS, writtenFields, type FileFromRows, type FileWithPlaces, type WrittenFile } from './written-files.ts'
@@ -54,6 +54,8 @@ export const STEP_FIELDS = {
   workbench: WORKBENCH_WORK_FIELDS,
   bench: WORKBENCH_FIELDS,
   network: WORKBENCH_NETWORK_FIELDS,
+  repository: WORKBENCH_REPOSITORY_FIELDS,
+  checks: WORKBENCH_CHECKS_FIELDS,
   end: ['id', 'title', 'description', 'after', 'when', 'state', 'message'],
   retry: ['attempts', 'wait', 'errors'],
   formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types'],
@@ -428,8 +430,14 @@ export interface StepBuilder<I extends Shape = Shape> {
    *   budget: { money: money('2.00', 'EUR') }, timeout: '30m',
    * })
    * w.end('nothing-to-repair', { when: repaired.output.files.length().is(0) })
+   * // with Git repositories in its folder. What the agent makes goes out by actions that people approve
+   * w.workbench('repair', repairer, {}, {
+   *   goal: 'Repair the mistake and open a pull request.',
+   *   workbench: { image: 'node', repositories: [{ connection: 'code', repository: w.input.repository }], checks: { within: '2h', tries: 3 }, keep: '14d' },
+   *   budget: { money: money('3.00', 'EUR') }, timeout: '3d',
+   * })
    */
-  workbench<AI extends Shape, AO extends Shape>(id: string, agent: Ref<AgentEntry<AI, AO>>, input: With<AI>, how: WorkbenchWork & Omit<StepOptions<I>, 'timeout'>): Step<WorkedAt<AO>>
+  workbench<AI extends Shape, AO extends Shape, const Bench extends WorkbenchSpec>(id: string, agent: Ref<AgentEntry<AI, AO>>, input: With<AI>, how: WorkbenchWork<Bench> & Omit<StepOptions<I>, 'timeout'>): Step<WorkedAt<AO, Bench>>
   /**
    * Calls a function of the company that only reads or calculates.
    *

@@ -12,6 +12,7 @@ import { shownCertificate, type ShownCertificate } from './certificates.ts'
 import { type CompanyIndexSettings, settingsOfSecret } from './company-index/index.ts'
 import { checkSecret, type DocumentSystemSettings } from './document-systems/index.ts'
 import { CallFailure } from './failure.ts'
+import { gitWayOf, type GitSettings } from './git/settings.ts'
 import { SignIns } from './http/sign-ins/index.ts'
 import { partsIn, signingKey } from './http/sign-ins/secret.ts'
 import type { SignedTokenSettings, StatementSettings } from './http/sign-ins/settings.ts'
@@ -30,6 +31,8 @@ export type SecretLook = { ok: true; certificate: ShownCertificate | null } | { 
 
 /** As the way over HTTP sees them. Of a ready connection, the address and the way to sign in come from its description. */
 const settingsOnTheWay = ({ kind, settings }: Pick<Connection, 'kind' | 'settings'>): Readonly<Record<string, unknown>> => (kind === 'app' ? { ...openApp(settings) } : settings)
+/** Where and how the secret of a Git server is sent, as its programming interface wants it. */
+const settingsForLook = (connection: Connection): HttpSettings => (connection.kind === 'git' ? gitWayOf(connection.settings as unknown as GitSettings) : settingsOnTheWay(connection)) as unknown as HttpSettings
 
 /** What a person gives for it. None: it needs no secret. Of a worker, each one is a secret of its own. The bot of a channel has its key there. */
 export const partsOf = (connection: Pick<Connection, 'kind' | 'settings'>): SecretPart[] => (connection.settings.sign_in === 'channel' ? [] : partsOfKind(connection.kind, settingsOnTheWay(connection)))
@@ -81,7 +84,7 @@ export async function lookAtSecret(connection: Connection, text: string, now: Da
     else if (connection.kind === 'web') usableSecret(text, connection.name)
     else if (connection.kind === 'document_system') checkSecret(connection.settings as unknown as DocumentSystemSettings, text)
     // what a function gets is a matter between it and its system
-    else if (connection.kind !== 'worker') await checkHttp(connection.name, settingsOnTheWay(connection) as unknown as HttpSettings, text, now)
+    else if (connection.kind !== 'worker') await checkHttp(connection.name, settingsForLook(connection), text, now)
     return { ok: true, certificate }
   } catch (error) {
     if (isOfSecret(error)) return { ok: false, message: error.message }

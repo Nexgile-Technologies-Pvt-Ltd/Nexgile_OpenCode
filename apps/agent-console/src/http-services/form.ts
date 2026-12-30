@@ -60,7 +60,7 @@ export interface Draft {
 
 /** Every way that has a name of its own in the settings, except these two: Entra is OAuth where only the tenant is asked, and a certificate can say alone who asks. */
 export const [ENTRA, CERTIFICATE] = ['entra', 'certificate_alone']
-const IN_ORDER = ['basic', ENTRA, CERTIFICATE, 'signed_token', 'aws', 'bearer', 'header', 'key_as_user', 'oauth', 'person', 'signed_body', 'soap_header', 'none']
+const IN_ORDER = ['token', 'app', 'basic', ENTRA, CERTIFICATE, 'signed_token', 'aws', 'bearer', 'header', 'key_as_user', 'oauth', 'person', 'signed_body', 'soap_header', 'none']
 /** Beside every way, and asked there. */
 export const SHOWS_CERTIFICATE = 'client_certificate'
 export const YES = 'yes'
@@ -177,7 +177,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 
 /** What is the same for everybody, and would have to be looked up: to read in SharePoint takes these rights. */
 const BEGINS_WITH: Partial<Record<Form['kind'], Draft['values']>> = { sharepoint: { 'person.scope': 'offline_access Sites.Read.All' } }
-export const emptyDraft = (form?: Form): Draft => ({ way: form?.system ? usualOf(form) : ((form && waysOf(form)[0]) ?? IN_ORDER[0]!), values: (form && BEGINS_WITH[form.kind]) ?? {}, pairs: {}, test: false })
+export const emptyDraft = (form?: Form): Draft => ({ way: form?.system ? usualOf(form) : ((form && waysOf(form)[0]) ?? 'basic'), values: (form && BEGINS_WITH[form.kind]) ?? {}, pairs: {}, test: false })
 const usualOf = ({ signIn }: Form): string => (signIn.find(({ isUsual }) => isUsual) ?? signIn[0])?.way ?? 'none'
 
 /** What the page shows of settings that hold. */
@@ -235,14 +235,14 @@ export function partsIn(form: Form, draft: Draft): SecretPart[] {
 }
 
 /** Where a secret goes, and how that is protected. When one of these is another one, the Runtime forgets the secret that was given for the one before. */
-const WAY_OUT = ['store', 'url', 'search', 'host', 'port', 'database', 'user', 'host_key', 'next_host_key', 'agent_at', 'app', 'fields', 'made_up', 'sign_in', 'tls', 'ca', SHOWS_CERTIFICATE] as const
+const WAY_OUT = ['store', 'server', 'url', 'search', 'host', 'port', 'database', 'user', 'host_key', 'next_host_key', 'agent_at', 'app', 'fields', 'made_up', 'sign_in', 'tls', 'ca', SHOWS_CERTIFICATE] as const
 /** Whoever writes down what holds anyway changes nothing. */
 const USUALLY: Readonly<Record<string, unknown>> = { tls: 'verify', fields: {}, [SHOWS_CERTIFICATE]: false, port: 22, sign_in: 'password' }
 /** Whether another administrator has to agree. The number of a client leads nowhere (`isOtherClient`). */
 export function leadsElsewhere(before: Settings, after: Settings, kind: Form['kind'] = 'http'): boolean {
   if (kind === 'document_system') return inOrder(wayOfDocuments(before)) !== inOrder(wayOfDocuments(after))
   if (before.system !== undefined) return inOrder(wayOfDatabase(before)) !== inOrder(wayOfDatabase(after))
-  const at = (settings: Settings, name: string): string => inOrder((name === 'sign_in' ? without(settings.sign_in, 'client_id', PEOPLE) : settings[name]) ?? USUALLY[name] ?? null)
+  const at = (settings: Settings, name: string): string => inOrder((name === 'sign_in' ? without(settings.sign_in, 'client_id', PEOPLE) : settings[name]) ?? (kind === 'git' && name === 'sign_in' ? 'token' : USUALLY[name]) ?? null)
   return WAY_OUT.some((name) => at(before, name) !== at(after, name))
 }
 /** It signs in there in the same way as somebody else, so the Runtime forgets the secret of the one before, too. Nobody has to agree to that. */

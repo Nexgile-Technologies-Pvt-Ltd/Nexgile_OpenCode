@@ -6,9 +6,11 @@ import { isIP } from 'node:net'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { openApp } from '@nexgile/agent-runtime/connectors/app'
 import { addressOf, type CompanyIndexSettings } from '@nexgile/agent-runtime/connectors/company-index'
+import { type GitSettings, gitWayOf, USUAL_BRANCHES, USUALLY_NEVER, USUALLY_NOT_IN_CODE } from '@nexgile/agent-runtime/connectors/git'
 import { signInAddresses } from '@nexgile/agent-runtime/connectors/mcp'
 import { filesOfMirror, type Mirror, type SearchName, USUAL_PLACE, USUALLY_HIDDEN } from '@nexgile/agent-runtime/connectors/web'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { isRepositoryOf } from '@nexgile/agent-runtime/git'
 import { isOfSites } from '@nexgile/agent-spec/schema'
 import { GRAPH_HOST, siteOf } from '@nexgile/agent-runtime/connectors/document-systems'
 import { wayOfDatabase, wayOfDocuments } from '@nexgile/agent-connectors/secrets'
@@ -170,6 +172,30 @@ interface AgentRules {
   signed: unknown
 }
 
+/** Where it answers: the server itself, and its programming interface when that is another machine. */
+const placesOfGit = (settings: JsonObject): string[] => {
+  const { site, url } = gitWayOf(settings as unknown as GitSettings)
+  return [...new Set([site, new URL(url).host === new URL(site).host ? site : url])]
+}
+/** One more repository is one that nobody of the area has looked at, and with a rule less, agents change more there. */
+function gitAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
+  const [before, after] = [from, to].map(({ repositories, branches = USUAL_BRANCHES, never = USUALLY_NEVER, hide = USUALLY_NOT_IN_CODE }) => ({ repositories, branches, never, hide }) as unknown as GitRules) as [GitRules, GitRules]
+  const added = after.repositories.filter((one) => !before.repositories.some((other) => other.toLowerCase() === one.toLowerCase()) && !(one !== '*' && isRepositoryOf(one.replace(/\/\*$/, '/x'), before.repositories.filter((other) => other === '*' || other.endsWith('/*')))))
+  const [free, told] = [before.never.filter((one) => !after.never.includes(one)), before.hide.filter((one) => !after.hide.includes(one))]
+  return [
+    ...(added.length > 0 ? [{ path: ['settings', 'repositories'], message: `has more in it: ${named(added)}` }] : []),
+    ...(after.branches.startsWith(before.branches) ? [] : [{ path: ['settings', 'branches'], message: `is another one: agents could push to branches that begin with "${after.branches}"` }]),
+    ...(free.length > 0 ? [{ path: ['settings', 'never'], message: `has less in it: agents could change ${named(free)}` }] : []),
+    ...(told.length > 0 ? [{ path: ['settings', 'hide'], message: `has less in it: a push could hold ${told.join(', ')}` }] : []),
+  ]
+}
+interface GitRules {
+  repositories: string[]
+  branches: string
+  never: string[]
+  hide: string[]
+}
+
 const placeOfSearch = ({ search, url }: JsonObject): string => (typeof url === 'string' ? url : USUAL_PLACE[search as SearchName].url)
 
 /** A site more is one that nobody of the area has looked at, and with a rule less, more leaves the area. */
@@ -264,6 +290,15 @@ const KINDS = {
     way: (settings) => wayOfDocuments(settings).map(([field, value]) => [['settings', field], value]),
     machineAt: ({ sign_in: signIn }) => (typeof signIn === 'object' && signIn !== null && 'machine' in signIn ? GRAPH_HOST : null),
     allowsMore: documentsAllowMore,
+  },
+  // the repositories in which agents work: who signs in there may push
+  git: {
+    switch: 'connections',
+    addresses: (settings) => placesOfGit(settings).map((address) => ({ path: ['settings', settings.url === undefined ? 'server' : 'url'], address })),
+    way: (settings) => [
+      [['settings', 'server'], settings.server], [['settings', 'url'], placesOfGit(settings)[0]!], [['settings', 'sign_in'], signInWay(settings.sign_in ?? 'token')], [['settings', 'tls'], settings.tls ?? 'verify'], [['settings', 'ca'], settings.ca ?? null],
+    ],
+    allowsMore: gitAllowsMore,
   },
   http,
   // where the parts of a knowledge base are searched: a service with an address, or a database

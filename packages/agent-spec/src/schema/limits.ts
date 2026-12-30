@@ -157,6 +157,10 @@ export const PACKAGE_LIMITS = {
   workbenchDiskMb: 32_768,
   /** Files that an agent hands out from it. */
   filesOfWorkbench: 50,
+  /** Places in which one names repositories, all repositories that lie on it, and how often red checks may be repaired. */
+  repositoriesOfWorkbench: 20,
+  repositoriesAtOnce: 30,
+  triesOfChecks: 10,
   /** Named results of one `data` step, and the fields that one of them writes into each item. */
   results: 50,
   resultFields: 100,

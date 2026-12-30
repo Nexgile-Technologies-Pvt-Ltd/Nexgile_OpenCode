@@ -297,6 +297,14 @@ timeout: 5m
 | `workbench.network.packages.npm` |  | list: text | Packages for Node: ["typescript", "@acme/*"]. |
 | `workbench.network.packages.pypi` |  | list: text | Packages for Python: ["pandas"]. |
 | `workbench.network.packages.maven` |  | list: text | Packages for Java, with their group: ["org.apache.commons:commons-lang3"]. |
+| `workbench.repositories` |  | list: fields | Git repositories that lie in /work when the agent begins, each in a folder with its name. The agent works on a branch of its own. A push and a pull request are actions of the business map, with their limits and approvals, and the key of the server is never on the workbench. |
+| `workbench.repositories[].connection` | yes | text | A connection of the kind "git" in connections.yaml. The settings of the area say there which server it is, which repositories agents may work in, and how their branches begin. |
+| `workbench.repositories[].repository` | yes | text | The name of the repository, as the server has it: "acme/shop". It can come from the run: "${input.repository}". A list there gives several. |
+| `workbench.repositories[].from` |  | text | The branch from which the agent begins, and into which its pull request goes. The main branch of the repository when nothing is written, or when the run has no value for it. |
+| `workbench.repositories[].branch` |  | text | How the branch of the agent is called: "agent/issue-${input.number}". It begins as the area says. When nothing is written, the agent finds a name. |
+| `workbench.checks` |  | fields | What happens after a push while the server tests it: how long the agent waits, and how often it repairs. "2h" and 3 when nothing is written. |
+| `workbench.checks.within` | yes | text | How long the agent waits for the checks of one push: "2h". The workbench is closed meanwhile and costs nothing. After it, the agent hears that nobody has answered. |
+| `workbench.checks.tries` |  | whole number | How often the agent may repair what a red check has found, and push again. After it, a push is refused, and a person goes on. 3 when nothing is written. |
 | `workbench.commands` |  | whole number | The most commands of one step. 200 when nothing is written. |
 | `workbench.command_seconds` |  | whole number | The longest time of one command. One that needs longer is ended, and the agent hears it. 600 when nothing is written. |
 | `workbench.processors` |  | whole number | 2 when nothing is written. |
@@ -1054,6 +1062,14 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `workbench.network.packages.npm` |  | list: text | Packages for Node: ["typescript", "@acme/*"]. |
 | `workbench.network.packages.pypi` |  | list: text | Packages for Python: ["pandas"]. |
 | `workbench.network.packages.maven` |  | list: text | Packages for Java, with their group: ["org.apache.commons:commons-lang3"]. |
+| `workbench.repositories` |  | list: fields | Git repositories that lie in /work when the agent begins, each in a folder with its name. The agent works on a branch of its own. A push and a pull request are actions of the business map, with their limits and approvals, and the key of the server is never on the workbench. |
+| `workbench.repositories[].connection` | yes | text | A connection of the kind "git" in connections.yaml. The settings of the area say there which server it is, which repositories agents may work in, and how their branches begin. |
+| `workbench.repositories[].repository` | yes | text | The name of the repository, as the server has it: "acme/shop". It can come from the run: "${input.repository}". A list there gives several. |
+| `workbench.repositories[].from` |  | text | The branch from which the agent begins, and into which its pull request goes. The main branch of the repository when nothing is written, or when the run has no value for it. |
+| `workbench.repositories[].branch` |  | text | How the branch of the agent is called: "agent/issue-${input.number}". It begins as the area says. When nothing is written, the agent finds a name. |
+| `workbench.checks` |  | fields | What happens after a push while the server tests it: how long the agent waits, and how often it repairs. "2h" and 3 when nothing is written. |
+| `workbench.checks.within` | yes | text | How long the agent waits for the checks of one push: "2h". The workbench is closed meanwhile and costs nothing. After it, the agent hears that nobody has answered. |
+| `workbench.checks.tries` |  | whole number | How often the agent may repair what a red check has found, and push again. After it, a push is refused, and a person goes on. 3 when nothing is written. |
 | `workbench.commands` |  | whole number | The most commands of one step. 200 when nothing is written. |
 | `workbench.command_seconds` |  | whole number | The longest time of one command. One that needs longer is ended, and the agent hears it. 600 when nothing is written. |
 | `workbench.processors` |  | whole number | 2 when nothing is written. |
@@ -2042,7 +2058,7 @@ connections:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `connections` | yes | by name: fields | The business systems by name. The settings of the area say where each one is and with which account. |
-| `connections.<name>.kind` | yes | `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge`, `web`, `sftp`, `tables` | How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area allows, with a search, their pages and a browser. "sftp" is a server that keeps files in folders. "tables" are the tables of this package, in the folder tables/, that came as files: agents answer questions about them, and they need no address and no account. |
+| `connections.<name>.kind` | yes | `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge`, `web`, `sftp`, `git`, `tables` | How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area allows, with a search, their pages and a browser. "sftp" is a server that keeps files in folders. "tables" are the tables of this package, in the folder tables/, that came as files: agents answer questions about them, and they need no address and no account. |
 | `connections.<name>.app` |  | text | For the kind "app": which system of the catalogue it is, such as "todoist". |
 | `connections.<name>.base` |  | text | For the kind "knowledge": the name of the knowledge base in the area, such as "refund-rules". |
 | `connections.<name>.test_documents` |  | list: text | For the kind "knowledge": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them. |

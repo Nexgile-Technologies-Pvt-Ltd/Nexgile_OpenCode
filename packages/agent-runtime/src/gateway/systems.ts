@@ -486,8 +486,8 @@ export class Systems {
    * place of what the area hides; null when a check refuses to show it. Null: its system has nothing to show beside the input.
    */
   async shows(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null): Promise<ShownNow | NotSent | Refusal | Extract<ToolOutcome, { kind: 'not_known' }> | null> {
-    // as in `asksFirst`
-    if (tool.connection.kind !== 'app') return null
+    // as in `asksFirst`, and a server of Git repositories: it says where a push goes, and a push that it refuses is no question for a person
+    if (tool.connection.kind !== 'app' && tool.connection.kind !== 'git') return null
     const to = await this.wayTo(asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_WITHIN_MS })
     if ('code' in to) return to
     const told = await this.told(asking, to.connector, to.call)

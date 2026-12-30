@@ -675,6 +675,29 @@
             "remove_file"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "git": {
+              "type": "string",
+              "enum": [
+                "push",
+                "open_pull_request",
+                "answer_review"
+              ],
+              "description": "What is done in a repository: \"open_pull_request\" pushes the branch of the agent and opens a pull request for it, \"push\" sends more commits to one that is open, \"answer_review\" writes a comment there. Nothing merges, and nothing is pushed with force."
+            },
+            "new_branch": {
+              "type": "boolean",
+              "const": true,
+              "description": "Only for \"push\": also a branch for which no pull request is open. For a server without pull requests. Without it, such a push is refused."
+            }
+          },
+          "required": [
+            "git"
+          ],
+          "additionalProperties": false
         }
       ]
     },

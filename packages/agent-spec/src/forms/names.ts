@@ -13,7 +13,7 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['agents', /^(?:skills|always_read)\.\*$/, ['skills']],
   ['agents', /^prompts\.\*\.read$/, ['reads']],
   ['agents', /^write_files\.templates\.\*\.template$/, ['templates']],
-  ['agents', /^workbench\.network\.connection$/, ['connections']],
+  ['agents', /^workbench\.(?:network|repositories\.\*)\.connection$/, ['connections']],
   ['agents', /^team\.helpers\.\*\.agent$/, ['agents']],
   ['agents', /^team\.helpers\.\*\.hands_over\.\*$/, ['objects']],
   ['workflows', /steps\.\*\.agent$/, ['agents']],
@@ -24,7 +24,7 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   // which of the two, the field "language" beside it says
   ['workflows', /steps\.\*\.script$/, ['python', 'javascript']],
   ['workflows', /steps\.\*\.template$/, ['templates']],
-  ['workflows', /steps\.\*\.(?:browser\.|workbench\.network\.)?connection$/, ['connections']],
+  ['workflows', /steps\.\*\.(?:browser\.|workbench\.(?:network|repositories\.\*)\.)?connection$/, ['connections']],
   ['workflows', /steps\.\*\.(?:(?:sources|worker)\.)?model$/, ['models']],
   ['workflows', /steps\.\*\.tools\.\*$/, TOOLS],
   ['workflows', /steps\.\*\.score\.judges\.\*$/, ['judges']],

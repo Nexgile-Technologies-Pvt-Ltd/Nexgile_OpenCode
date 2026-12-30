@@ -1,0 +1,30 @@
+id: answer-review
+title: Answer in a pull request
+description: Writes a comment under a pull request of the agent.
+object: repair
+connection: code
+call: { git: answer_review }
+input:
+  type: object
+  properties:
+    repository: { type: string, title: Repository }
+    pull_request: { type: string, title: Pull request }
+    comment: { type: string, title: The comment that it answers }
+    text: { type: string, title: Answer, minLength: 1, maxLength: 10000 }
+  required: [repository, pull_request, text]
+output:
+  type: object
+  properties:
+    address: { type: string }
+  required: [address]
+effect: final
+undo: null
+key: ["${input.repository}", "${input.pull_request}", "${input.text}"]
+key_sent_as: none
+check: { read: get-comments, expect: "len(${output}) > 0" }
+limit: { count_of: actions, max: 20, per: case, for: agent }
+approval: { when: never, reason: "It answers people who have asked the agent something, in a pull request that is its own." }
+state: approved
+source: { kind: person, ref: "role:shop-team" }
+owner: role:shop-team
+valid: { from: 2026-01-01, until: null }

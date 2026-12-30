@@ -1,0 +1,33 @@
+id: push-repair
+title: Push another repair
+description: Sends more commits to a pull request that people have approved, after a red check or a comment.
+object: repair
+connection: code
+call: { git: push }
+input:
+  type: object
+  properties:
+    repository: { type: string, title: Repository }
+    branch: { type: string, title: Branch }
+    commit: { type: string, title: Last commit }
+    files: { type: integer, title: Files, minimum: 1 }
+    added: { type: integer, title: New lines, minimum: 0 }
+    removed: { type: integer, title: Lines taken out, minimum: 0 }
+  required: [repository, branch, commit, files, added, removed]
+output:
+  type: object
+  properties:
+    commit: { type: string }
+  required: [commit]
+effect: final
+undo: null
+key: ["${input.repository}", "${input.branch}", "${input.commit}"]
+key_sent_as: none
+check: { read: get-branch, expect: "${output.has_commit}" }
+limit: { count_of: actions, max: 60, per: day, for: area }
+# a small repair of what is open already goes by itself, and a large one is a new question
+approval: { when: "${input.files} > 20", by: role:shop-team, deadline: 24h, stand_in: role:shop-head }
+state: approved
+source: { kind: person, ref: "role:shop-team" }
+owner: role:shop-team
+valid: { from: 2026-01-01, until: null }

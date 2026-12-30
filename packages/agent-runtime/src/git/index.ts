@@ -1,0 +1,6 @@
+export { between, type ChangedFile, MOST_CHANGED_FILES, readChange, type ReadChange } from './change.ts'
+export { type Diff, type DiffLine, diffOf, type Hunk, linesOf } from './diff.ts'
+export { type Advertised, END, type Line, line, NoLines, pushBody, type Pushed, readAdvertised, readLines, readPushed } from './lines.ts'
+export { branchProblem, fits, fitting, isRepositoryOf, repositoryProblem } from './names.ts'
+export { BadGit, type Commit, commitBytes, GIT_ID, type GitObject, idOfObject, NO_ID, readBatch, readCommit, readTree, type Signature, treeBytes, type TreeEntry } from './objects.ts'
+export { packOf } from './pack.ts'
