@@ -27,7 +27,7 @@ export const PROBLEMS: Readonly<Record<string, TextKey>> = {
 }
 
 /** Where the key of a service lies: given on the page, or in a key service that the company has already. */
-export const KEY_WAYS = ['value', 'vault', 'aws', 'azure'] as const
+export const KEY_WAYS = ['value', 'vault', 'aws', 'azure', 'google'] as const
 export type KeyWay = (typeof KEY_WAYS)[number]
 
 export interface ServiceDraft {
@@ -41,12 +41,14 @@ export interface ServiceDraft {
   way: KeyWay
   /** The key itself, or its place, by where it lies. */
   keys: Readonly<Record<KeyWay, string>>
+  /** The secret of the area that is its key. Null: it has one of its own. */
+  named: string | null
   /** The conversations of the area go there too, where the service can keep some. */
   talks: boolean
   /** An administrator says yes to texts that leave the network. */
   isAgreed: boolean
 }
-export const draftFor = ({ id, address, signIn }: Offer): ServiceDraft => ({ service: id, address: address ?? '', place: {}, signIn: signIn[0]!, way: 'value', keys: { value: '', vault: '', aws: '', azure: '' }, talks: false, isAgreed: false })
+export const draftFor = ({ id, address, signIn }: Offer): ServiceDraft => ({ service: id, address: address ?? '', place: {}, signIn: signIn[0]!, way: 'value', keys: { value: '', vault: '', aws: '', azure: '', google: '' }, named: null, talks: false, isAgreed: false })
 
 /** What the service asks for with this way of signing in. */
 export const fieldsOf = ({ fields }: Offer, signIn: SignInWay): OfferField[] => fields.filter(({ onlyWith }) => onlyWith === null || onlyWith.includes(signIn))
@@ -56,11 +58,11 @@ export const needsAddress = ({ address, needsAddress: isOwn }: Offer): boolean =
 
 export type DraftField = 'address' | 'key' | 'agreed' | OfferField['name']
 /** What a person has to fill in still, by its field. */
-export function missingIn(offer: Offer, { address, place, signIn, way, keys, isAgreed }: ServiceDraft): ReadonlyMap<DraftField, TextKey> {
+export function missingIn(offer: Offer, { address, place, signIn, way, keys, named, isAgreed }: ServiceDraft): ReadonlyMap<DraftField, TextKey> {
   const missing = new Map<DraftField, TextKey>()
   if (needsAddress(offer) && address.trim() === '') missing.set('address', 'memoryService.address.missing')
   for (const field of fieldsOf(offer, signIn)) if (!isOptional(field, signIn) && !place[field.name]?.trim()) missing.set(field.name, 'memoryService.field.missing')
-  if (signIn === 'key' && keys[way].trim() === '') missing.set('key', way === 'value' ? 'memoryService.key.missing' : 'memoryService.place.missing')
+  if (signIn === 'key' && named === null && keys[way].trim() === '') missing.set('key', way === 'value' ? 'memoryService.key.missing' : 'memoryService.place.missing')
   if (!isAgreed) missing.set('agreed', 'memoryService.yes.missing')
   return missing
 }
@@ -73,8 +75,8 @@ export function whereOf(offer: Offer, draft: ServiceDraft): { address?: string; 
   return { ...(address && { address }), ...(offer.fields.length > 0 && { place }), ...(offer.signIn.length > 1 && { signIn }), ...(signIn === 'key' && { key: keyOf(draft) }), ...(offer.talks !== null && { talks: draft.talks }) }
 }
 
-export type KeyGiven = { value: string } | { vault: string } | { aws: string } | { azure: string }
-export const keyOf = ({ way, keys }: Pick<ServiceDraft, 'way' | 'keys'>): KeyGiven => ({ [way]: keys[way].trim() }) as KeyGiven
+export type KeyGiven = { value: string } | { vault: string } | { aws: string } | { azure: string } | { google: string } | { named: string }
+export const keyOf = ({ way, keys, named }: Pick<ServiceDraft, 'way' | 'keys' | 'named'>): KeyGiven => (named === null ? ({ [way]: keys[way].trim() } as KeyGiven) : { named })
 
 /** Whether agents get what stands in the service. Otherwise they read from the database of the Runtime. */
 export const isServiceUsed = ({ state, isBroken }: Kept): boolean => state === 'used' && !isBroken

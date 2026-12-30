@@ -5,6 +5,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../../api/client.ts'
 import { isBlocked, useSend } from '../../inbox/use-send.ts'
+import type { AreaOfMe } from '../../pages/index.ts'
+import { SHARED_SECRET } from '../../secrets/shared.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { Refused } from '../../settings/pages/Refused.tsx'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
@@ -17,7 +20,7 @@ import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useLook } from '../use-look.ts'
-import { type Allow, asked, canLook, type Connection, type Given, given, headersIn, isAboutSignIn, isOAuth, type Kind, missingIn, NAME, nameFor, NOTHING, sameAddress, type Servers, type Service, signInOf, turned, type Way, wrongFields } from '../words.ts'
+import { type Allow, asked, canLook, type Connection, type Given, given, headersIn, isAboutSignIn, isOAuth, type Kind, missingIn, NAME, nameFor, NOTHING, sameAddress, type Servers, type Service, signInOf, turned, usesSecret, type Way, wrongFields } from '../words.ts'
 import { Choose } from './Choose.tsx'
 import { ForPackage, type ForWhat } from './ForPackage.tsx'
 import { Problem, SignInCard } from './SignInCard.tsx'
@@ -25,7 +28,7 @@ import { TextsCard } from './TextsCard.tsx'
 import { ToolsCard } from './ToolsCard.tsx'
 
 export interface ServerFormProps {
-  area: string
+  area: AreaOfMe
   known: Shown<Servers>
   servers: Servers
   /** Null: a new one. */
@@ -39,14 +42,15 @@ export interface ServerFormProps {
 /** The fields that have their own place on the page, in its order. */
 const PLACES = ['address', 'signIn.header', 'signIn.secret', 'signIn.client.id', 'signIn.client.secret', 'passOn', 'name', 'reason'] as const
 
-export function ServerForm({ area, known, servers, connection, mayChange, onSaved }: ServerFormProps) {
+export function ServerForm({ area: ofMe, known, servers, connection, mayChange, onSaved }: ServerFormProps) {
   const { t } = useTexts()
+  const { id: area } = ofMe
   const { client, voice } = useConsole()
   const page = useRef<HTMLDivElement>(null)
   const { look: { isAsking, seen, service, failed }, lookAt, lookAgain } = useLook(area)
   const [address, setAddress] = useState(connection?.address ?? '')
   /** As it is saved, for whoever changes it. A secret never comes back, so it is typed again. */
-  const asSaved = (): Given => ({ ...given(connection?.way ?? 'none'), header: connection?.header ?? '' })
+  const asSaved = (): Given => ({ ...given(connection?.way ?? 'none'), header: connection?.header ?? '', named: connection?.named ?? null })
   /** Null: as it is saved. One that has no secret yet asks for it at once. */
   const [all, setAll] = useState<Given | null>(() => (mayChange && connection?.needsSecret ? asSaved() : null))
   const [chosen, setChosen] = useState<Allow>(connection?.allow ?? NOTHING)
@@ -126,7 +130,7 @@ export function ServerForm({ area, known, servers, connection, mayChange, onSave
     const allow = connection === null ? { tools: chosen.tools.filter((one) => there?.tools.includes(one)), texts: chosen.texts.filter((one) => there?.texts.includes(one)), prompts: chosen.prompts.filter((one) => there?.prompts.includes(one)) } : chosen
     sent.current = { allow: JSON.stringify(allow), after: replaces ?? 0 }
     void send(
-      () => client('mcp_servers.save', { params: { area, connection: name }, body: { address: address.trim(), signIn: all && signInOf(all, found), passOn: headersIn(headers), allow, test: isForTests, replaces, reason: reason.trim() } }, { timeoutMs: 65_000 }),
+      () => client('mcp_servers.save', { params: { area, connection: name }, body: { address: address.trim(), signIn: all && signInOf(all, found), ...(all && { named: usesSecret(all, found) ? all.named : null }), passOn: headersIn(headers), allow, test: isForTests, replaces, reason: reason.trim() } }, { timeoutMs: 65_000 }),
       async (answer) => {
         if (answer.state === 'changed') {
           setReplaces(answer.number)
@@ -180,10 +184,29 @@ export function ServerForm({ area, known, servers, connection, mayChange, onSave
         {!isAsking && isOther && isAway && <Problem area={area} way={way} saved={null} problem={problem} />}
         {showsRest && (
           <SignInCard
-            area={area} servers={servers} all={all} way={way} header={all ? null : connection?.header ?? null} service={found} looked={isOther && isAway ? null : looked ?? (isHere && seen.looked.noService !== null ? seen.looked : null)} saved={isOther ? null : connection.name}
+            area={ofMe} servers={servers} all={all} way={way} header={all ? null : connection?.header ?? null} service={found} looked={isOther && isAway ? null : looked ?? (isHere && seen.looked.noService !== null ? seen.looked : null)} saved={isOther ? null : connection.name}
             isAsking={isAsking} needsLook={needsLook} errors={errors} onGive={change} onLook={() => void ask(address, all)}
             actions={connection !== null && mayChange && (all === null ? <Button onClick={() => setAll(asSaved())}>{t('mcp.signIn.other')}</Button> : <Button onClick={() => { setAll(null); setAddress(connection.address); setErrors({}); void lookAgain(connection.name, connection.address) }}>{t('mcp.signIn.asBefore')}</Button>)}
           >
+            {connection !== null && all === null && (connection.named !== null || connection.hasOwn || connection.needsSecret) && (
+              <div className="mb-4 empty:hidden">
+                <OpenPage
+                  page={SHARED_SECRET}
+                  area={ofMe}
+                  place={`connections.${connection.name}`}
+                  title={connection.name}
+                  named={connection.named}
+                  hasOwn={connection.hasOwn}
+                  mayChange={mayChange}
+                  at={known.at}
+                  refresh={() => void known.refresh()}
+                  own={() => {
+                    setAll({ ...asSaved(), named: null })
+                    focusOn(() => page.current?.querySelector<HTMLElement>('[data-field^="signIn."] input[type="password"]'))
+                  }}
+                />
+              </div>
+            )}
             {mayChange ? (
               <Field field="passOn" label={t('mcp.headers')} hint={t('mcp.headers.more')} error={errorOf('passOn')}>
                 {(shared) => <input {...shared} type="text" autoCapitalize="none" autoComplete="off" spellCheck={false} dir="ltr" maxLength={2000} value={headers} onChange={(event) => setHeaders(event.target.value)} />}

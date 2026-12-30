@@ -8,8 +8,10 @@ import type { Answer, CallInput } from '../../api/client.ts'
 import { useTyped } from '../../connections/typed.ts'
 import type { TextKey, Texts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { SHARED_CHOICE, SHARED_SECRET } from '../../secrets/shared.ts'
 import { waitsId } from '../../settings/pages/SettingButtons.tsx'
 import type { Proposal, Setting } from '../../settings/words.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button, type Look } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
@@ -22,7 +24,7 @@ import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { CERTIFICATE, type Draft, draftOf, emptyDraft, type Form, inOrder, isOtherClient, isShown, leadsElsewhere, NAME, partsIn, placeOf, type Problem, problemsOf, type SecretPart, settingsOf, SHOWS_CERTIFICATE } from '../form.ts'
 import { type FormWords, labelIn, NO_WORDS, OF_SERVICE, type Words } from '../words.ts'
-import type { FieldsProps } from './Fields.tsx'
+import { type FieldsProps, WHOLE_ROW } from './Fields.tsx'
 import { Kept, NewSecretTimes, SecretFields } from './Secret.tsx'
 
 export type Held = Answer<'connections.get'>
@@ -52,7 +54,7 @@ export interface EditProps {
   timeZone?: string | undefined
 }
 /** What would be saved now, as the Runtime takes it. */
-export type ToTry = Pick<ToSave, 'settings' | 'secret' | 'test' | 'replaces'> & { name: string }
+export type ToTry = Pick<ToSave, 'settings' | 'secret' | 'named' | 'test' | 'replaces'> & { name: string }
 interface EditOptions {
   /** For a kind with several forms, which of them it is, too. */
   kind: string
@@ -77,6 +79,8 @@ interface EditOptions {
   asks?: (draft: Draft) => { create: string; save: string }
   /** The button that saves is not the first thing to do, because a test comes before it. */
   look?: Look
+  /** Its secret cannot be one of the area: what makes the connection beside this form does not know them. */
+  hasOnlyOwn?: boolean
   /** It is tested before it is saved, so another place needs its secret at once too, although it is only used for the test then. */
   isTested?: boolean
   /** What stands below the name of a new one, where no release names it. */
@@ -95,7 +99,7 @@ const NO_NAMES: readonly string[] = []
 const NOTHING: ReadonlyMap<string, ReactNode> = new Map()
 const OF_CERTIFICATE = /^certificate/
 
-export function useEdit({ area, me, form, held, name: ofPage, settings, taken = NO_NAMES, proposals, at, refresh, onSaved, onChanged, start, timeZone = held?.timeZone }: EditProps, { kind, save, create, proposed = start?.name ?? '', lacks, looser, heldBack, isEachByItself = false, isNeeded = () => false, words = OF_SERVICE, asks, look = 'main', isTested = false, nameHint = 'connect.name.hint' }: EditOptions) {
+export function useEdit({ area, me, form, held, name: ofPage, settings, taken = NO_NAMES, proposals, at, refresh, onSaved, onChanged, start, timeZone = held?.timeZone }: EditProps, { kind, save, create, proposed = start?.name ?? '', lacks, looser, heldBack, isEachByItself = false, isNeeded = () => false, words = OF_SERVICE, asks, look = 'main', isTested = false, hasOnlyOwn = false, nameHint = 'connect.name.hint' }: EditOptions) {
   const texts = useTexts()
   const { t, language } = texts
   const { client } = useConsole()
@@ -103,7 +107,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
   const focusOn = useFocusAfterDrawing()
   const place = `${kind} ${area.id}/${ofPage ?? ''}`
   const [edit, setKept] = useState<Edit | null>(() => kept.get(place) ?? null)
-  const { given, isReplacing, endsOn, goesOn, type, typePart, forget } = useTyped(place)
+  const { given, isReplacing, endsOn, goesOn, shared, type, typePart, forget } = useTyped(place)
   const [wrong, setWrong] = useState(NOTHING)
 
   const saved = useMemo(() => (held ? draftOf(form, held.settings, held.test) : (start?.draft ?? emptyDraft(form))), [form, held, start])
@@ -112,7 +116,9 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
   const number = held?.change ?? null
   const now = settingsOf(form, draft)
   const isOther = held === null || inOrder(settingsOf(form, saved)) !== inOrder(now) || saved.test !== draft.test
-  const isOnlySecret = held !== null && !isOther
+  /** The secrets of the area that it uses now. Of a connection with one secret, that one has no name. */
+  const namedNow = held?.named ?? {}
+  const namedOne = isEachByItself ? null : (namedNow[''] ?? null)
   const isElsewhere = held !== null && leadsElsewhere(settingsOf(form, saved), now, form.kind)
   const hasOtherClient = held !== null && isOtherClient(settingsOf(form, saved), now, form.kind)
   const allowsMore = held === null ? null : (looser?.(saved, draft) ?? null)
@@ -121,13 +127,18 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
   const isThere = (name: string): boolean => held !== null && held.parts.some((part) => part.name === name) && !held.missing.includes(name)
   const parts = isEachByItself ? all.filter(({ name }) => isReplacing || !isThere(name)).map((part) => ({ ...part, isRequired: isNeeded(part.name) && !isThere(part.name) })) : all
   // where it leads elsewhere, a second person agrees first, and only then somebody gives the secret for the new place
-  const asksSecret = parts.length > 0 && (isElsewhere ? isTested : held === null || isEachByItself || held.secret === 'missing' || isReplacing || hasOtherClient)
-  const hasSecret = asksSecret && parts.some((part) => (given[part.name] ?? '').trim() !== '')
-  const isChanged = held === null ? edit !== null || hasSecret : isOther || isReplacing || hasSecret
+  const asksSecret = parts.length > 0 && (namedOne !== null ? isReplacing : isElsewhere ? isTested : held === null || isEachByItself || held.secret === 'missing' || isReplacing || hasOtherClient)
+  const canShare = asksSecret && !isEachByItself && !hasOnlyOwn
+  const chosen = canShare ? shared : null
+  const hasSecret = asksSecret && chosen === null && parts.some((part) => (given[part.name] ?? '').trim() !== '')
+  /** What it signs in with is one of the area, or is not any more: that is a change of the connection, and not only a new value. */
+  const isOtherOwner = chosen !== null || Object.keys(given).some((part) => namedNow[isEachByItself ? part : ''] !== undefined && given[part]!.trim() !== '') || (namedOne !== null && isReplacing)
+  const isOnlySecret = held !== null && !isOther && !isOtherOwner
+  const isChanged = held === null ? edit !== null || hasSecret || chosen !== null : isOther || isReplacing || hasSecret
   /** Only where the area has its connections on pages does the Runtime watch over the time of a secret. */
   const knowsTimes = area.features?.includes('connections') ?? false
   /** The one of before goes on for a while beside a new one, where the system takes two of them. */
-  const mayGoOn = knowsTimes && isReplacing && !isOther && held?.mayGoOn === true
+  const mayGoOn = knowsTimes && isReplacing && isOnlySecret && held?.mayGoOn === true
   /** So many days, where somebody has chosen that. */
   const goesOnFor = mayGoOn ? Number(goesOn) : 0
 
@@ -173,7 +184,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
   const missing = (): Map<string, ReactNode> => {
     const problems = new Map<string, ReactNode>()
     for (const [at, problem] of problemsOf(form, draft)) problems.set(at, problemWords(t, problem))
-    if (asksSecret) for (const part of parts) if (part.isRequired && (given[part.name] ?? '').trim() === '') problems.set(`secret.${part.name}`, t('connect.problem.missing'))
+    if (asksSecret && chosen === null) for (const part of parts) if (part.isRequired && (given[part.name] ?? '').trim() === '') problems.set(`secret.${part.name}`, t('connect.problem.missing'))
     if (hasSecret && endsOn !== '' && (endOfDay(endsOn, timeZone) ?? 0) <= Date.now()) problems.set('endsAt', t('connect.problem.isOver'))
     return problems
   }
@@ -192,7 +203,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
   const sayAt = (error: Failure['error']): void => {
     const found = new Map<string, ReactNode>()
     for (const { field, message } of error?.fields ?? []) {
-      const at = field.startsWith('parts.') ? `secret.${field.slice('parts.'.length)}` : field === 'value' ? 'secret' : field === 'endsAt' || field === 'secretEndsAt' ? 'endsAt' : field === 'address' ? 'url' : placeOf(form, draft.way, field)
+      const at = field.startsWith('parts.') ? `secret.${field.slice('parts.'.length)}` : field === 'value' ? 'secret' : field === 'endsAt' || field === 'secretEndsAt' ? 'endsAt' : field === 'address' ? 'url' : field === 'named' ? 'named' : placeOf(form, draft.way, field)
       if (at !== null) found.set(at, ofRuntime(message))
     }
     show(found)
@@ -209,7 +220,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
   const done = useRef<Saved | null>(null)
   const sent = useRef<number | null>(null)
   const own = Object.fromEntries(parts.map((part) => [part.name, given[part.name] ?? '']).filter(([, value]) => value!.trim() !== '')) as Record<string, string>
-  const toSave = { settings: now, secret: hasSecret ? own : null, test: draft.test, replaces: number }
+  const toSave = { settings: now, secret: hasSecret ? own : null, ...(chosen !== null && { named: { '': chosen } }), test: draft.test, replaces: number }
   const toTry: ToTry = { ...toSave, name }
   const end = endsOn === '' ? null : endOfDay(endsOn, timeZone)
   const endsAt = end === null ? null : new Date(end).toISOString()
@@ -254,7 +265,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
       }}
     />
   )
-  const times = knowsTimes && asksSecret && (
+  const times = knowsTimes && asksSecret && chosen === null && (
     <NewSecretTimes
       endsOn={endsOn}
       setEndsOn={(day) => {
@@ -267,15 +278,31 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
       timeZone={timeZone}
     />
   )
+  const replace = (): void => {
+    type({ isReplacing: true })
+    focusOn(() => box.current?.querySelector<HTMLElement>('[data-field^="secret."] :is(input, textarea)'))
+  }
   const keptOnes = held !== null && all.length > 0 && !isElsewhere && !hasOtherClient && (
-    <Kept
-      parts={isEachByItself ? all.filter(({ name: part }) => isThere(part)) : all}
-      words={words}
-      replace={() => {
-        type({ isReplacing: true })
-        focusOn(() => box.current?.querySelector<HTMLElement>('[data-field^="secret."] :is(input, textarea)'))
-      }}
-    />
+    <>
+      {namedOne === null && <Kept parts={isEachByItself ? all.filter(({ name: part }) => isThere(part)) : all} words={words} replace={replace} />}
+      {(isEachByItself ? all.map((part) => ({ part: part.name, title: labelIn(t, words.part(part), part.name) })) : [{ part: null, title: visible(name) }]).map(({ part, title }) => (
+        <div key={part} className={WHOLE_ROW}>
+          {part !== null && <p className="mb-1 text-label font-medium wrap-anywhere">{title}</p>}
+          <OpenPage
+            page={SHARED_SECRET}
+            area={area}
+            place={part === null ? `connections.${name}` : `connections.${name}#${part}`}
+            title={title}
+            named={namedNow[part ?? ''] ?? null}
+            hasOwn={part === null ? held.secret === 'kept' && held.missing.length === 0 : isThere(part)}
+            mayChange={held.from === 'page'}
+            at={at}
+            refresh={refresh}
+            own={replace}
+          />
+        </div>
+      ))}
+    </>
   )
   return {
     /** Around everything that can be wrong. */
@@ -309,18 +336,30 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
     /** Beside the fields of the way to sign in. */
     secret: asksSecret ? (
       <>
-        {secretFields(besides ? parts.filter(({ name: part }) => !OF_CERTIFICATE.test(part)) : parts)}
+        {canShare && (
+          <OpenPage
+            page={SHARED_CHOICE}
+            area={area}
+            chosen={chosen}
+            error={wrong.get('named') ?? null}
+            choose={(one) => {
+              heal('named')
+              type({ shared: one })
+            }}
+          />
+        )}
+        {chosen === null && secretFields(besides ? parts.filter(({ name: part }) => !OF_CERTIFICATE.test(part)) : parts)}
         {isEachByItself && !isReplacing && held !== null && all.some(({ name: part }) => isThere(part)) && keptOnes}
         {times}
       </>
     ) : (
       keptOnes
 ),
-    certificate: asksSecret && besides && secretFields(parts.filter(({ name: part }) => OF_CERTIFICATE.test(part))),
+    certificate: asksSecret && chosen === null && besides && secretFields(parts.filter(({ name: part }) => OF_CERTIFICATE.test(part))),
     /** Below them. `children`: what else is to be said about a secret that stays. */
     aboutSecret: (children?: ReactNode) => (
       <>
-        {isElsewhere && <Notice>{t(parts.length === 0 ? 'connect.elsewhere' : isTested ? 'connect.elsewhere.tested' : 'connect.elsewhere.secret')}</Notice>}
+        {isElsewhere && <Notice>{t(parts.length === 0 || namedOne !== null ? 'connect.elsewhere' : isTested ? 'connect.elsewhere.tested' : 'connect.elsewhere.secret')}</Notice>}
         {asksSecret && hasOtherClient && held?.secret === 'kept' && <Notice>{t('connect.otherClient')}</Notice>}
         {asksSecret && held?.secret === 'missing' && <Notice kind="bad">{t('connect.secret.missing')}</Notice>}
         {asksSecret && isReplacing && !hasOtherClient && (
@@ -370,7 +409,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
               <li>{goesOnFor > 0 ? t('connect.save.secret.goesOn', { count: goesOnFor }) : t(isOnlySecret ? 'connect.save.secret' : 'connect.save.when')}</li>
               {isElsewhere && <li>{t('connect.save.second')}</li>}
               {!isElsewhere && allowsMore !== null && <li>{t(allowsMore)}</li>}
-              {isElsewhere && parts.length > 0 && <li>{t('connect.save.secret.again')}</li>}
+              {isElsewhere && parts.length > 0 && namedOne === null && <li>{t('connect.save.secret.again')}</li>}
             </ul>
           </ReasonDialog>
           {isChanged && <Button onClick={undo}>{t(isBehind ? 'connect.takeNew' : 'connect.undo')}</Button>}
@@ -417,6 +456,7 @@ export function WhyNot({ form, words: ofForm, way, failure: { error, isHeard }, 
 
 /** What stands over a field on this page. */
 function wordsFor(form: Form, words: FormWords, way: string, field: string): Words {
+  if (field === 'named') return { ...NO_WORDS, label: 'connect.secret' }
   if (field.startsWith('secret.') || field.startsWith('parts.')) {
     const name = field.slice(field.indexOf('.') + 1)
     return words.part({ name, isLong: name === 'key' && way !== 'signed_body' && way !== 'header' })

@@ -28,15 +28,22 @@ export interface Given {
   isOwnClient: boolean
   clientId: string
   clientSecret: string
+  /** The secret of the area that stands for what somebody would type. Null: it gets its own. */
+  named: string | null
 }
-export const given = (way: Way): Given => ({ way, key: '', header: '', value: '', isOwnClient: false, clientId: '', clientSecret: '' })
+export const given = (way: Way): Given => ({ way, key: '', header: '', value: '', isOwnClient: false, clientId: '', clientSecret: '', named: null })
 
 export const isOAuth = (way: Way): way is 'program' | 'person' => way === 'program' || way === 'person'
 /** Somebody types the client that they have made at the service. */
 export const usesOwnClient = ({ way, isOwnClient }: Given, service: Service | null): boolean => isOAuth(way) && (isOwnClient || service?.[way] === 'by_hand')
 
-export function signInOf(all: Given, service: Service | null): SignIn {
-  const { way } = all
+/** It signs in with something that somebody types here, or with a secret of the area. */
+export const usesSecret = (all: Given, service: Service | null): boolean => all.way === 'key' || all.way === 'header' || usesOwnClient(all, service)
+
+export function signInOf(given: Given, service: Service | null): SignIn {
+  const { way } = given
+  // what somebody has typed before they have chosen one of the area stays here
+  const all = given.named === null ? given : { ...given, key: '', value: '', clientSecret: '' }
   if (way === 'none') return { way }
   if (way === 'key') return { way, secret: all.key || null }
   if (way === 'header') return { way, header: all.header.trim(), secret: all.value || null }
@@ -46,19 +53,20 @@ export function signInOf(all: Given, service: Service | null): SignIn {
 /** What is still missing before the server can be asked in this way, by the names that the Runtime uses. */
 export function missingIn(all: Given, service: Service | null): string[] {
   const signIn = signInOf(all, service)
+  const lacks = (secret: string | null): boolean => secret === null && all.named === null
   if (signIn.way === 'none') return []
-  if (signIn.way === 'key') return signIn.secret === null ? ['signIn.secret'] : []
-  if (signIn.way === 'header') return [...(signIn.header === '' ? ['signIn.header'] : []), ...(signIn.secret === null ? ['signIn.secret'] : [])]
+  if (signIn.way === 'key') return lacks(signIn.secret) ? ['signIn.secret'] : []
+  if (signIn.way === 'header') return [...(signIn.header === '' ? ['signIn.header'] : []), ...(lacks(signIn.secret) ? ['signIn.secret'] : [])]
   if (signIn.client === null) return []
-  return [...(signIn.client.id === '' ? ['signIn.client.id'] : []), ...(signIn.way === 'program' && signIn.client.secret === null ? ['signIn.client.secret'] : [])]
+  return [...(signIn.client.id === '' ? ['signIn.client.id'] : []), ...(signIn.way === 'program' && lacks(signIn.client.secret) ? ['signIn.client.secret'] : [])]
 }
 
 /**
  * Whether the server can be asked in this way before the connection is saved. Not when each person signs in with their own account, and not when the program
- * makes itself known at the service only when it is saved, because the service keeps that.
+ * makes itself known at the service only when it is saved, because the service keeps that. A secret of the area goes nowhere before the connection is saved.
  */
 export const canLook = (all: Given, service: Service | null): boolean =>
-  !isOAuth(all.way) || service === null || (all.way === 'program' && (service.program === 'document' || usesOwnClient(all, service)))
+  !(usesSecret(all, service) && all.named !== null) && (!isOAuth(all.way) || service === null || (all.way === 'program' && (service.program === 'document' || usesOwnClient(all, service))))
 
 /** Two looks with the same one have asked the server in the same way. */
 export const asked = (all: Given, service: Service | null): string => JSON.stringify({ ...signInOf(all, service), issuer: undefined })

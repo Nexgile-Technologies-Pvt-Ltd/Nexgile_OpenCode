@@ -20,17 +20,23 @@ interface BotSecretProps {
   timeZone: string
   change(value: string): void
   open(isOpen: boolean): void
+  /** Which secret of the area the bot uses, or how it can use one. */
+  sharing: ReactNode
+  /** In place of the field: one of the area is chosen for it. */
+  isChosen: boolean
+  /** Of a new bot: the choice between one of its own and one of the area. */
+  choice: ReactNode
 }
 
-export function BotSecret({ field: { name, label, hint, isLong, isNeeded }, secret, mayGive, isOpen, value, error, timeZone, change, open }: BotSecretProps) {
+export function BotSecret({ field: { name, label, hint, isLong, isNeeded }, secret, mayGive, isOpen, value, error, timeZone, change, open, sharing, isChosen, choice }: BotSecretProps) {
   const { t, language } = useTexts()
   const { state, named, changedAt, changedBy, until } = secret
   const words = t(label)
-  if (state === 'elsewhere' || named !== null || (!mayGive && state === 'missing')) {
+  if (state === 'elsewhere' || (named !== null && !isOpen) || (!mayGive && state === 'missing')) {
     return (
       <div>
         <h3 className="mb-1 text-label font-medium">{words}</h3>
-        <p className="text-label wrap-anywhere">{named !== null ? t('connect.secret.named', { name: visible(named) }) : t(state === 'elsewhere' ? 'connect.secret.elsewhere' : 'channels.secret.none')}</p>
+        {named !== null ? sharing : <p className="text-label wrap-anywhere">{t(state === 'elsewhere' ? 'connect.secret.elsewhere' : 'channels.secret.none')}</p>}
         <Until until={until} timeZone={timeZone} />
       </div>
     )
@@ -60,17 +66,21 @@ export function BotSecret({ field: { name, label, hint, isLong, isNeeded }, secr
           )}
         </div>
         <Until until={until} timeZone={timeZone} />
+        {sharing && <div className="mt-2">{sharing}</div>}
       </div>
     )
   }
   return (
-    <div>
-      <Field field={`secret.${name}`} label={t('connect.part.label', { part: words })} hint={hint && t(hint)} error={error}>
-        {(shared) => (isLong ? <LongText given={shared} value={value} set={change} hasFile /> : <input {...shared} type="password" autoComplete="new-password" spellCheck={false} maxLength={10_000} value={value} onChange={(event) => change(event.target.value)} />)}
-      </Field>
-      {(state === 'kept' || !isNeeded) && (
-        <Button className="mt-2" onClick={() => open(false)}>
-          {t(state === 'kept' ? 'connect.secret.keep' : 'channels.secret.without')}
+    <div className="space-y-2">
+      {choice}
+      {!isChosen && (
+        <Field field={`secret.${name}`} label={t('connect.part.label', { part: words })} hint={hint && t(hint)} error={error}>
+          {(shared) => (isLong ? <LongText given={shared} value={value} set={change} hasFile /> : <input {...shared} type="password" autoComplete="new-password" spellCheck={false} maxLength={10_000} value={value} onChange={(event) => change(event.target.value)} />)}
+        </Field>
+      )}
+      {(state === 'kept' || named !== null || !isNeeded) && (
+        <Button onClick={() => open(false)}>
+          {t(state === 'kept' || named !== null ? 'connect.secret.keep' : 'channels.secret.without')}
         </Button>
       )}
     </div>

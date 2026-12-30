@@ -5,6 +5,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { maySee } from '../../pages/index.ts'
+import { SHARED_SECRET } from '../../secrets/shared.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { Refused } from '../../settings/pages/Refused.tsx'
 import { areaPath } from '../../state/address.ts'
@@ -22,7 +24,7 @@ import { Segments } from '../../ui/Segments.tsx'
 import { momentIn } from '../../ui/time.ts'
 import type { Connection, ModelsOfArea, Tested } from '../draft.ts'
 import { isProvider, WAYS } from '../provider.ts'
-import { wayWords } from '../provider-words.ts'
+import { partWords, wayWords } from '../provider-words.ts'
 import { canText, namesIn, problemText, whereOf } from '../words.ts'
 import { EditProvider, keptEdit, type Open, saveEdit } from './EditProvider.tsx'
 import { useTests } from './use-tests.ts'
@@ -61,7 +63,7 @@ export function ProviderCard({ area, me, connection, tests, roles, canAdd, timeZ
   const { run, running, problem } = useTests(area.id, known)
   const isAdministrator = maySee({ needs: 'models.save_connection' }, area.roles)
   const isOpen = isAdministrator && canAdd && connection.from === 'page' && waits === null && isProvider(kind)
-  const mayGive = isAdministrator && (connection.key === 'kept' || connection.key === 'missing')
+  const mayGive = isAdministrator && connection.secrets.some(({ named }) => named === null)
   const mayTest = maySee({ needs: 'models.test' }, area.roles) && connection.key !== 'missing'
   const used = new Set(tests.map(({ model }) => model))
   // only an administrator asks a model that no role has
@@ -72,7 +74,7 @@ export function ProviderCard({ area, me, connection, tests, roles, canAdd, timeZ
     void run([plain(name, first)])
   }, [first])
 
-  const begin = (what: Partial<Open>): void => setOpen({ way: null, fields: null, base: undefined, showsAll: false, isReplacing: false, ...open, ...what })
+  const begin = (what: Partial<Open>): void => setOpen({ way: null, fields: null, named: null, base: undefined, showsAll: false, isReplacing: false, ...open, ...what })
   const toHeading = (): void => document.getElementById(id)?.focus()
   const way = open?.way ?? connection.signIn
   const testsAll = t(all.length === 1 ? 'models.test' : 'models.test.all')
@@ -111,6 +113,26 @@ export function ProviderCard({ area, me, connection, tests, roles, canAdd, timeZ
             {problem === 'long' ? <Notice>{t('models.test.long')}</Notice> : problem instanceof Lost ? <Notice kind="bad">{t('models.test.unsure')}</Notice> : problem && <ErrorWords error={problem} />}
           </div>
           {roles.length > 0 && <p className="text-label text-secondary wrap-anywhere">{usedBy(texts, roles)}</p>}
+          {connection.secrets.map(({ part, named }) => {
+            if (named === null && !isOpen) return null
+            const called = partWords(part)
+            const others = Object.fromEntries(connection.secrets.flatMap((one) => (one.named === null || one.part === part ? [] : [[one.part, one.named]])))
+            return (
+              <OpenPage
+                key={part}
+                page={SHARED_SECRET}
+                area={area}
+                place={`modelConnections.${name}#${part}`}
+                title={connection.secrets.length > 1 && called ? `${name}: ${t(called.label)}` : name}
+                named={named}
+                hasOwn={connection.key === 'kept'}
+                mayChange={isOpen}
+                at={known.at}
+                refresh={() => void known.refresh()}
+                own={() => begin({ isReplacing: true, named: others })}
+              />
+            )
+          })}
           {connection.from === 'file' ? (
             <p className="text-label text-secondary">{t('models.provider.fromFile')}</p>
           ) : (

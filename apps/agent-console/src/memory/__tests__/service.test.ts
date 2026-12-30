@@ -17,26 +17,29 @@ const AWAY = { since: '2026-12-28T10:00:00.000Z', why: 'It answers 503.' }
 
 describe('the form that connects a service', () => {
   test('begins with the public address, without a key, and without the yes', () => {
-    expect(draftFor(OFFER)).toEqual({ service: 'mem0', address: 'https://api.mem0.ai', place: {}, signIn: 'key', way: 'value', keys: { value: '', vault: '', aws: '', azure: '' }, talks: false, isAgreed: false })
+    expect(draftFor(OFFER)).toEqual({ service: 'mem0', address: 'https://api.mem0.ai', place: {}, signIn: 'key', way: 'value', keys: { value: '', vault: '', aws: '', azure: '', google: '' }, named: null, talks: false, isAgreed: false })
     expect([...missingIn(OFFER, draftFor(OFFER))]).toEqual([['key', 'memoryService.key.missing'], ['agreed', 'memoryService.yes.missing']])
   })
 
   test('says everything that is missing, and a space is nothing', () => {
-    const draft = { ...draftFor(OFFER), address: ' ', way: 'vault' as const, keys: { value: 'typed before', vault: ' ', aws: '', azure: '' } }
+    const draft = { ...draftFor(OFFER), address: ' ', way: 'vault' as const, keys: { value: 'typed before', vault: ' ', aws: '', azure: '', google: '' } }
     expect([...missingIn(OFFER, draft)]).toEqual([['address', 'memoryService.address.missing'], ['key', 'memoryService.place.missing'], ['agreed', 'memoryService.yes.missing']])
     expect(missingIn(OFFER, { ...draft, address: 'x', keys: { ...draft.keys, vault: 'agents/memory#key' }, isAgreed: true }).size).toBe(0)
   })
 
   test('sends the key or its place, and never both', () => {
-    const draft = { ...draftFor(OFFER), keys: { value: ' m0-key\n', vault: 'agents/memory#key', aws: '', azure: '' } }
+    const draft = { ...draftFor(OFFER), keys: { value: ' m0-key\n', vault: 'agents/memory#key', aws: '', azure: '', google: '' } }
     expect(keyOf(draft)).toEqual({ value: 'm0-key' })
     expect(keyOf({ ...draft, way: 'vault' })).toEqual({ vault: 'agents/memory#key' })
+    // with a secret of the area nothing that somebody has typed goes along, and nothing is missing
+    expect(keyOf({ ...draft, named: 'memory-key' })).toEqual({ named: 'memory-key' })
+    expect([...missingIn(OFFER, { ...draftFor(OFFER), named: 'memory-key' }).keys()]).toEqual(['agreed'])
     // a service with one way to sign in and nothing else to say gets neither
     expect(whereOf(OFFER, draft)).toEqual({ address: 'https://api.mem0.ai', key: { value: 'm0-key' } })
   })
 
   test('says about the conversations only what the service can do', () => {
-    const chosen = { ...draftFor(OFFER), keys: { value: 'm0-key', vault: '', aws: '', azure: '' }, talks: true }
+    const chosen = { ...draftFor(OFFER), keys: { value: 'm0-key', vault: '', aws: '', azure: '', google: '' }, talks: true }
     expect(whereOf(OFFER, chosen)).not.toHaveProperty('talks')
     const both: Offer = { ...OFFER, talks: { title: 'Sessions' } }
     expect([whereOf(both, chosen).talks, whereOf(both, { ...chosen, talks: false }).talks]).toEqual([true, false])
@@ -47,7 +50,7 @@ describe('the form that connects a service', () => {
     expect([names('machine'), names('workload'), names('key')]).toEqual([['store', 'client'], ['store', 'client'], ['store', 'tenant', 'client']])
     const missing = (signIn: SignInWay) => [...missingIn(CLOUD, { ...draftFor(CLOUD), signIn, isAgreed: true }).keys()]
     expect([missing('machine'), missing('key')]).toEqual([['address', 'store'], ['address', 'store', 'tenant', 'client', 'key']])
-    const typed = { ...draftFor(CLOUD), address: ' https://acme.example/projects/agents ', place: { store: ' agents ', tenant: 'acme', client: ' ' }, keys: { value: 'secret', vault: '', aws: '', azure: '' } }
+    const typed = { ...draftFor(CLOUD), address: ' https://acme.example/projects/agents ', place: { store: ' agents ', tenant: 'acme', client: ' ' }, keys: { value: 'secret', vault: '', aws: '', azure: '', google: '' } }
     expect(whereOf(CLOUD, typed)).toEqual({ address: 'https://acme.example/projects/agents', place: { store: 'agents' }, signIn: 'machine' })
     expect(whereOf(CLOUD, { ...typed, signIn: 'key' })).toEqual({ address: 'https://acme.example/projects/agents', place: { store: 'agents', tenant: 'acme' }, signIn: 'key', key: { value: 'secret' } })
   })

@@ -66,7 +66,7 @@ export const AREA_PARTS = {
   },
   connections: {
     title: { en: 'Connections', de: 'Verbindungen' },
-    does: { en: 'An administrator connects business systems on a page, without a file.', de: 'Ein Administrator verbindet Geschäftssysteme auf einer Seite, ohne eine Datei.' },
+    does: { en: 'An administrator connects business systems on a page, without a file. The page “Secrets” has the secrets that several places share, and renews one for all of them.', de: 'Ein Administrator verbindet Geschäftssysteme auf einer Seite, ohne eine Datei. Die Seite „Geheimnisse“ hat die Geheimnisse, die sich mehrere Stellen teilen, und erneuert eines für alle.' },
     beside: ['settings'],
     leaves: { to: 'places', what: { en: 'What agents ask and change goes to the systems that an administrator connects.', de: 'Was Agenten fragen und ändern, geht an die Systeme, die jemand mit der Rolle „Verwaltung“ verbindet.' } },
     tried: { with: 'made_up', on: '2026-12-29', how: { en: 'Databases with the real servers in containers. The ready connections with made-up services that refuse what the documents of the vendors refuse, not with a real account yet.', de: 'Datenbanken mit den echten Servern in Containern. Die fertigen Verbindungen mit nachgebauten Diensten, die ablehnen, was die Dokumente der Anbieter ablehnen, noch nicht mit einem echten Konto.' } },

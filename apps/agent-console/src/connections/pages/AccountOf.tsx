@@ -55,7 +55,7 @@ export function AccountOf({ area, name, about, data, listed, at, refresh, known 
           )}
         </section>
       )}
-      {data.eventSecret && <EventSecret area={area} name={name} held={{ timeZone: data.timeZone, eventSecret: data.eventSecret }} mayChange={mayChange} at={at} refresh={refresh} />}
+      {data.eventSecret && <EventSecret area={area} name={name} held={{ ...data, eventSecret: data.eventSecret }} mayChange={mayChange} at={at} refresh={refresh} />}
     </div>
   )
 }
