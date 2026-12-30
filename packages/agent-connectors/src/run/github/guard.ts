@@ -5,7 +5,7 @@
  * An entry of a setting that ends with "/" or "*" is the beginning of a name, and every other one is a whole name.
  */
 import { holdsSecret, lineOfSecret } from '@nexgile/agent-spec/secrets'
-import { BadInput, NotAllowed } from '../../calls/fill.ts'
+import { BadInput, KeptClosed } from '../../calls/fill.ts'
 import type { Json } from '../../json.ts'
 import { isText } from '../common.ts'
 import type { FunctionParts } from '../index.ts'
@@ -38,19 +38,19 @@ const isMain = (branch: string, main: string | null): boolean => (main === null 
 export function ownBranch({ branches }: Settings, value: Json | undefined, field = 'branch'): string {
   if (!isText(value) || !isBranchName(value)) throw new BadInput(`"${field}" has to be the name of a branch, such as "agent/new-price", without "refs/heads/" in front of it.`)
   const all = entriesOf(branches ?? USUAL_BRANCHES)
-  if (!isAllowed(all, value)) throw new NotAllowed(`The settings of this connection let an agent write only to these branches: ${shown(all)}. "${value}" is none of them, so GitHub was not asked. An administrator can name others.`)
+  if (!isAllowed(all, value)) throw new KeptClosed(`The settings of this connection let an agent write only to these branches: ${shown(all)}. "${value}" is none of them, so GitHub was not asked. An administrator can name others.`)
   return value
 }
 /** Once GitHub has said which branch is the main one: a beginning does not open it, only its whole name does. */
 export function notMain({ branches }: Settings, branch: string, main: string | null): void {
-  if (isMain(branch, main) && !entriesOf(branches).includes(branch)) throw new NotAllowed(`"${branch}" is the main branch, and the settings of this connection do not name it. An agent writes to a branch of its own, and a person merges it.`)
+  if (isMain(branch, main) && !entriesOf(branches).includes(branch)) throw new KeptClosed(`"${branch}" is the main branch, and the settings of this connection do not name it. An agent writes to a branch of its own, and a person merges it.`)
 }
 
 /** No file that GitHub runs by itself: whoever writes one there can do everything that the repository can, also with its secrets. */
 export function ownFile({ workflows }: Settings, way: string): void {
   const plain = way.normalize('NFKC').replaceAll('\\', '/').replaceAll(/\p{Cf}/gu, '').toLowerCase()
   const isClosed = plain === '.github' || plain === WORKFLOWS || plain.startsWith(`${WORKFLOWS}/`)
-  if (isClosed && !isAllowed(entriesOf(workflows), way)) throw new NotAllowed(`"${way}" belongs to the workflows that GitHub runs by itself, and the settings of this connection do not name it. So GitHub was not asked. A person changes it, or an administrator names it in the settings.`)
+  if (isClosed && !isAllowed(entriesOf(workflows), way)) throw new KeptClosed(`"${way}" belongs to the workflows that GitHub runs by itself, and the settings of this connection do not name it. So GitHub was not asked. A person changes it, or an administrator names it in the settings.`)
 }
 
 /** A key that stands in a file goes to everybody who can read the repository, also after somebody has deleted it again. */
@@ -73,12 +73,12 @@ const ORDERS = [
 const OF_A_ROBOT = new RegExp(String.raw`^@[\w-]*(?:bot|mergify|mergifyio|bors|homu)(?:\[bot\])?\s*[:,]?\s+${WORDS}(?=\s|$)`, 'iu')
 export function noOrders(text: string, field = 'text'): string {
   const line = text.split(/\r\n|[\r\n\u2028\u2029]/).map((one) => one.normalize('NFKC').replaceAll(/\p{Cf}/gu, '').replace(/^[\s>*`_-]+/, '').replace(/[`*_]+$/, '').trim()).find((one) => [...ORDERS, OF_A_ROBOT].some((order) => order.test(one)))
-  if (line !== undefined) throw new NotAllowed(`"${field}" holds the line "${line.slice(0, 100)}". A program that listens there could merge or approve because of it, and that stays with people. Say it in a whole sentence.`)
+  if (line !== undefined) throw new KeptClosed(`"${field}" holds the line "${line.slice(0, 100)}". A program that listens there could merge or approve because of it, and that stays with people. Say it in a whole sentence.`)
   return text
 }
 const MERGES = /^(?:(?:status|state|action|bot)\s*[:/]\s*)?(?:auto[\s_-]*merge.*|(?:ready|ok|safe|good)[\s_-]*(?:to|for)[\s_-]*(?:be[\s_-]*)?merged?|merge(?:[\s_-]*(?:me|now|queue|when[\s_-]*(?:green|ready|passing)))?|approved?|lgtm|(?:squash|rebase)[\s_-]*(?:and[\s_-]*)?merge|queue(?:d)?[\s_-]*(?:to|for)[\s_-]*merge)$/i
 export const mergeLabelIn = (labels: readonly string[]): string | undefined => labels.find((label) => MERGES.test(label.replaceAll(/[^\p{L}\p{N}\s:/_-]/gu, '').trim()))
 export function noMergeLabels(labels: readonly string[]): void {
   const one = mergeLabelIn(labels)
-  if (one !== undefined) throw new NotAllowed(`The label "${one}" tells a program or a colleague that this pull request can be merged, and to say so stays with people. GitHub was not told.`)
+  if (one !== undefined) throw new KeptClosed(`The label "${one}" tells a program or a colleague that this pull request can be merged, and to say so stays with people. GitHub was not told.`)
 }

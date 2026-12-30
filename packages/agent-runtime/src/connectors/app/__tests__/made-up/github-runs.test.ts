@@ -161,6 +161,7 @@ describe('starting one', () => {
   })
   test('what we know before', async () => {
     await hub.refused('start-workflow', { repo, workflow: 'none.yml' }, /has no workflow "none\.yml"\. Its workflows: "ci\.yml", "ship\.yml"/)
+    await hub.refused('start-workflow', { repo: 'acme/shop', workflow: 'none.yml' }, /has no workflow "none\.yml", and no other one\./)
     await hub.refused('start-workflow', { repo, workflow: '..' }, /file of a workflow/)
     await hub.refused('start-workflow', { repo, workflow: 'ship.yml', inputs: [{ name: 'version', value: '1' }, { name: 'version', value: '2' }] }, /"version" twice/)
     await hub.do('workflow', { workflow: 'ci.yml', on: false })

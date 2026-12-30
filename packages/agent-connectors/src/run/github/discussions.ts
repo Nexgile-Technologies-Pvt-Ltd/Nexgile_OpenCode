@@ -3,7 +3,7 @@
  *
  * Read on 30 December 2026: https://docs.github.com/en/graphql/guides/using-the-graphql-api-for-discussions.
  */
-import { BadInput, NotAllowed } from '../../calls/fill.ts'
+import { BadInput, KeptClosed } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { type ChoicesOf, withinOne } from '../choices.ts'
 import { attemptAt, CLOCKS_MS, isSameText, isText } from '../common.ts'
@@ -162,7 +162,7 @@ const writtenInDiscussion: AppFunction = async ({ input, run, ask, known }) => {
 }
 const deleteDiscussionComment: AppFunction = async ({ input, ask }) => {
   const one = await commentAt({ ask }, input, 'comment')
-  if (one.viewerDidAuthor !== true) throw new NotAllowed(`"${loginOf(one.author) ?? 'Somebody else'}" has written this comment, and not the account of this connection. An agent deletes only its own ones.`)
+  if (one.viewerDidAuthor !== true) throw new KeptClosed(`"${loginOf(one.author) ?? 'Somebody else'}" has written this comment, and not the account of this connection. An agent deletes only its own ones.`)
   await changeGraph({ ask }, 'mutation ($comment: ID!) { deleteDiscussionComment(input: { id: $comment }) { comment { id } } }', { comment: one.id! })
   return {}
 }

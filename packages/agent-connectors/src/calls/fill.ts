@@ -19,6 +19,9 @@ export class ChangedThere extends Error {}
 /** The account has no right to this, as a function has read before the change: the system itself says it in words that mean something else. */
 export class NotAllowed extends Error {}
 
+/** No right of the account would change this: the settings of the connection keep it closed, or the description leaves it to people. */
+export class KeptClosed extends NotAllowed {}
+
 /** The system has taken the last request with a good status, and says in its answer that it did nothing. */
 export class NotDone extends Error {}
 

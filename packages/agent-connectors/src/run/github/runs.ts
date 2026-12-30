@@ -152,7 +152,10 @@ const startWorkflow: AppFunction = async ({ input, ask, note, wait, writeDown })
   const branch = isText(input.branch) ? input.branch : place.main
   if (branch === null) throw new BadInput(`${nameOf(place.repo)} is empty, so there is no workflow in it.`)
   const { status, value } = await ask({ method: 'GET', path: WORKFLOW }, values, { takes: [404] })
-  if (status === 404) throw new BadInput(`${nameOf(place.repo)} has no workflow "${workflow}". Its workflows: ${named((await allWorkflows({ ask }, place.repo)).map(workflowOf))}.`)
+  if (status === 404) {
+    const all = (await allWorkflows({ ask }, place.repo)).map(workflowOf)
+    throw new BadInput(`${nameOf(place.repo)} has no workflow "${workflow}"${all.length === 0 ? ', and no other one' : `. Its workflows: ${named(all)}`}.`)
+  }
   if ((value as JsonObject).state !== 'active') throw new BadInput(`The workflow "${workflow}" is switched off. A person switches it on at GitHub.`)
   const after = Math.max(0, ...(await startedBy({ ask }, values)).map(({ id }) => Number(id)))
   await writeDown({ after, branch })

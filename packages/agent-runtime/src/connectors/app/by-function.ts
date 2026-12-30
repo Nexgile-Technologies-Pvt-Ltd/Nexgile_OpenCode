@@ -6,7 +6,7 @@
  * - A part was changed, and then it went wrong: nobody knows. With `repeat: key` the ledger lets the same function run again, and it goes on from
  *   what it has written down.
  */
-import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, NotAllowed, NotDone, NotYet, type PrepareParts } from '@nexgile/agent-connectors/run'
+import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, KeptClosed, NotAllowed, NotDone, NotYet, type PrepareParts } from '@nexgile/agent-connectors/run'
 import type { ActionDescription, AppRequest } from '@nexgile/agent-connectors/schema'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolCall } from '../../contracts/index.ts'
@@ -120,8 +120,11 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
   }
 }
 
+/** Nobody has to be told which right is missing (`KeptClosed`). */
+export class NoRightHelps extends CallFailure {}
 /** The function has read before the change that it cannot be: the record is not the one that the decision rests on, or the account may not. */
-export const refusedBefore = (error: ChangedThere | NotAllowed): CallFailure => new CallFailure('refused', error instanceof ChangedThere ? VERSION_CHANGED : 'not_allowed', error.message)
+export const refusedBefore = (error: ChangedThere | NotAllowed): CallFailure =>
+  new (error instanceof KeptClosed ? NoRightHelps : CallFailure)('refused', error instanceof ChangedThere ? VERSION_CHANGED : 'not_allowed', error.message)
 
 /** A question before a change that went wrong: whatever came of it, nothing was changed. */
 export function beforeChange(failure: unknown): unknown {

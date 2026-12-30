@@ -6,7 +6,7 @@
  *
  * GitHub makes the tag when the release is published, at the commit that the draft names. So the draft names a commit, and not a branch that moves on.
  */
-import { BadInput, ChangedThere, NotAllowed } from '../../calls/fill.ts'
+import { BadInput, ChangedThere, KeptClosed } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { isSameText, isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
@@ -88,7 +88,7 @@ async function targetOf({ ask, note }: Asks & Partial<Pick<FunctionParts, 'note'
   canBeChanged(place)
   const name = nameOf(place.repo)
   // whoever says this name afterwards would get the one or the other
-  if (isObject(found.branch)) throw new NotAllowed(`${name} has a branch "${tag}". A tag with the same name would stand in its place wherever somebody names it. Take another one.`)
+  if (isObject(found.branch)) throw new KeptClosed(`${name} has a branch "${tag}". A tag with the same name would stand in its place wherever somebody names it. Take another one.`)
   const [there, wanted] = [commitBehind(found.tag), commitBehind(found.from)]
   if (wanted === null) throw new BadInput(place.main === null ? `${name} is empty, so there is nothing that could be released.` : `${name} has no branch, tag or commit "${String(from)}".`)
   if (there !== null && isText(from) && there !== wanted) throw new BadInput(`${name} has the tag "${tag}" already, and it stands at another commit: ${there}. Leave "from" out to release that one, or take another tag.`)
@@ -118,7 +118,7 @@ const madeRelease: AppFunction = async ({ input, ask, known }) => {
 /** What is published belongs to everybody who has seen it, so nothing here changes it in silence. */
 async function draftAt({ ask }: Asks, input: JsonObject): Promise<JsonObject> {
   const one = await releaseAt({ ask }, input)
-  if (one.draft !== true) throw new NotAllowed(`"${String(one.tag_name)}" is published, and others may have read or installed it already. An agent changes only a draft. A person can change this one at GitHub, or there is a new release.`)
+  if (one.draft !== true) throw new KeptClosed(`"${String(one.tag_name)}" is published, and others may have read or installed it already. An agent changes only a draft. A person can change this one at GitHub, or there is a new release.`)
   return one
 }
 const CHANGING = ['title', 'text', 'tag', 'from', 'isPreview']
@@ -151,7 +151,7 @@ const changedRelease: AppFunction = async ({ input, ask }) => {
 const deleteDraft: AppFunction = async ({ input, ask }) => {
   const one = await draftAt({ ask }, input)
   const { place } = await placeOf({ ask }, repoOf(input.repo))
-  if (!isSamePerson(loginOf(one.author), place.me)) throw new NotAllowed(`"${loginOf(one.author) ?? 'Somebody else'}" has made this draft, and not the account of this connection. An agent deletes only its own ones.`)
+  if (!isSamePerson(loginOf(one.author), place.me)) throw new KeptClosed(`"${loginOf(one.author) ?? 'Somebody else'}" has made this draft, and not the account of this connection. An agent deletes only its own ones.`)
   await ask({ method: 'DELETE', path: RELEASE }, releaseIn(input))
   return {}
 }

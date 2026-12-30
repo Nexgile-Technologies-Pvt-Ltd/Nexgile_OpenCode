@@ -7,7 +7,7 @@
  *
  * A branch is only the name of a commit. So whoever deletes one gets the number of its last commit, and with it somebody can make it again.
  */
-import { BadInput, NotAllowed } from '../../calls/fill.ts'
+import { BadInput, KeptClosed } from '../../calls/fill.ts'
 import { isObject, type JsonObject } from '../../json.ts'
 import { isText } from '../common.ts'
 import type { AppFunction } from '../index.ts'
@@ -78,7 +78,7 @@ const deleteBranch: AppFunction = async ({ input, ask, settings, note, writeDown
   const needs = [...nodesIn(found.ref.associatedPullRequests), ...nodesIn(found.pullRequests)].map(({ number }) => `#${String(number)}`)
   if (needs.length > 0) throw new BadInput(`Pull request ${needs.join(', ')} is open and needs the branch "${branch}". Close it first.`)
   const maker = await makerOf({ ask }, place.repo, branch)
-  if (maker !== null && !isSamePerson(maker, place.me)) throw new NotAllowed(`"${maker}" has made the branch "${branch}", and not the account of this connection. An agent deletes only its own ones.`)
+  if (maker !== null && !isSamePerson(maker, place.me)) throw new KeptClosed(`"${maker}" has made the branch "${branch}", and not the account of this connection. An agent deletes only its own ones.`)
   await writeDown({ commit })
   await ask({ method: 'DELETE', path: REF_PATH }, { ...place.repo, branch })
   return { from: commit }

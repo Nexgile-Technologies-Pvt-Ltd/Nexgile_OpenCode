@@ -33,7 +33,7 @@ import { outputSchemaOf } from '../output.ts'
 import { asRefusal, entriesIn, entryIn, meantBy, outputFrom, personalIn, type Reading, refusedBehind, type Run, versionIn } from './answer.ts'
 import { bodyOf, type FilesOfCall } from './body.ts'
 import { boundProblem } from './bounds.ts'
-import { answerFor, type Answered, appFileOf, beforeChange, byFunction, refusedBefore, WrongFunction } from './by-function.ts'
+import { answerFor, type Answered, appFileOf, beforeChange, byFunction, NoRightHelps, refusedBefore, WrongFunction } from './by-function.ts'
 import { LEAST_OWN_BYTES, MARK_OF_SECRET } from './events.ts'
 import { CompanyFields } from './fields.ts'
 import { choiceProblem, entryFor, isWanted, startOf } from './happened.ts'
@@ -922,7 +922,7 @@ async function telling<T>({ settings }: System, { needs, more }: { needs: readon
     return await work()
   } catch (error) {
     if (settings.way === 'service_account' && error instanceof TokenRefused) throw ofServiceAccount(settings, error, needs)
-    if (!(error instanceof CallFailure) || error.code !== 'not_allowed') throw error
+    if (!(error instanceof CallFailure) || error.code !== 'not_allowed' || error instanceof NoRightHelps) throw error
     throw new CallFailure(error.kind, error.code, `${error.message}${more ? ` ${more}` : ''}${rightWords(settings, needs)}`, error.mayPass, error.waitMs)
   }
 }

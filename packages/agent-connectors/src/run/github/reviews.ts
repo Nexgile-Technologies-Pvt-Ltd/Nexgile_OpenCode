@@ -7,7 +7,7 @@
  *
  * An agent only remarks. The word that GitHub has for that stands here in the request, and no input can turn it into an approval.
  */
-import { BadInput, NotAllowed } from '../../calls/fill.ts'
+import { BadInput, KeptClosed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { attemptAt, CLOCKS_MS, isSameText, isText } from '../common.ts'
 import type { AppFunction } from '../index.ts'
@@ -139,7 +139,7 @@ const answeredRemark: AppFunction = async (parts) => {
 }
 const deleteRemark: AppFunction = async ({ input, ask }) => {
   const [one, me] = [await remarkAt({ ask }, input), await ownLogin({ ask })]
-  if (!isSamePerson(loginOf(one.user), me)) throw new NotAllowed(`"${loginOf(one.user) ?? 'Somebody'}" has written this remark, and not the account of this connection. An agent deletes only its own ones.`)
+  if (!isSamePerson(loginOf(one.user), me)) throw new KeptClosed(`"${loginOf(one.user) ?? 'Somebody'}" has written this remark, and not the account of this connection. An agent deletes only its own ones.`)
   await ask({ method: 'DELETE', path: `${COMMENTS_PATH}/{comment}` }, { ...repoOf(input.repo), comment: commentOf(input) })
   return {}
 }

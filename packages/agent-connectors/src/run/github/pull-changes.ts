@@ -3,7 +3,7 @@
  *
  * What is missing here is missing on purpose: nothing merges, and nothing lets GitHub merge by itself. An agent prepares, and a person decides.
  */
-import { BadInput, ChangedThere, NotAllowed } from '../../calls/fill.ts'
+import { BadInput, ChangedThere, KeptClosed } from '../../calls/fill.ts'
 import { isObject, type JsonObject } from '../../json.ts'
 import { isSameText, isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
@@ -116,7 +116,7 @@ async function headOf({ ask, settings }: Pick<FunctionParts, 'ask' | 'settings'>
   const repository = (await graph({ ask }, HEAD, pullIn(input))).repository as JsonObject
   const [one, name] = [repository.pullRequest as JsonObject, String(repository.nameWithOwner)]
   const from = isObject(one.headRepository) ? String(one.headRepository.nameWithOwner) : null
-  if (from !== name) throw new NotAllowed(from === null ? 'The repository from which this pull request comes is gone.' : `This pull request comes from ${from}, and not from ${name} itself. An agent writes only to branches of the repository that it was given.`)
+  if (from !== name) throw new KeptClosed(from === null ? 'The repository from which this pull request comes is gone.' : `This pull request comes from ${from}, and not from ${name} itself. An agent writes only to branches of the repository that it was given.`)
   const branch = ownBranch(settings, one.headRefName)
   notMain(settings, branch, isObject(repository.defaultBranchRef) ? String(repository.defaultBranchRef.name) : null)
   return { repo: repoOf(name), branch, commit: String(one.headRefOid), into: String(one.baseRefName), one }

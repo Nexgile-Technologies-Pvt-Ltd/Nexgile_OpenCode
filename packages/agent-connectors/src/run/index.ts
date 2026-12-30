@@ -43,7 +43,7 @@ import * as zendesk from './zendesk.ts'
 export { fieldNameOf } from '../names.ts'
 export * from './fields.ts'
 
-export { BadInput, ChangedThere, NotAllowed, NotDone, NotYet } from '../calls/fill.ts'
+export { BadInput, ChangedThere, KeptClosed, NotAllowed, NotDone, NotYet } from '../calls/fill.ts'
 export { inParts, wholeOf } from './files.ts'
 export { type AppShows, MOST_SHOWN, type Show, type ShownBefore, type ShownPart, type ShowParts } from './shown.ts'
 
