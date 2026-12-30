@@ -110,7 +110,7 @@ describe('the kinds', () => {
     ],
     tellsWhoChanged: [true, false],
     testsFromCases: [true, false],
-    usage: [{}, { months: 1, byPerson: false }, { costCentres: [{ id: '4711', title: 'Service', groups: ['service-team'] }, { id: 'K 9' }], costCentre: '4711', costCentreFrom: 'order.cost_centre' }],
+    usage: [{}, { months: 1, byPerson: false }, { costCentres: [{ id: '4711', title: 'Service', groups: ['service-team'] }, { id: 'K 9' }], costCentre: '4711', costCentreFrom: 'order.cost_centre' }, { saves: [{ package: 'help-desk', workflow: 'refund', minutes: 12 }, { package: 'help-desk', agent: 'clerk', minutes: 0.5 }] }],
     work: [{}, { name: 'Acme agents', colour: '#123abc', sign: 'AG', about: { en: 'The IT team runs this.', any: 'Das macht die IT.' }, contact: 'it-help@acme.test' }, { sign: PNG }],
   }
   test('what is written is read again as the same, for each of them', () => {

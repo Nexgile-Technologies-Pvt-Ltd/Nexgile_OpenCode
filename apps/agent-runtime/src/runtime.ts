@@ -81,6 +81,7 @@ import type { Tape } from './recording/tape.ts'
 import type { Settings } from './settings.ts'
 import type { SessionChecks } from './sign-in/checks.ts'
 import type { SignInService } from './sign-in/service.ts'
+import type { UseReports } from './use/reports.ts'
 import type { Whole } from './whole-part.ts'
 
 export interface Runtime {
@@ -227,6 +228,8 @@ export interface Runtime {
   readonly budgets: BudgetDesk
   /** What agents cost, by the month and kept for years. */
   readonly usage: UsageDesk
+  /** Makes the reports of the use for any days. */
+  readonly useReports: UseReports
   readonly quality: QualityDesk
   /** Real cases that become tests in Studio, once two people agree (QUA-3). */
   readonly caseTests: CaseTestDesk

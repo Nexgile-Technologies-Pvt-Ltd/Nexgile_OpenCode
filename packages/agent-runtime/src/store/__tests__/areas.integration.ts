@@ -18,7 +18,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['READING', 'RUNTIME_FULL', 'isFull', 'storeError', 'unlessLeftOut', 'withSameLetters', 'buildSearchIndexes', 'countTables', 'isOneByOne', 'isWebPage', 'stateOfComputer', 'stateOfWorkbench', 'WRONG_ANSWERS', 'pageOf', 'tookTooLong', 'ANY_MODEL', 'RUN_HAS', 'toColumns', 'RUN_SUMS', 'RUN_FILE_STATES', 'MOST_RUN_FILES', 'rowsInOrder', 'ROWS_BY', 'ROW_NUMBERS', 'MORE_NUMBERS', 'RUN_CARDS', 'USUAL_CARDS', 'MOST_CARDS', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'timeOfPart', 'RUNS_AND_ANSWERS', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
+const NO_QUERY = ['READING', 'TIMES_OF_USE', 'USE_BY', 'countsByMonth', 'RUNTIME_FULL', 'isFull', 'storeError', 'unlessLeftOut', 'withSameLetters', 'buildSearchIndexes', 'countTables', 'isOneByOne', 'isWebPage', 'stateOfComputer', 'stateOfWorkbench', 'WRONG_ANSWERS', 'pageOf', 'tookTooLong', 'ANY_MODEL', 'RUN_HAS', 'toColumns', 'RUN_SUMS', 'RUN_FILE_STATES', 'MOST_RUN_FILES', 'rowsInOrder', 'ROWS_BY', 'ROW_NUMBERS', 'MORE_NUMBERS', 'RUN_CARDS', 'USUAL_CARDS', 'MOST_CARDS', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'timeOfPart', 'RUNS_AND_ANSWERS', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -621,6 +621,9 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listRunsToSum: { call: (tx) => store.listRunsToSum(tx, 10), answer: [] },
   // as countOldRuns
   sumOldRuns: { call: (tx, ids) => store.sumOldRuns(tx, [ids.runId]).then((held) => held.length), answer: 1 },
+  listRunsToPay: { call: (tx) => store.listRunsToPay(tx, 10), answer: [] },
+  payOldRuns: { call: (tx, ids) => store.payOldRuns(tx, [ids.runId]).then((held) => held.length), answer: 1 },
+  notePaid: { call: async (tx, ids) => [await store.notePaid(tx, ids.runId), await store.notePaid(tx, null)], answer: [undefined, undefined] },
   noteSummed: { call: async (tx, ids) => [await store.noteSummed(tx, ids.runId), await store.noteSummed(tx, null)], answer: [undefined, undefined] },
   noteCounted: { call: async (tx, ids) => [await store.noteCounted(tx, ids.runId), await store.noteCounted(tx, null)], answer: [undefined, undefined] },
   listRunTags: { call: (tx, ids) => store.listRunTags(tx, ids.runId), answer: [] },
@@ -1734,6 +1737,9 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   forgetUsagePerson: { call: (tx) => store.forgetUsagePerson(tx, PERSON, at), answer: null },
   listUsageLeavers: { call: (tx) => store.listUsageLeavers(tx), answer: [] },
   deleteOldUsage: { call: (tx) => store.deleteOldUsage(tx, { keepFrom: '2030-01-01', month: '2030-01-01' }), answer: 0 },
+  forgetRunPayer: { call: (tx) => store.forgetRunPayer(tx), answer: false },
+  knownUse: { call: (tx) => store.knownUse(tx), answer: null },
+  sumUse: { call: (tx) => store.sumUse(tx, { days: { from: '2020-01-01', to: '2030-12-31' }, beside: { from: '2019-01-01', to: '2019-12-31' }, by: 'person', then: 'agent', saves: [], asks: { runs: true, firstWord: true, scores: true } }), answer: null },
   usageMonths: { call: (tx) => store.usageMonths(tx), answer: null },
   sumUsage: { call: async (tx) => (await store.sumUsage(tx, { month: '2026-12', by: 'person' })).lines, answer: [] },
   // budgets.ts: `sales` has a budget of the same name, and of the same person
@@ -2589,6 +2595,7 @@ beforeAll(async () => {
   await owner`insert into conversation_heard (area_id, conversation_id, id, at, body) values ('sales', ${TALK.id}, 'heard-of-sales', ${at}, ${new Uint8Array([1])})`
   await owner`insert into run_facts_left (area_id, before_at, before_id) values ('sales', 'infinity', '')`
   await owner`insert into run_sums_left (area_id, before_at, before_id) values ('sales', 'infinity', '')`
+  await owner`insert into run_payers_left (area_id, before_at, before_id) values ('sales', 'infinity', '')`
   await owner`update action_attempts set receipt = 'receipt-of-sales' where id = 'attempt'`
   await owner`update outside_mails set id = ${OUTSIDE_MAIL}`
   await owner`update channel_cards set id = ${CARD.id}, round = 1, version = 1, sent_at = ${at}`

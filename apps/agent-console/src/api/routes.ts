@@ -3960,6 +3960,250 @@ export interface ApiRoutes {
       }>
     }
   }
+  /** What the agents of the area did in any days: runs, people, tokens, cost, how long they worked, how many failed or asked a person, and the time saved; by one thing or by two, beside the days before or a year ago. As JSON, as a file with commas (CSV) or for Excel. By person only for administrators, auditors and the key of a finance program. A report that takes longer than some seconds is made while you wait: 202, and you ask for the same again */
+  'usage.report': {
+    params: {
+      area: string
+    }
+    query: {
+      time?: "today" | "yesterday" | "this_week" | "last_week" | "7_days" | "30_days" | "90_days" | "this_month" | "last_month" | "this_quarter" | "last_quarter" | "6_months" | "12_months"
+      month?: string
+      from?: string
+      to?: string
+      beside?: "none" | "before" | "year_ago"
+      by?: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "week" | "month"
+      then?: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "week" | "month"
+      columns?: string
+      format?: "json" | "csv" | "xlsx"
+      language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
+    }
+    body: undefined
+    answer: {
+      days: {
+        from: string
+        to: string
+      }
+      beside: {
+        kind: "before" | "year_ago"
+        days: {
+          from: string
+          to: string
+        }
+        isKnown: boolean
+      } | null
+      by: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "week" | "month"
+      then: "package" | "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "week" | "month" | null
+      columns: Array<"runs" | "all_runs" | "talks" | "people" | "tokens" | "tokens_in" | "tokens_cached" | "tokens_out" | "tokens_thinking" | "cost" | "middle_time" | "average_time" | "p95_time" | "first_word" | "failed" | "waited" | "score" | "time_saved">
+      timeZone: string
+      today: string
+      currency: "USD"
+      keptFrom: string
+      isCut: boolean
+      isComplete: boolean
+      thinkingSince: string | null
+      hasSaves: boolean
+      people: "named" | "off" | "not_you"
+      madeAt: string
+      total: {
+        runs: number | null
+        people: number | null
+        costUsd: string
+        calls: number
+        callsWithoutPrice: number
+        tokensIn: number
+        tokensCached: number
+        tokensOut: number
+        tokensThinking: number | null
+        tools: number
+        ofRuns: {
+          all: number
+          talks: number
+          failed: number
+          waited: number
+          worked: {
+            runs: number
+            middle: number
+            mean: number
+            p95: number
+          } | null
+          savedMinutes: number | null
+        } | null
+        firstWord: {
+          runs: number
+          middle: number
+          mean: number
+          p95: number
+        } | null
+        score: {
+          judged: number
+          mean: number
+        } | null
+        before: {
+          costUsd: string
+          runs: number | null
+        } | null
+      }
+      lines: Array<{
+        runs: number | null
+        people: number | null
+        costUsd: string
+        calls: number
+        callsWithoutPrice: number
+        tokensIn: number
+        tokensCached: number
+        tokensOut: number
+        tokensThinking: number | null
+        tools: number
+        ofRuns: {
+          all: number
+          talks: number
+          failed: number
+          waited: number
+          worked: {
+            runs: number
+            middle: number
+            mean: number
+            p95: number
+          } | null
+          savedMinutes: number | null
+        } | null
+        firstWord: {
+          runs: number
+          middle: number
+          mean: number
+          p95: number
+        } | null
+        score: {
+          judged: number
+          mean: number
+        } | null
+        before: {
+          costUsd: string
+          runs: number | null
+        } | null
+        about: {
+          by: "package"
+          package: string
+          title: string | null
+        } | {
+          by: "agent"
+          package: string
+          agent: string
+          title: string | null
+        } | {
+          by: "workflow"
+          package: string
+          workflow: string
+          title: string | null
+        } | {
+          by: "release"
+          package: string
+          release: string
+          version: string | null
+        } | {
+          by: "model"
+          connection: string
+          model: string
+        } | {
+          by: "person"
+          kind: "person" | "key" | "gone" | "people" | "nobody"
+          id: string
+          name: string | null
+          email: string | null
+        } | {
+          by: "cost_centre"
+          costCentre: string
+          title: string | null
+        } | {
+          by: "day" | "week" | "month"
+          at: string
+        }
+        lines: Array<{
+          runs: number | null
+          people: number | null
+          costUsd: string
+          calls: number
+          callsWithoutPrice: number
+          tokensIn: number
+          tokensCached: number
+          tokensOut: number
+          tokensThinking: number | null
+          tools: number
+          ofRuns: {
+            all: number
+            talks: number
+            failed: number
+            waited: number
+            worked: {
+              runs: number
+              middle: number
+              mean: number
+              p95: number
+            } | null
+            savedMinutes: number | null
+          } | null
+          firstWord: {
+            runs: number
+            middle: number
+            mean: number
+            p95: number
+          } | null
+          score: {
+            judged: number
+            mean: number
+          } | null
+          before: {
+            costUsd: string
+            runs: number | null
+          } | null
+          about: {
+            by: "package"
+            package: string
+            title: string | null
+          } | {
+            by: "agent"
+            package: string
+            agent: string
+            title: string | null
+          } | {
+            by: "workflow"
+            package: string
+            workflow: string
+            title: string | null
+          } | {
+            by: "release"
+            package: string
+            release: string
+            version: string | null
+          } | {
+            by: "model"
+            connection: string
+            model: string
+          } | {
+            by: "person"
+            kind: "person" | "key" | "gone" | "people" | "nobody"
+            id: string
+            name: string | null
+            email: string | null
+          } | {
+            by: "cost_centre"
+            costCentre: string
+            title: string | null
+          } | {
+            by: "day" | "week" | "month"
+            at: string
+          }
+        }>
+        more: number
+      }>
+      more: number
+    } | {
+      isBeingMade: true
+      since: string
+      message: string
+    }
+  }
   /** How good the work of each agent is: the average of its judged runs of the last seven days from 1 to 5, by how much that changed, and what somebody has to know. What is judged is a setting with the name `quality.<id>`. `kind`: of runs, of single answers, of whole conversations or of single calls of tools; left out: of runs and answers together. `kind=first`: the first of them that is judged. `judges=true`: with the judges of each kind. */
   'quality.list': {
     params: {
@@ -24327,6 +24571,7 @@ alerts.told_one GET ~/told-alerts/{id} *
 alerts.take PUT ~/told-alerts/{id}/taker *
 alerts.give_back DELETE ~/told-alerts/{id}/taker *
 usage.get GET ~/usage builder,operator,auditor,administrator
+usage.report GET ~/usage/report builder,operator,auditor,administrator
 quality.list GET ~/quality builder,operator,auditor,administrator
 quality.days GET ~/quality/days builder,operator,auditor,administrator
 quality.runs GET ~/quality/runs builder,operator,auditor,administrator

@@ -469,6 +469,25 @@ export async function noteSummed(tx: AreaTx, last: string | null): Promise<void>
   else await sqlOf(tx)`update run_sums_left l set before_at = f.at, before_id = f.run_id from run_facts f where l.area_id = ${tx.area} and f.area_id = l.area_id and f.run_id = ${last} and (f.at, f.run_id) < (l.before_at, l.before_id)`
 }
 
+/** The next runs that do not say yet for whom they were (migration 0202), the newest first. */
+export async function listRunsToPay(tx: AreaTx, most: number): Promise<string[]> {
+  const left = partOf(tx)`from run_payers_left where area_id = ${tx.area}`
+  const rows = await sqlOf(tx)<{ id: string }>`
+    select run_id as id from run_facts where area_id = ${tx.area} and (at, run_id) < ((select before_at ${left}), (select before_id ${left}))
+    order by at desc, run_id desc limit ${most}`
+  return rows.map(({ id }) => id)
+}
+
+/** Looks up for whom these runs were, as `countOldRuns` counts them. Doing it again changes nothing. */
+export const payOldRuns = (tx: AreaTx, runIds: readonly string[], options: { wait?: boolean } = {}): Promise<string[]> =>
+  withHeldRuns(tx, runIds, options, (held) => sqlOf(tx)`select count_payer(${tx.area}, id) from jsonb_array_elements_text(${JSON.stringify(held)}::text::jsonb) id`)
+
+/** Every run until this one says for whom it was. Null: there are no older ones. */
+export async function notePaid(tx: AreaTx, last: string | null): Promise<void> {
+  if (last === null) await sqlOf(tx)`delete from run_payers_left where area_id = ${tx.area}`
+  else await sqlOf(tx)`update run_payers_left l set before_at = f.at, before_id = f.run_id from run_facts f where l.area_id = ${tx.area} and f.area_id = l.area_id and f.run_id = ${last} and (f.at, f.run_id) < (l.before_at, l.before_id)`
+}
+
 /** Every run until this one is counted. Null: there are no older ones. */
 export async function noteCounted(tx: AreaTx, last: string | null): Promise<void> {
   if (last === null) await sqlOf(tx)`delete from run_facts_left where area_id = ${tx.area}`

@@ -285,7 +285,8 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       ofFile: ofFile('usage'),
       isInFile: isInFile('usage'),
       read: (_id, value) => readValue(AREA_VALUES.usage, value),
-      write: (value) => withoutMissing({ ...value, costCentres: value.costCentres.map((centre) => withoutMissing({ ...centre })) }),
+      // a Runtime from before the time that something saves goes on to read this, as long as nobody names any
+      write: ({ saves, ...value }) => withoutMissing({ ...value, costCentres: value.costCentres.map((centre) => withoutMissing({ ...centre })), ...(saves.length > 0 && { saves: saves.map((one) => withoutMissing({ ...one })) }) }),
     }),
     // a name, a colour and some words: it gives no right and changes no rule
     work: oneKind<WorkLook>({

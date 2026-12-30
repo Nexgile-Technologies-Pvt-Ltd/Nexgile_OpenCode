@@ -4,7 +4,7 @@
  */
 import type { Clock } from '../contracts/index.ts'
 import { dayOf } from '../ledger/window.ts'
-import { beginUsage, countOldUsage, deleteOldUsage, forgetUsagePerson, getArea, listUsageLeavers, setUsageRules, type Store } from '../store/index.ts'
+import { beginUsage, countOldUsage, deleteOldUsage, forgetRunPayer, forgetUsagePerson, getArea, listUsageLeavers, setUsageRules, type Store } from '../store/index.ts'
 import { firstDayOf, monthOf, monthsAfter } from './months.ts'
 import { centreRulesOf, type UsageRules } from './rules.ts'
 
@@ -22,6 +22,12 @@ export interface UsageDeskOptions {
 export interface UsageRound {
   gone: number
   deletedDays: number
+}
+
+/** What the reports say about the runs of those who have left is said about a number from now on, one person after the other. The same again changes nothing. */
+export async function forgetRunsOfLeavers(store: Store, areaId: string): Promise<void> {
+  let isMore = true
+  while (isMore) isMore = await store.inArea(areaId, (tx) => forgetRunPayer(tx), 'usage.forget_runs')
 }
 
 export class UsageDesk {
@@ -54,6 +60,7 @@ export class UsageDesk {
     const { store, clock } = this.options
     const leavers = await store.inArea(areaId, (tx) => listUsageLeavers(tx), 'usage.leavers')
     for (const person of leavers) await store.inArea(areaId, (tx) => forgetUsagePerson(tx, person, clock.now()), 'usage.forget')
+    await forgetRunsOfLeavers(store, areaId)
     const keepFrom = await this.keepFrom(areaId)
     const month = await store.inArea(areaId, async (tx) => monthOf(dayOf(clock.now(), (await getArea(tx))!.timeZone)), 'usage.month')
     const deletedDays = await store.inArea(areaId, (tx) => deleteOldUsage(tx, { keepFrom, month: firstDayOf(month) }), 'usage.clean')

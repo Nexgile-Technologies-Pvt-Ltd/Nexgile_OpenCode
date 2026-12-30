@@ -110,8 +110,8 @@ export * from './run-times.ts'
 export { cardsOf, chooseCards, MORE_NUMBERS, type MoreNumber, type MoreNumbers, moreNumbersOfRuns, MOST_CARDS, RUN_CARDS, type RunCard, USUAL_CARDS } from './run-cards.ts'
 export {
   addRunView, ANY_MODEL, BAD_RUN_STATES, changeRunTags, changeRunView, countedSince, countOldRuns, deleteRunView, factsOfRuns, findRuns, getRunView,
-  type KnownOfRun, listRunChoices, listRunsToCount, listRunsToSum, listRunTags, listRunViews, LONGEST_TAG, MOST_TAGS, MOST_VIEWS, noteCounted,
-  noteSummed, numbersOfRuns, oldestRunAt, roughMs, timeOfPart, RUN_HAS, RUN_SUMS, type RunChoices, type RunFinder, type RunHas, type RunNumbers, type RunSum, type RunSums, type RunTag, type RunUse,
+  type KnownOfRun, listRunChoices, listRunsToCount, listRunsToPay, listRunsToSum, listRunTags, listRunViews, LONGEST_TAG, MOST_TAGS, MOST_VIEWS, noteCounted,
+  notePaid, noteSummed, numbersOfRuns, oldestRunAt, payOldRuns, roughMs, timeOfPart, RUN_HAS, RUN_SUMS, type RunChoices, type RunFinder, type RunHas, type RunNumbers, type RunSum, type RunSums, type RunTag, type RunUse,
   type KeptColumn, type RunView, summedSince, sumOldRuns, sumRunUses, type UseNumbers, type ViewLook,
 } from './run-facts.ts'
 export type { PartOfPackage, RunAsk, RunOwner } from './run-asks.ts'
@@ -143,6 +143,7 @@ export * from './troubles.ts'
 export * from './try-worlds.ts'
 export * from './open-asked.ts'
 export * from './usage.ts'
+export * from './use.ts'
 export * from './workers.ts'
 export * from './webhooks.ts'
 export { RUNTIME_FULL, type WholeRoom } from './whole-room.ts'

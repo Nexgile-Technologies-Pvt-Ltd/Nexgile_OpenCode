@@ -25,7 +25,7 @@ export interface UsageTitles {
   centre(id: string): string | null
 }
 
-type Cell = string | number | { readonly decimal: string }
+export type Cell = string | number | { readonly decimal: string }
 interface Column {
   /** For a program. */
   id: string
@@ -45,7 +45,7 @@ interface Words {
   all: string
   itself: string
 }
-const WORDS: Record<CsvLanguage, Words> = {
+export const CSV_WORDS: Record<CsvLanguage, Words> = {
   en: { person: 'Person', key: 'Program', gone: 'Gone', people: 'People', nobody: 'Nobody', number: (n) => `Gone: person ${n}`, all: 'All people', itself: 'Times, events and tests' },
   de: { person: 'Person', key: 'Programm', gone: 'Nicht mehr da', people: 'Personen', nobody: 'Niemand', number: (n) => `Nicht mehr da: Person ${n}`, all: 'Alle Personen', itself: 'Zeiten, Ereignisse und Tests' },
 }
@@ -123,7 +123,7 @@ export const csvRow = (cells: readonly Cell[], separator: CsvSeparator): string 
 
 /** The file, a line at a time. `language` null: for a program. */
 export function* usageCsv({ month, by, lines }: { month: string; by: UsageBy; lines: Iterable<UsageLine> }, titles: UsageTitles, language: CsvLanguage | null, separator = separatorFor(language)): Generator<string> {
-  const words = WORDS[language ?? 'en']
+  const words = CSV_WORDS[language ?? 'en']
   const columns = columnsOf(by)
   const row = (cells: Cell[]): string => csvRow(cells, separator)
   const head = language === null ? usageColumns(by) : [language === 'de' ? 'Monat' : 'Month', ...columns.map((column) => column[language])]

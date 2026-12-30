@@ -33114,6 +33114,1884 @@
         "x-feature": "usage"
       }
     },
+    "/api/v1/areas/{area}/usage/report": {
+      "get": {
+        "operationId": "usage.report",
+        "summary": "What the agents of the area did in any days: runs, people, tokens, cost, how long they worked, how many failed or asked a person, and the time saved; by one thing or by two, beside the days before or a year ago. As JSON, as a file with commas (CSV) or for Excel. By person only for administrators, auditors and the key of a finance program. A report that takes longer than some seconds is made while you wait: 202, and you ask for the same again",
+        "description": "Needs the role builder or operator or auditor or administrator in the area. Also with the access key of the role costs, which can do nothing else. Only where the area has the part \"usage\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "time",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "today",
+                "yesterday",
+                "this_week",
+                "last_week",
+                "7_days",
+                "30_days",
+                "90_days",
+                "this_month",
+                "last_month",
+                "this_quarter",
+                "last_quarter",
+                "6_months",
+                "12_months"
+              ]
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:19|20|21)\\d\\d-(?:0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "beside",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "none",
+              "type": "string",
+              "enum": [
+                "none",
+                "before",
+                "year_ago"
+              ]
+            }
+          },
+          {
+            "name": "by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "agent",
+              "type": "string",
+              "enum": [
+                "package",
+                "agent",
+                "workflow",
+                "release",
+                "model",
+                "person",
+                "cost_centre",
+                "day",
+                "week",
+                "month"
+              ]
+            }
+          },
+          {
+            "name": "then",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "package",
+                "agent",
+                "workflow",
+                "release",
+                "model",
+                "person",
+                "cost_centre",
+                "day",
+                "week",
+                "month"
+              ]
+            }
+          },
+          {
+            "name": "columns",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "type": "string",
+              "enum": [
+                "json",
+                "csv",
+                "xlsx"
+              ]
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "en",
+                "de"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "comma",
+                "semicolon",
+                "semicolon_point"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report. With `format=csv` or `xlsx` a file with one line for each of the finest ones, without a line for the total. For programs it has these columns, for example by cost centre and then by agent: from, to, cost_centre, cost_centre_title, agent_package, agent, agent_title, runs, model_calls, model_calls_without_price, tokens_in, tokens_cached, tokens_out, tokens_thinking, tool_calls, cost_usd, people, all_runs, conversations, runs_failed, runs_waited, middle_ms, average_ms, p95_ms, first_word_ms, score, saved_minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "days": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string"
+                        },
+                        "to": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "beside": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "before",
+                                "year_ago"
+                              ]
+                            },
+                            "days": {
+                              "type": "object",
+                              "properties": {
+                                "from": {
+                                  "type": "string"
+                                },
+                                "to": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "from",
+                                "to"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "isKnown": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "days",
+                            "isKnown"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "by": {
+                      "type": "string",
+                      "enum": [
+                        "package",
+                        "agent",
+                        "workflow",
+                        "release",
+                        "model",
+                        "person",
+                        "cost_centre",
+                        "day",
+                        "week",
+                        "month"
+                      ]
+                    },
+                    "then": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "package",
+                            "agent",
+                            "workflow",
+                            "release",
+                            "model",
+                            "person",
+                            "cost_centre",
+                            "day",
+                            "week",
+                            "month"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "runs",
+                          "all_runs",
+                          "talks",
+                          "people",
+                          "tokens",
+                          "tokens_in",
+                          "tokens_cached",
+                          "tokens_out",
+                          "tokens_thinking",
+                          "cost",
+                          "middle_time",
+                          "average_time",
+                          "p95_time",
+                          "first_word",
+                          "failed",
+                          "waited",
+                          "score",
+                          "time_saved"
+                        ]
+                      }
+                    },
+                    "timeZone": {
+                      "type": "string"
+                    },
+                    "today": {
+                      "type": "string"
+                    },
+                    "currency": {
+                      "type": "string",
+                      "const": "USD"
+                    },
+                    "keptFrom": {
+                      "type": "string"
+                    },
+                    "isCut": {
+                      "type": "boolean"
+                    },
+                    "isComplete": {
+                      "type": "boolean"
+                    },
+                    "thinkingSince": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "hasSaves": {
+                      "type": "boolean"
+                    },
+                    "people": {
+                      "type": "string",
+                      "enum": [
+                        "named",
+                        "off",
+                        "not_you"
+                      ]
+                    },
+                    "madeAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "total": {
+                      "type": "object",
+                      "properties": {
+                        "runs": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "people": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "costUsd": {
+                          "type": "string"
+                        },
+                        "calls": {
+                          "type": "number"
+                        },
+                        "callsWithoutPrice": {
+                          "type": "number"
+                        },
+                        "tokensIn": {
+                          "type": "number"
+                        },
+                        "tokensCached": {
+                          "type": "number"
+                        },
+                        "tokensOut": {
+                          "type": "number"
+                        },
+                        "tokensThinking": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "tools": {
+                          "type": "number"
+                        },
+                        "ofRuns": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "all": {
+                                  "type": "number"
+                                },
+                                "talks": {
+                                  "type": "number"
+                                },
+                                "failed": {
+                                  "type": "number"
+                                },
+                                "waited": {
+                                  "type": "number"
+                                },
+                                "worked": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "runs": {
+                                          "type": "number"
+                                        },
+                                        "middle": {
+                                          "type": "number"
+                                        },
+                                        "mean": {
+                                          "type": "number"
+                                        },
+                                        "p95": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "runs",
+                                        "middle",
+                                        "mean",
+                                        "p95"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "savedMinutes": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "all",
+                                "talks",
+                                "failed",
+                                "waited",
+                                "worked",
+                                "savedMinutes"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "firstWord": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "runs": {
+                                  "type": "number"
+                                },
+                                "middle": {
+                                  "type": "number"
+                                },
+                                "mean": {
+                                  "type": "number"
+                                },
+                                "p95": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "runs",
+                                "middle",
+                                "mean",
+                                "p95"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "score": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "judged": {
+                                  "type": "number"
+                                },
+                                "mean": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "judged",
+                                "mean"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "before": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "costUsd": {
+                                  "type": "string"
+                                },
+                                "runs": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "costUsd",
+                                "runs"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "runs",
+                        "people",
+                        "costUsd",
+                        "calls",
+                        "callsWithoutPrice",
+                        "tokensIn",
+                        "tokensCached",
+                        "tokensOut",
+                        "tokensThinking",
+                        "tools",
+                        "ofRuns",
+                        "firstWord",
+                        "score",
+                        "before"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "runs": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "people": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "costUsd": {
+                            "type": "string"
+                          },
+                          "calls": {
+                            "type": "number"
+                          },
+                          "callsWithoutPrice": {
+                            "type": "number"
+                          },
+                          "tokensIn": {
+                            "type": "number"
+                          },
+                          "tokensCached": {
+                            "type": "number"
+                          },
+                          "tokensOut": {
+                            "type": "number"
+                          },
+                          "tokensThinking": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "tools": {
+                            "type": "number"
+                          },
+                          "ofRuns": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "all": {
+                                    "type": "number"
+                                  },
+                                  "talks": {
+                                    "type": "number"
+                                  },
+                                  "failed": {
+                                    "type": "number"
+                                  },
+                                  "waited": {
+                                    "type": "number"
+                                  },
+                                  "worked": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "runs": {
+                                            "type": "number"
+                                          },
+                                          "middle": {
+                                            "type": "number"
+                                          },
+                                          "mean": {
+                                            "type": "number"
+                                          },
+                                          "p95": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "runs",
+                                          "middle",
+                                          "mean",
+                                          "p95"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "savedMinutes": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "all",
+                                  "talks",
+                                  "failed",
+                                  "waited",
+                                  "worked",
+                                  "savedMinutes"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "firstWord": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "runs": {
+                                    "type": "number"
+                                  },
+                                  "middle": {
+                                    "type": "number"
+                                  },
+                                  "mean": {
+                                    "type": "number"
+                                  },
+                                  "p95": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "runs",
+                                  "middle",
+                                  "mean",
+                                  "p95"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "score": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "judged": {
+                                    "type": "number"
+                                  },
+                                  "mean": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "judged",
+                                  "mean"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "before": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "costUsd": {
+                                    "type": "string"
+                                  },
+                                  "runs": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "costUsd",
+                                  "runs"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "about": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "const": "package"
+                                  },
+                                  "package": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "package",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "const": "agent"
+                                  },
+                                  "package": {
+                                    "type": "string"
+                                  },
+                                  "agent": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "package",
+                                  "agent",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "const": "workflow"
+                                  },
+                                  "package": {
+                                    "type": "string"
+                                  },
+                                  "workflow": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "package",
+                                  "workflow",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "const": "release"
+                                  },
+                                  "package": {
+                                    "type": "string"
+                                  },
+                                  "release": {
+                                    "type": "string"
+                                  },
+                                  "version": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "package",
+                                  "release",
+                                  "version"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "const": "model"
+                                  },
+                                  "connection": {
+                                    "type": "string"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "connection",
+                                  "model"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "const": "person"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "key",
+                                      "gone",
+                                      "people",
+                                      "nobody"
+                                    ]
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "email": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "kind",
+                                  "id",
+                                  "name",
+                                  "email"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "const": "cost_centre"
+                                  },
+                                  "costCentre": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "costCentre",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "day",
+                                      "week",
+                                      "month"
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "at"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "lines": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "runs": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "people": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "costUsd": {
+                                  "type": "string"
+                                },
+                                "calls": {
+                                  "type": "number"
+                                },
+                                "callsWithoutPrice": {
+                                  "type": "number"
+                                },
+                                "tokensIn": {
+                                  "type": "number"
+                                },
+                                "tokensCached": {
+                                  "type": "number"
+                                },
+                                "tokensOut": {
+                                  "type": "number"
+                                },
+                                "tokensThinking": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "tools": {
+                                  "type": "number"
+                                },
+                                "ofRuns": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "all": {
+                                          "type": "number"
+                                        },
+                                        "talks": {
+                                          "type": "number"
+                                        },
+                                        "failed": {
+                                          "type": "number"
+                                        },
+                                        "waited": {
+                                          "type": "number"
+                                        },
+                                        "worked": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "runs": {
+                                                  "type": "number"
+                                                },
+                                                "middle": {
+                                                  "type": "number"
+                                                },
+                                                "mean": {
+                                                  "type": "number"
+                                                },
+                                                "p95": {
+                                                  "type": "number"
+                                                }
+                                              },
+                                              "required": [
+                                                "runs",
+                                                "middle",
+                                                "mean",
+                                                "p95"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "savedMinutes": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "all",
+                                        "talks",
+                                        "failed",
+                                        "waited",
+                                        "worked",
+                                        "savedMinutes"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "firstWord": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "runs": {
+                                          "type": "number"
+                                        },
+                                        "middle": {
+                                          "type": "number"
+                                        },
+                                        "mean": {
+                                          "type": "number"
+                                        },
+                                        "p95": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "runs",
+                                        "middle",
+                                        "mean",
+                                        "p95"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "score": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "judged": {
+                                          "type": "number"
+                                        },
+                                        "mean": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "judged",
+                                        "mean"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "before": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "costUsd": {
+                                          "type": "string"
+                                        },
+                                        "runs": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "costUsd",
+                                        "runs"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "about": {
+                                  "oneOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "by": {
+                                          "type": "string",
+                                          "const": "package"
+                                        },
+                                        "package": {
+                                          "type": "string"
+                                        },
+                                        "title": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "by",
+                                        "package",
+                                        "title"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "by": {
+                                          "type": "string",
+                                          "const": "agent"
+                                        },
+                                        "package": {
+                                          "type": "string"
+                                        },
+                                        "agent": {
+                                          "type": "string"
+                                        },
+                                        "title": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "by",
+                                        "package",
+                                        "agent",
+                                        "title"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "by": {
+                                          "type": "string",
+                                          "const": "workflow"
+                                        },
+                                        "package": {
+                                          "type": "string"
+                                        },
+                                        "workflow": {
+                                          "type": "string"
+                                        },
+                                        "title": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "by",
+                                        "package",
+                                        "workflow",
+                                        "title"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "by": {
+                                          "type": "string",
+                                          "const": "release"
+                                        },
+                                        "package": {
+                                          "type": "string"
+                                        },
+                                        "release": {
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "by",
+                                        "package",
+                                        "release",
+                                        "version"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "by": {
+                                          "type": "string",
+                                          "const": "model"
+                                        },
+                                        "connection": {
+                                          "type": "string"
+                                        },
+                                        "model": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "by",
+                                        "connection",
+                                        "model"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "by": {
+                                          "type": "string",
+                                          "const": "person"
+                                        },
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "person",
+                                            "key",
+                                            "gone",
+                                            "people",
+                                            "nobody"
+                                          ]
+                                        },
+                                        "id": {
+                                          "type": "string"
+                                        },
+                                        "name": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "email": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "by",
+                                        "kind",
+                                        "id",
+                                        "name",
+                                        "email"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "by": {
+                                          "type": "string",
+                                          "const": "cost_centre"
+                                        },
+                                        "costCentre": {
+                                          "type": "string"
+                                        },
+                                        "title": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "by",
+                                        "costCentre",
+                                        "title"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "by": {
+                                          "type": "string",
+                                          "enum": [
+                                            "day",
+                                            "week",
+                                            "month"
+                                          ]
+                                        },
+                                        "at": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "by",
+                                        "at"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "runs",
+                                "people",
+                                "costUsd",
+                                "calls",
+                                "callsWithoutPrice",
+                                "tokensIn",
+                                "tokensCached",
+                                "tokensOut",
+                                "tokensThinking",
+                                "tools",
+                                "ofRuns",
+                                "firstWord",
+                                "score",
+                                "before",
+                                "about"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "more": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "runs",
+                          "people",
+                          "costUsd",
+                          "calls",
+                          "callsWithoutPrice",
+                          "tokensIn",
+                          "tokensCached",
+                          "tokensOut",
+                          "tokensThinking",
+                          "tools",
+                          "ofRuns",
+                          "firstWord",
+                          "score",
+                          "before",
+                          "about",
+                          "lines",
+                          "more"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "more": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "days",
+                    "beside",
+                    "by",
+                    "then",
+                    "columns",
+                    "timeZone",
+                    "today",
+                    "currency",
+                    "keptFrom",
+                    "isCut",
+                    "isComplete",
+                    "thinkingSince",
+                    "hasSaves",
+                    "people",
+                    "madeAt",
+                    "total",
+                    "lines",
+                    "more"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "days": {
+                    "from": "2026-07-01",
+                    "to": "2026-09-30"
+                  },
+                  "beside": {
+                    "kind": "before",
+                    "days": {
+                      "from": "2026-04-01",
+                      "to": "2026-06-30"
+                    },
+                    "isKnown": true
+                  },
+                  "by": "cost_centre",
+                  "then": "agent",
+                  "columns": [
+                    "runs",
+                    "talks",
+                    "people",
+                    "tokens",
+                    "cost",
+                    "middle_time",
+                    "failed",
+                    "waited",
+                    "time_saved"
+                  ],
+                  "timeZone": "Europe/Berlin",
+                  "today": "2026-12-30",
+                  "currency": "USD",
+                  "keptFrom": "2024-12-01",
+                  "isCut": false,
+                  "isComplete": true,
+                  "thinkingSince": null,
+                  "hasSaves": true,
+                  "people": "named",
+                  "madeAt": "2026-12-30T09:00:00.000Z",
+                  "total": {
+                    "runs": 5300,
+                    "people": 198,
+                    "costUsd": "190.2",
+                    "calls": 12400,
+                    "callsWithoutPrice": 0,
+                    "tokensIn": 19100000,
+                    "tokensCached": 7300000,
+                    "tokensOut": 2300000,
+                    "tokensThinking": 610000,
+                    "tools": 14020,
+                    "ofRuns": {
+                      "all": 5410,
+                      "talks": 2904,
+                      "failed": 49,
+                      "waited": 325,
+                      "worked": {
+                        "runs": 5402,
+                        "middle": 2800,
+                        "mean": 3610,
+                        "p95": 9200
+                      },
+                      "savedMinutes": 24600
+                    },
+                    "firstWord": null,
+                    "score": null,
+                    "before": {
+                      "costUsd": "182.9",
+                      "runs": 4730
+                    }
+                  },
+                  "lines": [
+                    {
+                      "about": {
+                        "by": "cost_centre",
+                        "costCentre": "4100",
+                        "title": "Service"
+                      },
+                      "runs": 5300,
+                      "people": 198,
+                      "costUsd": "190.2",
+                      "calls": 12400,
+                      "callsWithoutPrice": 0,
+                      "tokensIn": 19100000,
+                      "tokensCached": 7300000,
+                      "tokensOut": 2300000,
+                      "tokensThinking": 610000,
+                      "tools": 14020,
+                      "ofRuns": {
+                        "all": 5410,
+                        "talks": 2904,
+                        "failed": 49,
+                        "waited": 325,
+                        "worked": {
+                          "runs": 5402,
+                          "middle": 2800,
+                          "mean": 3610,
+                          "p95": 9200
+                        },
+                        "savedMinutes": 24600
+                      },
+                      "firstWord": null,
+                      "score": null,
+                      "before": {
+                        "costUsd": "182.9",
+                        "runs": 4730
+                      },
+                      "lines": [
+                        {
+                          "about": {
+                            "by": "agent",
+                            "package": "helpdesk",
+                            "agent": "answers",
+                            "title": "Help desk"
+                          },
+                          "runs": 5300,
+                          "people": 198,
+                          "costUsd": "190.2",
+                          "calls": 12400,
+                          "callsWithoutPrice": 0,
+                          "tokensIn": 19100000,
+                          "tokensCached": 7300000,
+                          "tokensOut": 2300000,
+                          "tokensThinking": 610000,
+                          "tools": 14020,
+                          "ofRuns": {
+                            "all": 5410,
+                            "talks": 2904,
+                            "failed": 49,
+                            "waited": 325,
+                            "worked": {
+                              "runs": 5402,
+                              "middle": 2800,
+                              "mean": 3610,
+                              "p95": 9200
+                            },
+                            "savedMinutes": 24600
+                          },
+                          "firstWord": null,
+                          "score": null,
+                          "before": {
+                            "costUsd": "182.9",
+                            "runs": 4730
+                          }
+                        }
+                      ],
+                      "more": 0
+                    }
+                  ],
+                  "more": 0
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The report. With `format=csv` or `xlsx` a file with one line for each of the finest ones, without a line for the total. For programs it has these columns, for example by cost centre and then by agent: from, to, cost_centre, cost_centre_title, agent_package, agent, agent_title, runs, model_calls, model_calls_without_price, tokens_in, tokens_cached, tokens_out, tokens_thinking, tool_calls, cost_usd, people, all_runs, conversations, runs_failed, runs_waited, middle_ms, average_ms, p95_ms, first_word_ms, score, saved_minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "isBeingMade": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "since": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "isBeingMade",
+                    "since",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "days": {
+                    "from": "2026-07-01",
+                    "to": "2026-09-30"
+                  },
+                  "beside": {
+                    "kind": "before",
+                    "days": {
+                      "from": "2026-04-01",
+                      "to": "2026-06-30"
+                    },
+                    "isKnown": true
+                  },
+                  "by": "cost_centre",
+                  "then": "agent",
+                  "columns": [
+                    "runs",
+                    "talks",
+                    "people",
+                    "tokens",
+                    "cost",
+                    "middle_time",
+                    "failed",
+                    "waited",
+                    "time_saved"
+                  ],
+                  "timeZone": "Europe/Berlin",
+                  "today": "2026-12-30",
+                  "currency": "USD",
+                  "keptFrom": "2024-12-01",
+                  "isCut": false,
+                  "isComplete": true,
+                  "thinkingSince": null,
+                  "hasSaves": true,
+                  "people": "named",
+                  "madeAt": "2026-12-30T09:00:00.000Z",
+                  "total": {
+                    "runs": 5300,
+                    "people": 198,
+                    "costUsd": "190.2",
+                    "calls": 12400,
+                    "callsWithoutPrice": 0,
+                    "tokensIn": 19100000,
+                    "tokensCached": 7300000,
+                    "tokensOut": 2300000,
+                    "tokensThinking": 610000,
+                    "tools": 14020,
+                    "ofRuns": {
+                      "all": 5410,
+                      "talks": 2904,
+                      "failed": 49,
+                      "waited": 325,
+                      "worked": {
+                        "runs": 5402,
+                        "middle": 2800,
+                        "mean": 3610,
+                        "p95": 9200
+                      },
+                      "savedMinutes": 24600
+                    },
+                    "firstWord": null,
+                    "score": null,
+                    "before": {
+                      "costUsd": "182.9",
+                      "runs": 4730
+                    }
+                  },
+                  "lines": [
+                    {
+                      "about": {
+                        "by": "cost_centre",
+                        "costCentre": "4100",
+                        "title": "Service"
+                      },
+                      "runs": 5300,
+                      "people": 198,
+                      "costUsd": "190.2",
+                      "calls": 12400,
+                      "callsWithoutPrice": 0,
+                      "tokensIn": 19100000,
+                      "tokensCached": 7300000,
+                      "tokensOut": 2300000,
+                      "tokensThinking": 610000,
+                      "tools": 14020,
+                      "ofRuns": {
+                        "all": 5410,
+                        "talks": 2904,
+                        "failed": 49,
+                        "waited": 325,
+                        "worked": {
+                          "runs": 5402,
+                          "middle": 2800,
+                          "mean": 3610,
+                          "p95": 9200
+                        },
+                        "savedMinutes": 24600
+                      },
+                      "firstWord": null,
+                      "score": null,
+                      "before": {
+                        "costUsd": "182.9",
+                        "runs": 4730
+                      },
+                      "lines": [
+                        {
+                          "about": {
+                            "by": "agent",
+                            "package": "helpdesk",
+                            "agent": "answers",
+                            "title": "Help desk"
+                          },
+                          "runs": 5300,
+                          "people": 198,
+                          "costUsd": "190.2",
+                          "calls": 12400,
+                          "callsWithoutPrice": 0,
+                          "tokensIn": 19100000,
+                          "tokensCached": 7300000,
+                          "tokensOut": 2300000,
+                          "tokensThinking": 610000,
+                          "tools": 14020,
+                          "ofRuns": {
+                            "all": 5410,
+                            "talks": 2904,
+                            "failed": 49,
+                            "waited": 325,
+                            "worked": {
+                              "runs": 5402,
+                              "middle": 2800,
+                              "mean": 3610,
+                              "p95": 9200
+                            },
+                            "savedMinutes": 24600
+                          },
+                          "firstWord": null,
+                          "score": null,
+                          "before": {
+                            "costUsd": "182.9",
+                            "runs": 4730
+                          }
+                        }
+                      ],
+                      "more": 0
+                    }
+                  ],
+                  "more": 0
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ],
+        "x-feature": "usage"
+      }
+    },
     "/api/v1/areas/{area}/quality": {
       "get": {
         "operationId": "quality.list",

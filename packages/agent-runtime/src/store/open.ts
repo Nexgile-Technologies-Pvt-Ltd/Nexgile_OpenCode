@@ -233,10 +233,15 @@ export interface OpenStoreOptions {
   onInside?(calls: { outer: string; inner: string }): void
 }
 
+export interface InAreaOptions {
+  /** Each statement of this work may take so long, in milliseconds. Only for something that a person waits for beside their page, and never for many at once: it keeps a connection all that time. */
+  patienceMs?: number
+}
+
 export interface Store {
   readonly objects: ObjectStore
   /** Runs `work` in one transaction that sees this area alone. When `work` fails, nothing of it stays. */
-  inArea<T>(area: string, work: (tx: AreaTx) => Promise<T>, name?: string): Promise<T>
+  inArea<T>(area: string, work: (tx: AreaTx) => Promise<T>, name?: string, options?: InAreaOptions): Promise<T>
   /** Runs `work` in one transaction over all areas. Only for what has no area yet: sign-in, keys, schedules, the list of areas. */
   asAdministrator<T>(work: (tx: AdminTx) => Promise<T>, name?: string): Promise<T>
   /** Keeps a value of a run before the transaction that names it (`values.ts`). */
@@ -378,7 +383,7 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
     }
   }
 
-  async function run<Tx extends AreaTx | AdminTx, T>(tx: Tx, name: string, work: (tx: Tx) => Promise<T>): Promise<T> {
+  async function run<Tx extends AreaTx | AdminTx, T>(tx: Tx, name: string, work: (tx: Tx) => Promise<T>, { patienceMs }: InAreaOptions = {}): Promise<T> {
     if (closed) throw new StoreError('closed', 'The store is closed.')
     // whoever waits for a second connection while holding one can wait for others who do the same, until all of them give up. A test says it at once
     const outer = holding.getStore()
@@ -391,12 +396,13 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
     const answer = Promise.withResolvers<T>()
     const whole = (async () => {
       release = await gate.acquire(name)
-      await orSilent(pool, silenceMs, name, async (connections, watch) => {
+      await orSilent(pool, patienceMs === undefined ? silenceMs : patienceMs + ANSWER_GRACE_MS, name, async (connections, watch) => {
         // a new connection is a question too
         const raw = await watch.ask(connections.reserve())
         const inTransaction = async (sql: SqlTag, part: FragmentTag): Promise<T> => {
           bindSql(tx, { sql, part, setBy: options.setConnections ?? null })
           try {
+            if (patienceMs !== undefined) await sql`select set_config('statement_timeout', ${String(patienceMs)}, true)`
             return await holding.run(mine, () => work(tx))
           } finally {
             mine.isOpen = false
@@ -424,8 +430,8 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
 
   return {
     objects,
-    async inArea<T>(area: string, work: (tx: AreaTx) => Promise<T>, name = 'area') {
-      return run<AreaTx, T>({ area: assertAreaId(area) }, name, work)
+    async inArea<T>(area: string, work: (tx: AreaTx) => Promise<T>, name = 'area', options?: InAreaOptions) {
+      return run<AreaTx, T>({ area: assertAreaId(area) }, name, work, options)
     },
     async asAdministrator<T>(work: (tx: AdminTx) => Promise<T>, name = 'admin') {
       return run<AdminTx, T>({ area: '*' }, name, work)

@@ -16,6 +16,9 @@ areas:
         - { id: "4712", title: Accounts }
       costCentre: "4712"          # for everything that no other rule says something about
       costCentreFrom: order.cost_centre
+      saves:                      # how much of a person's time something saves
+        - { package: helpdesk, agent: answers, minutes: 6 }       # each conversation with this agent
+        - { package: refund, workflow: refund, minutes: 12 }      # each run of this workflow that ends well
 ```
 
 Everything below `usage` can be left out. Without the part nothing here holds: nothing is counted, and its routes answer 404. The page **Cost** is then as before, with at most 92 days from the record of the runs.
@@ -67,6 +70,33 @@ In an area with the [new part](runtime.md#new-parts-of-an-area) `runs`, each num
 - A run whose [record is deleted](record.md) after its time still stands in the list, without what it did.
 - Three lines open nothing, because no filter can ask for them: people who are not named, what times, events and tests used for nobody, and steps without an agent. Their runs are in the list of **All together**.
 
+## Any days
+
+A month is what finance charges. Whoever answers for an agent wants its last week or its last year, and more than its cost. The route [`usage.report`](#a-report-for-any-days) has reports for any days that the area still keeps:
+
+- **The time** is a name (`today`, `yesterday`, `this_week`, `last_week`, `7_days`, `30_days`, `90_days`, `this_month`, `last_month`, `this_quarter`, `last_quarter`, `6_months`, `12_months`), a month of the calendar, or any two days. All of it is in the time zone of the area. A week begins on Monday, also the one over New Year. What is called "this" and "last so many days" ends today; `6_months` and `12_months` are this month and the five or eleven before it.
+- **Beside it** stands the time before, or the same days a year ago. A month until the 12th stands beside the month before until its 12th, a quarter that runs beside as much of the one before, and a week beside the days of the week a year ago with the same names. When the days beside are older than what the area keeps, nothing stands there.
+- **By one thing or by two**, such as by cost centre and then by agent. What adds up does so to the last digit: the agents of a cost centre are what the cost centre has, and the cost centres are the total. People do not add up, because one person can use two agents; times and shares do not either.
+
+| Column | Is |
+| --- | --- |
+| Runs | Those that asked a model |
+| Runs, also without a model | All that began in these days |
+| Conversations | Those that began in these days |
+| People | For how many people and programs agents have asked models. None when the area names nobody |
+| Tokens; tokens in, from the cache, out, for thinking | As in [What is counted](#what-is-counted). Those for thinking are part of those out, and only vendors that tell them have any. They are counted since migration 0202: the answer names the day (`thinkingSince`) |
+| Cost | In US dollars |
+| Middle time, average time, 95 of 100 | How long runs worked that are over, without the time in which they waited for a person. The middle one: half of them were faster. The middle and the 95 of 100 are at most one hundredth more than they were |
+| First word | How long people waited for the first word of an answer, the middle one |
+| Failed | Runs that failed, of all of them |
+| Asked a person | Runs that waited for a person at least once, of all of them |
+| Score | What the [judges](quality.md) gave, from 1 to 5 |
+| Time saved | Minutes that the settings of the area name in `saves`, times the conversations with an agent or the runs of a workflow that ended well. Nobody can measure this, so without `saves` there is none |
+
+**When does a run count?** In a report for one month of the calendar, or for the part of it until today, a run counts as above: in each month in which it asked a model, so the number is the one that finance knows. In all other reports, and in those by week and by month, it counts once, on the day on which it began. The columns about time, errors and conversations always look at the runs that began in these days. Cost and tokens stand on the day on which they were used, in every report.
+
+**A report that takes long.** A report over twelve months with five million runs takes some seconds. One with a line for each of thousands of people and each of their agents can take longer than anybody waits for one answer. Then the answer is 202 with `isBeingMade`, and you ask for the same again after the seconds in `retry-after`: it is made only once. It is kept for two minutes after it is done.
+
 ## When one package calls another one
 
 What a run uses in a flow or an agent of [another package](other-packages.md) stands in the line of the package that was called, and once in the total. The report by package shows it at both all the same:
@@ -84,7 +114,7 @@ Together they cost 7.10. When the credit check calls a third package, that stand
 
 ## For finance programs
 
-`GET /api/v1/areas/<area>/usage` with an access key of the role `costs`, which begins with `nxc_`. An administrator makes it under **People and keys**. It can read this one route and do nothing else, so it can stand in the settings of another program.
+`GET /api/v1/areas/<area>/usage` with an access key of the role `costs`, which begins with `nxc_`. An administrator makes it under **People and keys**. It can read this route and [the one for any days](#a-report-for-any-days) and do nothing else, so it can stand in the settings of another program.
 
 ```sh
 curl -H "Authorization: Bearer nxc_…" \
@@ -101,11 +131,34 @@ curl -H "Authorization: Bearer nxc_…" \
 
 Without `language` the names of the columns never change: `month`, the ones of the grouping such as `payer_kind`, `payer_id`, `payer`, `cost_centre` or `agent`, and then `runs`, `model_calls`, `model_calls_without_price`, `tokens_in`, `tokens_cached`, `tokens_out`, `tool_calls`, `cost_usd`. A report by `package` has `cost_usd_for_others` and `cost_usd_in_others` behind them, which are in no sum. A new column comes at the end. The file is UTF-8, with a comma and a point unless `separator` says otherwise, and quotation marks as RFC 4180 has them.
 
+### A report for any days
+
+`GET /api/v1/areas/<area>/usage/report`, with the same key and the same rights:
+
+```sh
+curl -H "Authorization: Bearer nxc_…" \
+  "https://agents.example.com/api/v1/areas/finance/usage/report?time=last_quarter&by=cost_centre&then=agent&format=csv"
+```
+
+| Parameter | Is |
+| --- | --- |
+| `time`, `month`, or `from` and `to` | [Which days](#any-days). One of the three; without any, this month. Both days of `from` and `to` are in the report, and it ends today at the latest. Days that are not kept any more are left out in JSON (`isCut`) and refused for a file (404, `too_old`) |
+| `beside` | `none` (as without it), `before` or `year_ago`. In JSON only |
+| `by`, `then` | `agent` (as without it), `package`, `workflow`, `release`, `model`, `person`, `cost_centre`, `day`, `week`, `month`; `then` is a second one within each line |
+| `columns` | For JSON and for a file that a person opens, with commas between them: `runs`, `all_runs`, `talks`, `people`, `tokens`, `tokens_in`, `tokens_cached`, `tokens_out`, `tokens_thinking`, `cost`, `middle_time`, `average_time`, `p95_time`, `first_word`, `failed`, `waited`, `score`, `time_saved` |
+| `format` | `json` (as without it), `csv` or `xlsx` |
+| `language`, `separator` | As above |
+
+A file with commas without `language` is for a program and never changes its form, whatever `columns` says: `from`, `to`, the columns of `by` and of `then` such as `cost_centre`, `cost_centre_title`, `agent_package`, `agent`, `agent_title`, and then `runs`, `model_calls`, `model_calls_without_price`, `tokens_in`, `tokens_cached`, `tokens_out`, `tokens_thinking`, `tool_calls`, `cost_usd`, `people`, `all_runs`, `conversations`, `runs_failed`, `runs_waited`, `middle_ms`, `average_ms`, `p95_ms`, `first_word_ms`, `score`, `saved_minutes`. Each of the finest lines is one row, so the sum of a column that adds up is the total. An empty cell means that nobody knows it, and 0 that it was none. A new column comes at the end.
+
+JSON has at most 5,000 lines, the dearest first, and says how many more there are (`more`). A file has all of them.
+
 The month that runs is not over: `isOver` in the JSON says so. Fetch a month from its first day after on, and once more on the third: a call that began at midnight can be written down a moment later.
 
 ## For whoever runs the Runtime
 
 - **Size.** One row for each day, agent, model, person and release that there was, eight at the most when many run at once. A month with 1.2 million runs is read in under a second.
+- **Reports for any days** with 5 million runs in a year take 6 to 12 seconds on a machine with four processors, and 21 seconds by person and agent. While three of them take longer than eight seconds, a program begins no other one: whoever asks hears that others wait (503, `reports_wait`).
 - **Time.** Each call that is written down takes about one millisecond more.
 - **Where it is.** [The tables](database.md) `usage_areas`, `usage_lines`, `usage_days`, `usage_runs` and `usage_gone`. They are in each [backup](restore.md).
 - **Switched off again**, the counting goes on so that no month has a hole, and nobody sees it. Months still go when they are too old, and so do the names of people who left.
