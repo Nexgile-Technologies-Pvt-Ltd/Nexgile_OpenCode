@@ -77,6 +77,8 @@ test('in German, in the dark and on a phone it says the same, and nothing stands
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}`).toBe(true)
     // no column of the table is cut off
     expect(await page.getByRole('table', { name: 'Aufrufe des Modells' }).evaluate((table) => table.scrollWidth <= table.parentElement!.clientWidth), `${width}`).toBe(true)
+    // and no word of a cell
+    expect(await page.getByRole('table', { name: 'Aufrufe des Modells' }).evaluate((table) => [...table.querySelectorAll('td span')].filter((one) => one.getBoundingClientRect().right > table.getBoundingClientRect().right).map((one) => one.textContent)), `${width}`).toEqual([])
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await expectAccessible(page)

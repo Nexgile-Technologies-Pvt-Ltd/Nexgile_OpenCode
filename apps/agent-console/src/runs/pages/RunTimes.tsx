@@ -194,8 +194,13 @@ function Calls({ area, run, times: { calls, moreCalls }, names, events }: { area
               </Cell>
               <Cell of="speed">{!isMeasured ? notMeasured : wordsInSecond !== null ? wordsInSecond.toLocaleString(tagOf(language), { maximumFractionDigits: wordsInSecond < 10 ? 1 : 0 }) : firstWordMs === null ? '–' : t('times.calls.atOnce')}</Cell>
               <Cell of="in" className="whitespace-nowrap">{tokens ? count(tokens.input, tokens.estimated) : '–'}</Cell>
-              <Cell of="cached" className="whitespace-nowrap">{told(call, tokens?.cached == null ? null : count(tokens.cached))}</Cell>
-              <Cell of="thinking">{told(call, tokens?.thinking == null ? null : `${count(tokens.thinking)}${thinkingUsd === null || tokens.thinking === 0 ? '' : ` · ${amountIn(language, thinkingUsd)}`}`)}</Cell>
+              <Cell of="cached">{told(call, tokens?.cached == null ? null : <span className="whitespace-nowrap">{count(tokens.cached)}</span>)}</Cell>
+              <Cell of="thinking">{told(call, tokens?.thinking == null ? null : (
+                <>
+                  <span className="whitespace-nowrap">{count(tokens.thinking)}</span>
+                  {thinkingUsd !== null && tokens.thinking > 0 && <> · <span className="whitespace-nowrap">{amountIn(language, thinkingUsd)}</span></>}
+                </>
+              ))}</Cell>
               <Cell of="out" className="whitespace-nowrap">{tokens ? count(tokens.output, tokens.estimated) : '–'}</Cell>
               <Cell of="stopped">
                 {failure !== null ? <span className="text-destructive">{t('times.calls.failed', { why: whyText(texts, failure) })}</span> : stopped !== null ? visible(stoppedText(texts, stopped)) : isMeasured ? notTold : notMeasured}
