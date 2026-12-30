@@ -70,6 +70,12 @@ export const organizationsOf = (tx: Tx, ids: readonly string[], limit: number): 
     ? Promise.resolve([])
     : tx.named('specs.connection_tries.organizations')<TryOrganization>`select id, slug::text as slug, name::text as name from organizations where id = any(${ids}::uuid[]) and deleted_at is null order by lower(name), id limit ${limit}`
 
+/** Those of them that were not deleted. */
+export async function livingOf(tx: Tx, ids: readonly string[]): Promise<ReadonlySet<string>> {
+  const rows = ids.length === 0 ? [] : await tx.named('specs.connection_tries.living')<{ id: string }>`select id from organizations where id = any(${ids}::uuid[]) and deleted_at is null`
+  return new Set(rows.map((r) => r.id))
+}
+
 /** Where the person is an Owner or Admin. */
 export const organizationsToTryIn = (tx: Tx, userId: string, limit: number): Promise<TryOrganization[]> =>
   tx.named('specs.connection_tries.mine')<TryOrganization>`

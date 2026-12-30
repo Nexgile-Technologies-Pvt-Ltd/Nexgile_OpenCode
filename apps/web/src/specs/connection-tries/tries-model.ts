@@ -76,7 +76,7 @@ export const WHY_PLACES = ['first', 'second', 'third'] as const
 export const whyKeys = (wrong: string): string[] => WHY_PLACES.map((n) => `specs.tries.why.${WRONGS.has(wrong) ? WHY[wrong as TryWrong] : WHY.other}.${n}`)
 
 export const SEEN = [
-  'places', 'rights_missing', 'rights_too_many', 'own_account', 'people', 'choices', 'meetings', 'speakers', 'after_minutes', 'after_seconds', 'took_minutes', 'sound_minutes', 'recordings', 'megabytes', 'recordings_deleted', 'recordings_kept', 'files',
+  'places', 'rights_missing', 'rights_too_many', 'own_account', 'people', 'choices', 'meetings', 'speakers', 'after_minutes', 'after_seconds', 'took_minutes', 'took_seconds', 'sound_minutes', 'sound_seconds', 'recordings', 'megabytes', 'recordings_deleted', 'recordings_kept', 'files',
   'left_out', 'readers_named', 'readers_everybody', 'readers_unknown', 'addresses', 'mails', 'refused', 'threads',
 ] as const
 const KNOWN_SEEN: ReadonlySet<string> = new Set(SEEN)

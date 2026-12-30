@@ -1,14 +1,14 @@
 /** SWI-2 (#2272): the try of a recorded meeting that our own speech models write down (specs/connection-tries/plan.ts). It needs no account elsewhere: a machine of ours, and a recording. */
 import type { KnowledgeRecordingReason, TryWrong } from '@nexgile/platform-client'
-import { failed, type Look, numbersOf, passed, type TryAt, type TryPlan, waiting } from '../../specs/connection-tries/plan.ts'
+import { failed, lasted, type Look, numbersOf, passed, type TryAt, type TryPlan, waiting } from '../../specs/connection-tries/plan.ts'
 import { keepsRecordings } from './store.ts'
 
 interface Newest {
   n: number
   megabytes: number
-  minutes: number
+  seconds: number
   /** How long it took from the upload until its text could be read. */
-  tookMinutes: number
+  took: number
   finished: boolean
   isGone: boolean
   status: string
@@ -19,7 +19,7 @@ interface Newest {
 const newest = (at: TryAt): Promise<Newest | null> =>
   at.read('recordings', async (tx) => {
     const [row] = await tx.named('specs.connection_tries.recordings')<Newest>`
-      select count(*) over ()::int as n, (r.size_bytes / 1e6)::float8 as megabytes, (coalesce(r.seconds, 0) / 60)::float8 as minutes, (coalesce(extract(epoch from r.finished_at - r.created_at), 0) / 60)::float8 as "tookMinutes",
+      select count(*) over ()::int as n, (r.size_bytes / 1e6)::float8 as megabytes, coalesce(r.seconds, 0)::float8 as seconds, coalesce(extract(epoch from r.finished_at - r.created_at), 0)::float8 as took,
         r.finished_at is not null as finished, r.deleted_at is not null as "isGone", f.status, f.failed_reason as reason
       from knowledge_recordings r join knowledge_files f on f.org_id = r.org_id and f.id = r.file_id where r.org_id = ${at.orgId} and r.created_at >= ${at.began} order by r.created_at desc limit 1`
     return row ?? null
@@ -37,7 +37,7 @@ async function uploaded(at: TryAt): Promise<Look> {
 async function written(at: TryAt): Promise<Look> {
   const last = await newest(at)
   if (!last) return waiting('nothing_uploaded')
-  if (last.finished && last.status === 'ready') return passed({ sound_minutes: last.minutes, took_minutes: last.tookMinutes })
+  if (last.finished && last.status === 'ready') return passed({ ...lasted('sound', last.seconds), ...lasted('took', last.took) })
   if (last.status === 'failed' || last.status === 'refused') return failed(REASONS[last.reason as KnowledgeRecordingReason] ?? 'file_failed')
   return (await at.deps.knowledgeTranscriber.isReady()) ? waiting('being_written') : failed('no_speech_model')
 }

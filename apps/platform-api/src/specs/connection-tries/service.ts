@@ -24,7 +24,7 @@ import { TRY_CODE } from './code.ts'
 import { failed, passed, type Look, type TryAt } from './plan.ts'
 import { planOf } from './plans.ts'
 import { insertProof, newestProofs, type ProofRow } from './proofs.ts'
-import { endTry, goingTries, insertTry, keepStep, lockPlace, nameOf, organizationsOf, organizationsToTryIn, stepsOf, type Going, type StepRow } from './store.ts'
+import { endTry, goingTries, insertTry, keepStep, livingOf, lockPlace, nameOf, organizationsOf, organizationsToTryIn, stepsOf, type Going, type StepRow } from './store.ts'
 
 export type TriesEnv = Pick<AppDeps, 'auditSink' | 'config' | 'db' | 'flags' | 'knowledgeConnections' | 'knowledgeTranscriber' | 'logger' | 'now'>
 
@@ -95,9 +95,27 @@ async function tryJson(tx: Tx, env: TriesEnv, place: TryPlace, stand: Stand): Pr
   }
 }
 
+/** The rules as the page shows them: an organisation that was deleted is no organisation that has it. */
+async function livingRules(tx: Tx): Promise<Rules> {
+  const all = await rulesOf(tx)
+  const placesOf = (rules: FlagRules) => Object.entries(rules.places ?? {})
+  const named = [...all.values()].flatMap((rules) => [...(rules.allowOrgs ?? []), ...placesOf(rules).flatMap(([, rule]) => Object.keys(rule.orgs ?? {}))])
+  const there = await livingOf(tx, [...new Set(named)])
+  return new Map(
+    [...all].map(([key, rules]) => [
+      key,
+      {
+        ...rules,
+        ...(rules.allowOrgs && { allowOrgs: rules.allowOrgs.filter((id) => there.has(id)) }),
+        ...(rules.places && { places: Object.fromEntries(placesOf(rules).map(([place, rule]) => [place, { ...rule, ...(rule.orgs && { orgs: Object.fromEntries(Object.entries(rule.orgs).filter(([id]) => there.has(id))) }) }])) }),
+      },
+    ]),
+  )
+}
+
 /** All that is read once for every system. */
 async function stands(tx: Tx): Promise<(place: TryPlace) => Stand> {
-  const [rules, proofs, going] = [await rulesOf(tx), await newestProofs(tx), (await goingTries(tx)).filter((g) => !g.isGone)]
+  const [rules, proofs, going] = [await livingRules(tx), await newestProofs(tx), (await goingTries(tx)).filter((g) => !g.isGone)]
   const steps = await stepsOf(tx, going)
   return (place) => {
     const mine = going.find((g) => g.place === place)
