@@ -895,6 +895,8 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
 - **The list of cases** that every requirement goes through is offered under Settings, Templates, and the agent writes by it
   ([../specs/templates.md](../specs/templates.md#the-cases)). Off, changing it, or saying that a case is not needed, is refused
   (403 `feature_disabled`), and the database goes on following the text, so nothing is missing when the switch is on again.
+- **How complete each feature is** ([../specs/features.md](../specs/features.md#how-complete-a-page-is)): the page Features shows it, with what is open, the state
+  of the work and filters. Off, that page is the tree of before and the numbers are refused (403 `feature_disabled`); they go on being kept beside each page.
 - **The line for a workspace** ([../cloud/workspaces-and-runners.md](../cloud/workspaces-and-runners.md#the-line)): a question, a job or a run that finds all
   workspaces busy waits and begins by itself. Off, a start past the limit of the plan or of the environment is refused at once, as before. What waits at that
   moment keeps its place and still begins by itself; nothing new joins it.

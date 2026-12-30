@@ -194,6 +194,9 @@ export class Filler {
     for (const table of this.ofOrg()) for (let at = 0; at < this.variants(table); at++) this.row(table.name, at)
     await this.admin.begin(async (tx) => {
       await tx`set local session_replication_role = 'replica'`
+      // PostgreSQL refuses "on conflict" beside a unique key that is checked at the end of the transaction: there a row that is there already ends in an error
+      const late = new Set(((await tx`select conrelid::regclass::text as t from pg_constraint where contype in ('u', 'p') and condeferrable`) as Array<{ t: string }>).map((r) => r.t))
+      if (late.size > 0) await tx`set constraints all immediate`
       for (const { table, row } of this.rows) {
         if (table.name === 'organizations' || table.name === 'users') continue
         const columns = table.columns.filter((c) => row[c.name] !== undefined)
@@ -204,12 +207,13 @@ export class Filler {
           if (Array.isArray(v)) return `{${v.map((one) => JSON.stringify(String(one))).join(',')}}`
           return v
         })
-        const text = `insert into "${table.name}" (${columns.map((c) => `"${c.name}"`).join(', ')}) overriding system value values (${columns.map((c, i) => (c.type === 'json' || c.type === 'jsonb' ? `($${i + 1}::text)::${c.type}` : c.type.endsWith('[]') ? `($${i + 1}::text)::${c.type}` : `$${i + 1}`)).join(', ')}) on conflict do nothing returning 1 as made`
+        const text = `insert into "${table.name}" (${columns.map((c) => `"${c.name}"`).join(', ')}) overriding system value values (${columns.map((c, i) => (c.type === 'json' || c.type === 'jsonb' ? `($${i + 1}::text)::${c.type}` : c.type.endsWith('[]') ? `($${i + 1}::text)::${c.type}` : `$${i + 1}`)).join(', ')})${late.has(table.name) ? '' : ' on conflict do nothing'} returning 1 as made`
         await tx.savepoint(async (sp) => {
           const made = (await sp.unsafe(text, values as never[])) as unknown[]
           if (made.length === 0) this.lost(row)
         }).catch((error: Error) => {
           this.lost(row)
+          if (late.has(table.name) && /duplicate key/.test(error.message)) return
           this.refused.set(table.name, error.message)
         })
       }

@@ -195,13 +195,17 @@ interface BehindRow extends Omit<FactSource, 'category'> {
   revision: string
   categoryName: string | null
   startingText: string | null
+  /** Its own facts, or how complete it is: what is right already stays as it is. */
+  factsBehind: boolean
+  depthBehind: boolean
 }
 
 /** One transaction of it: how many documents were behind and are not any more. */
 async function catchUpSome(tx: OrgTx, of: { projectId?: string; documentId?: string }): Promise<number> {
   const rows = await tx.named('specs.document_facts.behind')<BehindRow>`
     select d.id, d.project_id as "projectId", d.revision::text as revision, d.kind, d.markdown, d.created_at as "createdAt", d.design_scope as scope,
-      coalesce(s.title, d.title) as title, s.type as "specType", s.workflow ->> 'designLevel' as "designLevel", c.name as "categoryName", c.starting_text as "startingText"
+      coalesce(s.title, d.title) as title, s.type as "specType", s.workflow ->> 'designLevel' as "designLevel", c.name as "categoryName", c.starting_text as "startingText",
+      d.facts_revision is distinct from d.revision as "factsBehind", d.depth_revision is distinct from d.revision as "depthBehind"
     from spec_documents d
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     left join spec_design_categories c on c.org_id = d.org_id and c.id = d.design_category_id
@@ -210,13 +214,15 @@ async function catchUpSome(tx: OrgTx, of: { projectId?: string; documentId?: str
     order by d.id limit ${TEXTS_AT_ONCE}
     for no key update of d`
   const settings = new Map<string, StarterSettings>()
-  const caseRows = await caseRowsOf(tx, rows)
+  const caseRows = await caseRowsOf(tx, rows.filter((r) => r.depthBehind))
   let since = performance.now()
   for (const row of rows) {
     if (performance.now() - since > TURN_MS) {
       await Bun.sleep(0)
       since = performance.now()
     }
+    if (row.depthBehind) await writeDepth(tx, row, depthFactsOf(row, caseRows.get(row.id)))
+    if (!row.factsBehind) continue
     let own = settings.get(row.projectId)
     if (!own) settings.set(row.projectId, (own = await starterSettingsOf(tx, row.projectId)))
     const facts = factsOf({ ...row, category: row.categoryName === null ? null : { name: row.categoryName, startingText: row.startingText ?? '' } }, own)
@@ -224,7 +230,6 @@ async function catchUpSome(tx: OrgTx, of: { projectId?: string; documentId?: str
       update spec_documents set facts_revision = ${row.revision}::bigint, is_written = ${facts.isWritten},
         criterion_ids = (select coalesce(array_agg(x.id order by x.at), '{}') from jsonb_array_elements_text(${JSON.stringify(facts.criterionIds)}::text::jsonb) with ordinality x(id, at))
       where org_id = ${tx.orgId} and id = ${row.id}`
-    await writeDepth(tx, row, depthFactsOf(row, caseRows.get(row.id)))
   }
   return rows.length
 }

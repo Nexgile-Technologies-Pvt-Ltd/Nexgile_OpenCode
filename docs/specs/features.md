@@ -212,6 +212,34 @@ knows the words of the form, `feature-rules.ts` reads the page.)
 **In a file.** The text above is what an export writes and an import reads: the page's own Markdown, byte for byte
 ([In a repository](#in-a-repository)). A file from before has rules of one line and is imported as before.
 
+## How complete a page is
+
+With the switch `specs.full_depth`, each requirement goes through a [list of cases](templates.md#the-cases). From what was said about them follows how
+complete a page is (EAS-1, DPH-6). The same numbers stand everywhere: in the list of features, over the API and for the agent.
+
+| Word | What it means |
+|---|---|
+| Complete | It has a requirement, and each of the cases that are on has an answer in a criterion or is not needed, with a reason |
+| 3 open | Three times somebody or an agent looked for the answer to a case and found none, or the case is a question |
+| Not checked yet | None is known to be open, and some cases were not looked at by anybody. This is said, never counted as open |
+| Nothing written | It has no requirement yet |
+| Not complete | What is there is complete, and a sub-feature has nothing written yet |
+
+- **A feature with sub-features** stands for all of them together: most such pages have no requirement of their own.
+- **A case that is switched off** in the project's list counts nowhere from that moment, an own case that is added counts everywhere. No page is read
+  again for it.
+- **Open** is not the same as a **flag**. A flag is an open comment that says what is wrong with a text: it contradicts another one, something is missing or
+  unclear, it is written twice, or the code differs. An agent or a person sets it, and a person decides it.
+- **How far the work is** follows from the feature's changes: *in work* while an open change has a work item that began, *planned* while it has an open one,
+  *built* when it has a finished one or code is named for it, else *not built*.
+- **Tests** says whether a test case checks one of its rules, or a criterion of a change of it. Somebody who may not read the project's test cases is not
+  told.
+
+The numbers are kept beside the page (`requirement_count`, `criterion_count`, `case_counts` of `spec_documents`) and worked out after each new revision and
+after each answer to a case; whoever asks first after a failure works them out. So the list of 1,000 features reads no text.
+`GET /api/v1/orgs/:orgId/spec-projects/:projectId/features/numbers` answers with them, also for an API token with `specs:read`: one row for each feature
+that the caller may read, and the sums of these. Somebody with a part of the project gets that part and its sums only.
+
 ## How a feature works inside
 
 The feature document says what a feature does for people. How it is done (what it is made of, what happens in which order, what it

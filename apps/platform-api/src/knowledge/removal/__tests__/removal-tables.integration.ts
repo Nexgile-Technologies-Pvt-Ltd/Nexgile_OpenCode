@@ -366,7 +366,8 @@ describe('what the report reads', () => {
     // the ids of criteria, and names of hosts
     spec_drawing_versions: 'marks reaches',
     spec_drawing_comments: '',
-    spec_documents: 'kind name former_names markdown_sha256 lock sources_since_version design_scope export_path skill_source position repository_path authors_since_version agent_chats_since_version criterion_ids',
+    // `opening_sentence` is worked out from the text, which is read, and again whenever the text changes
+    spec_documents: 'kind name former_names markdown_sha256 lock sources_since_version design_scope export_path skill_source position repository_path authors_since_version agent_chats_since_version criterion_ids id_letters case_counts opening_sentence',
     spec_document_versions: 'kind name state markdown_sha256 source authors sources agent_chats requirement_sources',
     requirement_sources: 'anchor anchor_text kind url label heading_path quote_sha256 origin source source_ref wording_key confirm_note valid_seen_step valid_told_step',
     requirement_source_files: 'passage_key state now_heading_path now_key now_quote',
@@ -374,7 +375,7 @@ describe('what the report reads', () => {
     shared_requirements: 'anchor requirement_id',
     shared_requirement_versions: 'requirement_id',
     spec_past_versions: 'state origin version_label author approved_by source_name proof_file_name proof_sha256 proof_url corrected',
-    feature_rules: 'ref section heading text_key confirmed_key',
+    feature_rules: 'ref section heading kind text_key confirmed_key',
     rule_checks: 'state wording_key evidence_key right_key',
     rule_check_answers: 'state',
     rule_verdicts: 'anchor before_key wording_key code code_key state reason verdict commit_sha to_place place_error',

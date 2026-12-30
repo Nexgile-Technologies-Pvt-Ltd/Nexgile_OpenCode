@@ -2180,6 +2180,11 @@ The base tables:
   only while it is read. `past_work_sources`: each piece of merged work and each finished ticket, with the item that it is in or the reason why it is not told; its
   texts as they were written are cleared when it is read. `past_work_items`, `past_work_phases`, and `past_work_jobs`: the agent jobs and what each cost.
   Nobody who wrote or merged something is named. Expand only: six new tables.
+- `0586_page_depth.sql` (EAS-1 and DPH-6, [how complete a page is](../specs/features.md#how-complete-a-page-is)) adds to `spec_documents`, for a
+  requirements document and a feature: `requirement_count`, `criterion_count`, `case_counts` (how often each case is settled, asked and missing), `id_letters`
+  (`BAS` of `REQ-BAS-001`), `opening_sentence`, and `depth_revision`, the revision that they were worked out from. An answer to a case sets the last one to
+  null, and whoever counts next works the page out again. Expand only; the release before does not know the columns. `0587_page_depth_index.sql` builds the
+  index of the documents that are behind while people write.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
